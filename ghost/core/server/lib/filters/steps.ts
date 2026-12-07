@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import { expandFilters, mergeFilters, rejectStatements } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
+import type { Principal } from '../../auth/principal';
 import { Condition } from './condition';
 import { expandAllFilters } from './nql-utils';
 import { type ParsedFilter, isParsedFilter, parseFilter, unreadableFilter } from './parse';
@@ -8,7 +9,11 @@ import { statementsIn } from './read';
 
 export interface FilterContext {
   readonly transacting?: Knex.Transaction;
-  readonly context?: { readonly public?: boolean; readonly internal?: boolean };
+  readonly context?: {
+    readonly public?: boolean;
+    readonly internal?: boolean;
+    readonly principal?: Principal | null;
+  };
 }
 
 export type KeyRewrites = Readonly<Record<string, string | readonly string[]>>;
@@ -69,6 +74,10 @@ export function rewriting<const Rewrites extends KeyRewrites>(
   return Object.assign((filter: ParsedFilter, context: FilterContext) => step(filter, context), {
     rewrites,
   });
+}
+
+export function refuseWhere(rejects: (key: string, context: FilterContext) => boolean): Step {
+  return (filter, context) => rejectKeys(filter, (key) => rejects(key, context));
 }
 
 function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): ParsedFilter {

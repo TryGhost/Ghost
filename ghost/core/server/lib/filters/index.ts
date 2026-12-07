@@ -30,6 +30,7 @@ export {
   never,
   only,
   refine,
+  refuseWhere,
   rewriting,
 } from './steps';
 export { joinsFor } from './joins';
