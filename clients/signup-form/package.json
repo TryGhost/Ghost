@@ -45,7 +45,7 @@
     "@storybook/preact-vite": "catalog:",
     "@tryghost/i18n": "workspace:*",
     "@typescript/native": "catalog:",
-    "autoprefixer": "10.6.2",
+    "autoprefixer": "10.7.1",
     "eslint": "catalog:",
     "eslint-plugin-tailwindcss": "catalog:tailwind3",
     "postcss": "catalog:",

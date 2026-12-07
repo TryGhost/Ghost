@@ -99,7 +99,7 @@
     "@vitejs/plugin-react": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
-    "autoprefixer": "10.6.2",
+    "autoprefixer": "10.7.1",
     "clsx": "catalog:",
     "concurrently": "catalog:",
     "dompurify": "catalog:",
