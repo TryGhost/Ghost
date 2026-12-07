@@ -62,6 +62,10 @@ Events to read as examples:
 - [`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
   is emitted with `emit` by the comments service, which does not know that
   the members events service updates the member's last-seen time from it.
+- [`segment.added`, `segment.edited` and `segment.deleted`](../../ghost/core/server/services/segments/events.ts)
+  are emitted with `emitInTransaction` by the segments service. The staff
+  action that records each change is written by an `inTransaction`
+  subscriber, so it is saved or rolled back with the segment.
 
 ## Defining an event
 

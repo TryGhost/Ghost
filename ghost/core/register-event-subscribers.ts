@@ -1,9 +1,19 @@
+import type { Knex } from 'knex';
+import type { OnUpdated } from './server/lib/changes';
 import type { LastSeenAtUpdaterEventHandlers } from './server/services/members-events/event-handlers';
+import type { OnSegmentUpdated } from './server/services/segments/changes';
+import {
+  SegmentAddedEvent,
+  SegmentDeletedEvent,
+  SegmentEditedEvent,
+} from './server/services/segments/events';
 import type { GhostEventBus } from './shared/event-bus';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
+import type { RequestContext } from './shared/request-context';
 
 export interface RegisterInInitCoreDependencies {
   eventBus: GhostEventBus;
+  recordSegmentChanges: OnSegmentUpdated;
 }
 
 export interface RegisterInInitServicesDependencies {
@@ -12,13 +22,29 @@ export interface RegisterInInitServicesDependencies {
 }
 
 /**
+ * Makes an `inTransaction` handler of a function that is told of changes. Such a function
+ * needs a request context, and an emit may give none, so it is then told that nobody made the
+ * request.
+ */
+function withDefaultContext<Change>(onUpdated: OnUpdated<Change>) {
+  return (trx: Knex.Transaction, context: RequestContext | undefined, change: Change) =>
+    onUpdated(trx, context ?? { actor: null }, change);
+}
+
+/**
  * Registers typed event subscribers that need only what `initCore` has ready.
  *
  * `boot.js` calls this at the end of `initCore`, so a subscriber registered here hears every
  * event emitted from `initServices` onwards.
  */
-export function registerInInitCore(_deps: RegisterInInitCoreDependencies): void {
-  // No subscribers yet.
+export function registerInInitCore({
+  eventBus,
+  recordSegmentChanges,
+}: RegisterInInitCoreDependencies): void {
+  const recordSegmentHistory = withDefaultContext(recordSegmentChanges);
+  for (const segmentEvent of [SegmentAddedEvent, SegmentEditedEvent, SegmentDeletedEvent]) {
+    eventBus.register(segmentEvent, { inTransaction: [recordSegmentHistory] });
+  }
 }
 
 /**

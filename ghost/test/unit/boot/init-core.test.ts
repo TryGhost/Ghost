@@ -28,6 +28,9 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const registerMail = sinon.stub();
   const invites = { init: sinon.stub().resolves() };
   const registerInInitCore = sinon.stub();
+  class MockActionLog {}
+  const recordSegmentHistory = sinon.stub();
+  const recordSegmentChanges = sinon.stub().returns(recordSegmentHistory);
   const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
@@ -49,6 +52,8 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     './server/services/integrations': { default: integrations },
     './server/services/stripe-checkout-config': { default: stripeCheckoutConfig },
     './register-event-subscribers': { registerInInitCore },
+    './server/lib/action-log/action-log': { ActionLog: MockActionLog },
+    './server/lib/action-log/segments': { recordSegmentChanges },
   });
   return {
     init: (): Promise<void> =>
@@ -79,6 +84,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     registerMail,
     invites,
     registerInInitCore,
+    recordSegmentHistory,
     eventBus,
   };
 }
@@ -297,6 +303,7 @@ it('registers core event subscribers after core services initialize', async func
 
   sinon.assert.calledOnceWithExactly(boot.registerInInitCore, {
     eventBus: sinon.match.same(boot.eventBus),
+    recordSegmentChanges: sinon.match.same(boot.recordSegmentHistory),
   });
   sinon.assert.callOrder(boot.stripeCheckoutConfig.init, boot.registerInInitCore);
 });

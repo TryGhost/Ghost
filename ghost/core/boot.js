@@ -216,7 +216,12 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
 
   debug('Begin: Register core event subscribers');
   const { registerInInitCore } = require('./register-event-subscribers');
-  registerInInitCore({ eventBus });
+  const { ActionLog } = require('./server/lib/action-log/action-log');
+  const { recordSegmentChanges } = require('./server/lib/action-log/segments');
+  registerInInitCore({
+    eventBus,
+    recordSegmentChanges: recordSegmentChanges(new ActionLog()),
+  });
   debug('End: Register core event subscribers');
 
   debug('End: initCore');

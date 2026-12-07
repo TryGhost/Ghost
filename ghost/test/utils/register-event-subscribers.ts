@@ -35,6 +35,7 @@ export function createInitCoreDeps(overrides: Partial<RegisterInInitCoreDependen
   const { eventBus, logger } = createRegistrationEventBus();
   const deps: RegisterInInitCoreDependencies = {
     eventBus,
+    recordSegmentChanges: sinon.stub().resolves(),
     ...overrides,
   };
 
