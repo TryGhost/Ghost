@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { setTimeout } from 'node:timers/promises';
 import path from 'node:path';
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
@@ -175,8 +176,10 @@ describe('shared/event-bus', function () {
     };
 
     bus.emit(RealAfterCommitEvent, { id: 'committed' }, { transacting: nestedTx });
+    // A whole event-loop turn drains every microtask, so delivery that waited only for the
+    // savepoint would have happened by now.
     innerCommit.resolve();
-    await Promise.resolve();
+    await setTimeout(0);
     assert.deepEqual(delivered, ['sync']);
 
     outerCommit.resolve();
@@ -323,7 +326,7 @@ describe('shared/event-bus', function () {
       settled = true;
     });
 
-    await Promise.resolve();
+    await setTimeout(0);
     assert.equal(settled, false);
     resolveHandler();
     await wait;
@@ -346,6 +349,7 @@ describe('shared/event-bus', function () {
     });
 
     const trace: string[] = [];
+    const firstStarted = Promise.withResolvers<void>();
     const firstDone = Promise.withResolvers<void>();
     const context = { actor: { id: 'actor-1', type: 'user' as const } };
 
@@ -362,6 +366,7 @@ describe('shared/event-bus', function () {
           assert.equal(trx, nestedTx);
           assert.equal(ctx, context);
           trace.push(`inTx-1:start:${payload.id}`);
+          firstStarted.resolve();
           await firstDone.promise;
           trace.push(`inTx-1:end:${payload.id}`);
         },
@@ -383,7 +388,8 @@ describe('shared/event-bus', function () {
       { id: 'committed' },
       { transacting: nestedTx, context },
     );
-    await Promise.resolve();
+    await firstStarted.promise;
+    await setTimeout(0);
     assert.deepEqual(trace, ['inTx-1:start:committed']);
 
     firstDone.resolve();
@@ -391,7 +397,7 @@ describe('shared/event-bus', function () {
     assert.deepEqual(trace, ['inTx-1:start:committed', 'inTx-1:end:committed', 'inTx-2:committed']);
 
     innerCommit.resolve();
-    await Promise.resolve();
+    await setTimeout(0);
     assert.deepEqual(trace, ['inTx-1:start:committed', 'inTx-1:end:committed', 'inTx-2:committed']);
 
     outerCommit.resolve();

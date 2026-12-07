@@ -383,28 +383,37 @@ export class EventBus<
     }
 
     const tracked = this.#settleTrackingEnabled;
+    let settled = !tracked;
+    const settle = () => {
+      if (!settled) {
+        settled = true;
+        this.#onSettled();
+      }
+    };
     if (tracked) {
       this.#pendingCount += 1;
     }
 
-    this.#afterCommit(
-      transacting,
-      () => {
-        try {
-          this.#deliver(eventName, payload);
-        } finally {
-          if (tracked) {
-            this.#onSettled();
+    try {
+      this.#afterCommit(
+        transacting,
+        () => {
+          try {
+            this.#deliver(eventName, payload);
+          } finally {
+            settle();
           }
-        }
-      },
-      (err: unknown) => {
-        this.#logger.error(`Skipped event "${eventName}" after transaction failure`, err);
-        if (tracked) {
-          this.#onSettled();
-        }
-      },
-    );
+        },
+        (err: unknown) => {
+          this.#logger.error(`Skipped event "${eventName}" after transaction failure`, err);
+          settle();
+        },
+      );
+    } catch (err) {
+      // `afterCommit` threw while scheduling, so neither callback will run.
+      settle();
+      throw err;
+    }
   }
 
   #deliver(eventName: string, payload: unknown): void {

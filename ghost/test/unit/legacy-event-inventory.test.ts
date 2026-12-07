@@ -368,6 +368,45 @@ describe('legacy event inventory scanner', function () {
       () => assertUniqueStaticEventNames(dynamicFlag.definedEvents),
       /must pass a static boolean literal for transactional/,
     );
+
+    // A spread after an option can replace it, so the scanner cannot know the value.
+    const spreadAfter = scanSourceText(
+      'shared/events/spread-after.ts',
+      `import { defineEvent } from '#support/events';\nexport const Spread = defineEvent({ name: 'sample.created', schema: s, ...options });\n`,
+    );
+    assert.equal(spreadAfter.definedEvents[0]?.name, null);
+    assert.equal(spreadAfter.definedEvents[0]?.transactional, null);
+    assert.throws(
+      () => assertUniqueStaticEventNames(spreadAfter.definedEvents),
+      /must pass a static non-empty string literal name/,
+    );
+
+    // A literal written after a spread is the value that counts.
+    const spreadBefore = scanSourceText(
+      'shared/events/spread-before.ts',
+      `import { defineEvent } from '#support/events';\nexport const Spread = defineEvent({ ...options, name: 'sample.created', transactional: true, schema: s });\n`,
+    );
+    assert.equal(spreadBefore.definedEvents[0]?.name, 'sample.created');
+    assert.equal(spreadBefore.definedEvents[0]?.transactional, true);
+  });
+
+  it('scans a TypeScript file once when build:tsc has written its JavaScript beside it', function () {
+    const scratchDir = mkdtempSync(path.join(tmpdir(), 'ghost-inventory-build-'));
+    try {
+      const serviceDir = path.join(scratchDir, 'server/services/example');
+      mkdirSync(serviceDir, { recursive: true });
+      const source = `const events = require('../../lib/common/events');\nevents.on('site.changed', fn);\n`;
+      writeFileSync(path.join(serviceDir, 'compiled.ts'), source);
+      writeFileSync(path.join(serviceDir, 'compiled.js'), source);
+      writeFileSync(path.join(serviceDir, 'legacy.js'), source);
+
+      assert.deepEqual(scanGhostCore(scratchDir).commonEvents, {
+        'server/services/example/compiled.ts': { imports: 1, on: 1 },
+        'server/services/example/legacy.js': { imports: 1, on: 1 },
+      });
+    } finally {
+      rmSync(scratchDir, { recursive: true, force: true });
+    }
   });
 
   it('formats inventory YAML deterministically, omits empty legacy sections, and updates files in place', function () {

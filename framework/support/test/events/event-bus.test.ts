@@ -102,12 +102,14 @@ describe('EventBus', function () {
   it('defers delivery with transacting until the outermost commit and drops on rollback', async function () {
     const { bus, loggerError, loggerWarn, afterCommit } = createBus();
     const delivered: string[] = [];
+    const handlerStarted = createDeferred<void>();
     const handlerDone = createDeferred<void>();
 
     bus.register(TestEvent, {
       afterCommit: [
         async (payload) => {
           delivered.push(`start:${payload.id}`);
+          handlerStarted.resolve();
           await handlerDone.promise;
           delivered.push(`end:${payload.id}`);
         },
@@ -126,8 +128,10 @@ describe('EventBus', function () {
     assert.equal(afterCommit.mock.calls.length, 1);
     assert.deepEqual(delivered, []);
 
+    // A whole event-loop turn drains every microtask, so nothing waiting only on the savepoint
+    // could still be on its way.
     savepointTx.resolve();
-    await Promise.resolve();
+    await setTimeout(0);
     assert.deepEqual(delivered, []);
 
     outerTx.resolve();
@@ -137,8 +141,8 @@ describe('EventBus', function () {
       settledResolved = true;
     });
 
-    await Promise.resolve();
-    await Promise.resolve();
+    await handlerStarted.promise;
+    await setTimeout(0);
     assert.deepEqual(delivered, ['start:tx-commit']);
     assert.equal(settledResolved, false);
 
@@ -434,12 +438,39 @@ describe('EventBus', function () {
       nestedSettled = true;
     });
 
-    await Promise.resolve();
-    await Promise.resolve();
+    await setTimeout(0);
     assert.equal(nestedSettled, false);
     nestedDone.resolve();
     await waiting;
     assert.equal(nestedSettled, true);
+  });
+
+  it('settles allSettled() when afterCommit throws while scheduling', async function () {
+    let throwOnSchedule = true;
+    const schedulingError = new Error('scheduling failed');
+    const fallback = createAfterCommit();
+    const { bus } = createBus({
+      afterCommit: (transacting, fn, onFailure) => {
+        if (throwOnSchedule) {
+          throw schedulingError;
+        }
+        return fallback(transacting, fn, onFailure);
+      },
+    });
+    const seen: string[] = [];
+    bus.register(TestEvent, { afterCommit: [(payload) => void seen.push(payload.id)] });
+    const transacting = { executionPromise: Promise.resolve() };
+
+    assert.throws(
+      () => bus.emit(TestEvent, { id: 'first', count: 1 }, { transacting }),
+      (err) => err === schedulingError,
+    );
+
+    // The failed schedule leaves nothing pending, so later work settles as normal.
+    throwOnSchedule = false;
+    bus.emit(TestEvent, { id: 'second', count: 2 }, { transacting });
+    await bus.forTests().allSettled();
+    assert.deepEqual(seen, ['second']);
   });
 
   it('supports test-only subscribe() and idempotent unsubscribe functions', function () {
@@ -568,6 +599,8 @@ describe('EventBus', function () {
       const firstGate = createDeferred<void>();
       const secondGate = createDeferred<void>();
       const afterGate = createDeferred<void>();
+      const thirdStarted = createDeferred<void>();
+      const afterStarted = createDeferred<void>();
 
       const outerTx = createDeferred<void>();
       const savepointTx = createDeferred<void>();
@@ -596,6 +629,7 @@ describe('EventBus', function () {
           },
           async (_trx, _ctx, event) => {
             trace.push(`inTx-3:start:${event.id}`);
+            thirdStarted.resolve();
             await secondGate.promise;
             trace.push('inTx-3:end');
           },
@@ -604,6 +638,7 @@ describe('EventBus', function () {
           async (event) => {
             assert.equal(event, payload);
             trace.push(`afterCommit:start:${event.id}`);
+            afterStarted.resolve();
             await afterGate.promise;
             trace.push('afterCommit:end');
           },
@@ -628,7 +663,7 @@ describe('EventBus', function () {
         });
 
       // Handler 2 must not start until handler 1 resolves.
-      await Promise.resolve();
+      await setTimeout(0);
       assert.deepEqual(trace, ['inTx-1:start']);
       assert.equal(afterCommit.mock.calls.length, 0);
       assert.equal(emitResolved, false);
@@ -643,9 +678,8 @@ describe('EventBus', function () {
         });
 
       firstGate.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await thirdStarted.promise;
+      await setTimeout(0);
       assert.deepEqual(trace, ['inTx-1:start', 'inTx-1:end', 'inTx-2:sync', 'inTx-3:start:tx-1']);
       assert.equal(afterCommit.mock.calls.length, 0);
 
@@ -665,13 +699,13 @@ describe('EventBus', function () {
 
       // Savepoint release alone must not trigger afterCommit.
       savepointTx.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await setTimeout(0);
       assert.equal(settled, false);
+      assert.equal(trace.includes('afterCommit:start:tx-1'), false);
 
       outerTx.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await afterStarted.promise;
+      await setTimeout(0);
       assert.deepEqual(trace, [
         'inTx-1:start',
         'inTx-1:end',
