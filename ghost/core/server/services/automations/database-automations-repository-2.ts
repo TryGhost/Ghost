@@ -494,6 +494,9 @@ export const createDatabaseAutomationsRepository2 = ({
               started_at: changes.started_at,
               finished_at: changes.finished_at,
               ready_at: toDatabaseDate(changes.ready_at),
+              ...(changes.step_attempts === undefined
+                ? {}
+                : { step_attempts: changes.step_attempts }),
             }
           : {
               status: changes.status,
