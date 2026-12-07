@@ -27,10 +27,6 @@ domainEvents:
     typeImports: 1
     dispatch: 1
     subscribe: 3
-  server/services/comments/comments-service.js:
-    dispatch: 2
-  server/services/comments/index.ts:
-    imports: 1
   server/services/email-analytics/index.ts:
     typeImports: 1
   server/services/email-service/email-event-processor.js:
@@ -58,7 +54,7 @@ domainEvents:
   server/services/members-events/index.js:
     imports: 1
   server/services/members-events/last-seen-at-updater.js:
-    subscribe: 4
+    subscribe: 3
   server/services/members/members-api/members-api.js:
     imports: 1
     subscribe: 1

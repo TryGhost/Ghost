@@ -57,6 +57,12 @@ depend on being called this way, and must keep it when they are ported:
   clears its list of routes on `RoutesReset`, and must have done so before the
   routers register again.
 
+Events to read as examples:
+
+- [`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
+  is emitted with `emit` by the comments service, which does not know that
+  the members events service updates the member's last-seen time from it.
+
 ## Defining an event
 
 - **Where.** A definition lives in

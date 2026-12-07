@@ -1,8 +1,4 @@
-const {
-  MemberPageViewEvent,
-  MemberCommentEvent,
-  MemberLinkClickEvent,
-} = require('../../../shared/events');
+const { MemberPageViewEvent, MemberLinkClickEvent } = require('../../../shared/events');
 const moment = require('moment-timezone');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const { EmailOpenedEvent } = require('../email-service/events/email-opened-event');
@@ -76,17 +72,6 @@ class LastSeenAtUpdater {
       });
     }
 
-    domainEvents.subscribe(MemberCommentEvent, async (event) => {
-      try {
-        await this.updateLastCommentedAt(event.data.memberId, event.timestamp);
-      } catch (err) {
-        logging.error(
-          `Error in LastSeenAtUpdater.MemberCommentEvent listener for member ${event.data.memberId}`,
-        );
-        logging.error(err);
-      }
-    });
-
     domainEvents.subscribe(EmailOpenedEvent, async (event) => {
       try {
         await this.updateLastSeenAtWithoutKnownLastSeen(event.memberId, event.timestamp);
@@ -97,6 +82,21 @@ class LastSeenAtUpdater {
         logging.error(err);
       }
     });
+  }
+
+  /**
+   * Handles `member.commented` events by updating `last_seen_at` and `last_commented_at`.
+   * @param {import('../../../shared/events/member-comment-event').MemberCommentEventPayload} event
+   */
+  async handleMemberComment(event) {
+    try {
+      await this.updateLastCommentedAt(event.memberId, event.timestamp);
+    } catch (err) {
+      logging.error(
+        `Error in LastSeenAtUpdater.MemberCommentEvent listener for member ${event.memberId}`,
+      );
+      logging.error(err);
+    }
   }
 
   /**

@@ -24,7 +24,7 @@ const models = require('../../../core/server/models');
 const moment = require('moment-timezone');
 const settingsCache = require('../../../core/shared/settings-cache');
 const sinon = require('sinon');
-const DomainEvents = require('@tryghost/domain-events');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const TestAgent = require('../../utils/agents/test-agent');
 const membersService = require('../../../core/server/services/members');
 const privateSiteAccess = require('../../../core/shared/private-site-access');
@@ -306,7 +306,7 @@ async function testCanCommentOnPost(member) {
   });
 
   // Wait for the dispatched events (because this happens async)
-  await DomainEvents.allSettled();
+  await getEventBusForTests().allSettled();
 
   // Check last_updated_at changed?
   member = await models.Member.findOne({ id: member.id });
@@ -351,7 +351,7 @@ async function testCanReply(member, emailMatchers = {}) {
   });
 
   // Wait for the dispatched events (because this happens async)
-  await DomainEvents.allSettled();
+  await getEventBusForTests().allSettled();
 
   // Check last_updated_at changed?
   member = await models.Member.findOne({ id: member.id });
@@ -1408,7 +1408,7 @@ describe('Comments API', function () {
         assertAuthorEmailSent(postAuthorEmail, postTitle);
 
         // Wait for the dispatched events (because this happens async)
-        await DomainEvents.allSettled();
+        await getEventBusForTests().allSettled();
 
         // Check last updated_at is not changed?
         loggedInMember = await models.Member.findOne({ id: loggedInMember.id });

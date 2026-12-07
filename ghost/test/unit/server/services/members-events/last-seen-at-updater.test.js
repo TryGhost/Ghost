@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const { EventBus } = require('#support/events');
 const LastSeenAtUpdater = require('../../../../../core/server/services/members-events/last-seen-at-updater');
+const { registerInInitServices } = require('../../../../../core/register-event-subscribers');
 const DomainEvents = require('@tryghost/domain-events');
 const {
   MemberPageViewEvent,
@@ -14,6 +16,7 @@ const {
 } = require('../../../../../core/server/services/email-service/events/email-opened-event');
 const EventEmitter = require('events');
 const logging = require('@tryghost/logging');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 
 describe('LastSeenAtUpdater', function () {
   let events;
@@ -278,9 +281,21 @@ describe('LastSeenAtUpdater', function () {
         },
         events,
       });
-      updater.subscribe(DomainEvents);
+      const eventBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      eventBus.forTests().setThrowOnValidationError(true);
+      registerInInitServices({ eventBus, lastSeenAtUpdater: updater });
       sinon.stub(updater, 'updateLastCommentedAt');
-      DomainEvents.dispatch(MemberCommentEvent.create({ memberId: '1' }, now.toDate()));
+      eventBus.emit(MemberCommentEvent, {
+        memberId: '1',
+        postId: 'post-1',
+        commentId: 'comment-1',
+        timestamp: now.toDate(),
+      });
+      await eventBus.forTests().allSettled();
       assert(updater.updateLastCommentedAt.calledOnceWithExactly('1', now.toDate()));
     });
 
@@ -303,9 +318,22 @@ describe('LastSeenAtUpdater', function () {
         },
         events,
       });
-      updater.subscribe(DomainEvents);
+      const eventBus = new EventBus({
+        logger: createLoggingFake(),
+        afterCommit: (_tx, fn) => fn(),
+        testHelpers: true,
+      });
+      eventBus.forTests().setThrowOnValidationError(true);
+      registerInInitServices({ eventBus, lastSeenAtUpdater: updater });
       sinon.stub(updater, 'updateLastCommentedAt').throws('Error');
-      DomainEvents.dispatch(MemberCommentEvent.create({ memberId: '1' }, now.toDate()));
+      eventBus.emit(MemberCommentEvent, {
+        memberId: '1',
+        postId: 'post-1',
+        commentId: 'comment-1',
+        timestamp: now.toDate(),
+      });
+      await eventBus.forTests().allSettled();
+      sinon.assert.calledTwice(logging.error);
       assert(true, 'The LastSeenAtUpdater should catch errors in updateLastCommentedAt');
     });
 

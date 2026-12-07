@@ -51,6 +51,9 @@ export function createInitServicesDeps(
   const { eventBus, logger } = createRegistrationEventBus();
   const deps: RegisterInInitServicesDependencies = {
     eventBus,
+    lastSeenAtUpdater: {
+      handleMemberComment: sinon.stub().resolves(),
+    },
     ...overrides,
   };
 

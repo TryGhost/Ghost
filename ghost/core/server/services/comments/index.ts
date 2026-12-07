@@ -22,6 +22,7 @@ function readTemplate(name: TemplateName): Promise<string> {
   return readFile(path.join(__dirname, TEMPLATE_FILES[name]), 'utf8');
 }
 
+// Boot initializes the event bus before this root, which reads its ready instance.
 export default defineService('Comments', () => {
   const CommentsService = require('./comments-service');
   const CommentsController = require('./comments-controller');
@@ -37,7 +38,7 @@ export default defineService('Comments', () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const membersService = require('../members');
   const db = require('../../data/db');
-  const DomainEvents = require('@tryghost/domain-events');
+  const eventBus = require('../../../shared/event-bus').getInstance();
   const { MemberCommentEvent } = require('../../../shared/events');
   const { byNQL } = require('../../models/base/plugins/bulk-filters');
   const { t } = require('../../../shared/i18n');
@@ -53,7 +54,7 @@ export default defineService('Comments', () => {
     urlService,
     urlUtils,
     contentGating: membersService.contentGating,
-    DomainEvents,
+    eventBus,
     MemberCommentEvent,
     byNQL,
     t,
