@@ -738,7 +738,7 @@ describe('automations poll', function () {
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
   });
 
-  it('retries the step if ending the run of an unsubscribed member fails', async function () {
+  it('retries the step if we fail to end the run for an unsubscribed member', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
     automationsApi.markStepTerminal.rejects(new Error('db down'));
@@ -755,8 +755,9 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
   });
 
-  for (const failingKey of ['enable_updates_and_announcements', 'email'] as const) {
-    it(`retries only the email step whose member's ${failingKey} can't be read`, async function () {
+  it.each(['enable_updates_and_announcements', 'email'] as const)(
+    "retries the email step whose member's %s can't be read",
+    async function (failingKey) {
       const failing = buildEmailStep({ id: 'failing', member_id: 'failing-member' });
       const other = buildEmailStep({ id: 'other', member_id: 'other-member' });
       automationsApi.fetchAndLockSteps.resolves({ steps: [failing, other], nextStepReadyAt: null });
@@ -782,10 +783,10 @@ describe('automations poll', function () {
         ['failing'],
       );
       sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, other);
-    });
-  }
+    },
+  );
 
-  it("retries the email steps, and still finishes wait steps and enqueues the next poll, when the email settings can't be read", async function () {
+  it("when the email settings can't be read, retries email steps and doesn't break wait steps", async function () {
     const nextReadyAt = new Date(Date.now() + 60 * 1000);
     const wait = buildWaitStep({ id: 'wait' });
     const emails = [buildEmailStep({ id: 'email-1' }), buildEmailStep({ id: 'email-2' })];
@@ -1176,17 +1177,16 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(automationsApi.markStepTerminal, step, 'failed');
   });
 
-  describe('batched sends', function () {
+  describe('batched email sends', function () {
     // Each step has its own member, whose address is given by the step's member_id.
-    function buildSendStep(id: string, revisionId: string, attrs: Partial<SendEmailStep> = {}) {
-      return buildEmailStep({
+    const buildSendStep = (id: string, revisionId: string, attrs: Partial<SendEmailStep> = {}) =>
+      buildEmailStep({
         id,
         member_id: `${id}@example.com`,
         automation_action_revision_id: revisionId,
         email_subject: `Subject for ${revisionId}`,
         ...attrs,
       });
-    }
 
     const sentRecipients = (call: sinon.SinonSpyCall<Parameters<SendAutomationEmailBatch>>) =>
       call.args[0].recipients.map(({ stepId, member }) => `${stepId}:${member.email}`);
@@ -1195,7 +1195,7 @@ describe('automations poll', function () {
       memberFindOne.callsFake(async ({ id }) => buildMember({ email: id }));
     });
 
-    it('sends one call per action revision, mixing priorities, in claim order', async function () {
+    it('sends one call per action revision', async function () {
       const steps = [
         buildSendStep('a1', 'revision-a', { priority: 20 }),
         buildSendStep('b1', 'revision-b'),
@@ -1223,7 +1223,7 @@ describe('automations poll', function () {
       assert.equal(automationsApi.finishStepAndEnqueueNext.callCount, 5);
     });
 
-    it('puts a repeated address, in any case, into another call for the same revision', async function () {
+    it('puts repeated email addresses into another batch for the same revision', async function () {
       const steps = [
         buildSendStep('first', 'revision-a', { member_id: 'Same@example.com' }),
         buildSendStep('other', 'revision-a'),
@@ -1259,7 +1259,7 @@ describe('automations poll', function () {
       );
     });
 
-    it('retries every step of a failed call and finishes the steps of the other calls', async function () {
+    it("retries every step of a failed call, which doesn't affect the steps of the other calls", async function () {
       const failed = [buildSendStep('a1', 'revision-a'), buildSendStep('a2', 'revision-a')];
       const sent = [buildSendStep('b1', 'revision-b'), buildSendStep('b2', 'revision-b')];
       automationsApi.fetchAndLockSteps.resolves({
