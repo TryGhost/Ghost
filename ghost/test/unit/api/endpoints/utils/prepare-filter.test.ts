@@ -129,8 +129,12 @@ describe('API filter stage', function () {
   const refused: Array<[string, Step | readonly Step[], unknown]> = [
     ['refuses text that does not parse', [], 'status:'],
     ['refuses a list with an empty part', [], ['tag:news', '']],
-    ['refuses a list with a part that is not text', [], ['tag:news', { tag: 'sport' }]],
-    ['refuses a filter that is not text', [], { status: 'draft' }],
+    [
+      'refuses a list with a part that does not read as filter text',
+      [],
+      ['tag:news', { tag: 'sport' }],
+    ],
+    ['refuses a value that does not read as filter text', [], { status: 'draft' }],
     ['refuses a parsed filter from an in-process caller', [], parseCondition('status:draft')],
     ['refuses a key the method never accepts', never(['password']), 'password:secret'],
     ['refuses a key outside the ones the method accepts', only(['tag']), 'status:draft'],

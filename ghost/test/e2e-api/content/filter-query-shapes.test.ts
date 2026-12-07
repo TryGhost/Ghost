@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
+const api = require('../../../core/server/api/endpoints');
 const configUtils = require('../../utils/config-utils');
 
 type Agent = Awaited<ReturnType<typeof agentProvider.getContentAPIAgent>>;
@@ -68,6 +69,18 @@ describe('Content API filter query shapes', function () {
         );
       });
 
+      it('returns the records an in-process filter that reads as filter text names', async function () {
+        const response = await api[`${resource}Public`].browse({
+          filter: { toString: () => `slug:${slugs[0]}` },
+          limit: 'all',
+          context: {},
+        });
+        assert.deepEqual(
+          response[resource].map(({ slug }: { slug: string }) => slug),
+          [slugs[0]],
+        );
+      });
+
       const refused: Array<[string, () => string, string]> = [
         ['text that does not parse', () => filter('slug:'), 'FILTER_SYNTAX'],
         [
@@ -78,7 +91,7 @@ describe('Content API filter query shapes', function () {
         [
           'a filter given as an object',
           () => `filter[slug]=${encodeURIComponent(slugs[0])}`,
-          'FILTER_NOT_TEXT',
+          'FILTER_SYNTAX',
         ],
       ];
 
@@ -89,6 +102,11 @@ describe('Content API filter query shapes', function () {
           assert.equal(body.errors[0].code, code);
         });
       }
+
+      it('refuses a filter that cannot be turned into text as invalid', async function () {
+        const { body } = await agent.get(`${resource}/?filter[toString]=x`).expectStatus(422);
+        assert.equal(body.errors[0].type, 'ValidationError');
+      });
     });
   }
 });

@@ -7,6 +7,7 @@ import type { Dictionary, FrameConfiguration } from './frame.ts';
 import type { MethodSchemas, SchemaControllerMethod } from './define-method.ts';
 import parseRequest from './parse-request.ts';
 import serializers from './serializers/index.ts';
+import parseSharedOptions, { type FilterTexts, filterTextsOf } from './shared-options.ts';
 import validators from './validators/index.ts';
 
 const debug = createDebug('pipeline');
@@ -55,7 +56,7 @@ export type Controller<TFrames extends ControllerFrameMap = ControllerFrameMap> 
   ? Record<string, ControllerMethod | string | undefined>
   : { [TMethod in keyof TFrames]: ControllerMethod<TFrames[TMethod]> });
 interface ApiUtils {
-  prepareFilter?(transforms: unknown, frame: Frame): AsyncResult;
+  prepareFilter?(transforms: unknown, frame: Frame, texts: FilterTexts | null): AsyncResult;
   permissions?: {
     handle(config: Dictionary, frame: Frame): AsyncResult;
     /**
@@ -154,7 +155,8 @@ const STAGES = {
         ? Promise.reject(new IncorrectUsageError())
         : Promise.resolve();
     }
-    return Promise.resolve(apiUtils.prepareFilter(apiImpl.filterTransforms ?? [], frame));
+    const texts = filterTextsOf(parseSharedOptions(frame));
+    return Promise.resolve(apiUtils.prepareFilter(apiImpl.filterTransforms ?? [], frame, texts));
   },
 
   serialisation: {
@@ -433,6 +435,7 @@ function pipeline(
       frame.docName = docName;
       frame.method = method;
 
+      parseSharedOptions(frame);
       const validatedRequest = apiImpl.schema
         ? await parseRequest(apiImpl.schema, frame)
         : undefined;
