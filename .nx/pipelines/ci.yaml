@@ -76,9 +76,9 @@ launch-templates:
       CI: 'true'
       FORCE_COLOR: '0'
       # Admin's suite sizes itself from the cores it sees, which here are the
-      # host's: 6 leaves two of the 8 vCPUs to Vite, as 3 of 4 does on a GitHub
-      # runner.
-      TEST_WORKERS_COUNT: '6'
+      # host's. Its workers are pages of one Chromium with no GPU, so they share
+      # one compositor: at 6, the editor's frame-by-frame specs saw too few frames.
+      TEST_WORKERS_COUNT: '4'
       pnpm_config_enable_global_virtual_store: 'false'
     init-steps:
       - name: Checkout
