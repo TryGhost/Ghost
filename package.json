@@ -84,8 +84,6 @@
   },
   "devDependencies": {
     "@playwright/test": "catalog:",
-    "@secretlint/secretlint-rule-pattern": "catalog:",
-    "@secretlint/secretlint-rule-preset-recommend": "catalog:",
     "dependency-cruiser": "catalog:",
     "eslint": "catalog:",
     "husky": "9.1.7",
