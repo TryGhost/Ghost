@@ -1,4 +1,6 @@
-import { IncorrectUsageError } from '@tryghost/errors';
+// A default import: @tryghost/errors is CommonJS, so Node's ESM loader cannot
+// see its named exports.
+import errors from '@tryghost/errors';
 
 /**
  * Builds a service's instance, synchronously. It takes no argument, or one: the
@@ -51,19 +53,21 @@ interface ServiceRoot<Service, Dependencies> {
  * after acquiring resources it must release them before throwing; defineService
  * can only clean up a failed `start`.
  * An optional extras object groups transitional helpers without invoking them.
- * @see [Service initialization](./README.md#service-initialization)
+ * @see [Service](../../README.md#service)
  */
 export function defineService<Service, Dependencies = unknown>(
   name: string,
   definition: (CreateService<Service, Dependencies> | ServiceLifecycle<Service, Dependencies>) &
     SynchronousCreate<Service>,
 ): ServiceRoot<Service, Dependencies>;
+// eslint-disable-next-line no-redeclare -- TypeScript overload for a root with extras.
 export function defineService<Service, Extras extends object, Dependencies = unknown>(
   name: string,
   definition: (CreateService<Service, Dependencies> | ServiceLifecycle<Service, Dependencies>) &
     SynchronousCreate<Service>,
   extras: Extras,
 ): ServiceRoot<Service, Dependencies> & { readonly extras: Extras };
+// eslint-disable-next-line no-redeclare -- Implementation shared by both TypeScript overloads.
 export function defineService<Service, Extras extends object, Dependencies = unknown>(
   name: string,
   definition: CreateService<Service, Dependencies> | ServiceLifecycle<Service, Dependencies>,
@@ -104,7 +108,7 @@ export function defineService<Service, Extras extends object, Dependencies = unk
         service.catch(() => {});
       }
       // Like a create that throws, this publishes nothing: the next init() calls create again.
-      throw new IncorrectUsageError({
+      throw new errors.IncorrectUsageError({
         message: `${name} create() returned a promise. create must be synchronous; await in start instead.`,
       });
     }
@@ -130,7 +134,7 @@ export function defineService<Service, Extras extends object, Dependencies = unk
     },
     get service(): Service {
       if (!ready || created === undefined) {
-        throw new IncorrectUsageError({
+        throw new errors.IncorrectUsageError({
           message: `${name} used before init(). Call init() from boot first.`,
         });
       }

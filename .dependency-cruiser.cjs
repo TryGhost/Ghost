@@ -12,6 +12,23 @@ const serviceImplementations = {
   pathNot: `^${servicesRoot}/[^/]+/index\\.(?:js|ts)$`,
 };
 
+// The only service files that may import Moment Timezone. Each holds date logic
+// written before #support/time existed; they import moment-timezone directly,
+// unchanged, so they share the UTC default that ghost/core/server/overrides.js
+// sets. This list shrinks as their date logic moves to #support/time. A service
+// migration that still needs Moment adds its files here for review.
+const serviceMomentImporters = [
+  'stats/posts-stats-service.js',
+  'stats/members-stats-service.js',
+  'stats/subscription-stats-service.js',
+  'stats/referrers-stats-service.js',
+  'stats/mrr-stats-service.js',
+  'stats/utils/date-utils.js',
+  'staff/staff-service-emails.js',
+  'comments/comments-service.js',
+  'comments/comments-service-emails.js',
+];
+
 // Explicit code-library and contract allowances, not application instances.
 // Keep each package or file named individually and explain additions here.
 const serviceDependencyAllowlist = [
@@ -42,7 +59,6 @@ const serviceDependencyAllowlist = [
   '^(node:)?path$', // Path string parsing and joining.
   '^(node:)?vm$', // Bounded script execution for caller-owned regex matching with a timeout.
   '^(node:)?(assert/strict|stream|stream/promises|buffer|timers/promises)$', // Node's in-memory primitives: assertions, streams, buffers and timers; no I/O of their own.
-  '^ghost/core/support/clock\\.ts$', // Ghost's Moment Timezone instance, a deprecated export kept for legacy date logic.
   '^ghost/core/server/lib/db-types/date\\.ts$', // Database date codec.
   '^ghost/core/server/lib/db-types/boolean\\.ts$', // Database boolean codec.
   '^ghost/core/server/lib/db-types/json\\.ts$', // Database JSON codec.
@@ -421,11 +437,24 @@ const serviceDependencyDecisions = {
   // owners is counted here too, without a pattern.
   importForm: [
     '^lodash$', // Import individual functions, such as lodash/isEmpty.
-    '^(moment(-timezone)?|luxon|temporal-polyfill)$', // Dates and times go through #support/time; existing date logic uses the deprecated moment export of ghost/core/support/clock.ts.
+    '^(moment(-timezone)?|luxon|temporal-polyfill)$', // Dates and times go through #support/time; only the files in serviceMomentImporters may still import moment-timezone.
     '^(node:)?url$', // Use the global URL; url.parse is deprecated.
     '^(node:)?(fs(/promises)?|os|net)$|^fs-extra$', // No file system, operating system or networking modules: the root passes a loader limited to what is needed.
   ],
 };
+
+// What the service rule lets a service implementation import. $1 is the
+// service name captured by the rule's from.path. Specialist dependencies are
+// checked by specialist-dependencies instead.
+const serviceDependencyExemptions = [
+  ...serviceDependencyAllowlist,
+  ...specialistDependencies.map(({ dependency }) => dependency),
+  ...typesOnlyPackages.map(npm),
+  `^${servicesRoot}/$1/`,
+];
+const serviceMomentImporterFiles = `^(?:${serviceMomentImporters
+  .map((file) => escape(`${servicesRoot}/${file}`))
+  .join('|')})$`;
 
 /*
  * Architectural boundary rules for the monorepo, enforced on the resolved
@@ -455,16 +484,27 @@ module.exports = {
       comment:
         'Wire application dependencies in the root index.ts and inject them into the implementation.',
       severity: 'error',
-      from: serviceImplementations,
+      from: {
+        path: serviceImplementations.path,
+        // One pattern, not a list: gx services verify reads it as a single RegExp.
+        pathNot: `(?:${serviceImplementations.pathNot})|${serviceMomentImporterFiles}`,
+      },
       to: {
-        // $1 is the service name captured by from.path.
-        // Specialist dependencies are checked by specialist-dependencies instead.
-        pathNot: [
-          ...serviceDependencyAllowlist,
-          ...specialistDependencies.map(({ dependency }) => dependency),
-          ...typesOnlyPackages.map(npm),
-          `^${servicesRoot}/$1/`,
-        ],
+        pathNot: serviceDependencyExemptions,
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
+    // The same rule for the files in serviceMomentImporters, which may also
+    // import moment-timezone. The lookahead picks the files; $1 is still the
+    // service name.
+    {
+      name: 'service-dependencies',
+      comment:
+        'Wire application dependencies in the root index.ts and inject them into the implementation.',
+      severity: 'error',
+      from: { path: `(?=${serviceMomentImporterFiles})^${servicesRoot}/([^/]+)/` },
+      to: {
+        pathNot: [...serviceDependencyExemptions, npm('moment-timezone')],
         dependencyTypesNot: ['type-only', 'type-import'],
       },
     },
@@ -503,21 +543,13 @@ module.exports = {
         'A defineService root belongs in server/services/<name>/index.ts, where the service checks apply.',
       severity: 'error',
       from: {
-        path: '^ghost/core/',
-        pathNot: [`^${servicesRoot}/[^/]+/index\\.ts$`, '^ghost/core/support/'],
+        path: '^ghost/',
+        pathNot: `^${servicesRoot}/[^/]+/index\\.ts$`,
       },
       to: {
-        path: '^ghost/core/support/define-service\\.ts$',
+        path: '^#support/service$|^@tryghost/support/service$|^framework/support/(src|build)/service/',
         dependencyTypesNot: ['type-only', 'type-import'],
       },
-    },
-    // Support primitives must be independent of the application they serve.
-    {
-      name: 'support-not-application',
-      comment: 'Support code must not import application code, including shared.',
-      severity: 'error',
-      from: { path: '^ghost/core/support/' },
-      to: { path: '^ghost/', pathNot: '^ghost/core/support/' },
     },
     // Bootstrap composes Core and never the reverse: ghost/index.js starts Ghost
     // through bootstrap, which hands Core what it builds.

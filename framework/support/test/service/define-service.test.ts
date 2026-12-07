@@ -2,9 +2,22 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { IncorrectUsageError } from '@tryghost/errors';
 import sinon from 'sinon';
-import { expectTypeOf } from 'vitest';
-import type { Logger } from '#foundation/logging';
-import { defineService } from '../../../core/support/define-service';
+import { describe, expectTypeOf, it } from 'vitest';
+import { defineService } from '../../src/service/index.ts';
+
+// Stands in for whatever boot hands a root; Support does not know the type.
+type Logger = { info(message: string): void };
+
+// Promise.withResolvers, which the package's TypeScript lib does not declare.
+function withResolvers() {
+  let resolve!: () => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<void>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
 
 describe('defineService', function () {
   it('constructs only at init and reuses the ready instance', async function () {
@@ -30,7 +43,7 @@ describe('defineService', function () {
   });
 
   it('builds from the dependencies boot passes to the first init', async function () {
-    const logging: Logger = require('@tryghost/logging');
+    const logging: Logger = { info() {} };
     type Dependencies = { readonly logging: Logger };
     const root = defineService('Example', ({ logging: logger }: Dependencies) => ({
       logger,
@@ -128,7 +141,7 @@ describe('defineService', function () {
   });
 
   it('shares one pending initialization between callers', async function () {
-    const ready = Promise.withResolvers<void>();
+    const ready = withResolvers();
     const instance = {};
     const create = sinon.stub<[], object>().returns(instance);
     const root = defineService('Example', { create, start: () => ready.promise });
@@ -169,6 +182,7 @@ describe('defineService', function () {
     const instance = {};
     // CommonJS roots return `any`, which hides a promise from the types.
     const create = sinon
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the case under test.
       .stub<[], any>()
       .onFirstCall()
       .returns(Promise.resolve(instance))
@@ -193,6 +207,7 @@ describe('defineService', function () {
     const onUnhandled = (reason: unknown) => unhandled.push(reason);
     const start = sinon.stub();
     const root = defineService('Example', {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hides the promise from the types.
       create: (): any => Promise.reject(new Error('Construction failed')),
       start,
     });
@@ -211,7 +226,7 @@ describe('defineService', function () {
   });
 
   it('rejects every pending caller with the start error and publishes the same instance on retry', async function () {
-    const ready = Promise.withResolvers<void>();
+    const ready = withResolvers();
     const failure = new Error('Startup failed');
     const instance = {};
     const create = sinon.stub<[], object>().returns(instance);
@@ -239,7 +254,7 @@ describe('defineService', function () {
   describe('lifecycle hooks', function () {
     it('publishes the instance only after start resolves', async function () {
       const instance = { value: 42 };
-      const started = Promise.withResolvers<void>();
+      const started = withResolvers();
       const create = sinon.stub().returns(instance);
       const start = sinon.stub().returns(started.promise);
       const root = defineService('Example', {

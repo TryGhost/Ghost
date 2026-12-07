@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordSegmentChanges } from '../../lib/action-log/segments';
 import { transactionOf } from '../../lib/ensure-transaction';

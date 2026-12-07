@@ -31,6 +31,7 @@ same package exports.
 | `async`       | `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                              |
 | `collections` | `AutoFillingMap`                                                                                         |
 | `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                   |
+| `service`     | `defineService()`; type `ServiceLifecycle`                                                               |
 | `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()` |
 
 ### Async
@@ -80,9 +81,9 @@ The current time and calendar dates in IANA timezones. Calendar dates are ISO
   in the timezone.
 - `addDays(date, days)` and `daysBetween(from, to)` do calendar arithmetic.
 
-Existing Moment Timezone date logic uses the deprecated `moment` export of
-[`ghost/core/support/clock.ts`](../../ghost/core/support/README.md#clock),
-which stays with Ghost because it is Ghost's configured Moment instance.
+Support does not export Moment and does not depend on it. The few Ghost files
+whose date logic still uses Moment Timezone import it directly, as the
+[dependency rules](../../docs/practices/dependencies.md#import-forms) allow.
 
 ### Module
 
@@ -171,6 +172,132 @@ The Oxlint rule `ghost/shared-module-shape` requires every
 optionally followed by a type-only `satisfies` or `as`, and no other runtime
 value; type exports are allowed. See the
 [ESLint configuration README](../../tools/configs/eslint/README.md).
+
+### Service
+
+`defineService(name, create)` gives a Ghost Core service root `init()`,
+`stop()` and a `.service` getter:
+
+```ts
+import { defineService } from '#support/service';
+
+export default defineService('Example', () => new ExampleService());
+```
+
+`name` identifies the service in the error raised when it is used before
+initialization. The `create` callback runs when `init()` is called, not when
+the root is declared. `create` is synchronous: it builds and returns the
+instance, and work that must be awaited goes in a `start` hook (see
+[Starting and stopping](#starting-and-stopping)). The types reject a `create`
+that returns a promise. They cannot see one behind `any`, so `init()` also
+rejects one at runtime with an `IncorrectUsageError` and publishes nothing, as
+when `create` throws.
+
+Each `defineService` call keeps its own state, and Support keeps none of its
+own. The [services guide](../../ghost/core/server/services/README.md) says
+where Ghost's roots live, what boot passes them and when it initializes them.
+
+#### Responsibilities
+
+- **The caller that owns startup** awaits `init()` before code uses the
+  service, even when the root has no `start` hook.
+- **The author of the `create` callback** constructs the instance and returns
+  it synchronously. Startup work that must be awaited before the service is
+  ready belongs in `start`. Neither may recursively initialize its own service
+  root.
+- **Consumers** use `.service` after initialization. Reading it earlier throws.
+
+#### Dependencies
+
+`create` may take one argument: the dependencies the caller of `init()` hands
+it. Support does not know that type. `defineService` takes the type `create`
+declares on its parameter, and `init()` then requires an argument of that type
+and passes it to `create`. A root whose `create` takes nothing is initialized
+with `init()`. Only the call that runs `create` uses the argument.
+
+```ts
+export default defineService('Example', ({ logging }: { logging: Logger }) => {
+  return new ExampleService({ logging });
+});
+
+await example.init({ logging });
+```
+
+#### Readiness and retries
+
+Concurrent calls to `init()` share one attempt. After successful
+initialization, subsequent calls retain the same instance. If `create` throws,
+`init()` rejects with that error and `.service` remains unavailable. A later
+explicit call to `init()` invokes `create` again; there is no automatic retry.
+
+The callback author must release resources acquired during a failed attempt
+before throwing. For example, remove listeners already registered or stop
+timers already started by that attempt.
+
+`defineService` resets its own initialization state after failure. It cannot
+release those resources: it has no knowledge of the callback's startup work
+and has not received a ready instance. Without cleanup, a retry could leave
+both the failed and successful instances listening for the same event.
+
+A service that acquires resources can leave this cleanup to `defineService` by
+acquiring them in a `start` hook instead.
+
+#### Starting and stopping
+
+Pass an object instead of a callback to separate what a service builds once
+from what it acquires on each start:
+
+```ts
+defineService('Example', {
+  create: () => new ExampleService(dependencies),
+  start: (service) => service.subscribeEvents(),
+  stop: (service) => service.unsubscribeEvents(),
+});
+```
+
+- **`create`** runs once per process. The instance survives `stop()`, so
+  consumers that hold it keep a valid reference.
+- **`start`** runs after `create`, and again on each `init()` that follows a
+  `stop()`. `.service` is unavailable until the first `start` resolves.
+- **`stop`** drains pending work and releases what `start` acquired.
+  `root.stop()` does nothing unless the service is started. `.service` stays
+  readable afterwards.
+
+Call `stop()` only after `init()` has resolved, and `init()` only after a
+`stop()` has resolved. Overlapping the two is not supported.
+
+If `start` fails, `defineService` calls `stop` and rejects `init()` with the
+original error, so `stop` must be safe after a partial `start`. A retry runs
+`start` again without calling `create`. If that cleanup throws, its error
+replaces the original. If `stop` fails, `stop()` rejects and a later `init()`
+still starts the service.
+
+`defineService` does not know when the application stops. Whoever owns
+shutdown connects the two, for example by registering `root.stop()` as a
+cleanup task. Hooks run with no deadline of their own. A root without hooks
+has a `stop()` that does nothing. Background job registration is not a hook
+`defineService` provides.
+
+#### Transitional extras
+
+An optional third argument preserves helpers that still accompany a service
+root:
+
+```ts
+const example = defineService('Example', createService, { isAvailable });
+example.extras.isAvailable();
+```
+
+The supplied object and its member types are retained. Without that argument
+the root exposes only `init`, `stop` and `service`. The helper never invokes
+extras or assigns them lifecycle meaning. They do not change readiness,
+initialization retries or resource ownership; each caller must respect the
+extra's documented timing.
+
+This is a temporary migration interface. The
+[services guide](../../ghost/core/server/services/README.md#standard-root-contract)
+describes how to catalogue extras while their eventual ownership is
+established.
 
 ## Develop
 

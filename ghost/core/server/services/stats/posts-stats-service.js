@@ -1,5 +1,5 @@
 const errors = require('@tryghost/errors');
-const { moment } = require('../../../support/clock');
+const moment = require('moment-timezone');
 
 // Import source normalization from ReferrersStatsService
 const { normalizeSource } = require('./referrers-stats-service');

@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import { isRecommendationUrl, PATH_SUFFIX } from './recommendation-url';
 import type {
   IncomingRecommendationController,

@@ -264,7 +264,6 @@ test('the boot call the generator prints and the guides show is the one services
   );
   for (const [guide, service] of [
     ['ghost/core/server/services/README.md', name],
-    ['ghost/core/support/README.md', 'example'],
     ['.agents/skills/add-service/SKILL.md', name],
   ] as const) {
     const source = readFileSync(path.join(repo, guide), 'utf8');
@@ -282,7 +281,6 @@ test('generated output passes real lint, boundary and inventory checks with no r
   for (const file of [
     '.dependency-cruiser.cjs',
     'tools/scripts/ci/service-dependency-resolver.mjs',
-    'ghost/core/support/define-service.ts',
     'ghost/core/site-dependencies.ts',
     // SiteDependencies names the limits module's type.
     'ghost/shared/limits/index.ts',

@@ -153,8 +153,7 @@ module.exports = {
       ),
     ];
   },
-  'ghost/core/{server,support,shared,frontend}/**/*.{js,ts}': (files) =>
-    buildBoundaryCommand(files),
+  'ghost/core/{server,shared,frontend}/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'ghost/{bootstrap,bin}/**/*.ts': (files) => buildBoundaryCommand(files),
   'ghost/shared/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
   'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),

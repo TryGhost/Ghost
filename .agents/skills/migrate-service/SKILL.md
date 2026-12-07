@@ -17,7 +17,7 @@ complete the root instead.
 
 - Read the root and nearest `AGENTS.md`, the
   [services guide](../../../ghost/core/server/services/README.md),
-  [Support contract](../../../ghost/core/support/README.md#service-initialization),
+  [Support contract](../../../framework/support/README.md#service),
   [testing guide](../../../docs/contributing/testing.md) and
   [contribution workflow](../../../docs/contributing/workflow.md).
 - Inspect status, existing branches/worktrees and related PRs. Preserve unrelated

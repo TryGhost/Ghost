@@ -30,6 +30,11 @@
       "types": "./build/module/index.d.ts",
       "default": "./build/module/index.js"
     },
+    "./service": {
+      "source": "./src/service/index.ts",
+      "types": "./build/service/index.d.ts",
+      "default": "./build/service/index.js"
+    },
     "./time": {
       "source": "./src/time/index.ts",
       "types": "./build/time/index.d.ts",
@@ -54,9 +59,11 @@
     "@internal/cfg-typescript": "workspace:*",
     "@internal/cfg-vitest": "workspace:*",
     "@types/node": "catalog:",
+    "@types/sinon": "catalog:",
     "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint": "catalog:",
+    "sinon": "catalog:",
     "type-fest": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
