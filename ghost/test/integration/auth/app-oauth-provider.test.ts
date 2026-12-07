@@ -757,18 +757,16 @@ describe("Better Auth's OAuth provider for apps", function () {
         }
       });
 
-      it('accepts a row with its expiry as a string and columns it does not read', async function () {
+      // Not an expiry as a string: the provider compares the row's expiresAt with a Date itself
+      // and, since 1.7.29, refuses one it can't compare. The adapter always returns a Date.
+      it('accepts a row with columns it does not read', async function () {
         const auth = build({ apps: true });
         const id = installationId();
         await auth.api.reconcileAppClient({
           body: { installationId: id, active: true, scopes: ['post:browse'] },
         });
         const session = await staffSession(auth);
-        await changeSessionRows(auth, (row) => ({
-          ...row,
-          expiresAt: (row.expiresAt as Date).toISOString(),
-          unread: 'column',
-        }));
+        await changeSessionRows(auth, (row) => ({ ...row, unread: 'column' }));
 
         const token = await issue(auth, { id, sessionId: session.id });
 
