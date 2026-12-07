@@ -200,14 +200,20 @@ function setup({
 
   // A browser: requests carry the cookies earlier responses set
   const jar = new Map<string, string>();
-  async function request(path: string, init: { method?: string; body?: unknown } = {}) {
+  async function request(
+    path: string,
+    init: { method?: string; body?: unknown; extraCookies?: string[] } = {},
+  ) {
     const response = await auth.handler(
       new Request(`${ORIGIN}/api/auth${path}`, {
         method: init.method ?? (init.body ? 'POST' : 'GET'),
         headers: {
           origin: ORIGIN,
           'content-type': 'application/json',
-          cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
+          cookie: [...jar]
+            .map(([name, value]) => `${name}=${value}`)
+            .concat(init.extraCookies ?? [])
+            .join('; '),
         },
         body: init.body ? JSON.stringify(init.body) : undefined,
       }),
@@ -225,9 +231,10 @@ function setup({
     return { status: response.status, body: text ? JSON.parse(text) : null };
   }
 
-  const signIn = (id = 'staff', body: Row = {}) =>
+  const signIn = (id = 'staff', body: Row = {}, extraCookies?: string[]) =>
     request('/sign-in/email', {
       body: { email: `${id}@example.com`, password: PASSWORD, ...body },
+      extraCookies,
     });
   const verify = (code: string) => request('/device-verification/verify', { body: { code } });
   const sessionsOf = (id: string) => db.session.filter((row) => row.userId === id);
@@ -392,6 +399,25 @@ describe('ghostDeviceVerification', function () {
 
       assert.equal((await signIn('other')).status, 403);
     });
+
+    for (const order of ['before', 'after'] as const) {
+      it(`is honoured when a copy another host set comes ${order} it`, async function () {
+        const { signIn, jar, sent } = await trustedBrowser();
+        const real = `${DEVICE_COOKIE}=${jar.get(DEVICE_COOKIE)}`;
+        const [, expiresAt] = jar.get(DEVICE_COOKIE)!.split('.');
+        const tossed = `${DEVICE_COOKIE}=staff.${expiresAt}.not-our-signature`;
+        jar.delete(DEVICE_COOKIE);
+
+        const response = await signIn(
+          'staff',
+          {},
+          order === 'before' ? [tossed, real] : [real, tossed],
+        );
+
+        assert.equal(response.status, 200);
+        assert.equal(sent.length, 1);
+      });
+    }
 
     it('is refused once expired, even if the browser kept it', async function () {
       const { signIn, jar } = await trustedBrowser();

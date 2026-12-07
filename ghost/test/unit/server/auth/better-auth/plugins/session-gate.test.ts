@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth/minimal';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { createAuthEndpoint, sessionMiddleware } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
+import { makeSignature } from 'better-auth/crypto';
 import { ghostSessionGate } from '../../../../../../core/server/auth/better-auth/plugins/session-gate';
 
 type Row = Record<string, unknown>;
@@ -63,6 +64,7 @@ function setup({ verified = true }: { verified?: boolean } = {}) {
     verification: [],
   };
 
+  const logs: string[] = [];
   const auth = betterAuth({
     baseURL: ORIGIN,
     secret: 'a'.repeat(64),
@@ -85,7 +87,7 @@ function setup({ verified = true }: { verified?: boolean } = {}) {
     },
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
-    logger: { disabled: true },
+    logger: { log: (level, message) => logs.push(`${level}: ${message}`) },
     plugins: [ghostSessionGate(), probes],
   });
 
@@ -106,7 +108,19 @@ function setup({ verified = true }: { verified?: boolean } = {}) {
     return { status: response.status, body: await response.json() };
   };
 
-  return { auth, db, signIn, get, user: () => db.user[0] };
+  const signOut = async (cookie: string) => {
+    const response = await auth.handler(
+      new Request(`${ORIGIN}/api/auth/sign-out`, {
+        method: 'POST',
+        headers: { cookie, origin: ORIGIN, 'content-type': 'application/json' },
+        body: '{}',
+      }),
+    );
+    return response.status;
+  };
+  const sessionFor = (cookie: string) => auth.api.getSession({ headers: new Headers({ cookie }) });
+
+  return { auth, db, logs, signIn, signOut, sessionFor, get, user: () => db.user[0] };
 }
 
 describe('ghostSessionGate', function () {
@@ -183,5 +197,105 @@ describe('ghostSessionGate', function () {
     const { get } = setup();
 
     assert.deepEqual((await get('/test/cookies', OTHER_COOKIES)).body, { cookie: OTHER_COOKIES });
+  });
+
+  describe('repeated session cookie', function () {
+    // A copy another host set on a parent domain: signed under another secret
+    const tossed = async (token = 'their-session-token') =>
+      `${SESSION_COOKIE}=${encodeURIComponent(`${token}.${await makeSignature(token, 'b'.repeat(64))}`)}`;
+
+    for (const order of ['before', 'after'] as const) {
+      it(`keeps the live copy when a tossed one comes ${order} it`, async function () {
+        const { signIn, get, logs } = setup();
+        const session = await signIn();
+        const other = await tossed();
+        const pairs = order === 'before' ? [other, session] : [session, other];
+        const cookie = `pref=%F0%9F%98%80; ${pairs.join('; ')}; other=a%20b`;
+
+        assert.deepEqual((await get('/test/whoami', cookie)).body, { userId: 'staff' });
+        assert.deepEqual((await get('/test/cookies', cookie)).body, {
+          cookie: `pref=%F0%9F%98%80; ${session}; other=a%20b`,
+        });
+        assert.deepEqual(logs, [
+          'warn: Request sent 2 session cookies (one valid)',
+          'warn: Request sent 2 session cookies (one valid)',
+        ]);
+      });
+
+      it(`keeps the live copy for auth.api.getSession when a tossed one comes ${order} it`, async function () {
+        const { auth, signIn } = setup();
+        const session = await signIn();
+        const other = await tossed();
+        const pairs = order === 'before' ? [other, session] : [session, other];
+
+        const result = await auth.api.getSession({
+          headers: new Headers({ cookie: pairs.join('; ') }),
+        });
+
+        assert.equal(result?.user.id, 'staff');
+      });
+
+      it(`keeps the live copy when a forged one comes ${order} it`, async function () {
+        const { signIn, get } = setup();
+        const session = await signIn();
+        // A real token under a made-up signature
+        const token = decodeURIComponent(session.slice(SESSION_COOKIE.length + 1)).split('.')[0];
+        const forged = `${SESSION_COOKIE}=${encodeURIComponent(`${token}.${'A'.repeat(43)}=`)}`;
+        const pairs = order === 'before' ? [forged, session] : [session, forged];
+
+        assert.deepEqual((await get('/test/whoami', pairs.join('; '))).body, { userId: 'staff' });
+      });
+      it(`signs out the live copy when a tossed one comes ${order} it`, async function () {
+        const { signIn, signOut, sessionFor, db } = setup();
+        const session = await signIn();
+        const other = await tossed();
+
+        assert.equal(
+          await signOut(order === 'before' ? `${other}; ${session}` : `${session}; ${other}`),
+          200,
+        );
+
+        assert.equal(await sessionFor(session), null);
+        assert.equal(db.session.length, 0);
+      });
+    }
+
+    it('signs out every live copy, and only those', async function () {
+      const { signIn, signOut, sessionFor, logs } = setup();
+      const [first, second, unrelated] = [await signIn(), await signIn(), await signIn()];
+
+      assert.equal(await signOut(`${first}; ${await tossed()}; ${second}`), 200);
+
+      assert.equal(await sessionFor(first), null);
+      assert.equal(await sessionFor(second), null);
+      assert.equal((await sessionFor(unrelated))?.user.id, 'staff');
+      assert.deepEqual(logs, ['warn: Sign-out sent 3 session cookies (several valid)']);
+    });
+
+    it('runs anonymous when two copies are live sessions', async function () {
+      const { signIn, get, logs } = setup();
+      const cookie = `${await signIn()}; ${OTHER_COOKIES}; ${await signIn()}`;
+
+      assert.equal((await get('/test/whoami', cookie)).status, 401);
+      assert.deepEqual((await get('/test/cookies', cookie)).body, { cookie: OTHER_COOKIES });
+      assert.ok(logs.includes('warn: Request sent 2 session cookies (several valid)'));
+    });
+
+    it('runs anonymous when no copy is a live session', async function () {
+      const { get, logs } = setup();
+      const cookie = `${await tossed('one')}; ${OTHER_COOKIES}; ${await tossed('two')}`;
+
+      assert.deepEqual((await get('/test/cookies', cookie)).body, { cookie: OTHER_COOKIES });
+      assert.deepEqual(logs, ['warn: Request sent 2 session cookies (none valid)']);
+    });
+
+    it('still deletes the live copy of a suspended user', async function () {
+      const { signIn, get, db, user } = setup();
+      const cookie = `${await tossed()}; ${await signIn()}`;
+      user().status = 'inactive';
+
+      assert.deepEqual((await get('/test/cookies', cookie)).body, { cookie: '' });
+      assert.equal(db.session.length, 0);
+    });
   });
 });
