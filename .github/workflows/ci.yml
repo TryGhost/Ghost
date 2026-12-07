@@ -9,6 +9,7 @@ on:
       - main
       - 'v[0-9]+.*' # Matches any release branch, e.g. v6.0.3, v12.1.0
       - '[0-9]+.x' # Matches any major version branch, e.g. 5.x, 23.x
+      - seven # Ghost 7 development branch
     tags:
       - 'v[0-9]*' # Version tags trigger release publishing (npm, GitHub Release, Docker)
 
