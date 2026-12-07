@@ -364,7 +364,7 @@ describe('Newsletters API', function () {
             layout: 'flat',
             card_color: null,
             card_corners: 'rounded',
-            content_width: 'default',
+            content_width: 'wide',
             line_spacing: 'default',
             divider_style: 'thin',
             show_byline: true,

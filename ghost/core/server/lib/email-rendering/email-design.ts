@@ -170,10 +170,11 @@ export const getEmailDesign = (settings: EmailDesignSettings) => {
 // On phones `.wrapper` adds 10px padding inside the table's border spacing.
 const MOBILE_WRAPPER_PADDING = 10;
 
+// `wide` is today's look and the default.
 const CONTENT_WIDTHS = {
-  narrow: { desktop: 72, mobile: 28 },
-  default: { desktop: 44, mobile: 24 },
   wide: { desktop: 20, mobile: 20 },
+  medium: { desktop: 44, mobile: 24 },
+  narrow: { desktop: 72, mobile: 28 },
 } as const;
 
 // `textLineHeight` is for text set directly in the content cell, callouts and

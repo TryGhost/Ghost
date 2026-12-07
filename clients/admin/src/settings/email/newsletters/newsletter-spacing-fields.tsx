@@ -14,9 +14,9 @@ import { Inline } from '@tryghost/shade/primitives';
 import type { ContentWidth, LineSpacing } from './newsletter-spacing';
 
 const CONTENT_WIDTH_OPTIONS: { value: ContentWidth; label: string }[] = [
-  { value: 'narrow', label: 'Narrow' },
-  { value: 'default', label: 'Default' },
   { value: 'wide', label: 'Wide' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'narrow', label: 'Narrow' },
 ];
 
 export const ContentWidthField: React.FC<{

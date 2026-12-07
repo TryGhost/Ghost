@@ -38,7 +38,7 @@ export const DEFAULT_NEWSLETTER_DESIGN: NewsletterDesign = {
   layout: 'flat',
   cardColor: null,
   cardCorners: 'rounded',
-  contentWidth: 'default',
+  contentWidth: 'wide',
   lineSpacing: 'default',
   dividerStyle: 'thin',
   showByline: true,
@@ -47,7 +47,7 @@ export const DEFAULT_NEWSLETTER_DESIGN: NewsletterDesign = {
 
 const LAYOUTS: readonly NewsletterLayout[] = ['flat', 'card'];
 const CARD_CORNERS: readonly CardCorners[] = ['square', 'rounded'];
-const CONTENT_WIDTHS: readonly ContentWidth[] = ['narrow', 'default', 'wide'];
+const CONTENT_WIDTHS: readonly ContentWidth[] = ['wide', 'medium', 'narrow'];
 const LINE_SPACINGS: readonly LineSpacing[] = ['tight', 'default', 'loose'];
 const DIVIDER_STYLES: readonly DividerStyle[] = ['thin', 'dots', 'short'];
 

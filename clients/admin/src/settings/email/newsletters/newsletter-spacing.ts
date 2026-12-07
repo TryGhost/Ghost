@@ -19,15 +19,15 @@ export interface LineSpacingValues {
   paragraphGap: number;
 }
 
-export type ContentWidth = 'narrow' | 'default' | 'wide';
+export type ContentWidth = 'wide' | 'medium' | 'narrow';
 export type LineSpacing = 'tight' | 'default' | 'loose';
 
 // Spread across the range of the original margin slider (20–72px), so no option is
-// tighter than today's emails. Wide matches today.
+// tighter than today's emails. Wide matches today and is the default.
 export const CONTENT_WIDTHS: Record<ContentWidth, ContentWidthValues> = {
-  narrow: { desktop: 72, mobile: 28 },
-  default: { desktop: 44, mobile: 24 },
   wide: { desktop: 20, mobile: 20 }, // today
+  medium: { desktop: 44, mobile: 24 },
+  narrow: { desktop: 72, mobile: 28 },
 };
 
 export const LINE_SPACINGS: Record<LineSpacing, LineSpacingValues> = {
@@ -42,7 +42,7 @@ export interface NewsletterSpacing {
 }
 
 export const DEFAULT_SPACING: NewsletterSpacing = {
-  contentWidth: 'default',
+  contentWidth: 'wide',
   lineSpacing: 'default',
 };
 

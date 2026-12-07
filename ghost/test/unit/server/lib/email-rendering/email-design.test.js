@@ -680,9 +680,9 @@ describe('getEmailDesignOptions', function () {
 
   it('maps each content width to desktop and mobile gutters', function () {
     const expected = {
-      narrow: { desktop: 72, mobile: 28 },
-      default: { desktop: 44, mobile: 24 },
       wide: { desktop: 20, mobile: 20 },
+      medium: { desktop: 44, mobile: 24 },
+      narrow: { desktop: 72, mobile: 28 },
     };
     for (const [contentWidth, { desktop, mobile }] of Object.entries(expected)) {
       const result = getEmailDesignOptions({ contentWidth });

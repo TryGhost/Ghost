@@ -382,7 +382,7 @@ describe('Email Preview API', function () {
           card_corners: 'rounded',
           background_color: '#e8e2d6',
           header_background_color: '#ffe9a8',
-          content_width: 'default',
+          content_width: 'medium',
         },
         { context: { internal: true } },
       );

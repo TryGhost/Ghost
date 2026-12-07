@@ -25,10 +25,7 @@ function loadMigration(slug: string) {
 type Migration = ReturnType<typeof loadMigration>;
 
 /** The migrations that add the newsletter design options, in the order they run. */
-const migrations: Migration[] = [
-  'add-design-options-to-newsletters',
-  'set-existing-newsletters-content-width-to-wide',
-].map(loadMigration);
+const migrations: Migration[] = ['add-design-options-to-newsletters'].map(loadMigration);
 
 /** Runs one step of `migration` as knex-migrator does: in a transaction when it asks for one. */
 const run = (migration: Migration, step: 'up' | 'down') =>
@@ -91,7 +88,7 @@ describe('Migrations: newsletter design options', function () {
     await migrate();
   });
 
-  it('adds the design options, with existing newsletters set to the wide content width', async function () {
+  it("adds the design options, with existing newsletters keeping today's look", async function () {
     await insert('Existing');
 
     await migrate();
@@ -119,15 +116,17 @@ describe('Migrations: newsletter design options', function () {
     assert.deepEqual(everyContentWidth, ['wide']);
   });
 
-  it('gives a newsletter added after the migration the default content width', async function () {
+  it('gives a newsletter added after the migration the same look as existing ones', async function () {
+    await insert('Existing');
     await migrate();
 
     await insert('Added later');
 
-    assert.equal((await designOf('Added later')).content_width, 'default');
+    assert.deepEqual(await designOf('Added later'), await designOf('Existing'));
+    assert.equal((await designOf('Added later')).content_width, 'wide');
   });
 
-  it('keeps existing newsletters wide when it runs again', async function () {
+  it('leaves existing newsletters as they are when it runs again', async function () {
     await insert('Existing');
     await migrate();
 

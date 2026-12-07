@@ -149,8 +149,8 @@ const schema = {
       type: 'string',
       maxlength: 50,
       nullable: false,
-      defaultTo: 'default',
-      validations: { isIn: [['narrow', 'default', 'wide']] },
+      defaultTo: 'wide',
+      validations: { isIn: [['wide', 'medium', 'narrow']] },
     },
     line_spacing: {
       type: 'string',
