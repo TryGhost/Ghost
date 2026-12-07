@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import UpdateCheckJob from '../../../core/server/services/update-check/jobs/update-check-job';
 
 const logging = require('@tryghost/logging');
+const mailService = require('../../../core/server/lib/mail');
 const models = require('../../../core/server/models');
 const { agentProvider, configUtils } = require('../../utils/e2e-framework');
 const { getInstance: getJobsService } = require('../../../core/server/services/jobs-service');
@@ -84,6 +85,17 @@ describe('Job: Update check', function () {
       { context: { internal: true }, withRelated: ['roles'] },
     );
     await owner.save({ status: 'active' }, { patch: true, context: { internal: true } });
+    for (const status of ['active', 'inactive']) {
+      await models.User.add(
+        {
+          name: `${status} Administrator`,
+          email: `${status}-administrator@example.com`,
+          roles: ['Administrator'],
+          status,
+        },
+        { context: { internal: true } },
+      );
+    }
 
     const nextCheckTimestamp = Math.floor(Date.now() / 1000) + 86400;
     mockUpdateServer = http.createServer((req, res) => {
@@ -118,11 +130,20 @@ describe('Job: Update check', function () {
     configUtils.set('mail:transport', 'stub');
 
     const loggingInfoSpy = sinon.spy(logging, 'info');
+    const sendMail = sinon.spy(mailService.GhostMailer.prototype, 'send');
 
     await getJobsService().dispatch(new UpdateCheckJob());
 
     const completed = await waitFor(() => jobCompleted(loggingInfoSpy, 'update-check'));
     assert.ok(completed, 'the dispatched job completes under the update-check type');
+    assert.deepEqual(
+      sendMail
+        .getCalls()
+        .map((call) => call.args[0].to)
+        .sort(),
+      ['active-administrator@example.com', 'ghost@example.com'],
+      'the alert is emailed to the active Owner and Administrators only',
+    );
 
     const setting = await models.Settings.findOne(
       { key: 'notifications' },
