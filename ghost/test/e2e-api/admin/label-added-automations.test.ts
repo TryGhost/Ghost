@@ -34,7 +34,6 @@ describe('Label-added automation enrollment', function () {
     automations = [];
     const isSet = sinon.stub(labs, 'isSet').callThrough();
     isSet.withArgs('automations').returns(true);
-    isSet.withArgs('automationsLeadMagnets').returns(true);
   });
 
   afterEach(async function () {
