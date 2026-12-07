@@ -47,7 +47,10 @@ type EmailSend = {
 
 /** What happened to one send: why it wasn't sent, or what to record about it. */
 type EmailSendResult = { emailSend: EmailSend } & (
-  | { sent: false; err: unknown }
+  | {
+      sent: false;
+      err: unknown;
+    }
   | {
       sent: true;
       toRecord: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>;
