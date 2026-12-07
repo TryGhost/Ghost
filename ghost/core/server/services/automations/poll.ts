@@ -544,13 +544,13 @@ const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailS
 };
 
 const sendEmailBatch = async ({
-  memberWelcomeEmailService,
   batch,
+  memberWelcomeEmailService,
   trackClicks,
   trackOpens,
 }: Readonly<{
-  memberWelcomeEmailService: MemberWelcomeEmailService;
   batch: readonly EmailSend[];
+  memberWelcomeEmailService: MemberWelcomeEmailService;
   trackClicks: boolean;
   trackOpens: boolean;
 }>): Promise<EmailSendResult[]> => {
@@ -633,8 +633,8 @@ const sendEmails = async ({
   const batchResults = await Promise.all(
     batches.map(async (batch) => {
       const sendResults = await sendEmailBatch({
-        memberWelcomeEmailService,
         batch,
+        memberWelcomeEmailService,
         trackClicks,
         trackOpens,
       });
