@@ -43,7 +43,7 @@ export function buildGuide(themes: Theme[] = THEMES, siteDefault?: SiteDefaultNe
   const lines = [
     '# Email test kit',
     '',
-    `${themes.length} versions of the same newsletter email, each with different design settings.`,
+    `${themes.length} versions of a newsletter email, each with different design settings.`,
     `Together the first ${coverage.length} use every newsletter design option, so a problem in any`,
     'email client shows up in at least one of them.',
     ...(coverage.length < themes.length
@@ -79,6 +79,9 @@ export function buildGuide(themes: Theme[] = THEMES, siteDefault?: SiteDefaultNe
         : 'Shown to a **paid** member, so the whole post is visible.',
       '',
     );
+    if (theme.shortPost) {
+      lines.push('Uses a post of three short paragraphs instead of the long one.', '');
+    }
     if (changes.length > 0) {
       lines.push('Settings changed from a new newsletter:', '');
       lines.push(...changes.map((change) => `- ${change}`), '');

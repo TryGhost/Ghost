@@ -1,4 +1,4 @@
-// The email test kit's themes: one dedicated newsletter set up nine ways, each
+// The email test kit's themes: one dedicated newsletter set up several ways, each
 // rendered from the kit's own post. Between them the themes use every allowed value
 // of every newsletter design setting (test/email-test-kit.test.ts checks this
 // against Ghost's schema), so a client problem with any option shows up in one file.
@@ -21,6 +21,9 @@ export type Theme = {
   // instead of the kit's own newsletter. Its settings come from the site, so it is
   // not part of the every-option coverage.
   siteDefault?: true;
+  // Renders a post of a few lines instead of the kit's long one, so the end of the
+  // email sits right under the header.
+  shortPost?: true;
   // What to check in this file, in plain words.
   lookFor: string[];
 };
@@ -323,8 +326,34 @@ export const THEMES: Theme[] = [
     ],
   },
   {
+    id: 'short-footer',
+    file: '10-short-footer.html',
+    title: 'Short post, full footer',
+    summary:
+      'A post of a few lines with every footer part switched on, so the footer is easy to check without scrolling.',
+    memberStatus: 'paid',
+    shortPost: true,
+    settings: {
+      feedback_enabled: true,
+      show_comment_cta: true,
+      show_subscription_details: true,
+      show_latest_posts: true,
+      show_share_button: true,
+      show_badge: true,
+      footer_content:
+        '<p>This is custom footer text set on the newsletter. It can hold <a href="https://ghost.org">a link</a>.</p>',
+    },
+    lookFor: [
+      'The post is only three short paragraphs, so the end of the email comes straight after the header.',
+      'Feedback buttons (like and dislike), a comment button and a share button in one row, evenly spaced.',
+      'Latest posts with thumbnails, then subscription details, each clearly separated from the part above.',
+      'The custom footer text with a link, the unsubscribe line and the "Powered by Ghost" badge, centred and in that order.',
+      'The spacing between the footer parts looks even, and nothing touches the edges on a phone.',
+    ],
+  },
+  {
     id: 'current-default',
-    file: '10-current-default.html',
+    file: '11-current-default.html',
     title: 'Current default newsletter',
     summary:
       "The site's default newsletter, exactly as it is set up at the moment the kit was made.",

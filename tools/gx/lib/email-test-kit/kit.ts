@@ -190,22 +190,54 @@ export function findLocalImages(html: string, siteUrl: string): string[] {
   return urls.filter((url) => isLocalUrl(url, siteUrl));
 }
 
-async function createPost(api: AdminApi): Promise<string> {
-  const post: unknown = JSON.parse(await fs.readFile(POST_PATH, 'utf8'));
+function paragraph(text: string) {
+  return {
+    children: [
+      { detail: 0, format: 0, mode: 'normal', style: '', text, type: 'extended-text', version: 1 },
+    ],
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    type: 'paragraph',
+    version: 1,
+  };
+}
+
+// A post of a few lines, for themes that check the end of the email.
+const SHORT_POST = {
+  root: {
+    children: [
+      paragraph('This is a short post, so the footer sits close to the top of the email.'),
+      paragraph(
+        'Most newsletters are longer than this, but a quick note or an announcement can be only a few lines.',
+      ),
+      paragraph('Everything under this line belongs to the newsletter, not to the post.'),
+    ],
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    type: 'root',
+    version: 1,
+  },
+};
+
+async function createPost(api: AdminApi, short: boolean): Promise<string> {
+  const post: unknown = short ? SHORT_POST : JSON.parse(await fs.readFile(POST_PATH, 'utf8'));
   return idOf(
     first(
       await api('POST', 'posts/', {
         posts: [
           {
-            title: 'Email test kit post (temp)',
+            title: short ? 'Email test kit short post (temp)' : 'Email test kit post (temp)',
             status: 'draft',
             lexical: JSON.stringify(post),
             // Paid-only, so free members are cut off at the post's paywall card
             // and paid members see everything.
             visibility: 'paid',
             feature_image: PUBLIC_IMAGES.featureImage,
-            custom_excerpt:
-              'One post with every card Ghost can put in an email, for checking how email clients show them.',
+            custom_excerpt: short
+              ? 'A post of a few lines, for checking the end of the email.'
+              : 'One post with every card Ghost can put in an email, for checking how email clients show them.',
           },
         ],
       }),
@@ -271,7 +303,7 @@ export type EmailTestKitResult = {
 
 // Renders the themes against a running Ghost and writes them to `outputDir`. With every
 // theme the folder is replaced and gets the guide and the zip; with some, only their
-// files are rewritten. The temporary post is always deleted.
+// files are rewritten. The temporary posts are always deleted.
 export async function generateEmailTestKit({
   api,
   siteUrl,
@@ -291,11 +323,15 @@ export async function generateEmailTestKit({
   const siteDefault = themes.some((theme) => theme.siteDefault)
     ? await findSiteDefaultNewsletter(api)
     : undefined;
-  const postId = await createPost(api);
+  // One temporary post per length the themes ask for, made when first needed.
+  const postIds = new Map<boolean, string>();
   const rendered: { theme: Theme; html: string }[] = [];
   try {
     for (const theme of themes) {
       onProgress(theme);
+      const short = theme.shortPost === true;
+      const postId = postIds.get(short) ?? (await createPost(api, short));
+      postIds.set(short, postId);
       if (!theme.siteDefault) {
         assert(newsletterId);
         await applySettings(api, newsletterId, theme, themeSettings(theme));
@@ -303,7 +339,9 @@ export async function generateEmailTestKit({
       rendered.push({ theme, html: await render(api, postId, theme, siteUrl) });
     }
   } finally {
-    await api('DELETE', `posts/${postId}/`);
+    for (const postId of postIds.values()) {
+      await api('DELETE', `posts/${postId}/`);
+    }
   }
 
   const complete = themes.length === THEMES.length;
