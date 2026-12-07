@@ -1653,7 +1653,7 @@ jobs:
             pids+=($!)
           fi
           if [[ ",${PLAYWRIGHT_PROJECTS}," == *",@tryghost/admin,"* ]]; then
-            timeout 30m pnpm nx run-many -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 test:acceptance:shard-4 -p @tryghost/admin --skip-nx-cache &
+            timeout 30m pnpm nx run-many -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 test:acceptance:shard-4 -p @tryghost/admin &
             pids+=($!)
           fi
 
