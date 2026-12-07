@@ -1,5 +1,7 @@
 import type { LastSeenAtUpdaterEventHandlers } from './server/services/members-events/event-handlers';
+import type { MembersApiEventHandlers } from './server/services/members/members-api/event-handlers';
 import type { GhostEventBus } from './shared/event-bus';
+import { EmailSuppressedEvent } from './shared/events/email-suppressed-event';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
 
 export interface RegisterInInitCoreDependencies {
@@ -9,6 +11,7 @@ export interface RegisterInInitCoreDependencies {
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
+  membersApi: MembersApiEventHandlers;
 }
 
 /**
@@ -31,7 +34,12 @@ export function registerInInitCore(_deps: RegisterInInitCoreDependencies): void 
 export function registerInInitServices({
   eventBus,
   lastSeenAtUpdater,
+  membersApi,
 }: RegisterInInitServicesDependencies): void {
+  eventBus.register(EmailSuppressedEvent, {
+    afterCommit: [(event) => membersApi.handleEmailSuppressed(event)],
+  });
+
   eventBus.register(MemberCommentEvent, {
     afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
   });

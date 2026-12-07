@@ -33,6 +33,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Webhook listener registration is synchronous in production; boot awaits whatever it returns.
   const webhooks = sinon.stub();
   const registerEventSubscribers = sinon.stub();
+  const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
   const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
   const register = sinon.stub();
   const signingKeys = {};
@@ -85,6 +86,11 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/tiers': { default: { init: tiers } },
       './server/services/member-attribution': { default: { init: memberAttribution } },
       './server/services/staff': { default: { init: staff } },
+      './server/services/members': {
+        init: async () => {},
+        api: membersApi,
+        handleImportJob() {},
+      },
       './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
       './server/services/link-tracking': { init: linkTracking },
       './server/services/member-welcome-emails': { default: { init: memberWelcomeEmails } },
@@ -147,6 +153,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     slack,
     slackStop,
     eventBus,
+    membersApi,
     lastSeenAtUpdater,
     registerEventSubscribers,
     register,
@@ -176,7 +183,9 @@ it('passes the eager email suppression list to email analytics before calling it
 
   sinon.assert.calledOnce(boot.analytics);
   assert.equal(boot.analytics.firstCall.args[0].emailSuppressionList, boot.emailSuppressionList);
-  sinon.assert.calledOnce(boot.emailSuppressionList.init);
+  sinon.assert.calledOnceWithExactly(boot.emailSuppressionList.init, {
+    eventBus: sinon.match.same(boot.eventBus),
+  });
   sinon.assert.callOrder(boot.analytics, boot.emailSuppressionList.init);
 });
 
@@ -485,6 +494,7 @@ it('registers event subscribers after services initialize and before jobs start'
   sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
     eventBus: sinon.match.same(boot.eventBus),
     lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
+    membersApi: sinon.match.same(boot.membersApi),
   });
   sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

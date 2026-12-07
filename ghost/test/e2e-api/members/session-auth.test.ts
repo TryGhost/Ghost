@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
+const { getEventBusForTests } = require('../../utils/event-bus');
 const DomainEvents = require('@tryghost/domain-events');
 const {
   EmailBouncedEvent,
@@ -75,6 +76,7 @@ describe('Members API session authentication', function () {
       }),
     );
     await DomainEvents.allSettled();
+    await getEventBusForTests().allSettled();
   }
 
   async function readMemberAsStaff(email: string) {

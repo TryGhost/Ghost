@@ -1,4 +1,5 @@
-const { EmailSuppressionData, EmailSuppressedEvent } = require('./email-suppression-list');
+const { EmailSuppressionData } = require('./email-suppression-list');
+const { EmailSuppressedEvent } = require('../../../shared/events/email-suppressed-event');
 const { SpamComplaintEvent } = require('../email-service/events/spam-complaint-event');
 const { EmailBouncedEvent } = require('../email-service/events/email-bounced-event');
 const DomainEvents = require('@tryghost/domain-events');
@@ -41,10 +42,12 @@ class MailgunEmailSuppressionList {
    * @param {object} deps
    * @param {import('bookshelf').Model} deps.Suppression
    * @param {IMailgunAPIClient} deps.apiClient
+   * @param {{emit: Function}} [deps.eventBus]
    */
   constructor(deps) {
     this.Suppression = deps.Suppression;
     this.apiClient = deps.apiClient;
+    this.eventBus = deps.eventBus;
   }
 
   async removeEmail(email) {
@@ -142,8 +145,11 @@ class MailgunEmailSuppressionList {
     }
   }
 
-  async init() {
+  async init({ eventBus } = {}) {
     this.Suppression = models.Suppression;
+    if (eventBus) {
+      this.eventBus = eventBus;
+    }
     const handleEvent = (reason) => async (event) => {
       if (reason === 'bounce') {
         if (!Number.isInteger(event.error?.code)) {
@@ -154,37 +160,41 @@ class MailgunEmailSuppressionList {
           return;
         }
       }
-      try {
-        await this.Suppression.add({
-          email: event.email,
-          email_id: event.emailId,
-          reason,
-          created_at: event.timestamp,
-        });
-      } catch (err) {
-        if (err.code !== 'ER_DUP_ENTRY' && err.code !== 'SQLITE_CONSTRAINT') {
-          logging.error(err);
-          return;
-        }
-        // Suppression already exists — still dispatch so any drifted
-        // member state (e.g. email_disabled=false) gets corrected.
-        logging.info(
-          `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}): ${event.email}`,
-        );
-      }
-      DomainEvents.dispatch(
-        EmailSuppressedEvent.create(
-          {
-            emailAddress: event.email,
-            emailId: event.emailId,
-            reason,
-          },
-          event.timestamp,
-        ),
-      );
+      await this.#recordSuppression(reason, event);
     };
     DomainEvents.subscribe(EmailBouncedEvent, handleEvent('bounce'));
     DomainEvents.subscribe(SpamComplaintEvent, handleEvent('spam'));
+  }
+
+  /**
+   * @param {'bounce' | 'spam'} reason
+   * @param {{email: string, emailId: string | null, timestamp: Date}} event
+   */
+  async #recordSuppression(reason, event) {
+    try {
+      await this.Suppression.add({
+        email: event.email,
+        email_id: event.emailId,
+        reason: reason,
+        created_at: event.timestamp,
+      });
+    } catch (err) {
+      if (err.code !== 'ER_DUP_ENTRY' && err.code !== 'SQLITE_CONSTRAINT') {
+        logging.error(err);
+        return;
+      }
+      // Suppression already exists — still dispatch so any drifted
+      // member state (e.g. email_disabled=false) gets corrected.
+      logging.info(
+        `Re-dispatching EmailSuppressedEvent for existing suppression (${reason}): ${event.email}`,
+      );
+    }
+    this.eventBus.emit(EmailSuppressedEvent, {
+      emailAddress: event.email,
+      emailId: event.emailId,
+      reason: reason,
+      timestamp: event.timestamp || new Date(),
+    });
   }
 
   /**

@@ -33,7 +33,6 @@ domainEvents:
     dispatch: 6
   server/services/email-suppression-list/mailgun-email-suppression-list.js:
     imports: 1
-    dispatch: 1
     subscribe: 2
   server/services/gifts/gift-delivery-service.ts:
     imports: 1
@@ -55,9 +54,6 @@ domainEvents:
     imports: 1
   server/services/members-events/last-seen-at-updater.js:
     subscribe: 3
-  server/services/members/members-api/members-api.js:
-    imports: 1
-    subscribe: 1
   server/services/members/members-api/repositories/member-repository.js:
     imports: 1
     dispatch: 1
