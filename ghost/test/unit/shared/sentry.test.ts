@@ -329,6 +329,19 @@ describe('sentry', function () {
         assert.equal(event.exception?.values?.[0].value, 'ETIMEDOUT');
       });
 
+      it('names a refused connection mysql2 passed on with only socket frames', function () {
+        const refused = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:3306'), {
+          code: 'ECONNREFUSED',
+          fatal: true,
+        });
+        refused.stack =
+          'Error: connect ECONNREFUSED 10.0.0.5:3306\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)';
+
+        const event = send(new errors.InternalServerError({ err: refused }));
+
+        assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
+      });
+
       it('leaves the same code from outside the database alone', function () {
         const stripeTimeout = Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
 
