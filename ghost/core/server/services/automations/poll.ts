@@ -428,6 +428,30 @@ const prepareEmailSend = async (
   }
 };
 
+const prepareEmailSends = async (
+  automationsApi: PollOptions['automationsApi'],
+  steps: readonly SendEmailStep[],
+): Promise<{ emailSends: EmailSend[]; retryAts: Date[] }> => {
+  const emailSends: EmailSend[] = [];
+  const retryAts: Date[] = [];
+
+  await Promise.all(
+    steps.map((step) =>
+      runStep(step, async () => {
+        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step);
+        if (retryAt) {
+          retryAts.push(retryAt);
+        }
+        if (emailSend) {
+          emailSends.push(emailSend);
+        }
+      }),
+    ),
+  );
+
+  return { emailSends, retryAts };
+};
+
 const markMaxAttemptsExceeded = async (
   automationsApi: PollOptions['automationsApi'],
   step: AutomationStepToRun,
@@ -643,23 +667,7 @@ const processEmailSteps = async ({
     'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
   > & { steps: readonly SendEmailStep[] }
 >): Promise<Date | null> => {
-  const retryAts: Date[] = [];
-  const emailSends: EmailSend[] = [];
-
-  await Promise.all(
-    steps.map((step) =>
-      runStep(step, async () => {
-        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step);
-        if (retryAt) {
-          retryAts.push(retryAt);
-        }
-        if (emailSend) {
-          emailSends.push(emailSend);
-        }
-      }),
-    ),
-  );
-
+  const { emailSends, retryAts } = await prepareEmailSends(automationsApi, steps);
   const sent = await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends });
 
   if (sent.sentWithMailgun) {
