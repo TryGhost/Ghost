@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import type { Tracer } from '../../lib/tracing/tracer';
+import type { Span, Tracer } from '../../lib/tracing/tracer';
 import { SegmentError, SegmentNotFoundError } from './errors';
 import type { SegmentData } from './models';
 
@@ -32,6 +32,20 @@ const CHANGE_SPANS = {
   delete: 'segments.delete',
 } as const;
 
+/** The name of the span for each read the Admin API asks for. */
+const READ_SPANS = {
+  browse: 'segments.browse',
+  read: 'segments.read',
+} as const;
+
+function recordRejection(span: Span, err: unknown) {
+  if (err instanceof SegmentError || err instanceof SegmentNotFoundError) {
+    span.setAttribute('rejection', err.reason);
+  } else if (err instanceof errors.ValidationError) {
+    span.setAttribute('rejection', 'invalid');
+  }
+}
+
 export type SegmentsTracking = ReturnType<typeof segmentsTracking>;
 
 export function segmentsTracking({ tracer }: { tracer: Tracer }) {
@@ -62,11 +76,19 @@ export function segmentsTracking({ tracer }: { tracer: Tracer }) {
             },
           });
         } catch (err) {
-          if (err instanceof SegmentError || err instanceof SegmentNotFoundError) {
-            span.setAttribute('rejection', err.reason);
-          } else if (err instanceof errors.ValidationError) {
-            span.setAttribute('rejection', 'invalid');
-          }
+          recordRejection(span, err);
+          throw err;
+        }
+      });
+    },
+
+    /** Records one span for each read of segments the Admin API asks for. */
+    read<Result>(query: keyof typeof READ_SPANS, run: () => Promise<Result>): Promise<Result> {
+      return tracer.track(READ_SPANS[query], async (span) => {
+        try {
+          return await run();
+        } catch (err) {
+          recordRejection(span, err);
           throw err;
         }
       });

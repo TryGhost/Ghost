@@ -85,7 +85,7 @@ export interface SegmentMembers {
 
 interface SegmentsServiceDeps {
   knex: Knex;
-  tracking: Pick<SegmentsTracking, 'change'>;
+  tracking: Pick<SegmentsTracking, 'change' | 'read'>;
   /** Called with each change a command makes, inside the command's transaction. */
   onSegmentUpdated: OnSegmentUpdated;
   resolveMembersFilter: ResolveMembersFilter;
@@ -221,12 +221,12 @@ type Clash = 'name' | 'slug';
  * joined a transaction leaves the rollback to the caller, who must not commit after a failure.
  * A change that is rejected has written nothing, so a caller's transaction can go on after it.
  *
- * Each command records a span through `tracking`, with whether it succeeded, was rejected or
- * failed.
+ * Each command, and each browse and read the Admin API asks for, records a span through
+ * `tracking`, with whether it succeeded, was rejected or failed.
  */
 export class SegmentsService {
   private readonly knex: Knex;
-  private readonly tracking: Pick<SegmentsTracking, 'change'>;
+  private readonly tracking: Pick<SegmentsTracking, 'change' | 'read'>;
   private readonly onSegmentUpdated: OnSegmentUpdated;
   private readonly resolveMembersFilter: ResolveMembersFilter;
   private readonly rows = sortable(TABLE);
@@ -254,6 +254,14 @@ export class SegmentsService {
       INCLUSIONS[name].select(selected, executor);
     }
     return z.decode(DbSegments, await selected);
+  }
+
+  browseForApi(criteria: SegmentCriteria): Promise<SegmentData[]> {
+    return this.tracking.read('browse', () => this.browse(criteria));
+  }
+
+  readForApi(id: string, options: { include?: readonly SegmentInclusion[] }): Promise<SegmentData> {
+    return this.tracking.read('read', () => this.read(id, options));
   }
 
   /**

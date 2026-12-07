@@ -23,7 +23,7 @@ const browse = defineMethod({
   schema: { options: SegmentBrowseOptions },
   permissions: true,
   query(frame) {
-    return segments.service.browse({ include: frame.validated.options.include });
+    return segments.service.browseForApi({ include: frame.validated.options.include });
   },
 });
 
@@ -33,7 +33,7 @@ const read = defineMethod({
   permissions: true,
   query(frame) {
     const { id, include } = frame.validated.options;
-    return segments.service.read(id, { include });
+    return segments.service.readForApi(id, { include });
   },
 });
 

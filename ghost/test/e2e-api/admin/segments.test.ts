@@ -1232,7 +1232,7 @@ describe('Segments Admin API', function () {
   describe('spans', function () {
     let metrics: { tracked(name: string): SpanDocument[] };
 
-    type Command = 'add' | 'edit' | 'reorder' | 'delete';
+    type Command = 'add' | 'edit' | 'reorder' | 'delete' | 'browse' | 'read';
     const spans = (command: Command) => metrics.tracked(`segments.${command}`);
     const failedSpans = (command: Command) =>
       spans(command).filter(({ event }) => event.outcome === 'failure');
@@ -1348,15 +1348,43 @@ describe('Segments Admin API', function () {
       ]);
     });
 
-    it('records no span for a request that fails body validation, or for a read', async function () {
+    it('records no span for a request that fails body validation', async function () {
       await addBodyError({ segments: [{ name: 7, filter: 'label:vip' }] });
       await reorderError({ segments: [{ name: 'VIP' }] });
-      await browse();
 
       assert.deepEqual(
         [...spans('add'), ...spans('edit'), ...spans('reorder'), ...spans('delete')],
         [],
       );
+    });
+
+    it('records a successful span for each list and read', async function () {
+      const { id } = await add('VIP', 'label:vip');
+
+      await browse();
+      await agent.get(`segments/${id}/?include=history,usage`).expectStatus(200);
+
+      for (const command of ['browse', 'read'] as const) {
+        expect(spans(command)).toMatchObject([{ event: { outcome: 'success' } }]);
+        assert.deepEqual(spans(command)[0].labels, {});
+      }
+    });
+
+    it('records a read of an id no segment has as a rejection', async function () {
+      await agent.get(`segments/${UNKNOWN_ID}/`).expectStatus(404);
+
+      expect(failedSpans('read')).toMatchObject([
+        { error: { type: 'NotFoundError' }, labels: { rejection: 'not_found' } },
+      ]);
+    });
+
+    it("records no read span for Ghost's own reads of segments", async function () {
+      mockManager.mockLabsEnabled('memberSegments');
+      const { id } = await add('VIP', 'label:vip');
+      await reorder([id]).expectStatus(200);
+      await agent.get(`members/?filter=${encodeURIComponent('segment:vip')}`).expectStatus(200);
+
+      assert.deepEqual([...spans('browse'), ...spans('read')], []);
     });
   });
 
