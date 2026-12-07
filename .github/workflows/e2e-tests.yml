@@ -362,21 +362,6 @@ jobs:
         run: npx playwright merge-reports --reporter html,json ./all-blob-reports
         working-directory: e2e
 
-      - name: List failed specs
-        if: steps.check.outputs.has_reports == 'true'
-        working-directory: e2e
-        run: |
-          jq -r '[.. | objects | select(.specs? | type == "array") | .specs[] | select(.ok == false) | "\(.file) › \(.title)"] | unique | .[]' merged-report.json > failed-specs.txt
-          cat failed-specs.txt
-
-      - name: Upload failed specs list
-        if: steps.check.outputs.has_reports == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-failed-specs
-          path: e2e/failed-specs.txt
-          retention-days: 7
-
       - name: Upload HTML report
         if: steps.check.outputs.has_reports == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -410,6 +395,21 @@ jobs:
           \`\`\`bash
           REPORT_DIR=\$(mktemp -d) && gh run download ${{ github.run_id }} -n playwright-report -D \"\$REPORT_DIR\" && npx playwright show-report \"\$REPORT_DIR\"
           \`\`\`"
+
+      - name: List failed specs
+        if: steps.check.outputs.has_reports == 'true'
+        working-directory: e2e
+        run: |
+          jq -r '[.. | objects | select(.specs? | type == "array") | .specs[] | select(.ok == false) | "\(.file) › \(.title)"] | unique | .[]' merged-report.json > failed-specs.txt
+          cat failed-specs.txt
+
+      - name: Upload failed specs list
+        if: steps.check.outputs.has_reports == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-failed-specs
+          path: e2e/failed-specs.txt
+          retention-days: 7
 
   timings:
     name: Record E2E timings

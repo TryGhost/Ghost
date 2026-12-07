@@ -52,14 +52,14 @@ jobs:
           echo "Testing ${GITHUB_SHA} on Node ${VERSION}"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-      # CI pushes ghost-e2e:sha-<short> for a commit unless its run was cancelled
-      # by a newer push or the commit skipped the build lane.
+      # CI pushes ghost-e2e:sha-<short> for a main commit unless its run was cancelled
+      # or skipped the build lane. A pull request's image is built from its merge commit.
       - name: Look for the image CI published
         id: image
         run: |
           IMAGE="${E2E_IMAGE}:sha-${GITHUB_SHA:0:7}"
           echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
-          if docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+          if [ "$GITHUB_REF" = "refs/heads/main" ] && docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
             echo "Found ${IMAGE}"
             echo "has-image=true" >> "$GITHUB_OUTPUT"
           else
@@ -168,7 +168,11 @@ jobs:
   notify:
     name: Notify Slack
     needs: [setup, build, e2e]
-    if: failure() && (github.event_name == 'schedule' || inputs.alert)
+    # A job that times out is cancelled, not failed.
+    if: >-
+      !cancelled()
+      && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+      && (github.event_name == 'schedule' || inputs.alert)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
