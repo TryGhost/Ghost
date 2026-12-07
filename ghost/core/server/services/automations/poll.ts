@@ -446,8 +446,8 @@ const processWaitSteps = async (
 };
 
 /**
- * Checks the member's email preferences. Resolves to what to send if they still get the email;
- * never finishes the step. `retryAt` is set when the step was retried instead.
+ * Resolves to an email that should be sent, or a time to retry if something
+ * failed, or an all-null result if the member has unsubscribed.
  */
 const prepareEmailSend = async (
   automationsApi: PollOptions['automationsApi'],
