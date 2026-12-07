@@ -648,15 +648,12 @@ const sendEmails = async ({
     return await markAllFailed(err);
   }
   if (recheckAt) {
-    const nextReadyAts = await Promise.all(
+    await Promise.all(
       emailSends.map(({ step }) =>
-        runStepFn(step, async () => {
-          const didDefer = await automationsApi.deferStep(step, recheckAt);
-          return didDefer ? recheckAt : null;
-        }),
+        runStepFn(step, () => automationsApi.deferStep(step, recheckAt)),
       ),
     );
-    return { nextReadyAts, sentWithMailgun: false };
+    return { nextReadyAts: [recheckAt], sentWithMailgun: false };
   }
 
   let batches: EmailSend[][];

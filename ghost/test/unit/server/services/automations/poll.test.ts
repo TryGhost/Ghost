@@ -162,7 +162,7 @@ describe('automations poll', function () {
     sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), toFake: ['Date'] });
 
     automationsApi = {
-      deferStep: fake<AutomationsApi['deferStep']>().resolves(true),
+      deferStep: fake<AutomationsApi['deferStep']>().resolves(),
       fetchAndLockSteps: fake<AutomationsApi['fetchAndLockSteps']>().resolves({
         steps: [],
         nextStepReadyAt: null,
@@ -226,6 +226,25 @@ describe('automations poll', function () {
     sinon.assert.calledTwice(options.isEmailVerificationRequired);
     sinon.assert.calledTwice(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
+  });
+
+  it('schedules an email verification recheck even if we fail to defer a step', async function () {
+    options.isEmailVerificationRequired.resolves(true);
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: [buildEmailStep()],
+      nextStepReadyAt: null,
+    });
+    sinon.stub(logging, 'error');
+    automationsApi.deferStep.rejects(new Error('Deferral failed'));
+
+    await poll(options);
+
+    sinon.assert.calledOnce(automationsApi.deferStep);
+
+    sinon.assert.calledOnceWithExactly(
+      options.enqueueAnotherPollAt,
+      new Date('2026-01-01T12:30:00.000Z'),
+    );
   });
 
   it('does nothing when no steps are ready', async function () {

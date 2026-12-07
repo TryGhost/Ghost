@@ -77,8 +77,12 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
-    deferStep: (step: LockedRunStep & { step_attempts: number }, readyAt: Readonly<Date>) =>
-      rescheduleStep(step, readyAt, step.step_attempts - 1),
+    deferStep: async (
+      step: LockedRunStep & { step_attempts: number },
+      readyAt: Readonly<Date>,
+    ): Promise<void> => {
+      await rescheduleStep(step, readyAt, step.step_attempts - 1);
+    },
 
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
