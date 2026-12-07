@@ -181,15 +181,30 @@ export function sharedModulesWithoutEntry(repository: string) {
   if (!existsSync(shared)) {
     return [];
   }
-  // statSync follows a symlinked folder, which is a module like any other.
-  return readdirSync(shared)
-    .map((name) => `ghost/shared/${name}`)
-    .filter((folder) =>
-      statSync(path.join(repository, folder), { throwIfNoEntry: false })?.isDirectory(),
-    )
+  // A symlinked folder is not a module: sharedModuleSymlinks rejects it.
+  return readdirSync(shared, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `ghost/shared/${entry.name}`)
     .filter(
       (folder) =>
         !statSync(path.join(repository, folder, 'index.ts'), { throwIfNoEntry: false })?.isFile(),
+    )
+    .sort();
+}
+
+// The scan records a file under its real path, so a file reached through a
+// symlink in ghost/shared/, such as a linked module folder or a linked
+// index.ts, would be checked as code outside it. Nothing there may be a link.
+export function sharedModuleSymlinks(repository: string) {
+  const shared = path.join(repository, 'ghost/shared');
+  if (!existsSync(shared)) {
+    return [];
+  }
+  // A recursive listing does not follow links, so it reports each one.
+  return readdirSync(shared, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isSymbolicLink())
+    .map((entry) =>
+      path.relative(repository, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'),
     )
     .sort();
 }
@@ -346,6 +361,7 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     stale: files.length ? [] : comparison.stale,
     buildOutput: committedBuildOutput(repository),
     missingEntries: sharedModulesWithoutEntry(repository),
+    symlinks: sharedModuleSymlinks(repository),
     cycles: sharedRuntimeCycles(graph),
   };
 }

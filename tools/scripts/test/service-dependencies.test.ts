@@ -2152,11 +2152,14 @@ it('lets public app tests, which are not bundled, load the custom field value ru
     'clients/portal/src/fields.ts': `import '../../../${metafields}';`,
     'clients/portal/test/unit/fields.test.ts': `import '../../../../${metafields}';`,
     'clients/portal/src/fields.test.ts': `import '../../../${metafields}';`,
+    // Only a test file's own ending counts, not .test. inside a longer name.
+    'clients/portal/src/page.test.controller.ts': `import '../../../${metafields}';`,
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(result.stderr.trim().split('\n'), [
+  assert.deepEqual(result.stderr.trim().split('\n').sort(), [
     `error public-apps-not-field-rules: clients/portal/src/fields.ts → ${metafields}`,
+    `error public-apps-not-field-rules: clients/portal/src/page.test.controller.ts → ${metafields}`,
   ]);
 });
 
@@ -2176,6 +2179,7 @@ it('rejects runtime import cycles in shared modules, including one dependency-cr
     'ghost/shared/k/index.ts': "import '../l/index.ts'; export const k = {};",
     'ghost/shared/l/index.ts': "import './test/helper.ts'; export const l = {};",
     'ghost/shared/l/test/helper.ts': "import '../../k/index.ts';",
+    'ghost/shared/zelf/index.ts': "import './index.ts'; export const zelf = {};",
     // Declarations run nothing, even when they import each other.
     'ghost/shared/labs/a.d.ts': "import { B } from './b'; export interface A { b: B }",
     'ghost/shared/labs/b.d.ts': "import { A } from './a'; export interface B { a: A }",
@@ -2195,11 +2199,13 @@ it('rejects runtime import cycles in shared modules, including one dependency-cr
       'error shared-modules-no-runtime-cycles: ghost/shared/a/index.ts, ghost/shared/b/index.ts, ghost/shared/c/index.ts',
       'error shared-modules-no-runtime-cycles: ghost/shared/k/index.ts, ghost/shared/l/index.ts, ghost/shared/l/test/helper.ts',
       'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts, ghost/shared/limits/policy.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/zelf/index.ts imports itself at runtime. Remove the import.',
     ],
   );
   f.write('ghost/shared/c/index.ts', "import type {} from '../a/index.ts'; export const c = {};");
   f.write('ghost/shared/limits/policy.ts', "import type {} from './index.ts';");
   f.write('ghost/shared/l/test/helper.ts', "import type {} from '../../k/index.ts';");
+  f.write('ghost/shared/zelf/index.ts', 'export const zelf = {};');
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });
@@ -2213,27 +2219,35 @@ it('requires an index.ts file in every shared module folder', (t) => {
     // A directory named index.ts is not an entry file.
     'ghost/shared/mail/index.ts/sender.ts': 'export {};',
     'ghost/shared/README.md': '# Shared modules',
-    'ghost/elsewhere/README.md': '# Linked',
+    'ghost/shared/flags/policy.ts': 'export {};',
+    'ghost/elsewhere/index.ts': 'export const linked = {};',
+    // The scan records the link's target, outside ghost/shared/, so the clients
+    // rule cannot see this import. The links themselves fail instead.
+    'clients/admin/src/linked.ts': "import '../../../ghost/shared/linked/index.ts';",
   });
-  // A symlinked folder is a module too.
+  // A linked module folder, and a module whose index.ts is a link.
   f.link('ghost/elsewhere', 'ghost/shared/linked');
+  f.link('ghost/elsewhere/index.ts', 'ghost/shared/flags/index.ts');
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
     result.stderr
       .trim()
       .split('\n')
-      .map((line) => line.replace(/ has no index\.ts file.*/, '')),
+      .map((line) => line.replace(/ (has no index\.ts file|is a symlink)\..*/, '')),
     [
       'error shared-module-entry: ghost/shared/data/',
-      'error shared-module-entry: ghost/shared/linked/',
       'error shared-module-entry: ghost/shared/mail/',
       'error shared-module-entry: ghost/shared/notes/',
+      'error shared-module-symlink: ghost/shared/flags/index.ts',
+      'error shared-module-symlink: ghost/shared/linked',
     ],
   );
-  for (const folder of ['data', 'linked', 'mail', 'notes']) {
+  for (const folder of ['data', 'linked', 'mail', 'notes', 'flags/index.ts']) {
     rmSync(path.join(f.root, 'ghost/shared', folder), { recursive: true, force: true });
   }
+  f.write('ghost/shared/flags/index.ts', 'export const flags = {};');
+  rmSync(path.join(f.root, 'clients/admin/src/linked.ts'));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });

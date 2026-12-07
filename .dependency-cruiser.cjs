@@ -953,7 +953,7 @@ module.exports = {
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
         // Tests are not bundled, so they may load the value rules.
-        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[^/]+$'],
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[cm]?[jt]sx?$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
