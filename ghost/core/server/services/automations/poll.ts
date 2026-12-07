@@ -46,11 +46,11 @@ type EmailSend = {
 };
 
 /** What happened to one send: why it wasn't sent, or what to record about it. */
-type Delivery = { emailSend: EmailSend } & (
+type EmailSendResult = { emailSend: EmailSend } & (
   | { sent: false; err: unknown }
   | {
       sent: true;
-      record: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>;
+      toRecord: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>;
     }
 );
 
@@ -476,14 +476,15 @@ const recordEmailSent = async (
  */
 const settleEmailStep = async (
   automationsApi: PollOptions['automationsApi'],
-  delivery: Delivery,
+  emailSendResult: EmailSendResult,
 ): Promise<Date | null> => {
-  const { step } = delivery.emailSend;
-  if (!delivery.sent) {
-    return await handleStepExecutionFailure({ automationsApi, err: delivery.err, step });
+  const { step } = emailSendResult.emailSend;
+  if (emailSendResult.sent) {
+    await recordEmailSent(automationsApi, emailSendResult.emailSend, emailSendResult.toRecord);
+    return await finishStep(automationsApi, step);
+  } else {
+    return await handleStepExecutionFailure({ automationsApi, err: emailSendResult.err, step });
   }
-  await recordEmailSent(automationsApi, delivery.emailSend, delivery.record);
-  return await finishStep(automationsApi, step);
 };
 /**
  * Chunk email sends into batches. Each batch corresponds to one Mailgun call.
@@ -513,12 +514,11 @@ const batchEmailSends = (sends: readonly EmailSend[], batchSize: number): EmailS
   return [...batchesByRevision.values()].flat().map((batch) => batch.sends);
 };
 
-/** Sends a batch in one call. Resolves to each of its sends' deliveries. */
-const deliverBatch = async (
+const sendEmailBatch = async (
   memberWelcomeEmailService: MemberWelcomeEmailService,
   batch: readonly EmailSend[],
   { trackClicks, trackOpens }: Readonly<{ trackClicks: boolean; trackOpens: boolean }>,
-): Promise<Delivery[]> => {
+): Promise<EmailSendResult[]> => {
   let sendResults: Map<string, { mailgunMessageId?: string }>;
   try {
     const [firstSend] = batch;
@@ -540,7 +540,7 @@ const deliverBatch = async (
     return batch.map((emailSend) => ({ emailSend, sent: false, err }));
   }
 
-  return batch.map((emailSend): Delivery => {
+  return batch.map((emailSend): EmailSendResult => {
     const sendResult = sendResults.get(emailSend.step.id);
     if (!sendResult) {
       const err = new errors.InternalServerError({
@@ -549,13 +549,13 @@ const deliverBatch = async (
       return { emailSend, sent: false, err };
     }
     const { mailgunMessageId } = sendResult;
-    const record = {
+    const toRecord = {
       ...(mailgunMessageId ? { mailgunMessageId } : {}),
       trackClicks,
       // Only Mailgun sends can produce open events for automation emails
       trackOpens: trackOpens && Boolean(mailgunMessageId),
     };
-    return { emailSend, sent: true, record };
+    return { emailSend, sent: true, toRecord };
   });
 };
 
@@ -573,10 +573,10 @@ const sendEmails = async ({
     return { nextReadyAts: [], sentWithMailgun: false };
   }
 
-  const settle = (deliveries: readonly Delivery[]) =>
+  const settle = (sendResults: readonly EmailSendResult[]) =>
     Promise.all(
-      deliveries.map((delivery) =>
-        runStep(delivery.emailSend.step, () => settleEmailStep(automationsApi, delivery)),
+      sendResults.map((sendResult) =>
+        runStep(sendResult.emailSend.step, () => settleEmailStep(automationsApi, sendResult)),
       ),
     );
 
@@ -598,10 +598,10 @@ const sendEmails = async ({
 
   const batchResults = await Promise.all(
     batches.map(async (batch) => {
-      const deliveries = await deliverBatch(memberWelcomeEmailService, batch, tracking);
-      const nextReadyAts = await settle(deliveries);
-      const sentWithMailgun = deliveries.some(
-        (delivery) => delivery.sent && Boolean(delivery.record.mailgunMessageId),
+      const sendResults = await sendEmailBatch(memberWelcomeEmailService, batch, tracking);
+      const nextReadyAts = await settle(sendResults);
+      const sentWithMailgun = sendResults.some(
+        (sendResult) => sendResult.sent && Boolean(sendResult.toRecord.mailgunMessageId),
       );
       return { nextReadyAts, sentWithMailgun };
     }),
