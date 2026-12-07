@@ -20,9 +20,8 @@ export const NEWSLETTER_SLUG = 'email-test-kit';
 export const GUIDE_FILE = 'GUIDE.md';
 export const ZIP_FILE = 'email-test-kit.zip';
 
-const GOLDEN_POST_PATH = fileURLToPath(
-  new URL('../../../../ghost/test/utils/fixtures/email-service/golden-post.json', import.meta.url),
-);
+// The kit's own post: long text, every heading level, lists, links and every card.
+const POST_PATH = fileURLToPath(new URL('./post.json', import.meta.url));
 
 // A problem the person running the kit can act on. Its message is printed as is.
 export class EmailTestKitFailure extends Error {}
@@ -192,21 +191,16 @@ export function findLocalImages(html: string, siteUrl: string): string[] {
 }
 
 async function createPost(api: AdminApi): Promise<string> {
-  const goldenPost: unknown = JSON.parse(
-    (await fs.readFile(GOLDEN_POST_PATH, 'utf8')).replace(
-      /https:\/\/upload\.wikimedia\.org\/[^"\\\s]+/g,
-      PUBLIC_IMAGES.postImage,
-    ),
-  );
+  const post: unknown = JSON.parse(await fs.readFile(POST_PATH, 'utf8'));
   return idOf(
     first(
       await api('POST', 'posts/', {
         posts: [
           {
-            title: 'Email test kit: the golden post (temp)',
+            title: 'Email test kit post (temp)',
             status: 'draft',
-            lexical: JSON.stringify(goldenPost),
-            // Paid-only, so free members are cut off at the golden post's paywall card
+            lexical: JSON.stringify(post),
+            // Paid-only, so free members are cut off at the post's paywall card
             // and paid members see everything.
             visibility: 'paid',
             feature_image: PUBLIC_IMAGES.featureImage,

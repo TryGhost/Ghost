@@ -22,7 +22,7 @@ const NOT_RUNNING = 'Ghost isn’t running. Start it with `pnpm dev:up` and try 
 function usage() {
   console.log(`Usage: pnpm gx generate email-test-kit [theme] [--no-open]
 
-Renders the golden post as ${THEMES.length} newsletter emails, one per design theme,
+Renders the kit's post as ${THEMES.length} newsletter emails, one per design theme,
 and writes them, a guide and a zip to email-test-kit/ for uploading to Parcel.
 
   theme      Rewrite only this theme's file. One of: ${THEMES.map((theme) => theme.id).join(', ')}

@@ -59,7 +59,9 @@ To test the email in every design option across email clients, use the
 
 Run `pnpm email:test-kit` (or `pnpm gx generate email-test-kit`) with the local
 Ghost running (`pnpm dev:up`). It needs no arguments and no API key. It renders
-the golden post as ten newsletter emails, one per theme, and replaces
+its own post ([`post.json`](lib/email-test-kit/post.json): long text, every
+heading level, lists, links and every card) as ten newsletter emails, one per
+theme, and replaces
 the git-ignored `email-test-kit/` folder at the repository root with:
 
 - `01-default.html` to `09-card-dark-free.html`, one file per design theme;
@@ -86,7 +88,7 @@ instead renders with the newsletter the preview uses when none is named, the
 first active one in newsletter order, and only reads it: the guide lists its name
 and how its settings differ from a new newsletter's. All themes render for a paid
 member except `card-dark-free`, which renders for a free one: the temporary post is paid-only, so
-the free version stops at the golden post's paywall card. The temporary post is
+the free version stops at the post's paywall card. The temporary post is
 always deleted.
 
 Email testing services can't reach a local Ghost, so the kit uses fixed public

@@ -1,0 +1,1440 @@
+{
+  "root": {
+    "children": [
+      {
+        "type": "email",
+        "version": 1,
+        "html": "<p><span style=\"white-space: pre-wrap;\">Hey </span><code spellcheck=\"false\" style=\"white-space: pre-wrap;\"><span>{first_name, \"there\"}</span></code><span style=\"white-space: pre-wrap;\">,</span></p>"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "In recent years, ",
+            "type": "extended-text",
+            "version": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "urban gardening",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "link",
+            "version": 1,
+            "rel": "noreferrer",
+            "target": null,
+            "title": null,
+            "url": "https://example.com"
+          },
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": " has surged in popularity as more city dwellers look for ways to reconnect with nature and gain greater control over their food sources. Whether it’s a balcony herb box or a ",
+            "type": "extended-text",
+            "version": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "rooftop vegetable patch",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "link",
+            "version": 1,
+            "rel": "noreferrer",
+            "target": null,
+            "title": null,
+            "url": "https://example.com"
+          },
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": ", people are finding creative ways to green their limited spaces. ",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "unordered list",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "listitem",
+            "version": 1,
+            "value": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "check colors & Outlook behaviour",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "listitem",
+            "version": 1,
+            "value": 2
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "list",
+        "version": 1,
+        "listType": "bullet",
+        "start": 1,
+        "tag": "ul"
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "ordered list",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "listitem",
+            "version": 1,
+            "value": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "item 2",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "listitem",
+            "version": 1,
+            "value": 2
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "list",
+        "version": 1,
+        "listType": "number",
+        "start": 1,
+        "tag": "ol"
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "minimal",
+        "alignment": "left",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Regular text</span></p><ul><li value=\"1\"><span style=\"white-space: pre-wrap;\">one</span></li><li value=\"2\"><span style=\"white-space: pre-wrap;\">two</span></li><li value=\"3\"><span style=\"white-space: pre-wrap;\">three</span></li></ul>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Learn more",
+        "buttonUrl": "",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">SPONSORED</span></p>",
+        "backgroundColor": "grey",
+        "linkColor": "text",
+        "imageUrl": "",
+        "imageWidth": null,
+        "imageHeight": null,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Heading 1",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h1"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "This movement is not just about aesthetics—it’s also rooted in sustainability, mental well-being, and community engagement. Urban gardens can reduce the urban heat island effect, improve air quality, and even offer small habitats for pollinators like ",
+            "type": "extended-text",
+            "version": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "bees and butterflies",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "link",
+            "version": 1,
+            "rel": "noreferrer",
+            "target": null,
+            "title": null,
+            "url": "https://example.com"
+          },
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": ".",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "type": "image",
+        "version": 1,
+        "src": "https://preview-as.ghost.is/content/images/2025/05/A_photograph_of_a_light-skinned_woman_with_curly-_.png",
+        "width": 1024,
+        "height": 1536,
+        "title": "",
+        "alt": "",
+        "caption": "<span style=\"white-space: pre-wrap;\">AI generated image to go with the AI generated article text</span>",
+        "cardWidth": "regular",
+        "href": "",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "While space constraints and pollution pose challenges, innovative solutions such as vertical gardens, hydroponic systems, and community allotments have made it increasingly feasible. Local governments in some cities have begun to support these efforts by offering grants or repurposing unused land for public gardening spaces. As the urban gardening trend continues to grow, it’s helping reshape the relationship between cities and the natural world, one pot of basil at a time.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Heading 2 with ",
+            "type": "extended-text",
+            "version": 1
+          },
+          {
+            "detail": 0,
+            "format": 1,
+            "mode": "normal",
+            "style": "",
+            "text": "bolded text",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Cats are known for their playful antics and curious nature. They can turn any mundane object into a toy, showcasing their agility and hunting instincts. Whether it's chasing a laser pointer or pouncing on a feather, their energy is contagious.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Heading 3",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h3"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "These furry companions have a knack for finding the coziest spots in the house. Sunbeams, warm blankets, or even a lap can become their favorite resting place. Their purring is often soothing, creating a calming atmosphere.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Heading 4",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h4"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Cats are also independent creatures. They enjoy their alone time but can be affectionate when they choose to be. A gentle headbutt or a soft meow can signal their desire for attention.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "Links",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "link",
+            "version": 1,
+            "rel": "noreferrer",
+            "target": null,
+            "title": null,
+            "url": "https://main.ghost.org/test-15/"
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Cats are also ",
+            "type": "extended-text",
+            "version": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "independent creatures",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "link",
+            "version": 1,
+            "rel": "noreferrer",
+            "target": null,
+            "title": null,
+            "url": "https://main.ghost.org/peters-second-cta/"
+          },
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": ". They enjoy their alone time but can be affectionate when they choose to be. A gentle headbutt or a soft meow can signal their desire for attention.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Quotes",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "This is one type of quote.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-quote",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "This is ",
+            "type": "extended-text",
+            "version": 1
+          },
+          {
+            "children": [
+              {
+                "detail": 0,
+                "format": 0,
+                "mode": "normal",
+                "style": "",
+                "text": "another",
+                "type": "extended-text",
+                "version": 1
+              }
+            ],
+            "direction": "ltr",
+            "format": "",
+            "indent": 0,
+            "type": "link",
+            "version": 1,
+            "rel": "noreferrer",
+            "target": null,
+            "title": null,
+            "url": "https://main.ghost.org/peters-second-cta/"
+          },
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": " type of quote",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "aside",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Image - regular (with link)",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "type": "image",
+        "version": 1,
+        "src": "https://preview-as.ghost.is/content/images/2025/05/A_high-resolution_photograph_captures_an_expansive.png",
+        "width": 1536,
+        "height": 1024,
+        "title": "",
+        "alt": "",
+        "caption": "<span style=\"white-space: pre-wrap;\">Regular image variation</span>",
+        "cardWidth": "regular",
+        "href": "https://ghost.org",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Image - wide",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "type": "image",
+        "version": 1,
+        "src": "https://preview-as.ghost.is/content/images/2025/05/A_high-resolution_photograph_captures_an_expansive.png",
+        "width": 1536,
+        "height": 1024,
+        "title": "",
+        "alt": "",
+        "caption": "<span style=\"white-space: pre-wrap;\">Wide image variation</span>",
+        "cardWidth": "wide",
+        "href": "",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Image - full",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "type": "image",
+        "version": 1,
+        "src": "https://preview-as.ghost.is/content/images/2025/05/A_high-resolution_photograph_captures_an_expansive.png",
+        "width": 1536,
+        "height": 1024,
+        "title": "",
+        "alt": "",
+        "caption": "<span style=\"white-space: pre-wrap;\">Wide image variation</span>",
+        "cardWidth": "full",
+        "href": "",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "With a variety of breeds, each cat has its own unique personality. Some are social butterflies, while others prefer solitude. Regardless of their temperament, they bring joy and companionship to many households.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Divider",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "With a variety of breeds, each cat has its own unique personality. Some are social butterflies, while others prefer solitude. ",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "type": "horizontalrule",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Regardless of their temperament, they bring joy and companionship to many households.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Button",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Cats are also independent creatures. They enjoy their alone time but can be affectionate when they choose to be. A gentle headbutt or a soft meow can signal their desire for attention.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "type": "button",
+        "version": 1,
+        "buttonText": "Start your urban garden",
+        "alignment": "center",
+        "buttonUrl": "#/portal/signup/free",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "With a variety of breeds, each cat has its own unique personality. Some are social butterflies, while others prefer solitude. Regardless of their temperament, they bring joy and companionship to many households.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "Bookmark",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "extended-heading",
+        "version": 1,
+        "tag": "h2"
+      },
+      {
+        "type": "bookmark",
+        "version": 1,
+        "url": "https://www.rhs.org.uk/advice/urban-gardening",
+        "metadata": {
+          "icon": "https://preview-as.ghost.is/content/images/icon/rhs-logo-144x144.png",
+          "title": "Urban gardening | RHS / RHS Gardening",
+          "description": "Explore our advice on how to transform your home into a green haven",
+          "author": "",
+          "publisher": "Royal Horticultural Society",
+          "thumbnail": "https://preview-as.ghost.is/content/images/thumbnail/houseplant-display.jpg"
+        },
+        "caption": "<p><span style=\"white-space: pre-wrap;\">bookmark caption</span></p>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "With a variety of breeds, each cat has its own unique personality. Some are social butterflies, while others prefer solitude. Regardless of their temperament, they bring joy and companionship to many households.",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "children": [
+          {
+            "detail": 0,
+            "format": 0,
+            "mode": "normal",
+            "style": "",
+            "text": "With a variety of breeds, each cat has its own unique personality. Some are social butterflies, while others prefer solitude. Regardless of their temperament, they bring joy and companionship to many households",
+            "type": "extended-text",
+            "version": 1
+          }
+        ],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      },
+      {
+        "type": "gallery",
+        "version": 1,
+        "images": [
+          {
+            "row": 0,
+            "src": "https://preview-as.ghost.is/content/images/2025/05/A_photograph_captures_an_urban_rooftop_garden_in_t.png",
+            "width": 1024,
+            "height": 1536,
+            "fileName": "A_photograph_captures_an_urban_rooftop_garden_in_t.png"
+          },
+          {
+            "row": 0,
+            "src": "https://preview-as.ghost.is/content/images/2025/05/A_high-resolution_photograph_captures_a_rooftop_ga.png",
+            "width": 1024,
+            "height": 1536,
+            "fileName": "A_high-resolution_photograph_captures_a_rooftop_ga.png"
+          },
+          {
+            "row": 0,
+            "src": "https://preview-as.ghost.is/content/images/2025/05/A_photograph_captures_an_elevated_urban_garden_on_.png",
+            "width": 1024,
+            "height": 1536,
+            "fileName": "A_photograph_captures_an_elevated_urban_garden_on_.png"
+          }
+        ],
+        "caption": "<p><span style=\"white-space: pre-wrap;\">A whole gallery of images, with a caption no less!</span></p>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "minimal",
+        "alignment": "left",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Access a comprehensive guide to </span><a href=\"https://main.ghost.org/peters-second-cta/\" rel=\"noreferrer\" class=\"cta-link-color\"><span style=\"white-space: pre-wrap;\">cultivating</span></a><span style=\"white-space: pre-wrap;\"> (red link set in card) your private green space in an urban landscape.</span></p>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Learn more",
+        "buttonUrl": "#/portal/signup/free",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">SPONSORED - minimal</span></p>",
+        "backgroundColor": "none",
+        "linkColor": "accent",
+        "imageUrl": "",
+        "imageWidth": null,
+        "imageHeight": null,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "minimal",
+        "alignment": "center",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Access a comprehensive guide to </span><a href=\"https://main.ghost.org/peters-second-cta/\" rel=\"noreferrer\" class=\"cta-link-color\"><span style=\"white-space: pre-wrap;\">cultivating</span></a><span style=\"white-space: pre-wrap;\"> (black link set in card) your private green space in an urban landscape.</span></p><ul><li value=\"1\"><span style=\"white-space: pre-wrap;\">Lists in no-bg CTA cards should have the right color</span></li></ul>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Learn more",
+        "buttonUrl": "#/portal/signup/free",
+        "buttonColor": "accent",
+        "buttonTextColor": "#FFFFFF",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">SPONSORED - FULL</span></p>",
+        "backgroundColor": "none",
+        "linkColor": "text",
+        "imageUrl": "",
+        "imageWidth": null,
+        "imageHeight": null,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "minimal",
+        "alignment": "left",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Hello world this is a white card</span></p><ul><li value=\"1\"><span style=\"white-space: pre-wrap;\">Lists in white bg CTA cards should have the right color</span></li></ul>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Learn more",
+        "buttonUrl": "",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">SPONSORED</span></p>",
+        "backgroundColor": "white",
+        "linkColor": "text",
+        "imageUrl": "",
+        "imageWidth": null,
+        "imageHeight": null,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "immersive",
+        "alignment": "left",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Look at these beautiful hydrangeas</span></p><ul><li value=\"1\"><span style=\"white-space: pre-wrap;\">Lists in colored bg CTA cards should have the right color!</span></li></ul>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Learn more",
+        "buttonUrl": "",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">CTA Card with large image</span></p>",
+        "backgroundColor": "grey",
+        "linkColor": "text",
+        "imageUrl": "https://main.ghost.org/content/images/2025/05/josefin-LvEOWMyr-Bc-unsplash-1.jpg",
+        "imageWidth": 3197,
+        "imageHeight": 2131,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "call-to-action",
+        "version": 1,
+        "layout": "minimal",
+        "alignment": "left",
+        "textValue": "<p><span style=\"white-space: pre-wrap;\">Look at these beautiful hydrangeas</span></p>",
+        "showButton": true,
+        "showDividers": true,
+        "buttonText": "Learn more",
+        "buttonUrl": "",
+        "buttonColor": "#000000",
+        "buttonTextColor": "#ffffff",
+        "hasSponsorLabel": true,
+        "sponsorLabel": "<p><span style=\"white-space: pre-wrap;\">CTA Card with small image</span></p>",
+        "backgroundColor": "grey",
+        "linkColor": "text",
+        "imageUrl": "https://main.ghost.org/content/images/2025/05/josefin-LvEOWMyr-Bc-unsplash.jpg",
+        "imageWidth": 3197,
+        "imageHeight": 2131,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "callout",
+        "version": 1,
+        "calloutText": "<p><span style=\"white-space: pre-wrap;\">Succulents and </span><a href=\"https://main.ghost.org/peters-second-cta/\" rel=\"noreferrer\"><span style=\"white-space: pre-wrap;\">cacti</span></a><span style=\"white-space: pre-wrap;\"> are a great low-maintenance alternative to leafy greens</span></p>",
+        "calloutEmoji": "🌵",
+        "backgroundColor": "yellow",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "signup",
+        "version": 1,
+        "alignment": "left",
+        "backgroundColor": "#F0F0F0",
+        "backgroundImageSrc": "",
+        "backgroundSize": "cover",
+        "textColor": "#000000",
+        "buttonColor": "accent",
+        "buttonTextColor": "#FFFFFF",
+        "buttonText": "Subscribe",
+        "disclaimer": "<span style=\"white-space: pre-wrap;\">No spam. Unsubscribe anytime.</span>",
+        "header": "<span style=\"white-space: pre-wrap;\">Sign up for weekly inspiration</span>",
+        "layout": "wide",
+        "subheader": "<span style=\"white-space: pre-wrap;\">Add a splash of life to the concrete jungle</span>",
+        "successMessage": "Email sent! Check your inbox to complete your signup.",
+        "swapped": false,
+        "labels": []
+      },
+      {
+        "type": "header",
+        "version": 2,
+        "size": "small",
+        "style": "dark",
+        "buttonEnabled": true,
+        "buttonUrl": "https://preview-as.ghost.is/",
+        "buttonText": "Read more",
+        "header": "<span style=\"white-space: pre-wrap;\">Greening the </span><a href=\"https://main.ghost.org/peters-second-cta/\" rel=\"noreferrer\"><span style=\"white-space: pre-wrap;\">Concrete</span></a><span style=\"white-space: pre-wrap;\"> Jungle</span>",
+        "subheader": "<i><em class=\"italic\" style=\"white-space: pre-wrap;\">How city dwellers are transforming </em></i><a href=\"https://main.ghost.org/testing-a-personal-post/\" rel=\"noreferrer\"><i><em class=\"italic\" style=\"white-space: pre-wrap;\">balconies</em></i></a><i><em class=\"italic\" style=\"white-space: pre-wrap;\">, rooftops, and tiny patios into lush urban retreats</em></i>",
+        "backgroundImageSrc": "",
+        "accentColor": "#4fca01",
+        "alignment": "center",
+        "backgroundColor": "#2c590b",
+        "backgroundImageWidth": null,
+        "backgroundImageHeight": null,
+        "backgroundSize": "cover",
+        "textColor": "#FFFFFF",
+        "buttonColor": "#ffffff",
+        "buttonTextColor": "#000000",
+        "layout": "full",
+        "swapped": false,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "header",
+        "version": 2,
+        "size": "small",
+        "style": "dark",
+        "buttonEnabled": false,
+        "buttonUrl": "",
+        "buttonText": "",
+        "header": "<span style=\"white-space: pre-wrap;\">Testing header </span><b><strong style=\"white-space: pre-wrap;\">weight</strong></b>",
+        "subheader": "<span style=\"white-space: pre-wrap;\">Subheading</span>",
+        "backgroundImageSrc": "",
+        "accentColor": "#4fca01",
+        "alignment": "center",
+        "backgroundColor": "#000000",
+        "backgroundImageWidth": null,
+        "backgroundImageHeight": null,
+        "backgroundSize": "cover",
+        "textColor": "#FFFFFF",
+        "buttonColor": "#ffffff",
+        "buttonTextColor": "#000000",
+        "layout": "full",
+        "swapped": false,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "toggle",
+        "version": 1,
+        "heading": "<span style=\"white-space: pre-wrap;\">Testing header </span><b><strong style=\"white-space: pre-wrap;\">weight</strong></b>",
+        "content": "<p><span style=\"white-space: pre-wrap;\">Collapsible content</span></p><ul><li value=\"1\"><span style=\"white-space: pre-wrap;\">list in collapsible content</span></li></ul>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "toggle",
+        "version": 1,
+        "heading": "<span style=\"white-space: pre-wrap;\">What You’ll Need to Start Your Own Urban Garden</span>",
+        "content": "<ul><li value=\"1\"><b><strong style=\"white-space: pre-wrap;\">Containers or Raised Beds</strong></b><span style=\"white-space: pre-wrap;\"> – For growing plants in small or paved spaces.</span></li><li value=\"2\"><b><strong style=\"white-space: pre-wrap;\">High-Quality Potting Soil</strong></b><span style=\"white-space: pre-wrap;\"> – </span><a href=\"https://main.ghost.org/testing-a-personal-post/\" rel=\"noreferrer\"><span style=\"white-space: pre-wrap;\">Essential</span></a><span style=\"white-space: pre-wrap;\"> for healthy root development and drainage.</span></li><li value=\"3\"><b><strong style=\"white-space: pre-wrap;\">Sunlight Access</strong></b><span style=\"white-space: pre-wrap;\"> – At least 4–6 hours a day for most vegetables and herbs.</span></li><li value=\"4\"><b><strong style=\"white-space: pre-wrap;\">Watering Can or Hose</strong></b><span style=\"white-space: pre-wrap;\"> – Consistent watering is key in container gardening.</span></li><li value=\"5\"><b><strong style=\"white-space: pre-wrap;\">Seeds or Starter Plants</strong></b><span style=\"white-space: pre-wrap;\"> – Choose plants suited to your climate and available space.</span></li><li value=\"6\"><b><strong style=\"white-space: pre-wrap;\">Natural Fertilizer</strong></b><span style=\"white-space: pre-wrap;\"> – Compost or organic plant food to boost growth.</span></li><li value=\"7\"><b><strong style=\"white-space: pre-wrap;\">Basic Tools</strong></b><span style=\"white-space: pre-wrap;\"> – A trowel, gloves, and pruning shears are usually enough.</span></li><li value=\"8\"><b><strong style=\"white-space: pre-wrap;\">Vertical Supports</strong></b><span style=\"white-space: pre-wrap;\"> – For climbing plants like tomatoes, beans, or cucumbers.</span></li></ul>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "video",
+        "version": 1,
+        "src": "https://preview-as.ghost.is/content/media/2025/05/Tiny-Yard-Container-Garden--How-to-Grow--1-000-of-Food--3aYlFj6-cLQ-.webm",
+        "caption": "",
+        "fileName": "Tiny Yard Container Garden： How to Grow $1,000 of Food [3aYlFj6-cLQ].webm",
+        "mimeType": "video/webm",
+        "width": 1920,
+        "height": 1080,
+        "duration": 613.348,
+        "thumbnailSrc": "https://preview-as.ghost.is/content/media/2025/05/Tiny-Yard-Container-Garden--How-to-Grow--1-000-of-Food--3aYlFj6-cLQ-_thumb.jpg",
+        "customThumbnailSrc": "",
+        "thumbnailWidth": 1920,
+        "thumbnailHeight": 1080,
+        "cardWidth": "regular",
+        "loop": false,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "audio",
+        "version": 1,
+        "duration": 613.368,
+        "mimeType": "audio/mpeg",
+        "src": "https://preview-as.ghost.is/content/media/2025/05/How-to-grow--1-000-of-food.mp3",
+        "title": "How to grow $1,000 of food",
+        "thumbnailSrc": "",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "file",
+        "version": 1,
+        "src": "https://preview-as.ghost.is/content/files/2025/05/urban-gardening.pdf",
+        "fileTitle": "Gardening in Urban Spaces",
+        "fileCaption": "Top 10 tips for Urban Gardening",
+        "fileName": "urban-gardening.pdf",
+        "fileSize": 1948191,
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "product",
+        "version": 1,
+        "productImageSrc": "https://preview-as.ghost.is/content/images/2025/05/A_product_image_showcases_a_bottle_of_-22Gardener-s_.png",
+        "productImageWidth": 1024,
+        "productImageHeight": 1024,
+        "productImageAlt": "",
+        "productTitle": "<span style=\"white-space: pre-wrap;\">Gardener’s Haven – Organic All-Purpose Plant </span><a href=\"https://main.ghost.org/peters-second-cta/\" rel=\"noreferrer\"><span style=\"white-space: pre-wrap;\">Food</span></a>",
+        "productDescription": "<p><span style=\"white-space: pre-wrap;\">Nurture your plants naturally with </span><i><em class=\"italic\" style=\"white-space: pre-wrap;\">Gardener’s Haven</em></i><span style=\"white-space: pre-wrap;\">, a premium organic plant food </span><a href=\"https://main.ghost.org/peters-second-cta/\" rel=\"noreferrer\"><span style=\"white-space: pre-wrap;\">crafted</span></a><span style=\"white-space: pre-wrap;\"> for container gardens, balconies, and backyard beds alike. Enriched with slow-release nutrients and botanical extracts, it encourages healthy root growth, vibrant blooms, and lush foliage without harsh chemicals. Ideal for herbs, vegetables, and ornamentals. Pet- and bee-safe.</span></p><ul><li value=\"1\"><span style=\"white-space: pre-wrap;\">lists inside product</span></li></ul>",
+        "productRatingEnabled": true,
+        "productStarRating": 5,
+        "productButtonEnabled": true,
+        "productButton": "Buy now",
+        "productUrl": "#/portal/support",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "embed",
+        "version": 1,
+        "url": "https://www.youtube.com/watch?v=_g2CaF12xxw&pp=ygUPdXJiYW4gZ2FyZGVuaW5n",
+        "embedType": "video",
+        "html": "<iframe width=\"200\" height=\"113\" src=\"https://www.youtube.com/embed/_g2CaF12xxw?feature=oembed\" frameborder=\"0\" allow=\"accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share\" referrerpolicy=\"strict-origin-when-cross-origin\" allowfullscreen title=\"How radical gardeners took back New York City\"></iframe>",
+        "metadata": {
+          "title": "How radical gardeners took back New York City",
+          "author_name": "Vox",
+          "author_url": "https://www.youtube.com/@Vox",
+          "type": "video",
+          "height": 113,
+          "width": 200,
+          "version": "1.0",
+          "provider_name": "YouTube",
+          "provider_url": "https://www.youtube.com/",
+          "thumbnail_height": 360,
+          "thumbnail_width": 480,
+          "thumbnail_url": "https://i.ytimg.com/vi/_g2CaF12xxw/hqdefault.jpg",
+          "html": "<iframe width=\"200\" height=\"113\" src=\"https://www.youtube.com/embed/_g2CaF12xxw?feature=oembed\" frameborder=\"0\" allow=\"accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share\" referrerpolicy=\"strict-origin-when-cross-origin\" allowfullscreen title=\"How radical gardeners took back New York City\"></iframe>"
+        },
+        "caption": ""
+      },
+      {
+        "type": "html",
+        "version": 1,
+        "html": "<div>\n  <p>Paragraph content wrapped in div</p>\n  <ul>\n    <li>List wrapped in div</li>\n  </ul>\n</div>",
+        "visibility": {
+          "web": {
+            "nonMember": true,
+            "memberSegment": "status:free,status:-free"
+          },
+          "email": {
+            "memberSegment": "status:free,status:-free"
+          }
+        }
+      },
+      {
+        "type": "paywall",
+        "version": 1
+      },
+      {
+        "type": "markdown",
+        "version": 1,
+        "markdown": "# A heading\nand a paragraph (in markdown!)"
+      },
+      {
+        "type": "email-cta",
+        "version": 1,
+        "alignment": "left",
+        "buttonText": "",
+        "buttonUrl": "",
+        "html": "<p><span style=\"white-space: pre-wrap;\">Hello there, fellow users of electronic mail.</span></p>",
+        "segment": "status:free",
+        "showButton": false,
+        "showDividers": true
+      },
+      {
+        "type": "codeblock",
+        "version": 1,
+        "code": "console.log('Hello world!');",
+        "language": "javascript",
+        "caption": "<p><span style=\"white-space: pre-wrap;\">A tiny little script.</span></p>"
+      },
+      {
+        "type": "transistor",
+        "version": 1,
+        "accentColor": "#15171A",
+        "backgroundColor": "#FFFFFF"
+      },
+      {
+        "children": [],
+        "direction": "ltr",
+        "format": "",
+        "indent": 0,
+        "type": "paragraph",
+        "version": 1
+      }
+    ],
+    "direction": "ltr",
+    "format": "",
+    "indent": 0,
+    "type": "root",
+    "version": 1
+  }
+}
