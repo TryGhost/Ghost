@@ -131,7 +131,8 @@ render with Koenig on Lexical 0.13.1, installed from npm under aliases:
 Admin picks its editor once per page load, so a flag change applies on the next
 reload. Ghost's test config pins the flag on, so Core's tests run the current
 packages. Plain `pnpm dev` leaves it off, so turn it on in Labs or use
-`pnpm dev:lexical` to see changes to the workspace packages. Content saved by either editor opens and renders in the other. Remove the
+`pnpm dev:lexical`, which pins it on, to see changes to the workspace packages.
+Content saved by either editor opens and renders in the other. Remove the
 aliases, the bundle and the flag once the upgrade is generally available.
 
 ### npm publishing (external consumers)

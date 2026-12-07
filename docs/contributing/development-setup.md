@@ -251,7 +251,7 @@ Redis, and Mailpit, keep running after `Ctrl+C` until `pnpm dev:down --all`:
 | `pnpm dev`                 | Ghost Core or Admin                                                                                             |
 | `pnpm dev:docker`          | The same, with Ghost in Docker behind the Caddy gateway                                                         |
 | `pnpm dev:public`          | Portal, Comments UI, Signup Form, Search, Announcement Bar, or Admin Toolbar                                    |
-| `pnpm dev:lexical`         | Koenig's Lexical editor inside Ghost Admin                                                                      |
+| `pnpm dev:lexical`         | Koenig's Lexical editor inside Ghost Admin, with the `lexicalUpgrade` flag on                                   |
 | `pnpm dev:analytics`       | Tinybird-backed analytics with the latest published version of the Traffic Analytics service                    |
 | `pnpm dev:analytics:local` | Tinybird-backed analytics with your locally running instance of the Traffic Analytics service                   |
 | `pnpm dev:storage`         | S3-compatible storage through VersityGW, with its WebUI on port `9001`                                          |

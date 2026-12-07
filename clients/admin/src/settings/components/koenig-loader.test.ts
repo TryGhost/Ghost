@@ -3,11 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EditorResource } from './koenig-loader';
 
 const fetchKoenigLexical = vi.hoisted(() => vi.fn<(release: string) => Promise<unknown>>());
-const config = vi.hoisted(() => ({ loaded: true, upgraded: false }));
+const config = vi.hoisted(() => ({ loaded: true, failed: false, upgraded: false }));
 
 vi.mock('@/utils/fetch-koenig-lexical', () => ({ fetchKoenigLexical }));
 vi.mock('@tryghost/admin-x-framework/api/config', () => ({
-  useBrowseConfig: () => ({ data: config.loaded ? { config: {} } : undefined }),
+  useBrowseConfig: () => ({
+    data: config.loaded ? { config: {} } : undefined,
+    isError: config.failed,
+  }),
 }));
 vi.mock('@tryghost/admin-x-framework/hooks', () => ({
   useFeatureFlag: () => config.upgraded,
@@ -118,6 +121,7 @@ describe('useLoadedKoenigRelease', () => {
   beforeEach(() => {
     vi.resetModules();
     config.loaded = true;
+    config.failed = false;
     config.upgraded = false;
   });
 
@@ -131,6 +135,13 @@ describe('useLoadedKoenigRelease', () => {
     config.upgraded = true;
     rerender();
     expect(result.current).toBe('current');
+  });
+
+  it('falls back to Lexical 0.13 when the config fails to load', async () => {
+    config.loaded = false;
+    config.failed = true;
+    const { useLoadedKoenigRelease } = await importLoader();
+    expect(renderHook(() => useLoadedKoenigRelease()).result.current).toBe('legacy');
   });
 
   it('keeps the release a page picked when the flag changes', async () => {

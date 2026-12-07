@@ -122,11 +122,14 @@ const pickRelease = (upgraded: boolean): KoenigRelease => {
   return pickedRelease;
 };
 
-/** The Koenig build the `lexicalUpgrade` flag picks for this page load; undefined until the config has loaded. */
+/**
+ * The Koenig build the `lexicalUpgrade` flag picks for this page load; undefined until the
+ * config has loaded. A config that fails to load leaves the flag off.
+ */
 export function useLoadedKoenigRelease(): KoenigRelease | undefined {
-  const { data: config } = useBrowseConfig({ refetchOnMount: false });
+  const { data: config, isError } = useBrowseConfig({ refetchOnMount: false });
   const upgraded = useFeatureFlag('lexicalUpgrade');
-  return config ? pickRelease(upgraded) : undefined;
+  return config || isError ? pickRelease(upgraded) : undefined;
 }
 
 /** The Koenig build an editor mounts. Editors render once the config has loaded. */
