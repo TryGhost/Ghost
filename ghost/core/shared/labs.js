@@ -38,6 +38,9 @@ const GA_FEATURES = [
   'editorPresencePolling',
   'editorPresence',
   'editorLeaseV2',
+  'admin7Design',
+  'admin7Mobile',
+  'admin7CustomizeFromViewSite',
 ];
 
 // These features are considered publicly available and can be enabled/disabled by users
@@ -56,9 +59,6 @@ const PRIVATE_FEATURES = [
   'stripeAutomaticTax',
   'importMemberTier',
   'csvContentImporter',
-  'admin7Design',
-  'admin7Mobile',
-  'admin7CustomizeFromViewSite',
   'emailUniqueid',
   'themeTranslation',
   'pictureImageFormats',
