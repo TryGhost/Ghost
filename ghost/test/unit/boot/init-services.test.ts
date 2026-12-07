@@ -51,7 +51,6 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     'initServices',
     {
       'node:assert/strict': assert,
-      './server/services/adapter-manager': { default: { getAdapter: () => scheduler } },
       './server/adapters/scheduling/error-capture': { withErrorCapture: (value: unknown) => value },
       './shared/url-utils': { default: { urlFor: () => 'https://example.com/ghost/api/admin' } },
       './shared/settings-cache': { get: () => 'site-id' },
@@ -74,6 +73,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         init: analytics,
       },
       './server/services/email-service': { init: email, service: {} },
+      './server/services/email-service/tracking': { emailTracking: () => ({}) },
       './server/services/email-suppression-list': emailSuppressionList,
       './server/services/donations': { default: { init: donations } },
       './server/services/tiers': { default: { init: tiers } },
@@ -89,13 +89,23 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
-      './server/models': { Member: { readSegmentsWith: sinon.stub() } },
+      './server/services/posts/segment-bindings': { PostSegmentBindingsService: class {} },
+      './server/models': {
+        Member: { readSegmentsWith: sinon.stub() },
+        Post: { bindSegmentsWith: sinon.stub() },
+      },
     },
     { fallback: () => ({ ...genericService, default: genericService }) },
   );
   return {
     initServices: (ghostServer?: { registerCleanupTask: sinon.SinonStub }): Promise<void> =>
-      initServices({ config: {}, prometheusClient: null, jobsService, ghostServer }),
+      initServices({
+        config: {},
+        prometheusClient: null,
+        jobsService,
+        ghostServer,
+        site: { adapterManager: { getAdapter: () => scheduler } },
+      }),
     stripe,
     emailAddress,
     gifts,

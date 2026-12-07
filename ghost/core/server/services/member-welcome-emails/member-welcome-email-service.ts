@@ -2,6 +2,12 @@ import errors from '@tryghost/errors';
 import { parseMailbox } from '@tryghost/parse-email-address/mailbox';
 import type { GhostLogger } from '@tryghost/logging';
 import { formatAddressForDelivery } from '../../lib/mail/format-address-for-delivery';
+import {
+  createRecipientVariables,
+  getHtmlEscapedIds,
+  replaceTokensWithRecipientVariables,
+} from '../../lib/mailgun/mailgun-recipient-variables';
+import { buildRecipientMessageId } from '../../lib/mailgun/mailgun-recipient-message-id';
 import type { EmailAddressService, EmailAddressType } from '../email-address/email-address-service';
 import type { MemberWelcomeEmailRenderer } from './member-welcome-email-renderer';
 import {
@@ -12,6 +18,7 @@ import {
   MEMBER_WELCOME_EMAIL_SLUGS,
   MESSAGES,
 } from './constants';
+import { type Condition, builder as f } from '../../lib/filters';
 
 const MagicLink = require('../../lib/magic-link/magic-link');
 
@@ -52,7 +59,7 @@ type NewsletterModel = {
 type Models = {
   Automation: {
     findAll: (options: {
-      filter: string;
+      filter: Condition;
       withRelated: string[];
     }) => Promise<{ models: unknown[]; meta?: Record<string, unknown> }>;
     findOne: (
@@ -111,9 +118,10 @@ type Dependencies = {
   bulkMailer: {
     send: (
       message: Record<string, unknown>,
-      recipientData: Record<string, Record<string, string>>,
+      recipientData: Record<string, Record<string, unknown>>,
       replacements: unknown[],
     ) => Promise<unknown>;
+    getBatchSize: () => number;
   };
   renderer: MemberWelcomeEmailRenderer;
   verifyEmailTemplate: (options: { url: string; email: string }) => string;
@@ -146,12 +154,12 @@ type OutgoingEmail = {
   from: string;
   replyTo?: string;
   tags?: string[];
-  trackOpens?: boolean;
-  listUnsubscribe?: string;
 };
 
 const VERIFIED_SENDER_PROPERTIES = ['sender_reply_to'];
-const WELCOME_EMAIL_FILTER = `slug:${MEMBER_WELCOME_EMAIL_SLUGS.free},slug:${MEMBER_WELCOME_EMAIL_SLUGS.paid}`;
+const WELCOME_EMAIL_FILTER = f
+  .on('automations')
+  .in('slug', [MEMBER_WELCOME_EMAIL_SLUGS.free, MEMBER_WELCOME_EMAIL_SLUGS.paid]);
 const SHARED_SENDER_FIELDS = ['sender_name', 'sender_email', 'sender_reply_to'];
 const EMAIL_VALIDATION_TYPE_BY_FIELD: Record<string, EmailAddressType> = {
   sender_email: 'from',
@@ -598,96 +606,6 @@ export class MemberWelcomeEmailService {
     });
   }
 
-  async #sendEmail({
-    member,
-    email,
-    trackOpens,
-    trackClicks = false,
-    automationActionRevisionId = null,
-    automationRunStepId = null,
-    getUnsubscribeUrl,
-  }: {
-    member: {
-      name?: null | string;
-      email: string;
-      uuid: string;
-    };
-    email: {
-      lexical: string;
-      subject: string;
-      designSettings: DesignSettingsJson | null;
-    };
-    trackOpens?: boolean;
-    trackClicks?: boolean;
-    automationActionRevisionId?: string | null;
-    automationRunStepId?: string | null;
-    /**
-     * When set, the footer links to this unsubscribe URL and the email carries one-click
-     * List-Unsubscribe headers pointing at it
-     */
-    getUnsubscribeUrl?: (memberUuid: string | undefined) => string;
-  }): Promise<unknown> {
-    if (!member.email) {
-      throw new errors.IncorrectUsageError({
-        message: MESSAGES.MISSING_RECIPIENT_EMAIL,
-      });
-    }
-
-    const name = member?.name ? `${member.name} at ` : '';
-    this.#logging.info(
-      {
-        system: {
-          event: 'member_welcome_email.automation_sending',
-        },
-      },
-      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending automation email to ${name}${member.email}`,
-    );
-
-    const rendered = await this.#renderer.render({
-      lexical: email.lexical,
-      subject: email.subject,
-      designSettings: email.designSettings,
-      siteSettings: this.#getSiteSettings(),
-      getUnsubscribeUrl,
-      // Tracked links carry the member UUID and step ID, so track only when both exist.
-      trackClicks: trackClicks && Boolean(automationRunStepId && member.uuid),
-      automationActionRevisionId,
-    });
-    const { html, text, subject, listUnsubscribe } = this.#renderer.personalize(rendered, {
-      member: {
-        name: member.name,
-        email: member.email,
-        uuid: member.uuid,
-      },
-      automationRunStepId,
-    });
-
-    const senderOptions = await this.#getEffectiveSenderOptions(
-      getSenderDetails(email.designSettings),
-    );
-
-    const tags = [AUTOMATION_EMAIL_TAG];
-    const mailgunTagFromConfig = this.#config.get('bulkEmail:mailgun:tag');
-    if (typeof mailgunTagFromConfig === 'string' && mailgunTagFromConfig.length > 0) {
-      tags.push(mailgunTagFromConfig);
-    }
-    const sendEmail =
-      process.env.GHOST_BENCHMARK_AUTOMATIONS_DRAIN === '1'
-        ? this.#sendTransactionalEmail.bind(this)
-        : this.#sendBulkEmail.bind(this);
-
-    return await sendEmail({
-      to: member.email,
-      subject,
-      html,
-      text,
-      tags,
-      trackOpens,
-      listUnsubscribe,
-      ...senderOptions,
-    });
-  }
-
   async #sendTransactionalEmail({
     to,
     subject,
@@ -696,16 +614,7 @@ export class MemberWelcomeEmailService {
     from,
     replyTo,
     tags,
-    trackOpens,
-    listUnsubscribe,
   }: OutgoingEmail): Promise<unknown> {
-    const headers = listUnsubscribe
-      ? {
-          'List-Unsubscribe': `<${listUnsubscribe}>`,
-          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
-        }
-      : undefined;
-
     return await this.#transactionalMailer.send({
       to,
       subject,
@@ -713,39 +622,9 @@ export class MemberWelcomeEmailService {
       text,
       forceTextContent: true,
       tags,
-      ...(headers ? { headers } : {}),
-      ...(typeof trackOpens === 'boolean' ? { trackOpens } : {}),
       from,
       replyTo,
     });
-  }
-
-  async #sendBulkEmail({
-    to,
-    subject,
-    html,
-    text,
-    from,
-    replyTo,
-    tags,
-    trackOpens,
-    listUnsubscribe,
-  }: OutgoingEmail): Promise<unknown> {
-    return await this.#bulkMailer.send(
-      {
-        subject,
-        html,
-        plaintext: text,
-        from,
-        replyTo,
-        tags,
-        ...(typeof trackOpens === 'boolean' ? { track_opens: trackOpens } : {}),
-      },
-      {
-        [to]: listUnsubscribe ? { list_unsubscribe: listUnsubscribe } : {},
-      },
-      [],
-    );
   }
 
   async send({
@@ -776,31 +655,74 @@ export class MemberWelcomeEmailService {
     await this.#sendWelcomeEmail({ member, email });
   }
 
+  /** The most recipients `sendAutomationEmailBatch` takes in one call */
+  getBatchSize(): number {
+    return this.#bulkMailer.getBatchSize();
+  }
+
   // TODO(NY-1319) This isn't the right place for automation email sends. We
   // should do a refactor to get this out of here.
-  async sendAutomationEmail({
+  /**
+   * Sends one automation email to a batch of recipients in one Mailgun call. The email is
+   * rendered once; each recipient's values go out as Mailgun recipient variables, and each
+   * recipient gets its own Message-Id, built from its step so a retry reuses it. Throws if the
+   * send request fails. A timeout does not rule out Mailgun having accepted the batch.
+   *
+   * `recipients` holds at most `getBatchSize()`, with no address twice. Resolves to each step's
+   * result by step ID; a step has a Mailgun Message-Id only when Mailgun sent it.
+   */
+  async sendAutomationEmailBatch({
     email,
-    member,
+    automationActionRevisionId,
     trackOpens,
     trackClicks,
-    automationActionRevisionId,
-    automationRunStepId,
+    recipients,
   }: {
     email: {
       designSettingId: null | string;
       lexical: string;
       subject: string;
     };
-    member: {
-      email: string;
-      name: null | string;
-      uuid: string;
-    };
+    automationActionRevisionId: string;
     trackOpens: boolean;
     trackClicks: boolean;
-    automationActionRevisionId: string;
-    automationRunStepId: string;
-  }): Promise<unknown> {
+    recipients: {
+      stepId: string;
+      member: {
+        email: string;
+        name: null | string;
+        uuid: string;
+      };
+    }[];
+  }): Promise<Map<string, { mailgunMessageId?: string }>> {
+    const stepIdByAddress = new Map<string, string>();
+    const lowercaseAddresses = new Set<string>();
+    for (const { stepId, member } of recipients) {
+      if (!member.email) {
+        throw new errors.IncorrectUsageError({
+          message: MESSAGES.MISSING_RECIPIENT_EMAIL,
+        });
+      }
+      // Mailgun keys recipient variables by address, so one address can't be two recipients.
+      const lowercaseAddress = member.email.toLowerCase();
+      if (lowercaseAddresses.has(lowercaseAddress)) {
+        throw new errors.IncorrectUsageError({
+          message: 'An automation email batch cannot include an address twice',
+        });
+      }
+      lowercaseAddresses.add(lowercaseAddress);
+      stepIdByAddress.set(member.email, stepId);
+    }
+
+    this.#logging.info(
+      {
+        system: {
+          event: 'member_welcome_email.automation_sending',
+        },
+      },
+      `${MEMBER_WELCOME_EMAIL_LOG_KEY} Sending automation email to ${recipients.length} recipient(s)`,
+    );
+
     const designSettings = email.designSettingId
       ? await this.#models.EmailDesignSetting.findOne({ id: email.designSettingId })
       : null;
@@ -811,27 +733,92 @@ export class MemberWelcomeEmailService {
     // at the same /unsubscribe/?...&updatesAndAnnouncements=1 URL (handled by the unsubscribe
     // controller), just like newsletters. Preview/test sends render separately and never reach
     // this path.
-    const getUnsubscribeUrl =
-      this.#labs.isSet('automations') && member.uuid
-        ? (memberUuid: string | undefined) =>
-            this.#settingsHelpers.createUnsubscribeUrl(memberUuid, {
-              updatesAndAnnouncements: true,
-            })
-        : undefined;
+    const getUnsubscribeUrl = this.#labs.isSet('automations')
+      ? (memberUuid: string | undefined) =>
+          this.#settingsHelpers.createUnsubscribeUrl(memberUuid, {
+            updatesAndAnnouncements: true,
+          })
+      : undefined;
 
-    return await this.#sendEmail({
-      member,
-      email: {
-        lexical: email.lexical,
-        subject: email.subject,
-        designSettings: designSettingsJson,
-      },
-      trackOpens,
+    const rendered = await this.#renderer.render({
+      lexical: email.lexical,
+      subject: email.subject,
+      designSettings: designSettingsJson,
+      siteSettings: this.#getSiteSettings(),
+      getUnsubscribeUrl,
       trackClicks,
       automationActionRevisionId,
-      automationRunStepId,
-      getUnsubscribeUrl,
     });
+
+    const senderOptions = await this.#getEffectiveSenderOptions(
+      getSenderDetails(designSettingsJson),
+    );
+
+    const tags = [AUTOMATION_EMAIL_TAG];
+    const mailgunTagFromConfig = this.#config.get('bulkEmail:mailgun:tag');
+    if (typeof mailgunTagFromConfig === 'string' && mailgunTagFromConfig.length > 0) {
+      tags.push(mailgunTagFromConfig);
+    }
+
+    const { replacementDefinitions } = rendered;
+    const htmlEscapedIds = getHtmlEscapedIds(replacementDefinitions);
+    const recipientData: Record<string, Record<string, unknown>> = {};
+    for (const { stepId, member } of recipients) {
+      const recipient = { member, automationRunStepId: stepId };
+      recipientData[member.email] = createRecipientVariables(
+        replacementDefinitions.map((definition) => ({
+          id: definition.id,
+          value: definition.getValue(recipient),
+        })),
+        htmlEscapedIds,
+      );
+    }
+
+    // Save the Message-Id we put in the request so the poller can track each recipient.
+    // If Mailgun isn't configured, the client skips the request and never calls the builder.
+    const messageIdByAddress = new Map<string, string>();
+    await this.#bulkMailer.send(
+      {
+        subject: replaceTokensWithRecipientVariables(
+          rendered.subject,
+          replacementDefinitions,
+          'subject',
+        ),
+        html: replaceTokensWithRecipientVariables(rendered.html, replacementDefinitions, 'html'),
+        plaintext: replaceTokensWithRecipientVariables(
+          rendered.text,
+          replacementDefinitions,
+          'plaintext',
+        ),
+        ...senderOptions,
+        tags,
+        track_opens: trackOpens,
+        buildRecipientMessageId: ({
+          recipientEmail,
+          domain,
+        }: {
+          recipientEmail: string;
+          domain: string;
+        }) => {
+          const messageId = buildRecipientMessageId({
+            emailId: stepIdByAddress.get(recipientEmail),
+            recipientEmail,
+            domain,
+          });
+          messageIdByAddress.set(recipientEmail, messageId);
+          return messageId;
+        },
+      },
+      recipientData,
+      [],
+    );
+
+    return new Map(
+      recipients.map(({ stepId, member }) => {
+        const mailgunMessageId = messageIdByAddress.get(member.email);
+        return [stepId, mailgunMessageId ? { mailgunMessageId } : {}];
+      }),
+    );
   }
 
   async isMemberWelcomeEmailActive(memberStatus: MemberStatus = 'free') {

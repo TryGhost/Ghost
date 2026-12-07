@@ -1,4 +1,4 @@
-const { moment } = require('../../../support/clock');
+const moment = require('moment-timezone');
 
 // Import centralized date utilities
 const { getDateBoundaries, applyDateFilter, startOfUtcDayAgo } = require('./utils/date-utils');

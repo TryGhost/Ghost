@@ -89,7 +89,7 @@ module.exports = {
       get enableAutomaticTax() {
         return labs.isSet('stripeAutomaticTax');
       },
-      webhookSecret: webhookSecret,
+      webhookSecret,
       webhookHandlerUrl: webhookHandlerUrl.href,
       // A development registration points at a tunnel that closes with the process,
       // so it is removed on shutdown rather than kept for the next boot.

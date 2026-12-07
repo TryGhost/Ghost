@@ -11,6 +11,8 @@ const urlUtils = require('../../../../../../core/shared/url-utils').default;
 const controllers = require('../../../../../../core/frontend/services/routing/controllers');
 const renderer = require('../../../../../../core/frontend/services/rendering');
 const dataService = require('../../../../../../core/frontend/services/data');
+const llmsService = require('../../../../../../core/frontend/services/llms');
+const proxy = require('../../../../../../core/frontend/services/proxy');
 const EDITOR_URL = `/#/editor/post/`;
 
 interface MockRequest {
@@ -19,7 +21,6 @@ interface MockRequest {
   query: Record<string, unknown>;
   params: object;
   route: object;
-  app: { get: sinon.SinonStub };
   get: sinon.SinonStub;
   accepts: sinon.SinonStub;
 }
@@ -71,7 +72,6 @@ describe('Unit - services/routing/controllers/entry', function () {
       query: {},
       params: {},
       route: {},
-      app: { get: sinon.stub() },
       get: sinon.stub(),
       accepts: sinon.stub(),
     };
@@ -247,13 +247,12 @@ describe('Unit - services/routing/controllers/entry', function () {
   });
 
   describe('markdown requests (llms.txt)', function () {
-    let llmsService: { isEnabled: sinon.SinonStub };
+    let isEnabledStub: sinon.SinonStub;
+    let isPurchasableStub: sinon.SinonStub;
 
     beforeEach(function () {
-      llmsService = {
-        isEnabled: sinon.stub(),
-      };
-      req.app.get.withArgs('llmsService').returns(llmsService);
+      isEnabledStub = sinon.stub(llmsService, 'isEnabled');
+      isPurchasableStub = sinon.stub(proxy.machinePayments, 'isPurchasable').returns(false);
 
       res.routerOptions.isMarkdownRequest = true;
 
@@ -264,7 +263,7 @@ describe('Unit - services/routing/controllers/entry', function () {
 
     it('does not return 403 for non-public posts when the llms feature is disabled', async function () {
       post.visibility = 'paid';
-      llmsService.isEnabled.returns(false);
+      isEnabledStub.returns(false);
 
       entryLookUpStub.withArgs(req.path, res.routerOptions).resolves({ entry: post });
 
@@ -277,7 +276,7 @@ describe('Unit - services/routing/controllers/entry', function () {
 
     it('redirects public posts to the canonical URL when the llms feature is disabled', async function () {
       post.visibility = 'public';
-      llmsService.isEnabled.returns(false);
+      isEnabledStub.returns(false);
 
       entryLookUpStub.withArgs(req.path, res.routerOptions).resolves({ entry: post });
 
@@ -294,7 +293,7 @@ describe('Unit - services/routing/controllers/entry', function () {
       post.title = 'Members Post';
       post.html = '<p>Free preview</p>';
       post.custom_excerpt = 'A teaser';
-      llmsService.isEnabled.returns(true);
+      isEnabledStub.returns(true);
 
       entryLookUpStub.withArgs(req.path, res.routerOptions).resolves({ entry: post });
 
@@ -318,7 +317,7 @@ describe('Unit - services/routing/controllers/entry', function () {
       post.visibility = 'members';
       post.access = true;
       post.html = '<p>Full members body</p>';
-      llmsService.isEnabled.returns(true);
+      isEnabledStub.returns(true);
 
       entryLookUpStub.withArgs(req.path, res.routerOptions).resolves({ entry: post });
 
@@ -336,15 +335,13 @@ describe('Unit - services/routing/controllers/entry', function () {
       post.visibility = 'paid';
       post.access = true;
       post.html = '<p>Full paid body</p>';
-      llmsService.isEnabled.returns(true);
-      req.app.get.withArgs('machinePaymentsService').returns({
-        isPurchasable: sinon.stub().returns(false),
-      });
+      isEnabledStub.returns(true);
 
       entryLookUpStub.withArgs(req.path, res.routerOptions).resolves({ entry: post });
 
       await controllers.entry(req, res, sinon.stub());
 
+      sinon.assert.calledWith(isPurchasableStub, post);
       sinon.assert.calledWith(res.status, 403);
       assert.doesNotMatch(res.send.firstCall.args[0], /Full paid body/);
     });
@@ -352,7 +349,7 @@ describe('Unit - services/routing/controllers/entry', function () {
     it('serves markdown for public posts when the llms feature is enabled', async function () {
       post.url = 'http://127.0.0.1:2369/does-exist/';
       post.visibility = 'public';
-      llmsService.isEnabled.returns(true);
+      isEnabledStub.returns(true);
 
       entryLookUpStub.withArgs(req.path, res.routerOptions).resolves({ entry: post });
 
@@ -366,13 +363,10 @@ describe('Unit - services/routing/controllers/entry', function () {
   });
 
   describe('Accept header does not negotiate markdown', function () {
-    let llmsService: { isEnabled: sinon.SinonStub };
+    let isEnabledStub: sinon.SinonStub;
 
     beforeEach(function () {
-      llmsService = {
-        isEnabled: sinon.stub(),
-      };
-      req.app.get.withArgs('llmsService').returns(llmsService);
+      isEnabledStub = sinon.stub(llmsService, 'isEnabled');
 
       req.get.withArgs('Accept').returns('text/markdown');
       req.accepts.returns('text/markdown');
@@ -384,7 +378,7 @@ describe('Unit - services/routing/controllers/entry', function () {
 
     it('renders HTML on the canonical URL even when Accept prefers markdown', async function () {
       post.url = '/does-exist/';
-      llmsService.isEnabled.returns(true);
+      isEnabledStub.returns(true);
       const renderEntry = sinon.spy();
       renderStub.returns(renderEntry);
 

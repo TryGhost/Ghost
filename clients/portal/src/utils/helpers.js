@@ -1002,7 +1002,7 @@ export const transformApiTiersData = ({ tiers }) => {
     const benefits = createBenefits({ tier });
     return {
       ...tier,
-      benefits: benefits,
+      benefits,
       monthly_price: monthlyPrice,
       yearly_price: yearlyPrice,
     };

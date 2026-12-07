@@ -1,4 +1,14 @@
-import * as limits from '../../core/server/services/limits';
+import type { LimitService } from '../../shared/limits';
+
+/**
+ * Loads the host's limits from config again, as each boot does, by restarting
+ * bootstrap's shared phase. Returns the limit service, which is the same
+ * object every time.
+ */
+export async function reloadHostLimits(): Promise<LimitService> {
+  const { composition } = require('../../bootstrap');
+  return (await composition.startShared()).limits;
+}
 
 // Config utils is CommonJS with no types of its own, so state its shape here.
 interface ConfigUtils {
@@ -49,11 +59,11 @@ export async function setHostLimits(
   rest: HostSettings = {},
 ): Promise<void> {
   configUtils.set({ hostSettings: { ...rest, limits: limitsConfig } });
-  await limits.init();
+  await reloadHostLimits();
 }
 
 /** Put the site back to having no limits, and the limit service back in step with that. */
 export async function restoreHostLimits(): Promise<void> {
   await configUtils.restore();
-  await limits.init();
+  await reloadHostLimits();
 }

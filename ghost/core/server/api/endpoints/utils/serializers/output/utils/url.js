@@ -43,42 +43,16 @@ const forPost = (id, attrs, frame, type = 'posts') => {
 
   attrs.url = urlService.getUrlForResource({ ...attrs, id, type }, options);
 
-  /**
-   * CASE: admin api should serve preview urls
-   *
-   * @NOTE
-   * The url service has no clue of the draft/scheduled concept. It only generates urls for published resources.
-   * Adding a hardcoded fallback into the url service feels wrong IMO.
-   *
-   * Imagine the site won't be part of core and core does not serve urls anymore.
-   * Core needs to offer a preview API, which returns draft posts.
-   * That means the url is no longer /p/:uuid, it's e.g. GET /api/content/preview/:uuid/.
-   * /p/ is a concept of the site, not of core.
-   *
-   * The site is not aware of existing drafts. It won't be able to get the uuid.
-   *
-   * Needs further discussion.
-   */
-  if (!localUtils.isContentAPI(frame)) {
-    if (attrs.status !== 'published' && attrs.url.match(/\/404\//)) {
-      if (attrs.posts_meta && attrs.posts_meta.email_only) {
-        attrs.url = urlUtils.urlFor(
-          {
-            relativeUrl: urlUtils.urlJoin('/email', attrs.uuid, '/'),
-          },
-          null,
-          true,
-        );
-      } else {
-        attrs.url = urlUtils.urlFor(
-          {
-            relativeUrl: urlUtils.urlJoin('/p', attrs.uuid, '/'),
-          },
-          null,
-          true,
-        );
-      }
-    }
+  // The URL service only routes published posts. An unpublished post points
+  // at the page that shows it: the email page once an email-only post is
+  // sent, the preview page before then and for every other post.
+  if (attrs.status !== 'published' && attrs.url.match(/\/404\//)) {
+    const page = attrs.status === 'sent' ? '/email' : '/p';
+    attrs.url = urlUtils.urlFor(
+      { relativeUrl: urlUtils.urlJoin(page, attrs.uuid, '/') },
+      null,
+      true,
+    );
   }
 
   return attrs;

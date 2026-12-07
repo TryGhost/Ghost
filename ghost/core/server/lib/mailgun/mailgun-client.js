@@ -432,7 +432,7 @@ module.exports = class MailgunClient {
       severity: event.severity,
       recipientEmail: event.recipient,
       emailId: event['user-variables'] && event['user-variables']['email-id'],
-      providerId: providerId,
+      providerId,
       timestamp: new Date(event.timestamp * 1000),
 
       error:

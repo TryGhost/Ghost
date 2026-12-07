@@ -13,10 +13,10 @@ function createParentRef() {
   document.body.appendChild(scrollElement);
 
   // jsdom reports zero dimensions, so give the virtualizer a measurable
-  // viewport (react-virtual reads offsetWidth/offsetHeight) to compute a
-  // visible range from.
-  Object.defineProperty(scrollElement, 'offsetWidth', { configurable: true, value: 400 });
-  Object.defineProperty(scrollElement, 'offsetHeight', { configurable: true, value: 600 });
+  // viewport to compute a visible range from. react-virtual reads
+  // clientWidth/clientHeight (offsetWidth/offsetHeight before 3.19).
+  Object.defineProperty(scrollElement, 'clientWidth', { configurable: true, value: 400 });
+  Object.defineProperty(scrollElement, 'clientHeight', { configurable: true, value: 600 });
 
   return {
     scrollElement,

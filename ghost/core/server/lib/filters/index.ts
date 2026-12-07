@@ -1,16 +1,24 @@
 export * as builder from './builder';
-export { type Condition } from './condition';
+export { type Condition, isCondition, parseCondition } from './condition';
 export { Filter } from './filter';
-export { type ParsedFilter, parseFilter } from './parse';
+export { type ParsedFilter, isParsedFilter, parseFilter } from './parse';
+export { type Statement, statementsOf } from './read';
 export { type FilterRelations } from './sql';
+export { type FilterRejection, type Rejection, filterError } from './rejections';
 export {
   type FilterContext,
+  type Step,
   type Transform,
+  WITHHELD_FIELDS,
   alias,
   aliasWith,
-  callerTransform,
   defaultTo,
+  defaultUnless,
+  drop,
   enforce,
+  listOf,
+  narrow,
   never,
   only,
+  refine,
 } from './steps';

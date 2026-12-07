@@ -1,5 +1,9 @@
 import { useMembersCount } from '@tryghost/admin-x-framework/api/members';
-import { type Segment, useEditSegment } from '@tryghost/admin-x-framework/api/segments';
+import {
+  type Segment,
+  useEditSegment,
+  useReadSegmentUsage,
+} from '@tryghost/admin-x-framework/api/segments';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 import {
   AlertDialog,
@@ -13,8 +17,9 @@ import {
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { formatNumber } from '@tryghost/shade/utils';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { segmentWriteFailure } from './segment-write-failure';
+import { type UsedByPost, UsedIn } from './used-in';
 
 const count = (members: number | null) => (members === null ? '…' : formatNumber(members));
 
@@ -25,12 +30,27 @@ interface UpdateSegmentDialogProps {
   onUpdated: () => void;
 }
 
-export function UpdateSegmentDialog({
+interface ConfirmSegmentUpdateProps extends UpdateSegmentDialogProps {
+  usageLoading: boolean;
+  children: ReactNode;
+}
+
+function FollowsTheChange({ posts }: { posts: UsedByPost[] }) {
+  return (
+    <p>
+      It’s used in <UsedIn posts={posts} />, which will follow the change.
+    </p>
+  );
+}
+
+function ConfirmSegmentUpdate({
   segment,
   nextFilter,
+  usageLoading,
   onOpenChange,
   onUpdated,
-}: UpdateSegmentDialogProps) {
+  children,
+}: ConfirmSegmentUpdateProps) {
   const [error, setError] = useState('');
   const { mutateAsync: editSegment, isPending } = useEditSegment();
   const handleError = useHandleError();
@@ -62,6 +82,7 @@ export function UpdateSegmentDialog({
                 This changes the segment from <strong>{count(before)}</strong> to{' '}
                 <strong>{count(after)}</strong> {after === 1 ? 'member' : 'members'}.
               </p>
+              {children}
               {error && (
                 <Text className="text-destructive" role="alert" size="sm">
                   {error}
@@ -72,11 +93,22 @@ export function UpdateSegmentDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isPending}>Cancel</AlertDialogCancel>
-          <Button disabled={isPending} onClick={() => void confirm()}>
+          <Button disabled={isPending || usageLoading} onClick={() => void confirm()}>
             {isPending ? 'Updating…' : 'Update segment'}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+export function UpdateSegmentDialog(props: UpdateSegmentDialogProps) {
+  const usage = useReadSegmentUsage(props.segment.id, { defaultErrorHandler: false, gcTime: 0 });
+  const usedBy = usage.data?.segments[0]?.usage?.posts ?? [];
+
+  return (
+    <ConfirmSegmentUpdate {...props} usageLoading={usage.isFetching}>
+      {usedBy.length > 0 && <FollowsTheChange posts={usedBy} />}
+    </ConfirmSegmentUpdate>
   );
 }

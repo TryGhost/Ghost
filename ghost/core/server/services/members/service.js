@@ -8,6 +8,7 @@ const { resolveInlineThreshold } = require('./import-export/config');
 const MembersStats = require('./stats/members-stats');
 const urlUtils = require('../../../shared/url-utils').default;
 const settingsCache = require('../../../shared/settings-cache');
+const { builder: f } = require('../../lib/filters');
 const config = require('../../../shared/config');
 const models = require('../../models');
 const { GhostMailer } = require('../../lib/mail');
@@ -38,8 +39,8 @@ const membersConfig = new MembersConfigProvider({
 });
 
 const membersStats = new MembersStats({
-  db: db,
-  settingsCache: settingsCache,
+  db,
+  settingsCache,
   isSQLite: DatabaseInfo.isSQLite(db.knex),
 });
 
@@ -64,11 +65,7 @@ const buildImporterDeps = ({ stripeAPIService }) => {
       return tiersService.service.api.readDefaultTier();
     },
     getTierByName: async (name) => {
-      const tiers = await tiersService.service.api.browse({
-        filter: {
-          name,
-        },
-      });
+      const tiers = await tiersService.service.api.browse({ filter: f.eq('name', name) });
 
       if (tiers.data.length > 0) {
         // It is possible that there are multiple tiers with the same name so return the last one in the array -

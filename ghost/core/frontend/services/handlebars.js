@@ -10,7 +10,7 @@
 const hbs = require('./theme-engine/engine');
 
 module.exports = {
-  hbs: hbs,
+  hbs,
   SafeString: hbs.SafeString,
   escapeExpression: hbs.escapeExpression,
   // The local template thing, should this be merged with the channels one?

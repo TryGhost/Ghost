@@ -93,15 +93,20 @@ async function initDatabase({ config }) {
  * @param {object} options
  * @param {object} options.ghostServer
  * @param {object} options.config
+ * @param {import('./site-dependencies').SiteDependencies} options.site What boot hands every edge.
+ *   The shared phase adds the shared modules' interfaces to it.
+ * @param {import('./boot-composition').BootComposition['startShared']} options.startShared
+ *   Bootstrap's shared phase.
+ * @param {import('./boot-composition').BootComposition['startBetterAuth']} options.startBetterAuth
+ *   Starts Better Auth, under its engine.
  */
-async function initCore({ ghostServer, config }) {
+async function initCore({ ghostServer, config, site, startShared, startBetterAuth }) {
   debug('Begin: initCore');
 
   // Validate configured adapters up-front so misconfiguration fails at boot
   // rather than on first lazy use (e.g. first image upload or scheduled job)
   debug('Begin: adapters');
-  const adapterManager = require('./server/services/adapter-manager').default;
-  adapterManager.init();
+  site.adapterManager.init();
   debug('End: adapters');
 
   // Limit image processing to the configured image formats before anything
@@ -116,11 +121,14 @@ async function initCore({ ghostServer, config }) {
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // Limit service is booted before settings, so that limits are available for calculated settings
-  debug('Begin: limits');
-  const limits = require('./server/services/limits');
-  await limits.init();
-  debug('End: limits');
+  // The shared phase starts the shared modules, such as limits, and adds their
+  // interfaces to the site dependencies. It runs before settings, so that
+  // limits are available for calculated settings. Code that cannot take
+  // arguments yet reads them through Core's bridge when it checks a limit.
+  debug('Begin: shared modules');
+  Object.assign(site, await startShared());
+  require('./composition').registerLimits(site.limits);
+  debug('End: shared modules');
 
   // Settings are a core concept we use settings to store key-value pairs used in critical pathways as well as public data like the site title
   debug('Begin: settings');
@@ -146,10 +154,10 @@ async function initCore({ ghostServer, config }) {
   debug('End: i18n');
 
   // Reads admin_session_secret, so it follows settings. Under legacy nothing loads
-  // Better Auth itself.
+  // Better Auth itself, and nothing is registered for its readers.
   if (require('./server/auth').isBetterAuth) {
     debug('Begin: Better Auth');
-    await require('./server/auth').betterAuth.init();
+    require('./composition').registerBetterAuth(await startBetterAuth());
     debug('End: Better Auth');
   }
 
@@ -173,12 +181,12 @@ async function initCore({ ghostServer, config }) {
 
   debug('Begin: Export Requests Service');
   const exportRequests = require('./server/services/export-requests').default;
-  await exportRequests.init();
+  await exportRequests.init(site);
   debug('End: Export Requests Service');
 
   debug('Begin: Invites Service');
   const invites = require('./server/services/invites').default;
-  await invites.init();
+  await invites.init(site);
   debug('End: Invites Service');
 
   debug('Begin: Integrations Service');
@@ -358,7 +366,7 @@ async function initAppService() {
  * These services should all be part of core, frontend services should be loaded with the frontend
  * We are working towards this being a service loader, with the ability to make certain services optional
  */
-async function initServices({ ghostServer, config, prometheusClient, jobsService }) {
+async function initServices({ ghostServer, config, prometheusClient, jobsService, site }) {
   debug('Begin: initServices');
 
   debug('Begin: Services');
@@ -379,6 +387,10 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const audienceFeedback = require('./server/services/audience-feedback').default;
   const emailSuppressionList = require('./server/services/email-suppression-list');
   const emailService = require('./server/services/email-service');
+  const { PostSegmentBindingsService } = require('./server/services/posts/segment-bindings');
+  const { emailTracking } = require('./server/services/email-service/tracking');
+  const { segmentSlugsIn } = require('./server/services/segments/expansion');
+  const { tracer } = require('./server/lib/tracing');
   const emailAnalytics = require('./server/services/email-analytics');
   const oembed = require('./server/services/oembed').default;
   const mentionsService = require('./server/services/mentions').default;
@@ -401,7 +413,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const domainEvents = require('@tryghost/domain-events');
   const { automationsService } = require('./server/services/automations');
   const automationsApi = require('./server/services/automations/automations-api');
-  const adapterManager = require('./server/services/adapter-manager').default;
   const { withErrorCapture } = require('./server/adapters/scheduling/error-capture');
 
   const assert = require('node:assert/strict');
@@ -416,7 +427,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Initialize things that other services depend on first.
   emailAddressService.init();
   const apiUrl = urlUtils.urlFor('api', { type: 'admin' }, true);
-  const schedulerAdapter = withErrorCapture(adapterManager.getAdapter('scheduling'));
+  const schedulerAdapter = withErrorCapture(site.adapterManager.getAdapter('scheduling'));
   schedulerAdapter.run();
   await stripe.init();
   giftService.init({
@@ -437,13 +448,16 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Email captures Audience Feedback's ready link service during initialization.
   await audienceFeedback.init();
   // Members captures the ready Newsletters instance during initialization.
-  await newsletters.init();
+  await newsletters.init(site);
   // Mentions and Recommendations read the ready oEmbed instance during initialization.
   await oembed.init();
   // Recommendations reads the ready Mentions instance during initialization.
   await mentionsService.init();
   // Explore captures the ready Stats aggregate during initialization.
   await statsService.init();
+
+  const postSegmentBindings = new PostSegmentBindingsService({ knex: db.knex });
+  models.Post.bindSegmentsWith(postSegmentBindings);
 
   await Promise.all([
     identityTokens.init(),
@@ -456,7 +470,12 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     indexnow.init(),
     upgrades.init(),
     slack.init(),
-    emailService.init({ ghostServer, jobsService }),
+    emailService.init({
+      ghostServer,
+      jobsService,
+      onAudiencePrepared: (postId, transacting) => postSegmentBindings.destroy(postId, transacting),
+      tracking: emailTracking({ tracer, segmentsIn: segmentSlugsIn }),
+    }),
     emailAnalytics.init({
       automationsApi,
       config,
@@ -486,9 +505,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     segments.init(),
   ]);
   // Members filters can name saved segments, which the members model reads from the segments service
-  const labs = require('./shared/labs');
   models.Member.readSegmentsWith({
-    isEnabled: () => labs.isSet('memberSegments'),
     browse: (criteria, executor) => segments.service.browse(criteria, executor),
   });
   if (ghostServer) {
@@ -661,9 +678,16 @@ async function initBackgroundServices({ config }) {
  * - This function is written with async/await so you can read, line by line, what happens on boot
  * - All the functions above handle init/boot logic for a single component
 
+ * @param {object} [options]
+ * @param {boolean} [options.backend]
+ * @param {boolean} [options.frontend]
+ * @param {boolean} [options.server]
+ * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
+ *   builds, as one function per instance. Boot calls each in step 0, once config has loaded,
+ *   and builds `site` from the results. The object goes no further than this function.
  * @returns {Promise<object>} ghostServer
  */
-async function bootGhost({ backend = true, frontend = true, server = true } = {}) {
+async function bootGhost({ backend = true, frontend = true, server = true, composition } = {}) {
   // Metrics
   const startTime = Date.now();
   debug('Begin Boot');
@@ -675,6 +699,8 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
   let ghostServer;
   let logging;
   let metrics;
+  /** @type {import('./site-dependencies').SiteDependencies} */
+  let site;
 
   // These require their own try-catch block and error format, because we can't log an error if logging isn't working
   try {
@@ -690,15 +716,35 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     config = require('./shared/config');
     debug('End: Load config');
 
-    // Logging is also used absolutely everywhere. Provide the logger before
-    // anything loads @tryghost/logging, which then returns this same instance.
+    if (!composition) {
+      const errors = require('@tryghost/errors');
+      throw new errors.IncorrectUsageError({
+        message:
+          'core/boot.js needs a composition option. Start Ghost through boot() in ghost/bootstrap.',
+      });
+    }
+
+    // Logging is also used absolutely everywhere. The caller's composition
+    // provides the logger before anything loads @tryghost/logging, which then
+    // returns this same instance.
     debug('Begin: Load logging');
-    const { provideLogger } = require('#foundation/logging');
-    logging = provideLogger(require('../loggingrc'));
+    logging = composition.provideLogger();
     metrics = require('@tryghost/metrics');
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
     debug('End: Load logging');
+
+    // What boot hands every edge. Building the adapter manager loads no
+    // adapters; initCore validates them. Code that cannot take arguments yet
+    // reads the manager through Core's bridge, and some of it captures adapters
+    // when it loads, as core/app.js loads models, so it is registered here,
+    // before anything else loads. The shared phase in initCore adds the
+    // shared modules' interfaces, such as `limits`; nothing before it may read
+    // them from site.
+    debug('Begin: Site dependencies');
+    site = { logging, adapterManager: composition.provideAdapterManager() };
+    require('./composition').registerAdapterManager(site.adapterManager);
+    debug('End: Site dependencies');
 
     // At this point logging is required, so we can handle errors better
 
@@ -758,7 +804,13 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
-    await initCore({ ghostServer, config });
+    await initCore({
+      ghostServer,
+      config,
+      site,
+      startShared: composition.startShared,
+      startBetterAuth: composition.startBetterAuth,
+    });
 
     // Instrument the knex instance and connection pool if prometheus is enabled
     // Needs to be after initCore because the pool is destroyed and recreated in initCore, which removes the event listeners
@@ -782,7 +834,7 @@ async function bootGhost({ backend = true, frontend = true, server = true } = {}
     const knex = require('./server/data/db').knex;
     const jobsService = require('./server/services/jobs-service').init({ knex, config });
 
-    await initServices({ ghostServer, config, prometheusClient, jobsService });
+    await initServices({ ghostServer, config, prometheusClient, jobsService, site });
 
     debug('End: Load Ghost Services & Apps');
 

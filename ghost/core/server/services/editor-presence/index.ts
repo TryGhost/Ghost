@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import { EditorPresenceService, resolveRetentionMs } from './editor-presence-service';
 import { MemoryPresenceStore } from './memory-presence-store';
 import { RedisPresenceStore, type RedisPresenceClient } from './redis-presence-store';
@@ -42,7 +42,7 @@ export default defineService('Editor Presence', () => {
   return new EditorPresenceService({
     store,
     metrics,
-    leaseFlag: () => labs.isSet('editorLease'),
+    leaseFlag: () => labs.isSet('editorLeaseV2'),
     retentionMs,
   });
 });

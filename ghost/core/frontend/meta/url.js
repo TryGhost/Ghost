@@ -78,7 +78,7 @@ function getUrl(data, absolute) {
     }
 
     return urlService.getUrlForResource(postResource, {
-      absolute: absolute,
+      absolute,
       withSubdirectory: true,
     });
   }
@@ -86,14 +86,14 @@ function getUrl(data, absolute) {
   if (checks.isTag(data)) {
     return urlService.getUrlForResource(
       { ...data, type: 'tags' },
-      { absolute: absolute, withSubdirectory: true },
+      { absolute, withSubdirectory: true },
     );
   }
 
   if (checks.isUser(data)) {
     return urlService.getUrlForResource(
       { ...data, type: 'authors' },
-      { absolute: absolute, withSubdirectory: true },
+      { absolute, withSubdirectory: true },
     );
   }
 

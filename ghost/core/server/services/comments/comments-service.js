@@ -1,7 +1,7 @@
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
-const { moment } = require('../../../support/clock');
-const { builder: f } = require('../../lib/filters');
+const moment = require('moment-timezone');
+const { builder: f, narrow, refine } = require('../../lib/filters');
 
 const messages = {
   commentNotFound: 'Comment could not be found',
@@ -101,7 +101,7 @@ function getSafeWriteOptions(options = {}) {
   };
 }
 
-// Timestamps written by this service come from the shared clock.
+// Timestamps written by this service all come from this one function.
 function now() {
   return moment().toDate();
 }
@@ -274,13 +274,13 @@ class CommentsService {
    * serializer's hidden/deleted redaction.
    */
   async #getReadableCommentByID(id, options = {}, requiredColumns = []) {
-    const readableFilter = `status:[${COMMENT_STATUSES_READABLE.join(',')}]`;
+    const readableFilter = f.in('status', COMMENT_STATUSES_READABLE);
     const model = await this.models.Comment.findOne(
       { id },
       withRequiredColumns(
         {
           ...options,
-          filter: options.filter ? `(${options.filter})+${readableFilter}` : readableFilter,
+          filter: refine(options.filter, narrow(readableFilter)),
         },
         ['status', ...requiredColumns],
       ),
@@ -574,9 +574,7 @@ class CommentsService {
    * @typedef {Object} AdminBrowseAllOptions
    * @property {boolean} includeNested - If true, include replies in flat list; if false, only top-level comments
    * @property {string[]} [withRelated] - Relations to include (e.g. ['member', 'post'])
-   * @property {string} [filter] - NQL filter string
-   * @property {Function} [mongoTransformer] - Function to transform parsed NQL filter
-   * @property {{op: string, value: number}} [reportCount] - Filter by report count (op: '=', '>', '>=', '<', '<=', '!=')
+   * @property {import('../../lib/filters').Condition} [filter]
    * @property {string} order - Order string (e.g. 'created_at desc')
    * @property {number} [page] - Page number
    * @property {number} [limit] - Results per page
@@ -591,15 +589,7 @@ class CommentsService {
    *
    * @param {AdminBrowseAllOptions} options
    */
-  async getAdminAllComments({
-    includeNested,
-    filter,
-    mongoTransformer,
-    reportCount,
-    order,
-    page,
-    limit,
-  }) {
+  async getAdminAllComments({ includeNested, filter, order, page, limit }) {
     const postUrlRelations = this.urlService
       .getRequiredRelations()
       .map((relation) => `post.${relation}`);
@@ -620,8 +610,6 @@ class CommentsService {
     return await this.models.Comment.findPage({
       withRelated,
       filter,
-      mongoTransformer,
-      reportCount,
       order,
       page,
       limit,

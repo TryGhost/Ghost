@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
-import { parseFilter } from '../../../../../core/server/lib/filters';
+import { parseCondition, parseFilter } from '../../../../../core/server/lib/filters';
 import { GiftBookshelfRepository } from '../../../../../core/server/services/gifts/gift-bookshelf-repository';
 import { Gift } from '../../../../../core/server/services/gifts/gift';
 import { buildGift } from './utils';
@@ -384,14 +384,16 @@ describe('GiftBookshelfRepository', function () {
       {
         order: 'created_at desc, id desc',
       },
-      { type: 'unused' },
+      undefined,
     );
 
     sinon.assert.calledOnceWithMatch(GiftModel.findPage, {
       withRelated: ['buyer', 'tier'],
-      filter: 'buyer_member_id:-null+purchased_at:-null+custom:true',
       order: 'purchased_at desc, id desc',
       useBasicCount: true,
+    });
+    assert.deepEqual(GiftModel.findPage.firstCall.args[0].filter.node, {
+      $and: [{ buyer_member_id: { $ne: null } }, { purchased_at: { $ne: null } }],
     });
     assert.deepEqual(result.data, [
       {
@@ -443,14 +445,19 @@ describe('GiftBookshelfRepository', function () {
       {
         order: 'created_at asc',
       },
-      {},
+      parseCondition("data.member_id:'member_2'"),
     );
 
     sinon.assert.calledOnceWithMatch(GiftModel.findPage, {
       withRelated: ['redeemer', 'tier'],
-      filter: 'redeemer_member_id:-null+redeemed_at:-null+custom:true',
       order: 'redeemed_at asc',
       useBasicCount: true,
+    });
+    assert.deepEqual(GiftModel.findPage.firstCall.args[0].filter.node, {
+      $and: [
+        { redeemer_member_id: 'member_2' },
+        { $and: [{ redeemer_member_id: { $ne: null } }, { redeemed_at: { $ne: null } }] },
+      ],
     });
     assert.deepEqual(result.data[0], {
       type: 'gift_redemption_event',

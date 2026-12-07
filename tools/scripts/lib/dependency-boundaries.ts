@@ -12,26 +12,43 @@ import {
 
 export const knownViolationsFile = '.dependency-cruiser-known-violations.json';
 const servicePrefix = `${servicesRoot}/`;
-const knownViolationSchema = z.strictObject({
-  rule: z.enum([
-    'service-dependencies',
-    'service-own-root',
-    'service-unresolved',
-    'specialist-dependencies',
-  ]),
-  from: z.string().startsWith(servicePrefix),
-  to: z.string().min(1),
-});
+// The rules a legacy service may defer or list as known violations. Every
+// other rule, such as the framework rules, gates every file.
+const serviceRules = z.enum([
+  'service-dependencies',
+  'service-own-root',
+  'service-unresolved',
+  'specialist-dependencies',
+]);
+// Known violations are either a legacy service's dependencies, or a Core file
+// that reads an instance through the composition bridge, recorded against the
+// accessor it imports.
+const knownViolationSchema = z.union([
+  z.strictObject({
+    rule: serviceRules,
+    from: z.string().startsWith(servicePrefix),
+    to: z.string().min(1),
+  }),
+  z.strictObject({
+    rule: z.literal('composition-accessors'),
+    from: z.string().startsWith('ghost/core/'),
+    // An accessor, never the module that registers.
+    to: z.string().regex(/^ghost\/core\/composition\/(?!index\.ts$)[^/]+\.ts$/),
+  }),
+]);
 type KnownViolation = z.infer<typeof knownViolationSchema>;
 type LegacyServices = Map<string, LegacyService>;
 
+const isServiceRule = (rule: string) => serviceRules.safeParse(rule).success;
 const serviceName = (file: string) => file.slice(servicePrefix.length).split('/')[0]!;
 // Some legacy services change too often for a file-level list to hold: it would
 // go stale between a pull request opening and merging. Their inventory entry
-// says `dependencyChecks: deferred`. Their findings stay in reports but neither
-// fail lint nor appear in the known-violations file.
-const isDeferred = (file: string, legacy: LegacyServices) =>
-  file.startsWith(servicePrefix) && legacy.get(serviceName(file))?.deferred === true;
+// says `dependencyChecks: deferred`. Their findings under the service rules stay
+// in reports but neither fail lint nor appear in the known-violations file.
+const isDeferred = (rule: string, file: string, legacy: LegacyServices) =>
+  isServiceRule(rule) &&
+  file.startsWith(servicePrefix) &&
+  legacy.get(serviceName(file))?.deferred === true;
 
 // External package locations vary between pnpm stores and CI. Keep their exact
 // import specifier (including subpaths); local and workspace targets stay resolved
@@ -50,8 +67,9 @@ export function dependencyIdentity(violation: IViolation) {
 const key = ({ rule, from, to }: { rule: string; from: string; to: string }) =>
   JSON.stringify([rule, from, to]);
 
-// Only a legacy service can have known violations. A service that is not
-// listed in the legacy service inventory is checked from its first commit.
+// Only a legacy service can have known violations of the service rules. A
+// service that is not listed in the legacy service inventory is checked from
+// its first commit.
 export function readKnownViolations(
   repository: string,
   legacy: LegacyServices = readLegacyServices(repository),
@@ -61,12 +79,12 @@ export function readKnownViolations(
     .parse(JSON.parse(readFileSync(path.join(repository, knownViolationsFile), 'utf8')));
   const seen = new Set<string>();
   for (const item of known) {
-    if (isDeferred(item.from, legacy)) {
+    if (isDeferred(item.rule, item.from, legacy)) {
       throw new Error(
         `${knownViolationsFile}: ${item.from} belongs to a service with deferred enforcement. Remove the entry.`,
       );
     }
-    if (!legacy.has(serviceName(item.from))) {
+    if (isServiceRule(item.rule) && !legacy.has(serviceName(item.from))) {
       throw new Error(
         `${knownViolationsFile}: ${item.from} does not belong to a legacy service. Remove the entry.`,
       );
@@ -88,26 +106,40 @@ export function compareKnownViolations(
 ) {
   const current = new Set(graph.summary.violations.map((item) => key(dependencyIdentity(item))));
   const accepted = new Set(known.map(key));
-  const deferred = graph.summary.violations.filter((item) => isDeferred(item.from, legacy));
+  const deferred = graph.summary.violations.filter((item) =>
+    isDeferred(item.rule.name, item.from, legacy),
+  );
   return {
     newViolations: graph.summary.violations.filter(
-      (item) => !isDeferred(item.from, legacy) && !accepted.has(key(dependencyIdentity(item))),
+      (item) => !deferred.includes(item) && !accepted.has(key(dependencyIdentity(item))),
     ),
     stale: known.filter((item) => !current.has(key(item))),
     deferred,
   };
 }
 
-// The scan treats a JavaScript file beside a TypeScript file of the same name as
-// build output: it skips the JavaScript and reads the TypeScript. Node loads the
-// JavaScript, so a committed one would run without being checked. Build output
-// is never committed, so every tracked pair is an error. Outside a Git
-// repository nothing is committed and there is nothing to report. Any other
-// Git failure stops the check, so it cannot pass without having looked.
+// In the roots Ghost compiles in place, the scan skips a JavaScript file beside
+// a TypeScript file of the same name as build output (sourceExclusions()), so a
+// committed one would run without being checked. In framework the scan reads
+// such a JavaScript file, but an import of the .js resolves to the TypeScript,
+// so the graph links the importer to a file Node does not load. Build output is
+// never committed, so every tracked pair in these roots is an error.
+// Outside a Git repository nothing is committed and there is nothing to
+// report. Any other Git failure stops the check, so it cannot pass without
+// having looked.
 export function committedBuildOutput(repository: string) {
   const result = spawnSync(
     'git',
-    ['ls-files', '-z', '--', 'ghost/core', 'ghost/bootstrap', 'framework'],
+    [
+      'ls-files',
+      '-z',
+      '--',
+      'ghost/core',
+      'ghost/bootstrap',
+      'ghost/shared',
+      'ghost/bin',
+      'framework',
+    ],
     {
       cwd: repository,
       encoding: 'utf8',
@@ -188,15 +220,18 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      // A checkout without framework/ or ghost/bootstrap/, such as a test
-      // fixture, has none to scan.
+      // A checkout without one of the optional roots, such as a test fixture,
+      // has none to scan. Scanning a root directly also covers files nothing
+      // in Core or the apps imports yet, such as framework tests and the
+      // ghost/bin tools.
       ...(files.length
         ? files
         : [
             'ghost/core',
-            ...(existsSync(path.join(repository, 'ghost/bootstrap')) ? ['ghost/bootstrap'] : []),
             'clients',
-            ...(existsSync(path.join(repository, 'framework')) ? ['framework'] : []),
+            ...['ghost/bootstrap', 'ghost/shared', 'ghost/bin', 'framework', 'contracts'].filter(
+              (root) => existsSync(path.join(repository, root)),
+            ),
           ]),
       '--config',
       '.dependency-cruiser.cjs',

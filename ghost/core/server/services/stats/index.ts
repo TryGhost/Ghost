@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 
 type StatsAggregate = {
   // The stats services are JavaScript outside the TypeScript build, so their

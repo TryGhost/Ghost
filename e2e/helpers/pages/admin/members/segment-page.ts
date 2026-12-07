@@ -26,9 +26,13 @@ export class SegmentPage extends MembersListPage {
     return this.breadcrumb.getByText(name, { exact: true });
   }
 
-  async updateSegment(): Promise<void> {
+  async openUpdateDialog(): Promise<void> {
     await this.saveChangesButton.click();
     await this.getMenuItem('Update segment').click();
+  }
+
+  async updateSegment(): Promise<void> {
+    await this.openUpdateDialog();
     await this.updateDialog.getByRole('button', { name: 'Update segment' }).click();
   }
 

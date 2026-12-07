@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-markdown-html-renderer",
-  "version": "7.2.12",
+  "version": "7.2.13",
   "description": "Markdown to HTML rendering for Ghost's markdown card",
   "license": "MIT",
   "author": "Ghost Foundation",
@@ -45,7 +45,7 @@
     "markdown-it-mark": "4.0.0",
     "markdown-it-sub": "2.0.0",
     "markdown-it-sup": "2.0.0",
-    "semver": "7.8.5"
+    "semver": "7.8.6"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

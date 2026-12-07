@@ -1,7 +1,7 @@
 import { hasPosts } from '@tryghost/bookshelf-plugins';
 import type { HasPostsConfig } from '@tryghost/bookshelf-plugins';
 import type { Knex } from 'knex';
-import { Filter, callerTransform } from '../../../lib/filters';
+import { Filter, listOf } from '../../../lib/filters';
 import type { FilterRelations, Transform } from '../../../lib/filters';
 import { ResolvedFilter } from './resolved-filter';
 import type { FilterOptions, FilterQueries, FilterTarget } from './resolved-filter';
@@ -29,7 +29,7 @@ interface FilterableModel extends FilterTarget {
 type ApplyFilter = (target: FilterableModel) => void;
 
 interface FilterableModelClass {
-  readonly filterTransforms: readonly Transform[];
+  readonly filterTransforms: Transform | readonly Transform[];
   forge(): FilterableModel;
   rewriteFilteredQuery(query: Knex.QueryBuilder, options: Readonly<FilterOptions>): void;
 }
@@ -95,7 +95,7 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
   Bookshelf.Model = Bookshelf.Model.extend(
     {},
     {
-      filterTransforms: [callerTransform],
+      filterTransforms: [],
 
       /**
        * Rewrites, in place, the query a resolved filter built for this model, before the query
@@ -108,7 +108,7 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        const filter = await Filter.resolve(options.filter, this.filterTransforms, options);
+        const filter = await Filter.resolve(options.filter, listOf(this.filterTransforms), options);
         return new ResolvedFilter(
           { ...options },
           filterQueries(this, (target) => {

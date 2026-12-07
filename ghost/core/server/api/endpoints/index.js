@@ -188,11 +188,11 @@ module.exports = {
   },
 
   get previews() {
-    return apiFramework.pipeline(require('./previews'), localUtils);
+    return apiFramework.pipeline(require('./previews'), localUtils, 'content');
   },
 
   get emailPost() {
-    return apiFramework.pipeline(require('./email-post'), localUtils);
+    return apiFramework.pipeline(require('./email-post'), localUtils, 'content');
   },
 
   get oembed() {

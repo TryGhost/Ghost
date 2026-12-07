@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { createMutation, createQuery } from '../utils/api/hooks';
+import { createMutation, createQuery, createQueryWithId } from '../utils/api/hooks';
 
 // Types
 
@@ -14,6 +14,17 @@ const SegmentHistoryEntrySchema = z.object({
   event: z.enum(['added', 'edited']),
   actor: z.object({ id: z.string(), name: z.string().nullable() }),
   created_at: z.string(),
+});
+
+const SegmentUsageSchema = z.object({
+  posts: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      status: z.string(),
+      published_at: z.string().nullable(),
+    }),
+  ),
 });
 
 /** A saved member view: a named member filter. `filter` is NQL; `id` is opaque. */
@@ -30,6 +41,7 @@ const SegmentSchema = z.object({
   // an import or from before History recorded segments doesn't have, and who last edited it the
   // actor of the newest `edited` entry.
   history: z.array(SegmentHistoryEntrySchema).optional(),
+  usage: SegmentUsageSchema.optional(),
 });
 
 const SegmentsResponseSchema = z.object({
@@ -66,6 +78,13 @@ function changeCachedSegments(
 export const useBrowseSegments = createQuery<SegmentsResponseType>({
   dataType,
   path: '/segments/',
+  parseResponse: parseSegmentsResponse,
+});
+
+export const useReadSegmentUsage = createQueryWithId<SegmentsResponseType>({
+  dataType,
+  path: (id) => `/segments/${encodeURIComponent(id)}/`,
+  defaultSearchParams: { include: 'usage' },
   parseResponse: parseSegmentsResponse,
 });
 

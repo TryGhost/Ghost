@@ -1,6 +1,5 @@
 const omit = require('lodash/omit');
-const nql = require('@tryghost/nql');
-const { getUsedKeys } = require('@tryghost/mongo-utils');
+const { parseCondition, statementsOf } = require('../../lib/filters');
 const statsService = require('../../services/stats').default;
 
 // The caller is left out of the cache key: permissions run before the cache, and these routes
@@ -40,7 +39,7 @@ const newsletterBasicCache = {
 // is counted, so only a status filter changes. An invalid filter is left to the query.
 const filtersOnCommentStatus = (filter) => {
   try {
-    return getUsedKeys(nql(filter).parse()).includes('status');
+    return statementsOf(parseCondition(filter)).some(({ key }) => key === 'status');
   } catch {
     return true;
   }

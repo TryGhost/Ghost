@@ -15,7 +15,7 @@ class EmailServiceWrapper {
     return jsonModel.url;
   }
 
-  init({ ghostServer, jobsService } = {}) {
+  init({ ghostServer, jobsService, onAudiencePrepared, tracking } = {}) {
     if (this.service) {
       // An in-process restart (test harness) keeps this service but boots a
       // new server, whose stop must drain it and whose start re-arms it.
@@ -24,6 +24,8 @@ class EmailServiceWrapper {
       return;
     }
     assert(jobsService, 'Email service requires the jobs service');
+    assert(onAudiencePrepared, 'Email service requires what to do once an audience is prepared');
+    assert(tracking, 'Email service requires its tracking');
 
     const EmailService = require('./email-service');
     const EmailController = require('./email-controller');
@@ -47,7 +49,7 @@ class EmailServiceWrapper {
     const db = require('../../data/db');
     const sentry = require('../../../shared/sentry');
     const membersRepository = membersService.api.members;
-    const { limitService } = require('../limits');
+    const limitService = require('../../../composition/limits').getLimitService();
     const labs = require('../../../shared/labs');
     const emailAddressService = require('../email-address');
     const i18nLib = require('@tryghost/i18n').default;
@@ -129,6 +131,8 @@ class EmailServiceWrapper {
       },
       jobsService,
       emailSegmenter,
+      onAudiencePrepared,
+      tracking,
       emailRenderer,
       domainWarmingService,
       db,

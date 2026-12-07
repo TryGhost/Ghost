@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { parseCondition } from '../../../../../core/server/lib/filters';
 import { GiftService } from '../../../../../core/server/services/gifts/gift-service';
 import { buildGift } from './utils';
 
@@ -610,18 +611,19 @@ describe('GiftService interface', function () {
     };
     giftRepository.browsePurchaseEvents.resolves(page);
 
+    const filter = parseCondition("data.member_id:'member_1'");
     const result = await service.browsePurchaseEvents(
       {
         order: 'created_at desc',
       },
-      { type: 'unused' },
+      filter,
     );
 
     assert.deepEqual(result, page);
     sinon.assert.calledOnceWithExactly(
       giftRepository.browsePurchaseEvents,
       { order: 'created_at desc' },
-      { type: 'unused' },
+      filter,
     );
   });
 });

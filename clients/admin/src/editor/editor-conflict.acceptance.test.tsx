@@ -1,11 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
 import {
+  closeSentry,
   currentRoute,
   editorReadLanded,
   fakeAdminEndpoint,
+  fakeSentryIngest,
+  sentryBoot,
+  sentryEvents,
   fakeEditorChrome,
   post,
   renderAdminApp,
@@ -178,6 +182,12 @@ async function appendToBody(text: string) {
   await body.fill(`${body.element().textContent ?? ''}${text}`);
 }
 
+/** A keystroke React handles at once, against whatever tree is mounted. */
+function typeInto(field: HTMLTextAreaElement, value: string) {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 async function collide(saveApi: EndpointCapture) {
   await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
   await appendToBody(' and more');
@@ -261,12 +271,28 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
   });
 
-  it('replaces the post with the server copy and saves against its version next', async () => {
+  it('replaces the post with the server copy, ignores the outgoing editor and saves against its version next', async () => {
     const { readApi, saveApi } = fakeCollidingPost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
     await collide(saveApi);
     const readsBefore = readApi.requests.length;
     expect(featureImageSrc()).toBe(MY_IMAGE);
+
+    // The banner goes in the store's re-render, before the editor remounts: a keystroke
+    // then reaches the outgoing title.
+    const banner = editorScreen.conflictBanner().element();
+    const outgoingTitle = editorScreen.titleInput().element() as HTMLTextAreaElement;
+    let typedBetween = false;
+    const observer = new MutationObserver(() => {
+      if (banner.isConnected) {
+        return;
+      }
+      observer.disconnect();
+      typedBetween = outgoingTitle.isConnected;
+      typeInto(outgoingTitle, 'Hello from React, retitled late');
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
 
     await editorScreen.reloadAfterConflict().click();
     await editorScreen.confirmConflictReload().click();
@@ -279,12 +305,14 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from someone else');
     await expect.poll(featureImageSrc).toBe(THEIR_IMAGE);
     await expect(editorScreen.conflictBanner()).toHaveCount(0);
+    expect(typedBetween).toBe(true);
 
     await appendToBody(' plus mine');
 
     await expect.poll(() => saveApi.requests.length).toBe(2);
     expect(postIn(saveApi.lastRequest)).toMatchObject({
       id: POST_ID,
+      title: 'Hello from someone else',
       updated_at: THEIR_SAVE_AT,
     });
   });
@@ -526,6 +554,28 @@ describe('Post editor update collision', () => {
     await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
   });
 
+  it('keeps what the writer types while a confirmed reload reads, and says it did not reload', async () => {
+    const { saveApi } = fakeCollidingPost();
+    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
+    await collide(saveApi);
+
+    const pendingRead = deferred<{ posts: ReturnType<typeof theirs>[] }>();
+    const reloadRead = fakeAdminEndpoint('GET', READ_ROUTE, () => pendingRead.promise);
+    await editorScreen.reloadAfterConflict().click();
+    await editorScreen.confirmConflictReload().click();
+    await expect.poll(() => reloadRead.requests.length).toBe(1);
+
+    // The confirm covered what was unsaved then, not what is typed after it.
+    await appendToBody(' typed while it read');
+    pendingRead.resolve({ posts: [theirs()] });
+
+    await expect.element(toastWithText('Couldn’t reload this post')).toBeVisible();
+    await expect
+      .element(editorScreen.body())
+      .toHaveTextContent('Hello from React and more typed while it read');
+    await expect.element(editorScreen.conflictBanner()).toBeVisible();
+  });
+
   it('follows the status the other writer left the post in', async () => {
     const { saveApi } = fakeCollidingPost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
@@ -699,5 +749,51 @@ describe('Post editor update collision', () => {
       status: 'published',
       updated_at: THEIR_SAVE_AT,
     });
+  });
+});
+
+describe('Post editor update collision, as reported to Sentry', () => {
+  afterEach(closeSentry);
+
+  it('reports unsaved work a confirmed reload replaced, by length only, with the lease off', async () => {
+    const ingest = fakeSentryIngest();
+    const { saveApi } = fakeCollidingPost();
+    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave({ boot: sentryBoot() }));
+    await collide(saveApi);
+
+    await editorScreen.reloadAfterConflict().click();
+    await editorScreen.confirmConflictReload().click();
+    await expect.element(editorScreen.body()).toHaveTextContent('Their version of the body');
+
+    const replaced = () =>
+      sentryEvents(ingest).find(({ message }) => message === 'Editor reload replaced unsaved work');
+    await expect
+      .poll(() => replaced()?.tags)
+      .toEqual(
+        expect.objectContaining({
+          editor_lease: 'off',
+          reload_source: 'conflict_banner',
+          reload_outcome: 'reloaded',
+          confirmed: true,
+          unsaved: true,
+          dirty_age: expect.stringMatching(/^(under-2s|2-10s)$/) as string,
+          post_type: 'post',
+          post_status: 'draft',
+        }),
+      );
+    expect(replaced()?.contexts?.reload).toEqual({
+      // 'Hello from React' over 'Hello from React and more'; their title over their body.
+      chars_before: 43,
+      chars_after: 50,
+      dirty_ms: expect.any(Number) as number,
+      read_ms: expect.any(Number) as number,
+    });
+    // Lengths and durations only: neither copy's words leave the page.
+    const sent = JSON.stringify(replaced());
+    expect(sent).not.toContain('Hello from React');
+    expect(sent).not.toContain('Their version');
+    expect(sent).not.toContain('and more');
+    // Nor in anything else this editor sent.
+    expect(ingest.requests.some(({ body }) => String(body).includes('and more'))).toBe(false);
   });
 });

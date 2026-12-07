@@ -232,7 +232,7 @@ function MembersList({
     >
       <div
         className="sticky z-[50] hidden overflow-visible bg-transparent min-[1440px]:block"
-        style={{ top: stickyTop }}
+        style={{ top: `calc(${stickyTop}px + var(--list-page-header-top, 0px))` }}
       >
         <div className="relative">
           <PinnedMemberHeader

@@ -34,6 +34,7 @@
     "@types/semver": "catalog:",
     "dependency-cruiser": "catalog:",
     "eslint": "catalog:",
+    "nx": "catalog:",
     "picomatch": "4.0.7"
   },
   "nx": {
@@ -55,6 +56,11 @@
         "{workspaceRoot}/clients/admin/tsconfig*.json",
         "{workspaceRoot}/clients/shade/tsconfig.json"
       ],
+      "frameworkContracts": [
+        "{workspaceRoot}/framework/*/package.json",
+        "{workspaceRoot}/framework/*/eslint.config.mjs",
+        "{workspaceRoot}/ghost/package.json"
+      ],
       "oxlintContracts": [
         "{workspaceRoot}/.oxlintrc.json",
         "{workspaceRoot}/tools/configs/oxlint/**/*",
@@ -71,6 +77,7 @@
           "adminTestContracts",
           "adminSourceContracts",
           "serviceDependencyContracts",
+          "frameworkContracts",
           {
             "runtime": "node -v"
           },
@@ -84,6 +91,7 @@
           "adminTestContracts",
           "adminSourceContracts",
           "serviceDependencyContracts",
+          "frameworkContracts",
           {
             "runtime": "node -v"
           },

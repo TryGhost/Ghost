@@ -28,6 +28,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const TestAgent = require('../../utils/agents/test-agent');
 const membersService = require('../../../core/server/services/members');
 const privateSiteAccess = require('../../../core/shared/private-site-access');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 let membersAgent, membersAgent2, postId, postAuthorEmail, postTitle;
 let emailMockReceiver;
@@ -505,6 +506,30 @@ describe('Comments API', function () {
         );
         assert.equal(body.meta.pagination.total, 1);
       });
+
+      for (const filter of ['count.reports:>0', 'report_count:>0']) {
+        it(`refuses to filter by whether a comment was reported: ${filter}`, async function () {
+          const { parent, replies } = await dbFns.addCommentWithReplies({
+            member_id: fixtureManager.get('members', 0).id,
+            replies: [{ member_id: fixtureManager.get('members', 1).id }],
+          });
+          for (const comment of [parent, replies[0]]) {
+            await dbFns.addReport({
+              comment_id: comment.id,
+              member_id: fixtureManager.get('members', 1).id,
+            });
+          }
+          const query = `?filter=${encodeURIComponent(filter)}`;
+
+          for (const path of [
+            `/api/comments/post/${postId}/${query}`,
+            `/api/comments/${parent.id}/replies/${query}`,
+          ]) {
+            const { body } = await membersAgent.get(path).expectStatus(400);
+            assert.equal(body.comments, undefined);
+          }
+        });
+      }
 
       it('excludes hidden comments', async function () {
         const hiddenComment = await dbFns.addComment({
@@ -2040,7 +2065,7 @@ describe('Comments API', function () {
 
         // Check report
         const reports = await models.CommentReport.findAll({
-          filter: "comment_id:'" + comment.get('id') + "'",
+          filter: parseCondition("comment_id:'" + comment.get('id') + "'"),
         });
         assert.equal(reports.models.length, 1);
 
@@ -2068,7 +2093,7 @@ describe('Comments API', function () {
 
         // Check report should be the same (no extra created)
         const reports = await models.CommentReport.findAll({
-          filter: "comment_id:'" + comment.get('id') + "'",
+          filter: parseCondition("comment_id:'" + comment.get('id') + "'"),
         });
         assert.equal(reports.models.length, 1);
 

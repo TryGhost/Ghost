@@ -172,6 +172,7 @@ export function createAuth(deps: CreateAuthDeps) {
         if (ctx.path === ROUTES.changePassword) {
           return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
         }
+        return undefined;
       }),
       after: createAuthMiddleware(async (ctx) => {
         // As revokeUserSessions does: so a rollback to legacy can't revive them, and the app
@@ -184,7 +185,7 @@ export function createAuth(deps: CreateAuthDeps) {
 
         // Server-side `auth.api` calls have no request and keep their tokens
         if (!ctx.request) {
-          return;
+          return undefined;
         }
         const returned = ctx.context.returned;
 
@@ -201,6 +202,7 @@ export function createAuth(deps: CreateAuthDeps) {
         if (Array.isArray(returned) || isPlainObject(returned)) {
           return ctx.json(stripSessionTokens(returned) as Record<string, unknown>);
         }
+        return undefined;
       }),
     },
     databaseHooks: {

@@ -27,6 +27,7 @@ const serializeWebhook = createWebhookSerializer({
 const urlServiceUtils = require('../../utils/url-service-utils');
 const urlUtils = require('../../../core/shared/url-utils').default;
 const DomainEvents = require('@tryghost/domain-events');
+const mailService = require('../../../core/server/lib/mail/index');
 const { OfferRedemptionEvent } = require('../../../core/shared/events');
 const {
   anyContentVersion,
@@ -1356,6 +1357,65 @@ describe('Members API', function () {
       });
     });
 
+    it('Sends the signup email to the member’s own address when the customer’s address differs in accents', async function () {
+      // MySQL's default collation finds this member for the customer's spelling, another mailbox
+      await adminAgent
+        .post('/members/')
+        .body({ members: [{ email: 'checkout-accent-owner@email.com' }] })
+        .expectStatus(201);
+
+      const accentSubscription = { ...subscription, id: 'sub_accent', customer: 'cus_accent' };
+      subscriptionOverrides.sub_accent = accentSubscription;
+      set(customer, {
+        id: 'cus_accent',
+        name: 'Test Member',
+        email: 'checkout-accent-ownér@email.com',
+        subscriptions: { type: 'list', data: [accentSubscription] },
+      });
+
+      const webhookPayload = stripeEventPayload({
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
+            mode: 'subscription',
+            customer: customer.id,
+            subscription: accentSubscription.id,
+            metadata: {},
+          },
+        },
+      });
+
+      await membersAgent
+        .post('/webhooks/stripe/')
+        .body(webhookPayload)
+        .header('content-type', 'application/json')
+        .header(
+          'stripe-signature',
+          stripe.webhooks.generateTestHeaderString({
+            payload: webhookPayload,
+            secret: process.env.WEBHOOK_SECRET,
+          }),
+        )
+        .expectStatus(200);
+      await DomainEvents.allSettled();
+
+      await mockManager.assert.sentEmailEventually({
+        subject: '🙌 Thank you for signing up to Ghost!',
+        to: 'checkout-accent-owner@email.com',
+      });
+      // mockMail spies on the mailer's sendMail
+      const signupEmails = mailService.GhostMailer.prototype.sendMail
+        .getCalls()
+        .map((call) => call.args[0])
+        .filter((email) => /Thank you for signing up/.test(email.subject));
+      assert.deepEqual(
+        signupEmails.map((email) => email.to),
+        ['checkout-accent-owner@email.com'],
+      );
+    });
+
     it('Will create a member with default newsletter subscriptions', async function () {
       set(customer, {
         id: 'cus_123',
@@ -1755,6 +1815,9 @@ describe('Members API', function () {
         name: 'Comp Tier',
         slug: 'comp-tier-test',
         type: 'paid',
+        currency: 'usd',
+        monthly_price: 500,
+        yearly_price: 5000,
       });
 
       const compCustomerId = createStripeID('cust');
@@ -1891,6 +1954,9 @@ describe('Members API', function () {
         name: 'Comp Tier Cancel',
         slug: 'comp-tier-cancel-test',
         type: 'paid',
+        currency: 'usd',
+        monthly_price: 500,
+        yearly_price: 5000,
       });
 
       const compCustomerId = createStripeID('cust');
@@ -2436,6 +2502,9 @@ describe('Members API', function () {
         name: 'Comp Tier Sub Event',
         slug: 'comp-tier-sub-event',
         type: 'paid',
+        currency: 'usd',
+        monthly_price: 500,
+        yearly_price: 5000,
       });
 
       const paidCustomerId = createStripeID('cust');
@@ -2717,7 +2786,7 @@ describe('Members API', function () {
           Math.floor(beforeNow / 1000) * 1000 + 60 * 60 * 24 * 31 * 1000,
         ),
         mrr: assert_mrr,
-        offer_id: offer_id,
+        offer_id,
       });
 
       // Check whether the offer attribute is passed correctly in the response when fetching a single member
@@ -2781,7 +2850,7 @@ describe('Members API', function () {
         plan_interval: interval,
         plan_currency: 'usd',
         mrr: 0,
-        offer_id: offer_id,
+        offer_id,
       });
 
       await assertMemberEvents({

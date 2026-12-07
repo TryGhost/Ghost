@@ -21,7 +21,6 @@ export const APP_ROUTES = {
   // A finer scope. Ghost's permission check also needs `post:read` for these routes.
   'post:read_stats': [
     'GET /stats/posts/:id/stats',
-    'GET /feedback/:id',
     'POST /stats/posts-visitor-counts',
     'POST /stats/posts-member-counts',
   ],

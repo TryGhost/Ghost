@@ -1419,6 +1419,22 @@ const schema = {
     // The time the segment was added until it is first edited.
     updated_at: { type: 'dateTime', nullable: false },
   },
+  posts_segments: {
+    post_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: false,
+      references: 'posts.id',
+      cascadeDelete: true,
+    },
+    segment_slug: {
+      type: 'string',
+      maxlength: 191,
+      nullable: false,
+      references: 'segments.slug',
+    },
+    '@@PRIMARY_KEY@@': ['post_id', 'segment_slug'],
+  },
   members_metafields: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
     // Who the field belongs to: `custom` for the fields a publisher defines, and whatever
@@ -1857,6 +1873,7 @@ const schema = {
     },
     amount: { type: 'integer', nullable: false },
     currency: { type: 'string', maxlength: 50, nullable: false },
+    stripe_checkout_session_id: { type: 'string', maxlength: 255, nullable: true, unique: true },
     // attribution values from ghost-history (member attribution tracking script)
     attribution_id: { type: 'string', maxlength: 24, nullable: true },
     attribution_type: {

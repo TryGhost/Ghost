@@ -18,6 +18,8 @@ async function fixture({ now = '2026-10-26T12:00:00Z', baseline = '2026-10-21T12
     'ghost/core/server/data/db',
     'ghost/core/server/data/schema',
     'ghost/core/server/models',
+    'ghost/core/composition',
+    'ghost/bootstrap',
   ]) {
     await mkdir(join(root, directory), { recursive: true });
   }
@@ -44,6 +46,21 @@ export const hostOverlayEnv = () => ({});
 export const parseEnv = () => ({});
 export const resolveGhostDevEnv = async () => ({GHOST_DEV_NAME: 'fixture', GHOST_DEV_HOSTNAME: 'fixture.local', GHOST_DEV_PORT: '2400', GHOST_DEV_BACKEND_PORT: '2401', GHOST_DEV_DATABASE: 'fixture_db'});
 `,
+  );
+  // The REPL provides the logger, then registers the adapter manager and the
+  // limit service from the shared phase in Core's bridge, as boot does.
+  await writeFile(
+    join(root, 'ghost/bootstrap/index.js'),
+    `exports.composition = {
+  provideLogger: () => { process.stdout.write('LOGGER_PROVIDED\\n'); },
+  provideAdapterManager: () => ({fixture: true}),
+  startShared: async () => ({limits: {fixture: true}}),
+};`,
+  );
+  await writeFile(
+    join(root, 'ghost/core/composition/index.js'),
+    `exports.registerAdapterManager = (manager) => { if (manager.fixture) process.stdout.write('ADAPTERS_REGISTERED\\n'); };
+exports.registerLimits = (limits) => { if (limits.fixture) process.stdout.write('LIMITS_REGISTERED\\n'); };`,
   );
   await writeFile(
     join(root, 'ghost/core/server/models/index.js'),
@@ -106,6 +123,9 @@ test('REPL forwards input, exposes and restores context on reset, and closes the
   );
   assert.equal(result.error, undefined, result.stdout + result.stderr);
   assert.equal(result.status, 0, result.stdout + result.stderr);
+  // Before the models load, which capture adapters when they load and check
+  // limits when called.
+  assert.match(result.stdout, /LOGGER_PROVIDED\nADAPTERS_REGISTERED\nLIMITS_REGISTERED\nDB_LOADED/);
   assert.match(result.stdout, /REPL_CONTEXT function true function true/);
   assert.match(result.stdout, /REPL_RESET function true function true/);
   const environment = result.stdout.match(/REPL_ENV ({[^\n]+})/);

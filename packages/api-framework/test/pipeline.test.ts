@@ -340,6 +340,20 @@ describe('Pipeline', function () {
       });
     });
 
+    describe('filter', function () {
+      it('rejects a method with filter transforms when nothing prepares the filter', async function () {
+        await assert.rejects(
+          shared.pipeline.STAGES.filter(
+            {},
+            {},
+            { filterTransforms: () => ({}) },
+            new shared.Frame(),
+          ),
+          errors.IncorrectUsageError,
+        );
+      });
+    });
+
     describe('query', function () {
       it('throws when query method is missing', function () {
         return shared.pipeline.STAGES.query({}, {}, {}, new shared.Frame())

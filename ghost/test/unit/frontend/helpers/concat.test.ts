@@ -159,7 +159,7 @@ describe('{{concat}} helper', function () {
     const array2 = [new SafeString('c'), new SafeString('d')];
     const templateString = '{{concat array1 array2 separator="|"}}';
     const expected = 'a|b|c|d';
-    shouldCompileToExpected(templateString, { array1: array1, array2: array2 }, expected);
+    shouldCompileToExpected(templateString, { array1, array2 }, expected);
   });
 
   it('can concat arrays with trailing empty strings', function () {
