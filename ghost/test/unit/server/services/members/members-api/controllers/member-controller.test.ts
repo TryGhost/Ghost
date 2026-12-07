@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import sinon from 'sinon';
 // @ts-expect-error This module lacks type definitions.
 import MemberController from '../../../../../../../core/server/services/members/members-api/controllers/member-controller';
@@ -441,7 +442,7 @@ describe('MemberController', function () {
   describe('updateEmailAddress', function () {
     const member = { id: 'member_1', get: () => 'jamie@example.com' };
 
-    function buildController(existing: { id: string } | null) {
+    function buildController(existing: { id: string } | null, blockedEmailDomains: string[] = []) {
       const memberRepository = {
         getByToken: sinon.fake.resolves(member),
         // Finds members by the database collation, which ignores case and accents
@@ -452,7 +453,7 @@ describe('MemberController', function () {
         tracking,
         memberRepository,
         sendEmailWithMagicLink,
-        settingsCache: { get: () => [] },
+        settingsCache: { get: () => blockedEmailDomains },
       });
       const res = { writeHead: sinon.fake(), end: sinon.fake() };
       return { controller, memberRepository, sendEmailWithMagicLink, res };
@@ -503,6 +504,35 @@ describe('MemberController', function () {
 
       sinon.assert.calledOnce(sendEmailWithMagicLink);
       sinon.assert.calledOnceWithExactly(res.writeHead, 201);
+    });
+
+    // The em space passes the email check, but sending trims it.
+    it('sends the confirmation link for the trimmed email', async function () {
+      const { controller, memberRepository, sendEmailWithMagicLink, res } = buildController(null);
+
+      await controller.updateEmailAddress(
+        { body: { identity: 'token', email: '\u2003jamie-new@example.com' } },
+        res,
+      );
+
+      sinon.assert.calledOnceWithExactly(memberRepository.get, { email: 'jamie-new@example.com' });
+      sinon.assert.calledOnce(sendEmailWithMagicLink);
+      assert.equal(sendEmailWithMagicLink.firstCall.args[0].email, 'jamie-new@example.com');
+      sinon.assert.calledOnceWithExactly(res.writeHead, 201);
+    });
+
+    it('checks the blocked domains against the trimmed email', async function () {
+      const { controller, sendEmailWithMagicLink, res } = buildController(null, ['blocked.com']);
+
+      await assert.rejects(
+        () =>
+          controller.updateEmailAddress(
+            { body: { identity: 'token', email: '\u2003new@blocked.com\u2003' } },
+            res,
+          ),
+        { message: 'Memberships from this email domain are currently restricted.' },
+      );
+      sinon.assert.notCalled(sendEmailWithMagicLink);
     });
   });
 });
