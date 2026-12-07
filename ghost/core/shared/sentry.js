@@ -3,6 +3,37 @@ const SentryKnexTracingIntegration = require('./sentry-knex-tracing-integration'
 const sentryConfig = config.get('sentry');
 let _errors;
 
+const MYSQL2_IN_STACK = /node_modules[\\/]mysql2[\\/]/;
+
+/**
+ * A mysql2 failure with no query, such as a dropped connection or a timeout,
+ * named by its code. Ghost's handlers wrap these in generic 500s, so without
+ * this each route's wrapper becomes its own Sentry issue with no cause.
+ *
+ * @param {any} exception
+ * @returns {string | null}
+ */
+const getDatabaseErrorCode = function (exception) {
+  if (!exception || exception.sql || !MYSQL2_IN_STACK.test(exception.stack ?? '')) {
+    return null;
+  }
+  const code = exception.sqlErrorCode ?? exception.code;
+  return code && code !== 'UNEXPECTED_ERROR' ? code : null;
+};
+
+/**
+ * @param {import('@sentry/node').Event} event
+ * @param {string} code
+ */
+const labelDatabaseError = function (event, code) {
+  event.tags.db_error_code = code;
+  event.fingerprint = ['database-error', code];
+  if (event.exception?.values?.length > 0) {
+    event.exception.values[0].type = 'Database error';
+    event.exception.values[0].value = code;
+  }
+};
+
 /**
  * @param {import('@sentry/node').Event} event
  * @param {import('@sentry/node').EventHint} hint
@@ -18,6 +49,7 @@ const beforeSend = function (event, hint) {
     const id = exception?.id ?? null;
     const statusCode = exception?.statusCode ?? null;
     event.tags = event.tags || {};
+    const databaseErrorCode = getDatabaseErrorCode(exception);
 
     if (errors.utils.isGhostError(exception)) {
       // Unexpected errors have a generic error message, set it back to context if there is one
@@ -49,6 +81,10 @@ const beforeSend = function (event, hint) {
         }
       }
 
+      if (databaseErrorCode) {
+        labelDatabaseError(event, databaseErrorCode);
+      }
+
       // This is a Ghost Error, copy all our extra data to tags
       event.tags.type = errorType;
       event.tags.code = code;
@@ -66,6 +102,10 @@ const beforeSend = function (event, hint) {
       } else {
         return null;
       }
+    }
+
+    if (databaseErrorCode) {
+      labelDatabaseError(event, databaseErrorCode);
     }
     return event;
   } catch (error) {

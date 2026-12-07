@@ -274,6 +274,73 @@ describe('sentry', function () {
 
       assert.deepEqual(result, expected);
     });
+
+    describe('database errors without a query', function () {
+      const mysqlError = function (code: string, message: string) {
+        const error = Object.assign(new Error(message), { code, fatal: true });
+        error.stack = `Error: ${message}\n    at Socket.<anonymous> (/home/ghost/node_modules/.pnpm/mysql2@3.24.6/node_modules/mysql2/lib/base/connection.js:169:31)`;
+        return error;
+      };
+      const send = (exception: unknown) =>
+        sentry.beforeSend(
+          { tags: {}, exception: { values: [{ type: 'InternalServerError', value: 'generic' }] } },
+          { originalException: exception },
+        ) as SentryTestEvent & { fingerprint?: string[] };
+
+      it('names a dropped connection by its code, however Ghost wrapped it', function () {
+        const raw = send(
+          mysqlError(
+            'PROTOCOL_CONNECTION_LOST',
+            'Connection lost: The server closed the connection.',
+          ),
+        );
+
+        // How the shared error handler wraps a mysql2 error it is passed
+        const handled = mysqlError(
+          'PROTOCOL_CONNECTION_LOST',
+          'Connection lost: The server closed the connection.',
+        );
+        Object.assign(handled, { sqlErrorCode: handled.code });
+        const wrapped = send(
+          new errors.InternalServerError({
+            err: handled,
+            message: 'An unexpected error occurred, please try again.',
+            code: 'UNEXPECTED_ERROR',
+          }),
+        );
+
+        for (const event of [raw, wrapped]) {
+          assert.deepEqual(event.exception?.values?.[0], {
+            type: 'Database error',
+            value: 'PROTOCOL_CONNECTION_LOST',
+          });
+          assert.deepEqual(event.fingerprint, ['database-error', 'PROTOCOL_CONNECTION_LOST']);
+          assert.equal(event.tags.db_error_code, 'PROTOCOL_CONNECTION_LOST');
+        }
+        assert.equal(wrapped.tags.status_code, 500);
+      });
+
+      it('names a connection timeout wrapped without a code of its own', function () {
+        const event = send(
+          new errors.InternalServerError({ err: mysqlError('ETIMEDOUT', 'connect ETIMEDOUT') }),
+        );
+
+        assert.deepEqual(event.fingerprint, ['database-error', 'ETIMEDOUT']);
+        assert.equal(event.exception?.values?.[0].value, 'ETIMEDOUT');
+      });
+
+      it('leaves the same code from outside the database alone', function () {
+        const stripeTimeout = Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
+
+        const event = send(new errors.InternalServerError({ err: stripeTimeout }));
+
+        assert.equal(event.fingerprint, undefined);
+        assert.deepEqual(event.exception?.values?.[0], {
+          type: 'InternalServerError',
+          value: 'generic',
+        });
+      });
+    });
   });
 
   describe('beforeSendTransaction', function () {
