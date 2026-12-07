@@ -4,13 +4,13 @@ import {Tooltip} from './Tooltip';
 import {useClickOutside} from '../../hooks/useClickOutside';
 import {usePreviousFocus} from '../../hooks/usePreviousFocus';
 
-interface ColorOptionButton {
+export interface ColorOptionButton {
     label: string;
     name: string;
     color?: string;
 }
 
-interface ColorOptionButtonsProps {
+export interface ColorOptionButtonsProps {
     buttons?: ColorOptionButton[];
     selectedName?: string;
     onClick: (name: string) => void;
@@ -81,12 +81,9 @@ export function ColorOptionButtons({buttons = [], selectedName, onClick}: ColorO
     );
 }
 
-interface ColorButtonProps {
-    onClick: (name: string) => void;
-    label: string;
-    name: string;
-    color?: string;
+interface ColorButtonProps extends ColorOptionButton {
     selectedName?: string;
+    onClick: (name: string) => void;
 }
 
 export function ColorButton({onClick, label, name, color, selectedName}: ColorButtonProps) {
