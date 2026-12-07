@@ -102,6 +102,28 @@ Ghost-Moya re-reads the PR's state, labels and head before changing anything, so
 delayed or superseded request deploys the current head or nothing at all. GitHub
 deployments record the commit that was actually deployed.
 
+## Browser E2E
+
+`e2e-tests.yml` is a reusable workflow that holds the browser E2E shards, the
+merged Playwright report and the shard timings. `ci.yml` calls it for pull
+requests, pushes and tags with the image that run built.
+
+`e2e-scheduled.yml` calls it once a day for the newest commit on `main`. It tests
+the `ghost-e2e` image CI published for that commit and builds one when there is
+none. Playwright retries a failing test twice, so a run fails only when a test
+fails on every attempt. A failed scheduled run posts the run link, the failing
+specs and the failed jobs to Slack through `SLACK_WEBHOOK_URL`, and every run
+records shard timings.
+
+Run it by hand, optionally for an older commit on `main`:
+
+```sh
+gh workflow run e2e-scheduled.yml
+gh workflow run e2e-scheduled.yml -f ref=<sha> -f alert=true
+```
+
+A manual run posts to Slack only with `alert=true`.
+
 ## Documentation changes
 
 Changes confined to documentation skip the full code and E2E jobs. Mixed runtime
