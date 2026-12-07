@@ -187,7 +187,6 @@ describe('Comments Service: CommentsService', function () {
         checkPostAccess: sinon.stub().returns('allow'),
       },
       eventBus,
-      MemberCommentEvent,
       byNQL,
       t: (key) => key,
       createUnsubscribeUrl: sinon.stub().returns('https://example.com/unsubscribe/'),

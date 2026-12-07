@@ -480,9 +480,9 @@ describe('MailgunEmailSuppressionList', function () {
       await DomainEvents.allSettled();
       await getEventBusForTests().allSettled();
 
-      // The stubbed fetch returns the same events to every fetch, including the
-      // background analytics job's, and each repeat re-emits for the existing
-      // suppression, so the update can run more than once.
+      // Each boot in this worker subscribes another EmailBouncedEvent listener,
+      // and each listener emits for the same bounce, so the update can run more
+      // than once.
       sinon.assert.calledWith(updateStub, { email_disabled: true }, { id: member.id });
       const suppression = await models.Suppression.findOne({ email: member.get('email') });
       assert.equal(suppression.get('reason'), 'bounce');
