@@ -11,6 +11,7 @@ import {
   DEFAULT_SPACING,
   type NewsletterSpacing,
   type PreviewDevice,
+  PHONE_WRAPPER_PADDING,
   resolveNewsletterSpacing,
 } from './newsletter-spacing';
 import { CARD_PAGE_BAND_PX, CARD_RADIUS_PX, type CardCorners } from './newsletter-card';
@@ -378,9 +379,16 @@ const NewsletterPreviewContent: React.FC<{
           bodyFontCategory !== 'serif' &&
             bodyFontCategory !== MONO_FONT_CATEGORY &&
             'tracking-tight',
-          showFeatureImage || showPostTitleSection ? '' : 'pt-8',
         )}
-        style={{ fontSize: bodyFontSize, ...textInsetStyle }}
+        // With no title section or feature image the post opens the body, 32px down. On phones
+        // the email's .wrapper cell adds its 10px padding above the post too.
+        style={{
+          fontSize: bodyFontSize,
+          ...textInsetStyle,
+          paddingTop:
+            (showFeatureImage || showPostTitleSection ? 0 : 32) +
+            (isPhone ? PHONE_WRAPPER_PADDING : 0),
+        }}
       >
         <p style={paragraphStyle}>
           This is what your content will look like when you send one of your posts as an email
@@ -734,6 +742,9 @@ const NewsletterPreviewContent: React.FC<{
   );
 
   const headerBand = { backgroundColor: headerBackgroundColor };
+  // In the card look the header image sits outside the padded header area, so with nothing else
+  // in the header the email has no header area at all: the post starts right under the image.
+  const hasCardHeaderContent = Boolean(showHeader || showPostTitleSection || showFeatureImage);
   // One consistent top padding above whatever comes first in the header (image, publication
   // info, post title or feature image); each of those drops its own top padding when first.
   const headerStyle = {
@@ -742,7 +753,9 @@ const NewsletterPreviewContent: React.FC<{
   };
   const bodyClassName = clsx(
     'mx-auto max-w-[600px]',
-    headerBackgroundColor !== 'transparent' && 'pt-10',
+    headerBackgroundColor !== 'transparent' &&
+      (!cardBackgroundColor || hasCardHeaderContent) &&
+      'pt-10',
   );
 
   const email = (
@@ -772,7 +785,9 @@ const NewsletterPreviewContent: React.FC<{
                   <img alt="" className="block w-full" src={headerImage} />
                 </div>
               )}
-              <div style={{ ...headerBand, ...headerStyle }}>{headerContent}</div>
+              {hasCardHeaderContent && (
+                <div style={{ ...headerBand, ...headerStyle }}>{headerContent}</div>
+              )}
               <div className={bodyClassName} style={columnStyle}>
                 {bodyContent}
               </div>
