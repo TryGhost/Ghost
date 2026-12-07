@@ -28,7 +28,7 @@ export type Cruise = {
     environment?: { transpilersFound?: unknown };
   };
 };
-export type ServiceRule = { from: { path: string; pathNot: string }; to: { pathNot: string[] } };
+export type ServiceRule = { from: { path: string; pathNot?: string }; to: { pathNot: string[] } };
 export type SpecialistEntry = { dependency: string; owners: string[] };
 export type RunCommand = (
   command: string,
@@ -127,20 +127,25 @@ export function builtOnlyViolations(source: Cruise, built: Cruise) {
 // services, in both the authored-source and built-output runs.
 export function allowanceProblems({
   allowances,
-  rule,
+  rules,
   cruises,
   regressionCases,
 }: {
   allowances: string[];
-  rule: ServiceRule;
+  // Every service-dependencies rule: together they cover each implementation once.
+  rules: ServiceRule[];
   cruises: Cruise[];
   regressionCases: string;
 }) {
-  const from = new RegExp(rule.from.path);
-  const fromRoot = new RegExp(rule.from.pathNot);
+  const scopes = rules.map(({ from }) => ({
+    within: new RegExp(from.path),
+    except: from.pathNot === undefined ? undefined : new RegExp(from.pathNot),
+  }));
   const imports = cruises.flatMap(({ modules }) =>
     modules
-      .filter(({ source }) => from.test(source) && !fromRoot.test(source))
+      .filter(({ source }) =>
+        scopes.some(({ within, except }) => within.test(source) && !except?.test(source)),
+      )
       .flatMap(({ dependencies }) =>
         dependencies.filter(
           ({ dependencyTypes }) =>
@@ -420,18 +425,19 @@ export function verifyService({
       : [];
   const specialists = changedSpecialists(baseSpecialists, readSpecialists(config));
   if ((written.length || specialists.length) && cruises.length === 2) {
-    const rule = config?.forbidden.find(({ name }) => name === 'service-dependencies');
+    const rules = (config?.forbidden ?? []).filter(({ name }) => name === 'service-dependencies');
     // The diff shows each entry as written, with its backslashes escaped. Specialist
-    // patterns are exempt from the service rule too, but are checked below.
-    const allowances = (rule?.to.pathNot ?? []).filter(
+    // patterns are exempt from the service rule too, but are checked below. An
+    // allowance may sit in any of the rules, so collect them all.
+    const allowances = [...new Set(rules.flatMap(({ to }) => to.pathNot))].filter(
       (pattern) => !pattern.includes('$1') && written.includes(pattern.replaceAll('\\', '\\\\')),
     );
     const regressionCases = existsSync(path.join(repository, allowanceTestPath))
       ? read(allowanceTestPath)
       : '';
     const problems = [
-      ...(rule
-        ? allowanceProblems({ allowances, rule, cruises, regressionCases })
+      ...(rules.length
+        ? allowanceProblems({ allowances, rules, cruises, regressionCases })
         : ['No service-dependencies rule in the dependency-cruiser config.']),
       ...specialistProblems({
         entries: specialists,

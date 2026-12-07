@@ -492,7 +492,7 @@ services:
         - core/server/services/automations/index.ts
         - core/server/services/automations/service.ts
         - core/server/services/automations/automations-api.ts
-        - core/server/lib/soonest-timer.ts
+        - ../framework/support/src/async/soonest-timer.ts
         - core/boot.js
       dependencies:
         complexity: complex
@@ -511,8 +511,8 @@ services:
             Tinybird/settings providers into polling and repository helpers; keep current
             configuration-read timing.
           - >-
-            Wire scheduler helpers, logging and timer utilities at the root and use the existing
-            Support clock for legacy Moment operations.
+            Wire scheduler helpers, logging and timer utilities at the root, and add the files with
+            legacy Moment operations to serviceMomentImporters for review.
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/automations/index.ts
@@ -704,8 +704,8 @@ services:
           a 3s POST abort signal. No root shutdown cancels these requests or stops new polling.
         sources:
           - core/server/services/automations/service.ts
-          - core/server/lib/soonest-timer.ts
-          - core/shared/one-at-a-time.ts
+          - ../framework/support/src/async/soonest-timer.ts
+          - ../framework/support/src/async/one-at-a-time.ts
           - core/server/services/automations/poll.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
           - core/server/services/automations/automation-member-search.ts
@@ -717,7 +717,7 @@ services:
           - package.json
         tests:
           - test/unit/server/services/automations/service.test.ts
-          - test/unit/shared/one-at-a-time.test.ts
+          - ../framework/support/test/async/one-at-a-time.test.ts
       failures:
         summary: >-
           Synchronous init failure reaches boot; later poll-level rejection is swallowed by
@@ -736,7 +736,7 @@ services:
           exactly-once delivery, crash recovery or drain completion.
         sources:
           - core/server/services/automations/service.ts
-          - core/shared/one-at-a-time.ts
+          - ../framework/support/src/async/one-at-a-time.ts
           - core/server/services/automations/poll.ts
           - core/server/services/automations/welcome-email-automation-poll.ts
           - core/server/services/automations/database-automations-repository.ts
@@ -810,8 +810,8 @@ services:
             factories; preserve the row schemas and validate any proposed stateless-library
             allowance individually.
           - >-
-            Use the existing clock compatibility export for Moment and inject logging without
-            replacing the existing lazy jobs/media/storage callbacks.
+            Add the files that use Moment to serviceMomentImporters for review, and inject logging
+            without replacing the existing lazy jobs/media/storage callbacks.
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/content-import/index.ts
@@ -3144,7 +3144,8 @@ services:
         preparation:
           - >-
             Inject repository config/Sentry and the remaining query, collection and redirect-event
-            dependencies through the existing constructors; use the shared clock for Moment.
+            dependencies through the existing constructors; add the files that use Moment to
+            serviceMomentImporters for review.
           - >-
             Keep redirection readiness explicit and preserve the same service/repository for Email
             and welcome-email callers when removing their initialization responsibility.
@@ -4039,14 +4040,15 @@ services:
         reason: >-
           The updater/cache already receive database, events, settings, config and a live Members
           API getter from the root. Remaining imports are logging, event constructors and Moment
-          Timezone, which can use root binding plus the shared clock. Preserve the getter instead of
+          Timezone, which can use root binding plus a reviewed serviceMomentImporters entry.
+          Preserve the getter instead of
           capturing Members during construction; subscription disposal remains separate lifecycle
           work.
         preparation:
           - >-
             Inject logging and event registration capabilities or event constructors from the root,
-            and use the shared clock's timezone-capable legacy Moment export in both updater and
-            cache.
+            and add the updater and cache, which use Moment Timezone, to serviceMomentImporters
+            for review.
           - >-
             Keep the call-time Members API getter, live timezone reads and construction-time
             click-listener policy distinct.
@@ -4055,7 +4057,6 @@ services:
           - core/server/services/members-events/index.js
           - core/server/services/members-events/last-seen-at-updater.js
           - core/server/services/members-events/last-seen-at-cache.js
-          - core/support/clock.ts
     entryPoints:
       - members-events/index.js
     notes: >-
@@ -4779,8 +4780,8 @@ services:
           dependencies.
         preparation:
           - >-
-            Inject version/comparison, utility and sanitizing operations, and use the existing
-            Support clock for Moment.
+            Inject version/comparison, utility and sanitizing operations, and add the files that
+            use Moment to serviceMomentImporters for review.
           - >-
             Give the caller-constructed email helper an explicit sanitizer dependency or a shared
             library home; update Update Check without making it depend on notification-service
@@ -5311,7 +5312,7 @@ services:
         preparation:
           - >-
             Inject the Post model, event bus, logger and job-building/idempotency functions from
-            index.ts, and import Moment through the shared clock.
+            index.ts, and add the files that use Moment to serviceMomentImporters for review.
           - >-
             Construct after adapter/internal-key availability while preserving the existing separate
             adapter.run and rescheduleAll boot steps.
@@ -5444,7 +5445,7 @@ services:
           - core/server/adapters/scheduling/utils.ts
           - core/server/adapters/scheduling/get-scheduler-idempotency-key.ts
           - core/server/services/internal-keys/index.ts
-          - core/server/lib/auto-filling-map.ts
+          - ../framework/support/src/collections/auto-filling-map.ts
           - core/server/auth/reset-authentication.ts
           - core/shared/url-utils.ts
           - core/shared/config/loader.ts
@@ -7523,7 +7524,7 @@ services:
     notes: >-
       Review ownership and client lifetime before migration. Allowed pipes and site scoping are
       application policy across traffic, gifts and automation analytics. Reusable provider/JWT
-      mechanics could become library support; they are not core/support
+      mechanics could become library support; they are not framework Support
       machinery. An optional token service is published through static methods. Preserve the
       different lifetimes of request-time initialization, retained stats clients and automation
       lookups.

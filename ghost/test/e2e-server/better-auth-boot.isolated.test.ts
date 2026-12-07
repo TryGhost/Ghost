@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import * as security from '@tryghost/security';
-import type { GhostAuth } from '../../core/server/auth/better-auth';
+import { getBetterAuth } from '../../core/composition/better-auth';
 
 const { startGhost, fixtureManager, configUtils } = require('../utils/e2e-framework');
 const { AdminAPITestAgent } = require('../utils/agents');
 const db = require('../../core/server/data/db');
-const auth = require('../../core/server/auth');
 const jobsService = require('../../core/server/services/jobs-service');
 const stripe = require('../../core/server/services/stripe');
 const sentry = require('../../core/shared/sentry');
@@ -75,9 +74,8 @@ describe('Better Auth boot', function () {
 
     const app = await boot();
 
-    assert.throws(() => auth.betterAuth.service, {
-      message: 'Better Auth used before init(). Call init() from boot first.',
-    });
+    // Nothing registers Better Auth, so its readers fail rather than build it
+    assert.throws(getBetterAuth, { message: /^betterAuth used before boot registered it/ });
     await assertPasswordInCredentialRow(app, 'changed-under-legacy-1');
   });
 
@@ -88,12 +86,27 @@ describe('Better Auth boot', function () {
 
     await boot();
 
-    const instance: GhostAuth = auth.betterAuth.service;
-    const context = await instance.$context;
+    const context = await getBetterAuth().$context;
     assert.equal(
       context.baseURL,
       `${new URL(configUtils.config.get('url')).origin}/ghost/api/admin/auth`,
     );
     assert.equal(context.authCookies.sessionToken.name, 'ghost-admin-api-session');
   });
+
+  it.skipIf(isSQLite)(
+    'keeps the same instance when Ghost boots again in the process',
+    async function () {
+      configUtils.set('auth:engine', 'better-auth');
+      configUtils.set('createInDevelopmentTables', false);
+      await boot();
+      const first = getBetterAuth();
+
+      // Boot registers what bootstrap returns; a different instance would make it throw
+      const app = await boot();
+
+      assert.equal(getBetterAuth(), first);
+      await assertPasswordInCredentialRow(app, 'changed-after-second-boot-1');
+    },
+  );
 });

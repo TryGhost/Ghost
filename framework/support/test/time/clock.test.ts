@@ -1,39 +1,31 @@
 import assert from 'node:assert/strict';
-import sinon from 'sinon';
+import { afterEach, describe, it, vi } from 'vitest';
 import {
   addDays,
   daysBetween,
   getUnixTime,
-  moment as legacyMoment,
   localDateOf,
   resolveTimeZone,
   startOfLocalDay,
-} from '../../../core/support/clock';
+} from '../../src/time/index.ts';
 
 describe('Clock', function () {
   afterEach(function () {
-    sinon.restore();
+    vi.useRealTimers();
   });
 
   it('reads the current time in whole seconds on each call', function () {
-    const clock = sinon.useFakeTimers({ now: 1700000000999, toFake: ['Date'] });
+    vi.useFakeTimers({ now: 1700000000999, toFake: ['Date'] });
 
     assert.equal(getUnixTime(), 1700000000);
-    clock.tick(1);
+    vi.advanceTimersByTime(1);
     assert.equal(getUnixTime(), 1700000001);
   });
 
-  it('shares the legacy Moment instance configured by Ghost', function () {
-    assert.equal(legacyMoment, require('moment-timezone'));
-    assert.equal(legacyMoment('2026-10-13T12:00:00').format('Z'), '+00:00');
-  });
+  it('rounds times before 1970 down to the earlier second', function () {
+    vi.useFakeTimers({ now: -1500, toFake: ['Date'] });
 
-  it('preserves timezone-aware calendar arithmetic across daylight saving changes', function () {
-    const before = legacyMoment.tz('2026-03-28T12:00:00', 'Europe/London');
-    const after = before.clone().add(1, 'day');
-
-    assert.equal(after.format(), '2026-03-29T12:00:00+01:00');
-    assert.equal(after.diff(before, 'hours'), 23);
+    assert.equal(getUnixTime(), -2);
   });
 
   describe('local dates', function () {

@@ -1,17 +1,17 @@
-import momentTimezone from 'moment-timezone';
 import { Temporal } from 'temporal-polyfill';
-
-/** @deprecated Compatibility export for existing date logic. Prefer clock helpers where available. */
-export const moment = momentTimezone;
 
 /** Returns the current Unix time in whole seconds. */
 export function getUnixTime(): number {
-  return momentTimezone().unix();
+  return Math.floor(Date.now() / 1000);
 }
 
 // Calendar dates below are ISO "YYYY-MM-DD" strings.
 
-/** Returns the canonical IANA name of a timezone, or null when it is unknown. */
+/**
+ * Returns the timezone name Intl resolves, or null when Intl rejects it. Intl
+ * also accepts UTC offsets and may keep a legacy alias, so a non-null result is
+ * not always a canonical IANA name.
+ */
 export function resolveTimeZone(timeZone: string): string | null {
   try {
     return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;

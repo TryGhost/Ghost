@@ -78,6 +78,7 @@ function start(service: string, init: () => Promise<void>) {
     jobsService: anything(),
     site: anything(),
     startShared: async () => ({ limits: anything() }),
+    startBetterAuth: async () => anything(),
   });
 }
 

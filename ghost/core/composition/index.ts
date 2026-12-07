@@ -7,8 +7,10 @@
  * Only these import this module: `core/boot.js`, the accessor files, the test
  * setup in `ghost/test/utils/`, and `ghost/MigratorConfig.mts` and
  * `tools/gx/repl.ts`, which load models without booting Ghost and so register
- * the instances those models use. `MigratorConfig.mts` registers only the
- * adapter manager; the others register every instance.
+ * the instances those models use. Boot registers every instance, Better Auth's
+ * only under `auth:engine: better-auth`. The test setup and `gx repl` register
+ * the adapter manager and the limit service, and `MigratorConfig.mts` only the
+ * adapter manager.
  * Code that can take arguments receives the instance from boot instead, and
  * the list of files that import an accessor should only shrink: a new one
  * fails `composition-accessors` in `.dependency-cruiser.cjs` unless a
@@ -18,12 +20,14 @@
  * thread with nothing registered runs in its own process or worker.
  */
 import errors from '@tryghost/errors';
+import type { GhostAuth } from '../server/auth/better-auth';
 import type { GhostAdapterManager, SiteDependencies } from '../site-dependencies';
 
 /** The instances the bridge holds, by name. Each has one register function and one accessor file. */
 interface Registered {
   adapterManager: GhostAdapterManager;
   limits: SiteDependencies['limits'];
+  betterAuth: GhostAuth;
 }
 
 // The registered instances live on globalThis, which each worker thread has
@@ -52,8 +56,12 @@ function register<Name extends keyof Registered>(name: Name, instance: Registere
 export function read<Name extends keyof Registered>(name: Name): Registered[Name] {
   const instance = registered[name];
   if (instance === undefined) {
+    const where =
+      name === 'betterAuth'
+        ? 'Only boot registers it, and only under auth:engine: better-auth; the test setup and gx repl do not.'
+        : 'Start Ghost through boot() in ghost/bootstrap; unit tests register it in ghost/test/utils/vitest-setup.ts.';
     throw new errors.IncorrectUsageError({
-      message: `${name} used before boot registered it. Start Ghost through boot() in ghost/bootstrap; unit tests register it in ghost/test/utils/vitest-setup.ts.`,
+      message: `${name} used before boot registered it. ${where}`,
     });
   }
   return instance;
@@ -71,4 +79,9 @@ export function registerAdapterManager(adapterManager: GhostAdapterManager): voi
  */
 export function registerLimits(limits: SiteDependencies['limits']): void {
   register('limits', limits);
+}
+
+/** Registers Better Auth's instance. Boot calls it in initCore, after settings, only under `auth:engine: better-auth`. */
+export function registerBetterAuth(betterAuth: GhostAuth): void {
+  register('betterAuth', betterAuth);
 }

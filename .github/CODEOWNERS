@@ -13,8 +13,7 @@
 # @tryghost/parse-email-address
 /packages/parse-email-address/ @EvanHahn
 
-# Support
-/ghost/core/support/ @ErisDS
+# Framework
 /framework/ @ErisDS
 
 # Bootstrap: Ghost's application composition root

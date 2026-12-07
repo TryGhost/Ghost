@@ -256,7 +256,7 @@ it('rejects known violations for standard services, duplicates and non-service r
   assert.throws(() => readKnownViolations(f.root), /duplicate entry/);
   f.write(
     '.dependency-cruiser-known-violations.json',
-    JSON.stringify([{ ...known, rule: 'support-not-application' }]),
+    JSON.stringify([{ ...known, rule: 'core-not-bootstrap' }]),
   );
   assert.throws(() => readKnownViolations(f.root));
 });
@@ -419,11 +419,12 @@ it('matches external packages across stores without merging subpaths or workspac
 
 it('continues enforcing non-service boundaries in the same scan', (t) => {
   const f = fixture(t, {
-    'ghost/core/support/forbidden.ts': "import '../shared/config';",
+    'ghost/core/forbidden.ts': "import '../bootstrap/composition';",
+    'ghost/bootstrap/composition.ts': 'export {};',
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, /support-not-application/);
+  assert.match(result.stderr, /core-not-bootstrap/);
 });
 
 it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
@@ -679,54 +680,118 @@ it('names the file the installed Better Auth root entry point resolves to', () =
   assert.doesNotMatch(core.resolve('better-auth/minimal'), new RegExp(rule.to.path));
 });
 
-it('rejects a defineService root outside the services directory unless it is a listed exception', (t) => {
-  const helper = 'ghost/core/support/define-service.ts';
-  const use = (depth: number) =>
-    `import { defineService } from '${'../'.repeat(depth)}support/define-service'; export default defineService;`;
+it('rejects a defineService root outside the services directory, from source or build', (t) => {
+  const support = 'framework/support';
+  const use = "import { defineService } from '#support/service'; export default defineService;";
   const outside = 'ghost/core/server/lib/capability/index.ts';
   const nested = `${alpha}/nested/index.ts`;
+  const bootstrap = 'ghost/bootstrap/capability.ts';
   const f = fixture(t, {
-    [helper]: 'export const defineService = () => ({});',
-    [`${alpha}/index.ts`]: use(3),
-    'ghost/core/server/auth/better-auth/index.ts': use(3),
+    'ghost/package.json': JSON.stringify({
+      name: 'ghost',
+      imports: { '#support/*': '@tryghost/support/*' },
+    }),
+    [`${support}/package.json`]: JSON.stringify({
+      name: '@tryghost/support',
+      type: 'module',
+      exports: {
+        './service': {
+          source: './src/service/index.ts',
+          types: './build/service/index.d.ts',
+          default: './build/service/index.js',
+        },
+      },
+    }),
+    [`${support}/src/service/index.ts`]: 'export const defineService = () => ({});',
+    [`${support}/build/service/index.js`]: 'export const defineService = () => ({});',
+    [`${alpha}/index.ts`]: use,
     // Types say nothing about where an instance is built.
     'ghost/core/server/web/consumer.ts':
-      "import type { defineService } from '../../support/define-service'; export type Root = typeof defineService;",
+      "import type { defineService } from '#support/service'; export type Root = typeof defineService;",
   });
+  f.link(support, 'ghost/node_modules/@tryghost/support');
   const allowed = f.lint();
   assert.equal(allowed.status, 0, allowed.stderr);
-  f.write(outside, use(3));
-  f.write(nested, use(4));
-  const rejected = f.lint();
-  assert.equal(rejected.status, 1, rejected.stderr);
-  for (const file of [outside, nested]) {
-    assert.ok(
-      rejected.stderr.includes(`error service-roots-in-services: ${file} → ${helper}`),
-      rejected.stderr,
-    );
+  f.write(outside, use);
+  f.write(nested, use);
+  f.write(bootstrap, use);
+  for (const [resolution, helper] of [
+    ['source', `${support}/src/service/index.ts`],
+    ['built', `${support}/build/service/index.js`],
+  ]) {
+    const rejected = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: resolution });
+    assert.equal(rejected.status, 1, rejected.stderr);
+    for (const file of [outside, nested, bootstrap]) {
+      assert.ok(
+        rejected.stderr.includes(`error service-roots-in-services: ${file} → ${helper}`),
+        rejected.stderr,
+      );
+    }
+    assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 3, rejected.stderr);
   }
-  assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 2, rejected.stderr);
   // Known violations are for legacy service dependencies, so this cannot be recorded as one.
   f.write(
     '.dependency-cruiser-known-violations.json',
-    JSON.stringify([{ rule: 'service-roots-in-services', from: outside, to: helper }]),
+    JSON.stringify([
+      { rule: 'service-roots-in-services', from: outside, to: `${support}/src/service/index.ts` },
+    ]),
   );
   assert.throws(() => readKnownViolations(f.root));
 });
 
-it('lists only roots outside the services directory that exist and use defineService', () => {
-  const { forbidden } = createRequire(import.meta.url)(
-    path.join(repository, '.dependency-cruiser.cjs'),
-  ) as { forbidden: { name: string; from: { pathNot?: string[] } }[] };
-  const rule = forbidden.find(({ name }) => name === 'service-roots-in-services');
-  const listed = (rule?.from.pathNot ?? []).slice(2).map((pattern) => {
-    assert.match(pattern, /^\^[\w./\\-]+\$$/, 'List each root as one exact path');
-    return pattern.slice(1, -1).replaceAll('\\', '');
+it('allows moment-timezone only in the named service files', (t) => {
+  const stats = `${services}/stats`;
+  const moment = "require('moment-timezone');";
+  const f = fixture(t, {
+    'node_modules/moment-timezone/package.json': '{"name":"moment-timezone","main":"index.js"}',
+    'node_modules/moment-timezone/index.js': 'module.exports = {};',
+    'node_modules/moment/package.json': '{"name":"moment","main":"moment.js"}',
+    'node_modules/moment/moment.js': 'module.exports = {};',
+    [`${stats}/index.ts`]: 'export {};',
+    [`${stats}/helper.js`]: 'module.exports = {};',
+    [`${services}/staff/index.ts`]: 'export {};',
+    // Named files may import Moment Timezone and their own service, as before.
+    [`${stats}/posts-stats-service.js`]: `${moment} require('./helper');`,
+    [`${stats}/utils/date-utils.js`]: `${moment} require('../helper');`,
+    [`${services}/staff/staff-service-emails.js`]: moment,
+    // Every other file, and every other dependency of a named file, is still refused.
+    [`${stats}/members-stats-service.js`]: "require('../../../shared/config');",
+    [`${stats}/mrr-stats-service.js`]: "require('moment');",
+    [`${stats}/referrers-stats-service.js`]: "require('../staff/staff-service-emails');",
+    [`${stats}/content-stats-service.js`]: moment,
+    [`${stats}/nested/posts-stats-service.js`]: moment,
+    [`${stats}/posts-stats-service.ts`]: moment,
+    [`${services}/staff/posts-stats-service.js`]: moment,
   });
-  assert.deepEqual(listed, ['ghost/core/server/auth/better-auth/index.ts']);
-  for (const file of listed) {
-    assert.match(readFileSync(path.join(repository, file), 'utf8'), /support\/define-service'/);
-  }
+  assert.deepEqual(violations(f.graph()), [
+    [
+      'service-dependencies',
+      `${services}/staff/posts-stats-service.js`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    [
+      'service-dependencies',
+      `${stats}/content-stats-service.js`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    ['service-dependencies', `${stats}/members-stats-service.js`, config],
+    ['service-dependencies', `${stats}/mrr-stats-service.js`, 'node_modules/moment/moment.js'],
+    [
+      'service-dependencies',
+      `${stats}/nested/posts-stats-service.js`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    [
+      'service-dependencies',
+      `${stats}/posts-stats-service.ts`,
+      'node_modules/moment-timezone/index.js',
+    ],
+    [
+      'service-dependencies',
+      `${stats}/referrers-stats-service.js`,
+      `${services}/staff/staff-service-emails.js`,
+    ],
+  ]);
 });
 
 it('keeps native ignore-known behavior documented: moves fail but stale entries are accepted', (t) => {
@@ -747,7 +812,6 @@ it('allows same-service code, explicit types, approved libraries and root wiring
     'ghost/core/server/lib/db-types/date.ts': 'export const date = true;',
     'ghost/core/server/lib/db-types/boolean.ts': 'export const boolean = true;',
     'ghost/core/server/lib/db-types/json.ts': 'export const json = true;',
-    'ghost/core/support/clock.ts': 'export const getUnixTime = () => 0; export const moment = {};',
     'ghost/core/server/lib/public-jwk.ts': 'export const key = true;',
     [`${services}/jobs-service/job.ts`]: 'export class Job {}',
     [`${alpha}/implementation.ts`]: `
@@ -757,7 +821,6 @@ it('allows same-service code, explicit types, approved libraries and root wiring
       import 'node:crypto'; import 'util'; import 'bson-objectid';
       import '../../lib/db-types/date'; import '../../lib/db-types/boolean'; import '../../lib/db-types/json';
       import '../../lib/public-jwk'; import '../jobs-service/job';
-      import {getUnixTime, moment} from '../../../support/clock';
     `,
   });
   for (const name of [
@@ -823,22 +886,23 @@ it('sees type-only imports and leaves them out of the runtime dependency rules',
 });
 
 it('applies a rule that does not exclude types to type-only imports', (t) => {
-  const support = 'ghost/core/support/primitive.ts';
   const f = fixture(t, {
-    [support]: "import type { Config } from '../shared/config'; export type A = Config;",
     'ghost/core/shared/typed.ts':
       "import type { Model } from '../server/models/model'; export type B = Model;",
     'ghost/core/server/models/model.ts': 'export interface Model {}',
   });
   const graph = f.graph('ghost/core');
-  assert.ok(labels(graph, support, config)?.includes('type-only'));
+  assert.ok(
+    labels(graph, 'ghost/core/shared/typed.ts', 'ghost/core/server/models/model.ts')?.includes(
+      'type-only',
+    ),
+  );
   assert.deepEqual(violations(graph), [
     [
       'shared-not-server-or-frontend',
       'ghost/core/shared/typed.ts',
       'ghost/core/server/models/model.ts',
     ],
-    ['support-not-application', support, config],
   ]);
 });
 
@@ -1250,12 +1314,13 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/lib/mailgun/mailgun-error.ts',
     'framework/support/src/async/index.ts',
     'framework/support/build/async/index.js',
-    'ghost/core/server/lib/soonest-timer.ts',
-    'ghost/core/server/lib/auto-filling-map.ts',
+    'framework/support/src/collections/index.ts',
+    'framework/support/build/collections/index.js',
+    'framework/support/src/time/index.ts',
+    'framework/support/build/time/index.js',
     'ghost/core/server/lib/member-signup-contexts.ts',
     'ghost/core/shared/errify.ts',
     'ghost/core/shared/timing-safe-string-equal.ts',
-    'ghost/core/shared/one-at-a-time.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',
     'packages/parse-email-address/src/mailbox.ts',
@@ -1268,6 +1333,8 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/shared/errify-extra.ts',
     'packages/parse-email-address/src/internal.ts',
     'framework/support/src/async/promise-pool.ts',
+    'framework/support/src/collections/auto-filling-map.ts',
+    'framework/support/src/time/clock.ts',
   ];
   const requireAll = (files: string[]) =>
     files.map((file) => `require('../../../../../${file.replace(/\.ts$/, '')}');`).join('\n');
@@ -1795,7 +1862,6 @@ it('rejects outside dependencies, own roots and unresolved imports without folde
     'package.ts': "import '@tryghost/errors-extra';",
     'security-package.ts': "import '@tryghost/security-extra';",
     'shared.ts': "import '../../lib/db-types/other';",
-    'support.ts': "import '../../../support/clock-extra';",
   };
   const f = fixture(t, {
     ...Object.fromEntries(
@@ -1807,7 +1873,6 @@ it('rejects outside dependencies, own roots and unresolved imports without folde
     [`${alpha}/implementation.ts`]: "import './test/helper';",
     [`${services}/alpha-extra/helper.ts`]: 'export {};',
     'ghost/core/server/lib/db-types/other.ts': 'export {};',
-    'ghost/core/support/clock-extra.ts': 'export {};',
     'node_modules/@tryghost/errors-extra/package.json': '{"main":"index.js"}',
     'node_modules/@tryghost/errors-extra/index.js': 'module.exports = {};',
     'node_modules/@tryghost/security-extra/package.json': '{"main":"index.js"}',
@@ -1965,6 +2030,23 @@ it('keeps shared modules from importing Core, bootstrap or another module’s in
   ]) {
     rmSync(path.join(f.root, file));
   }
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets only bootstrap import Better Auth’s module root at runtime while it is in Core', (t) => {
+  const f = fixture(t, {
+    'ghost/core/server/auth/better-auth/index.ts': 'export const betterAuth = {};',
+    'ghost/bootstrap/better-auth.ts': "import '../core/server/auth/better-auth/index.ts';",
+    'ghost/core/composition/index.ts': "import type {} from '../server/auth/better-auth/index.ts';",
+    'ghost/core/server/lib/runtime.js': "require('../auth/better-auth/index.ts');",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.stderr.trim().split('\n'), [
+    'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/core/server/auth/better-auth/index.ts',
+  ]);
+  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });

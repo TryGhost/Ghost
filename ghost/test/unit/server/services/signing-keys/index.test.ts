@@ -124,7 +124,24 @@ describe('signing-keys root', function () {
 
     await root.init();
     sinon.assert.calledTwice(check);
+    assert.equal(
+      check.secondCall.thisValue,
+      check.firstCall.thisValue,
+      'retry built a new instance',
+    );
     assert.equal(root.service, check.secondCall.thisValue);
+  });
+
+  it('checks keys again on an init after stop and keeps the instance', async function () {
+    await root.init();
+    const service = root.service;
+
+    await root.stop();
+    await root.init();
+
+    sinon.assert.calledTwice(check);
+    assert.equal(check.secondCall.thisValue, service);
+    assert.equal(root.service, service);
   });
 
   it('does not schedule a recurring check when no rotation is pending', async function () {

@@ -6,6 +6,7 @@ import path from 'node:path';
 import ts from 'typescript';
 import * as bridge from '../../../core/composition';
 import { getAdapterManager } from '../../../core/composition/adapter-manager';
+import { getBetterAuth } from '../../../core/composition/better-auth';
 import type { GhostAdapterManager } from '../../../core/site-dependencies';
 
 const ghostRoot = path.join(__dirname, '../../..');
@@ -86,5 +87,14 @@ describe('Composition bridge', function () {
     const message =
       'IncorrectUsageError: adapterManager used before boot registered it. Start Ghost through boot() in ghost/bootstrap; unit tests register it in ghost/test/utils/vitest-setup.ts.';
     assert.deepEqual(JSON.parse(result.stdout), { accessor: message, capture: message });
+  });
+
+  // The unit setup registers no Better Auth instance: only boot does, under its engine.
+  it('says only boot registers Better Auth, under its engine, when it is read before then', function () {
+    assert.throws(getBetterAuth, {
+      name: 'IncorrectUsageError',
+      message:
+        'betterAuth used before boot registered it. Only boot registers it, and only under auth:engine: better-auth; the test setup and gx repl do not.',
+    });
   });
 });

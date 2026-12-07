@@ -313,6 +313,137 @@ test.describe('Card behaviour', async () => {
                 </div>
             `, {ignoreCardContents: true});
         });
+
+        // Lexical waits for the selectionchange of a press on text, and a press that leaves
+        // the cursor where it was fires none. Chromium places a caret at the start of the
+        // editor while a card is selected, when the mouse is released or a key is pressed,
+        // which must not be taken for the one the earlier press was waiting for
+        test.describe('after a click that did not move the cursor', function () {
+            let lastParagraph;
+
+            const card = () => page.locator('[data-kg-card="horizontalrule"]');
+
+            async function selectionChangesSettled() {
+                await page.evaluate(() => new Promise((resolve) => {
+                    requestAnimationFrame(() => requestAnimationFrame(resolve));
+                }));
+            }
+
+            async function placeCursor() {
+                await lastParagraph.click();
+                await selectionChangesSettled();
+            }
+
+            async function clickWithoutMovingCursor() {
+                await page.evaluate(() => {
+                    window.selectionChanges = 0;
+                    window.countSelectionChange = () => {
+                        window.selectionChanges += 1;
+                    };
+                    document.addEventListener('selectionchange', window.countSelectionChange);
+                });
+
+                await lastParagraph.click();
+                await selectionChangesSettled();
+
+                const selectionChanges = await page.evaluate(() => {
+                    document.removeEventListener('selectionchange', window.countSelectionChange);
+                    return window.selectionChanges;
+                });
+                expect(selectionChanges).toEqual(0);
+            }
+
+            // Chromium's caret comes at its own time after a key selects the card
+            async function placeCaretAtStartOfEditor() {
+                await expect(card()).toHaveAttribute('data-kg-card-selected', 'true');
+                await page.evaluate(() => {
+                    const firstText = document.querySelector('[data-lexical-editor] > p span').firstChild;
+                    window.getSelection().collapse(firstText, 0);
+                });
+                await selectionChangesSettled();
+            }
+
+            async function expectDeleteToRemoveCard() {
+                await expect(card()).toHaveAttribute('data-kg-card-selected', 'true');
+
+                await page.keyboard.press('Delete');
+
+                await expect(card()).toHaveCount(0);
+                await expect(page.locator('[data-lexical-editor] > p').first()).toHaveText('First paragraph');
+                await expect(lastParagraph).toHaveText('Last paragraph');
+            }
+
+            test.beforeEach(async function () {
+                await focusEditor(page);
+                await page.keyboard.type('First paragraph');
+                await page.keyboard.press('Enter');
+                await page.keyboard.type('---');
+                await page.keyboard.type('Last paragraph');
+                lastParagraph = page.locator('[data-lexical-editor] > p').last();
+            });
+
+            test('click selects card', async function () {
+                await placeCursor();
+                await clickWithoutMovingCursor();
+
+                // the caret comes with the release: a click without a delay does not show the bug
+                await page.click('hr', {delay: 100});
+
+                await expectDeleteToRemoveCard();
+            });
+
+            test('up selects card', async function () {
+                await placeCursor();
+                await clickWithoutMovingCursor();
+
+                await page.keyboard.press('ArrowUp');
+                await placeCaretAtStartOfEditor();
+
+                await expectDeleteToRemoveCard();
+            });
+
+            test('up selects card when the press was cancelled', async function () {
+                await placeCursor();
+                // a press whose release never comes, as when the browser takes it over for a drag
+                await lastParagraph.evaluate((element) => {
+                    const press = {bubbles: true, pointerId: 7, pointerType: 'pen'};
+                    element.dispatchEvent(new PointerEvent('pointerdown', press));
+                    element.dispatchEvent(new PointerEvent('pointercancel', press));
+                });
+
+                await page.keyboard.press('ArrowUp');
+                await placeCaretAtStartOfEditor();
+
+                await expectDeleteToRemoveCard();
+            });
+
+            test('typing keeps a format set at the cursor', async function () {
+                await placeCursor();
+                await page.keyboard.press(`${ctrlOrCmd(page)}+B`);
+                // Lexical keeps a format through selection changes for 200ms by itself
+                await page.waitForTimeout(250);
+                await clickWithoutMovingCursor();
+
+                await page.keyboard.type('bold');
+
+                await expect(lastParagraph.locator('strong')).toHaveText('bold');
+            });
+        });
+
+        // a quick click is released before its selectionchange comes
+        test('quick click from a selected card into formatted text keeps the format', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('---');
+            await page.keyboard.press(`${ctrlOrCmd(page)}+B`);
+            await page.keyboard.type('bold');
+            await page.click('hr');
+            await expect(page.locator('[data-kg-card="horizontalrule"]')).toHaveAttribute('data-kg-card-selected', 'true');
+
+            await page.click('[data-lexical-editor] strong');
+            await page.keyboard.type('er');
+
+            await expect(page.locator('[data-lexical-editor] strong')).toHaveText('boerld');
+        });
     });
 
     test.describe('LEFT', function () {

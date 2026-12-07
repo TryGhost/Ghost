@@ -48,22 +48,3 @@ export type SiteDependencies = {
 
 /** What bootstrap's shared phase returns: each shared module's public interface. */
 export type SharedDependencies = Pick<SiteDependencies, 'limits'>;
-
-/**
- * The one object bootstrap passes `core/boot.js`. Each member builds or returns
- * one thing, and boot calls it at the phase where that becomes valid: the
- * logger only after config has loaded, for example. Functions rather than
- * built instances, so bootstrap builds nothing before boot asks. The object
- * goes no further than `core/boot.js`.
- */
-export interface BootComposition {
-  /** Returns this thread's logger. Boot calls it first, after config has loaded. */
-  provideLogger(): Logger;
-  /** Returns Ghost's adapter manager. Boot calls it right after the logger and validates it later. */
-  provideAdapterManager(): GhostAdapterManager;
-  /**
-   * Starts the shared modules and returns their public interfaces. Boot calls
-   * it in initCore, before settings, and on each later boot in the process.
-   */
-  startShared(): Promise<SharedDependencies>;
-}

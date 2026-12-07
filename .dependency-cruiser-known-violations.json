@@ -1341,6 +1341,36 @@
   },
   {
     "rule": "composition-accessors",
+    "from": "ghost/core/server/api/endpoints/session.ts",
+    "to": "ghost/core/composition/better-auth.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/auth/authenticate.ts",
+    "to": "ghost/core/composition/better-auth.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/auth/better-auth/app-tokens.ts",
+    "to": "ghost/core/composition/better-auth.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/auth/better-auth/staff-sessions.ts",
+    "to": "ghost/core/composition/better-auth.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/auth/better-auth/stripe-connect-state.ts",
+    "to": "ghost/core/composition/better-auth.ts"
+  },
+  {
+    "rule": "composition-accessors",
+    "from": "ghost/core/server/web/api/endpoints/admin/app.js",
+    "to": "ghost/core/composition/better-auth.ts"
+  },
+  {
+    "rule": "composition-accessors",
     "from": "ghost/core/server/api/endpoints/themes.js",
     "to": "ghost/core/composition/limits.ts"
   },

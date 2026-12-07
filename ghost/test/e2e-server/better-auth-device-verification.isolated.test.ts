@@ -8,7 +8,7 @@ const {
   mockManager,
   resetRateLimits,
 } = require('../utils/e2e-framework');
-const auth = require('../../core/server/auth');
+const { getBetterAuth } = require('../../core/composition/better-auth');
 const db = require('../../core/server/data/db');
 const jobsService = require('../../core/server/services/jobs-service');
 const stripe = require('../../core/server/services/stripe');
@@ -82,7 +82,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
     return SUBJECT.exec(sent.subject)![1];
   }
 
-  const api = () => auth.betterAuth.service.api;
+  const api = () => getBetterAuth().api;
   const sessionsOf = (userId: string) => db.knex('user_sessions').where({ user_id: userId });
   const codesOf = async (userId: string) =>
     db.knex('verifications').whereIn(

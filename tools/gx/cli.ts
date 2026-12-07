@@ -22,6 +22,17 @@ function registerCommand(command: prettyCli.CommandOptions & { flags: string }) 
   cli.command(command);
 }
 
+// Runs a command file in its own process with the arguments after the command path.
+function runFile(path: string) {
+  commandRun = true;
+  const file = fileURLToPath(new URL(path, import.meta.url));
+  const result = spawnSync(process.execPath, [file, ...args.slice(2)], { stdio: 'inherit' });
+  if (result.error) {
+    throw result.error;
+  }
+  process.exitCode = result.status ?? 1;
+}
+
 registerCommand({
   flags: 'generate',
   desc: 'Generate a package, contract, service, golden-email or migration.',
@@ -50,18 +61,24 @@ registerCommand({
         flags: command.flags,
         desc: command.desc,
         run() {
-          commandRun = true;
-          const file = fileURLToPath(new URL(command.file, import.meta.url));
-          const result = spawnSync(process.execPath, [file, ...args.slice(2)], {
-            stdio: 'inherit',
-          });
-          if (result.error) {
-            throw result.error;
-          }
-          process.exitCode = result.status ?? 1;
+          runFile(command.file);
         },
       });
     }
+  },
+});
+
+registerCommand({
+  flags: 'contract',
+  desc: 'Promote a contract to public.',
+  setup(group) {
+    group.command({
+      flags: 'promote',
+      desc: 'Promote a pre-public contract to public.',
+      run() {
+        runFile('./promote-contract.ts');
+      },
+    });
   },
 });
 
