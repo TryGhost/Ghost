@@ -1,3 +1,4 @@
+import { splitFilter } from '@tryghost/mongo-utils';
 import type { Condition } from './condition';
 import { type ParsedFilter, isParsedFilter } from './parse';
 
@@ -23,4 +24,11 @@ export function statementsIn(filter: ParsedFilter, negated = false): Statement[]
 
 export function statementsOf(condition: Condition | undefined): Statement[] {
   return condition ? statementsIn(condition.node) : [];
+}
+
+export function splitByKeys(
+  condition: Condition,
+  keys: readonly string[],
+): [ParsedFilter | undefined, ParsedFilter | undefined] {
+  return splitFilter(condition.node, keys);
 }
