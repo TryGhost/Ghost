@@ -172,13 +172,11 @@ const doesMemberMatchTriggerRuleScope = (
 };
 
 /**
- * Runs part of a step's processing. That part retries or fails the step itself when something goes
- * wrong, so an error that still reaches here, such as a failed retry, is only logged, and the step
- * stays locked until its lock goes stale.
+ * Run a function for a step. If that function fails, log an error and return null.
  */
-const runStep = async <T>(step: AutomationStepToRun, run: () => Promise<T>): Promise<T | null> => {
+const runStepFn = async <T>(step: AutomationStepToRun, fn: () => Promise<T>): Promise<T | null> => {
   try {
-    return await run();
+    return await fn();
   } catch (err) {
     logging.error(
       {
@@ -373,7 +371,7 @@ const processWaitSteps = async (
 ): Promise<Date | null> => {
   const nextReadyAts = await Promise.all(
     steps.map((step) =>
-      runStep(step, async () => {
+      runStepFn(step, async () => {
         const member = await checkStep(automationsApi, step);
         if (!member) {
           return null;
@@ -456,7 +454,7 @@ const prepareEmailSends = async (
 
   await Promise.all(
     steps.map((step) =>
-      runStep(step, async () => {
+      runStepFn(step, async () => {
         const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step);
         if (retryAt) {
           retryAts.push(retryAt);
@@ -622,7 +620,7 @@ const sendEmails = async ({
   const settle = (sendResults: readonly EmailSendResult[]) =>
     Promise.all(
       sendResults.map((sendResult) =>
-        runStep(sendResult.emailSend.step, () => settleEmailStep(automationsApi, sendResult)),
+        runStepFn(sendResult.emailSend.step, () => settleEmailStep(automationsApi, sendResult)),
       ),
     );
 
