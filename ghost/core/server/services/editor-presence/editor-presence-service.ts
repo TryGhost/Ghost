@@ -81,7 +81,7 @@ export type LeaseResult =
 export interface EditorPresenceServiceOptions {
   store: PresenceStore;
   metrics?: PresenceMetrics;
-  /** Whether the `editorLease` Labs flag is on, recorded on each poll to tell sites with the lease from sites without. */
+  /** Whether the `editorLeaseV2` Labs flag is on, recorded on each poll to tell sites with the lease from sites without. */
   leaseFlag?: () => boolean;
   now?: () => number;
   /** Heartbeats newer than this are reported as active. */

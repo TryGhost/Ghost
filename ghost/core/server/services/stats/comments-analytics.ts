@@ -1,14 +1,8 @@
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import { z } from 'zod';
-import { Filter, alias, only } from '../../lib/filters';
-import {
-  addDays,
-  daysBetween,
-  localDateOf,
-  resolveTimeZone,
-  startOfLocalDay,
-} from '../../../support/clock';
+import { type Condition, Filter, alias, isCondition, only } from '../../lib/filters';
+import { addDays, daysBetween, localDateOf, resolveTimeZone, startOfLocalDay } from '#support/time';
 
 export type CommentsInterval = 'day' | 'week' | 'month';
 
@@ -110,7 +104,7 @@ const topSchema = z.object({
   limit: z.coerce.number().int().min(1).default(DEFAULT_TOP_LIMIT),
 });
 
-const filterSchema = z.object({ filter: z.string().optional() });
+const filterSchema = z.object({ filter: z.custom<Condition>(isCondition).optional() });
 const FILTER_FIELDS = new Set([
   'post_id',
   'member_id',

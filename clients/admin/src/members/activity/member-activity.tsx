@@ -149,7 +149,7 @@ function ActivityPage() {
         >
           <ListPage.Header
             className={cn(
-              'in-data-[admin7-mobile=true]:max-sm:pt-5!',
+              'max-sm:pt-5!',
               mobileControls && !memberHeader && 'gap-4! py-4 sidebar:gap-6! sidebar:py-5',
               memberHeader &&
                 'top-(--list-page-header-top) z-40 gap-1 bg-background bg-none! pt-(--large-title-space)! pb-8 backdrop-blur-none!',
@@ -398,11 +398,8 @@ function ActivityPage() {
                       largeTitles ? 'overflow-x-clip' : 'overflow-x-auto',
                     )}
                   >
-                    <Table
-                      aria-label="Member activity"
-                      className="text-[13px] in-data-[admin7-mobile=true]:max-sm:table-fixed"
-                    >
-                      <TableHeader className="in-data-[admin7-mobile=true]:max-sm:hidden">
+                    <Table aria-label="Member activity" className="text-[13px] max-sm:table-fixed">
+                      <TableHeader className="max-sm:hidden">
                         <TableRow>
                           {!memberId && (
                             <TableHead className="text-[13px]" scope="col">

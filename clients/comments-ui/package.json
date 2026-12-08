@@ -64,7 +64,7 @@
     "@types/react-dom": "catalog:react17",
     "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "autoprefixer": "10.6.2",
+    "autoprefixer": "10.7.1",
     "bson-objectid": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-tailwindcss": "catalog:tailwind3",

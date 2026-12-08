@@ -138,8 +138,8 @@ const http = (
       },
       context: {
         api_key: apiKey,
-        user: user,
-        integration: integration,
+        user,
+        integration,
         member: req.member || null,
         principal: req.auth ?? null,
       },

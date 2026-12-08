@@ -138,7 +138,7 @@ const MemberDetailSidebar: React.FC<MemberDetailSidebarProps> = ({
   return (
     <aside
       className={cn(
-        'flex w-full shrink-0 flex-col gap-6 in-data-[admin7-mobile=true]:max-[1440px]:order-first! in-data-[admin7-mobile=true]:max-[1440px]:w-full! in-data-[admin7-mobile=true]:max-[1440px]:before:hidden! in-data-[admin7-design=true]:max-lg:order-first lg:w-80',
+        'flex w-full shrink-0 flex-col gap-6 max-[1440px]:order-first! max-[1440px]:w-full! max-[1440px]:before:hidden! in-data-[admin7-design=true]:max-lg:order-first lg:w-80',
         admin7Design &&
           "relative lg:self-stretch lg:before:pointer-events-none lg:before:absolute lg:before:inset-y-0 lg:before:-left-10 lg:before:border-l lg:before:border-border lg:before:content-['']",
       )}

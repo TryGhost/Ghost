@@ -267,8 +267,12 @@ describe('Staff service root', function () {
       const stripe = require('../../../../../core/server/services/stripe');
       const donations = require('../../../../../core/server/services/donations').default;
       // Stripe saves each donation before it tells the site's staff about it.
-      sandbox.stub(donations, 'service').get(() => ({ save: async () => undefined }));
+      sandbox.stub(donations, 'service').get(() => ({
+        existsByCheckoutSessionId: async () => false,
+        save: async () => undefined,
+      }));
       const donation: DonationCheckout = {
+        sessionId: 'cs_1',
         amount: 1000,
         currency: 'usd',
         customerId: null,

@@ -8,9 +8,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const PostEmailHandler = require('./post-email-handler');
 const { afterCommit } = require('../../lib/after-commit');
 const logging = require('@tryghost/logging');
-const {
-  validateAdminApiBulkFilterTransformer,
-} = require('../../api/endpoints/utils/api-filter-utils');
+const { builder: f, filterError, narrow, refine } = require('../../lib/filters');
 
 const messages = {
   invalidVisibilityFilter: 'Invalid visibility filter.',
@@ -143,11 +141,34 @@ class PostsService {
    */
   async #findBulkPostRows(options) {
     const filter = await this.models.Post.resolveFilter({
-      filter: this.#mergeFilters(options.filter, 'status:[published,draft,scheduled,sent]'),
+      filter: refine(
+        options.filter,
+        narrow(f.in('status', ['published', 'draft', 'scheduled', 'sent'])),
+      ),
       transacting: options.transacting,
-      mongoTransformer: validateAdminApiBulkFilterTransformer,
     });
     return await filter.query().select('posts.id');
+  }
+
+  async #withSelectedPosts(options, run) {
+    const postRows = await this.#findBulkPostRows(options);
+    const selectedIds = postRows.map((post) => post.id);
+    return options.transacting
+      ? await run(selectedIds, options.transacting)
+      : await this.models.Post.transaction((transacting) => run(selectedIds, transacting));
+  }
+
+  async #lockPosts(selectedIds, transacting) {
+    const lockedRows = await this.models.Post.lockForUpdate(selectedIds, { transacting });
+    return lockedRows.map((row) => row.id);
+  }
+
+  async #lockPostsWithStatus(status, selectedIds, transacting) {
+    const lockedRows = await this.models.Post.lockForUpdate(selectedIds, {
+      transacting,
+      columns: ['id', 'status'],
+    });
+    return lockedRows.filter((row) => row.status === status).map((row) => row.id);
   }
 
   /**
@@ -279,7 +300,7 @@ class PostsService {
       resource,
       actor: actorKind(context),
       ...(Array.isArray(changedFields) ? { changedFields: [...changedFields].sort() } : {}),
-      leaseFlag: Boolean(this.isSet?.('editorLease')),
+      leaseFlag: Boolean(this.isSet?.('editorLeaseV2')),
       ...(Number.isFinite(behindS) ? { behindS } : {}),
       ...(Number.isFinite(sinceLastSaveS)
         ? { sinceLastSaveS, sinceLastSave: sinceLastSaveBucket(sinceLastSaveS) }
@@ -351,13 +372,6 @@ class PostsService {
     return { context: options.context, actionContext: { type: options.postType ?? 'post' } };
   }
 
-  #mergeFilters(...filters) {
-    return filters
-      .filter((filter) => filter)
-      .map((f) => `(${f})`)
-      .join('+');
-  }
-
   async bulkEdit(data, options) {
     const {
       PostsBulkAddTagsEvent,
@@ -369,51 +383,55 @@ class PostsService {
     const actionOptions = this.#actionOptions(options);
 
     if (data.action === 'unpublish') {
-      const updateResult = await this.#updatePosts(
-        { status: 'draft' },
-        {
-          filter: this.#mergeFilters('status:published', options.filter),
-          ...actionOptions,
-          actionName: 'unpublished',
-        },
+      const updateResult = await this.#withSelectedPosts(
+        { ...options, filter: refine(options.filter, narrow(f.eq('status', 'published'))) },
+        async (selectedIds, transacting) =>
+          this.#updatePosts(
+            { status: 'draft' },
+            await this.#lockPostsWithStatus('published', selectedIds, transacting),
+            { ...actionOptions, actionName: 'unpublished', transacting },
+          ),
       );
       DomainEvents.dispatch(PostsBulkUnpublishedEvent.create(updateResult.editIds));
 
       return updateResult;
     }
     if (data.action === 'unschedule') {
-      const updateResult = await this.#updatePosts(
-        { status: 'draft', published_at: null },
-        {
-          filter: this.#mergeFilters('status:scheduled', options.filter),
-          ...actionOptions,
-          actionName: 'unscheduled',
-        },
+      const updateResult = await this.#withSelectedPosts(
+        { ...options, filter: refine(options.filter, narrow(f.eq('status', 'scheduled'))) },
+        async (selectedIds, transacting) =>
+          this.#unschedulePosts(
+            await this.#lockPostsWithStatus('scheduled', selectedIds, transacting),
+            { ...actionOptions, actionName: 'unscheduled', transacting },
+          ),
       );
-      // makes sure `email_only` value is reverted for the unscheduled posts
-      await this.models.Post.bulkEdit(updateResult.editIds, 'posts_meta', {
-        data: { email_only: false },
-        column: 'post_id',
-        transacting: options.transacting,
-        throwErrors: true,
-      });
       DomainEvents.dispatch(PostsBulkUnscheduledEvent.create(updateResult.editIds));
 
       return updateResult;
     }
     if (data.action === 'feature') {
-      const updateResult = await this.#updatePosts(
-        { featured: true },
-        { filter: options.filter, ...actionOptions, actionName: 'featured' },
+      const updateResult = await this.#withSelectedPosts(
+        options,
+        async (selectedIds, transacting) =>
+          this.#updatePosts({ featured: true }, await this.#lockPosts(selectedIds, transacting), {
+            ...actionOptions,
+            actionName: 'featured',
+            transacting,
+          }),
       );
       DomainEvents.dispatch(PostsBulkFeaturedEvent.create(updateResult.editIds));
 
       return updateResult;
     }
     if (data.action === 'unfeature') {
-      const updateResult = await this.#updatePosts(
-        { featured: false },
-        { filter: options.filter, ...actionOptions, actionName: 'unfeatured' },
+      const updateResult = await this.#withSelectedPosts(
+        options,
+        async (selectedIds, transacting) =>
+          this.#updatePosts({ featured: false }, await this.#lockPosts(selectedIds, transacting), {
+            ...actionOptions,
+            actionName: 'unfeatured',
+            transacting,
+          }),
       );
       DomainEvents.dispatch(PostsBulkUnfeaturedEvent.create(updateResult.editIds));
 
@@ -434,9 +452,12 @@ class PostsService {
         }
         tiers = data.meta.tiers;
       }
-      return await this.#updatePosts(
-        { visibility: data.meta.visibility, tiers },
-        { filter: options.filter, ...actionOptions },
+      return await this.#withSelectedPosts(options, async (selectedIds, transacting) =>
+        this.#updatePosts(
+          { visibility: data.meta.visibility, tiers },
+          await this.#lockPosts(selectedIds, transacting),
+          { ...actionOptions, transacting },
+        ),
       );
     }
     if (data.action === 'addTag') {
@@ -485,7 +506,7 @@ class PostsService {
    * @param {object} data
    * @param {string[]} data.tags - Array of tag ids to add to the post
    * @param {object} options
-   * @param {string} options.filter - An NQL Filter
+   * @param {import('../../lib/filters').Condition} options.filter
    * @param {object} options.context
    * @param {object} [options.transacting]
    * @returns {Promise<{successful: number, unsuccessful: number, editIds: string[]}>}
@@ -494,26 +515,15 @@ class PostsService {
     // The posts are found before the transaction and locked as its first statement, so the
     // reads of their links that follow are current without being locking reads, whose gap
     // locks would deadlock two bulk tag requests for different posts
-    const postRows = await this.#findBulkPostRows(options);
-    const run = (transacting) =>
-      this.#addTagsToPosts(
-        data,
-        postRows.map((post) => post.id),
-        { ...options, transacting },
-      );
-
-    return options.transacting
-      ? await run(options.transacting)
-      : await this.models.Post.transaction(run);
+    return await this.#withSelectedPosts(options, async (selectedIds, transacting) =>
+      this.#addTagsToPosts(data, await this.#lockPosts(selectedIds, transacting), {
+        ...options,
+        transacting,
+      }),
+    );
   }
 
-  async #addTagsToPosts(data, selectedIds, options) {
-    // Adding tags changes the posts' relations, so lock them as an edit would
-    const lockedRows = await this.models.Post.lockForUpdate(selectedIds, {
-      transacting: options.transacting,
-    });
-    const postIds = lockedRows.map((post) => post.id);
-
+  async #addTagsToPosts(data, postIds, options) {
     // The same tag can be passed more than once in a single request. Dedupe
     // before creating, otherwise a repeated name-only tag is created twice
     const seen = new Set();
@@ -643,6 +653,7 @@ class PostsService {
       'mobiledoc_revisions',
       'post_revisions',
       'posts_products',
+      'posts_segments',
     ];
     for (const table of postTablesToDelete) {
       await this.models.Post.bulkDestroy(deleteIds, table, {
@@ -688,29 +699,48 @@ class PostsService {
     return await this.postsExporter.export(options);
   }
 
-  async #updatePosts(data, options) {
-    if (!options.transacting) {
-      return await this.models.Post.transaction(async (transacting) => {
-        return await this.#updatePosts(data, {
-          ...options,
-          transacting,
-        });
-      });
+  async #unschedulePosts(postIds, options) {
+    const result = {
+      ...(await this.models.Post.bulkEdit(postIds, 'posts', {
+        ...options,
+        data: { status: 'draft', published_at: null },
+        throwErrors: true,
+      })),
+      editIds: postIds,
+    };
+    if (postIds.length === 0) {
+      return result;
     }
+    await this.models.Post.bulkEdit(postIds, 'posts_meta', {
+      data: { email_only: false },
+      column: 'post_id',
+      transacting: options.transacting,
+      throwErrors: true,
+    });
+    const emailed = await options
+      .transacting('emails')
+      .whereIn('post_id', postIds)
+      .forUpdate()
+      .pluck('post_id');
+    const unsent = postIds.filter((id) => !emailed.includes(id));
+    if (unsent.length > 0) {
+      await options
+        .transacting('posts')
+        .whereIn('id', unsent)
+        .update({ newsletter_id: null, email_recipient_filter: 'all' });
+    }
+    for (const postId of unsent) {
+      await this.models.Post.releaseSegments(postId, options.transacting);
+    }
+    return result;
+  }
 
-    const postRows = await this.#findBulkPostRows(options);
-
-    const editIds = postRows.map((row) => row.id);
-
+  async #updatePosts(data, editIds, options) {
     let tiers = undefined;
     if (data.tiers) {
       tiers = data.tiers;
       delete data.tiers;
     }
-
-    // Before the update, which locks the posts in chunks of request order, so
-    // overlapping bulk updates can't lock them in different orders
-    await this.models.Post.lockForUpdate(editIds, { transacting: options.transacting });
 
     const result = await this.models.Post.bulkEdit(editIds, 'posts', {
       ...options,
@@ -771,7 +801,8 @@ class PostsService {
       return tiers;
     } catch (err) {
       return Promise.reject(
-        new BadRequestError({
+        filterError(BadRequestError, {
+          code: 'FILTER_VISIBILITY_INVALID',
           message: tpl(messages.invalidVisibilityFilter),
           context: err.message,
         }),

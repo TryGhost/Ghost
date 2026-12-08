@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import type { Tracer } from '../../lib/tracing/tracer';
 import { SegmentError, SegmentNotFoundError } from './errors';
+import type { SegmentData } from './models';
 
 // The span names and attribute names for segments, which dashboards query. The service reports
 // what happened, and this module decides how it is recorded.
@@ -13,12 +14,14 @@ export type SegmentRejection =
   | 'slug_unusable'
   | 'no_free_slug'
   | 'order_out_of_date'
+  | 'in_use'
   | 'invalid';
 
 /** What a command that changes a segment reports. */
 export interface SegmentChangeAttempt {
   /** Call when the change succeeds without writing, because the segment already matches it. */
   unchanged(): void;
+  editing(previous: SegmentData, next: SegmentData): void;
 }
 
 /** The name of the span for each command that changes a segment. */
@@ -48,6 +51,14 @@ export function segmentsTracking({ tracer }: { tracer: Tracer }) {
           return await run({
             unchanged() {
               span.setAttribute('unchanged', true);
+            },
+            editing(previous, next) {
+              if (previous.name !== next.name) {
+                span.setAttribute('renamed', true);
+              }
+              if (previous.filter !== next.filter) {
+                span.setAttribute('conditions_changed', true);
+              }
             },
           });
         } catch (err) {

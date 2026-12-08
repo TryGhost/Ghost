@@ -171,7 +171,7 @@ CommonJS; Better Auth 1.7 is ESM-only and loads with `require(esm)`, which
 Ghost already relies on. Express 4: Better Auth's `toNodeHandler` must mount before
 `body-parser`. MySQL 8 via Knex (Kysely would add a second pool outside Ghost's
 transactions). Rate limiting is the `spam` limiters (rate-limiter-flexible on
-the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. Boot owns service initialisation (`support/define-service.ts`).
+the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. Boot owns service initialisation (`defineService` from `#support/service`).
 
 ## 3. Target architecture
 
@@ -196,8 +196,8 @@ the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. 
 
 ### 3.1 The Better Auth instance
 
-Built once at boot by `auth/better-auth/create-auth.ts` as a boot-owned service
-with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
+Built once at boot by `auth/better-auth/create-auth.ts`, as the `create` of a
+shared module that bootstrap starts, with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
 built only when `auth:engine` is `better-auth`. Under `legacy` boot does not
 build or validate it. From Phase 2 the legacy engine keeps passwords in
 `user_accounts` where the table exists and in `users.password` where it does
@@ -410,7 +410,7 @@ before Better Auth's limiter reads it:
 
 ```js
 if (config.get('auth:engine') === 'better-auth') {
-  apiApp.use(betterAuthRouter(auth.betterAuth.service));
+  apiApp.use(betterAuthRouter(getBetterAuth()));
 }
 ```
 
@@ -669,9 +669,12 @@ by Better Auth under the new engine. When the admin URL is HTTPS it is
 `__Secure-ghost-admin-api-session` (Better Auth's `useSecureCookies`) with
 `sameSite: none`, so browsers only accept it over HTTPS; otherwise `lax`.
 Today's cookie takes `secure` and `sameSite` from the site URL; this follows
-the admin URL, which is where the cookie lives. Not `__Host-`: that needs
-`Path=/`, which would send the admin session with every frontend request. The
-two engines' values are not interchangeable either way, so the name carries no
+the admin URL, which is where the cookie lives. When Ghost owns the whole
+admin host (its own hostname, no admin URL path, no subdirectory) the session
+and device-trust cookies are `__Host-` with `Path=/` instead; elsewhere
+`Path=/` would send the admin session to paths Ghost doesn't serve, such as
+every frontend request. Crossing that line renames them and signs staff out
+once. The two engines' values are not interchangeable either way, so the name carries no
 compatibility.
 
 ### 5.3 Error mapping

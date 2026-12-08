@@ -24,13 +24,13 @@ describe('RouterController', function () {
   let getDonationLinkSpy;
   let settingsCache;
   let settingsHelpers;
-  let emailAddressService;
+  let senderPolicy;
   let urlUtils;
   let giftService;
 
   beforeEach(async function () {
-    // Mock emailAddressService for inbox links sender address transformation
-    emailAddressService = {
+    // Mock senderPolicy for inbox links sender address transformation
+    senderPolicy = {
       getMembersSupportAddress: sinon.stub().returns('noreply@example.com'),
     };
 
@@ -774,10 +774,13 @@ describe('RouterController', function () {
           labsService,
           settingsCache,
           settingsHelpers,
-          memberRepository: { get: sinon.stub().resolves(null) },
+          memberRepository: {
+            get: sinon.stub().resolves(null),
+            getByEmail: sinon.stub().resolves(null),
+          },
           urlUtils: { getSiteUrl: sinon.stub().returns('https://example.com/') },
           memberAttributionService: { getAttribution: sinon.stub().resolves({}) },
-          emailAddressService,
+          senderPolicy,
           giftService,
           ...overrides,
         });
@@ -1009,7 +1012,7 @@ describe('RouterController', function () {
           tiersService: paidTierService(),
           tokenService: { decodeToken: sinon.stub().resolves({ sub: 'member@example.com' }) },
           memberRepository: {
-            get: sinon.stub().resolves({
+            getByEmail: sinon.stub().resolves({
               id: 'member_123',
               get: sinon.stub().returns('paid'),
               related: sinon.stub().returns({
@@ -1080,7 +1083,10 @@ describe('RouterController', function () {
           labsService,
           settingsCache,
           settingsHelpers,
-          memberRepository: { get: sinon.stub().resolves(null) },
+          memberRepository: {
+            get: sinon.stub().resolves(null),
+            getByEmail: sinon.stub().resolves(null),
+          },
           memberAttributionService: { getAttribution: sinon.stub().resolves({}) },
           urlUtils,
           giftService,
@@ -1273,7 +1279,7 @@ describe('RouterController', function () {
           getPublicKey: sinon.stub().returns('pk_test'),
         },
         tokenService: { decodeToken: sinon.stub().resolves({ sub: 'member@example.com' }) },
-        memberRepository: { get: sinon.stub().resolves(memberStub) },
+        memberRepository: { getByEmail: sinon.stub().resolves(memberStub) },
         urlUtils,
         checkouts: { read: async () => null },
       });
@@ -1360,7 +1366,7 @@ describe('RouterController', function () {
           getCustomerForMemberCheckoutSession: sinon.stub().resolves({ id: 'cus_test' }),
         },
         tokenService: { decodeToken: sinon.stub().resolves({ sub: 'member@example.com' }) },
-        memberRepository: { get: sinon.stub().resolves(memberStub) },
+        memberRepository: { getByEmail: sinon.stub().resolves(memberStub) },
         settingsCache: {
           get: sinon.stub().withArgs('stripe_billing_portal_configuration_id').returns(null),
         },
@@ -1471,7 +1477,7 @@ describe('RouterController', function () {
       return new RouterController({
         stripeAPIService: stripeService,
         tokenService: { decodeToken: sinon.stub().resolves({ sub: 'member@example.com' }) },
-        memberRepository: { get: sinon.stub().resolves({ related }) },
+        memberRepository: { getByEmail: sinon.stub().resolves({ related }) },
         settingsCache: { get: sinon.stub().returns(null) },
         checkouts: { read: async () => null },
         urlUtils,
@@ -1667,7 +1673,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           ...deps,
         });
       };
@@ -1841,7 +1847,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           memberRepository: memberRepositoryStub,
           ...deps,
         });
@@ -1863,6 +1869,9 @@ describe('RouterController', function () {
         sendEmailWithMagicLinkStub = sinon.stub().resolves({});
         memberRepositoryStub = {
           get: sinon.stub().resolves({
+            id: 'member_1',
+          }),
+          getByEmail: sinon.stub().resolves({
             id: 'member_1',
           }),
         };
@@ -1971,6 +1980,37 @@ describe('RouterController', function () {
       });
     });
 
+    describe('sign-in for an address stored under another spelling', function () {
+      it('sends no link when only the database collation matches the address to a member', async function () {
+        const sendEmailWithMagicLinkStub = sinon.stub().resolves({});
+        const memberRepository = {
+          // The collation lookup finds the member stored as jamie@example.com...
+          get: sinon.stub().resolves({ id: 'member_1' }),
+          // ...but no member is stored under this address.
+          getByEmail: sinon.stub().resolves(null),
+        };
+        const controller = new RouterController({
+          allowSelfSignup: sinon.stub().returns(true),
+          memberAttributionService: { getAttribution: sinon.stub().resolves({}) },
+          sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
+          settingsCache,
+          settingsHelpers,
+          senderPolicy,
+          memberRepository,
+        });
+        const res = { writeHead: sinon.stub(), end: sinon.stub() };
+
+        await controller.sendMagicLink(
+          { body: { email: 'jámie@example.com', emailType: 'signin' }, get: sinon.stub() },
+          res,
+        );
+
+        sinon.assert.calledOnceWithExactly(memberRepository.getByEmail, 'jámie@example.com');
+        sinon.assert.notCalled(sendEmailWithMagicLinkStub);
+        sinon.assert.calledWith(res.writeHead, 201);
+      });
+    });
+
     describe('honeypot', function () {
       let req, res, sendEmailWithMagicLinkStub;
 
@@ -1983,7 +2023,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           ...deps,
         });
       };
@@ -2060,7 +2100,7 @@ describe('RouterController', function () {
           newslettersService: {},
           sentry: {},
           urlUtils: {},
-          emailAddressService,
+          senderPolicy,
         });
 
         routerController._handleSignin = handleSigninStub;
@@ -2076,34 +2116,38 @@ describe('RouterController', function () {
       });
 
       it('uses the retained real sender policy and live defaults in inbox links', async function () {
-        const {
-          EmailAddressService,
-        } = require('../../../../../../../core/server/services/email-address/email-address-service');
+        // The policy boot starts, over Ghost's config and settings helpers, as the test setup registers it.
+        const { getSenderPolicy } = require('../../../../../../../core/composition/mail');
+        const ghostSettingsHelpers = require('../../../../../../../core/server/services/settings-helpers');
+        const configUtils = require('../../../../../../utils/config-utils');
         let defaultAddress = 'noreply@first.example';
-        const policy = new EmailAddressService({
-          getManagedEmailEnabled: () => true,
-          getSendingDomain: () => null,
-          getFallbackDomain: () => null,
-          getDefaultEmail: () => ({ address: defaultAddress }),
-          getFallbackEmail: () => null,
-          getMembersSupportAddress: () => 'support@other.example',
-          isValidEmailAddress: () => true,
-        });
-        routerController = new RouterController({ emailAddressService: policy });
-        routerController._handleSignin = handleSigninStub;
-        req.body.email = 'reader@gmail.com';
-        handleSigninStub.resolves({});
+        configUtils.set('hostSettings:managedEmail:enabled', true);
+        sinon
+          .stub(ghostSettingsHelpers, 'getDefaultEmail')
+          .callsFake(() => ({ address: defaultAddress }));
+        sinon
+          .stub(ghostSettingsHelpers, 'getMembersSupportAddress')
+          .returns('support@other.example');
+        const policy = getSenderPolicy();
+        try {
+          routerController = new RouterController({ senderPolicy: policy });
+          routerController._handleSignin = handleSigninStub;
+          req.body.email = 'reader@gmail.com';
+          handleSigninStub.resolves({});
 
-        await routerController.sendMagicLink(req, res);
-        const first = JSON.parse(res.end.firstCall.args[0]);
-        assert.equal(first.inboxLinks.provider, 'gmail');
-        assert.ok(first.inboxLinks.desktop.includes('from%3A(noreply%40first.example)'));
+          await routerController.sendMagicLink(req, res);
+          const first = JSON.parse(res.end.firstCall.args[0]);
+          assert.equal(first.inboxLinks.provider, 'gmail');
+          assert.ok(first.inboxLinks.desktop.includes('from%3A(noreply%40first.example)'));
 
-        defaultAddress = 'noreply@second.example';
-        await routerController.sendMagicLink(req, res);
-        const second = JSON.parse(res.end.secondCall.args[0]);
-        assert.ok(second.inboxLinks.desktop.includes('from%3A(noreply%40second.example)'));
-        assert.equal(routerController._emailAddressService, policy);
+          defaultAddress = 'noreply@second.example';
+          await routerController.sendMagicLink(req, res);
+          const second = JSON.parse(res.end.secondCall.args[0]);
+          assert.ok(second.inboxLinks.desktop.includes('from%3A(noreply%40second.example)'));
+          assert.equal(routerController._senderPolicy, policy);
+        } finally {
+          await configUtils.restore();
+        }
       });
 
       it('should not return otc_ref when no otcRef', async function () {
@@ -2204,7 +2248,7 @@ describe('RouterController', function () {
         labsService,
         settingsCache,
         newslettersService: newslettersServiceStub,
-        emailAddressService,
+        senderPolicy,
       });
     });
 
@@ -2586,7 +2630,7 @@ describe('RouterController', function () {
       return new RouterController({
         offersAPI: mockOffersAPI,
         memberRepository: {
-          get: sinon
+          getByEmail: sinon
             .stub()
             .resolves(createMockMember(overrides.subscriptions || createMockSubscription())),
         },

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
+import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
@@ -14,11 +15,13 @@ import { createAutomationsApi2 } from '../../../core/server/services/automations
 import { poll } from '../../../core/server/services/automations/poll';
 import { MAX_ATTEMPTS } from '../../../core/server/services/automations/constants';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../core/server/services/member-welcome-emails/constants';
-import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';
+import membersService from '../../../core/server/services/members';
+import { agentProvider, configUtils, fixtureManager, mockManager } from '../../utils/e2e-framework';
 import {
   setupAutomationsFixture,
   cleanupAutomationsFixture,
 } from '../../utils/automations-fixtures';
+import { reloadHostLimits } from '../../utils/host-limits-utils';
 
 const db: Knex = models.Base.knex;
 
@@ -44,7 +47,11 @@ describe('Automation run history from the execution', function () {
     automationsApi: Parameters<typeof poll>[0]['automationsApi'];
     enqueueAnotherPollAt: sinon.SinonStub;
     scheduleAutomationEmailAnalyticsJob: sinon.SinonStub;
-    memberWelcomeEmailService: { sendAutomationEmail: sinon.SinonStub };
+    memberWelcomeEmailService: {
+      getBatchSize: sinon.SinonStub;
+      sendAutomationEmailBatch: sinon.SinonStub;
+    };
+    isEmailVerificationRequired: () => Promise<boolean>;
   };
 
   beforeAll(async function () {
@@ -77,17 +84,24 @@ describe('Automation run history from the execution', function () {
       domainEvents: { dispatch: () => {} },
     });
     pollOptions = {
-      automationsApi: {
-        ...repository,
-        markStepTerminal: automationsApi2.markStepTerminal,
-        recordEmailSent: automationsApi2.recordEmailSent,
-        retryStep: automationsApi2.retryStep,
-      },
+      automationsApi: { ...repository, ...automationsApi2 },
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {
-        sendAutomationEmail: sinon.stub().resolves({ id: '<history@example.com>' }),
+        getBatchSize: sinon.stub().returns(1000),
+        sendAutomationEmailBatch: sinon
+          .stub()
+          .callsFake(
+            async ({ recipients }: { recipients: { stepId: string }[] }) =>
+              new Map(
+                recipients.map(({ stepId }) => [
+                  stepId,
+                  { mailgunMessageId: `${stepId}@history.example.com` },
+                ]),
+              ),
+          ),
       },
+      isEmailVerificationRequired: sinon.stub().resolves(false),
     };
     const automation = await db('automations')
       .where('slug', MEMBER_WELCOME_EMAIL_SLUGS.free)
@@ -135,6 +149,50 @@ describe('Automation run history from the execution', function () {
     clock.setSystemTime(new Date(date));
     await poll(pollOptions);
   }
+
+  it('pauses an automation email until verification clears', async function () {
+    await enrollFreeMember();
+    await pollAt('2026-09-16T12:00:00Z');
+    pollOptions.isEmailVerificationRequired = sinon
+      .stub()
+      .resolves(false)
+      .onFirstCall()
+      .resolves(true);
+    await pollAt('2026-09-16T12:00:01Z');
+    const held = await readHistory();
+    assert.equal(held.steps.length, 2);
+    assert.equal(held.steps[1].status, 'pending');
+    assert.equal(held.steps[1].email_sent_at, null);
+    await pollAt('2026-09-17T12:00:00Z');
+    const resumed = await readHistory();
+    assert.equal(resumed.steps[1].id, held.steps[1].id);
+    assert.equal(resumed.steps[2].ready_at, '2026-09-20T12:00:00.000Z');
+    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
+  });
+
+  it("doesn't care about the member limit when sending emails", async function ({
+    onTestFinished,
+  }) {
+    onTestFinished(async () => {
+      await configUtils.restore();
+      await reloadHostLimits();
+    });
+
+    configUtils.set('hostSettings:limits', { members: { max: 0 } });
+    const limits = await reloadHostLimits();
+
+    // The check newsletters run before sending, which held automation emails before
+    await assert.rejects(limits.errorIfIsOverLimit('members'), errors.HostLimitError);
+    pollOptions.isEmailVerificationRequired = () =>
+      membersService.verificationTrigger.checkVerificationRequired();
+    await enrollFreeMember();
+    await pollAt('2026-09-16T12:00:00Z');
+    await pollAt('2026-09-16T12:00:01Z');
+    const sent = await readHistory();
+    assert.equal(sent.steps[1].status, 'finished');
+    assert.equal(sent.steps[1].email_sent_at, '2026-09-16T12:00:01.000Z');
+    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
+  });
 
   it('exposes queued waits, successful sends and later delivery as a run progresses to completion', async function () {
     await enrollFreeMember();
@@ -194,7 +252,7 @@ describe('Automation run history from the execution', function () {
     assert.equal(completed.steps.length, 4);
     assert.ok(completed.steps.every((step: { status: string }) => step.status === 'finished'));
     assert.equal(completed.steps[3].email_sent_at, '2026-09-19T12:00:02.000Z');
-    sinon.assert.calledTwice(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledTwice(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
   it('preserves the send timestamp and later failure timestamp when advancing the run fails', async function () {
@@ -220,7 +278,7 @@ describe('Automation run history from the execution', function () {
     assert.equal(history.steps[1].email_sent_at, '2026-09-16T12:00:01.000Z');
     assert.equal(history.steps[1].email_delivered_at, null);
     assert.equal(history.steps[1].finished_at, '2026-09-16T12:00:06.000Z');
-    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
   it('retains a deleted member’s pending run and then exposes the poller’s exit without sending', async function () {
@@ -238,7 +296,7 @@ describe('Automation run history from the execution', function () {
     assert.equal(stopped.steps.length, 1);
     assert.equal(stopped.steps[0].status, 'member unsubscribed');
     assert.equal(stopped.steps[0].finished_at, '2026-09-16T12:00:00.000Z');
-    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
   it('records an early exit when the trigger label is removed during a wait', async function () {
@@ -276,6 +334,6 @@ describe('Automation run history from the execution', function () {
     assert.equal(stopped.steps.length, 1);
     assert.equal(stopped.steps[0].status, 'member label removed');
     assert.equal(stopped.steps[0].finished_at, '2026-09-16T12:00:00.000Z');
-    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmail);
+    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 });

@@ -4,6 +4,7 @@ import { finished, pipeline } from 'node:stream/promises';
 import type { Knex } from 'knex';
 import { csvCellsForFields, type CsvField } from '@tryghost/metafield-csv';
 import type { ImportExportTracking } from '../tracking';
+import type { Condition } from '../../../../lib/filters';
 
 const logging = require('@tryghost/logging');
 const errors = require('@tryghost/errors');
@@ -11,7 +12,7 @@ const errors = require('@tryghost/errors');
 // Options accepted by the export, forwarded to the members query for filtering.
 export interface ExportOptions {
   limit?: number | 'all';
-  filter?: string;
+  filter?: Condition;
   search?: string;
   [option: string]: unknown;
 }

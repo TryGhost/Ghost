@@ -22,7 +22,7 @@ type Story = StoryObj<typeof Filters>;
 function Example({ initialFilters = [] }: { initialFilters?: Filter[] }) {
   const [filters, setFilters] = useState(initialFilters);
   return (
-    <ShadeApp darkMode={false} admin7Mobile>
+    <ShadeApp darkMode={false}>
       <Stack className="w-full max-w-md" gap="lg">
         <Filters
           fields={[{ key: 'name', label: 'Name', type: 'text', icon: <User /> }]}

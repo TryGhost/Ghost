@@ -10,6 +10,7 @@ const supertest = require('supertest');
 const cheerio = require('cheerio');
 const testUtils = require('../utils');
 const config = require('../../core/shared/config');
+const settingsCache = require('../../core/shared/settings-cache');
 const { DateTime } = require('luxon');
 let request;
 
@@ -58,7 +59,7 @@ describe('Frontend Routing: Preview Routes', function () {
 
   it('should display draft posts accessed via uuid', async function () {
     await request
-      .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c903/')
+      .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c903/?member_status=free')
       .expect('Content-Type', /html/)
       .expect(200)
       .expect(assertCorrectFrontendHeaders)
@@ -84,13 +85,60 @@ describe('Frontend Routing: Preview Routes', function () {
       });
   });
 
-  it('should assume the user has access to the post if member_status is not provided', async function () {
-    await request
-      .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c905/')
-      .expect('Content-Type', /html/)
-      .expect(200)
-      .expect(assertCorrectFrontendHeaders)
-      .expect(assertNoPaywallRendered);
+  describe('without member_status', function () {
+    function stubPaidMembersEnabled(enabled) {
+      const originalGet = settingsCache.get;
+      sinon.stub(settingsCache, 'get').callsFake(function (key, options) {
+        if (key === 'paid_members_enabled') {
+          return enabled;
+        }
+        return originalGet.call(settingsCache, key, options);
+      });
+    }
+
+    it('redirects to the paid member view', async function () {
+      stubPaidMembersEnabled(true);
+
+      await request
+        .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c905/')
+        .expect(302)
+        .expect('Location', '/p/d52c42ae-2755-455c-80ec-70b2ec55c905/?member_status=paid')
+        .expect('Cache-Control', testUtils.cacheRules.noCache)
+        .expect(assertCorrectFrontendHeaders);
+    });
+
+    it('redirects to the free member view when the site has no paid membership', async function () {
+      stubPaidMembersEnabled(false);
+
+      await request
+        .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c905/')
+        .expect(302)
+        .expect('Location', '/p/d52c42ae-2755-455c-80ec-70b2ec55c905/?member_status=free')
+        .expect('Cache-Control', testUtils.cacheRules.noCache)
+        .expect(assertCorrectFrontendHeaders);
+    });
+
+    it('keeps the other query parameters', async function () {
+      stubPaidMembersEnabled(true);
+
+      await request
+        .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c906/?member_tier=silver&ref=newsletter')
+        .expect(302)
+        .expect(
+          'Location',
+          '/p/d52c42ae-2755-455c-80ec-70b2ec55c906/?member_tier=silver&ref=newsletter&member_status=paid',
+        );
+    });
+
+    it('shows the whole post once redirected', async function () {
+      stubPaidMembersEnabled(true);
+
+      await request
+        .get('/p/d52c42ae-2755-455c-80ec-70b2ec55c905/')
+        .redirects(1)
+        .expect(200)
+        .expect(assertNoPaywallRendered);
+    });
   });
 
   it('should render draft as an anonymous user with ?member_status=anonymous', async function () {
@@ -210,7 +258,7 @@ describe('Frontend Routing: Preview Routes', function () {
     ]);
 
     await request
-      .get(`/p/${scheduledEmail[0].get('uuid')}/`)
+      .get(`/p/${scheduledEmail[0].get('uuid')}/?member_status=free`)
       .expect('Content-Type', /html/)
       .expect(200)
       .expect(assertCorrectFrontendHeaders);

@@ -54,19 +54,27 @@ export const useNavigationExpanded = (
   return [expanded ?? true, setExpanded];
 };
 
-export const useShowAllMemberViews = (): [boolean, (value: boolean) => void] => {
+const SHOW_ALL_PREFERENCES = {
+  posts: 'showAllPostViews',
+  members: 'showAllMemberViews',
+} as const;
+
+export type SavedViewSection = keyof typeof SHOW_ALL_PREFERENCES;
+
+export const useShowAllViews = (section: SavedViewSection): [boolean, (value: boolean) => void] => {
+  const preference = SHOW_ALL_PREFERENCES[section];
   const { data: navigationPreferences } = useNavigationPreferences();
   const { mutateAsync: editNavigationPreferences } = useEditNavigationPreferences();
   const [chosen, setChosen] = useState<boolean | null>(null);
 
   const setShowAll = (value: boolean) => {
     setChosen(value);
-    editNavigationPreferences({ showAllMemberViews: value }).catch(() => {
+    editNavigationPreferences({ [preference]: value }).catch(() => {
       toast.error("Couldn't save your sidebar");
     });
   };
 
-  return [chosen ?? navigationPreferences?.showAllMemberViews ?? false, setShowAll];
+  return [chosen ?? navigationPreferences?.[preference] ?? false, setShowAll];
 };
 
 export const useNavigationMenuVisibility = (): [boolean, (value: boolean) => Promise<void>] => {

@@ -92,6 +92,7 @@ const BACKUP_TABLES = [
   'welcome_email_automated_emails',
   'tinybird_syncs',
   'pending_checkouts',
+  'posts_segments',
 ];
 
 // NOTE: exposing only tables which are going to be included in a "default" export file

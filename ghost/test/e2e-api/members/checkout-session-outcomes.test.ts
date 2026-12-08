@@ -138,6 +138,7 @@ describe('Checkout session outcomes', function () {
   it('records each checkout event by the kind of checkout it completes, and none when it completes nothing', async function () {
     mockManager.mockMail();
     const payment = (metadata: Record<string, unknown>, paymentStatus = 'paid') => ({
+      id: `cs_${crypto.randomUUID()}`,
       mode: 'payment',
       payment_status: paymentStatus,
       amount_total: 500,

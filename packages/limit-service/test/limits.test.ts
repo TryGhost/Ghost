@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import errors from './fixtures/errors.ts';
 import { assertAlwaysCalledWith, assertAlwaysCalledWithLeading, assertThrownCountedError, assertThrownError, assertThrownNamedError } from './utils/assertions.ts';
 
-import type { Count, CurrentCountQuery, GhostErrorOptions, Knex, LimitConfig } from '../src/types.ts';
+import type { CurrentCountQuery, GhostErrorOptions, Knex, LimitConfig } from '../src/types.ts';
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -151,7 +151,7 @@ describe('Limit', function () {
                 const _5MB = 5000000;
                 const config = {
                     max: _5MB,
-                    formatter: (count: Count) => `${Number(count) / 1000000}MB`,
+                    formatter: (count: unknown) => `${Number(count) / 1000000}MB`,
                     error: 'You have exceeded the maximum file size {{ max }}',
                     currentCountQuery: function () {
                         throw new Error('Should not be called');

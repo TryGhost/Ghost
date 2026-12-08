@@ -30,7 +30,7 @@ class UsersImporter extends TableImporter<User> {
     const name = `${firstName} ${lastName}`;
     return {
       id: this.fastFakeObjectId(),
-      name: name,
+      name,
       slug: slugify(name),
       password: await security.password.hash(faker.color.human()),
       email: faker.internet.email({ firstName, lastName }),

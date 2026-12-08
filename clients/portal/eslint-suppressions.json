@@ -22,7 +22,7 @@
       "count": 2
     }
   },
-  "src/components/common/switch.jsx": {
+  "src/components/common/switch.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

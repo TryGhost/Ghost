@@ -1,16 +1,24 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import type { ParsedFilter } from '../../lib/filters';
+import {
+  type ParsedFilter,
+  filterError,
+  parseFilter,
+  statementsIn,
+  type Transform,
+} from '../../lib/filters';
 import {
   decodeOrReject,
-  eachSegmentStatement,
+  filterNamesSegment,
   isPlainObject,
+  namesSegment,
   Segment,
   SEGMENT_KEY,
   type SegmentData,
   SegmentSlug,
   type ValidSegmentFilter,
 } from './models';
+import type { SegmentsService } from './service';
 
 // A members filter names a segment with the `segment` key, whose value is the segment's slug, as
 // in `segment:all-paid` or `segment:[all-paid,engaged]`, and leaves one out with
@@ -50,7 +58,8 @@ const SegmentStatement = z.union([
 ]);
 
 const statementError = () =>
-  new errors.BadRequestError({
+  filterError(errors.BadRequestError, {
+    code: 'FILTER_SEGMENT_INVALID',
     message: 'Invalid segment filter.',
     context:
       'A filter names a segment by its slug, as in segment:<slug>, segment:[<slug>,<slug>] for any of several, or segment:[<slug>+<slug>] for all of them, and leaves segments out as in segment:-<slug> or segment:-[<slug>,<slug>].',
@@ -58,7 +67,8 @@ const statementError = () =>
   });
 
 const notFoundError = (slugs: readonly string[]) =>
-  new errors.ValidationError({
+  filterError(errors.ValidationError, {
+    code: 'FILTER_SEGMENT_NOT_FOUND',
     message: 'Segment not found.',
     context: `No segment has the slug ${slugs.join(', ')}.`,
     property: 'filter',
@@ -75,6 +85,12 @@ function statementOf(value: unknown) {
     throw statementError();
   }
   return { ...parsed.data, slugs: parsed.data.slugs.map((slug) => slug.toLowerCase()) };
+}
+
+function slugsNamedIn(filter: ParsedFilter): string[] {
+  return statementsIn(filter)
+    .filter(({ key }) => key === SEGMENT_KEY)
+    .flatMap(({ value }) => statementOf(value).slugs);
 }
 
 /** Replaces each `segment` statement in `node`, and in the filters it holds, with its segments' filters. */
@@ -125,7 +141,7 @@ function expandStatement(
       });
     }
     // A copy for each place that names a segment, so changing one copy can't change another
-    return structuredClone(definition.parsed);
+    return structuredClone(definition.condition.node);
   });
   if (match === 'none') {
     return { $nor: filters };
@@ -147,8 +163,7 @@ export async function expandSegments(
   filter: ParsedFilter,
   source: SegmentSource,
 ): Promise<ParsedFilter> {
-  const named: string[] = [];
-  eachSegmentStatement(filter, (value) => named.push(...statementOf(value).slugs));
+  const named = slugsNamedIn(filter);
   if (named.length === 0) {
     return filter;
   }
@@ -171,3 +186,49 @@ export async function expandSegments(
   );
   return expandObject(filter, definitions);
 }
+
+export function segmentSlugsIn(filter: string): string[] {
+  if (!filterNamesSegment(filter)) {
+    return [];
+  }
+  return [...new Set(slugsNamedIn(parseFilter(filter)))];
+}
+
+// A members filter names a saved segment by its slug with the `segment` key. The members model's
+// first filter step reads the segments a filter names and replaces each `segment` statement with
+// the segment's own filter, whoever runs the query.
+
+/** What members filters read the segments they name with. Boot supplies it. */
+export interface FilterSegments {
+  /** Reads segments, in the given transaction or on the default connection. */
+  browse: SegmentsService['browse'];
+}
+
+let segments: FilterSegments | undefined;
+
+/** Gives members filters the segments they name. Boot calls this once the segments service is ready. */
+export function readSegmentsWith(source: FilterSegments): void {
+  segments = source;
+}
+
+/**
+ * The step that puts each segment a members filter names in its place. Before boot supplies them,
+ * `segment` isn't a members filter key and a filter that names a segment is rejected. Otherwise
+ * the segments are read, in the query's transaction when it runs in one; see `expandSegments` for
+ * the errors a filter that names them can fail with. Whether a caller may name a segment is the
+ * Admin API's decision, not this step's.
+ */
+export const segmentStep: Transform = async (filter, { transacting }) => {
+  const source = segments;
+  if (!source) {
+    if (namesSegment(filter)) {
+      throw filterError(errors.BadRequestError, {
+        code: 'FILTER_SEGMENTS_DISABLED',
+        message: 'Segments cannot be used in this filter.',
+        property: 'filter',
+      });
+    }
+    return filter;
+  }
+  return expandSegments(filter, (slugs) => source.browse({ slugs }, transacting));
+};

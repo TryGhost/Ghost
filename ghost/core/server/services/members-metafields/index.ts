@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordMemberDefinitionChanges } from '../../lib/action-log/custom-fields';
-import { limitService } from '../limits';
+import { getLimitService } from '../../../composition/limits';
 import type { MetafieldDefinitionsService } from './metafields/definitions-service';
 import { MemberMetafieldActivity } from './member-activity';
 import type { MetafieldValuesService } from './metafields/values-service';
@@ -107,7 +107,7 @@ export function init(): void {
     knex,
     // Custom fields are the one namespace registered on members so far, and the only one anyone
     // can define fields in.
-    namespaces: [customFields({ limitService })],
+    namespaces: [customFields({ limitService: getLimitService() })],
     // Nobody owns another namespace yet, so a field stored in one, as an app's would be, is
     // reached the way a custom field is, by its member access. An app that owns its namespace
     // will state its own access.

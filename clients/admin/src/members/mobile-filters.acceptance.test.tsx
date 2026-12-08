@@ -15,7 +15,7 @@ afterEach(async () => {
 it.each([320, 390, 820])('edits mobile filters in one sheet at %i', async (width) => {
   await page.viewport(width, 844);
   const api = fakeMembers([member({ name: 'Alice' })]);
-  await renderAdminApp('/members', { labs: { admin7Mobile: true, admin7Design: false } });
+  await renderAdminApp('/members', { labs: { admin7Mobile: false, admin7Design: false } });
   await expect.element(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
@@ -56,7 +56,7 @@ it('adds a choice and date filter, saves a view, and keeps filters when resizing
   await page.viewport(390, 844);
   fakeMembers([member({ name: 'Alice' })]);
   const segmentsApi = fakeSegmentWrites();
-  await renderAdminApp('/members', { labs: { admin7Mobile: true, admin7Design: false } });
+  await renderAdminApp('/members', { labs: { admin7Mobile: false, admin7Design: false } });
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByRole('option', { name: 'Member status', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -87,8 +87,8 @@ it('adds a choice and date filter, saves a view, and keeps filters when resizing
   await expect.poll(() => document.querySelectorAll('[data-slot=filter-item]').length).toBe(2);
 });
 
-it('keeps the existing picker when the flag is off', async () => {
-  await page.viewport(390, 844);
+it('keeps the existing picker on desktop', async () => {
+  await page.viewport(1440, 900);
   fakeMembers([member()]);
   await renderAdminApp('/members', { labs: { admin7Mobile: false, admin7Design: false } });
   await page.getByRole('button', { name: 'Filter', exact: true }).click();
@@ -99,7 +99,7 @@ it('keeps the existing picker when the flag is off', async () => {
 it('searches fields and selects with the keyboard', async () => {
   await page.viewport(390, 844);
   fakeMembers([member()]);
-  await renderAdminApp('/members', { labs: { admin7Mobile: true, admin7Design: false } });
+  await renderAdminApp('/members', { labs: { admin7Mobile: false, admin7Design: false } });
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByPlaceholder('Search fields...').fill('Name');
   await expect.element(page.getByRole('option', { name: 'Name', exact: true })).toBeVisible();
@@ -117,7 +117,7 @@ it('resolves tier and label chip values without opening the sheet', async () => 
   fakeMembers([member({ labels: [vip] })], { tiers: [gold, silver] });
   const filter = `tier_id:[${gold.id}]+label:[${vip.slug}]`;
   await renderAdminApp(`/members?filter=${encodeURIComponent(filter)}`, {
-    labs: { admin7Mobile: true, admin7Design: false },
+    labs: { admin7Mobile: false, admin7Design: false },
   });
   const summary = page.getByRole('button', { name: 'Edit active filters', exact: true });
   await expect.element(summary).toHaveTextContent('Gold membership');

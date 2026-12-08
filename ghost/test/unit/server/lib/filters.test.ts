@@ -1,26 +1,77 @@
 import assert from 'node:assert/strict';
+import errors from '@tryghost/errors';
 import knex from 'knex';
 import {
   type Condition,
   Filter,
-  type ParsedFilter,
   builder as f,
   defaultTo,
+  drop,
+  narrow,
+  parseCondition,
   parseFilter,
+  refine,
 } from '../../../../core/server/lib/filters';
 import { combineNeFilters } from '../../../../core/server/lib/filters/nql-utils';
 
-const noFilters: ParsedFilter[] = [];
-
-// Every transformer Ghost passes returns a filter, so no API request reaches the rejection of one
-// that doesn't. A transformer that returned nothing would otherwise leave a query without any
-// condition, selecting every row.
 describe('Unit: lib/filters', function () {
-  it('rejects a transformer that returns something other than a filter', async function () {
-    await assert.rejects(Filter.resolve('status:paid', [() => noFilters[0]], {}), {
-      name: 'BadRequestError',
-      message: 'Error parsing filter',
+  it('refines an absent filter as one with no statements, and gives none back when none are left', function () {
+    assert.deepEqual(refine(undefined, defaultTo(f.eq('deleted', false)))?.node, {
+      deleted: false,
     });
+    assert.deepEqual(
+      refine(
+        parseCondition('status:paid'),
+        drop(() => false),
+      )?.node,
+      {
+        status: 'paid',
+      },
+    );
+    assert.equal(
+      refine(
+        parseCondition('status:paid'),
+        drop(() => true),
+      ),
+      undefined,
+    );
+  });
+
+  it('narrows a filter to the rows a condition also selects, replacing none of its statements', function () {
+    const narrowed = narrow(f.eq('status', 'free'));
+    assert.deepEqual(refine(parseCondition('status:paid,label:vip'), narrowed)?.node, {
+      $and: [{ $or: [{ status: 'paid' }, { label: 'vip' }] }, { status: 'free' }],
+    });
+    assert.deepEqual(refine(undefined, narrowed)?.node, { status: 'free' });
+  });
+
+  it('lets whatever a transform throws reach the caller as it is', async function () {
+    const failure = new Error('Connection lost');
+    const answer = new errors.ValidationError({ message: 'Segment: all-paid' });
+    await assert.rejects(
+      Filter.resolve(
+        undefined,
+        [
+          () => {
+            throw failure;
+          },
+        ],
+        {},
+      ),
+      (err) => err === failure,
+    );
+    await assert.rejects(
+      Filter.resolve(
+        undefined,
+        [
+          async () => {
+            throw answer;
+          },
+        ],
+        {},
+      ),
+      (err) => err === answer,
+    );
   });
 
   // The Admin API adds its own condition to every mentions filter, the only model with a default

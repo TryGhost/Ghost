@@ -1,13 +1,13 @@
-import { arrayMove } from '@dnd-kit/sortable';
 import { useLocation } from '@tryghost/admin-x-framework';
 import {
   useInvalidateSegments,
   useReorderSegments,
 } from '@tryghost/admin-x-framework/api/segments';
-import { useHandleError } from '@tryghost/admin-x-framework/hooks';
-import { useMemo, useState } from 'react';
+import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hooks';
+import { useMemo } from 'react';
 import { isSameFilter } from '@/shared/filters';
-import { useMemberViews } from '@/members/api';
+import { segmentPath, useMemberViews } from '@/members/api';
+import { ORDER_NOT_SAVED_MESSAGE, useSavedViewOrder } from './hooks/use-saved-view-order';
 import { type NavSavedView } from './nav-saved-views';
 
 function getMemberViewUrl(filter: string) {
@@ -30,45 +30,34 @@ export interface MemberSidebarView extends NavSavedView {
 export function useMemberSidebarViews() {
   const location = useLocation();
   const memberViews = useMemberViews();
+  const segmentsEnabled = useFeatureFlag('memberSegments');
 
   return useMemo<MemberSidebarView[]>(() => {
-    return memberViews.map((view) => ({
-      id: view.id,
-      key: `${view.name}:${view.filter}`,
-      name: view.name,
-      to: getMemberViewUrl(view.filter),
-      isActive: isMemberViewActive(location.pathname, location.search, view.filter),
-    }));
-  }, [location.pathname, location.search, memberViews]);
-}
+    return memberViews.map((view) => {
+      const pathOfSegment = segmentsEnabled ? segmentPath(view.slug) : null;
 
-const ORDER_NOT_SAVED_MESSAGE = "Couldn't save the new order";
+      return {
+        id: view.id,
+        key: view.id,
+        name: view.name,
+        to: pathOfSegment ? pathOfSegment.slice(1) : getMemberViewUrl(view.filter),
+        isActive: pathOfSegment
+          ? location.pathname === pathOfSegment
+          : isMemberViewActive(location.pathname, location.search, view.filter),
+      };
+    });
+  }, [location.pathname, location.search, memberViews, segmentsEnabled]);
+}
 
 export function useMemberViewOrder(saved: MemberSidebarView[]) {
   const { mutateAsync: reorder } = useReorderSegments();
   const invalidate = useInvalidateSegments();
   const handleError = useHandleError();
-  const [drawn, setDrawn] = useState<string[] | null>(null);
-  const place = (view: MemberSidebarView) => drawn?.indexOf(view.id) ?? -1;
-  const views = drawn ? [...saved].sort((a, b) => place(a) - place(b)) : saved;
 
-  const move = (id: string, overId: string) => {
-    const ids = views.map((view) => view.id);
-    const from = ids.indexOf(id);
-    const to = ids.indexOf(overId);
-    if (from === -1 || to === -1 || from === to) {
-      return;
-    }
-
-    const order = arrayMove(ids, from, to);
-    setDrawn(order);
-    reorder(order)
-      .catch((error: unknown) => {
-        handleError(error, { displayedMessage: ORDER_NOT_SAVED_MESSAGE });
-        invalidate();
-      })
-      .finally(() => setDrawn((current) => (current === order ? null : current)));
-  };
-
-  return { views, move };
+  return useSavedViewOrder(saved, (views) =>
+    reorder(views.map((view) => view.id)).catch((error: unknown) => {
+      handleError(error, { displayedMessage: ORDER_NOT_SAVED_MESSAGE });
+      invalidate();
+    }),
+  );
 }

@@ -647,15 +647,14 @@ tr.shade-row:where(
 
 /* Mobile hardening suppresses hover without changing focus, press or selection. */
 @media (width < 40rem) {
-  [data-admin7-mobile='true']
-    .shade-row:not(
-      :active,
-      :focus-visible,
-      :has(:focus-visible),
-      [data-row-pressed='true'],
-      [data-state='selected'],
-      [data-selected='true']
-    ) {
+  .shade-row:not(
+    :active,
+    :focus-visible,
+    :has(:focus-visible),
+    [data-row-pressed='true'],
+    [data-state='selected'],
+    [data-selected='true']
+  ) {
     --shade-row-hover-opacity: 0;
     --shade-row-hover-pinned-background: var(--background);
     --shade-row-hover-border: var(--border);

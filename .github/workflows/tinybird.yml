@@ -9,6 +9,7 @@ on:
       - main
       - 'v[0-9]+.*'
       - '[0-9]+.x'
+      - seven # Ghost 7 development branch
     tags:
       - 'v[0-9]*'
     paths:
@@ -64,7 +65,7 @@ jobs:
         working-directory: ghost/core/server/data/tinybird
     services:
       tinybird:
-        image: tinybirdco/tinybird-local:latest@sha256:17bf5d10c191e246dfe7daad775b83bae04a36113336a02761ba9f1cd57a9752
+        image: tinybirdco/tinybird-local:latest@sha256:d15c315ebbbf9e947f2e4050248d56548cb6c1c21205699541e0f47823c02d5a
         env:
           TB_LOCAL_CSV_WORKERS: '1'
           TB_LOCAL_MCP: 'false'

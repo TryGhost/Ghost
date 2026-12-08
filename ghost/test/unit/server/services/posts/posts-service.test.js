@@ -584,7 +584,7 @@ describe('Posts Service', function () {
     });
 
     it('records what was refused, from whom, and when the save that won was made', async function () {
-      flags.add('editorLease');
+      flags.add('editorLeaseV2');
       build().recordUpdateCollision(collision(), frameFor(), 'post');
 
       assert.deepEqual(await recorded(), [
@@ -610,6 +610,14 @@ describe('Posts Service', function () {
         { column: 'id', order: 'asc' },
       ]);
       sinon.assert.calledWith(newestAction, 'actor_id', 'actor_type');
+    });
+
+    it('records the lease arm from editorLeaseV2, not the retired editorLease', async function () {
+      flags.add('editorLease');
+      build().recordUpdateCollision(collision(), frameFor(), 'post');
+
+      const [metric] = await recorded();
+      assert.equal(metric.leaseFlag, false);
     });
 
     it('records a refused save on the transaction its caller passed', async function () {

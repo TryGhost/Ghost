@@ -145,7 +145,7 @@ module.exports = class RouterController {
    * @param {any} deps.settingsCache
    * @param {any} deps.settingsHelpers
    * @param {any} deps.urlUtils
-   * @param {any} deps.emailAddressService
+   * @param {any} deps.senderPolicy
    * @param {Pick<CheckoutService, 'read'>} deps.checkouts Decides the checkout a card update opens.
    * @param {Pick<PendingCheckoutRepository, 'create'>} deps.pendingCheckouts
    * @param {import('../../../stripe/tracking').StripeTracking} deps.tracking
@@ -167,7 +167,7 @@ module.exports = class RouterController {
     settingsCache,
     settingsHelpers,
     urlUtils,
-    emailAddressService,
+    senderPolicy,
     giftService,
     checkouts,
     pendingCheckouts,
@@ -189,7 +189,7 @@ module.exports = class RouterController {
     this._settingsCache = settingsCache;
     this._settingsHelpers = settingsHelpers;
     this._urlUtils = urlUtils;
-    this._emailAddressService = emailAddressService;
+    this._senderPolicy = senderPolicy;
     this._giftService = giftService;
     this._checkouts = checkouts;
     this._pendingCheckouts = pendingCheckouts;
@@ -233,7 +233,7 @@ module.exports = class RouterController {
       return res.end('Unauthorized');
     }
 
-    const member = email ? await this._memberRepository.get({ email }) : null;
+    const member = email ? await this._memberRepository.getByEmail(email) : null;
 
     if (!member) {
       res.writeHead(403);
@@ -339,7 +339,7 @@ module.exports = class RouterController {
       return res.end('Unauthorized');
     }
 
-    const member = email ? await this._memberRepository.get({ email }) : null;
+    const member = email ? await this._memberRepository.getByEmail(email) : null;
 
     if (!member) {
       res.writeHead(403);
@@ -546,8 +546,9 @@ module.exports = class RouterController {
         ? SIGNUP_CONTEXTS.ALREADY_AUTHENTICATED
         : SIGNUP_CONTEXTS.NEEDS_MAGIC_LINK_EMAIL;
 
-    if (!member && options.email) {
-      // Create a signup link if there is no member with this email address
+    if (!member && !options.isAuthenticated && options.email) {
+      // Create a signup link if there is no member with this email address. A signed-in buyer
+      // always has a member, so the email only stands for a new buyer when nobody signed in.
       options.successUrl = await this._magicLinkService.getMagicLink({
         tokenData: {
           email: options.email,
@@ -574,7 +575,9 @@ module.exports = class RouterController {
         if (!options.isAuthenticated && options.email) {
           try {
             await this._sendEmailWithMagicLink({
-              email: options.email,
+              // The member's stored address: the lookup by the typed address also matches
+              // spellings that differ in accents or `ß`, which are other mailboxes.
+              email: member.get('email'),
               requestedType: 'signin',
               referrer: options.referrer,
             });
@@ -725,6 +728,11 @@ module.exports = class RouterController {
         const type = req.body.type ?? 'subscription';
         const metadata = req.body.metadata ?? {};
         const identity = req.body.identity;
+        // Sending trims emails, so a padded email must find the member with the trimmed one.
+        const customerEmail =
+          typeof req.body.customerEmail === 'string'
+            ? req.body.customerEmail.trim()
+            : req.body.customerEmail;
         const membersEnabled = true;
 
         if (typeof type !== 'string' || !['subscription', 'donation', 'gift'].includes(type)) {
@@ -745,22 +753,25 @@ module.exports = class RouterController {
               logging.error({ event: { name: 'stripe_checkout.session.identity_invalid' }, err });
               throw new UnauthorizedError({ err });
             }
+            // An identity token stays validly signed after its member changes email or is
+            // deleted, so it only authenticates a member it still names. Anything else is
+            // refused, as the member endpoints do, rather than treated as a new buyer.
             const email = claims && claims.sub;
             if (email) {
-              member = await this._memberRepository.get(
-                {
-                  email,
-                },
-                {
-                  withRelated: ['stripeCustomers', 'products'],
-                },
-              );
-              isAuthenticated = true;
+              member = await this._memberRepository.getByEmail(email, {
+                withRelated: ['stripeCustomers', 'products'],
+              });
             }
-          } else if (req.body.customerEmail) {
+            if (!member) {
+              throw new UnauthorizedError({
+                message: tpl(messages.signInRequired),
+              });
+            }
+            isAuthenticated = true;
+          } else if (customerEmail) {
             member = await this._memberRepository.get(
               {
-                email: req.body.customerEmail,
+                email: customerEmail,
               },
               {
                 withRelated: ['stripeCustomers', 'products'],
@@ -777,7 +788,7 @@ module.exports = class RouterController {
         const options = {
           successUrl,
           cancelUrl,
-          email: req.body.customerEmail,
+          email: customerEmail,
           member,
           isAuthenticated,
         };
@@ -966,7 +977,7 @@ module.exports = class RouterController {
 
       const inboxLinks = await getInboxLinks({
         recipient: normalizedEmail,
-        sender: this._emailAddressService.getMembersSupportAddress(),
+        sender: this._senderPolicy.getMembersSupportAddress(),
         dnsResolver: this.#inboxLinksDnsResolver,
       });
       if (inboxLinks) {
@@ -1124,7 +1135,7 @@ module.exports = class RouterController {
       includeOTC = true;
     }
 
-    const member = await this._memberRepository.get({ email: normalizedEmail });
+    const member = await this._memberRepository.getByEmail(normalizedEmail);
 
     if (!member) {
       // Return a fake otcRef when OTC was requested so the response
@@ -1244,17 +1255,14 @@ module.exports = class RouterController {
     }
 
     // Get member with subscriptions
-    const member = await this._memberRepository.get(
-      { email },
-      {
-        withRelated: [
-          'stripeSubscriptions',
-          'stripeSubscriptions.stripePrice',
-          'stripeSubscriptions.stripePrice.stripeProduct',
-          'stripeSubscriptions.stripePrice.stripeProduct.product',
-        ],
-      },
-    );
+    const member = await this._memberRepository.getByEmail(email, {
+      withRelated: [
+        'stripeSubscriptions',
+        'stripeSubscriptions.stripePrice',
+        'stripeSubscriptions.stripePrice.stripeProduct',
+        'stripeSubscriptions.stripePrice.stripeProduct.product',
+      ],
+    });
 
     if (!member) {
       res.writeHead(404);

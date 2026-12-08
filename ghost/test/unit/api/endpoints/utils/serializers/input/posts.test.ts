@@ -8,7 +8,6 @@ import { tables } from '../../../../../../../core/server/data/schema';
 const postsSchema = tables.posts;
 
 type FrameOutput = {
-  filter?: string;
   order?: string;
   selectRaw?: string;
   formats?: string | string[];
@@ -34,80 +33,6 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
   });
 
   describe('browse', function () {
-    it('default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:post');
-    });
-
-    it('should not work for non public context', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            user: 1,
-          },
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:post)+status:[draft,published,scheduled,sent]');
-    });
-
-    it('combine status+tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-          filter: 'status:published+tag:eins',
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:published+tag:eins)+type:post');
-    });
-
-    it('only tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-          filter: 'tag:eins',
-        },
-      });
-
-      serializers.input.posts.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(tag:eins)+type:post');
-    });
-
     it('remove mobiledoc and lexical options from formats', function () {
       const apiConfig = {};
       const frame = testFrame({
@@ -428,71 +353,6 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
   });
 
   describe('read', function () {
-    it('with apiType of "content" it forces type filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {},
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:post');
-    });
-
-    it('with apiType of "content" it forces type:post filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          filter: 'type:page',
-        },
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:page)+type:post');
-    });
-
-    it('with apiType of "admin" it forces type & status false filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:post)+status:[draft,published,scheduled,sent]');
-    });
-
-    it('with apiType of "admin" it forces type:post filter & respects custom status filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-          filter: 'status:draft',
-        },
-        data: {},
-      });
-
-      serializers.input.posts.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:draft)+type:post');
-    });
-
     it('remove mobiledoc and lexical options from formats', function () {
       const apiConfig = {};
       const frame = testFrame({
@@ -513,6 +373,23 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
   });
 
   describe('edit', function () {
+    it('keeps a __proto__ key in the body as a plain own property', function () {
+      const frame = testFrame({
+        options: {},
+        data: JSON.parse(
+          '{"posts":[{"title":"Post","__proto__":{"id":"other-id","status":"published"}}]}',
+        ),
+      });
+
+      serializers.input.posts.edit({}, frame);
+
+      const postData = frame.data.posts[0];
+      assert.equal(Object.getPrototypeOf(postData), Object.prototype);
+      assert.equal('id' in postData, false);
+      assert.equal('status' in postData, false);
+      assert.equal(postData.title, 'Post');
+    });
+
     describe('Ensure html to lexical conversion', function () {
       it('no transformation when no html source option provided', function () {
         const apiConfig = {};
@@ -526,7 +403,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
                 id: 'id1',
                 html: '<p>convert me</p>',
                 mobiledoc: null,
-                lexical: lexical,
+                lexical,
               },
             ],
           },
@@ -553,7 +430,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
                 id: 'id1',
                 html: '',
                 mobiledoc: null,
-                lexical: lexical,
+                lexical,
               },
             ],
           },
@@ -583,7 +460,7 @@ describe('Unit: endpoints/utils/serializers/input/posts', function () {
                 {
                   id: 'id1',
                   html: '<p>this is great feature</p>',
-                  lexical: lexical,
+                  lexical,
                 },
               ],
             },

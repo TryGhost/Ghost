@@ -101,6 +101,7 @@ describe('Exporter', function () {
       'posts_authors',
       'posts_meta',
       'posts_products',
+      'posts_segments',
       'posts_tags',
       'products',
       'products_benefits',

@@ -192,7 +192,7 @@ describe('clean-expired-comped task', function () {
     });
   });
 
-  it('locks members losing a tier who are no longer comped without updating them', async function () {
+  it('removes the expired tiers of members who are no longer comped without updating them', async function () {
     const { trx, updateCalls, deleteCalls, forUpdateCalls } = createTrx({
       expiredRows: [
         { id: 'comped-relation-id', member_id: 'comped-member-id' },
@@ -209,6 +209,31 @@ describe('clean-expired-comped task', function () {
     assert.deepEqual(forUpdateCalls[0]!.ids, ['comped-member-id', 'paid-member-id']);
     assert.deepEqual(deleteCalls[0]!.ids, ['comped-relation-id', 'paid-relation-id']);
     assert.deepEqual(updateCalls[0]!.ids, ['comped-member-id']);
+  });
+
+  // A gift member's tier expires when their gift ends. clean-gifts removes it
+  // and moves the member to free in one step, so this job leaves it in place.
+  it('leaves the expired tier of a gift member for clean-gifts', async function () {
+    const { trx, updateCalls, deleteCalls, insertCalls } = createTrx({
+      expiredRows: [
+        { id: 'comped-relation-id', member_id: 'comped-member-id' },
+        { id: 'gift-relation-id', member_id: 'gift-member-id' },
+      ],
+      compedMembers: [
+        { id: 'comped-member-id', status: 'comped', updated_at: previousUpdatedAt },
+        { id: 'gift-member-id', status: 'gift', updated_at: previousUpdatedAt },
+      ],
+    });
+
+    const result = await cleanExpiredComped(createDeps(trx));
+
+    assert.deepEqual(deleteCalls[0]!.ids, ['comped-relation-id']);
+    assert.deepEqual(updateCalls[0]!.ids, ['comped-member-id']);
+    assert.deepEqual(
+      insertCalls[0]!.rows!.map((row: { member_id: string }) => row.member_id),
+      ['comped-member-id'],
+    );
+    assert.equal(result.deletedSubscriptionCount, 1);
   });
 
   it('emits a member.edited model event per updated member after the transaction', async function () {

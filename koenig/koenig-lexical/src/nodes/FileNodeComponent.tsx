@@ -105,7 +105,7 @@ function FileNodeComponent({
 
         const renderTimeout = setTimeout(() => {
             // trigger dialog
-            openFileSelection({fileInputRef: fileInputRef});
+            openFileSelection({fileInputRef});
 
             // clear the property on the node so we don't accidentally trigger anything with a re-render
             editor.update(() => {

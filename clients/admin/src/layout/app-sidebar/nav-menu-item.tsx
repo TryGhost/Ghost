@@ -88,27 +88,31 @@ function NavMenuCollapsibleItem({ ariaLabel, children }: NavMenuCollapsibleItemP
 interface NavMenuCollapsibleMenuProps {
   children: React.ReactNode;
   className?: string;
+  /** Opens and closes around rows that stay put, for a menu that continues a list on show. */
+  inPlace?: boolean;
 }
 
-function NavMenuCollapsibleMenu({ children, className }: NavMenuCollapsibleMenuProps) {
+function NavMenuCollapsibleMenu(props: NavMenuCollapsibleMenuProps) {
+  const { children, className, inPlace } = props;
   const { expanded, id } = useNavMenuCollapsibleContext();
   const admin7Design = useFeatureFlag('admin7Design');
 
   if (admin7Design) {
-    return (
-      <AnimatedNavMenuCollapsibleMenu className={className} expanded={expanded} id={id}>
-        {children}
-      </AnimatedNavMenuCollapsibleMenu>
-    );
+    return <AnimatedNavMenuCollapsibleMenu {...props} expanded={expanded} id={id} />;
   }
 
   return (
     <div
-      className={`grid transition-all duration-200 ease-out ${expanded ? 'grid-rows-[1fr]' : '-mb-px grid-rows-[0fr]'}`}
+      className={cn(
+        'grid transition-all duration-200 ease-out',
+        expanded ? 'grid-rows-[1fr]' : '-mb-px grid-rows-[0fr]',
+        // Hidden once closed, out of reach of the keyboard and screen readers.
+        inPlace && !expanded && 'invisible',
+      )}
       id={id}
     >
       <div className={cn('flex flex-col gap-px overflow-hidden', className)}>
-        {expanded ? children : null}
+        {expanded || inPlace ? children : null}
       </div>
     </div>
   );
@@ -123,6 +127,7 @@ function AnimatedNavMenuCollapsibleMenu({
   className,
   expanded,
   id,
+  inPlace,
 }: NavMenuCollapsibleMenuProps & { expanded: boolean; id: string }) {
   const menuRef = React.useRef<HTMLDivElement>(null);
   const wasExpanded = React.useRef(expanded);
@@ -136,7 +141,7 @@ function AnimatedNavMenuCollapsibleMenu({
     menu.inert = !expanded;
     const opening = expanded && !wasExpanded.current;
     wasExpanded.current = expanded;
-    if (!opening) {
+    if (!opening || inPlace) {
       return;
     }
 
@@ -147,7 +152,11 @@ function AnimatedNavMenuCollapsibleMenu({
     }
 
     // Match the Settings sidebar's row entrances: 300ms, 18ms apart, from 24px left.
-    menu.querySelectorAll<HTMLElement>('[data-sidebar=menu-item]').forEach((row, index) => {
+    // Rows folded away inside the menu take no turn, or the row after them would come in late.
+    const rows = [...menu.querySelectorAll<HTMLElement>('[data-sidebar=menu-item]')].filter(
+      (row) => !row.closest('[inert]'),
+    );
+    rows.forEach((row, index) => {
       animations.current.push(
         row.animate(
           [
@@ -163,7 +172,7 @@ function AnimatedNavMenuCollapsibleMenu({
         ),
       );
     });
-  }, [expanded]);
+  }, [expanded, inPlace]);
 
   React.useEffect(() => () => animations.current.forEach((animation) => animation.cancel()), []);
 

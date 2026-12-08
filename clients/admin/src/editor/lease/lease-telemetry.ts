@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import * as Sentry from '@sentry/react';
 import { presenceTabId } from '@tryghost/admin-x-framework/api/presence';
 import { COUNTED_TAG } from '@/sentry/counted';
+import type { PostStatus, SaveCompletion } from '@/editor/engine/save-engine';
+import { discardSizeBucket, unsavedAgeBucket } from '@/editor/report-error';
 import type { FailOpenReason, LeaseObserver, LeaseStatus } from '@/shared/presence/use-presence';
 import { isRefusedTyping } from './refused-typing';
 import type { EditLease } from './use-edit-lease';
@@ -35,6 +37,9 @@ const LOCKED: ReadonlySet<LeaseState> = new Set([
   'outdated',
 ]);
 
+/** Locked behind a holder, or taking the lease from one. */
+const HELD: ReadonlySet<LeaseState> = new Set(['own_tab', 'other', 'taking']);
+
 export function leaseState(enabled: boolean, lease: LeaseStatus, edit: EditLease): LeaseState {
   if (!enabled) {
     return 'off';
@@ -54,28 +59,47 @@ export function leaseState(enabled: boolean, lease: LeaseStatus, edit: EditLease
   return 'mine';
 }
 
-/** A bucket keeps a duration usable as a tag. */
-function ageBucket(ms: number): string {
-  if (ms < 2_000) {
-    return '<2s';
-  }
-  return ms <= 10_000 ? '2-10s' : '>10s';
-}
-
-function sizeBucket(chars: number): string {
-  if (chars < 20) {
-    return '<20';
-  }
-  return chars <= 200 ? '20-200' : '>200';
-}
-
 /** What a discard drops, as a tag; nothing when the copy it puts back is not known. */
 function discardSize({ before, after }: DiscardedLengths): { discard_size?: string } {
-  return after === null ? {} : { discard_size: sizeBucket(Math.abs(before - after)) };
+  return after === null ? {} : { discard_size: discardSizeBucket(Math.abs(before - after)) };
+}
+
+/** How long the work is unsaved and what the post is, as tags; no age while nothing is unsaved. */
+function documentTags({ unsavedMs, postStatus }: DocumentFacts): Record<string, string> {
+  return {
+    post_status: postStatus,
+    ...(unsavedMs === null ? {} : { dirty_age: unsavedAgeBucket(unsavedMs) }),
+  };
+}
+
+/** A flush's result, as a tag: what happened to it, or why it was not sent. */
+function flushResult(completion: SaveCompletion): string {
+  return completion.kind === 'dropped' ? completion.reason : completion.kind;
 }
 
 function othersBucket(others: number): string {
   return others < 2 ? String(others) : '2+';
+}
+
+/** The last poll's answer, as a tag: `none` before any, `0` when nothing answered. */
+function pollStatusTag(status: number | null): string {
+  if (status === null) {
+    return 'none';
+  }
+  if (status >= 500) {
+    return '5xx';
+  }
+  if (status >= 200 && status < 300) {
+    return '2xx';
+  }
+  return [0, 403, 404, 422, 429].includes(status) ? String(status) : 'other';
+}
+
+function failuresBucket(failures: number): string {
+  if (failures < 2) {
+    return String(failures);
+  }
+  return failures < 5 ? '2-4' : '5+';
 }
 
 export interface LeaseSnapshot {
@@ -89,6 +113,8 @@ export interface LeaseSnapshot {
   dirty: boolean;
   /** Other users on the document. */
   others: number;
+  /** An outdated lock found by the read after a lapsed hold, or by asking again after a read told nothing. */
+  outdatedBy?: 'lapse' | 'recheck';
 }
 
 export interface LeaseTelemetryClock {
@@ -100,6 +126,23 @@ export interface LeaseTelemetryClock {
 export interface DiscardedLengths {
   before: number;
   after: number | null;
+}
+
+/** What the document is when a report needs it. */
+export interface DocumentFacts {
+  /** How long the document has been unsaved; null while nothing is. */
+  unsavedMs: number | null;
+  postStatus: PostStatus;
+}
+
+/** A loss waits for its flush to settle, so the report says whether the work was saved. */
+interface PendingLoss {
+  /** Read as the loss happened, as the scope and context would have said then. */
+  tags: Record<string, string | boolean>;
+  context: Record<string, unknown>;
+  /** The flush the loss sent: started in the same render, just before the loss is seen. */
+  flushNumber: number;
+  flush: string | null;
 }
 
 /**
@@ -116,6 +159,9 @@ export class LeaseTelemetry implements LeaseObserver {
   private openedReported = false;
   private outdatedReported = false;
   private lengths: () => DiscardedLengths = () => ({ before: 0, after: null });
+  private facts: () => DocumentFacts = () => ({ unsavedMs: null, postStatus: 'draft' });
+  private pendingLoss: PendingLoss | null = null;
+  private flushes = 0;
   private snapshot: LeaseSnapshot | null = null;
   private stateSince = 0;
   private lockSince = 0;
@@ -128,6 +174,12 @@ export class LeaseTelemetry implements LeaseObserver {
   private consecutiveFailures = 0;
   private refusedKeys = 0;
   private refusedReason: LeaseState | null = null;
+  /** A lost race is discarding typing; its revert effect runs before the snapshot of the same commit. */
+  private raceDiscarding = false;
+  /** The unsaved work was typed, at least in part, while this tab held the lease. */
+  private heldWhileUnsaved = false;
+  /** Unsaved work already reported locked; one report until the tab has nothing unsaved. */
+  private unsavedLockReported = false;
   private readonly counts = {
     takeovers: 0,
     losses: 0,
@@ -135,6 +187,7 @@ export class LeaseTelemetry implements LeaseObserver {
     reload_discards: 0,
     outdated: 0,
     fail_opens: 0,
+    unsaved_locks: 0,
   };
 
   constructor(
@@ -147,8 +200,31 @@ export class LeaseTelemetry implements LeaseObserver {
   }
 
   /** How long the document is now, and the copy a discard puts back, read when a report needs them. */
-  measureWith(lengths: () => DiscardedLengths): void {
+  measureWith(lengths: () => DiscardedLengths, facts?: () => DocumentFacts): void {
     this.lengths = lengths;
+    if (facts) {
+      this.facts = facts;
+    }
+  }
+
+  /** A lost lease sent its draft save; what it returns names that save when it settles. */
+  flushStarted(): number {
+    this.flushes += 1;
+    return this.flushes;
+  }
+
+  /** A lost lease's draft save settled; the loss that sent it is reported with the result. */
+  flushed(completion: SaveCompletion, flushNumber: number): void {
+    if (this.pendingLoss?.flushNumber !== flushNumber) {
+      return;
+    }
+    this.pendingLoss.flush = flushResult(completion);
+    this.reportLoss();
+  }
+
+  /** A hidden page may never come back or fire `pagehide`, so a loss still waiting is sent. */
+  pageBackgrounded(): void {
+    this.reportLoss();
   }
 
   /**
@@ -204,12 +280,16 @@ export class LeaseTelemetry implements LeaseObserver {
       lease_fail_open: reason,
       was_holding: state === 'mine',
       was_locked: state !== undefined && LOCKED.has(state),
+      last_poll_status: pollStatusTag(this.lastPollStatus),
+      consecutive_failures: failuresBucket(this.consecutiveFailures),
+      // An editor opened in a hidden page does not poll until shown, so its first answer can only time out.
+      page_hidden: document.visibilityState === 'hidden',
       sample_rate: rate,
     });
   }
 
-  /** A reload the writer confirmed on the outdated notice landed, discarding their unsaved work. */
-  reloadDiscarded(lengths: DiscardedLengths): void {
+  /** A reload the writer confirmed on the outdated notice landed, discarding their unsaved work, as it was before. */
+  reloadDiscarded(lengths: DiscardedLengths, facts: DocumentFacts = this.facts()): void {
     if (this.disposed) {
       return;
     }
@@ -217,11 +297,28 @@ export class LeaseTelemetry implements LeaseObserver {
     this.message('Editor lease discarded typing', 'warning', {
       lease_event: 'reload_discarded',
       ...discardSize(lengths),
+      ...documentTags(facts),
     });
   }
 
-  /** Called just before what the tab typed in the last `dirtyMs` is put back. */
-  discardingTyping(event: 'race_revert', dirtyMs: number, lengths: DiscardedLengths): void {
+  /**
+   * Measured just before what the tab typed in the last `dirtyMs` is put back, and reported once it
+   * was: a revert that could not run falls back to a reload, which reports for itself.
+   */
+  discardingTyping(
+    event: 'race_revert',
+    dirtyMs: number,
+    lengths: DiscardedLengths,
+  ): (reverted: boolean) => void {
+    this.raceDiscarding = true;
+    return (reverted) => {
+      if (reverted) {
+        this.reportRaceRevert(event, dirtyMs, lengths);
+      }
+    };
+  }
+
+  private reportRaceRevert(event: 'race_revert', dirtyMs: number, lengths: DiscardedLengths): void {
     if (this.disposed) {
       return;
     }
@@ -231,7 +328,7 @@ export class LeaseTelemetry implements LeaseObserver {
       'warning',
       {
         lease_event: event,
-        dirty_age: ageBucket(dirtyMs),
+        dirty_age: unsavedAgeBucket(dirtyMs),
         ...discardSize(lengths),
       },
       {
@@ -250,6 +347,14 @@ export class LeaseTelemetry implements LeaseObserver {
     }
     const previous = this.snapshot;
     this.snapshot = next;
+    const raceDiscarding = this.raceDiscarding;
+    this.raceDiscarding = false;
+    if (!next.dirty) {
+      this.heldWhileUnsaved = false;
+      this.unsavedLockReported = false;
+    } else if (next.state === 'mine') {
+      this.heldWhileUnsaved = true;
+    }
     const now = this.now();
     if (!previous) {
       this.stateSince = now;
@@ -276,7 +381,7 @@ export class LeaseTelemetry implements LeaseObserver {
       this.takingFrom = previous.state;
     } else if (previous.state === 'taking') {
       if (next.state === 'mine' || next.state === 'outdated') {
-        this.tookOver(now - this.stateSince, next.heard);
+        this.tookOver(now - this.stateSince, next.heard, next.state);
       }
       this.takingFrom = null;
     }
@@ -285,20 +390,36 @@ export class LeaseTelemetry implements LeaseObserver {
     }
     if (next.lost && !this.lossReported) {
       this.lossReported = true;
+      // The loss reports this unsaved work; a later lock of it is the same episode.
+      this.unsavedLockReported ||= next.dirty;
       this.counts.losses += 1;
-      this.message('Editor lease taken over', 'info', {
-        lease_event: 'lost',
-        own_tab: next.state === 'own_tab',
-        dirty: next.dirty,
-      });
+      // An earlier loss whose flush is still out is sent as it stands.
+      this.reportLoss();
+      this.pendingLoss = {
+        flushNumber: this.flushes,
+        context: this.context(),
+        tags: {
+          lease_state: previous.state,
+          lease_event: 'lost',
+          own_tab: next.state === 'own_tab',
+          dirty: next.dirty,
+          ...documentTags(this.facts()),
+        },
+        flush: null,
+      };
+    }
+    if (!next.lost && next.dirty && (next.state === 'own_tab' || next.state === 'other')) {
+      this.lockedUnsaved(previous.state, next.state, raceDiscarding);
     }
     if (next.state === 'outdated' && !this.outdatedReported) {
       this.outdatedReported = true;
       this.counts.outdated += 1;
-      // From an open, editing tab its own claim found the copy behind; otherwise catching up did.
+      // A lapse's read or asking again says it found it; otherwise, from an open editing tab its own
+      // claim found the copy behind, and from any other catching up did.
       this.message('Editor lease outdated', 'warning', {
-        lease_event: previous.state === 'mine' ? 'claim_behind' : 'catch_up',
+        lease_event: next.outdatedBy ?? (previous.state === 'mine' ? 'claim_behind' : 'catch_up'),
         ...discardSize(this.lengths()),
+        ...documentTags(this.facts()),
       });
     } else if (next.state !== 'outdated') {
       this.outdatedReported = false;
@@ -329,6 +450,7 @@ export class LeaseTelemetry implements LeaseObserver {
   /** Ends a lock the page is going away under; a closing tab runs no unmount. */
   pageHidden(): void {
     this.endLock(this.now());
+    this.reportLoss();
   }
 
   publishTags(): void {
@@ -360,6 +482,7 @@ export class LeaseTelemetry implements LeaseObserver {
   /** Ends the editor open: reports a lock still refusing keys and clears what it put on the scope. */
   dispose(): void {
     this.endLock(this.now());
+    this.reportLoss();
     this.disposed = true;
     Sentry.setTags({
       editor_lease: undefined,
@@ -370,13 +493,45 @@ export class LeaseTelemetry implements LeaseObserver {
     Sentry.setContext('lease', null);
   }
 
-  private tookOver(waitMs: number, heard: boolean): void {
+  /** Unsaved work kept behind a holder's lock without a loss; a lost race that discards it reports that instead. */
+  private lockedUnsaved(from: LeaseState, to: LeaseState, raceDiscarding: boolean): void {
+    if (raceDiscarding || this.unsavedLockReported || HELD.has(from) || from === 'outdated') {
+      return;
+    }
+    this.unsavedLockReported = true;
+    const facts = this.facts();
+    this.counts.unsaved_locks += 1;
+    this.message('Editor lease locked unsaved work', 'warning', {
+      lease_event: 'locked_unsaved',
+      lease_state: from,
+      own_tab: to === 'own_tab',
+      held_lease: this.heldWhileUnsaved,
+      ...documentTags(facts),
+    });
+  }
+
+  private tookOver(waitMs: number, heard: boolean, result: 'mine' | 'outdated'): void {
     this.counts.takeovers += 1;
     this.message(
       'Editor lease taken over',
       'info',
-      { lease_event: 'took', own_tab: this.takingFrom === 'own_tab', heard },
+      { lease_event: 'took', own_tab: this.takingFrom === 'own_tab', heard, took_result: result },
       { lease_takeover: { wait_ms: waitMs } },
+    );
+  }
+
+  /** Sends a loss with its flush's result, or `unsettled` when the editor goes first. */
+  private reportLoss(): void {
+    const loss = this.pendingLoss;
+    if (!loss) {
+      return;
+    }
+    this.pendingLoss = null;
+    this.message(
+      'Editor lease taken over',
+      'info',
+      { ...loss.tags, flush_outcome: loss.flush ?? 'unsettled' },
+      { lease: loss.context },
     );
   }
 
@@ -437,9 +592,16 @@ export function useLeaseTelemetry(enabled: boolean): LeaseTelemetry {
   useEffect(() => {
     telemetry.attach();
     const pageHidden = () => telemetry.pageHidden();
+    const backgrounded = () => {
+      if (document.visibilityState === 'hidden') {
+        telemetry.pageBackgrounded();
+      }
+    };
     window.addEventListener('pagehide', pageHidden);
+    document.addEventListener('visibilitychange', backgrounded);
     return () => {
       window.removeEventListener('pagehide', pageHidden);
+      document.removeEventListener('visibilitychange', backgrounded);
       telemetry.dispose();
     };
   }, [telemetry]);
@@ -451,15 +613,16 @@ export function useLeaseTelemetrySnapshot(
   telemetry: LeaseTelemetry,
   snapshot: LeaseSnapshot,
   lengths: () => DiscardedLengths,
+  facts?: () => DocumentFacts,
 ): void {
   // Before the snapshot below, so a report it sends reads this render's lengths.
   useEffect(() => {
-    telemetry.measureWith(lengths);
+    telemetry.measureWith(lengths, facts);
   });
-  const { state, polling, heard, lost, dirty, others } = snapshot;
+  const { state, polling, heard, lost, dirty, others, outdatedBy } = snapshot;
   useEffect(() => {
-    telemetry.update({ state, polling, heard, lost, dirty, others });
-  }, [telemetry, state, polling, heard, lost, dirty, others]);
+    telemetry.update({ state, polling, heard, lost, dirty, others, outdatedBy });
+  }, [telemetry, state, polling, heard, lost, dirty, others, outdatedBy]);
 
   const locked = LOCKED.has(state);
   useEffect(() => {

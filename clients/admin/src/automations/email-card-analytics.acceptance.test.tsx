@@ -1,7 +1,7 @@
 import { performanceBoot } from './run-list.test-utils';
 import { describe, expect, it } from 'vitest';
 import { automationsScreen } from './automations.screen';
-import { page, userEvent } from 'vitest/browser';
+import { page, userEvent, type Locator } from 'vitest/browser';
 import { openAutomationSidebar } from './run-list.test-utils';
 import { fakeAdminEndpoint, renderAdminApp, settleTransitions } from '@test-utils/acceptance';
 import { buildLexicalParagraph, settingsResponse } from '@tryghost/test-data';
@@ -88,8 +88,28 @@ const boot = ({ opens = true, clicks = true } = {}) =>
   });
 const card = automationsScreen.emailCard;
 const toggle = automationsScreen.emailAnalyticsToggle;
+const inCanvas = (target: Locator) => {
+  const canvas = editingCanvas().element().getBoundingClientRect();
+  const { top, bottom } = target.element().getBoundingClientRect();
+  return top >= canvas.top && bottom <= canvas.bottom;
+};
+// React Flow undoes any scroll of its wrapper, so Playwright's scroll into view can't reliably
+// reach a card below the visible canvas. Pan to it with the wheel, as a user would.
+const panTo = async (target: Locator) => {
+  await expect.element(target).toBeInTheDocument();
+  if (inCanvas(target)) {
+    return;
+  }
+  const canvas = editingCanvas().element().getBoundingClientRect();
+  const { top, bottom } = target.element().getBoundingClientRect();
+  const offset = (top + bottom) / 2 - (canvas.top + canvas.bottom) / 2;
+  // Panning on scroll moves the canvas by half the wheel delta.
+  await userEvent.wheel(editingCanvas(), { delta: { y: offset * 2 } });
+  await expect.poll(() => inCanvas(target)).toBe(true);
+};
 const show = async (name = 'First') => {
   await settleTransitions();
+  await panTo(toggle(name));
   await toggle(name).click();
   await expect.element(toggle(name)).toHaveAttribute('aria-pressed', 'true');
   await settleTransitions();
@@ -145,6 +165,7 @@ describe('Email card analytics', () => {
     await expect(card().getByRole('link')).toHaveCount(10);
     await expect.element(card().getByRole('button', { name: 'Previous page' })).toBeDisabled();
 
+    await panTo(card().getByRole('button', { name: 'Next page' }));
     await card().getByRole('button', { name: 'Next page' }).click();
     await expect(card().getByRole('link')).toHaveCount(2);
     await expect.element(card().getByRole('link', { name: 'example.com/link-12' })).toBeVisible();

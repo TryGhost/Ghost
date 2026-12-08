@@ -1,6 +1,7 @@
 const nql = require('@tryghost/nql');
 const logging = require('@tryghost/logging');
 const { Readable } = require('stream');
+const { builder: f } = require('../../lib/filters');
 
 const EXPORT_BATCH_SIZE = 50;
 const DEFAULT_EXPORT_LIMIT = 15;
@@ -78,12 +79,12 @@ class PostsExporter {
 
   /**
    * @param {object} options
-   * @param {string} [options.filter]
+   * @param {import('../../lib/filters').Condition} [options.filter]
    * @param {string} [options.order]
    * @param {string|number} [options.limit]
    * @returns {Promise<Readable>}
    */
-  async export({ filter, order, limit, mongoTransformer }) {
+  async export({ filter, order, limit }) {
     const exportContext = await this.#getExportContext();
     const requestedLimit = parseExportLimit(limit);
     const pageLimit = Math.min(EXPORT_BATCH_SIZE, requestedLimit);
@@ -95,7 +96,6 @@ class PostsExporter {
         requestedLimit,
         pageLimit,
         exportContext,
-        mongoTransformer,
       }),
       { objectMode: true },
     );
@@ -116,32 +116,24 @@ class PostsExporter {
 
   /**
    * @param {object} options
-   * @param {string} [options.filter]
+   * @param {import('../../lib/filters').Condition} [options.filter]
    * @param {string} [options.order]
    * @param {number} options.requestedLimit - Infinity means unbounded
    * @param {number} options.pageLimit
    * @param {ExportContext} options.exportContext
    * @returns {AsyncGenerator<object>}
    */
-  async *#streamPosts({
-    filter,
-    order,
-    requestedLimit,
-    pageLimit,
-    exportContext,
-    mongoTransformer,
-  }) {
+  async *#streamPosts({ filter, order, requestedLimit, pageLimit, exportContext }) {
     let emitted = 0;
 
     for (let page = 1; emitted < requestedLimit; page++) {
       const posts = await this.#models.Post.findPage({
-        filter: filter ?? 'status:published,status:sent',
+        filter: filter ?? f.in('status', ['published', 'sent']),
         order,
         limit: pageLimit,
         page,
         skipPagination: true,
         withRelated: EXPORT_WITH_RELATED,
-        mongoTransformer,
       });
 
       if (posts.data.length === 0) {

@@ -398,11 +398,36 @@ close and reopen whose own read fails cannot resurrect the version it first read
 A reload whose read comes back after the writer has left the editor changes
 nothing, since the query by then belongs to whichever editor opens the post next.
 
-With no collision to recover from, a reload replaces only a document with
-nothing unsaved. `reload({ discardUnsaved: true })` replaces unsaved work too,
-for a caller that has had the writer confirm it. `hasNewerVersion()` asks the
+The outgoing editor surface stays mounted for a render after a reload, a revert
+or a restored revision replaces the document, and can still report a keystroke
+or a finished upload. Such a change describes the replaced copy, and the next
+save would send it under the new version token, overwriting the other writer
+with no collision. Koenig reports its whole body as the new instance mounts,
+which usually repairs the body, but nothing repairs the title, excerpt, slug or
+feature image. A restore's harm is the reverse: the next save quietly undoes the
+revision. The session's document epoch therefore moves with each replacement:
+inside the adoption of a reload or revert, and once a restore's save lands. The
+surface's body, title, excerpt, title commit, baseline and feature image reports
+carry the epoch the surface was seeded at, read as `contentKey` moves, and the
+session drops any that carry another. It also drops them while a restore saves;
+if that restore fails, the last body reported meanwhile is kept, since the
+surface still shows it. A feature image upload still running when the document
+is replaced is therefore not applied. The settings sidebar is not part of the
+surface.
+
+A reload replaces only a document with nothing unsaved, collision or not.
+`reload({ discardUnsaved: true })` replaces unsaved work too: the collision
+banner and the outdated notice pass it after their own confirm, and the lease's
+lost-race fallback passes it for the moment of typing it puts back. Either way a
+reload never replaces an edit made after it began: the session's edit version
+is read as the read is sent, and a copy that lands on unsaved work once it has
+moved is refused as `superseded`. `onlyIf` is asked as
+the copy lands, and a caller whose reason for reading has passed withdraws it
+(`withdrawn`); a later version it found still shows the newer-version notice
+once nothing is unsaved. `hasNewerVersion()` asks the
 server whether a later version than the document's was saved, with a read of
-its own that adopts nothing. It answers false when that read fails, and when
+its own that adopts nothing. It answers null when that read fails, false for a
+post that is gone, and false when
 the answer arrives while a save is out, since that save may be the later
 version and its own answer says whether it collided. Nor is the copy a later
 version when it is exactly what an update of this session would have left, one
@@ -539,10 +564,10 @@ for; one the editor asks about because the engine missed its deadline is not.
 A draft disposed with a title but a slug still derived from the default title is
 reported as an error. A throwing subscriber or slug listener is reported as an
 error, and so is a slug edit the generator rejected. A local copy that storage
-refused is reported with a `localRevisions` tag naming why: `quotaExceeded` when
-older copies had to make room, `quotaExceededNoSpace` when nothing could, and
-`saveError` for any other failure. Making room is a message, not an error; only
-the other two are faults.
+refused is reported with a `localRevisions` tag naming why:
+`quotaExceededNoSpace` when even giving up older copies left no room, and
+`saveError` for any other failure. Giving up older copies to make room is
+routine and is not reported.
 
 Sentry receives these through the editor's own reporter, with the response
 status and URL when the transport answered. Validation failures, host limits, a

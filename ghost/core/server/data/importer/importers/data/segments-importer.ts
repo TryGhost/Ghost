@@ -3,7 +3,11 @@ import type { Knex } from 'knex';
 import { z } from 'zod';
 import segments from '../../../../services/segments';
 import { NameTakenError } from '../../../../services/segments/errors';
-import { MAX_NAME_LENGTH, type SegmentData } from '../../../../services/segments/models';
+import {
+  MAX_NAME_LENGTH,
+  normalizeName,
+  type SegmentData,
+} from '../../../../services/segments/models';
 import {
   type ExportedSegment,
   SavedMemberView,
@@ -93,8 +97,8 @@ export class SegmentsImporter {
   readonly requiredExistingData = {};
   readonly problems: ImportProblem[] = [];
   readonly errors: unknown[] = [];
-  readonly importedData: ExportedSegment[] = [];
-  readonly importedDataToReturn: ExportedSegment[] = [];
+  readonly importedData: (SegmentData & { originalSlug: string | undefined })[] = [];
+  readonly importedDataToReturn: SegmentData[] = [];
 
   private readonly toImport: ExportedSegment[];
 
@@ -124,27 +128,49 @@ export class SegmentsImporter {
    * and that later segment then gets a minted slug too.
    */
   async doImport({ transacting }: { transacting: Knex.Transaction }): Promise<void> {
-    const ownNames = new Set(this.toImport.map(({ name }) => numbered(name, 1).toLowerCase()));
+    if (this.toImport.length === 0) {
+      return;
+    }
+    const ownNames = new Set(this.toImport.map(({ name }) => normalizeName(numbered(name, 1))));
+    const existing = await segments.service.browse({}, transacting);
+    const taken = {
+      names: new Set(existing.map(({ name }) => normalizeName(name))),
+      slugs: new Set(existing.map(({ slug }) => slug)),
+    };
     for (const segment of this.toImport) {
-      await this.add(segment, ownNames, transacting);
+      await this.add(segment, ownNames, taken, transacting);
     }
   }
 
   private async add(
     segment: ExportedSegment,
     ownNames: ReadonlySet<string>,
+    taken: { names: Set<string>; slugs: Set<string> },
     transacting: Knex.Transaction,
   ): Promise<void> {
+    const isFree = (number: number) => {
+      const name = normalizeName(numbered(segment.name, number));
+      return !taken.names.has(name) && (number === 1 || !ownNames.has(name));
+    };
+    const slug =
+      segment.slug === undefined || taken.slugs.has(segment.slug.toLowerCase())
+        ? undefined
+        : segment.slug;
     let number = 1;
     for (let tried = 0; tried < MAX_TRIES; tried += 1) {
+      while (!isFree(number)) {
+        number += 1;
+      }
       try {
         const added = await this.addUnder(
           numbered(segment.name, number),
           segment.filter,
-          segment.slug,
+          slug,
           transacting,
         );
-        this.importedData.push(added);
+        taken.names.add(normalizeName(added.name));
+        taken.slugs.add(added.slug);
+        this.importedData.push({ ...added, originalSlug: segment.slug });
         this.importedDataToReturn.push(added);
         return;
       } catch (err) {
@@ -152,9 +178,7 @@ export class SegmentsImporter {
           return this.skipped(segment, rejection(err));
         }
       }
-      do {
-        number += 1;
-      } while (ownNames.has(numbered(segment.name, number).toLowerCase()));
+      number += 1;
     }
     this.skipped(segment, 'Segment was not imported because no name was free for it.');
   }

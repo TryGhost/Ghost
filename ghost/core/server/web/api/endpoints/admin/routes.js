@@ -449,7 +449,7 @@ module.exports = function apiRoutes() {
   router.post(
     '/presence/leave',
     mw.authAdminApi,
-    shared.middleware.rateLimiting.presenceLimiter,
+    shared.middleware.rateLimiting.presenceLeaveLimiter,
     http(api.presence.leave),
   );
 
@@ -469,6 +469,16 @@ module.exports = function apiRoutes() {
     shared.middleware.rateLimiting.userLogin,
     http(api.session.add),
   );
+  if (isBetterAuth) {
+    // Cookie-only sign-out skips authentication, which runs a repeated session cookie
+    // anonymous; the session gate revokes every copy instead
+    router.delete(
+      '/session',
+      (req, res, next) => next(req.headers.authorization ? 'route' : undefined),
+      betterAuthAdminOrigin(),
+      http(api.session.delete),
+    );
+  }
   router.delete('/session', mw.authAdminApi, http(api.session.delete));
   router.post(
     '/session/verify',

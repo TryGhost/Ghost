@@ -1,4 +1,5 @@
-import nql from '@tryghost/nql';
+import mingo from 'mingo';
+import type { Condition } from './filters';
 
 type Entity<T> = {
   id: T;
@@ -42,10 +43,10 @@ export abstract class InMemoryRepository<IDType, T extends Entity<IDType>> {
     return this.store.find((item) => item.id === id) || null;
   }
 
-  public async getAll(options: { filter?: string; order?: OrderOption<T> } = {}): Promise<T[]> {
-    const filter = nql(options.filter);
+  public async getAll(options: { filter?: Condition; order?: OrderOption<T> } = {}): Promise<T[]> {
+    const filter = new mingo.Query(options.filter?.node ?? {});
 
-    const results = this.store.slice().filter((item) => filter.queryJSON(this.toPrimitive(item)));
+    const results = this.store.slice().filter((item) => filter.test(this.toPrimitive(item)));
 
     if (options.order) {
       for (const order of options.order) {
@@ -63,7 +64,7 @@ export abstract class InMemoryRepository<IDType, T extends Entity<IDType>> {
   }
 
   public async getPage(
-    options: { filter?: string; page: number; limit: number; order?: Order<T>[] } = {
+    options: { filter?: Condition; page: number; limit: number; order?: Order<T>[] } = {
       page: 1,
       limit: 15,
     },
@@ -76,7 +77,7 @@ export abstract class InMemoryRepository<IDType, T extends Entity<IDType>> {
     return results.slice(start, end);
   }
 
-  public async getCount(options: { filter?: string }): Promise<number> {
+  public async getCount(options: { filter?: Condition }): Promise<number> {
     const results = await this.getAll(options);
     return results.length;
   }

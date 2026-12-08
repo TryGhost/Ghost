@@ -5,6 +5,7 @@ import {
   LeaseTelemetry,
   OPENED_SAMPLE_RATE,
   UNSUPPORTED_SAMPLE_RATE,
+  type DocumentFacts,
   type LeaseSnapshot,
   type LeaseState,
   leaseState,
@@ -33,10 +34,17 @@ const snapshot = (state: LeaseState, overrides: Partial<LeaseSnapshot> = {}): Le
   ...overrides,
 });
 
+/** What the document is in every report below: a published post unsaved for four minutes. */
+const FACTS: DocumentFacts = { unsavedMs: 240_000, postStatus: 'published' };
+
 /** A telemetry on a clock the test moves: sampled for a missing endpoint, not for opens, unless told. */
 function telemetry({ enabled = true, random = 0.05 } = {}) {
   let time = 1_000;
   const subject = new LeaseTelemetry(enabled, { now: () => time, random: () => random });
+  subject.measureWith(
+    () => ({ before: 0, after: null }),
+    () => FACTS,
+  );
   return {
     subject,
     advance: (ms: number) => {
@@ -161,6 +169,7 @@ describe('LeaseTelemetry', () => {
       reload_discards: 0,
       outdated: 0,
       fail_opens: 0,
+      unsaved_locks: 0,
       last_poll_status: 503,
       ms_since_last_answer: 0,
       consecutive_failures: 1,
@@ -174,11 +183,27 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('mine', { dirty: true }));
     subject.update(snapshot('other', { lost: true, dirty: true }));
     subject.update(snapshot('other', { lost: true, dirty: false }));
+    // Sent once the draft save the loss sends has settled, with what became of it.
+    expect(messageNamed('Editor lease taken over')).toHaveLength(0);
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
     expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
-      tags: { lease_event: 'lost', own_tab: false, dirty: true, counted: true },
+      tags: {
+        // As the tab was when it lost the lease, not when its flush settled.
+        lease_state: 'mine',
+        lease_event: 'lost',
+        own_tab: false,
+        dirty: true,
+        post_status: 'published',
+        dirty_age: '1-10min',
+        flush_outcome: 'not-draft',
+        counted: true,
+      },
       contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
     });
+    expect(
+      (vi.mocked(Sentry.captureMessage).mock.calls[0][1] as { contexts: object }).contexts,
+    ).toEqual({ lease: expect.any(Object) as unknown });
     expect(subject.saveFailureTags()).toMatchObject({
       lease_state: 'other',
       lease_lost_before_save: true,
@@ -191,13 +216,117 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('own_tab', { lost: true }));
     subject.update(snapshot('pending'));
     subject.update(snapshot('own_tab', { lost: true }));
+    subject.flushed({ kind: 'dropped', reason: 'clean' }, 0);
     expect(onlyMessage('Editor lease taken over')).toMatchObject({
-      tags: { lease_event: 'lost', own_tab: true },
+      tags: { lease_event: 'lost', own_tab: true, flush_outcome: 'clean' },
     });
     subject.update(snapshot('mine'));
     subject.update(snapshot('other', { lost: true }));
+    subject.flushed({ kind: 'dropped', reason: 'clean' }, 0);
     expect(messageNamed('Editor lease taken over')).toHaveLength(2);
   });
+
+  it('leaves the age out of a loss with nothing unsaved', () => {
+    const { subject } = telemetry();
+    subject.measureWith(noLengths, () => ({ unsavedMs: null, postStatus: 'draft' }));
+    subject.update(snapshot('mine'));
+    subject.update(snapshot('other', { lost: true }));
+    subject.flushed({ kind: 'dropped', reason: 'clean' }, 0);
+    expect(onlyMessage('Editor lease taken over')).toEqual({
+      level: 'info',
+      tags: {
+        lease_state: 'mine',
+        lease_event: 'lost',
+        own_tab: false,
+        dirty: false,
+        post_status: 'draft',
+        flush_outcome: 'clean',
+        counted: true,
+      },
+      contexts: { lease: expect.objectContaining({ losses: 1 }) as unknown },
+    });
+  });
+
+  it('reports a loss with the counts as they were when it happened', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.failedOpen('stale');
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
+    const sent = onlyMessage('Editor lease taken over') as { contexts: { lease: object } };
+    expect(sent.contexts.lease).toMatchObject({ losses: 1, fail_opens: 0 });
+  });
+
+  it('gives each loss its own flush, however late the earlier one settles', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    const first = subject.flushStarted();
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.update(snapshot('mine', { dirty: true }));
+    const second = subject.flushStarted();
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+
+    subject.flushed({ kind: 'dropped', reason: 'conflict' }, first);
+    expect(messageNamed('Editor lease taken over')).toHaveLength(1);
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, second);
+    expect(
+      messageNamed('Editor lease taken over').map(([, sent]) => (sent as { tags: object }).tags),
+    ).toEqual([
+      expect.objectContaining({ flush_outcome: 'unsettled' }),
+      expect.objectContaining({ flush_outcome: 'not-draft' }),
+    ]);
+  });
+
+  it('gives a flush with no loss waiting to no later loss', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.flushed({ kind: 'dropped', reason: 'conflict' }, 0);
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    expect(messageNamed('Editor lease taken over')).toHaveLength(0);
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', flush_outcome: 'not-draft' },
+    });
+  });
+
+  it('sends a loss still waiting on its flush when the next loss comes', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
+    });
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
+    expect(messageNamed('Editor lease taken over')).toHaveLength(2);
+  });
+
+  it('ignores a flush that settles after the editor closed', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { lost: true, dirty: true }));
+    subject.dispose();
+    subject.flushed({ kind: 'dropped', reason: 'not-draft' }, 0);
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { flush_outcome: 'unsettled' },
+    });
+  });
+
+  it.each(['dispose', 'pageHidden', 'pageBackgrounded'] as const)(
+    'reports a loss whose flush has not settled when the editor goes (%s)',
+    (end) => {
+      const { subject } = telemetry();
+      subject.update(snapshot('mine', { dirty: true }));
+      subject.update(snapshot('other', { lost: true, dirty: true }));
+      subject[end]();
+      expect(onlyMessage('Editor lease taken over')).toMatchObject({
+        tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
+      });
+      subject.flushed({ kind: 'saved' } as never, 0);
+      expect(messageNamed('Editor lease taken over')).toHaveLength(1);
+    },
+  );
 
   it('says a save failed without a lost lease while the tab keeps it', () => {
     const { subject } = telemetry();
@@ -213,11 +342,27 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('mine', { heard: true }));
     expect(onlyMessage('Editor lease taken over')).toEqual({
       level: 'info',
-      tags: { lease_event: 'took', own_tab: true, heard: true, counted: true },
+      tags: {
+        lease_event: 'took',
+        own_tab: true,
+        heard: true,
+        took_result: 'mine',
+        counted: true,
+      },
       contexts: {
         lease: expect.objectContaining({ takeovers: 1 }) as unknown,
         lease_takeover: { wait_ms: 3_200 },
       },
+    });
+  });
+
+  it('says a takeover opened onto an outdated copy', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('other'));
+    subject.update(snapshot('taking'));
+    subject.update(snapshot('outdated', { dirty: true }));
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'took', took_result: 'outdated' },
     });
   });
 
@@ -297,10 +442,15 @@ describe('LeaseTelemetry', () => {
   it('reports typing a lost race discarded, by length and age only', () => {
     const { subject } = telemetry();
     subject.update(snapshot('free', { dirty: true }));
-    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 });
+    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 })(true);
     expect(onlyMessage('Editor lease discarded typing')).toEqual({
       level: 'warning',
-      tags: { lease_event: 'race_revert', dirty_age: '<2s', discard_size: '20-200', counted: true },
+      tags: {
+        lease_event: 'race_revert',
+        dirty_age: 'under-2s',
+        discard_size: '20-200',
+        counted: true,
+      },
       contexts: {
         lease: expect.objectContaining({ race_reverts: 1 }) as unknown,
         lease_discard: { chars_before: 120, chars_after: 80, dirty_ms: 1_500 },
@@ -309,21 +459,29 @@ describe('LeaseTelemetry', () => {
   });
 
   it.each([
-    [5_000, 130, 120, '2-10s', '<20'],
-    [10_001, 400, 120, '>10s', '>200'],
+    [5_000, 130, 120, '2-10s', 'under-20'],
+    [10_001, 400, 120, '10-60s', '200-2000'],
+    [90_000, 2_500, 100, '1-10min', 'over-2000'],
   ])('buckets typing %ims old from %i to %i characters', (dirtyMs, before, after, age, size) => {
     const { subject } = telemetry();
     subject.update(snapshot('free'));
-    subject.discardingTyping('race_revert', dirtyMs, { before, after });
+    subject.discardingTyping('race_revert', dirtyMs, { before, after })(true);
     expect(onlyMessage('Editor lease discarded typing')).toMatchObject({
       tags: { dirty_age: age, discard_size: size },
     });
   });
 
+  it('reports nothing for a revert that could not run, which falls back to a reload', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 1_500, { before: 120, after: 80 })(false);
+    expect(messages()).toEqual([]);
+  });
+
   it('leaves the size out when it cannot tell what is put back', () => {
     const { subject } = telemetry();
     subject.update(snapshot('free'));
-    subject.discardingTyping('race_revert', 500, { before: 40, after: null });
+    subject.discardingTyping('race_revert', 500, { before: 40, after: null })(true);
     const sent = onlyMessage('Editor lease discarded typing') as { tags: object };
     expect(sent.tags).not.toHaveProperty('discard_size');
   });
@@ -339,6 +497,9 @@ describe('LeaseTelemetry', () => {
         lease_fail_open: 'unsupported',
         was_holding: false,
         was_locked: true,
+        last_poll_status: 'none',
+        consecutive_failures: '0',
+        page_hidden: false,
         sample_rate: UNSUPPORTED_SAMPLE_RATE,
         counted: true,
       },
@@ -379,6 +540,9 @@ describe('LeaseTelemetry', () => {
           lease_fail_open: reason,
           was_holding: true,
           was_locked: false,
+          last_poll_status: 'none',
+          consecutive_failures: '0',
+          page_hidden: false,
           sample_rate: 1,
           counted: true,
         },
@@ -386,6 +550,42 @@ describe('LeaseTelemetry', () => {
       });
     },
   );
+
+  it.each([
+    [[], 'none', '0'],
+    [[0], '0', '1'],
+    [[200, 429, 429], '429', '2-4'],
+    [[503, 503, 503, 503, 503], '5xx', '5+'],
+    [[404], '404', '1'],
+    [[418], 'other', '1'],
+  ])(
+    'tags a fail-open after polls %j with the last answer and the failures since',
+    (polls, last, failures) => {
+      const { subject } = telemetry();
+      subject.update(snapshot('mine'));
+      for (const status of polls) {
+        subject.polled(status);
+      }
+      subject.failedOpen('stale');
+      expect(onlyMessage('Editor lease failed open')).toMatchObject({
+        tags: { last_poll_status: last, consecutive_failures: failures },
+      });
+    },
+  );
+
+  it('says a fail-open came while the page was hidden', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const { subject } = telemetry();
+    try {
+      subject.update(snapshot('pending'));
+      subject.failedOpen('first_answer');
+      expect(onlyMessage('Editor lease failed open')).toMatchObject({
+        tags: { page_hidden: true, last_poll_status: 'none' },
+      });
+    } finally {
+      visibility.mockRestore();
+    }
+  });
 
   it('only counts a missing endpoint in an editor open outside its sample', () => {
     const { subject } = telemetry({ random: UNSUPPORTED_SAMPLE_RATE });
@@ -429,7 +629,7 @@ describe('LeaseTelemetry', () => {
     subject.update(snapshot('off'));
     subject.failedOpen('stale');
     subject.failedOpen('unsupported');
-    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
+    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 })(true);
     subject.reloadDiscarded({ before: 40, after: 10 });
     subject.update(snapshot('outdated', { lost: true, dirty: true }));
     expect(messages()).toEqual([]);
@@ -443,7 +643,7 @@ describe('LeaseTelemetry', () => {
     subject.polled(200);
     subject.failedOpen('stale');
     subject.update(snapshot('other', { lost: true }));
-    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 });
+    subject.discardingTyping('race_revert', 500, { before: 40, after: 10 })(true);
     subject.reloadDiscarded({ before: 40, after: 10 });
     expect(messages()).toEqual([]);
     expect(Sentry.setContext).not.toHaveBeenCalled();
@@ -460,15 +660,169 @@ describe('LeaseTelemetry', () => {
     ['taking', 'catch_up'],
   ] as const)('reports an outdated lock reached from %s as %s, once', (from, event) => {
     const { subject } = telemetry();
-    subject.measureWith(() => ({ before: 260, after: 30 }));
+    subject.measureWith(
+      () => ({ before: 260, after: 30 }),
+      () => FACTS,
+    );
     subject.update(snapshot(from));
     subject.update(snapshot('outdated', { dirty: true }));
     subject.update(snapshot('outdated', { dirty: true, others: 1 }));
     expect(onlyMessage('Editor lease outdated')).toEqual({
       level: 'warning',
-      tags: { lease_event: event, discard_size: '>200', counted: true },
+      tags: {
+        lease_event: event,
+        discard_size: '200-2000',
+        post_status: 'published',
+        dirty_age: '1-10min',
+        counted: true,
+      },
       contexts: { lease: expect.objectContaining({ outdated: 1 }) as unknown },
     });
+  });
+
+  it.each(['lapse', 'recheck'] as const)(
+    'reports an outdated lock found by %s as such, even from an editing tab',
+    (outdatedBy) => {
+      const { subject } = telemetry();
+      subject.update(snapshot('mine'));
+      subject.update(snapshot('outdated', { dirty: true, outdatedBy }));
+      expect(onlyMessage('Editor lease outdated')).toMatchObject({
+        tags: { lease_event: outdatedBy },
+      });
+    },
+  );
+
+  it('reads rate-limited polls as failures, in the context a fail-open sends', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine'));
+    subject.polled(200);
+    subject.polled(429);
+    subject.polled(429);
+    subject.polled(429);
+    subject.failedOpen('stale');
+    expect(onlyMessage('Editor lease failed open')).toMatchObject({
+      contexts: {
+        lease: expect.objectContaining({
+          last_poll_status: 429,
+          consecutive_failures: 3,
+        }) as unknown,
+      },
+    });
+  });
+
+  it.each(['none', 'pending', 'free'] as const)(
+    'reports unsaved work locked behind a holder from %s, once per lock',
+    (from) => {
+      const { subject } = telemetry();
+      subject.update(snapshot(from, { dirty: true }));
+      subject.update(snapshot('other', { dirty: true }));
+      subject.update(snapshot('taking', { dirty: true }));
+      subject.update(snapshot('own_tab', { dirty: true }));
+      expect(onlyMessage('Editor lease locked unsaved work')).toEqual({
+        level: 'warning',
+        tags: {
+          lease_event: 'locked_unsaved',
+          lease_state: from,
+          own_tab: false,
+          held_lease: false,
+          post_status: 'published',
+          dirty_age: '1-10min',
+          counted: true,
+        },
+        contexts: { lease: expect.objectContaining({ unsaved_locks: 1 }) as unknown },
+      });
+    },
+  );
+
+  it('reports unsaved work once until the tab has nothing unsaved, however often it is locked', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('none', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    // Idle, then a catch-up read, then a stale fail-open: each locks the same work again.
+    subject.update(snapshot('pending', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('none', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(1);
+
+    subject.update(snapshot('free'));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(2);
+  });
+
+  it('leaves unsaved work a loss reported to the loss, though a catch-up read locks it again', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true, lost: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('pending', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toEqual([]);
+  });
+
+  it.each(['pending', 'none'] as const)(
+    'says unsaved work typed under the lease was locked after a %s spell lost it',
+    (spell) => {
+      const { subject } = telemetry();
+      subject.update(snapshot('mine'));
+      subject.update(snapshot('mine', { dirty: true }));
+      subject.update(snapshot(spell, { dirty: true }));
+      subject.update(snapshot('other', { dirty: true }));
+      expect(onlyMessage('Editor lease locked unsaved work')).toMatchObject({
+        tags: { lease_state: spell, held_lease: true },
+      });
+    },
+  );
+
+  it('says unsaved work was locked behind its own other tab', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('own_tab', { dirty: true }));
+    expect(onlyMessage('Editor lease locked unsaved work')).toMatchObject({
+      tags: { lease_state: 'free', own_tab: true },
+    });
+  });
+
+  it('leaves a lost race, a loss, an outdated copy and a clean tab to their own reports', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 3_000, { before: 10, after: 5 })(false);
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('pending', { dirty: true }));
+    subject.discardingTyping('race_revert', 3_000, { before: 10, after: 5 })(true);
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('mine', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true, lost: true }));
+    subject.update(snapshot('outdated', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free'));
+    subject.update(snapshot('other'));
+    expect(messageNamed('Editor lease locked unsaved work')).toEqual([]);
+  });
+
+  it('reports a lost race that discarded nothing, whatever the age of what is unsaved', () => {
+    const { subject } = telemetry();
+    // A save that landed while the writer kept typing leaves only seconds unsaved.
+    subject.measureWith(noLengths, () => ({ unsavedMs: 3_000, postStatus: 'draft' }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(onlyMessage('Editor lease locked unsaved work')).toMatchObject({
+      tags: { lease_state: 'free', dirty_age: '2-10s' },
+    });
+  });
+
+  it('reports the next lock after a lost race discarded its typing', () => {
+    const { subject } = telemetry();
+    subject.update(snapshot('free', { dirty: true }));
+    subject.discardingTyping('race_revert', 3_000, { before: 10, after: 5 })(true);
+    subject.update(snapshot('other', { dirty: true }));
+    subject.update(snapshot('free', { dirty: true }));
+    subject.update(snapshot('other', { dirty: true }));
+    expect(messageNamed('Editor lease locked unsaved work')).toHaveLength(1);
   });
 
   it('reports a new outdated lock once the last one ended', () => {
@@ -483,10 +837,20 @@ describe('LeaseTelemetry', () => {
   it('reports unsaved work discarded by a reload over an outdated copy', () => {
     const { subject } = telemetry();
     subject.update(snapshot('outdated', { dirty: true }));
-    subject.reloadDiscarded({ before: 50, after: 40 });
+    // As the document was before the reload, which leaves nothing unsaved.
+    subject.reloadDiscarded(
+      { before: 50, after: 40 },
+      { unsavedMs: 4_000_000, postStatus: 'draft' },
+    );
     expect(onlyMessage('Editor lease discarded typing')).toEqual({
       level: 'warning',
-      tags: { lease_event: 'reload_discarded', discard_size: '<20', counted: true },
+      tags: {
+        lease_event: 'reload_discarded',
+        discard_size: 'under-20',
+        post_status: 'draft',
+        dirty_age: '1-24h',
+        counted: true,
+      },
       contexts: { lease: expect.objectContaining({ reload_discards: 1 }) as unknown },
     });
   });
@@ -518,6 +882,58 @@ describe('useLeaseTelemetry', () => {
     });
     expect(messageNamed('Editor refused typing while locked')).toHaveLength(1);
   });
+
+  it('sends a loss still waiting on its flush when the page is hidden, and not when shown', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const hook = renderHook(
+      ({ state }) => {
+        const subject = useLeaseTelemetry(true);
+        useLeaseTelemetrySnapshot(subject, state, noLengths);
+      },
+      { initialProps: { state: snapshot('mine', { dirty: true }) } },
+    );
+    hook.rerender({ state: snapshot('other', { lost: true, dirty: true }) });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(messageNamed('Editor lease taken over')).toHaveLength(0);
+
+    visibility.mockReturnValue('hidden');
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(onlyMessage('Editor lease taken over')).toMatchObject({
+      tags: { lease_event: 'lost', flush_outcome: 'unsettled' },
+    });
+    visibility.mockRestore();
+  });
+
+  it('stops listening for the page hiding once the editor closes', () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const hook = renderHook(() => useLeaseTelemetry(true));
+    hook.unmount();
+    expect(removed).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
+    removed.mockRestore();
+    visibility.mockRestore();
+  });
+
+  it.each(['lapse', 'recheck'] as const)(
+    'reports an outdated lock found by %s as such',
+    (outdatedBy) => {
+      const hook = renderHook(
+        ({ state }) => {
+          const subject = useLeaseTelemetry(true);
+          useLeaseTelemetrySnapshot(subject, state, noLengths);
+        },
+        { initialProps: { state: snapshot('mine') } },
+      );
+      hook.rerender({ state: snapshot('outdated', { outdatedBy }) });
+      expect(onlyMessage('Editor lease outdated')).toMatchObject({
+        tags: { lease_event: outdatedBy },
+      });
+    },
+  );
 
   it('counts keys the editor refuses while locked, and none once it opens', () => {
     const hook = renderHook(

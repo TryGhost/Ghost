@@ -16,6 +16,7 @@ const { NotFoundError } = require('@tryghost/errors');
 const validator = require('@tryghost/validator');
 const crypto = require('crypto');
 const { hasActiveOffer } = require('../utils/has-active-offer');
+const { isSameEmailAddress } = require('../utils/same-email-address');
 const { afterCommit } = require('../../../../lib/after-commit');
 const { builder: f } = require('../../../../lib/filters');
 const {
@@ -121,6 +122,18 @@ const getMemberTierIds = async (member, memberStatus, bookshelfOptions) => {
         message: `Invalid member status ${_exhaustive}`,
       });
     }
+  }
+};
+
+/**
+ * Sending trims emails, so members whose emails differ only by the spaces around them are one
+ * recipient. Trimming every email written keeps a second such member from being saved.
+ *
+ * @param {{email?: unknown}} memberData
+ */
+const trimEmail = (memberData) => {
+  if (typeof memberData.email === 'string') {
+    memberData.email = memberData.email.trim();
   }
 };
 
@@ -466,15 +479,29 @@ module.exports = class MemberRepository {
     return await this._Member.findOne(data, options);
   }
 
+  /**
+   * Finds the member stored under this email address. Unlike `get({email})`, a member stored
+   * under a spelling that only the database collation treats as equal (accents, `ß`) is not
+   * returned: only a case-insensitive match of the stored address counts.
+   *
+   * @param {string} email
+   * @param {object} [options]
+   */
+  async getByEmail(email, options) {
+    const member = await this._Member.findOne({ email }, options);
+    if (!member || !isSameEmailAddress(member.get('email'), email)) {
+      return null;
+    }
+    return member;
+  }
+
   async getByToken(token, options) {
     const data = await this.tokenService.decodeToken(token);
 
-    return this.get(
-      {
-        email: data.sub,
-      },
-      options,
-    );
+    // The token names the address it was issued for. If that member's address has since
+    // changed, another member stored under a spelling only the collation treats as equal
+    // is not that member.
+    return this.getByEmail(data.sub, options);
   }
 
   _generateTransientId() {
@@ -545,6 +572,8 @@ module.exports = class MemberRepository {
 
     // Generate a random transient_id
     memberData.transient_id = await this._generateTransientId();
+
+    trimEmail(memberData);
 
     // Throw error if email is invalid using latest validator
     if (!validator.isEmail(memberData.email, { legacy: false })) {
@@ -700,7 +729,7 @@ module.exports = class MemberRepository {
         MemberSubscribeEvent.create(
           {
             memberId: member.id,
-            source: source,
+            source,
           },
           eventData.created_at,
         ),
@@ -819,6 +848,8 @@ module.exports = class MemberRepository {
       memberData.expertise = memberData.expertise.trim();
     }
 
+    trimEmail(memberData);
+
     // Determine if we need to fetch the initial member with relations
     const shouldUpdateProducts = this._stripeAPIService.configured && data.products;
 
@@ -935,6 +966,14 @@ module.exports = class MemberRepository {
           // CASE: We are changing products & there were no active stripe subscriptions - the member gets non-Stripe access
           memberStatusData.status = data.status || 'comped';
         }
+      } else if (
+        incomingProductIds.length === 0 &&
+        data.status === 'free' &&
+        initialMember.get('status') === 'gift'
+      ) {
+        // CASE: A gift is ending or being refunded, but its tier has already been removed, so there is no
+        // tier change to derive the status from. The gift was the member's only access - the member is "free"
+        memberStatusData.status = 'free';
       }
     }
 
@@ -1071,7 +1110,7 @@ module.exports = class MemberRepository {
         MemberSubscribeEvent.create(
           {
             memberId: member.id,
-            source: source,
+            source,
           },
           member.updated_at,
         ),
@@ -1235,9 +1274,7 @@ module.exports = class MemberRepository {
     const filterOptions = _.pick(options, ['transacting', 'context']);
 
     if (all !== true) {
-      // mongoTransformer carries the caller's checks on the filter, such as the Admin API's
-      // rejection of restricted fields
-      Object.assign(filterOptions, _.pick(options, ['filter', 'search', 'mongoTransformer']));
+      Object.assign(filterOptions, _.pick(options, ['filter', 'search']));
     }
 
     const selected = await this._Member.resolveFilter(filterOptions);
@@ -1272,9 +1309,7 @@ module.exports = class MemberRepository {
     const filterOptions = _.pick(options, ['transacting', 'context']);
 
     if (all !== true) {
-      // mongoTransformer carries the caller's checks on the filter, such as the Admin API's
-      // rejection of restricted fields
-      Object.assign(filterOptions, _.pick(options, ['filter', 'search', 'mongoTransformer']));
+      Object.assign(filterOptions, _.pick(options, ['filter', 'search']));
     }
     const selected = await this._Member.resolveFilter(filterOptions);
     const memberRows = await selected.query().select('members.id').distinct();
@@ -1752,7 +1787,7 @@ module.exports = class MemberRepository {
             tierId: ghostProduct?.get('id'),
             memberId: memberModel.id,
             subscriptionId: updatedStripeCustomerSubscriptionModel.get('id'),
-            offerId: offerId,
+            offerId,
             batchId: options.batch_id,
           });
           this.dispatchEvent(subscriptionActivatedEvent, options);
@@ -1819,8 +1854,8 @@ module.exports = class MemberRepository {
         tierId: ghostProduct?.get('id'),
         memberId: memberModel.id,
         subscriptionId: subscriptionToRecord.get('id'),
-        offerId: offerId,
-        attribution: attribution,
+        offerId,
+        attribution,
         batchId: options.batch_id,
       });
 
@@ -1843,7 +1878,7 @@ module.exports = class MemberRepository {
         await this.recordOfferRedemption(
           {
             memberId: memberModel.id,
-            offerId: offerId,
+            offerId,
             subscriptionId: subscriptionToRecord.get('id'),
           },
           options,
@@ -1856,8 +1891,8 @@ module.exports = class MemberRepository {
           tierId: ghostProduct?.get('id'),
           memberId: memberModel.id,
           subscriptionId: subscriptionToRecord.get('id'),
-          offerId: offerId,
-          attribution: attribution,
+          offerId,
+          attribution,
           batchId: options.batch_id,
         });
         this.dispatchEvent(subscriptionActivatedEvent, options);
@@ -1989,13 +2024,13 @@ module.exports = class MemberRepository {
       });
       // Edit member with updated products assoicated
       updatedMember = await this._Member.edit(
-        { status: status, products: memberProducts },
+        { status, products: memberProducts },
         { ...options, id: data.id },
       );
     } catch (e) {
       logging.error(`Failed to update member - ${data.id} - with related products`);
       logging.error(e);
-      updatedMember = await this._Member.edit({ status: status }, { ...options, id: data.id });
+      updatedMember = await this._Member.edit({ status }, { ...options, id: data.id });
       // The relation edit may have failed partially; report saved access, not the proposed tiers.
       memberProducts = (await updatedMember.related('products').fetch(options)).toJSON();
     }
@@ -2808,7 +2843,7 @@ module.exports = class MemberRepository {
           );
           await this.linkSubscription(
             {
-              id: id,
+              id,
               subscription: updatedSubscription,
             },
             options,

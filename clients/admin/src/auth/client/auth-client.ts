@@ -10,8 +10,6 @@
  */
 
 export type AuthErrorCode =
-  /** Sign in or forgot password: no staff user has that email address. */
-  | 'USER_NOT_FOUND'
   /** Sign in: the password does not match. */
   | 'INVALID_PASSWORD'
   /** Sign in: the account is locked and a reset email has already been sent. */

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 
+const { parseCondition } = require('../../../core/server/lib/filters');
 const testUtils = require('../../utils');
 const models = require('../../../core/server/models');
 const db = require('../../../core/server/data/db');
@@ -101,7 +102,7 @@ describe('Post Model: edit row locking', function () {
       db.knex.transaction((transacting: unknown) =>
         models.Post.findAll({
           ...owner,
-          filter: 'status:draft',
+          filter: parseCondition('status:draft'),
           withRelated: ['tags', 'authors', 'posts_meta'],
           transacting,
           forUpdate: true,

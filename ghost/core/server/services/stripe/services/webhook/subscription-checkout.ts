@@ -25,6 +25,7 @@ type Customer = Exclude<StripeCustomer, { deleted: true }>;
 
 /** The attributes of a member that a paid signup or upgrade reads. */
 interface MemberAttributes {
+  email: string;
   name: string | null;
   created_at: Date;
   status: string;
@@ -227,8 +228,11 @@ async function complete(
   if (!customer.email) {
     return { result: 'refused', reason: 'unusable_customer', owner: 'site', retry: true };
   }
-  const email = customer.email;
-  const member = await memberRepository.get({ email });
+  // Members are saved with trimmed emails; one saved before trimming can have the padded one.
+  const email = customer.email.trim();
+  const member =
+    (await memberRepository.get({ email })) ??
+    (email === customer.email ? null : await memberRepository.get({ email: customer.email }));
 
   // A Portal signup's success link is a magic link that creates the member when the buyer
   // lands back on the site, which can happen before this event arrives. That member was
@@ -258,8 +262,10 @@ async function complete(
     signupEmail === 'send' ||
     (signupEmail === 'unless_welcome_email' && !(await deps.isPaidWelcomeEmailActive()))
   ) {
-    // Not awaited: the checkout is complete whether or not the email goes out.
-    void deps.sendSignupEmail(email);
+    // Not awaited: the checkout is complete whether or not the email goes out. An existing
+    // member's link goes to their stored address: the lookup by the customer's address also
+    // matches spellings that differ in accents or `ß`, which are other mailboxes.
+    void deps.sendSignupEmail(member ? member.get('email') : email);
   }
   return { result: 'handled' };
 }

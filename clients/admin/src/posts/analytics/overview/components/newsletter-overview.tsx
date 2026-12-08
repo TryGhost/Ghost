@@ -57,7 +57,7 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
       clicked,
       openedRate: sent > 0 ? opened / sent : 0,
       clickedRate: sent > 0 ? clicked / sent : 0,
-      sent: sent,
+      sent,
     };
   }, [post]);
 

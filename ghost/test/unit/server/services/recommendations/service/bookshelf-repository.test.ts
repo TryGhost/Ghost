@@ -6,15 +6,8 @@ import {
   ModelClass,
   ModelInstance,
 } from '../../../../../../core/server/services/recommendations/service/bookshelf-repository';
-import {
-  type Condition,
-  type ParsedFilter,
-  parseFilter,
-} from '../../../../../../core/server/lib/filters';
-import {
-  type Transform,
-  ResolvedFilter,
-} from '../../../../../../core/server/models/base/plugins/resolved-filter';
+import { type Condition, type ParsedFilter } from '../../../../../../core/server/lib/filters';
+import { ResolvedFilter } from '../../../../../../core/server/models/base/plugins/resolved-filter';
 
 type SimpleEntity = {
   id: string;
@@ -126,14 +119,11 @@ class Model implements ModelClass<string> {
     return Promise.resolve(item);
   }
 
-  async resolveFilter(options: { filter?: string | Condition; mongoTransformer?: Transform }) {
-    const { filter, mongoTransformer } = options;
-    const parsed = typeof filter === 'string' ? parseFilter(filter) : filter?.node;
-    const matched = parsed && mongoTransformer ? await mongoTransformer(parsed, {}) : parsed;
+  async resolveFilter(options: { filter?: Condition }) {
     return new ResolvedFilter(
       { ...options },
       {
-        collection: () => this.filtered(matched),
+        collection: () => this.filtered(options.filter?.node),
         apply: () => {
           throw new Error('The repository only builds new queries');
         },

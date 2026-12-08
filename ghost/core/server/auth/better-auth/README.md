@@ -10,7 +10,14 @@ for the design.
 `auth:engine` is `legacy` (default) or `better-auth`. Under `legacy` boot never
 loads Better Auth, but its tables are there and the legacy engine keeps
 passwords in `user_accounts` (see [Passwords](#passwords)). Under
-`better-auth` boot builds the instance after settings.
+`better-auth` boot starts it after settings: `index.ts` exports `betterAuth`, a
+`defineModule` whose synchronous `create` is `createAuth()` and whose `start`
+waits for Better Auth's own setup, so that a bad setup fails boot. Bootstrap
+gathers its dependencies and starts it
+([`bootstrap/better-auth.ts`](../../../../bootstrap/better-auth.ts)), and boot
+registers the instance with Core's bridge. Readers call `getBetterAuth()` from
+[`composition/better-auth.ts`](../../../composition/better-auth.ts), which throws
+when nothing is registered, as under legacy. It is not a `defineService` root.
 
 Better Auth needs MySQL. On SQLite the config schema
 ([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns
@@ -50,11 +57,8 @@ authenticated ahead of the key check.
   (plan §3.1) from injected dependencies.
 - `rate-limit.ts`: the `customStorage` that maps native credential routes to
   Ghost's limiters.
-- `index.ts`: the boot-owned service root, exposed as `auth.betterAuth`. Boot
-  calls `init()`; consumers read `.service`. It is the one `defineService` root
-  outside `server/services`, so the
-  [service checks](../../services/README.md#roots-outside-this-directory) do
-  not apply to it.
+- `index.ts`: the `betterAuth` shared module, which bootstrap starts under the
+  engine (see [Engine](#engine)). It exports nothing else at runtime.
 - `plugins/staff-lifecycle.ts`: `ghostStaffLifecycle`, Ghost's staff status
   rules (plan §3.3). `/sign-in/email` keeps Better Auth's
   `INVALID_EMAIL_OR_PASSWORD` for an unknown email, a wrong password and a
@@ -135,10 +139,41 @@ and names it `__Secure-ghost-admin-api-session`, so a browser only accepts it
 over HTTPS, and `sameSite` is `none`; otherwise it is `lax`. Unlike the legacy
 cookie this follows the admin URL rather than the site URL, since the cookie
 lives on the admin origin: an HTTPS site with an HTTP admin URL still gets a
-cookie the browser accepts. It is not `__Host-`, which would need `Path=/` and
-send the admin session with every frontend request. Its `maxAge` is Better
-Auth's, in seconds, from `expiresIn`. The auth frame (`web/admin/app.js`)
-accepts either name.
+cookie the browser accepts. Its `maxAge` is Better Auth's, in seconds, from
+`expiresIn`. The auth frame (`web/admin/app.js`) accepts any of the names.
+
+When Ghost owns the whole admin host, the session and device-trust cookies are
+`__Host-` instead, with `Path=/`, so a browser only sends them back to that
+exact host and a sibling host can't set them. That needs an HTTPS admin URL
+whose hostname differs from the site's (cookies ignore the port), no path on
+the admin URL (one means a proxy serves Ghost under a prefix) and no
+subdirectory, which Ghost mounts on every host. Anywhere else `Path=/` would
+send the session to paths Ghost doesn't serve, so those setups keep the
+`__Secure-` cookie under `/ghost`. Better Auth has no `__Host-` option:
+`createAuth` names the cookies and sets `Secure` itself, and gives Better
+Auth's own cookies, such as `dont_remember`, a `__Host-better-auth.` prefix.
+
+A URL change that crosses that line renames both cookies, so staff sign in
+again, and, with device verification on, verify their device again. Adding a
+custom domain whose site moves off the admin host does this. Better Auth only
+reads the current names, and `ghostStaleCookies` expires the other prefix's
+cookies when a request carries them to sign-in, device verification or
+sign-out, so the old session isn't left in the browser to come back if the URL
+changes back.
+
+Another host under the same parent domain can set a cookie of the same name
+for the parent domain (cookie tossing), and the browser sends both copies.
+Better Auth reads only one of them, so a tossed copy could shadow the real
+session. When the request carries the session cookie more than once,
+`ghostSessionGate` checks each copy's signature and looks up the ones that
+pass: if exactly one is a live session, the request continues with only that
+copy; with none, or more than one, it runs anonymous. `/sign-out` instead
+revokes every copy whose signature passes, in one batch and without looking
+them up, so a tossed copy can't leave the real session alive after the
+browser's cookie is cleared. The device-trust cookie
+is honoured when any copy passes its HMAC check for the user signing in. Both
+log a warning, with the outcome but no values. A request with one copy costs
+no extra lookup.
 
 Better Auth reads the client IP, for session rows and its rate limiter, only
 from request headers. A client can set any header, so Ghost points
@@ -491,7 +526,10 @@ it on, sign-in asks for an email code (see
 Under `better-auth`, `POST /session` (`session-controller.ts`) calls
 `signInEmail` with headers only and `returnHeaders`, and forwards the session
 cookie, with the legacy body, `201`, rate limits and `userLogin` reset on
-success. `DELETE /session` calls `signOut` and answers `204`. Server-side calls skip Better
+success. `DELETE /session` calls `signOut` and answers `204`. Without an
+`Authorization` header it skips authentication and checks only the admin
+origin, so a repeated session cookie, which authentication would treat as
+anonymous, still reaches sign-out and is revoked. Server-side calls skip Better
 Auth's origin checks, so the controller keeps the legacy login-CSRF check. It
 answers Better Auth's `INVALID_EMAIL_OR_PASSWORD` with one generic error, a
 `422` `ValidationError` "Your email or password is incorrect." with no `code`,
@@ -544,8 +582,14 @@ replaces the browser's unverified session, as legacy regenerates it.
   new code, until `/device-verification/send` replaces it or it expires, as
   legacy caps a challenge until it is resent.
 - `POST /device-verification/send` emails a new code for the current session,
-  replacing the old one. `POST /device-verification/verify` `{code}` verifies
-  it, or answers `401 INVALID_CODE`. They count against the
+  replacing the old one. `POST /device-verification/verify` `{code}` replaces
+  the session with a new verified one, keeping its pinned origin and expiry
+  (a `rememberMe: false` sign-in stays one day), or answers
+  `401 INVALID_CODE`. The pending token is deleted rather than upgraded, so a
+  copy someone else holds (one planted in the browser by cookie tossing, say)
+  never gains access; legacy `PUT /session/verify` regenerates its session
+  for the same reason, after deleting the stored pending row, so a session
+  revoked or already verified by an overlapping request gets no replacement. They count against the
   `sendVerificationCode` and `userVerification` limiters, as
   `POST`/`PUT /session/verify` do, and every email against the per-user
   `verificationEmail` budget, which a verification resets. Server-side calls
@@ -564,10 +608,10 @@ replaces the browser's unverified session, as legacy regenerates it.
   before it spends the email budget, then locks the row before it stores a
   code; a revocation between the two spends budget but stores and sends
   nothing, and one after the commit still gets the email, whose code can't
-  verify a deleted session. Verifying consumes the code, then marks the session verified and
-  sets device trust with no await in between; a revocation after that
-  update still leaves the device-trust cookie, as it would for any session
-  revoked after verifying.
+  verify a deleted session. Verifying consumes the code, then deletes the
+  pending session and creates its replacement in one transaction; a
+  revocation that has already deleted the row answers `401` with no new
+  session or device trust.
 
 The plugin's endpoints and the inline `token` work through `auth.api` with
 the request's headers, for the `/session/verify` compatibility routes. Those,

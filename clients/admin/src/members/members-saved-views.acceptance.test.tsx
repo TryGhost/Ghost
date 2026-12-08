@@ -16,6 +16,7 @@ import {
   member,
   renderAdminApp,
   replaceSavedViewsElsewhere,
+  segmentFixture,
   segmentsBodyError,
   settleRequests,
   staffRole,
@@ -61,7 +62,7 @@ describe('Members saved views', () => {
     await renderAdminApp(vipRoute, {
       boot: {
         browseSegments: {
-          response: { segments: [{ id: 'vips', name: 'VIPs', filter: vipFilter }] },
+          response: { segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: vipFilter })] },
         },
       },
     });
@@ -77,7 +78,9 @@ describe('Members saved views', () => {
       await renderAdminApp(`/members?filter=${encodeURIComponent(savedFilter)}`, {
         boot: {
           browseSegments: {
-            response: { segments: [{ id: 'vips', name: 'VIPs', filter: savedFilter }] },
+            response: {
+              segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: savedFilter })],
+            },
           },
         },
       });
@@ -121,7 +124,7 @@ describe('Members saved views', () => {
 
     // The server recovers, and the members screen is opened again.
     fakeAdminEndpoint('GET', '/segments/', {
-      segments: [{ id: 'vips', name: 'VIPs', filter: vipFilter }],
+      segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: vipFilter })],
     });
     await sidebarScreen.navLink('Tags').click();
     await expect.element(membersScreen.manageViewButton()).not.toBeInTheDocument();

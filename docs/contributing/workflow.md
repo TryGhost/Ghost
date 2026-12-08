@@ -162,6 +162,12 @@ request should explain:
 
 Link the issue when one exists and include screenshots for visible UI changes.
 
+The description describes the change as it is now, not how it got there. When
+later commits change the approach, rewrite the description rather than
+appending to it. Keep it proportionate to the change: for testing, give each
+command with its decisive result in a line or two, not full logs. Cite only
+files in the repository.
+
 A draft pull request is fine for unfinished or experimental work, but it cannot
 be verified: CodeRabbit, the automated reviewer, does not review drafts
 automatically, and a draft is never verified even if you ask it for a review.
@@ -178,7 +184,8 @@ A pull request is verified, and ready for a maintainer to review, when:
   unresolved comments;
 - CI passes on the latest commit. Skipped jobs are expected when they are not
   relevant to the changed paths;
-- the description says how the change was tested.
+- the description matches the latest commit and says how the change was
+  tested.
 
 Address every CodeRabbit comment. Either fix it with a new commit, or reply
 explaining why you are not changing the code. Then resolve the conversation.

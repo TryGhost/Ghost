@@ -59,6 +59,8 @@ async function main() {
   await import('../../ghost/core/server/overrides.js');
   const { default: KnexMigrator } = await import('knex-migrator');
   const migrator = new KnexMigrator({ knexMigratorFilePath: root });
+  // Loading MigratorConfig.mts here also registers the adapter manager in
+  // Core's bridge, which the models imported below need when they load.
   await migrator.init();
   const { default: coreDb } = await import('../../ghost/core/server/data/db/index.js');
   db = coreDb;

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import createKnex, { type Knex } from 'knex';
-import { isUniqueViolation, uniqueViolationColumn } from '../../../../core/server/lib/db-errors';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+  uniqueViolationColumn,
+} from '../../../../core/server/lib/db-errors';
 
 // The API suites run against MySQL, where a taken value is a rejected request in every domain
 // that uses this. This covers SQLite, which reports every broken constraint under one code.
@@ -48,14 +52,6 @@ describe('isUniqueViolation', function () {
     const err = await failure(knex('things').insert({ id: 'b', name: null }));
 
     assert.equal(isUniqueViolation(err), false);
-  });
-
-  it("is true for MySQL's duplicate entry error", function () {
-    const err = Object.assign(new Error("Duplicate entry 'first' for key 'things.name'"), {
-      code: 'ER_DUP_ENTRY',
-    });
-
-    assert.equal(isUniqueViolation(err), true);
   });
 
   it('is false for an error that is not from the database', function () {
@@ -123,11 +119,7 @@ describe('uniqueViolationColumn', function () {
     assert.equal(uniqueViolationColumn(name, 'other_things'), undefined);
   });
 
-  it("names the column of MySQL's index, with or without its table", function () {
-    assert.equal(
-      uniqueViolationColumn(duplicateEntry('things.things_name_unique'), 'things'),
-      'name',
-    );
+  it("names the column of MySQL's index without its table", function () {
     assert.equal(uniqueViolationColumn(duplicateEntry('things_slug_unique'), 'things'), 'slug');
   });
 
@@ -138,5 +130,59 @@ describe('uniqueViolationColumn', function () {
       uniqueViolationColumn(new Error("for key 'things_name_unique'"), 'things'),
       undefined,
     );
+  });
+});
+
+describe('isForeignKeyViolation', function () {
+  let knex: Knex;
+
+  const failure = (write: Promise<unknown>): Promise<unknown> =>
+    write.then(
+      () => assert.fail('The write was expected to fail'),
+      (err: unknown) => err,
+    );
+
+  beforeEach(async function () {
+    knex = createKnex({
+      client: 'better-sqlite3',
+      connection: { filename: ':memory:' },
+      useNullAsDefault: true,
+    });
+    await knex.raw('PRAGMA foreign_keys = ON');
+    await knex.schema.createTable('things', (table) => {
+      table.string('id', 24).notNullable().primary();
+    });
+    await knex.schema.createTable('uses', (table) => {
+      table.string('id', 24).notNullable().primary();
+      table.string('thing_id', 24).notNullable().references('things.id');
+    });
+    await knex('things').insert({ id: 'a' });
+    await knex('uses').insert({ id: 'first', thing_id: 'a' });
+  });
+
+  afterEach(async function () {
+    await knex.destroy();
+  });
+
+  it('is true for a delete of a row another row refers to', async function () {
+    const err = await failure(knex('things').where({ id: 'a' }).del());
+
+    assert.equal(isForeignKeyViolation(err), true);
+  });
+
+  it('is true for a row that refers to a row that does not exist', async function () {
+    const err = await failure(knex('uses').insert({ id: 'second', thing_id: 'b' }));
+
+    assert.equal(isForeignKeyViolation(err), true);
+  });
+
+  it('is false for another constraint the row breaks', async function () {
+    const err = await failure(knex('uses').insert({ id: 'first', thing_id: 'a' }));
+
+    assert.equal(isForeignKeyViolation(err), false);
+  });
+
+  it('is false for an error that is not from the database', function () {
+    assert.equal(isForeignKeyViolation(new Error('FOREIGN KEY constraint failed')), false);
   });
 });

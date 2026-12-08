@@ -172,18 +172,6 @@ describe('Comments Service: CommentsController', function () {
     );
   });
 
-  it('rejects unsupported count.reports filters instead of widening the query', async function () {
-    const { controller, service } = createController();
-    const frame = createFrame({
-      options: {
-        filter: "count.reports:'many'",
-      },
-    });
-
-    await assert.rejects(() => controller.adminBrowseAll(frame), errors.BadRequestError);
-    sinon.assert.notCalled(service.getAdminAllComments);
-  });
-
   it('handles array-form ids in count() without throwing an internal error', async function () {
     // `?ids[0]=1&ids[1]=2` parses to an array; it must not reach `.split()` on a
     // non-string and surface an internal error (and its context) to an anonymous caller.

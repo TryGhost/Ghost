@@ -110,7 +110,7 @@ export const useBrowseNewsletters = createInfiniteQuery<
     const meta = pages[pages.length - 1].meta;
 
     return {
-      newsletters: newsletters,
+      newsletters,
       meta,
       isEnd: meta ? meta.pagination.pages === meta.pagination.page : true,
     };

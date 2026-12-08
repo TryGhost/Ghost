@@ -33,6 +33,8 @@ export class MembersListPage extends AdminPage {
   readonly saveViewButton: Locator;
   readonly editViewButton: Locator;
   readonly viewPopover: MemberViewPopover;
+  readonly saveSegmentButton: Locator;
+  readonly segmentNameInput: Locator;
   // Not part of this screen: openMemberByName reads it to tell a row click that landed
   // on the detail route from one the list navigated back out of.
   readonly memberDetailScreen: Locator;
@@ -60,6 +62,8 @@ export class MembersListPage extends AdminPage {
     this.saveViewButton = page.getByRole('button', { name: 'Save view', exact: true });
     this.editViewButton = page.getByRole('button', { name: 'Edit view', exact: true });
     this.viewPopover = new MemberViewPopover(page);
+    this.saveSegmentButton = page.getByRole('button', { name: 'Save segment', exact: true });
+    this.segmentNameInput = page.getByRole('textbox', { name: 'Segment name' });
     this.memberDetailScreen = page.getByTestId(membersSel.memberDetail);
   }
 
@@ -294,6 +298,16 @@ export class MembersListPage extends AdminPage {
     return this.getHashRoute().params.filter ?? null;
   }
 
+  async saveAsSegment(name: string): Promise<void> {
+    await this.saveSegmentButton.click();
+    await this.nameSegment(name);
+  }
+
+  async nameSegment(name: string): Promise<void> {
+    await this.segmentNameInput.fill(name);
+    await this.page.getByRole('button', { name: 'Save', exact: true }).click();
+  }
+
   getMenuItem(name: string | RegExp): Locator {
     return this.page.getByRole('menuitem', { name });
   }
@@ -374,6 +388,10 @@ export class MembersListPage extends AdminPage {
 
   getFilterItem(fieldName: string): Locator {
     return this.filterItems.filter({ hasText: fieldName });
+  }
+
+  async removeFilter(fieldName: string): Promise<void> {
+    await this.getFilterItem(fieldName).getByRole('button', { name: 'Remove filter' }).click();
   }
 
   async openFilterValue(fieldName: string): Promise<void> {

@@ -28,7 +28,7 @@ function formatter({
 }) {
   const formatterOptions = {
     style: 'currency',
-    currency: currency,
+    currency,
     currencyDisplay: currencyFormat,
   };
   if (numberFormat === 'short') {
@@ -88,7 +88,7 @@ module.exports = function price(planOrAmount, options) {
   if (currency) {
     return formatter({
       amount: amount && amount / 100,
-      currency: currency,
+      currency,
       currencyFormat,
       numberFormat,
       locale,

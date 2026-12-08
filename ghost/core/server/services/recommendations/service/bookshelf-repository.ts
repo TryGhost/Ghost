@@ -1,8 +1,7 @@
 import type { Knex } from 'knex';
-import { mapKeys, chainTransformers } from '@tryghost/mongo-utils';
 import errors from '@tryghost/errors';
-import type { Transform, ResolvedFilter } from '../../../models/base/plugins/resolved-filter';
-import { type Condition, builder as f } from '../../../lib/filters';
+import type { ResolvedFilter } from '../../../models/base/plugins/resolved-filter';
+import { type Condition, alias, builder as f, refine } from '../../../lib/filters';
 
 type Entity<T> = {
   id: T;
@@ -26,8 +25,7 @@ export type ModelClass<T> = {
   findOne: (data: { id: T }, options?: { require?: boolean }) => Promise<ModelInstance<T> | null>;
   add: (data: object) => Promise<ModelInstance<T>>;
   resolveFilter: (options: {
-    filter?: string | Condition;
-    mongoTransformer?: Transform;
+    filter?: Condition;
   }) => Promise<ResolvedFilter<FilteredCollection<T>>>;
 };
 
@@ -51,16 +49,14 @@ type OptionalPropertyOf<T extends object> = Exclude<
 export type OrderOption<T extends Entity<unknown> = Entity<unknown>> = Order<T>[];
 export type IncludeOption<T extends Entity<unknown> = Entity<unknown>> = OptionalPropertyOf<T>[];
 export type AllOptions<T extends Entity<unknown> = Entity<unknown>> = {
-  filter?: string;
+  filter?: Condition;
   order?: OrderOption<T>;
   page?: number;
   limit?: number;
   include?: IncludeOption<T>;
 };
 
-type FetchOptions<T extends Entity<unknown>> = Omit<AllOptions<T>, 'filter'> & {
-  filter?: string | Condition;
-};
+type FetchOptions<T extends Entity<unknown>> = AllOptions<T>;
 
 export abstract class BookshelfRepository<IDType extends f.Value, T extends Entity<IDType>> {
   protected Model: ModelClass<IDType>;
@@ -95,11 +91,8 @@ export abstract class BookshelfRepository<IDType extends f.Value, T extends Enti
       .join(',');
   }
 
-  /**
-   * Map all the fields in an NQL filter to the names of the model
-   */
-  #getNQLKeyTransformer() {
-    return chainTransformers(...mapKeys(this.getFieldToColumnMap()));
+  #withColumns(filter?: Condition): Condition | undefined {
+    return refine(filter, alias(this.getFieldToColumnMap()));
   }
 
   async save(entity: T): Promise<void> {
@@ -139,10 +132,7 @@ export abstract class BookshelfRepository<IDType extends f.Value, T extends Enti
       }
     }
 
-    const resolved = await this.Model.resolveFilter({
-      filter,
-      mongoTransformer: this.#getNQLKeyTransformer(),
-    });
+    const resolved = await this.Model.resolveFilter({ filter: this.#withColumns(filter) });
     const collection = resolved.collection();
     const orderString = this.#orderToString(order);
 
@@ -194,11 +184,8 @@ export abstract class BookshelfRepository<IDType extends f.Value, T extends Enti
     });
   }
 
-  async getCount({ filter }: { filter?: string } = {}): Promise<number> {
-    const resolved = await this.Model.resolveFilter({
-      filter,
-      mongoTransformer: this.#getNQLKeyTransformer(),
-    });
+  async getCount({ filter }: { filter?: Condition } = {}): Promise<number> {
+    const resolved = await this.Model.resolveFilter({ filter: this.#withColumns(filter) });
     return await resolved.collection().count();
   }
 
@@ -206,15 +193,12 @@ export abstract class BookshelfRepository<IDType extends f.Value, T extends Enti
     filter,
     groupBy,
   }: {
-    filter?: string;
+    filter?: Condition;
     groupBy: K;
   }): Promise<({ count: number } & Record<K, T[K]>)[]> {
     const columnName = this.#entityFieldToColumn(groupBy);
 
-    const resolved = await this.Model.resolveFilter({
-      filter,
-      mongoTransformer: this.#getNQLKeyTransformer(),
-    });
+    const resolved = await this.Model.resolveFilter({ filter: this.#withColumns(filter) });
     const data = (await resolved
       .query()
       .select(columnName)

@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { GhostAuth } from './create-auth';
+import { getBetterAuth } from '../../../composition/better-auth';
 
 /** What an installation's OAuth client is kept in step with. */
 export interface AppTokenInstallation {
@@ -145,7 +146,7 @@ let appTokens: AppTokens | undefined;
 export default function getAppTokens(): AppTokens {
   appTokens ??= createAppTokens({
     isBetterAuth: () => require('../index').isBetterAuth,
-    getAuth: () => appTokensAuth(require('./index').default.service),
+    getAuth: () => appTokensAuth(getBetterAuth()),
   });
   return appTokens;
 }

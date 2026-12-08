@@ -5,7 +5,11 @@ const ObjectID = require('bson-objectid').default;
 const PostLink = require('../../../../../core/server/services/link-tracking/post-link');
 const RedirectEvent = require('../../../../../core/server/services/link-redirection/redirect-event');
 const errors = require('@tryghost/errors');
-const { parseFilter } = require('../../../../../core/server/lib/filters');
+const {
+  builder: f,
+  parseCondition,
+  parseFilter,
+} = require('../../../../../core/server/lib/filters');
 const { escapeNqlString } = require('@tryghost/nql-string');
 
 describe('LinkClickTrackingService', function () {
@@ -36,10 +40,11 @@ describe('LinkClickTrackingService', function () {
           getAll,
         },
       });
-      const links = await service.getLinks({ filter: 'post_id:1' });
+      const filter = f.eq('post_id', '1');
+      const links = await service.getLinks({ filter });
 
       // Check called with filter
-      assert.ok(getAll.calledOnceWithExactly({ filter: 'post_id:1' }));
+      assert.ok(getAll.calledOnceWithExactly({ filter }));
 
       // Check returned value
       assert.deepEqual(links, ['test']);
@@ -338,7 +343,7 @@ describe('LinkClickTrackingService', function () {
         },
       });
       const options = {
-        filter: `post_id:1+to:'https://test.com'`,
+        filter: parseCondition(`post_id:1+to:'https://test.com'`),
       };
 
       const result = await service.bulkEdit(
@@ -383,7 +388,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/path'",
+        filter: parseCondition("post_id:1+to:'https://example.com/path'"),
       };
 
       const data = {
@@ -435,7 +440,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/path%2Ftestpath'",
+        filter: parseCondition("post_id:1+to:'https://example.com/path%2Ftestpath'"),
       };
 
       const data = {
@@ -501,7 +506,7 @@ describe('LinkClickTrackingService', function () {
             meta: { link: { to: 'https://example.com/fixed' } },
           },
           {
-            filter: `post_id:'1'+to:${escapeNqlString(url)}`,
+            filter: parseCondition(`post_id:'1'+to:${escapeNqlString(url)}`),
           },
         );
 
@@ -536,7 +541,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: 'invalid_filter',
+        filter: f.eq('post_id', '1'),
       };
 
       const data = {
@@ -573,7 +578,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/subscripe?ref=Test-newsletter'",
+        filter: parseCondition("post_id:1+to:'https://example.com/subscripe?ref=Test-newsletter'"),
       };
 
       await service.bulkEdit(
@@ -614,7 +619,7 @@ describe('LinkClickTrackingService', function () {
       });
 
       const options = {
-        filter: "post_id:1+to:'https://example.com/original?ref=Test-newsletter'",
+        filter: parseCondition("post_id:1+to:'https://example.com/original?ref=Test-newsletter'"),
       };
 
       await service.bulkEdit(

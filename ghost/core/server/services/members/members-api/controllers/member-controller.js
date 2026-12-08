@@ -47,7 +47,8 @@ module.exports = class MemberController {
 
   async updateEmailAddress(req, res) {
     const identity = req.body.identity;
-    const email = req.body.email;
+    // Sending trims emails, so the member must not be saved with a padded one.
+    const email = typeof req.body.email === 'string' ? req.body.email.trim() : req.body.email;
     const options = {
       forceEmailType: true,
     };
@@ -58,7 +59,7 @@ module.exports = class MemberController {
     }
 
     const blockedEmailDomains = this._settingsCache.get('all_blocked_email_domains');
-    const emailDomain = req.body.email.split('@')[1]?.toLowerCase();
+    const emailDomain = email.split('@')[1]?.toLowerCase();
     if (emailDomain && blockedEmailDomains.includes(emailDomain)) {
       throw new errors.BadRequestError({
         message: tpl(messages.blockedEmailDomain),
@@ -66,12 +67,23 @@ module.exports = class MemberController {
     }
 
     const tokenData = {};
+    let memberId;
     try {
       const member = await this._memberRepository.getByToken(identity);
       tokenData.oldEmail = member.get('email');
+      memberId = member.id;
     } catch (err) {
       res.writeHead(401);
       return res.end('Unauthorized.');
+    }
+
+    // An address the database treats as equal to another member's (same letters ignoring case,
+    // accents or `ß`) can't be stored for this member, so no confirmation link is sent for it.
+    // The response is the same as when the link is sent, so it doesn't reveal other members.
+    const existing = await this._memberRepository.get({ email });
+    if (existing && existing.id !== memberId) {
+      res.writeHead(201);
+      return res.end('Created.');
     }
 
     try {
@@ -140,8 +152,10 @@ module.exports = class MemberController {
           });
         }
 
-        const claims = await this._tokenService.decodeToken(identity);
-        email = claims && claims.sub;
+        // Only the member stored under the token's address; the subscription lookups below
+        // use its stored address, which the database matches to that member alone.
+        const member = await this._memberRepository.getByToken(identity);
+        email = member ? member.get('email') : null;
       } catch (err) {
         res.writeHead(401);
         return res.end('Unauthorized');
@@ -332,8 +346,10 @@ module.exports = class MemberController {
 
       let email;
       try {
-        const claims = await this._tokenService.decodeToken(identity);
-        email = claims && claims.sub;
+        // Only the member stored under the token's address; the subscription lookups below
+        // use its stored address, which the database matches to that member alone.
+        const member = await this._memberRepository.getByToken(identity);
+        email = member ? member.get('email') : null;
       } catch (err) {
         res.writeHead(401);
         return res.end('Unauthorized');

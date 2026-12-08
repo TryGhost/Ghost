@@ -1,60 +1,99 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import path from 'node:path';
+import sinon from 'sinon';
+import { loadBootFunction } from './harness';
 
-const ghostRoot = path.join(__dirname, '../../..');
-const fixture = path.join(ghostRoot, 'test/utils/fixtures/logging-composition.ts');
+// Step 0 ends the process on failure; this stops the boot at that point.
+class Exited extends Error {}
 
-// Each case runs in a fresh process: the logger is per thread and lives on
-// globalThis, so only a new process shows what boot does on a cold start.
-function compose(...args: string[]) {
-  const result = spawnSync(
-    process.execPath,
-    ['--conditions=source', '--import=tsx', fixture, ...args],
-    { cwd: ghostRoot, encoding: 'utf8', env: { ...process.env, NODE_ENV: 'testing' } },
+function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
+  const config = { name: 'config' };
+  const exit = sinon.stub().throws(new Exited());
+  const consoleError = sinon.stub();
+  const bootGhost = loadBootFunction(
+    'bootGhost',
+    // As boot.js requires it: with `utils`, which its failure handling reads.
+    { '@tryghost/version': {}, '@tryghost/errors': require('@tryghost/errors'), ...modules },
+    {
+      fallback(name) {
+        if (name === './shared/config') {
+          steps.push('config');
+          return config;
+        }
+        if (name === '@tryghost/metrics') {
+          return {};
+        }
+        if (name === './shared/flush') {
+          return { flushLogsAndMetrics: async () => {} };
+        }
+        // Anything else ends the boot, so a test sees what step 0 did before it.
+        steps.push(name);
+        throw new Error(`Step 0 should not load ${name}`);
+      },
+      globals: { process: { exit, on() {} }, console: { error: consoleError }, Date },
+    },
   );
-  // Stack frames are left out: Vitest tries to load source maps for them.
-  const error = result.stderr
-    .split('\n')
-    .filter((line) => !/^\s+at /.test(line))
-    .join('\n');
-  assert.equal(result.status, 0, `Composition failed:\n${error}`);
-  return JSON.parse(result.stdout.trim().split('\n').at(-1)!);
+  return { bootGhost, exit, consoleError };
 }
 
-describe('Boot logging composition', function () {
-  it('gives legacy imports and the export requests service one logger on a cold start', function () {
-    const result = compose();
+describe('Boot step 0: logging and site dependencies', function () {
+  it('composes logging after config, and on failure reports it on the console and exits', async function () {
+    const failure = new Error('Something loaded @tryghost/logging before boot provided the logger');
+    const steps: string[] = [];
+    const { bootGhost, exit, consoleError } = createBoot(steps);
 
-    assert.equal(result.builtBeforeBoot, false);
-    assert.equal(result.repeated, true);
-    assert.equal(result.legacyIsProvided, true);
-    assert.equal(result.serviceLogged, true);
+    await assert.rejects(
+      bootGhost({
+        composition: {
+          provideLogger() {
+            steps.push('logging');
+            throw failure;
+          },
+        },
+      }),
+      Exited,
+    );
 
-    // The logger is configured from loggingrc, as the legacy import built it.
-    const { loggingrc, logger } = result;
-    assert.equal(logger.env, loggingrc.env);
-    assert.equal(logger.domain, loggingrc.domain);
-    assert.equal(logger.path, loggingrc.path.replace(/\/?$/, '/'));
-    assert.equal(logger.level, loggingrc.level);
-    assert.deepEqual(logger.transports, loggingrc.transports);
-    assert.deepEqual(logger.rotation, loggingrc.rotation);
-    assert.deepEqual(logger.metadata, loggingrc.metadata);
-    assert.ok(logger.metadata.version);
-
-    // Metrics still reads its configuration from loggingrc.
-    assert.deepEqual(result.metricsMetadata, loggingrc.metrics.metadata);
+    assert.deepEqual(steps, ['config', 'logging']);
+    sinon.assert.calledOnceWithExactly(consoleError, failure);
+    sinon.assert.calledOnceWithExactly(exit, 1);
   });
 
-  it('refuses to provide the logger after an early legacy import built one', function () {
-    const result = compose('early');
+  it('exits when the caller passes no composition', async function () {
+    const { bootGhost, exit, consoleError } = createBoot([]);
 
-    assert.equal(result.builtBeforeBoot, true);
-    assert.match(
-      result.rejectedEarly,
-      /^IncorrectUsageError: Something loaded @tryghost\/logging before boot provided the logger/,
+    await assert.rejects(bootGhost({}), Exited);
+
+    assert.match(String(consoleError.firstCall.args[0]), /needs a composition option/);
+    sinon.assert.calledOnceWithExactly(exit, 1);
+  });
+
+  it('builds the adapter manager after logging and registers it in the bridge before anything else loads', async function () {
+    const steps: string[] = [];
+    const adapterManager = { name: 'adapter manager' };
+    const registerAdapterManager = sinon.spy((_manager: unknown) => {
+      steps.push('register');
+    });
+    const { bootGhost, exit } = createBoot(steps, { './composition': { registerAdapterManager } });
+
+    await assert.rejects(
+      bootGhost({
+        composition: {
+          provideLogger() {
+            steps.push('logging');
+            return { error() {} };
+          },
+          provideAdapterManager() {
+            steps.push('adapters');
+            return adapterManager;
+          },
+        },
+      }),
+      Exited,
     );
-    // The early logger is left in place, not replaced.
-    assert.equal(result.legacyStillEarly, true);
+
+    // Step 1 loads Sentry first; the boot stops there.
+    assert.deepEqual(steps, ['config', 'logging', 'adapters', 'register', './shared/sentry']);
+    sinon.assert.calledOnceWithExactly(registerAdapterManager, adapterManager);
+    sinon.assert.calledOnceWithExactly(exit, 2);
   });
 });

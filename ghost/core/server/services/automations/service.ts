@@ -4,10 +4,9 @@ import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
-import { oneAtATime } from '../../../shared/one-at-a-time';
+import { oneAtATime, SoonestTimer } from '#support/async';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
-import { SoonestTimer } from '../../lib/soonest-timer';
 import * as automationsApi from './automations-api';
 import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
@@ -27,6 +26,7 @@ type AutomationsServiceOptions = {
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
   siteUuid: unknown;
+  isEmailVerificationRequired: () => Promise<boolean>;
 };
 
 const scheduleAutomationEmailAnalyticsJob = () =>
@@ -64,6 +64,7 @@ export class AutomationsService {
     schedulerAdapter,
     internalKeys,
     siteUuid,
+    isEmailVerificationRequired,
   }: AutomationsServiceOptions): void {
     const isInitialized = Boolean(this.#enqueuePollAt);
     if (isInitialized) {
@@ -143,6 +144,7 @@ export class AutomationsService {
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
+          isEmailVerificationRequired,
         }),
       ),
     );

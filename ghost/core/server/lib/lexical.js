@@ -187,7 +187,7 @@ module.exports = {
         context: 'The html-to-lexical package was not installed',
         help: 'Please review any errors from the install process by checking the Ghost logs',
         code: 'HTML_TO_LEXICAL_INSTALLATION',
-        err: err,
+        err,
       });
     }
   },

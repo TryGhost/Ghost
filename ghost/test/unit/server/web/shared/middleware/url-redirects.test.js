@@ -13,7 +13,7 @@ describe('url redirects', function () {
   beforeEach(function () {
     req = {
       get vhost() {
-        return { host: host };
+        return { host };
       },
     };
     res = {

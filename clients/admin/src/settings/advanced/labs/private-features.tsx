@@ -51,7 +51,8 @@ const features: Feature[] = [
   },
   {
     title: 'Admin 7 · Mobile hardening',
-    description: 'Preview responsive Admin improvements, independently of Admin 7 · Design.',
+    description:
+      'Preview upcoming responsive Admin improvements, independently of Admin 7 · Design.',
     flag: 'admin7Mobile',
   },
   {
@@ -116,7 +117,7 @@ const features: Feature[] = [
     title: 'Editor lease',
     description:
       'Let one editor tab at a time edit a post or page. Others open it read-only and can take over. Needs editor presence polling.',
-    flag: 'editorLease',
+    flag: 'editorLeaseV2',
   },
   {
     title: 'OAuth bridge',

@@ -5,7 +5,6 @@ import { loadBootFunction } from './harness';
 
 function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const stripe = sinon.stub().resolves();
-  const emailAddress = sinon.stub();
   // These initializers are synchronous in production.
   const gifts = sinon.stub();
   const analytics = sinon.stub();
@@ -15,6 +14,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Recommendations initializes synchronously and reads the mentions fields during its call.
   const recommendations = sinon.stub();
   const media = sinon.stub().resolves();
+  const tagsPublic = sinon.stub().resolves();
+  const postsPublic = sinon.stub().resolves();
+  const stats = sinon.stub().resolves();
+  const editorPresence = sinon.stub().resolves();
   const email = sinon.stub().resolves();
   const donations = sinon.stub().resolves();
   const tiers = sinon.stub().resolves();
@@ -45,18 +48,17 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     service: {},
   };
   const scheduler = { run() {}, rescheduleOnBoot };
+  const site = { adapterManager: { getAdapter: () => scheduler }, mail: { senderPolicy: {} } };
   // Permissive: initServices has many dependencies, and only those listed here matter to these
   // tests. Every other dependency gets a generic service.
   const initServices = loadBootFunction(
     'initServices',
     {
       'node:assert/strict': assert,
-      './server/services/adapter-manager': { default: { getAdapter: () => scheduler } },
       './server/adapters/scheduling/error-capture': { withErrorCapture: (value: unknown) => value },
       './shared/url-utils': { default: { urlFor: () => 'https://example.com/ghost/api/admin' } },
       './shared/settings-cache': { get: () => 'site-id' },
       './server/services/stripe': { init: stripe },
-      './server/services/email-address': { init: emailAddress },
       './server/services/gifts': {
         init: gifts,
         deliveryService: {},
@@ -74,6 +76,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
         init: analytics,
       },
       './server/services/email-service': { init: email, service: {} },
+      './server/services/email-service/tracking': { emailTracking: () => ({}) },
       './server/services/email-suppression-list': emailSuppressionList,
       './server/services/donations': { default: { init: donations } },
       './server/services/tiers': { default: { init: tiers } },
@@ -85,19 +88,33 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/indexnow-ping': { default: { init: indexnow, stop: indexnowStop } },
       './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
       './server/services/media-inliner': { default: { init: media, service: {} } },
+      './server/services/tags-public': { default: { init: tagsPublic } },
+      './server/services/posts-public': { default: { init: postsPublic } },
+      './server/services/stats': { default: { init: stats } },
+      './server/services/editor-presence': { default: { init: editorPresence } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
-      './server/models': { Member: { readSegmentsWith: sinon.stub() } },
+      './server/services/posts/segment-bindings': { PostSegmentBindingsService: class {} },
+      './server/models': {
+        Member: { readSegmentsWith: sinon.stub() },
+        Post: { bindSegmentsWith: sinon.stub() },
+      },
     },
     { fallback: () => ({ ...genericService, default: genericService }) },
   );
   return {
     initServices: (ghostServer?: { registerCleanupTask: sinon.SinonStub }): Promise<void> =>
-      initServices({ config: {}, prometheusClient: null, jobsService, ghostServer }),
+      initServices({
+        config: {},
+        prometheusClient: null,
+        jobsService,
+        ghostServer,
+        site,
+      }),
+    site,
     stripe,
-    emailAddress,
     gifts,
     oembed,
     mentions,
@@ -105,6 +122,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     analytics,
     emailSuppressionList,
     media,
+    tagsPublic,
+    postsPublic,
+    stats,
+    editorPresence,
     email,
     donations,
     tiers,
@@ -124,26 +145,6 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     reschedule,
   };
 }
-
-it('initializes email address policy before constructing its dependent services', async function () {
-  const boot = createServicesHarness();
-  await boot.initServices();
-
-  sinon.assert.calledOnce(boot.emailAddress);
-  sinon.assert.callOrder(boot.emailAddress, boot.stripe, boot.gifts, boot.email);
-});
-
-it('propagates email address construction failure before initializing dependent services', async function () {
-  const boot = createServicesHarness();
-  const failure = new Error('email address construction failed');
-  boot.emailAddress.throws(failure);
-
-  await assert.rejects(boot.initServices(), (error) => error === failure);
-
-  for (const dependency of [boot.stripe, boot.gifts, boot.email, boot.register, boot.start]) {
-    sinon.assert.notCalled(dependency);
-  }
-});
 
 it('initializes dependencies and starts jobs before calling automations init', async function () {
   const boot = createServicesHarness();
@@ -166,6 +167,22 @@ it('passes the eager email suppression list to email analytics before calling it
   assert.equal(boot.analytics.firstCall.args[0].emailSuppressionList, boot.emailSuppressionList);
   sinon.assert.calledOnce(boot.emailSuppressionList.init);
   sinon.assert.callOrder(boot.analytics, boot.emailSuppressionList.init);
+});
+
+it('passes the site dependencies to the roots that look up adapters', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  for (const root of [
+    boot.oembed,
+    boot.stats,
+    boot.tagsPublic,
+    boot.postsPublic,
+    boot.media,
+    boot.editorPresence,
+  ]) {
+    sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
+  }
 });
 
 it('passes the ready signing keys service to job registration', async function () {
@@ -306,9 +323,9 @@ it('waits for link tracking before initializing member welcome emails, then init
     await startup;
   }
 
-  sinon.assert.calledOnce(boot.memberWelcomeEmails);
+  // It takes the sender policy from the site dependencies boot hands it.
+  sinon.assert.calledOnceWithExactly(boot.memberWelcomeEmails, sinon.match.same(boot.site));
   sinon.assert.callOrder(
-    boot.emailAddress,
     boot.linkTracking,
     boot.memberWelcomeEmails,
     boot.register,

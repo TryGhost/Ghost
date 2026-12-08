@@ -1,0 +1,17 @@
+import type loggingFactory from '@tryghost/logging/factory';
+import { registerLegacyLogger } from './legacy-logging-bridge';
+
+/**
+ * Returns this thread's logger, built by Foundation from `ghost/loggingrc.js`
+ * the first time and the same logger on every later call.
+ *
+ * Call it after config has loaded and before anything loads
+ * `@tryghost/logging`: direct imports then share this logger, and it throws if
+ * one of them built its own first.
+ */
+export function provideLogger(): loggingFactory.GhostLogger {
+  return registerLegacyLogger(() => {
+    const { createLogger } = require('#foundation/logging');
+    return createLogger(require('../loggingrc'));
+  });
+}

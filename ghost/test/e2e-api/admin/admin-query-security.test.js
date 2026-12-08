@@ -75,9 +75,7 @@ describe('Admin API restricted query fields', function () {
       assert.ok(body.invites.every((invite) => invite.token === undefined));
     });
 
-    it('ignores token filters instead of answering the prefix oracle', async function () {
-      const { body: expected } = await agent.get('invites/?limit=all').expectStatus(200);
-
+    it('rejects token filters instead of answering the prefix oracle', async function () {
       for (const key of ['token', 'invites.token']) {
         for (const predicate of [
           `~^'${token.slice(0, 1)}'`,
@@ -86,10 +84,15 @@ describe('Admin API restricted query fields', function () {
           `~^'definitely-not-the-token'`,
           `'${token}'`,
         ]) {
-          const { body } = await agent
+          await agent
             .get(`invites/?limit=all&filter=${encodeURIComponent(`${key}:${predicate}`)}`)
-            .expectStatus(200);
-          assert.deepEqual(body, expected);
+            .expectStatus(400)
+            .expect(({ body }) => {
+              assert.equal(
+                body.errors[0].context,
+                `Error parsing filter Filtering by ${key} is not allowed.`,
+              );
+            });
         }
       }
     });
@@ -108,13 +111,9 @@ describe('Admin API restricted query fields', function () {
     it('closes the token oracle for an editor, who can browse invites but not read tokens', async function () {
       await agent.loginAsEditor();
       try {
-        const { body: expected } = await agent.get('invites/?limit=all').expectStatus(200);
-        assert.ok(expected.invites.length > 1);
-
-        const { body } = await agent
+        await agent
           .get(`invites/?limit=all&filter=${encodeURIComponent(`token:~^'${token.slice(0, 4)}'`)}`)
-          .expectStatus(200);
-        assert.deepEqual(body, expected);
+          .expectStatus(400);
 
         await agent.get('invites/?order=token%20ASC').expectStatus(400);
         await agent.get('invites/?order=oken%20ASC').expectStatus(400);

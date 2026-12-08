@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { isDeepStrictEqual } = require('node:util');
 const sinon = require('sinon');
 const moment = require('moment');
+const logging = require('@tryghost/logging');
 const testUtils = require('../../../../utils');
 const { Post } = require('../../../../../core/server/models/post');
 const events = require('../../../../../core/server/lib/common/events');
@@ -351,6 +352,53 @@ describe('PostScheduling', function () {
       sinon.assert.notCalled(adapter.unschedule);
       sinon.assert.calledOnce(adapter.schedule);
       assert(adapter.schedule.args[0][0].extra.idempotencyKey);
+    });
+
+    it('logs and skips a post with an invalid published_at instead of throwing', async function () {
+      // Outcome: one bad row can no longer abort boot; the valid posts
+      // around it are still scheduled.
+      const createPost = (overrides) =>
+        Post.forge(
+          testUtils.DataGenerator.forKnex.createPost({
+            lexical: testUtils.DataGenerator.markdownToLexical('something'),
+            ...overrides,
+          }),
+        );
+      const valid = [createPost({ id: 5001 }), createPost({ id: 5004 })];
+      const invalid = [
+        createPost({ id: 5002, published_at: null }),
+        createPost({ id: 5003, published_at: new Date(Number.NaN) }),
+      ];
+      sinon.stub(Post, 'findAll').callsFake(({ filter }) => {
+        return Promise.resolve(
+          isDeepStrictEqual(filter.node, parseFilter('status:scheduled+type:post'))
+            ? [valid[0], ...invalid, valid[1]]
+            : [],
+        );
+      });
+      const logError = sinon.stub(logging, 'error');
+      adapter.dedupesByIdempotencyKey = true;
+
+      const service = new PostScheduling({
+        apiUrl: 'http://scheduler.local:1111/',
+        internalKeys,
+        adapter,
+      });
+      await service.rescheduleAll();
+
+      sinon.assert.calledTwice(adapter.schedule);
+      assert.deepEqual(
+        adapter.schedule.args.map(([job]) => job.time),
+        valid.map((post) => moment(post.get('published_at')).valueOf()),
+      );
+      sinon.assert.calledTwice(logError);
+      assert.deepEqual(
+        logError.args.map(([data]) => [data.event.name, data.resource, data.id]),
+        [
+          ['post-scheduling.reschedule-all.error', 'post', 5002],
+          ['post-scheduling.reschedule-all.error', 'post', 5003],
+        ],
+      );
     });
 
     it('rotation still unschedules when the adapter dedupes by idempotency key', async function () {

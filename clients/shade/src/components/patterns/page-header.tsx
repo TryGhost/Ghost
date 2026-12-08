@@ -220,9 +220,11 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
 }
 
 /**
- * `Title` accepts heading text plus optional `Count`, `Description`, and `Meta`
- * children. `Count` flows inline inside the H1; `Description` and `Meta` stack
- * below the heading.
+ * `Title` accepts heading text plus optional `Breadcrumb`, `Count`,
+ * `Description`, and `Meta` children. `Count` flows inline inside the H1;
+ * `Description` and `Meta` stack below the heading. A `Breadcrumb` stacks
+ * above it, so under a large title it is drawn above the large heading
+ * rather than in the header row beside it.
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
   const largeTitle = React.useContext(PageHeaderLargeTitleContext);
@@ -231,22 +233,31 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
 
   const headingChildren: React.ReactNode[] = [];
   const subTextChildren: React.ReactNode[] = [];
+  const aboveChildren: React.ReactNode[] = [];
 
-  React.Children.forEach(children, (child) => {
-    if (!React.isValidElement(child)) {
-      headingChildren.push(child);
-      return;
-    }
-
-    switch (child.type) {
-      case PageHeaderDescription:
-      case PageHeaderMeta:
-        subTextChildren.push(child);
-        break;
-      default:
+  const collect = (nodes: React.ReactNode) =>
+    React.Children.forEach(nodes, (child) => {
+      if (!React.isValidElement<{ children?: React.ReactNode }>(child)) {
         headingChildren.push(child);
-    }
-  });
+        return;
+      }
+
+      switch (child.type) {
+        case React.Fragment:
+          collect(child.props.children);
+          break;
+        case PageHeaderBreadcrumb:
+          aboveChildren.push(child);
+          break;
+        case PageHeaderDescription:
+        case PageHeaderMeta:
+          subTextChildren.push(child);
+          break;
+        default:
+          headingChildren.push(child);
+      }
+    });
+  collect(children);
 
   // Shown large above the page's header, the title is that heading; the one
   // in the header is a stand-in, fading in as the header takes over
@@ -266,6 +277,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
         {largeTitle.slot &&
           createPortal(
             <Stack data-page-header="large-title" gap="none">
+              {aboveChildren}
               <H1
                 className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
                 data-large-title=""
@@ -291,9 +303,10 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     </H1>
   );
 
-  if (subTextChildren.length > 0) {
+  if (subTextChildren.length > 0 || aboveChildren.length > 0) {
     return (
       <Stack data-page-header="title-body" gap="none">
+        {aboveChildren}
         {heading}
         {subTextChildren}
       </Stack>

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import ObjectID from 'bson-objectid';
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
+import type { Condition } from '../../../lib/filters';
 import { z } from 'zod';
 import { Definition } from './models';
 import {
@@ -26,7 +27,6 @@ import {
   ACTIVE_ONLY,
   ANY_STATUS,
   inFieldOrder,
-  nql,
   type DefinitionQuery,
   type FieldIdentity,
   type FieldSource,
@@ -199,7 +199,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
   }
 
   async browse(
-    options: { namespace: Namespace; filter?: string },
+    options: { namespace: Namespace; filter?: Condition },
     caller: Asking<R>,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
@@ -211,7 +211,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
       // pulls active and archived together in one request
       // (`filter=status:[active,archived]`). One that does not gets the same active-only
       // scope as an unfiltered read.
-      const parsed = parseFilter(filter);
+      const parsed = filter.node;
       return this.list(
         this.fields.definitions(executor, {
           caller,
@@ -828,32 +828,17 @@ function isUniqueConstraintViolation(error: unknown): boolean {
 
 const MongoQuery = z.record(z.string(), z.unknown());
 
-// Parse a caller-supplied NQL filter, without applying it. A malformed filter is a
-// client error (400), not a 500. Whether the result widens the statuses is decided by
-// the caller, which reads it with `filterReferencesStatus` and says so when building
-// the query; nothing here narrows anything.
-function parseFilter(filter: string): Record<string, unknown> {
-  let mongoQuery: Record<string, unknown>;
-  try {
-    mongoQuery = MongoQuery.parse(nql(filter).toJSON());
-  } catch (err) {
-    throw new errors.BadRequestError({
-      message: 'Could not parse the filter parameter.',
-      property: 'filter',
-      err: err instanceof Error ? err : undefined,
-    });
-  }
-  return mongoQuery;
-}
-
 // Whether an NQL-parsed filter constrains `status` anywhere, including inside the
 // $and/$or/$nor combinators — so a status filter at any nesting counts as the
 // caller opting in to (or out of) archived fields.
-function filterReferencesStatus(query: Record<string, unknown>): boolean {
+function filterReferencesStatus(query: Readonly<Record<string, unknown>>): boolean {
   return filterReferencesAttribute(query, 'status');
 }
 
-function filterReferencesAttribute(query: Record<string, unknown>, attribute: string): boolean {
+function filterReferencesAttribute(
+  query: Readonly<Record<string, unknown>>,
+  attribute: string,
+): boolean {
   return Object.entries(query).some(([key, value]) => {
     if (key === attribute) {
       return true;

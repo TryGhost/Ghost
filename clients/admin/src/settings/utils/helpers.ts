@@ -8,7 +8,7 @@ export function resolveAsset(assetPath: string, relativeTo: string) {
 
 export function getLocalTime(timeZone: string) {
   const date = new Date();
-  const options = { timeZone: timeZone };
+  const options = { timeZone };
   const userLocale = navigator.language.startsWith('en') ? navigator.language : 'en-US';
   const localTime = date.toLocaleString(userLocale, options);
   return localTime;

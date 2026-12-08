@@ -107,7 +107,7 @@ export function FileCard(
         setFileInputRef(fileInputRef);
     };
     const handleOpenFileSelection = () => {
-        openFileSelection({fileInputRef: fileInputRef});
+        openFileSelection({fileInputRef});
     };
     if (isUploading) {
         return (

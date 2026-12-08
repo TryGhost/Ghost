@@ -37,8 +37,8 @@ const PostAnalyticsProvider = ({ children }: { children: ReactNode }) => {
   return (
     <PostAnalyticsContext.Provider
       value={{
-        postId: postId,
-        post: post,
+        postId,
+        post,
         isPostLoading,
         refetchPost,
         range,

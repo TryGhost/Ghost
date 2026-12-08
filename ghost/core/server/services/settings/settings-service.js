@@ -7,7 +7,8 @@ const logging = require('@tryghost/logging');
 const { tracer } = require('../../lib/tracing');
 const models = require('../../models');
 const labs = require('../../../shared/labs');
-const { limitService: limits } = require('../limits');
+const { getLimitService } = require('../../../composition/limits');
+const { getSenderPolicy } = require('../../../composition/mail');
 const config = require('../../../shared/config');
 const adapterManager = require('../adapter-manager').default;
 const SettingsCache = require('../../../shared/settings-cache');
@@ -20,7 +21,6 @@ const urlUtils = require('../../../shared/url-utils').default;
 
 const ObjectId = require('bson-objectid').default;
 const settingsHelpers = require('../settings-helpers');
-const emailAddressService = require('../email-address');
 
 const MAGIC_LINK_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const MAGIC_LINK_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
@@ -46,7 +46,13 @@ const getSettingsBREADServiceInstance = () => {
     SettingsModel: models.Settings,
     settingsCache: SettingsCache,
     labsService: labs,
-    limitsService: limits,
+    // API endpoints build this when they load, before boot registers the limit
+    // service, so each check reads it then.
+    limitsService: {
+      isDisabled: (limitName) => getLimitService().isDisabled(limitName),
+      errorIfWouldGoOverLimit: (limitName, metadata) =>
+        getLimitService().errorIfWouldGoOverLimit(limitName, metadata),
+    },
     mail,
     singleUseTokenProvider: new SingleUseTokenProvider({
       SingleUseTokenModel: models.SingleUseToken,
@@ -55,7 +61,10 @@ const getSettingsBREADServiceInstance = () => {
       maxUsageCount: MAGIC_LINK_TOKEN_MAX_USAGE_COUNT,
     }),
     urlUtils,
-    emailAddressService: emailAddressService,
+    // Read when a sender address is validated, like the limit service above.
+    senderPolicy: {
+      validate: (email, type) => getSenderPolicy().validate(email, type),
+    },
   });
 };
 
@@ -132,7 +141,7 @@ module.exports = {
    * @private
    */
   async enforcePublicSiteAccessLimit() {
-    if (!limits.isDisabled('publicSiteAccess')) {
+    if (!getLimitService().isDisabled('publicSiteAccess')) {
       return;
     }
 

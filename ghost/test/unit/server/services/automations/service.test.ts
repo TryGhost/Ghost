@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
 
-import { AutoFillingMap } from '../../../../../core/server/lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
 import type {
   InternalApiKey,
   InternalIntegrationSlug,
@@ -57,6 +57,7 @@ describe('automations service', function () {
       schedulerAdapter,
       siteUuid: randomUUID(),
       internalKeys,
+      isEmailVerificationRequired: sinon.stub().resolves(false),
     };
   });
 
