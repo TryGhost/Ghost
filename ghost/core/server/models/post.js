@@ -9,7 +9,6 @@ const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const ghostBookshelf = require('./base');
 const config = require('../../shared/config');
 const settingsCache = require('../../shared/settings-cache');
-const labs = require('../../shared/labs');
 const { getLimitService } = require('../../composition/limits');
 const { mobiledoc: mobiledocLib } = require('../lib/mobiledoc');
 const lexicalLib = require('../lib/lexical');
@@ -30,7 +29,6 @@ let segmentBindings;
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
   visibilityNamesSegment: 'Visibility cannot name a segment.',
-  emailToSegment: 'Emails cannot be sent to a segment yet.',
   valueCannotBeBlank: 'Value in {key} cannot be blank.',
   expectedPublishedAtInFuture:
     'Date must be at least {cannotScheduleAPostBeforeInMinutes} minutes in the future.',
@@ -1279,19 +1277,6 @@ Post = ghostBookshelf.Model.extend(
         'posts.updated_at DESC,' +
         'posts.id DESC'
       );
-    },
-
-    /**
-     * Throws a BadRequestError for an email recipient filter that names a segment while the
-     * memberSegments flag is off. The posts service calls this before it saves a post that is
-     * given recipients other than the ones it has.
-     *
-     * @param {string} emailRecipientFilter
-     */
-    rejectSegmentRecipients(emailRecipientFilter) {
-      if (!labs.isSet('memberSegments') && filterNamesSegment(emailRecipientFilter)) {
-        throw new BadRequestError({ message: tpl(messages.emailToSegment) });
-      }
     },
 
     bindSegmentsWith(service) {

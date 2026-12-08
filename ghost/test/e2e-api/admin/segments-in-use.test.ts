@@ -6,12 +6,7 @@ import logging from '@tryghost/logging';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 
-const {
-  agentProvider,
-  fixtureManager,
-  mockManager,
-  configUtils,
-} = require('../../utils/e2e-framework');
+const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const db = require('../../../core/server/data/db');
 const BatchSendingService = require('../../../core/server/services/email-service/batch-sending-service');
 const { waitForEmailStatus } = require('../../utils/batch-email-utils');
@@ -152,16 +147,6 @@ describe('Segments in use by a pending send', function () {
       assert.equal(draft.email_segment, 'all');
       await agent.delete(`segments/${vip.id}/`).expectStatus(204);
       assert.equal(await segmentExists(vip.id), false);
-    });
-
-    it('works once the post is returned to a draft with the memberSegments flag off', async function () {
-      const vip = await addSegment('VIP');
-      const scheduled = await schedule(`segment:${vip.slug}`);
-      configUtils.set('labs', { memberSegments: false });
-
-      await editPost(scheduled, { status: 'draft' });
-
-      await agent.delete(`segments/${vip.id}/`).expectStatus(204);
     });
 
     it("is refused after the post is published, until its email's audience is prepared", async function () {

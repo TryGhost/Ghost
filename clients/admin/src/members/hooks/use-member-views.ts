@@ -1,8 +1,7 @@
 import { type Segment, useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import { canManageMembers, hasAdminAccess } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
-import { useEffect, useMemo } from 'react';
-import { isSameFilter } from '@/shared/filters';
+import { useEffect } from 'react';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 
 /**
@@ -15,8 +14,7 @@ const NO_VIEWS: Segment[] = [];
 /**
  * The saved member views in display order, for staff who are shown them. There are none until
  * the segments list has loaded, and none when it can't be read. A failed list is reported
- * without a toast, because the sidebar asks for it on every screen, and it is requested again
- * the next time the members screen is opened.
+ * without a toast, because the sidebar asks for it on every screen.
  */
 export function useMemberViewsQuery() {
   const { data: currentUser } = useCurrentUser();
@@ -55,17 +53,3 @@ export function useCanChangeMemberViews(): boolean {
  * which rejects a longer name with an error the popover can only show as a generic failure.
  */
 export const MEMBER_VIEW_NAME_MAX_LENGTH = 191;
-
-/**
- * The saved view whose filter is the one applied, if there is one. A view saved before Admin wrote
- * a label's slug in quotes is still the view of the filter Admin writes for it now.
- */
-export function useActiveMemberView(views: Segment[], nql: string | undefined): Segment | null {
-  return useMemo(() => {
-    if (!nql || views.length === 0) {
-      return null;
-    }
-
-    return views.find((view) => isSameFilter(view.filter, nql)) ?? null;
-  }, [views, nql]);
-}

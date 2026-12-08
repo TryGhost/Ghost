@@ -26,7 +26,6 @@ import { parseRecipientTiers } from './email-recipients-boundary';
 import { RecipientSelect, type SegmentOption } from './recipient-select';
 import type { NewsletterInput, PublishOptionsState } from '@/editor/publish/publish-options';
 import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 
 export interface EmailRecipientsOptionsProps {
   state: PublishOptionsState;
@@ -129,22 +128,18 @@ export function EmailRecipientsOptions({
       })
     : null;
 
-  const segmentsEnabled = useFeatureFlag('memberSegments');
   const segmentsQuery = useBrowseSegments({
     defaultErrorHandler: false,
-    enabled: segmentsEnabled,
     requestOptions: EDITOR_REQUEST_OPTIONS,
   });
   const savedSegmentOptions = useMemo<SegmentOption[]>(
     () =>
-      segmentsEnabled
-        ? (segmentsQuery.data?.segments ?? []).map((segment) => ({
-            segment: savedSegment(segment.slug),
-            name: segment.name,
-            group: 'Segments',
-          }))
-        : [],
-    [segmentsEnabled, segmentsQuery.data],
+      (segmentsQuery.data?.segments ?? []).map((segment) => ({
+        segment: savedSegment(segment.slug),
+        name: segment.name,
+        group: 'Segments',
+      })),
+    [segmentsQuery.data],
   );
 
   return (
