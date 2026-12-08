@@ -165,9 +165,25 @@ jobs:
       fail-fast: false
       record-timings: ${{ github.ref == 'refs/heads/main' }}
 
+  # Temporary, for Ghost 7 only: a scheduled workflow runs on the default branch alone, so the daily run starts
+  # one more run of this workflow on the `seven` development branch, with alerts on. That run reads this file
+  # from `seven`. Remove this job when `seven` is merged into main for 7.0
+  dispatch-seven:
+    name: Dispatch Ghost 7 branch run
+    if: github.repository == 'TryGhost/Ghost' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch Ghost 7 branch run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run e2e-scheduled.yml --repo "$GITHUB_REPOSITORY" --ref seven -f alert=true
+
   notify:
     name: Notify Slack
-    needs: [setup, build, e2e]
+    needs: [setup, build, e2e, dispatch-seven]
     # A job that times out is cancelled, not failed.
     if: >-
       !cancelled()
