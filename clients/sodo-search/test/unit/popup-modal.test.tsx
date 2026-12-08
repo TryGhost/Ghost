@@ -48,7 +48,7 @@ const renderSearch = (results = posts, searchValue = 'post', indexComplete = tru
   return screen.getByRole('combobox');
 };
 
-describe('Search keyboard navigation', () => {
+describe('Search navigation', () => {
   beforeEach(() => {
     vi.stubGlobal('location', { href: 'https://example.com/' });
   });
@@ -92,6 +92,24 @@ describe('Search keyboard navigation', () => {
     expect(window.location.href).toBe('https://example.com/second-post/');
   });
 
+  test('navigates to a result on a plain click, like Enter', () => {
+    renderSearch();
+
+    fireEvent.click(screen.getAllByRole('option')[1]);
+
+    expect(window.location.href).toBe('https://example.com/second-post/');
+  });
+
+  test('leaves a modified click to the browser', () => {
+    renderSearch();
+    const option = screen.getAllByRole('option')[1];
+    option.addEventListener('click', (e) => e.preventDefault());
+
+    fireEvent.click(option, { metaKey: true });
+
+    expect(window.location.href).toBe('https://example.com/');
+  });
+
   test('leaves Enter on a button to the button', () => {
     renderSearch();
 
@@ -123,7 +141,7 @@ describe('Search accessibility', () => {
       'https://example.com/first-post/',
       'https://example.com/second-post/',
     ]);
-    expect(options[0]).toHaveAttribute('target', '_top');
+    expect(options[0]).toHaveAttribute('target', '_parent');
     expect(options[0]).toHaveAttribute('tabindex', '-1');
   });
 
