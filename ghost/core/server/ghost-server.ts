@@ -29,6 +29,14 @@ type StoppableHttpServer = http.Server & stoppable.WithStop;
 /** Takes over the socket of an HTTP request that asked to change protocol, such as a WebSocket handshake. */
 export type UpgradeHandler = (request: http.IncomingMessage, socket: Duplex, head: Buffer) => void;
 
+/**
+ * `shouldUpgradeCallback` is in every Node version Ghost supports (22.21 and 24.9
+ * onwards) and not yet in the Node types Ghost builds against.
+ */
+type UpgradeChoiceOptions = http.ServerOptions & {
+  shouldUpgradeCallback?: (request: http.IncomingMessage) => boolean;
+};
+
 /** A request path without its query string or a trailing slash. */
 function upgradePath(url: string | undefined): string {
   const path = (url ?? '/').split('?')[0];
@@ -116,14 +124,10 @@ export class GhostServer {
       // protocol. A request with an `Upgrade` header for any path that has no handler
       // stays an ordinary request and goes to the app, as every such request did
       // before there were handlers.
-      const httpServer = http
-        .createServer(
-          {
-            shouldUpgradeCallback: (request) => this.upgradeHandlers.has(upgradePath(request.url)),
-          },
-          rootApp,
-        )
-        .listen(port, host);
+      const options: UpgradeChoiceOptions = {
+        shouldUpgradeCallback: (request) => this.upgradeHandlers.has(upgradePath(request.url)),
+      };
+      const httpServer = http.createServer(options, rootApp).listen(port, host);
 
       httpServer.on('upgrade', (request, socket, head) => {
         const handler = this.upgradeHandlers.get(upgradePath(request.url));
