@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import {
-  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -17,7 +16,7 @@ import path from 'node:path';
 import { afterEach, mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import errors from '@tryghost/errors';
-import { createSharedModule, wiredFiles } from '../create-shared-module.ts';
+import { createSharedModule, lock, wiredFiles } from '../create-shared-module.ts';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 const requireRoot = createRequire(path.join(repo, 'package.json'));
@@ -181,6 +180,25 @@ test('wires another module after one whose long name the formatter wraps', () =>
   }
   const oxfmt = path.join(path.dirname(requireRoot.resolve('oxfmt/package.json')), 'bin/oxfmt');
   success(run(root, oxfmt, ['--check', ...created, ...edited]));
+});
+
+test('refuses to run while another run holds the checkout, and changes nothing', () => {
+  const root = fixture();
+  const before = snapshot(root);
+  const unlock = lock(root);
+  try {
+    assert.throws(
+      () => createSharedModule({ name, rootDir: root }),
+      /Another gx generate shared-module run \(process \d+\) is changing this checkout\. Run this again when it finishes\. If no run is active, delete \S+\.lock\./,
+    );
+    // Another checkout has its own lock.
+    createSharedModule({ name, rootDir: fixture() });
+  } finally {
+    unlock();
+  }
+  assert.deepEqual(snapshot(root), before);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+  createSharedModule({ name, rootDir: root });
 });
 
 // Starts one process per name at the same moment, each generating into root.
@@ -390,15 +408,47 @@ test('gx routes shared module generation and prints what it leaves to the author
   assert.match(help.stdout, /Usage: pnpm gx generate shared-module <name>/);
 });
 
+// Makes the generator's writes to one wired file fail, as a full disk or a
+// permission error would, whoever runs the tests.
+function failWrites(
+  target: string,
+  fail: (data: unknown) => 'truncate' | 'refuse' | undefined,
+  generate: () => void,
+) {
+  const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
+  const write = fs.writeFileSync;
+  const failing: typeof write = (file, data, options) => {
+    const how = file === target ? fail(data) : undefined;
+    if (how === 'truncate') {
+      write(file, '');
+    }
+    if (how) {
+      throw Object.assign(new errors.InternalServerError({ message: `${how} failed` }), {
+        code: how === 'truncate' ? 'ENOSPC' : 'EACCES',
+      });
+    }
+    return write(file, data, options);
+  };
+  mock.method(fs, 'writeFileSync', failing);
+  // The generator imports writeFileSync by name, which follows fs only once synced.
+  syncBuiltinESMExports();
+  try {
+    generate();
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+}
+
 test('restores every file it wrote when a later wiring write fails', () => {
   const root = fixture();
   const before = snapshot(root);
-  // Readable but not writable, so the generator reads it and fails only when it writes,
-  // after the module files and the earlier wired files are written.
-  const last = path.join(root, wiredFiles.at(-1)!);
-  chmodSync(last, 0o444);
-  assert.throws(() => createSharedModule({ name, rootDir: root }), /EACCES|EPERM/);
-  chmodSync(last, 0o644);
+  // Fails only the last wired write, after the module files and the earlier wired files.
+  failWrites(
+    path.join(root, wiredFiles.at(-1)!),
+    (data) => (data === before.at(-1) ? undefined : 'refuse'),
+    () => assert.throws(() => createSharedModule({ name, rootDir: root }), /refuse failed/),
+  );
   assert.deepEqual(snapshot(root), before);
   assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
   assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
@@ -409,31 +459,32 @@ test('restores every file it wrote when a later wiring write fails', () => {
 test('restores a wired file that a failed write left partly written', () => {
   const root = fixture();
   const before = snapshot(root);
-  const last = wiredFiles.at(-1)!;
-  // A write that truncates the file and then fails, as a full disk would.
-  const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
-  const write = fs.writeFileSync;
-  const truncating: typeof write = (file, data, options) => {
-    if (file === path.join(root, last) && data !== before.at(-1)) {
-      write(file, '');
-      throw Object.assign(
-        new errors.InternalServerError({ message: 'ENOSPC: no space left on device' }),
-        {
-          code: 'ENOSPC',
-        },
-      );
-    }
-    return write(file, data, options);
-  };
-  mock.method(fs, 'writeFileSync', truncating);
-  // The generator imports writeFileSync by name, which follows fs only once synced.
-  syncBuiltinESMExports();
-  try {
-    assert.throws(() => createSharedModule({ name, rootDir: root }), /ENOSPC/);
-  } finally {
-    mock.restoreAll();
-    syncBuiltinESMExports();
-  }
+  failWrites(
+    path.join(root, wiredFiles.at(-1)!),
+    (data) => (data === before.at(-1) ? undefined : 'truncate'),
+    () => assert.throws(() => createSharedModule({ name, rootDir: root }), /truncate failed/),
+  );
   assert.deepEqual(snapshot(root), before);
   assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+});
+
+test('keeps the original of a file it cannot restore and says where', () => {
+  const root = fixture();
+  const before = snapshot(root);
+  const stderr = mock.method(process.stderr, 'write', () => true);
+  try {
+    // The write truncates the file and the restore fails too.
+    failWrites(
+      path.join(root, wiredFiles.at(-1)!),
+      (data) => (data === before.at(-1) ? 'refuse' : 'truncate'),
+      () => assert.throws(() => createSharedModule({ name, rootDir: root }), /truncate failed/),
+    );
+  } finally {
+    stderr.mock.restore();
+  }
+  const message = String(stderr.mock.calls.at(-1)?.arguments[0]);
+  const saved = /Its original is in (\S+)\.\n$/.exec(message)?.[1];
+  assert.ok(saved, message);
+  roots.push(path.dirname(saved));
+  assert.equal(readFileSync(saved, 'utf8'), before.at(-1));
 });

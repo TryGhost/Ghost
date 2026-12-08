@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -259,7 +260,7 @@ function wire(name: string, read: (file: string) => string) {
 
 // Lets one run at a time change a checkout. Overlapping runs would each write the
 // wired files from what they read before the other wrote, losing a module.
-function lock(rootDir: string) {
+export function lock(rootDir: string) {
   const id = createHash('sha256').update(realpathSync(rootDir)).digest('hex').slice(0, 16);
   const file = path.join(tmpdir(), `gx-shared-module-${id}.lock`);
   try {
@@ -373,7 +374,19 @@ function generate(name: string, rootDir: string) {
           writeFileSync(path.join(rootDir, file), original);
         }
       } catch {
-        process.stderr.write(`Could not restore ${file}; restore it with git.\n`);
+        // Keep the original outside the checkout, since this process's copy dies with it.
+        let saved = ' Restore it with git.';
+        try {
+          const copy = path.join(
+            mkdtempSync(path.join(tmpdir(), 'gx-shared-module-')),
+            path.basename(file),
+          );
+          writeFileSync(copy, original);
+          saved = ` Its original is in ${copy}.`;
+        } catch {
+          // Nowhere to keep it; git still has the committed version.
+        }
+        process.stderr.write(`Could not restore ${file}.${saved}\n`);
       }
     }
     for (const dir of dirs.reverse()) {
