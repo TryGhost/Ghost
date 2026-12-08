@@ -96,7 +96,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
       {
         cwd: root,
         encoding: 'utf8',
-        env,
+        env: { ...env, NO_COLOR: undefined },
       },
     );
     assert.ifError(result.error);
@@ -114,7 +114,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
         {
           cwd: root,
           encoding: 'utf8',
-          env,
+          env: { ...env, NO_COLOR: undefined },
         },
       );
     },
