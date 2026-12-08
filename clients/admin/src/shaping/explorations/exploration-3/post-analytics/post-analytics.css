@@ -6,7 +6,7 @@
    popover in one text style. --plot-start (the chart's 4px margin plus its
    y-axis) is set by GhAreaChart on [data-chart]. */
 
-[data-shaping-family~='exploration-3'] .post-open-chart {
+[data-shaping-view='exploration-3'] .post-open-chart {
   /* The plot on the content edge: pulled left past the y-axis, and out past
      the chart's 4px right margin */
   & [data-chart] {

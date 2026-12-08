@@ -1,13 +1,13 @@
 import React, { Suspense, lazy } from 'react';
-import { EXPLORATIONS, type PostAnalyticsTab } from '@/shaping/explorations';
-import { useView } from '@/shaping/view';
+import { type PostAnalyticsTab } from '@/shaping/explorations';
+import { ACTIVE_EXPLORATION } from '@/shaping/view';
 
 // SHAPING PROTOTYPE ONLY — never merge (see src/shaping/README.md).
 //
 // The swap points for a post's analytics screens (/posts/analytics/:id and
 // its web, growth and newsletter tabs): an exploration's version of the
 // screen, if it has one; otherwise the real screen. The /analytics screens
-// swap in patterns-swap.tsx instead.
+// swap in analytics-swap.tsx instead.
 
 const REAL_SCREENS: Record<PostAnalyticsTab | 'overview', React.LazyExoticComponent<React.FC>> = {
   overview: lazy(() => import('@/posts/analytics/overview/overview')),
@@ -17,12 +17,10 @@ const REAL_SCREENS: Record<PostAnalyticsTab | 'overview', React.LazyExoticCompon
 };
 
 const ScreenSwap: React.FC<{ tab: PostAnalyticsTab | 'overview' }> = ({ tab }) => {
-  const view = useView();
-  const exploration = EXPLORATIONS.find((item) => item.id === view);
   const Screen =
     (tab === 'overview'
-      ? exploration?.postAnalyticsOverview
-      : exploration?.postAnalyticsScreens?.[tab]) ?? REAL_SCREENS[tab];
+      ? ACTIVE_EXPLORATION.postAnalyticsOverview
+      : ACTIVE_EXPLORATION.postAnalyticsScreens?.[tab]) ?? REAL_SCREENS[tab];
   return (
     <Suspense fallback={null}>
       <Screen />

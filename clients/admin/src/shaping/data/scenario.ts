@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react';
 // Which publisher the fake analytics data describes, picked in the prototype
 // menu's Data size chips and remembered in this browser. No chip picked
 // ("site") turns the fakes off, so the real screens show this site's own
-// numbers. A change reloads the page,
-// because the fake backend is installed before Admin starts.
+// numbers. A change reloads the page, because the fake backend is installed
+// before Admin starts.
 
 export const SCENARIOS = [
   { id: 'site', label: 'Site data' },
@@ -20,7 +20,7 @@ export type ScenarioId = (typeof SCENARIOS)[number]['id'];
 export type FakeScenarioId = Exclude<ScenarioId, 'site'>;
 
 const SCENARIO_KEY = 'shaping.analytics.scenario';
-const DEFAULT_SCENARIO: ScenarioId = 'medium';
+export const DEFAULT_SCENARIO: ScenarioId = 'medium';
 
 export const readScenario = (): ScenarioId => {
   try {
@@ -39,11 +39,6 @@ export const setScenario = (scenario: ScenarioId) => {
   }
   window.location.reload();
 };
-
-// The patterns page always shows sample data; with the fakes off it shows the
-// mid-sized publisher.
-export const patternsScenario = (scenario: ScenarioId): FakeScenarioId =>
-  scenario === 'site' ? 'medium' : scenario;
 
 // Read once: a change reloads the page, so it can't change underneath.
 const subscribe = () => () => {};

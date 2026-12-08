@@ -2,26 +2,26 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Button,
   Field,
-  FieldDescription,
   FieldLabel,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
   ToggleGroup,
   ToggleGroupItem,
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { ShadeApp } from '@tryghost/shade/app';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
-import { SCENARIOS, type ScenarioId, setScenario, useScenario } from './data/scenario';
-import { VIEWS, setView, useView } from './view';
+import {
+  DEFAULT_SCENARIO,
+  SCENARIOS,
+  type ScenarioId,
+  setScenario,
+  useScenario,
+} from './data/scenario';
 
-// The prototype menu, carried over from the automations build-proto. A 64px
+// The prototype menu, carried over from the automations build-proto: the
+// fake data's Data size. A 64px
 // square in the bottom-right corner is the hover target; the beaker inside it
 // fades in while the pointer is over the square, while it has keyboard focus,
 // or while its panel is open. Scaffolding, so it stays out of sight until it's
@@ -42,7 +42,6 @@ export const ShapingMenu: React.FC = () => {
   const [open, setOpen] = useState(false);
   const dark = useSyncExternalStore(subscribeToTheme, isDark);
   const scenario = useScenario();
-  const view = useView();
 
   // Close on a press anywhere else, in the capture phase so a screen that
   // stops pointer events can't keep it open. Presses inside the panel or its
@@ -70,8 +69,8 @@ export const ShapingMenu: React.FC = () => {
               aria-label="Prototype"
               className={cn(
                 'text-muted-foreground opacity-0 transition-opacity group-hover/proto:opacity-100 focus-visible:opacity-100 motion-reduce:transition-none',
-                // Stays visible away from Planned, as a reminder
-                (open || view !== 'planned') && 'opacity-100',
+                // Stays visible away from the default data, as a reminder
+                (open || scenario !== DEFAULT_SCENARIO) && 'opacity-100',
                 open && 'bg-muted',
               )}
               size="icon"
@@ -86,24 +85,6 @@ export const ShapingMenu: React.FC = () => {
               <Text size="md" weight="semibold">
                 Prototype
               </Text>
-              <Field>
-                <FieldLabel htmlFor="shaping-view">View</FieldLabel>
-                <Select value={view} onValueChange={setView}>
-                  <SelectTrigger id="shaping-view">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {VIEWS.map((option) => (
-                      <SelectItem key={option.id} value={option.id}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldDescription>
-                  {VIEWS.find((option) => option.id === view)?.description}
-                </FieldDescription>
-              </Field>
               <Field>
                 <FieldLabel id="shaping-scenario">Data size</FieldLabel>
                 {/* Unpicking the chip turns the fakes off (site data) */}

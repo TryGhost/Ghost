@@ -17,7 +17,8 @@ const framework = {
 captureDeliveredSecureKey();
 // SHAPING PROTOTYPE ONLY: fake analytics data goes in before the first request
 installAnalyticsFakes();
-// SHAPING PROTOTYPE ONLY: the menu's View (stands in for the Admin 7 Analytics flag)
+// SHAPING PROTOTYPE ONLY: turns Exploration 3 on (stands in for the Admin 7 Analytics flag)
 applyView();
 createRoot(document.getElementById('root')!).render(<AdminAppRoot framework={framework} />);
+// SHAPING PROTOTYPE ONLY: the prototype menu (Data size)
 mountShapingMenu();

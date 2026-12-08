@@ -29,23 +29,23 @@ export const postAnalyticsRouteChildren: RouteObject[] = [
   // SHAPING PROTOTYPE ONLY: each was its screen's own import (./overview/
   // overview, ./web/web, ./growth/growth, ./newsletter/newsletter); swaps in
   // an exploration's version (see src/shaping/README.md)
-  { path: '', lazy: lazyComponent(() => import('@/shaping/patterns/post-analytics-swap')) },
+  { path: '', lazy: lazyComponent(() => import('@/shaping/swaps/post-analytics-swap')) },
   {
     path: 'web',
     lazy: lazyComponent(() =>
-      import('@/shaping/patterns/post-analytics-swap').then((m) => ({ default: m.PostWebSwap })),
+      import('@/shaping/swaps/post-analytics-swap').then((m) => ({ default: m.PostWebSwap })),
     ),
   },
   {
     path: 'growth',
     lazy: lazyComponent(() =>
-      import('@/shaping/patterns/post-analytics-swap').then((m) => ({ default: m.PostGrowthSwap })),
+      import('@/shaping/swaps/post-analytics-swap').then((m) => ({ default: m.PostGrowthSwap })),
     ),
   },
   {
     path: 'newsletter',
     lazy: lazyComponent(() =>
-      import('@/shaping/patterns/post-analytics-swap').then((m) => ({
+      import('@/shaping/swaps/post-analytics-swap').then((m) => ({
         default: m.PostNewsletterSwap,
       })),
     ),

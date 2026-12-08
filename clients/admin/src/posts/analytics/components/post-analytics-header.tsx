@@ -4,8 +4,7 @@ import PostShareModal from '@/shared/analytics/post-share-modal';
 import PostAnalyticsEmailSendingStatus from '@/posts/analytics/email-sending-status/post-analytics-email-sending-status';
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 // SHAPING PROTOTYPE ONLY: the exploration header swap at the bottom
-import { EXPLORATIONS } from '@/shaping/explorations';
-import { useView } from '@/shaping/view';
+import { ACTIVE_EXPLORATION } from '@/shaping/view';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -449,10 +448,7 @@ const RealPostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTa
 // has one, on every post analytics tab (see src/shaping/README.md). While it
 // loads, the real header stands in.
 const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = (props) => {
-  const view = useView();
-  const ExplorationHeader = EXPLORATIONS.find(
-    (exploration) => exploration.id === view,
-  )?.postAnalyticsHeader;
+  const ExplorationHeader = ACTIVE_EXPLORATION.postAnalyticsHeader;
   if (!ExplorationHeader) {
     return <RealPostAnalyticsHeader {...props} />;
   }
