@@ -46,7 +46,8 @@ registered instances, and there is one accessor file per instance, such as
 `composition/adapter-manager.ts` exporting `getAdapterManager()`.
 
 - Registration uses one function per instance, such as
-  `registerAdapterManager()`, and only these call it:
+  `registerAdapterManager()`, except the shared modules that legacy code
+  reads, which `registerShared()` registers together. Only these call them:
   - `core/boot.js`, at the phase where the instance becomes valid;
   - the unit and DB test setup, `ghost/test/utils/vitest-setup.ts` and
     `vitest-setup-db.ts`, so tests that load Core files directly get it;
@@ -55,9 +56,11 @@ registered instances, and there is one accessor file per instance, such as
     fixtures, and some models capture adapters when they load.
 
   Boot registers every instance, Better Auth's only under
-  `auth:engine: better-auth`. The test setup registers the adapter manager,
-  the limit service and the mail module, not Better Auth. `gx repl` registers
-  the adapter manager and the limit service: no model reads the sender policy.
+  `auth:engine: better-auth`. The test setup registers the adapter manager
+  and, with `registerShared()`, the limit service and the mail module, not
+  Better Auth. `gx repl` registers the adapter manager and, with
+  `registerLimits()`, the limit service alone: no model reads the sender
+  policy.
   `MigratorConfig.mts` registers only the adapter manager: the limit service
   is read only when a model checks a limit, and nothing `knex-migrator` runs
   checks one. See the [limits README](../shared/limits/README.md#construction)
@@ -88,8 +91,8 @@ Boot registers an instance at the phase where it becomes valid. The adapter
 manager is registered in step 0, right after the logger, because
 `core/app.js` loads every model before the database is ready and some Core code
 captures adapters when it loads. The limit service and the mail module are
-registered in the shared phase of `initCore`, before settings, once
-`startShared()` has started them.
+registered together with `registerShared()` in the shared phase of
+`initCore`, before settings, once `startShared()` has started them.
 
 ## Logging
 
@@ -152,8 +155,9 @@ modules under [`ghost/shared/`](../shared/):
 it needs and resolves with their public interfaces, `{ limits, mail }`, a
 `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, adds the result to
-`site` and registers each instance in the
-[bridge](#the-composition-bridge).
+`site` and registers the instances with one call to `registerShared()` in the
+[bridge](#the-composition-bridge). `startShared()` itself registers nothing,
+so a caller that only starts or reloads the modules publishes nothing.
 
 Each call stops and starts limits again, so it reads config again, as each
 boot did before, and every call returns the same instances. Mail reads config

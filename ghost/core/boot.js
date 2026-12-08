@@ -128,8 +128,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // them through Core's bridge when it uses them.
   debug('Begin: shared modules');
   Object.assign(site, await startShared());
-  require('./composition').registerLimits(site.limits);
-  require('./composition').registerMail(site.mail);
+  require('./composition').registerShared(site);
   debug('End: shared modules');
 
   // Settings are a core concept we use settings to store key-value pairs used in critical pathways as well as public data like the site title

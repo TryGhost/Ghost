@@ -53,9 +53,7 @@ require('../../core/composition').registerAdapterManager(composition.provideAdap
 // the host's limits again into the same limit service and returns the same
 // sender policy.
 beforeAll(async () => {
-  const { limits, mail } = await composition.startShared();
-  require('../../core/composition').registerLimits(limits);
-  require('../../core/composition').registerMail(mail);
+  require('../../core/composition').registerShared(await composition.startShared());
 });
 
 // Tests swap url config at runtime, so url-utils must read it live.
