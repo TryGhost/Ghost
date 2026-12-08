@@ -18,7 +18,7 @@ const IsolatedEmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
   const content = useMemo<PreviewDocument | null>(
     () =>
       hasMatchingLayout
-        ? { html: getEmbedSignupDocument(backgroundColor, html), pageUrl: siteUrl }
+        ? { html: getEmbedSignupDocument(backgroundColor, html, { inert: true }), pageUrl: siteUrl }
         : null,
     [backgroundColor, hasMatchingLayout, html, siteUrl],
   );
@@ -29,6 +29,7 @@ const IsolatedEmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
       content={content}
       parentClassName="relative h-full min-h-[400px] w-full"
       siteUrl={siteUrl}
+      tabIndex={-1}
     />
   );
 };

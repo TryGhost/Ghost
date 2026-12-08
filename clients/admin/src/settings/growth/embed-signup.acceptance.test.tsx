@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 import {
   PREVIEW_RENDERER_ORIGIN,
@@ -19,22 +19,46 @@ const SITE_TITLE = String(
 
 type FormReport = { origin: string; title: string | null; background: string };
 
-// Stands in for the signup form script, which the preview loads from another host. It shows a form
-// and reports where it ran and with which options to every window above it: the tests run in a
-// frame of their own.
+// Stands in for the signup form script, which the preview loads from another host. Like the real
+// one, it draws the form in a frame of its own. It reports where it ran and with which options, and
+// each time its field takes focus or input or its form is submitted, to every window above it: the
+// tests run in a frame of their own.
 const signupFormStandIn = `(function () {
   var script = document.currentScript;
-  var form = document.createElement('form');
-  form.innerHTML = '<h1></h1><input aria-label="Email"><button>Subscribe</button>';
-  form.querySelector('h1').textContent = script.dataset.title || '';
-  script.parentElement.insertBefore(form, script);
-  var report = {signupForm: {
+  function post(message) {
+    for (var t = window.parent; ; t = t.parent) { t.postMessage(message, '*'); if (t === t.parent) break; }
+  }
+  var heading = document.createElement('h1');
+  heading.textContent = script.dataset.title || '';
+  var frame = document.createElement('iframe');
+  frame.srcdoc = '<!doctype html><form><input aria-label="Email"><button>Subscribe</button></form>';
+  frame.addEventListener('load', function () {
+    var form = frame.contentDocument.querySelector('form');
+    form.querySelector('input').addEventListener('focus', function () { post({signupFormInput: 'focus'}); });
+    form.querySelector('input').addEventListener('input', function () { post({signupFormInput: 'input'}); });
+    form.addEventListener('submit', function (event) { event.preventDefault(); post({signupFormInput: 'submit'}); });
+  });
+  script.parentElement.insertBefore(heading, script);
+  script.parentElement.insertBefore(frame, script);
+  post({signupForm: {
     origin: self.origin,
     title: script.dataset.title || null,
     background: getComputedStyle(document.body).backgroundColor
-  }};
-  for (var t = window.parent; ; t = t.parent) { t.postMessage(report, '*'); if (t === t.parent) break; }
+  }});
 })();`;
+
+// What reached the form's field and form, in order
+function formInput(): string[] {
+  const received: string[] = [];
+  const listener = (event: MessageEvent<{ signupFormInput?: string } | null>) => {
+    if (event.data?.signupFormInput) {
+      received.push(event.data.signupFormInput);
+    }
+  };
+  window.addEventListener('message', listener);
+  onTestFinished(() => window.removeEventListener('message', listener));
+  return received;
+}
 
 // What the form reported from each window it ran in, latest last
 function formReports(): Map<MessageEventSource, FormReport> {
@@ -103,6 +127,36 @@ describe('Embeddable signup form', () => {
       await page.getByRole('radio', { name: 'Minimal' }).click();
       await expect.poll(() => shownForm(reports)?.title).toBeNull();
       expect(shownForm(reports)?.origin).toBe(PREVIEW_RENDERER_ORIGIN);
+    });
+
+    it('takes no input from the keyboard', async () => {
+      const reports = formReports();
+      const received = formInput();
+      await fakeFrameFile(SIGNUP_FORM_URL, signupFormStandIn, 'text/javascript');
+      fakeSettingsScreens();
+      await renderAdminApp('/settings/embed-signup-form/show', {
+        labs: { isolatedPreviews: true },
+        config: await servePreviewRenderer(),
+      });
+      await expect.poll(() => shownForm(reports)?.origin).toBe(PREVIEW_RENDERER_ORIGIN);
+      const preview = visibleRendererFrame()!;
+
+      // From the element before the preview, Tab goes past it
+      preview.focus();
+      for (let i = 0; i < 5 && document.activeElement === preview; i += 1) {
+        await userEvent.tab({ shift: true });
+      }
+      expect(document.activeElement).not.toBe(preview);
+      await userEvent.tab();
+      expect(document.activeElement).not.toBe(preview);
+      // Focused all the same, it takes no typing and no Enter
+      preview.focus();
+      await userEvent.keyboard('reader@example.com{Enter}');
+      await new Promise((resolve) => {
+        setTimeout(resolve, 500);
+      });
+
+      expect(received).toEqual([]);
     });
 
     it("shows the background without a form when the form's script doesn't load", async () => {
