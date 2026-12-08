@@ -134,6 +134,12 @@ function fixture(t: TestContext, files: Record<string, string>) {
 
 const violations = (graph: ICruiseResult) =>
   graph.summary.violations.map(({ rule, from, to }) => [rule.name, from, to]).sort();
+const diagnosticLines = (stderr: string) =>
+  stderr
+    .trimEnd()
+    .split('\n')
+    .filter((line) => !line.startsWith('  '))
+    .sort();
 const edges = (graph: ICruiseResult) =>
   graph.modules
     .flatMap(({ source, dependencies }) =>
@@ -290,6 +296,10 @@ it('records each Core file against the legacy registry accessor it reads, so the
   const another = f.lint();
   assert.equal(another.status, 1, another.stderr);
   assert.match(another.stderr, new RegExp(`error legacy-registry-accessors: ${model} → ${limits}`));
+  assert.match(
+    another.stderr,
+    /legacy-registry-accessors: Receive this instance as an argument from boot/,
+  );
   // Reading the registry directly fails too.
   f.write(model, `${read('adapter-manager')} require('../../legacy-registry');`);
   const direct = f.lint();
@@ -511,7 +521,7 @@ it('keeps framework code independent of the application and contracts, and Suppo
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       `error framework-not-application: ${support}/forbidden.ts → #support/async`,
       `error framework-not-application: ${support}/forbidden.ts → #foundation/logging`,
@@ -622,7 +632,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
   };
   const source = f.lint();
   assert.equal(source.status, 1, source.stderr);
-  assert.deepEqual(source.stderr.trim().split('\n').sort(), expected(false));
+  assert.deepEqual(diagnosticLines(source.stderr), expected(false));
   // Built resolution, the files Ghost loads at runtime, reaches the same verdicts.
   for (const [pkg, name] of [
     [foundation, 'logging'],
@@ -634,7 +644,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
   }
   const built = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: 'built' });
   assert.equal(built.status, 1, built.stderr);
-  assert.deepEqual(built.stderr.trim().split('\n').sort(), expected(true));
+  assert.deepEqual(diagnosticLines(built.stderr), expected(true));
 });
 
 it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
@@ -646,7 +656,7 @@ it('keeps Core from importing bootstrap, including type-only imports, while boot
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
       'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
@@ -778,7 +788,11 @@ it('rejects a defineService root outside the services directory, from source or 
         rejected.stderr,
       );
     }
-    assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 3, rejected.stderr);
+    assert.equal(
+      rejected.stderr.match(/^error service-roots-in-services:/gm)?.length,
+      3,
+      rejected.stderr,
+    );
   }
   // Known violations are for legacy service dependencies, so this cannot be recorded as one.
   f.write(
@@ -2062,7 +2076,7 @@ it('keeps shared modules from importing Core, bootstrap or another module’s in
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error foundation-composition-only: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
       'error framework-through-import-aliases: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
@@ -2095,7 +2109,7 @@ it('lets only bootstrap import Better Auth’s module root at runtime while it i
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(result.stderr.trim().split('\n'), [
+  assert.deepEqual(diagnosticLines(result.stderr), [
     'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/core/server/auth/better-auth/index.ts',
   ]);
   rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
@@ -2116,7 +2130,7 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error shared-modules-through-index: ghost/bootstrap/peek.ts → ghost/shared/limits/policy.ts',
       'error shared-modules-through-index: ghost/core/server/lib/peek.ts → ghost/shared/limits/policy.ts',
@@ -2169,7 +2183,7 @@ it('keeps clients, their tests and declaration files included, from importing sh
     'clients/admin/test/unit/limits.test.ts → ghost/shared/limits/index.ts',
   ];
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       ...rejected.map((edge) => `error clients-not-shared-modules-or-bootstrap: ${edge}`),
       // These files are private to the module as well.
@@ -2196,7 +2210,7 @@ it('lets public app tests, which are not bundled, load the custom field value ru
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(result.stderr.trim().split('\n').sort(), [
+  assert.deepEqual(diagnosticLines(result.stderr), [
     `error public-apps-not-field-rules: clients/portal/src/fields.ts → ${metafields}`,
     `error public-apps-not-field-rules: clients/portal/src/page.test.controller.ts → ${metafields}`,
   ]);
@@ -2323,7 +2337,7 @@ it('lets only a shared module root call defineModule, and any file import its ty
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error define-module-in-shared-roots: ghost/core/server/lib/module.ts → framework/support/src/module/index.ts',
       'error define-module-in-shared-roots: ghost/shared/limits/policy.ts → framework/support/src/module/index.ts',

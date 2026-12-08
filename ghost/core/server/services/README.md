@@ -124,8 +124,8 @@ Complete the steps printed by the command:
    ```
 
 7. Commit, then run `pnpm gx services verify delivery-receipts`. It needs a
-   clean tree on a branch that contains the fetched `origin/main`. It repeats
-   the checks and confirms a boot test fails when boot stops waiting for the
+   clean tree on a branch that contains the fetched `origin/main`. It
+   confirms a boot test fails when boot stops waiting for the
    root's `init()`. See the
    [gx guide](../../../../tools/gx/README.md#service-migration-reports).
 

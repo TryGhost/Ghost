@@ -14,10 +14,8 @@ use. Generic mailbox parsing and formatting live in
 
 ## Public interface
 
-Import from the module's root, [`index.ts`](index.ts). The other files are its
-private implementation: the `shared-modules-through-index` rule in
-`pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
+Import from [`index.ts`](index.ts), following the
+[shared module import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
@@ -31,10 +29,9 @@ module:
 
 - **`create(dependencies)`** builds one `SenderPolicy` from the dependencies,
   synchronously. It stores the getters and calls none of them.
-- **`start(dependencies)`** resolves with the public interface. The module has
-  no start work: the first start runs `create`, and every later start, after a
-  `stop()` too, resolves with the same `SenderPolicy` and ignores its
-  dependencies.
+- **`start(dependencies)`** resolves with `{ senderPolicy }`. The module has
+  no start work: the first start runs `create`, and every later start, even
+  after `stop()`, returns the same interface and ignores its dependencies.
 
 The public interface is `{ senderPolicy }`. `SenderPolicy` has:
 
@@ -81,13 +78,6 @@ no model reads the sender policy. `pnpm gx repl` starts it through
 `startShared()` but registers only the adapter manager and, with
 `registerLimits()`, the limit service.
 
-The module receives every runtime dependency as an argument. It imports no
-Ghost Core, bootstrap or domain code, and another shared module only through
-that module's `index.ts`. Only bootstrap and other shared modules import it at
-runtime; other code may import its types, from `index.ts` only.
-`pnpm lint:boundaries` enforces this, as the
-[limits README](../limits/README.md#construction) describes.
-
 ## Consumption
 
 A `defineService` root receives the module from boot as `mail`, names it in
@@ -117,10 +107,8 @@ const { getSenderPolicy } = require('../../../legacy-registry/mail');
 const addresses = getSenderPolicy().getAddressFromString(from, replyTo);
 ```
 
-Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`legacy-registry-accessors`. The list should only shrink, by code-owner review of
-it. Remove a file's entry when it receives the sender policy as an argument.
-See [Working in transitional code](../../../docs/codebase/direction.md#working-in-transitional-code).
+Follow the [legacy accessor guide](../README.md#legacy-through-a-legacy-registry-accessor)
+when adding or retiring a reader.
 
 ## Test
 

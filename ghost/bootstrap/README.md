@@ -33,9 +33,10 @@ an argument. It holds only what bootstrap built, one key per framework instance
 or shared module's public interface, and no services or domain APIs. See
 [what boot hands a root](../core/server/services/README.md#what-boot-hands-a-root).
 
-Adding something bootstrap builds means a function here, a member of
-`BootComposition`, and, when edges use it, a key of `SiteDependencies`. When code
-that cannot take arguments needs it too, boot also registers it in the registry.
+A new boot phase provider needs a member of `BootComposition`. A new
+[shared module](../shared/README.md#add-a-shared-module) normally uses the
+existing `startShared()` provider; it adds a key to `SiteDependencies`, not a
+provider to `BootComposition`.
 
 ## The legacy registry
 
@@ -79,8 +80,8 @@ registered instances, and there is one accessor file per instance, such as
   bridge's do, so a source and a compiled copy in one thread agree. Bootstrap's
   providers keep theirs the same way. There is no reset: a test that needs a
   thread with nothing registered runs in its own process or worker.
-- The `legacy-registry-accessors` rule in `pnpm lint:boundaries` rejects any import
-  of `core/legacy-registry/` from Core other than `core/boot.js`, except the file and
+- Outside the registry itself, `legacy-registry-accessors` in `pnpm lint:boundaries`
+  rejects imports of `core/legacy-registry/` from Core other than `core/boot.js`, except the file and
   accessor pairs recorded in `.dependency-cruiser-known-violations.json`. A
   file that reads one instance and starts reading another is a new pair, and
   fails unless an entry is added. The check compares against the file, not the
@@ -172,21 +173,10 @@ and settings through its getters whenever it is used, so it starts once. The mod
 live on `globalThis` under a `Symbol.for` key, so a source and a compiled copy
 of `shared.ts` in one thread start the same ones.
 
-Only bootstrap and other shared modules import a shared module at runtime;
-other code imports its types, and receives its instance from boot. Everyone,
-bootstrap included, imports a module only through its `index.ts`.
-`pnpm lint:boundaries` scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`,
-`ghost/bin`, `clients`, `framework` and `contracts`.
-`shared-modules-through-index` applies to all of them.
-`shared-modules-started-by-bootstrap` applies only to importers in `ghost/`;
-other rules reject runtime imports from `clients`, `framework` and contract
-source, and nothing checks contract tests, so review them. The
-[layers guide](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
-names each rule. Tooling such as `tools/gx`,
-`ghost/MigratorConfig.mts` and Ghost's tests are not scanned, so follow the
-rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
-as boot does. The one exception is a module's own unit tests, which may import
-its implementation directly, as `limits.test.ts` imports `load-host-limits.ts`.
+`pnpm gx repl` also starts the modules through `startShared()`. For import
+boundaries and their scan coverage, see the
+[layers guide](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments);
+for callers, see [use a shared module](../shared/README.md#use-a-shared-module).
 
 ### Better Auth
 

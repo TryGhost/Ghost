@@ -58,11 +58,11 @@ export const bootAwaitsServiceInit: CreateRule = {
     schema: [],
     messages: {
       missing:
-        "Boot never initializes {{service}}. In the right boot phase, add: const example = require('./server/services/{{service}}').default; await example.init();",
+        "Boot never initializes {{service}}. In the right boot phase, add: const example = require('./server/services/{{service}}').default; await example.init(site); Omit site if create takes no argument.",
       notAwaited:
         'Await {{binding}}.init() as a statement of its boot phase, on its own or inside an awaited Promise.all([...]). Boot must wait for {{service}} even when its init() is synchronous.',
       inline:
-        "Bind the root, then await init() on the binding: const example = require('./server/services/{{service}}').default; await example.init();",
+        "Bind the root, then await init() on the binding: const example = require('./server/services/{{service}}').default; await example.init(site); Omit site if create takes no argument.",
       phase: `${entry} does not await {{phase}}, so nothing waits for {{service}}.`,
     },
   },
