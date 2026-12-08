@@ -4,34 +4,6 @@ import GiftEmailPreview from '../../common/gift-email-preview';
 import { getGiftDurationLabel } from '../../../utils/gift-redemption-notification';
 import type { GiftCadenceDuration, GiftDuration, GiftProduct } from './types';
 
-interface TypedGiftCardProps {
-  cardRef: RefObject<HTMLDivElement>;
-  duration: string;
-  fromName: string;
-  giftValue: string;
-  siteIcon: string | undefined;
-  siteTitle: string;
-  tierName: string;
-}
-
-type TypedGiftEmailPreviewProps = GiftCadenceDuration & {
-  benefits: NonNullable<GiftProduct['benefits']>;
-  buyerName: string;
-  deliveryDate: string;
-  giftMessage: string;
-  isScheduled: boolean;
-  recipientEmail: string;
-  recipientName: string;
-  siteIcon: string | undefined;
-  siteTitle: string;
-  tierName: string;
-};
-
-const TypedGiftCard = GiftCard as unknown as (props: TypedGiftCardProps) => JSX.Element;
-const TypedGiftEmailPreview = GiftEmailPreview as unknown as (
-  props: TypedGiftEmailPreviewProps,
-) => JSX.Element;
-
 interface GiftPreviewPanelProps {
   activeDuration: GiftDuration;
   activeProduct: GiftProduct;
@@ -79,7 +51,7 @@ function GiftPreviewPanel({
             data-active={!showEmailPreview}
           >
             <div className="gh-portal-gift-checkout-card-stack">
-              <TypedGiftCard
+              <GiftCard
                 cardRef={cardRef}
                 duration={getGiftDurationLabel({
                   cadence: 'month',
@@ -99,7 +71,7 @@ function GiftPreviewPanel({
             data-active={showEmailPreview}
           >
             <div className="gh-portal-gift-checkout-email-stack">
-              <TypedGiftEmailPreview
+              <GiftEmailPreview
                 {...emailDuration}
                 benefits={activeProduct.benefits || []}
                 buyerName={buyerName}

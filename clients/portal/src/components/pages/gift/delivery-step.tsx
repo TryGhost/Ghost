@@ -1,26 +1,7 @@
-import type { ChangeEvent } from 'react';
 import DatePicker from '../../common/date-picker';
 import InputField from '../../common/input-field';
 import { t } from '../../../utils/i18n';
 import type { GiftDeliveryMethod, GiftInputField } from './types';
-
-interface TypedDatePickerProps {
-  ariaLabel: string;
-  hasError: boolean;
-  id: string;
-  max: string;
-  min: string;
-  minLabel: string;
-  onChange: (value: string) => void;
-  value: string;
-}
-
-type TypedInputFieldProps = GiftInputField & {
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
-};
-
-const TypedDatePicker = DatePicker as unknown as (props: TypedDatePickerProps) => JSX.Element;
-const TypedInputField = InputField as unknown as (props: TypedInputFieldProps) => JSX.Element;
 
 interface GiftDeliveryStepProps {
   deliveryDateError: string;
@@ -98,17 +79,13 @@ function GiftDeliveryStep({
       >
         <div className="gh-portal-gift-checkout-reveal-inner">
           <div className="gh-portal-gift-checkout-section">
-            <TypedInputField
+            <InputField
               {...recipientNameField}
-              onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                onChangeRecipientName(event.target.value)
-              }
+              onChange={(event) => onChangeRecipientName(event.target.value)}
             />
-            <TypedInputField
+            <InputField
               {...recipientEmailField}
-              onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                onChangeRecipientEmail(event.target.value)
-              }
+              onChange={(event) => onChangeRecipientEmail(event.target.value)}
             />
             {/* Part of the recipient's details rather than a section of its own, so it takes
             InputField's label markup to sit flush with the fields above. */}
@@ -143,7 +120,7 @@ function GiftDeliveryStep({
                   {t('Delivery date')}
                 </label>
               </div>
-              <TypedDatePicker
+              <DatePicker
                 ariaLabel={t('Delivery date')}
                 hasError={!!deliveryDateError}
                 id="gift-delivery-date"

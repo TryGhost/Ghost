@@ -5,12 +5,28 @@ import QuoteIcon from '../../images/icons/quote.svg?react';
 import { getDateString, parseDateValue } from '../../utils/date-time';
 import { getGiftIntroduction } from '../../utils/gift-redemption-notification';
 import { t } from '../../utils/i18n';
+import type { GiftBenefit } from '../../utils/gift-subscriptions';
 
 // A live preview of the delivery email, shown in place of the gift card while
 // the buyer is on the "Email it to them" tab. It reproduces the real template
 // (services/gifts/email-templates/gift-delivery.hbs) rather than abstracting
 // it — same order, same palette, same accent-coloured redeem button — so what
 // the buyer watches fill in is what the recipient actually opens.
+
+type GiftEmailPreviewProps = {
+  recipientName: string;
+  recipientEmail: string;
+  buyerName: string;
+  giftMessage: string;
+  deliveryDate: string | null | undefined;
+  isScheduled?: boolean | undefined;
+  cadence?: string | undefined;
+  duration?: number | undefined;
+  tierName?: string | undefined;
+  benefits?: GiftBenefit[] | undefined;
+  siteTitle?: string | undefined;
+  siteIcon?: string | null | undefined;
+};
 
 const GiftEmailPreview = ({
   recipientName,
@@ -27,7 +43,7 @@ const GiftEmailPreview = ({
   benefits = [],
   siteTitle,
   siteIcon,
-}) => {
+}: GiftEmailPreviewProps) => {
   const toName = recipientName.trim();
   const toEmail = recipientEmail.trim();
   const fromName = buyerName.trim();

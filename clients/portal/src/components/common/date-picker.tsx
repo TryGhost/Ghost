@@ -245,11 +245,24 @@ const classNames = {
 // Intl reports the week start as 1–7 (Monday–Sunday); react-day-picker counts
 // 0–6 from Sunday. Older browsers expose weekInfo as a property instead of a
 // method, or not at all — fall back to Sunday.
-function getWeekStart(locale) {
+type WeekInfo = { firstDay?: number };
+type LocaleWithWeekInfo = Intl.Locale & { getWeekInfo?: () => WeekInfo; weekInfo?: WeekInfo };
+
+function hasWeekInfo(locale: Intl.Locale): locale is LocaleWithWeekInfo {
+  return 'getWeekInfo' in locale || 'weekInfo' in locale;
+}
+
+const WEEK_DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
+
+function getWeekStart(locale: string) {
   try {
-    const info = new Intl.Locale(locale).getWeekInfo?.() ?? new Intl.Locale(locale).weekInfo;
+    const intlLocale = new Intl.Locale(locale);
+    const info = hasWeekInfo(intlLocale)
+      ? (intlLocale.getWeekInfo?.() ?? intlLocale.weekInfo)
+      : undefined;
     const firstDay = info?.firstDay;
-    return firstDay ? firstDay % 7 : 0;
+    const weekStart = firstDay ? firstDay % 7 : 0;
+    return WEEK_DAYS.find((day) => day === weekStart) ?? 0;
   } catch (e) {
     return 0;
   }
@@ -259,6 +272,18 @@ function getWeekStart(locale) {
  * A native date input with a custom calendar popover. Values are `YYYY-MM-DD`
  * strings in and out, matching an `<input type="date">`.
  */
+type DatePickerProps = {
+  id: string;
+  value: string;
+  max?: string | undefined;
+  hasError?: boolean;
+  minLabel?: string | null;
+  ariaLabel: string;
+} & (
+  | { min: string; onChange: (value: string) => void }
+  | { min?: undefined; onChange: (value: string | undefined) => void }
+);
+
 const DatePicker = ({
   id,
   value,
@@ -270,11 +295,13 @@ const DatePicker = ({
   // reads today as "Now" rather than a date.
   minLabel = null,
   ariaLabel,
-}) => {
-  const { locale: siteLocale = 'en', dir = 'ltr' } = useContext(AppContext);
+}: DatePickerProps) => {
+  const context: React.ContextType<typeof AppContext> & { locale?: string } =
+    useContext(AppContext);
+  const { locale: siteLocale = 'en', dir = 'ltr' } = context;
   const [isOpen, setIsOpen] = useState(false);
-  const fieldRef = useRef(null);
-  const toggleRef = useRef(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
 
   const selected = parseDateValue(value);
   const minDate = parseDateValue(min);
@@ -303,11 +330,19 @@ const DatePicker = ({
     [locale],
   );
 
+  const defaultMonth = selected ?? minDate;
+  const rangeProps = {
+    ...(defaultMonth ? { defaultMonth } : {}),
+    ...(maxDate ? { endMonth: maxDate } : {}),
+    ...(selected ? { selected } : {}),
+    ...(minDate ? { startMonth: minDate } : {}),
+  };
+
   const weekStartsOn = useMemo(() => getWeekStart(locale), [locale]);
 
   const toggle = () => setIsOpen((currentlyOpen) => !currentlyOpen);
 
-  const handleSelect = (date) => {
+  const handleSelect = (date: Date | undefined) => {
     if (!date) {
       return;
     }
@@ -335,7 +370,15 @@ const DatePicker = ({
           value={value}
           // Restores the minimum on blur; date inputs report ''
           // mid-edit while their segments are incomplete.
-          onBlur={(event) => !event.target.value && onChange(min)}
+          onBlur={(event) => {
+            if (!event.target.value) {
+              if (min === undefined) {
+                onChange(undefined);
+              } else {
+                onChange(min);
+              }
+            }
+          }}
           onChange={(event) => onChange(event.target.value)}
         />
         {showMinLabel && (
@@ -373,26 +416,23 @@ const DatePicker = ({
         >
           <DayPicker
             classNames={classNames}
+            {...rangeProps}
             dir={dir}
-            defaultMonth={selected || minDate}
             disabled={[
               ...(minDate ? [{ before: minDate }] : []),
               ...(maxDate ? [{ after: maxDate }] : []),
             ]}
-            endMonth={maxDate}
             // Six rows every month, so paging can't change the height the
             // popover decided which way to open from.
-            fixedWeeks
             formatters={{
               formatCaption: (date) => formats.monthCaption.format(date),
               formatWeekdayName: (date) => formats.weekday.format(date),
               formatDay: (date) => formats.day.format(date),
             }}
             mode="single"
-            selected={selected}
-            showOutsideDays
-            startMonth={minDate}
             weekStartsOn={weekStartsOn}
+            fixedWeeks
+            showOutsideDays
             onSelect={handleSelect}
           />
         </Popover>

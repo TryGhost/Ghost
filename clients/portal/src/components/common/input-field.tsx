@@ -1,6 +1,5 @@
-/** @import { ChangeEvent, FocusEvent, KeyboardEvent } from 'react' */
-
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import type { ChangeEvent, CSSProperties, FocusEvent, KeyboardEvent } from 'react';
 import { hasMode } from '../../utils/check-mode';
 import { isCookiesDisabled } from '../../utils/helpers';
 import { t } from '../../utils/i18n';
@@ -163,7 +162,13 @@ export const InputFieldStyles = `
     }
 `;
 
-function InputError({ message, style }) {
+type InputErrorProps = {
+  message?: string | null | undefined;
+  name?: string | undefined;
+  style?: CSSProperties | undefined;
+};
+
+function InputError({ message, style }: InputErrorProps) {
   if (!message) {
     return null;
   }
@@ -178,29 +183,32 @@ function InputError({ message, style }) {
   );
 }
 
-/** @param {{
- *   name: string,
- *   id?: string,
- *   hidden?: boolean,
- *   label: string,
- *   hideLabel?: boolean,
- *   type?: string,
- *   autoComplete?: string,
- *   value?: string | number | readonly string[],
- *   placeholder?: string,
- *   disabled?: boolean,
- *   readOnly?: boolean,
- *   options?: { value: string, label: string }[],
- *   onChange?: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>, name: string) => void,
- *   onBlur?: (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>, name: string) => void,
- *   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>, name: string) => void,
- *   tabIndex?: number,
- *   maxLength?: number,
- *   autoFocus?: boolean,
- *   errorMessage?: string | null,
- *   invalid?: boolean,
- *   describedBy?: string,
- * }} props */
+type InputFieldElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+export type InputFieldProps = {
+  name: string;
+  id?: string | undefined;
+  hidden?: boolean | undefined;
+  label: string;
+  hideLabel?: boolean | undefined;
+  type?: string | undefined;
+  autoComplete?: string | undefined;
+  value?: string | number | readonly string[] | undefined;
+  placeholder?: string | undefined;
+  disabled?: boolean | undefined;
+  readOnly?: boolean | undefined;
+  options?: { value: string; label: string }[] | undefined;
+  onChange?: ((event: ChangeEvent<InputFieldElement>, name: string) => void) | undefined;
+  onBlur?: ((event: FocusEvent<InputFieldElement>, name: string) => void) | undefined;
+  onKeyDown?: ((event: KeyboardEvent<HTMLInputElement>, name: string) => void) | undefined;
+  tabIndex?: number | undefined;
+  maxLength?: number | undefined;
+  autoFocus?: boolean | undefined;
+  errorMessage?: string | null | undefined;
+  invalid?: boolean | undefined;
+  describedBy?: string | undefined;
+};
+
 function InputField({
   name,
   id,
@@ -230,8 +238,11 @@ function InputField({
   // What says why, when it is not printed beside the input: an input has to point at the
   // reasons listed under it to be read out with them.
   describedBy,
-}) {
-  const fieldNode = useRef(null);
+}: InputFieldProps) {
+  const fieldNode = useRef<InputFieldElement | null>(null);
+  const setFieldNode = useCallback((node: InputFieldElement | null) => {
+    fieldNode.current = node;
+  }, []);
   id = id || `input-${name}`;
   const sectionClasses = hidden ? 'gh-portal-input-section hidden' : 'gh-portal-input-section';
   const labelClasses = hideLabel ? 'gh-portal-input-label hidden' : 'gh-portal-input-label';
@@ -248,8 +259,8 @@ function InputField({
   let autoComplete = givenAutoComplete ?? '';
   let autoCorrect = '';
   let autoCapitalize = '';
-  let inputMode;
-  let pattern;
+  let inputMode: 'numeric' | undefined;
+  let pattern: string | undefined;
   switch (id) {
     case 'input-email':
       autoComplete = 'off';
@@ -274,19 +285,22 @@ function InputField({
   }
   useEffect(() => {
     if (autoFocus) {
+      if (!fieldNode.current) {
+        throw new TypeError('The autofocus field is not mounted');
+      }
       fieldNode.current.focus();
     }
   }, [autoFocus]);
   const fieldProps = {
     'data-test-input': id,
-    ref: fieldNode,
+    ref: setFieldNode,
     id,
     className: inputClasses,
     name,
     value,
     placeholder,
-    onChange: (e) => onChange(e, name),
-    onBlur: (e) => onBlur(e, name),
+    onChange: (e: ChangeEvent<InputFieldElement>) => onChange(e, name),
+    onBlur: (e: FocusEvent<InputFieldElement>) => onBlur(e, name),
     disabled,
     readOnly,
     tabIndex,
@@ -298,7 +312,7 @@ function InputField({
   return (
     <section className={sectionClasses}>
       <div className="gh-portal-input-labelcontainer">
-        <label htmlFor={id} className={labelClasses}>
+        <label className={labelClasses} htmlFor={id}>
           {' '}
           {label}{' '}
         </label>
@@ -337,13 +351,13 @@ function InputField({
       ) : (
         <input
           {...fieldProps}
-          type={type}
-          onKeyDown={(e) => onKeyDown(e, name)}
+          autoCapitalize={autoCapitalize}
           autoComplete={autoComplete}
           autoCorrect={autoCorrect}
-          autoCapitalize={autoCapitalize}
           inputMode={inputMode}
           pattern={pattern}
+          type={type}
+          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => onKeyDown(e, name)}
         />
       )}
     </section>
