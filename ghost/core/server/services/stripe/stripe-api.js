@@ -15,6 +15,7 @@ const {
   taxSessionParams,
   withoutParts,
 } = require('./checkout-session-params');
+const { checkoutTraceMetadata } = require('./checkout-trace');
 const {
   StripeCustomer,
   StripePaymentMethod,
@@ -215,11 +216,12 @@ module.exports = class StripeAPI {
   }
 
   /**
-   * Asks Stripe to create the session, recording that this site created it. When Stripe refuses
-   * the request because of parts of the checkout (see `refusalOf`), sends the request again
-   * without those parts, until Stripe accepts it. The session fails instead when Stripe refuses a
-   * parameter Ghost sets itself, or keeps refusing once no parts are left, because then the
-   * checkout settings weren't the reason.
+   * Asks Stripe to create the session, recording that this site created it, and the trace it was
+   * created in when there is one (see `checkout-trace.ts`). When Stripe refuses the request
+   * because of parts of the checkout (see `refusalOf`), sends the request again without those
+   * parts, until Stripe accepts it. The session fails instead when Stripe refuses a parameter
+   * Ghost sets itself, or keeps refusing once no parts are left, because then the checkout
+   * settings weren't the reason.
    *
    * @private
    * @param {object} params
@@ -234,7 +236,14 @@ module.exports = class StripeAPI {
     try {
       return await this._stripe.checkout.sessions.create(
         sessionCreateParams(
-          { ...params, metadata: { ...params.metadata, ghost_site_uuid: this.siteUuid() } },
+          {
+            ...params,
+            metadata: {
+              ...params.metadata,
+              ghost_site_uuid: this.siteUuid(),
+              ...checkoutTraceMetadata(),
+            },
+          },
           parts,
         ),
         requestOptions,
