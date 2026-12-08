@@ -2,6 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
 
 import {
+  PREVIEW_RENDERER_ORIGIN,
   configResponse,
   currentRoute,
   fakeAdminEndpoint,
@@ -11,8 +12,10 @@ import {
   fakeTiers,
   newsletter,
   renderAdminApp,
+  servePreviewRenderer,
   settingsResponse,
   tier,
+  watchNewTabs,
   type RenderAdminAppOptions,
 } from '@test-utils/acceptance';
 import { settingsScreen } from '@/settings/settings.screen';
@@ -187,7 +190,77 @@ function pasteText(content: string) {
   );
 }
 
+// The height an email's document lays out to in a frame of `width`, as the preview measures it:
+// without scrollbars.
+async function measureDocumentHeight(html: string, width: number): Promise<number> {
+  const iframe = document.createElement('iframe');
+  iframe.style.cssText = `position: absolute; visibility: hidden; width: ${width}px; height: 600px; border: 0`;
+  iframe.srcdoc = html.replace('<html>', '<html style="overflow-y: hidden">');
+  document.body.append(iframe);
+  onTestFinished(() => iframe.remove());
+  await new Promise((resolve) => {
+    iframe.addEventListener('load', resolve, { once: true });
+  });
+  const doc = iframe.contentDocument!;
+  return Math.max(
+    doc.documentElement.scrollHeight,
+    doc.body.scrollHeight,
+    doc.documentElement.offsetHeight,
+    doc.body.offsetHeight,
+  );
+}
+
 describe('Member welcome emails', () => {
+  describe('with isolated previews', () => {
+    const isolatedPreviews = { labs: { isolatedPreviews: true } };
+    const longEmail = `<!doctype html><html><body><a href="https://example.com/post/">Read the post</a>${'<p>Long preview paragraph.</p>'.repeat(80)}</body></html>`;
+
+    it("renders the preview in a sandboxed frame on the renderer's origin, sized to the email's height", async () => {
+      const openedTabs = await watchNewTabs('https://example.com');
+      await openWelcomeEmailModal([freeWelcomeEmail], {
+        ...isolatedPreviews,
+        config: await servePreviewRenderer(),
+      });
+      fakeAdminEndpoint(
+        'POST',
+        `/automated_emails/${freeWelcomeEmail.id}/preview/`,
+        previewResponse('Long preview', longEmail),
+      );
+
+      await settingsScreen.welcomeEmailModePreview().click();
+      const previewFrame = page.getByTitle('Welcome email preview');
+      await expect.element(previewFrame).toBeVisible();
+      await expect(settingsScreen.welcomeEmailPreviewLoading()).toHaveCount(0);
+      const iframe = previewFrame.element() as HTMLIFrameElement;
+      expect(iframe.dataset.renderer).toBe(PREVIEW_RENDERER_ORIGIN);
+
+      // Measured independently, the same email in a frame on Admin's origin
+      const documentHeight = await measureDocumentHeight(longEmail, iframe.clientWidth);
+      expect(documentHeight).toBeGreaterThan(600);
+      await expect.poll(() => iframe.clientHeight).toBe(documentHeight);
+
+      // A link opens in a new tab, as from an email
+      await page.frameLocator(previewFrame).getByRole('link', { name: 'Read the post' }).click();
+      await expect.poll(openedTabs).toEqual(['https://example.com/post/']);
+    });
+
+    it('shows that previews need the renderer setting when there is none', async () => {
+      await openWelcomeEmailModal([freeWelcomeEmail], isolatedPreviews);
+      fakeAdminEndpoint(
+        'POST',
+        `/automated_emails/${freeWelcomeEmail.id}/preview/`,
+        previewResponse('Long preview', longEmail),
+      );
+
+      await settingsScreen.welcomeEmailModePreview().click();
+
+      await expect
+        .element(page.getByTestId('welcome-email-preview').getByRole('alert'))
+        .toHaveTextContent(/security\.embedPreviewUrl/);
+      await expect(settingsScreen.welcomeEmailPreviewLoading()).toHaveCount(0);
+    });
+  });
+
   it('can pick a callout emoji in the welcome email modal', async () => {
     const modal = await openWelcomeEmailModal();
     await chooseSlashMenuItem(modal, 'callout', 'Callout');
@@ -315,7 +388,7 @@ describe('Member welcome emails', () => {
     expect(previewApi.requests).toHaveLength(2);
   });
 
-  it('sizes a long preview iframe to its document height', async () => {
+  it('sizes a long preview iframe to its document height with no flags', async () => {
     await openWelcomeEmailModal();
     fakeAdminEndpoint(
       'POST',
