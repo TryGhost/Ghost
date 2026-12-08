@@ -85,9 +85,21 @@ type PreviewFrameProps = {
    * Fixed for the frame's life, like the document: to change it, give the component a new `key`.
    */
   interactive?: boolean;
+  /**
+   * With `interactive`, a link to any http(s) address opens in a new tab, as from an email
+   * client, and none is followed in the frame. Fixed for the frame's life.
+   */
+  linksInNewTab?: boolean;
+  /** Runs none of the page's own scripts, as in an email client. Fixed for the frame's life. */
+  withoutScripts?: boolean;
   /** Where the page starts scrolled to. */
   scrollY?: number;
   onLoad?: () => void;
+  /**
+   * Called with the page's height once it has loaded and whenever it changes. The page measures
+   * itself only when the frame is made with this.
+   */
+  onHeight?: (height: number) => void;
   onScroll?: (y: number) => void;
   onNavigate?: (url: string) => void;
   /** The page can't render, and an error shows in its place. */
@@ -109,8 +121,11 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     document: previewDocument,
     siteUrl,
     interactive = false,
+    linksInNewTab = false,
+    withoutScripts = false,
     scrollY = 0,
     onLoad,
+    onHeight,
     onScroll,
     onNavigate,
     onFail,
@@ -146,14 +161,19 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
 
   // Callbacks change every render, but mustn't restart the handshake. Synced before the effects
   // below run.
-  const handlers = useRef({ onLoad, onScroll, onNavigate, onFail });
+  const handlers = useRef({ onLoad, onHeight, onScroll, onNavigate, onFail });
   const options = useRef({ scrollY, siteUrl });
   useLayoutEffect(() => {
-    handlers.current = { onLoad, onScroll, onNavigate, onFail };
+    handlers.current = { onLoad, onHeight, onScroll, onNavigate, onFail };
     options.current = { scrollY, siteUrl };
   });
   // The frame's sandbox is set when it's made, so the rest follows it
   const [fixedInteractive] = useState(interactive);
+  const [fixedOptions] = useState({
+    linksInNewTab,
+    withoutScripts,
+    reportHeight: Boolean(onHeight),
+  });
 
   const fail = () => {
     setFailed(true);
@@ -221,6 +241,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
           pageUrl: previewDocument.pageUrl,
           adminOrigin: window.location.origin,
           interactive: fixedInteractive,
+          ...fixedOptions,
           scrollY: options.current.scrollY,
         });
         iframe.contentWindow.postMessage(
@@ -256,6 +277,11 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
           handlers.current.onLoad?.();
           break;
         }
+        case 'height':
+          if (loadedRef.current) {
+            handlers.current.onHeight?.(message.height);
+          }
+          break;
         case 'scroll':
           handlers.current.onScroll?.(message.y);
           break;

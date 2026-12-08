@@ -13,10 +13,12 @@ declare module 'vitest/browser' {
     failFrameOrigin: (origin: string) => Promise<void>;
     guardFrameNavigations: () => Promise<void>;
     holdFrameLoads: (origin: string) => Promise<void>;
+    openedTabs: () => Promise<string[]>;
     postFrameForm: (origin: string, action: string) => Promise<void>;
     releaseFrameLoads: (origin: string) => Promise<void>;
     reloadFrame: (origin: string) => Promise<void>;
     resetFakeFrameOrigins: () => Promise<void>;
+    watchNewTabs: (origin: string) => Promise<void>;
   }
 }
 
@@ -46,6 +48,15 @@ export async function holdFrameLoads(origin: string): Promise<() => Promise<void
  */
 export function fakeFrameFile(url: string, body: string, contentType: string): Promise<void> {
   return commands.fakeFrameFile(url, body, contentType);
+}
+
+/**
+ * Answers each new tab opened to `origin` with an empty page, and closes it. The function this
+ * returns gives the addresses that tabs to every watched origin opened at, in order.
+ */
+export async function watchNewTabs(origin: string): Promise<() => Promise<string[]>> {
+  await commands.watchNewTabs(origin);
+  return () => commands.openedTabs();
 }
 
 /** Refuses every iframe navigation to `origin`, standing in for an external app that is down. */

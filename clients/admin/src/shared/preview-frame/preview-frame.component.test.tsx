@@ -12,6 +12,7 @@ import {
   holdFrameLoads,
   renderInApp,
   siteResponse,
+  watchNewTabs,
 } from '@test-utils/acceptance';
 import IframeBuffering from '@/shared/preview-frame/iframe-buffering';
 import hostedRenderer from '../../../../../koenig/koenig-lexical/public/embed-renderer/v2.html?raw';
@@ -516,6 +517,88 @@ describe('PreviewFrame', () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 300);
     });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it("runs none of the page's own scripts when asked, and reports its height once loaded", async () => {
+    const ran: string[] = [];
+    const listener = (event: MessageEvent<{ ran?: string } | null>) => {
+      if (event.data?.ran) {
+        ran.push(event.data.ran);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    const report = (name: string) =>
+      `for (var t = window.parent; ; t = t.parent) { t.postMessage({ran: '${name}'}, '*'); if (t === t.parent) break; }`;
+    const html = `<!doctype html><html><head>
+      <script>${report('inline')}</script>
+      <script src="data:text/javascript,${encodeURIComponent(report('file'))}"></script>
+      </head><body style="margin: 0" onload="${report('handler')}">
+      <div style="height: 1234px"></div>
+      </body></html>`;
+    const onLoad = vi.fn();
+    const onHeight = vi.fn();
+    const withScriptsLoaded = vi.fn();
+    await renderInApp(
+      <>
+        <PreviewFrame
+          document={{ html, pageUrl: SITE_URL }}
+          siteUrl={SITE_URL}
+          onLoad={withScriptsLoaded}
+        />
+        <PreviewFrame
+          document={{ html, pageUrl: SITE_URL }}
+          siteUrl={SITE_URL}
+          withoutScripts={true}
+          onHeight={onHeight}
+          onLoad={onLoad}
+        />
+      </>,
+    );
+
+    await expect.poll(() => onHeight.mock.calls).toEqual([[1234]]);
+    await expect.poll(() => withScriptsLoaded.mock.calls.length).toBe(1);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    // Only from the page that runs its own scripts
+    expect([...ran].sort()).toEqual(['file', 'handler', 'inline']);
+  });
+
+  it('opens links in a new tab and stays where it is, when links open in a new tab', async () => {
+    const openedTabs = await watchNewTabs('https://elsewhere.example');
+    await watchNewTabs(SITE_URL);
+    const onLoad = vi.fn();
+    const onNavigate = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: `<!doctype html><html><body>
+            <a href="https://elsewhere.example/post/">Elsewhere</a>
+            <a href="/about/" target="_self">About</a>
+          </body></html>`,
+          pageUrl: SITE_URL,
+        }}
+        interactive={true}
+        linksInNewTab={true}
+        siteUrl={SITE_URL}
+        title="Email"
+        withoutScripts={true}
+        onLoad={onLoad}
+        onNavigate={onNavigate}
+      />,
+    );
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+
+    await email.getByRole('link', { name: 'Elsewhere' }).click();
+    await email.getByRole('link', { name: 'About' }).click();
+
+    await expect.poll(openedTabs).toEqual(['https://elsewhere.example/post/', `${SITE_URL}about/`]);
+    expect(frame().sandbox.contains('allow-popups-to-escape-sandbox')).toBe(true);
+    // The frame still shows the page, which loaded once
+    await email.getByRole('link', { name: 'Elsewhere' }).click();
+    await expect.poll(() => openedTabs().then((tabs) => tabs.length)).toBe(3);
+    expect(onLoad).toHaveBeenCalledTimes(1);
     expect(onNavigate).not.toHaveBeenCalled();
   });
 

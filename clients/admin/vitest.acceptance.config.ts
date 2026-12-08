@@ -273,14 +273,75 @@ const postFrameForm: BrowserCommand<[origin: string, action: string]> = async (
   );
 };
 
-const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page }) => {
+// The tabs opened to the origins `watchNewTabs` watches, by the addresses they opened at. Routed on
+// the context, as each tab is a page of its own.
+type BrowserTab = BrowserCommandContext['page'];
+const newTabs = new WeakMap<
+  BrowserCommandContext['context'],
+  {
+    matchers: Array<(url: URL) => boolean>;
+    onTab: (tab: BrowserTab) => void;
+    urls: string[];
+  }
+>();
+
+const watchNewTabs: BrowserCommand<[origin: string]> = async ({ context, page }, origin) => {
+  const watchedOrigin = new URL(origin).origin;
+  const matcher = (url: URL) => url.origin === watchedOrigin;
+  let watched = newTabs.get(context);
+  if (!watched) {
+    const urls: string[] = [];
+    const matchers: Array<(url: URL) => boolean> = [];
+    // Each tab closes once it's at a watched address
+    const onTab = (tab: BrowserTab) => {
+      void tab
+        .waitForURL((url) => matchers.some((matches) => matches(url)))
+        .then(() => tab.close())
+        .catch(() => {});
+    };
+    context.on('page', onTab);
+    watched = { matchers, onTab, urls };
+    newTabs.set(context, watched);
+  }
+  const { urls } = watched;
+  watched.matchers.push(matcher);
+  await context.route(matcher, async (route) => {
+    const request = route.request();
+    // A new tab's first request comes before its frame
+    let inPage = false;
+    try {
+      inPage = request.frame().page() === page;
+    } catch {
+      // A new tab
+    }
+    if (inPage || !request.isNavigationRequest()) {
+      await route.fallback();
+      return;
+    }
+    urls.push(request.url());
+    await route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }).catch(() => {});
+  });
+};
+
+const openedTabs: BrowserCommand<[]> = ({ context }) => newTabs.get(context)?.urls ?? [];
+
+const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page, context }) => {
   for (const { release } of heldFrameLoads.get(page)?.values() ?? []) {
     release();
   }
   heldFrameLoads.delete(page);
   const fakes = frameFakes.get(page) ?? [];
   frameFakes.delete(page);
-  await Promise.all(fakes.map(({ matcher, handler }) => page.unroute(matcher, handler)));
+  const watched = newTabs.get(context);
+  newTabs.delete(context);
+  if (watched) {
+    context.off('page', watched.onTab);
+  }
+  const tabMatchers = watched?.matchers ?? [];
+  await Promise.all([
+    ...fakes.map(({ matcher, handler }) => page.unroute(matcher, handler)),
+    ...tabMatchers.map((matcher) => context.unroute(matcher)),
+  ]);
 };
 
 // Module requests fail as a dropped connection would, or are held back as a slow one would
@@ -429,12 +490,14 @@ export default defineConfig({
         guardFrameNavigations,
         holdFrameLoads,
         holdModuleLoads,
+        openedTabs,
         postFrameForm,
         releaseFrameLoads,
         releaseModuleLoads,
         reloadFrame,
         resetModuleRoutes,
         resetFakeFrameOrigins,
+        watchNewTabs,
       },
       instances: [
         ...acceptanceBrowsers(process.env.ACCEPTANCE_BROWSERS).map((browser) => ({
