@@ -124,29 +124,6 @@ describe('InMemoryMilestoneRepository', function () {
     assert(timeDiff === 0);
   });
 
-  it('Can return the ARR milestone for a given value', async function () {
-    const arrMilestoneForValue = await repository.getByARR(50000, 'usd');
-    const timeDiff =
-      new Date(arrMilestoneForValue.createdAt).getTime() -
-      new Date('2023-02-01T01:00:00Z').getTime();
-    assert(timeDiff === 0);
-    assert(arrMilestoneForValue.type === 'arr');
-    assert(arrMilestoneForValue.value === 50000);
-    assert(arrMilestoneForValue.currency === 'usd');
-    assert(arrMilestoneForValue.name === 'arr-50000-usd');
-  });
-
-  it('Can return the Members count milestone for a given value', async function () {
-    const membersCountForValue = await repository.getByCount(100);
-    const timeDiff =
-      new Date(membersCountForValue.createdAt).getTime() -
-      new Date('2023-01-01T00:00:00Z').getTime();
-    assert(timeDiff === 0);
-    assert(membersCountForValue.type === 'members');
-    assert(membersCountForValue.value === 100);
-    assert(membersCountForValue.name === 'members-100');
-  });
-
   it('Can return all achieved milestones by type', async function () {
     const allArrUSDMilestones = await repository.getAllByType('arr');
 
@@ -160,6 +137,7 @@ describe('InMemoryMilestoneRepository', function () {
 
     assert(allMembersMilestones.length === 3);
   });
+
   it('Can save the milestones decided from what is stored', async function () {
     let stored;
     const milestone = await Milestone.create({ type: 'arr', value: 3000, currency: 'gbp' });

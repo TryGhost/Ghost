@@ -4,8 +4,6 @@ const Milestone = require('./milestone');
  * @typedef {object} IMilestoneRepository
  * @prop {(milestone: Milestone) => Promise<void>} save
  * @prop {(type: 'arr'|'members', currency: string|null, decide: DecideMilestones) => Promise<void>} addMilestones
- * @prop {(arr: number, [currency]: string|null) => Promise<Milestone>} getByARR
- * @prop {(count: number) => Promise<Milestone>} getByCount
  * @prop {(type: 'arr'|'members', [currency]: string|null) => Promise<Milestone>} getLatestByType
  * @prop {() => Promise<Milestone>} getLastEmailSent
  * @prop {(type: 'arr'|'members', [currency]: string|null) => Promise<Milestone[]>} getAllByType

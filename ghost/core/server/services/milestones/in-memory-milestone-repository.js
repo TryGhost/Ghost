@@ -89,31 +89,6 @@ module.exports = class InMemoryMilestoneRepository {
   }
 
   /**
-   * @param {number} value
-   * @param {string} [currency]
-   *
-   * @returns {Promise<Milestone>}
-   */
-  async getByARR(value, currency = 'usd') {
-    // find a milestone of the ARR type by a given value
-    return this.#store.find((item) => {
-      return item.value === value && item.type === 'arr' && item.currency === currency;
-    });
-  }
-
-  /**
-   * @param {number} value
-   *
-   * @returns {Promise<Milestone>}
-   */
-  async getByCount(value) {
-    // find a milestone of the members type by a given value
-    return this.#store.find((item) => {
-      return item.value === value && item.type === 'members';
-    });
-  }
-
-  /**
    * @param {'arr'|'members'} type
    * @param {string} [currency]
    *
