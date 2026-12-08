@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
+import {assertHTML, cardFieldHtml, createSnippet, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Bookmark card', async () => {
@@ -64,15 +64,7 @@ test.describe('Bookmark card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true">
-                                            <p>
-                                                <span data-lexical-text="true">caption here</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">caption here</span> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -281,15 +273,7 @@ test.describe('Bookmark card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true">
-                                            <p>
-                                                <span data-lexical-text="true">My test caption</span>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">My test caption</span> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>

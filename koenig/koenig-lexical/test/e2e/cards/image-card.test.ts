@@ -4,6 +4,7 @@ import {
     FIREFOX_FAILURES,
     assertHTML,
     assertRootChildren,
+    cardFieldHtml,
     createDataTransfer,
     createSnippet,
     ctrlOrCmd,
@@ -74,17 +75,7 @@ test.describe('Image card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div
-                                            contenteditable="true"
-                                            role="textbox"
-                                            spellcheck="true"
-                                            data-lexical-editor="true"
-                                        >
-                                            <p>
-                                                <span data-lexical-text="true">This is a</span>
-                                                <strong data-lexical-text="true">caption</strong>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">This is a</span> <strong data-lexical-text="true">caption</strong> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -361,14 +352,7 @@ test.describe('Image card', async () => {
                             <div data-testid="image-caption-editor" data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true" data-koenig-dnd-container="true">
-                                            <p data-koenig-dnd-droppable="true">
-                                                <span data-lexical-text="true">This is link </span>
-                                                <a href="https://ghost.org/changelog/markdown/">
-                                                    <span data-lexical-text="true">ghost.org/changelog/markdown/</span>
-                                                </a>
-                                            </p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p data-koenig-dnd-droppable="true"> <span data-lexical-text="true">This is link </span> <a href="https://ghost.org/changelog/markdown/"> <span data-lexical-text="true">ghost.org/changelog/markdown/</span> </a> </p>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -764,21 +748,7 @@ test.describe('Image card', async () => {
                             <div data-testid="image-caption-editor" data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true" data-koenig-dnd-container="true">
-                                        <p>
-                                        <span data-lexical-text="true">Photo by</span>
-                                        <a
-                                          href="https://unsplash.com/@jamillatrach?utm_source=ghost&amp;utm_medium=referral&amp;utm_campaign=api-credit"
-                                         >
-                                            <span data-lexical-text="true">Latrach Med Jamil</span>
-                                        </a>
-                                        <span data-lexical-text="true">/</span>
-                                        <a
-                                          href="https://unsplash.com/?utm_source=ghost&amp;utm_medium=referral&amp;utm_campaign=api-credit"
-                                         >
-                                          <span data-lexical-text="true">Unsplash</span>
-                                        </a>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">Photo by</span> <a href="https://unsplash.com/@jamillatrach?utm_source=ghost&amp;utm_medium=referral&amp;utm_campaign=api-credit" > <span data-lexical-text="true">Latrach Med Jamil</span> </a> <span data-lexical-text="true">/</span> <a href="https://unsplash.com/?utm_source=ghost&amp;utm_medium=referral&amp;utm_campaign=api-credit" > <span data-lexical-text="true">Unsplash</span> </a>`, {editable: true})}
                                     </div>
                                 </div>
                             </div>
@@ -822,9 +792,7 @@ test.describe('Image card', async () => {
                             <div data-testid="image-caption-editor" data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true" data-koenig-dnd-container="true">
-                                            <p><br /></p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p><br /></p>`, {editable: true})}
                                     </div>
                                     <div>Type caption for image (optional)</div>
                                 </div>
@@ -872,9 +840,7 @@ test.describe('Image card', async () => {
                             <div data-testid="image-caption-editor" data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true" data-koenig-dnd-container="true">
-                                            <p><br /></p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p><br /></p>`, {editable: true})}
                                     </div>
                                     <div>Type caption for image (optional)</div>
                                 </div>

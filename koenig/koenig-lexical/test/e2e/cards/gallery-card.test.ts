@@ -1,5 +1,5 @@
 import path from 'path';
-import {FIREFOX_FAILURES, assertHTML, createDataTransfer, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, createDataTransfer, ctrlOrCmd, dragMouse, fixmeInFirefox, focusEditor, getEditorState, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -140,9 +140,7 @@ test.describe('Gallery card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                            <p><br /></p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p><br /></p>`, {editable: true})}
                                     </div>
                                     <div>Type caption for gallery (optional)</div>
                                 </div>
@@ -210,9 +208,7 @@ test.describe('Gallery card', async () => {
                             <div data-kg-allow-clickthrough="true">
                                 <div>
                                     <div data-kg="editor">
-                                        <div contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true">
-                                            <p><br /></p>
-                                        </div>
+                                        ${cardFieldHtml('caption', html`<p><br /></p>`, {editable: true})}
                                     </div>
                                     <div>Type caption for gallery (optional)</div>
                                 </div>
@@ -445,7 +441,7 @@ test.describe('Gallery card', async () => {
                 editor.setEditorState(editor.parseEditorState(json));
             }, {galleryVis: galleryVisibility, imageVis: imageVisibility});
 
-            await page.click('p:not(figure p)');
+            await page.click('[data-lexical-editor] > p:not(figure p)');
 
             const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
             const galleryBBox = await page.locator('[data-kg-card="gallery"]').boundingBox();
@@ -498,7 +494,7 @@ test.describe('Gallery card', async () => {
 
         // Click outside to deselect the image card before dragging
         // (Chrome for Testing keeps the card selected after upload)
-        await page.click('p:not(figure p)');
+        await page.click('[data-lexical-editor] > p:not(figure p)');
 
         const imageBBox = await page.locator('[data-kg-card="image"]').nth(0).boundingBox();
         const galleryBBox = await page.locator('[data-kg-card="gallery"]').nth(0).boundingBox();

@@ -8,6 +8,30 @@ import {expect, test} from '@playwright/test';
 const {JSDOM} = jsdom;
 const browserCtrlOrCmdMap = new WeakMap();
 
+// A card keeps each of its rich-text fields, such as a caption, in a nested
+// editor. A test that has to name the element holding a field's content asks
+// for it here, so that element is described in one place.
+//
+// `name` is the field's property on the card's node, and `blocks` says the
+// field holds several paragraphs. Every nested editor has the same element, so
+// neither changes the result: they say which field a test means.
+
+// CSS selector for the element that holds a card field's content
+export function cardFieldSelector(name?: string) {
+    return '[data-lexical-editor]';
+}
+
+// That element with `content` in it, for DOM snapshots. A snapshot that
+// compares classes says so with `proseClass`: the editor's text styles are on
+// the parent of the paragraphs.
+export function cardFieldHtml(name: string, content: string, {editable = false, blocks = false, proseClass = false} = {}) {
+    const prose = proseClass ? 'class="kg-prose" ' : '';
+    const attributes = editable
+        ? 'contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true"'
+        : 'contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1"';
+    return `<div ${prose}${attributes}>${content}</div>`;
+}
+
 export async function initialize({page, uri = '/#/?content=false'}) {
     const url = `http://localhost:${E2E_PORT}${uri}`;
 

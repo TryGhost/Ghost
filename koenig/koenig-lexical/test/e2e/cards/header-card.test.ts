@@ -1,5 +1,5 @@
 import path from 'path';
-import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, getEditorState, html, initialize, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, fixmeInFirefox, focusEditor, getEditorState, html, initialize, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 import {selectCustomColor, selectNamedColor, selectTitledColor} from '../../utils/color-select-helper';
@@ -77,24 +77,12 @@ test.describe('Header card V1', async () => {
                 <div>
                     <div>
                         <div data-kg="editor">
-                        <div
-                            contenteditable="false"
-                            spellcheck="true"
-                            data-lexical-editor="true"
-                            tabindex="-1">
-                            <p><span data-lexical-text="true">hello world</span></p>
-                        </div>
+                        ${cardFieldHtml('header', html`<p><span data-lexical-text="true">hello world</span></p>`)}
                         </div>
                     </div>
                     <div>
                         <div data-kg="editor">
-                        <div
-                            contenteditable="false"
-                            spellcheck="true"
-                            data-lexical-editor="true"
-                            tabindex="-1">
-                            <p><span data-lexical-text="true">hello sub</span></p>
-                        </div>
+                        ${cardFieldHtml('subheader', html`<p><span data-lexical-text="true">hello sub</span></p>`)}
                         </div>
                     </div>
                     <div></div>
@@ -820,28 +808,10 @@ test.describe('Header card V2', () => {
         await page.keyboard.press('Escape');
         await page.waitForSelector('[data-kg-card-editing="false"]');
         await assertHTML(page, html`
-                        <div
-                            contenteditable="false"
-                            spellcheck="true"
-                            data-lexical-editor="true"
-                            tabindex="-1">
-                            <p><span data-lexical-text="true">Hello world</span>
-                            <br />
-                            <span data-lexical-text="true">This is second line</span>
-                            </p>
-                        </div>`,
+                        ${cardFieldHtml('header', html`<p><span data-lexical-text="true">Hello world</span> <br /> <span data-lexical-text="true">This is second line</span> </p>`)}`,
         {selector: '[data-kg-card="header"] [data-kg="editor"]'});
         await assertHTML(page, html`
-                        <div
-                            contenteditable="false"
-                            spellcheck="true"
-                            data-lexical-editor="true"
-                            tabindex="-1">
-                            <p><span data-lexical-text="true">Hello subheader</span>
-                            <br />
-                            <span data-lexical-text="true">This is second subheader</span>
-                            </p>
-                        </div>`,
+                        ${cardFieldHtml('subheader', html`<p><span data-lexical-text="true">Hello subheader</span> <br /> <span data-lexical-text="true">This is second subheader</span> </p>`)}`,
         {selector: '[data-kg-card="header"] [data-testid="header-subheader-editor"] [data-kg="editor"]'});    
     });
 });
