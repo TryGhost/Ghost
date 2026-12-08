@@ -153,7 +153,7 @@ catalog:
   chrono-node: 2.10.3
   cli-progress: 3.12.0
   clsx: 2.1.1
-  commander: 15.0.0
+  commander: 15.1.0
   concurrently: 10.1.0
   country-flag-icons: 1.6.20
   css-tree: 3.2.1
