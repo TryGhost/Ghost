@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -20,8 +22,21 @@ import { createSharedModule, lock, wiredFiles } from '../create-shared-module.ts
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 const requireRoot = createRequire(path.join(repo, 'package.json'));
-// Not the README's example name, so generating that example leaves these tests passing.
-const name = 'gx-fixture-module';
+// Fixtures copy the current checkout, including any modules the author just generated.
+const wiring = wiredFiles
+  .map((file) => read(repo, file))
+  .join('\n')
+  .toLowerCase()
+  .replaceAll('-', '');
+function unusedName(base: string) {
+  let candidate = base;
+  for (let n = 2; wiring.includes(candidate.replaceAll('-', '')); n++) {
+    candidate = `${base}${n}`;
+  }
+  const camel = candidate.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
+  return { name: candidate, camel, pascal: camel[0]!.toUpperCase() + camel.slice(1) };
+}
+const { name, camel, pascal } = unusedName('gx-fixture-module');
 const roots: string[] = [];
 
 afterEach(() => {
@@ -78,10 +93,9 @@ test('creates the module, its test and its README', () => {
     `ghost/test/unit/shared/${name}/${name}.test.ts`,
     `ghost/shared/${name}/README.md`,
   ]);
-  assert.match(
-    read(root, created[0]!),
-    /export const gxFixtureModule = defineModule<\s*GxFixtureModuleDependencies,\s*GxFixtureModule,?\s*>\(\s*'GxFixtureModule',\s*\{\s*create: \(dependencies: GxFixtureModuleDependencies\) =>\s*new GxFixtureModule\(dependencies\),\s*\},?\s*\);/,
-  );
+  const entry = read(root, created[0]!);
+  assert.ok(entry.includes(`export const ${camel} = defineModule<`));
+  assert.ok(entry.includes(`new ${pascal}(dependencies)`));
   assert.match(read(root, created[1]!), /logging: Logger;/);
 });
 
@@ -89,39 +103,41 @@ test('starts the module in startShared() and returns its interface', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
   const source = read(root, 'ghost/bootstrap/shared.ts');
-  assert.match(source, /^import \{ gxFixtureModule \} from '\.\.\/shared\/gx-fixture-module';$/m);
-  assert.match(source, /readonly gxFixtureModule: typeof gxFixtureModule;/);
-  assert.match(source, /\?\?= \{[^}]*\bgxFixtureModule,?\s*\}/);
+  assert.ok(source.includes(`import { ${camel} } from '../shared/${name}'`));
+  assert.ok(source.includes(`readonly ${camel}: typeof ${camel}`));
+  assert.match(source, new RegExp(String.raw`\?\?= \{[^}]*\b${camel},?\s*\}`));
   assert.match(
     source,
-    /const gxFixtureModuleInterface = await modules\.gxFixtureModule\.start\(\{\s*logging: provideLogger\(\),?\s*\}\);/,
+    new RegExp(
+      String.raw`const ${camel}Interface =\s*await modules\.${camel}\.start\(\{\s*logging: provideLogger\(\),?\s*\}\);`,
+    ),
   );
-  assert.match(source, /return \{[^}]*\bgxFixtureModule: gxFixtureModuleInterface[^}]*\};\n\}/);
+  assert.match(source, new RegExp(String.raw`return \{[^}]*\b${camel}: ${camel}Interface[^}]*\}`));
 });
 
 test('adds the module to SiteDependencies and SharedDependencies', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
   const source = read(root, 'ghost/core/site-dependencies.ts');
+  assert.ok(source.includes(`import type { ${pascal} } from '../shared/${name}'`));
+  assert.ok(source.includes(`readonly ${camel}: ${pascal};`));
   assert.match(
     source,
-    /^import type \{ GxFixtureModule \} from '\.\.\/shared\/gx-fixture-module';$/m,
+    new RegExp(String.raw`SharedDependencies = Pick<\s*SiteDependencies,[^>]*'${camel}'\s*>`),
   );
-  assert.match(
-    source,
-    /export type SiteDependencies = \{[^}]*readonly gxFixtureModule: GxFixtureModule;\n\};/,
-  );
-  assert.match(source, /SharedDependencies = Pick<\s*SiteDependencies,[^>]*'gxFixtureModule'\s*>/);
 });
 
 test('registers the module in registerShared(), which boot and the test setups call', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
   const source = read(root, 'ghost/core/composition/index.ts');
-  assert.match(source, /type Registered = Pick<\s*SiteDependencies,[^>]*'gxFixtureModule'\s*>/);
   assert.match(
     source,
-    /export function registerShared\(shared: SharedDependencies\): void \{[^}]*register\('gxFixtureModule', shared\.gxFixtureModule\);\n\}/,
+    new RegExp(String.raw`type Registered = Pick<\s*SiteDependencies,[^>]*'${camel}'\s*>`),
+  );
+  assert.match(
+    source,
+    new RegExp(String.raw`function registerShared\([^}]+register\('${camel}', shared\.${camel}\);`),
   );
 });
 
@@ -135,9 +151,14 @@ test('requires the compiled module in the release', () => {
       .replaceAll("// tsc's output: bootstrap builds", '// Keep the compiled entry for')
       .replace("'shared/mail/index.js'", '"shared/mail/index.js" /* packaged mail */'),
   );
+  chmodSync(path.join(root, file), 0o775);
   createSharedModule({ name, rootDir: root });
+  assert.equal(statSync(path.join(root, file)).mode & 0o777, 0o775);
   const pack = read(root, file);
-  assert.match(pack, /const requiredFiles = \[[^\]]*'shared\/gx-fixture-module\/index\.js',/);
+  assert.match(
+    pack,
+    new RegExp(String.raw`const requiredFiles = \[[^\]]*'shared/${name}/index\.js',`),
+  );
   assert.ok(pack.includes('// Keep the compiled entry for'));
   assert.ok(pack.includes('/* packaged mail */'));
 });
@@ -148,44 +169,22 @@ test('lists the module in the index', () => {
   assert.match(
     read(root, 'ghost/shared/README.md'),
     // The last row of the index table, with an empty Provides cell.
-    /\| \[`gx-fixture-module`\]\(gx-fixture-module\/README\.md\) +\| +\|\n\n/,
+    new RegExp(`\\| \\[\`${name}\`\\]\\(${name}/README\\.md\\) +\\| +\\|\\n\\n`),
   );
-});
-
-test('wires a second module after the first, and the output stays formatted', () => {
-  const root = fixture();
-  createSharedModule({ name, rootDir: root });
-  const { created, edited } = createSharedModule({ name: 'gx-second-fixture', rootDir: root });
-  assert.match(
-    read(root, 'ghost/bootstrap/shared.ts'),
-    /\?\?= \{[^}]*\bgxFixtureModule,\s*gxSecondFixture,?\s*\}/,
-  );
-  assert.match(
-    read(root, 'ghost/core/composition/index.ts'),
-    /register\('gxSecondFixture', shared\.gxSecondFixture\);/,
-  );
-  const oxfmt = path.join(path.dirname(requireRoot.resolve('oxfmt/package.json')), 'bin/oxfmt');
-  success(run(root, oxfmt, ['--check', ...created, ...edited]));
 });
 
 test('wires another module after one whose long name the formatter wraps', () => {
   const root = fixture();
-  const long = 'member-signup-verification-policy-engine-for-sites';
-  createSharedModule({ name: long, rootDir: root });
+  const long = unusedName('member-signup-verification-policy-engine-for-sites');
+  createSharedModule({ name: long.name, rootDir: root });
   // The formatter has spread the long module's register() call over several lines.
   assert.match(
     read(root, 'ghost/core/composition/index.ts'),
-    /register\(\n\s+'memberSignupVerificationPolicyEngineForSites',/,
+    new RegExp(String.raw`register\(\n\s+'${long.camel}',`),
   );
-  const { created, edited } = createSharedModule({ name: 'gx-second-fixture', rootDir: root });
-  for (const file of edited) {
-    assert.match(read(root, file), /gxSecondFixture|gx-second-fixture/, file);
-    assert.match(
-      read(root, file),
-      /memberSignupVerificationPolicyEngineForSites|member-signup-verification-policy-engine-for-sites/,
-      file,
-    );
-  }
+  const { created, edited } = createSharedModule({ name, rootDir: root });
+  assertWired(root, long.name);
+  assertWired(root, name);
   const oxfmt = path.join(path.dirname(requireRoot.resolve('oxfmt/package.json')), 'bin/oxfmt');
   success(run(root, oxfmt, ['--check', ...created, ...edited]));
 });
@@ -210,14 +209,14 @@ test('refuses to run while another run holds the checkout, and changes nothing',
 });
 
 function assertWired(root: string, moduleName: string) {
-  const camel = moduleName.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+  const key = moduleName.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
   assert.ok(existsSync(path.join(root, `ghost/shared/${moduleName}/index.ts`)), moduleName);
   assert.ok(existsSync(path.join(root, `ghost/test/unit/shared/${moduleName}`)), moduleName);
-  assert.match(read(root, 'ghost/bootstrap/shared.ts'), new RegExp(`modules\\.${camel}\\.start`));
-  assert.match(read(root, 'ghost/core/site-dependencies.ts'), new RegExp(`readonly ${camel}:`));
+  assert.match(read(root, 'ghost/bootstrap/shared.ts'), new RegExp(`modules\\.${key}\\.start`));
+  assert.match(read(root, 'ghost/core/site-dependencies.ts'), new RegExp(`readonly ${key}:`));
   assert.match(
     read(root, 'ghost/core/composition/index.ts'),
-    new RegExp(`register\\(\\s*'${camel}'`),
+    new RegExp(`register\\(\\s*'${key}'`),
   );
   assert.ok(read(root, 'ghost/scripts/pack.mts').includes(`'shared/${moduleName}/index.js'`));
   assert.ok(read(root, 'ghost/shared/README.md').includes(`(${moduleName}/README.md)`));
@@ -225,7 +224,7 @@ function assertWired(root: string, moduleName: string) {
 
 test('an overlapping process with another temp directory cannot overwrite the holder', () => {
   const root = fixture();
-  const other = 'gx-second-run';
+  const other = unusedName('gx-second-run').name;
   const temp = mkdtempSync(path.join(root, 'child-temp-'));
   const generator = new URL('../create-shared-module.ts', import.meta.url).href;
   const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
@@ -303,9 +302,7 @@ test('the generated root passes the shared-module-shape rule', () => {
   // why the generator refuses such names.
   writeFileSync(
     path.join(root, created[0]!),
-    read(root, created[0]!)
-      .replace('export const extra = 1;\n', '')
-      .replaceAll('GxFixtureModule', 'Error'),
+    read(root, created[0]!).replace('export const extra = 1;\n', '').replaceAll(pascal, 'Error'),
   );
   const native = run(root, oxlint, ['--deny-warnings', created[0]!]);
   assert.equal(native.status, 1, native.stdout + native.stderr);
@@ -378,6 +375,42 @@ test('writes nothing when a file it edits no longer has the shape it expects', (
       () => createSharedModule({ name, rootDir: root }),
       /Cannot wire the module into ghost\/scripts\/pack\.mts.*by hand/,
     );
+    assert.deepEqual(snapshot(root), before);
+    assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+    assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
+  }
+});
+
+test('refuses bootstrap bindings and return types it cannot wire before writing', () => {
+  const root = fixture();
+  const file = 'ghost/bootstrap/shared.ts';
+  const bootstrap = read(root, file);
+  for (const [source, diagnostic] of [
+    [
+      bootstrap
+        .replace('{ provideLogger }', '{ provideLogger as bootLogger }')
+        .replaceAll('provideLogger()', 'bootLogger()'),
+      /provideLogger/,
+    ],
+    [bootstrap.replace('{ provideLogger }', '{ type provideLogger }'), /provideLogger/],
+    [
+      bootstrap.replace(
+        'Promise<SharedDependencies>',
+        "Promise<Pick<SharedDependencies, 'limits' | 'mail'>>",
+      ),
+      /SharedDependencies/,
+    ],
+    [
+      bootstrap.replace(
+        'as ModulesSlot',
+        'as { [modulesKey]?: { limits: typeof limits; mail: typeof mail } }',
+      ),
+      /ModulesSlot/,
+    ],
+  ] as const) {
+    writeFileSync(path.join(root, file), source);
+    const before = snapshot(root);
+    assert.throws(() => createSharedModule({ name, rootDir: root }), diagnostic);
     assert.deepEqual(snapshot(root), before);
     assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
     assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {
+  chmodSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -102,12 +103,12 @@ describe('${pascal}', function () {
 ## Public interface
 
 Import from the module's root, [\`index.ts\`](index.ts). The other files are its
-private implementation.
+private implementation. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 \`\`\`ts
 // Bootstrap and other shared modules only.
 import { ${camel} } from '../shared/${name}';
-// Anywhere, including Core, which receives the started module from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { ${pascal}, ${pascal}Dependencies } from '../shared/${name}';
 \`\`\`
 
@@ -156,6 +157,18 @@ function wireTypeScript(file: string, text: string, name: string) {
   function identifier(node: ts.Node | undefined, label: string) {
     return node && ts.isIdentifier(node) && node.text === label;
   }
+  function typeReference(
+    node: ts.TypeNode | undefined,
+    label: string,
+  ): node is ts.TypeReferenceNode {
+    return !!node && ts.isTypeReferenceNode(node) && !!identifier(node.typeName, label);
+  }
+  function unparenthesized(expression: ts.Expression) {
+    while (ts.isParenthesizedExpression(expression)) {
+      expression = expression.expression;
+    }
+    return expression;
+  }
   function one<T>(nodes: readonly T[], label: string): T {
     return nodes.length === 1 ? nodes[0]! : unexpected(file, `one ${label}, found ${nodes.length}`);
   }
@@ -171,15 +184,13 @@ function wireTypeScript(file: string, text: string, name: string) {
       label,
     );
   }
-  function initializer(statements: readonly ts.Statement[], label: string) {
-    return (
-      one(
-        statements
-          .filter(ts.isVariableStatement)
-          .flatMap((s) => [...s.declarationList.declarations])
-          .filter((d) => identifier(d.name, label)),
-        label,
-      ).initializer ?? unexpected(file, `${label} initializer`)
+  function variable(statements: readonly ts.Statement[], label: string) {
+    return one(
+      statements
+        .filter(ts.isVariableStatement)
+        .flatMap((s) => [...s.declarationList.declarations])
+        .filter((d) => identifier(d.name, label)),
+      label,
     );
   }
   function afterTrailingComments(pos: number) {
@@ -212,6 +223,27 @@ function wireTypeScript(file: string, text: string, name: string) {
   }
 
   if (file === BOOTSTRAP) {
+    // The generated start call uses this binding at runtime. A type import,
+    // a local alias or a different export with this local name will not do.
+    const loggerImports = source.statements.filter(ts.isImportDeclaration).flatMap((d) => {
+      const bindings = d.importClause?.namedBindings;
+      if (
+        !ts.isStringLiteral(d.moduleSpecifier) ||
+        d.moduleSpecifier.text !== './logging' ||
+        d.importClause?.isTypeOnly ||
+        !bindings ||
+        !ts.isNamedImports(bindings)
+      ) {
+        return [];
+      }
+      return bindings.elements.filter(
+        (e) =>
+          !e.isTypeOnly &&
+          identifier(e.name, 'provideLogger') &&
+          identifier(e.propertyName ?? e.name, 'provideLogger'),
+      );
+    });
+    one(loggerImports, 'provideLogger value import from ./logging');
     const slot = alias('ModulesSlot');
     if (!ts.isTypeLiteralNode(slot)) {
       unexpected(file, 'ModulesSlot type literal');
@@ -233,14 +265,27 @@ function wireTypeScript(file: string, text: string, name: string) {
     ]);
 
     const startShared = namedFunction('startShared');
-    if (!startShared.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) {
-      unexpected(file, 'async startShared');
+    if (
+      startShared.parameters.length ||
+      !startShared.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)
+    ) {
+      unexpected(file, 'async startShared() without parameters');
+    }
+    if (
+      startShared.type &&
+      !(
+        typeReference(startShared.type, 'Promise') &&
+        typeReference(startShared.type.typeArguments?.[0], 'SharedDependencies')
+      )
+    ) {
+      unexpected(file, 'startShared to return Promise<SharedDependencies>');
     }
     const start = startShared.body ?? unexpected(file, 'startShared body');
-    let modules = initializer(start.statements, 'modules');
-    while (ts.isParenthesizedExpression(modules)) {
-      modules = modules.expression;
+    const local = variable(start.statements, 'modules');
+    if (local.type || !local.initializer) {
+      unexpected(file, 'modules to infer its type from the modulesKey slot');
     }
+    const modules = unparenthesized(local.initializer);
     if (
       !ts.isBinaryExpression(modules) ||
       modules.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionEqualsToken ||
@@ -250,9 +295,26 @@ function wireTypeScript(file: string, text: string, name: string) {
     ) {
       unexpected(file, 'modules initialized from the modulesKey slot');
     }
+    const receiver = unparenthesized(modules.left.expression);
+    if (
+      !ts.isAsExpression(receiver) ||
+      !typeReference(receiver.type, 'ModulesSlot') ||
+      !identifier(unparenthesized(receiver.expression), 'globalThis')
+    ) {
+      unexpected(file, 'the modulesKey slot on globalThis as ModulesSlot');
+    }
     appendProperty(modules.right, camel);
     const returns: ts.ReturnStatement[] = [];
     function visit(node: ts.Node) {
+      if (
+        (ts.isVariableDeclaration(node) ||
+          ts.isBindingElement(node) ||
+          ts.isFunctionDeclaration(node) ||
+          ts.isClassDeclaration(node)) &&
+        identifier(node.name, 'provideLogger')
+      ) {
+        unexpected(file, 'provideLogger from ./logging without a local binding in startShared');
+      }
       if (ts.isReturnStatement(node)) {
         returns.push(node);
       } else if (!ts.isFunctionLike(node)) {
@@ -284,8 +346,7 @@ function wireTypeScript(file: string, text: string, name: string) {
           (t) =>
             identifier(t.typeName, 'Pick') &&
             t.typeArguments?.length === 2 &&
-            ts.isTypeReferenceNode(t.typeArguments[0]!) &&
-            identifier(t.typeArguments[0]!.typeName, 'SiteDependencies'),
+            typeReference(t.typeArguments[0], 'SiteDependencies'),
         ),
       'Pick of SiteDependencies',
     );
@@ -312,9 +373,8 @@ function wireTypeScript(file: string, text: string, name: string) {
       const parameter = register.parameters[0];
       if (
         register.parameters.length !== 1 ||
-        !parameter?.type ||
-        !ts.isTypeReferenceNode(parameter.type) ||
-        !identifier(parameter.type.typeName, 'SharedDependencies') ||
+        !parameter ||
+        !typeReference(parameter.type, 'SharedDependencies') ||
         !identifier(parameter.name, 'shared') ||
         !register.body?.statements.length ||
         !register.body.statements.every(
@@ -334,8 +394,8 @@ function wireTypeScript(file: string, text: string, name: string) {
   }
 
   if (file === PACK) {
-    const required = initializer(source.statements, 'requiredFiles');
-    if (!ts.isArrayLiteralExpression(required)) {
+    const required = variable(source.statements, 'requiredFiles').initializer;
+    if (!required || !ts.isArrayLiteralExpression(required)) {
       unexpected(file, 'requiredFiles array');
     }
     const last = required.elements.findLastIndex(
@@ -450,12 +510,23 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
 
 function generate(name: string, rootDir: string) {
   const { camel, pascal } = names(name);
-  const read = (file: string) => readFileSync(path.join(rootDir, file), 'utf8');
   for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
     if (lstatSync(path.join(rootDir, dir), { throwIfNoEntry: false })) {
       throw new Error(`Shared module or test path already exists: ${dir}`);
     }
   }
+  const inputs = Object.fromEntries(
+    wiredFiles.map((file) => {
+      const target = path.join(rootDir, file);
+      const original = lstatSync(target);
+      // A rename would silently detach this path from its other link or symlink target.
+      if (!original.isFile() || original.nlink !== 1) {
+        throw new Error(`Cannot replace ${file}: expected a regular file without other links.`);
+      }
+      return [file, { source: readFileSync(target, 'utf8'), mode: original.mode & 0o7777 }];
+    }),
+  );
+  const read = (file: string) => inputs[file]!.source;
   // The new names go into files that already declare others, so refuse a clash.
   for (const file of [BOOTSTRAP, SITE_DEPENDENCIES, COMPOSITION]) {
     for (const identifier of [camel, pascal, `${pascal}Dependencies`, `${camel}Interface`]) {
@@ -495,17 +566,20 @@ function generate(name: string, rootDir: string) {
     }
     for (const [file, content] of Object.entries(edited)) {
       const target = path.join(rootDir, file);
+      const { mode } = inputs[file]!;
       // A write that fails, such as at a file size limit, leaves a partial copy to remove,
       // unless the copy belongs to someone else.
       staged.push(`${target}.gx-new`);
       try {
-        writeFileSync(`${target}.gx-new`, content, { flag: 'wx' });
+        writeFileSync(`${target}.gx-new`, content, { flag: 'wx', mode });
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
           staged.pop();
         }
         throw error;
       }
+      // Creation applies the process umask; restore the target's exact mode before renaming.
+      chmodSync(`${target}.gx-new`, mode);
       linkSync(target, `${target}.gx-original`);
       originals.push([target, `${target}.gx-original`]);
     }
