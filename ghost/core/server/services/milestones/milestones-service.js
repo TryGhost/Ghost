@@ -62,67 +62,6 @@ module.exports = class MilestonesService {
   }
 
   /**
-   * @param {string} [currency]
-   *
-   * @returns {Promise<Milestone>}
-   */
-  async #getLatestArrMilestone(currency = 'usd') {
-    return this.#repository.getLatestByType('arr', currency);
-  }
-
-  /**
-   * @returns {Promise<Milestone>}
-   */
-  async #getLatestMembersCountMilestone() {
-    return this.#repository.getLatestByType('members', null);
-  }
-
-  /**
-   * @returns {Promise<string>}
-   */
-  async #getDefaultCurrency() {
-    return await this.#queries.getDefaultCurrency();
-  }
-
-  /**
-   * @param {object} milestone
-   * @param {'arr'|'members'} milestone.type
-   * @param {number} milestone.value
-   * @param {string} milestone.currency
-   *
-   * @returns {Promise<boolean>}
-   */
-  async #checkMilestoneExists(milestone) {
-    let foundExistingMilestone = false;
-    let existingMilestone = null;
-
-    if (milestone.type === 'arr') {
-      existingMilestone =
-        (await this.#repository.getByARR(milestone.value, milestone.currency)) || false;
-    } else if (milestone.type === 'members') {
-      existingMilestone = (await this.#repository.getByCount(milestone.value)) || false;
-    }
-
-    foundExistingMilestone = existingMilestone ? true : false;
-
-    return foundExistingMilestone;
-  }
-
-  /**
-   * @param {object} milestone
-   * @param {'arr'|'members'} milestone.type
-   * @param {number} milestone.value
-   *
-   * @returns {Promise<Milestone>}
-   */
-  async #createMilestone(milestone) {
-    const newMilestone = await Milestone.create(milestone);
-
-    await this.#repository.save(newMilestone);
-    return newMilestone;
-  }
-
-  /**
    *
    * @param {number[]} goalValues
    * @param {number} current
@@ -135,55 +74,16 @@ module.exports = class MilestonesService {
   }
 
   /**
+   * @param {Milestone|null} [lastMilestoneSent]
    *
-   * @param {object} milestone
-   * @param {number} milestone.value
-   * @param {'arr'|'members'} milestone.type
-   * @param {object} milestone.meta
-   * @param {string|null} [milestone.currency]
-   * @param {Date|null} [milestone.emailSentAt]
-   *
-   * @returns {Promise<Milestone>}
-   */
-  async #saveMileStoneAndSendEmail(milestone) {
-    const { shouldSendEmail, reason } = await this.#shouldSendEmail();
-
-    if (shouldSendEmail) {
-      milestone.emailSentAt = new Date();
-    }
-
-    if (reason) {
-      milestone.meta.reason = reason;
-    }
-
-    return await this.#createMilestone(milestone);
-  }
-
-  /**
-   * @param {object} milestone
-   * @param {number} milestone.value
-   * @param {'arr'|'members'} milestone.type
-   * @param {object} milestone.meta
-   * @param {string|null} [milestone.currency]
-   * @param {Date|null} [milestone.emailSentAt]
-   *
-   * @returns {Promise<Milestone>}
-   */
-  async #saveMileStoneWithoutEmail(milestone) {
-    return await this.#createMilestone(milestone);
-  }
-
-  /**
    * @returns {Promise<{shouldSendEmail: boolean, reason: string}>}
    */
-  async #shouldSendEmail() {
+  async #shouldSendEmail(lastMilestoneSent) {
     let emailTooSoon = false;
     let reason = null;
     // Two cases in which we don't want to send an email
     // 1. There has been an import of members within the last week
     // 2. The last email has been sent less than two weeks ago
-    const lastMilestoneSent = await this.#repository.getLastEmailSent();
-
     if (lastMilestoneSent) {
       const differenceInTime =
         new Date().getTime() - new Date(lastMilestoneSent.emailSentAt).getTime();
@@ -203,12 +103,67 @@ module.exports = class MilestonesService {
   }
 
   /**
+   * Works out which achieved milestones are missing from the stored ones, and
+   * whether the highest of them gets an email.
+   *
+   * @param {object} achieved
+   * @param {'arr'|'members'} achieved.type
+   * @param {string|null} achieved.currency
+   * @param {number[]} achieved.values ascending
+   * @param {number} achieved.currentValue
+   * @param {StoredMilestones} stored
+   *
+   * @returns {Promise<Milestone[]>}
+   */
+  async #decideMilestones({ type, currency, values, currentValue }, stored) {
+    // We do not send an email when no previous milestones exist
+    const isInitialRun = stored.milestones.length === 0;
+    const latestMilestone = stored.milestones[0];
+    const highestAchievedMilestone = Math.max(...values);
+    const milestones = [];
+
+    for (const value of values) {
+      // Ensure the milestone doesn't already exist
+      if (stored.milestones.some((milestone) => milestone.value === value)) {
+        continue;
+      }
+
+      const meta = { currentValue };
+      let emailSentAt;
+
+      if (isInitialRun) {
+        // No milestones have been saved yet, don't send an email
+        // for the first initial run
+        meta.reason = 'initial';
+      } else if (value <= latestMilestone.value || value < highestAchievedMilestone) {
+        // The highest achieved milestone is higher than the current on hand.
+        // Do not send an email, but save it.
+        meta.reason = 'skipped';
+      } else {
+        const { shouldSendEmail, reason } = await this.#shouldSendEmail(stored.lastEmailSent);
+
+        if (shouldSendEmail) {
+          emailSentAt = new Date();
+        }
+
+        if (reason) {
+          meta.reason = reason;
+        }
+      }
+
+      milestones.push(await Milestone.create({ value, type, currency, meta, emailSentAt }));
+    }
+
+    return milestones;
+  }
+
+  /**
    * @returns {Promise<Milestone>}
    */
   async #runARRQueries() {
     // Fetch the current data from queries
     const currentARR = await this.#queries.getARR();
-    const defaultCurrency = await this.#getDefaultCurrency();
+    const defaultCurrency = await this.#queries.getDefaultCurrency();
 
     // Check the definitions in the milestonesConfig
     const arrMilestoneSettings = this.#milestonesConfig.arr;
@@ -230,72 +185,19 @@ module.exports = class MilestonesService {
           currentARRForCurrency.arr,
         );
 
-        // check for previously achieved milestones. We do not send an email when no
-        // previous milestones exist
-        const allMilestonesForCurrency = await this.#repository.getAllByType(
-          'arr',
-          defaultCurrency,
-        );
-        const isInitialRun = !allMilestonesForCurrency || allMilestonesForCurrency?.length === 0;
-        const highestAchievedMilestone = Math.max(...achievedMilestones);
-
-        if (achievedMilestones && achievedMilestones.length) {
-          for await (const milestone of achievedMilestones) {
-            // Fetch the latest milestone for this currency
-            const latestMilestone = await this.#getLatestArrMilestone(defaultCurrency);
-
-            // Ensure the milestone doesn't already exist
-            const milestoneExists = await this.#checkMilestoneExists({
-              value: milestone,
+        await this.#repository.addMilestones('arr', defaultCurrency, (stored) =>
+          this.#decideMilestones(
+            {
               type: 'arr',
               currency: defaultCurrency,
-            });
+              values: achievedMilestones,
+              currentValue: currentARRForCurrency.arr,
+            },
+            stored,
+          ),
+        );
 
-            if (!milestoneExists) {
-              if (isInitialRun) {
-                // No milestones have been saved yet, don't send an email
-                // for the first initial run
-                const meta = {
-                  currentValue: currentARRForCurrency.arr,
-                  reason: 'initial',
-                };
-                await this.#saveMileStoneWithoutEmail({
-                  value: milestone,
-                  type: 'arr',
-                  currency: defaultCurrency,
-                  meta,
-                });
-              } else if (
-                (latestMilestone && milestone <= latestMilestone?.value) ||
-                milestone < highestAchievedMilestone
-              ) {
-                // The highest achieved milestone is higher than the current on hand.
-                // Do not send an email, but save it.
-                const meta = {
-                  currentValue: currentARRForCurrency.arr,
-                  reason: 'skipped',
-                };
-                await this.#saveMileStoneWithoutEmail({
-                  value: milestone,
-                  type: 'arr',
-                  currency: defaultCurrency,
-                  meta,
-                });
-              } else if (!latestMilestone || milestone > latestMilestone.value) {
-                const meta = {
-                  currentValue: currentARRForCurrency.arr,
-                };
-                await this.#saveMileStoneAndSendEmail({
-                  value: milestone,
-                  type: 'arr',
-                  currency: defaultCurrency,
-                  meta,
-                });
-              }
-            }
-          }
-        }
-        return await this.#getLatestArrMilestone(defaultCurrency);
+        return await this.#repository.getLatestByType('arr', defaultCurrency);
       }
     }
   }
@@ -313,53 +215,15 @@ module.exports = class MilestonesService {
     // get the closest milestone we're over now
     const achievedMilestones = this.#getMatchedMilestones(membersMilestones, membersCount);
 
-    // check for previously achieved milestones. We do not send an email when no
-    // previous milestones exist
-    const allMembersMilestones = await this.#repository.getAllByType('members', null);
-    const isInitialRun = !allMembersMilestones || allMembersMilestones?.length === 0;
-    const highestAchievedMilestone = Math.max(...achievedMilestones);
+    await this.#repository.addMilestones('members', null, (stored) =>
+      this.#decideMilestones(
+        { type: 'members', currency: null, values: achievedMilestones, currentValue: membersCount },
+        stored,
+      ),
+    );
 
-    if (achievedMilestones && achievedMilestones.length) {
-      for await (const milestone of achievedMilestones) {
-        // Fetch the latest achieved Members milestones
-        const latestMembersMilestone = await this.#getLatestMembersCountMilestone();
-
-        // Ensure the milestone doesn't already exist
-        const milestoneExists = await this.#checkMilestoneExists({
-          value: milestone,
-          type: 'members',
-          currency: null,
-        });
-
-        if (!milestoneExists) {
-          if (isInitialRun) {
-            // No milestones have been saved yet, don't send an email
-            // for the first initial run
-            const meta = {
-              currentValue: membersCount,
-              reason: 'initial',
-            };
-            await this.#saveMileStoneWithoutEmail({ value: milestone, type: 'members', meta });
-          } else if (
-            (latestMembersMilestone && milestone <= latestMembersMilestone?.value) ||
-            milestone < highestAchievedMilestone
-          ) {
-            // The highest achieved milestone is higher than the current on hand.
-            // Do not send an email, but save it.
-            const meta = {
-              currentValue: membersCount,
-              reason: 'skipped',
-            };
-            await this.#saveMileStoneWithoutEmail({ value: milestone, type: 'members', meta });
-          } else if (!latestMembersMilestone || milestone > latestMembersMilestone.value) {
-            const meta = {
-              currentValue: membersCount,
-            };
-            await this.#saveMileStoneAndSendEmail({ value: milestone, type: 'members', meta });
-          }
-        }
-      }
-      return await this.#getLatestMembersCountMilestone();
+    if (achievedMilestones.length) {
+      return await this.#repository.getLatestByType('members', null);
     }
   }
 
