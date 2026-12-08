@@ -294,6 +294,9 @@ catalogs:
     '@lexical/utils':
       specifier: 0.54.0
       version: 0.54.0
+    '@lexical/yjs':
+      specifier: 0.54.0
+      version: 0.54.0
     '@octokit/core':
       specifier: 7.0.8
       version: 7.0.8
@@ -873,6 +876,9 @@ catalogs:
     vitest-browser-react:
       specifier: 2.3.0
       version: 2.3.0
+    yjs:
+      specifier: 13.6.33
+      version: 13.6.33
     zod:
       specifier: 4.6.7
       version: 4.6.7
@@ -3040,6 +3046,9 @@ importers:
       '@lexical/extension':
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/headless':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
       '@lexical/html':
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
@@ -3055,15 +3064,24 @@ importers:
       '@lexical/utils':
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/yjs':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)(yjs@13.6.33)
       '@tryghost/kg-clean-basic-html':
         specifier: workspace:~
         version: link:../kg-clean-basic-html
       '@tryghost/kg-default-nodes':
         specifier: workspace:~
         version: link:../kg-default-nodes
+      '@tryghost/kg-default-transforms':
+        specifier: workspace:~
+        version: link:../kg-default-transforms
       lexical:
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
+      yjs:
+        specifier: 'catalog:'
+        version: 13.6.33
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3929,7 +3947,7 @@ importers:
         specifier: 3.0.0
         version: 3.0.0(yjs@13.6.33)
       yjs:
-        specifier: 13.6.33
+        specifier: 'catalog:'
         version: 13.6.33
 
   packages/adapters/cache-base:

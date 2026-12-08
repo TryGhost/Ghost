@@ -1,4 +1,7 @@
+export * from './behaviours.js';
 export * from './card-fields.js';
+export * from './collaboration.js';
+export * from './dom.js';
 export * from './field-table.js';
 export * from './lexical-internals.js';
 export * from './node-sets.js';

@@ -4,7 +4,7 @@ import {$createHeaderNode, HeaderNode} from '../../src/nodes/HeaderNode';
 import {$createMissingCardFields, $getCardFieldValue, $getSelectedCardField, CardFieldSlotsExtension, getCardFieldHiddenFormats, getCardFieldMode, getNestedFieldEditor} from '../../src/utils/card-fields';
 import {$createParagraphNode, $createTextNode, $getRoot, $getSelection, $isNodeSelection, $isRangeSelection, defineExtension} from 'lexical';
 import {buildEditorFromExtensions} from '@lexical/extension';
-import {registerCardFieldBehaviours} from '../../src/plugins/CardFieldPlugin';
+import {registerCardFieldBehaviours} from '@tryghost/kg-card-fields';
 
 // What a card's field definition can say beyond its nodes: the content a new
 // card starts with, the toolbar buttons it hides, and its behaviours. Each

@@ -61,7 +61,26 @@ export interface CardFieldDefinition {
   // What the field of a card created without content for it starts with,
   // such as the greeting in a new email card
   defaultHtml?: string;
+  // Rules the field's content follows beyond what `nodes` allows; see
+  // CardFieldBehaviour
+  behaviours?: ReadonlyArray<CardFieldBehaviour>;
 }
+
+// A rule that a field's content follows, such as the email cards turning
+// `{first_name}` into a replacement string. A rule changes what the field
+// saves, so it is part of the field's definition and runs wherever a post is
+// loaded or edited.
+//
+// A behaviour registers itself on the editor that holds the field's content
+// and returns what unregisters it. It acts only on nodes `$isInField` accepts.
+// A nested editor holds one field and nothing else, so there every node is
+// accepted. The main editor holds the whole document, and a field kept in a
+// slot is part of it, so there the behaviour is registered once and accepts
+// the nodes of the fields that declare it.
+export type CardFieldBehaviour = (
+  editor: LexicalEditor,
+  $isInField: (node: LexicalNode) => boolean,
+) => () => void;
 
 export type CardFieldDefinitions<Definition extends CardFieldDefinition = CardFieldDefinition> =
   Record<string, Definition>;

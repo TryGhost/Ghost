@@ -12,6 +12,7 @@ import {$getNodeByKey, $getSelection} from 'lexical';
 import {isEditorEmpty} from './isEditorEmpty';
 import type {BaseSelection, EditorState, LexicalEditor, LexicalNode} from 'lexical';
 import type {CardField as CardFieldModel, CardFieldDefinition as CardFieldModelDefinition} from '@tryghost/kg-card-fields';
+export type {CardFieldBehaviour} from '@tryghost/kg-card-fields';
 import type {KoenigCard} from '@tryghost/kg-default-nodes';
 
 // A card field is a rich-text field of a card, such as a callout's text or a
@@ -70,22 +71,7 @@ export interface CardFieldDefinition extends CardFieldModelDefinition {
     // The format toolbar buttons the field doesn't offer, such as bold in a
     // heading that is bold already. A function when the card decides.
     hiddenFormats?: ReadonlyArray<string> | ((card: KoenigCard) => ReadonlyArray<string>);
-    // Rules the field's content follows as it is edited, beyond what `nodes`
-    // allows; see CardFieldBehaviour
-    behaviours?: ReadonlyArray<CardFieldBehaviour>;
 }
-
-// A rule that a field's content follows as it is edited, such as the email
-// cards turning `{first_name}` into a replacement string. It is what a plugin
-// inside a card's nested editor used to be.
-//
-// A behaviour registers itself on the editor that holds the field's content
-// and returns what unregisters it. It acts only on nodes `$isInField` accepts.
-// A nested editor holds one field and nothing else, so there every node is
-// accepted. The main editor holds the whole document, and a field kept in a
-// slot is part of it, so there the behaviour is registered once and accepts
-// the nodes of the fields that declare it.
-export type CardFieldBehaviour = (editor: LexicalEditor, $isInField: (node: LexicalNode) => boolean) => () => void;
 
 export type CardFieldDefinitions = Record<string, CardFieldDefinition>;
 

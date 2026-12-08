@@ -4,14 +4,13 @@ import {CallToActionNode as BaseCallToActionNode} from '@tryghost/kg-default-nod
 import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {CallToActionNodeComponent} from './CallToActionNodeComponent';
 import {createCommand} from 'lexical';
-import {replacementStrings} from '../plugins/ReplacementStringsPlugin';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_CALL_TO_ACTION_COMMAND = createCommand();
 
 export class CallToActionNode extends withCardFields(BaseCallToActionNode, {
     sponsorLabel: CARD_FIELDS['call-to-action'].sponsorLabel,
-    textValue: {...CARD_FIELDS['call-to-action'].textValue, behaviours: [replacementStrings]}
+    textValue: CARD_FIELDS['call-to-action'].textValue
 }) {
     static kgMenu = {
         label: 'Call to action',

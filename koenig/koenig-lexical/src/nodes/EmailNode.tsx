@@ -6,13 +6,12 @@ import {EmailNode as BaseEmailNode} from '@tryghost/kg-default-nodes';
 import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {EmailNodeComponent} from './EmailNodeComponent';
 import {createCommand} from 'lexical';
-import {replacementStrings} from '../plugins/ReplacementStringsPlugin';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_EMAIL_COMMAND = createCommand();
 
 export class EmailNode extends withCardFields(BaseEmailNode, {
-    html: {...CARD_FIELDS.email.html, behaviours: [replacementStrings]}
+    html: CARD_FIELDS.email.html
 }) {
     static kgMenu = [{
         label: 'Email content',

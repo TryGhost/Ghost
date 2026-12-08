@@ -208,6 +208,7 @@ catalog:
   '@lexical/selection': 0.54.0
   '@lexical/text': 0.54.0
   '@lexical/utils': 0.54.0
+  '@lexical/yjs': 0.54.0
   libphonenumber-js: 1.13.18
   lodash: 4.18.1
   lru-cache: 11.5.4
@@ -264,6 +265,7 @@ catalog:
   vite-plugin-svgr: 5.2.0
   vitest: 4.1.12
   vitest-browser-react: 2.3.0
+  yjs: 13.6.33
   zod: 4.6.7
   '@quilted/threads': 4.1.0
   form-data: 4.0.6

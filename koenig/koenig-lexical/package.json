@@ -147,7 +147,7 @@
     "vite-plugin-svgr": "catalog:",
     "vitest": "catalog:",
     "y-websocket": "3.0.0",
-    "yjs": "13.6.33"
+    "yjs": "catalog:"
   },
   "nx": {
     "tags": [

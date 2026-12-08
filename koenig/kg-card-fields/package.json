@@ -37,14 +37,18 @@
   },
   "dependencies": {
     "@lexical/extension": "catalog:",
+    "@lexical/headless": "catalog:",
     "@lexical/html": "catalog:",
     "@lexical/link": "catalog:",
     "@lexical/list": "catalog:",
     "@lexical/rich-text": "catalog:",
     "@lexical/utils": "catalog:",
+    "@lexical/yjs": "catalog:",
     "@tryghost/kg-clean-basic-html": "workspace:~",
     "@tryghost/kg-default-nodes": "workspace:~",
-    "lexical": "catalog:"
+    "@tryghost/kg-default-transforms": "workspace:~",
+    "lexical": "catalog:",
+    "yjs": "catalog:"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

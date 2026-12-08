@@ -17,34 +17,16 @@ import {
     SELECTION_CHANGE_COMMAND,
     SELECTION_INSERT_CLIPBOARD_NODES_COMMAND
 } from 'lexical';
-import {$getCardFieldOf, $getCardFieldValue, $getSelectedCardField, getCardFieldDefinitions, isCardFieldElement} from '../utils/card-fields';
+import {$getCardFieldValue, $getSelectedCardField, isCardFieldElement} from '../utils/card-fields';
 import {$isKoenigCard} from '@tryghost/kg-default-nodes';
 import {$isListNode} from '@lexical/list';
 import {$selectDecoratorNode} from '../utils/$selectDecoratorNode';
-import {getRegisteredNodeClasses} from '../utils/lexical-internals';
 import {mergeRegister} from '@lexical/utils';
 import {registerCardFields} from '@tryghost/kg-card-fields';
 import {useKoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
-import type {CardFieldBehaviour} from '../utils/card-fields';
 import type {KoenigCard} from '@tryghost/kg-default-nodes';
 import type {LexicalEditor, LexicalNode} from 'lexical';
-
-// Each behaviour that a field of a registered card declares, registered once
-// on this editor for the nodes of the fields that declare it; see
-// CardFieldBehaviour.
-export function registerCardFieldBehaviours(editor: LexicalEditor): () => void {
-    const behaviours = new Set<CardFieldBehaviour>();
-    for (const [, {klass}] of getRegisteredNodeClasses(editor)) {
-        for (const definition of Object.values(getCardFieldDefinitions(klass))) {
-            definition.behaviours?.forEach(behaviour => behaviours.add(behaviour));
-        }
-    }
-
-    return mergeRegister(...[...behaviours].map((behaviour) => {
-        return behaviour(editor, node => $getCardFieldOf(node)?.definition.behaviours?.includes(behaviour) ?? false);
-    }));
-}
 
 // What Enter does in a field, from the field's definition. Shift+Enter and
 // Ctrl/Cmd+Enter are KoenigBehaviourPlugin's, as is leaving the card.
@@ -280,7 +262,6 @@ export const CardFieldPlugin = () => {
 
         return mergeRegister(
             registerCardFields(editor),
-            registerCardFieldBehaviours(editor),
             registerCardFieldFocus(editor),
             registerCardFieldEnter(editor),
             registerCardFieldPaste(editor),
