@@ -267,6 +267,13 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
   if (camel === 'await' || name === 'index') {
     throw new Error(`Invalid shared module name: "${name}" gives the reserved name ${name}.`);
   }
+  // The composition bridge keeps instances on a plain object, where an inherited key
+  // such as toString already looks registered.
+  if (camel in Object.prototype) {
+    throw new Error(
+      `Invalid shared module name: "${name}" gives ${camel}, which every object inherits.`,
+    );
+  }
   const read = (file: string) => readFileSync(path.join(rootDir, file), 'utf8');
   for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
     if (lstatSync(path.join(rootDir, dir), { throwIfNoEntry: false })) {
@@ -295,6 +302,7 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
     ]),
   );
   const dirs: string[] = [];
+  const originals = new Map<string, string>();
   try {
     for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
       mkdirSync(path.join(rootDir, dir), { recursive: true });
@@ -303,14 +311,20 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
     for (const [file, content] of Object.entries(created)) {
       writeFileSync(path.join(rootDir, file), content, { flag: 'wx' });
     }
+    for (const [file, content] of Object.entries(edited)) {
+      const original = read(file);
+      writeFileSync(path.join(rootDir, file), content);
+      originals.set(file, original);
+    }
   } catch (error) {
+    // Undo every write so a failure leaves the checkout as it was and a retry can run.
+    for (const [file, original] of originals) {
+      writeFileSync(path.join(rootDir, file), original);
+    }
     for (const dir of dirs.reverse()) {
       rmSync(path.join(rootDir, dir), { recursive: true, force: true });
     }
     throw error;
-  }
-  for (const [file, content] of Object.entries(edited)) {
-    writeFileSync(path.join(rootDir, file), content);
   }
   return { created: Object.keys(created), edited: Object.keys(edited) };
 }

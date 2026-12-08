@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -202,8 +203,11 @@ test('rejects invalid and reserved names without changing files', () => {
       /Invalid shared module name/,
     );
   }
-  for (const reserved of ['new', 'await', 'index']) {
-    assert.throws(() => createSharedModule({ name: reserved, rootDir: root }), /reserved/);
+  for (const reserved of ['new', 'await', 'index', 'to-string', 'has-own-property']) {
+    assert.throws(
+      () => createSharedModule({ name: reserved, rootDir: root }),
+      /reserved|every object inherits/,
+    );
   }
   assert.deepEqual(snapshot(root), before);
   assert.equal(existsSync(path.join(root, 'ghost/shared/new')), false);
@@ -271,4 +275,20 @@ test('gx routes shared module generation and prints what it leaves to the author
   const help = run(tmpdir(), cli, ['generate', 'shared-module', '--help']);
   success(help);
   assert.match(help.stdout, /Usage: pnpm gx generate shared-module <name>/);
+});
+
+test('restores every file it wrote when a later wiring write fails', () => {
+  const root = fixture();
+  const before = snapshot(root);
+  // Readable but not writable, so the generator reads it and fails only when it writes,
+  // after the module files and the earlier wired files are written.
+  const last = path.join(root, wiredFiles.at(-1)!);
+  chmodSync(last, 0o444);
+  assert.throws(() => createSharedModule({ name, rootDir: root }), /EACCES|EPERM/);
+  chmodSync(last, 0o644);
+  assert.deepEqual(snapshot(root), before);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+  assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
+  // The checkout is as it was, so the generator runs again.
+  createSharedModule({ name, rootDir: root });
 });
