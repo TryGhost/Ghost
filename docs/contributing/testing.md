@@ -242,6 +242,12 @@ pnpm test:e2e tests/admin/signin.test.ts
 pnpm test:e2e --grep "publish a post"
 ```
 
+CI runs this suite once a day against `main`, and on a pull request only
+when its changes call for it or it carries the `e2e-tests` label. See the
+[workflows README](../../.github/workflows/README.md#e2e-tests) for the rules.
+Most pull requests merge without it, so run the tests your change touches
+locally, and keep adding and updating them as journeys change.
+
 Use `pnpm test:e2e:debug` for Ghost E2E debug logs. See the
 [E2E workspace README](../../e2e/README.md) for infrastructure modes, test
 isolation, fixtures, and debugging, and
@@ -299,7 +305,9 @@ helpers and conventions they use.
 ## Before Opening a Pull Request
 
 Run `pnpm check` to ensure everything works. Also run the relevant browser E2E
-or app acceptance suite when your change affects those areas.
+or app acceptance suite when your change affects those areas. CI does not run
+the browser E2E suite on most pull requests, so for those tests your local run
+is the check before merge.
 
 If a full suite is impractical locally, run the most relevant focused tests and
 state exactly what you ran in the pull request.

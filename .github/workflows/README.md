@@ -102,11 +102,25 @@ Ghost-Moya re-reads the PR's state, labels and head before changing anything, so
 delayed or superseded request deploys the current head or nothing at all. GitHub
 deployments record the commit that was actually deployed.
 
-## Browser E2E
+## E2E tests
 
-`e2e-tests.yml` is a reusable workflow that holds the browser E2E shards, the
-merged Playwright report and the shard timings. `ci.yml` calls it for pull
-requests, pushes and tags with the image that run built.
+`e2e-tests.yml` is a reusable workflow that holds the E2E shards, the
+merged Playwright report and the shard timings. The suite has three legs: the
+main shards, the analytics shard and the Better Auth shard.
+
+`ci.yml` calls it with the image that run built. A tag runs every leg and a push
+to a branch runs none. A pull request runs only the legs its changed files call
+for:
+
+| Leg         | Runs when a pull request changes                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| Main        | The lockfile, `pnpm-workspace.yaml`, `.npmrc`, `Dockerfile.production`, `.dockerignore` or a `vite.config.*` |
+| Analytics   | The Tinybird data files, the tracker script, the Tinybird and stats services, or the analytics Docker setup  |
+| Better Auth | `ghost/core/server/auth/`, the Better Auth wiring or `clients/admin/src/auth/`                               |
+
+A change to `e2e/` or to `e2e-tests.yml` runs every leg. So does the `e2e-tests`
+label: add it and push, or add it and re-run the workflow. Every pull request
+that changes code still builds the production image and boots it.
 
 `e2e-scheduled.yml` calls it once a day for the newest commit on `main`. It tests
 the `ghost-e2e` image CI published for that commit and builds one when there is

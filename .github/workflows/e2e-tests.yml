@@ -1,8 +1,9 @@
-name: Browser E2E tests
+name: E2E tests
 
-# The browser E2E suite, called by ci.yml for pull requests, pushes and tags and
-# by e2e-scheduled.yml for the daily run against main. The caller supplies the
-# ghost-e2e image; the `github` context here is the caller's.
+# The E2E suite, called by ci.yml for tags and for the pull requests that
+# need it, and by e2e-scheduled.yml for the daily run against main. The caller
+# supplies the ghost-e2e image and picks the legs to run; the `github` context
+# here is the caller's.
 
 on:
   workflow_call:
@@ -11,6 +12,10 @@ on:
         description: 'Node version to install'
         type: string
         required: true
+      legs:
+        description: 'Comma-separated legs to run: main, analytics, better-auth'
+        type: string
+        default: 'main,analytics,better-auth'
       image-tags:
         description: 'Tags of the ghost-e2e image to test; the first one is used'
         type: string
@@ -39,10 +44,6 @@ on:
         description: 'Save per-file durations from this run for later runs to plan shards from'
         type: boolean
         default: false
-    secrets:
-      SLACK_WEBHOOK_URL:
-        description: 'Webhook for the per-shard failure message on pushes to main'
-        required: false
 
 env:
   FORCE_COLOR: 1
@@ -54,8 +55,46 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Plan E2E legs
+    runs-on: ubuntu-slim
+    outputs:
+      matrix: ${{ steps.matrix.outputs.json }}
+    steps:
+      # The Better Auth leg runs the staff auth flows under auth:engine=better-auth,
+      # until the legacy engine goes (docs/plans/better-auth-migration.md §7), and
+      # the apps that open, which need it for their tokens.
+      - name: Build the shard matrix
+        id: matrix
+        env:
+          LEGS: ${{ inputs.legs }}
+          BETTER_AUTH_TEST_FILES: >-
+            tests/admin/signin.test.ts
+            tests/admin/two-factor-auth.test.ts
+            tests/admin/reset-password.test.ts
+            tests/admin/staff-role-smoke.test.ts
+            tests/admin/onboarding.test.ts
+            tests/admin/settings/danger-zone.test.ts
+            tests/admin/settings/staff.test.ts
+            tests/admin/settings/staff-invites.test.ts
+            tests/admin/apps/access-approval.test.ts
+            tests/admin/apps/install-lifecycle.test.ts
+            tests/admin/apps/manifest-updates.test.ts
+        run: |
+          jq -nc --arg legs "$LEGS" --arg betterAuthTestFiles "$BETTER_AUTH_TEST_FILES" '
+            ($legs | split(",") | map(gsub("\\s"; ""))) as $wanted
+            | [
+                (range(1; 11) | {leg: "main", projectName: "Main", projects: "main", analytics: "false", shardIndex: ., shardTotal: 10}),
+                {leg: "analytics", projectName: "Analytics", projects: "analytics", analytics: "true", shardIndex: 1, shardTotal: 1},
+                {leg: "better-auth", projectName: "Better Auth", projects: "main", analytics: "false", authEngine: "better-auth", testFiles: $betterAuthTestFiles, shardIndex: 1, shardTotal: 1}
+              ]
+            | map(select(.leg as $leg | $wanted | index($leg)))
+          ' | sed 's/^/json=/' >> "$GITHUB_OUTPUT"
+
   tests:
     name: E2E Tests (${{ matrix.projectName }} ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    needs: [plan]
+    if: needs.plan.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,83 +104,7 @@ jobs:
     strategy:
       fail-fast: ${{ inputs.fail-fast }}
       matrix:
-        include:
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 1
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 2
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 3
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 4
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 5
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 6
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 7
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 8
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 9
-            shardTotal: 10
-          - projectName: Main
-            projects: main
-            analytics: 'false'
-            shardIndex: 10
-            shardTotal: 10
-          - projectName: Analytics
-            projects: analytics
-            analytics: 'true'
-            shardIndex: 1
-            shardTotal: 1
-          # The staff auth flows under auth:engine=better-auth, until the legacy
-          # engine goes (docs/plans/better-auth-migration.md §7), and the apps that
-          # open, which need it for their tokens
-          - projectName: Better Auth
-            projects: main
-            analytics: 'false'
-            authEngine: better-auth
-            testFiles: >-
-              tests/admin/signin.test.ts
-              tests/admin/two-factor-auth.test.ts
-              tests/admin/reset-password.test.ts
-              tests/admin/staff-role-smoke.test.ts
-              tests/admin/onboarding.test.ts
-              tests/admin/settings/danger-zone.test.ts
-              tests/admin/settings/staff.test.ts
-              tests/admin/settings/staff-invites.test.ts
-              tests/admin/apps/access-approval.test.ts
-              tests/admin/apps/install-lifecycle.test.ts
-              tests/admin/apps/manifest-updates.test.ts
-            shardIndex: 1
-            shardTotal: 1
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -302,13 +265,6 @@ jobs:
           path: e2e/json-report/report.json
           retention-days: 1
           if-no-files-found: ignore
-
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
-        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          status: ${{ job.status }}
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   merge_reports:
     name: Merge Reports

@@ -262,6 +262,45 @@ jobs:
               - '!clients/admin/test-utils/**'
               - '!clients/admin/vitest.acceptance.config.ts'
               - *renovate_only
+            # The three below pick the E2E legs a pull request runs (see
+            # "Pick E2E legs"). The daily scheduled run covers everything
+            # else. Changes to the suite or its workflow run every leg.
+            e2e-suite: &e2e_suite
+              - 'e2e/**'
+              - '!e2e/**/*.md'
+              - '.github/workflows/e2e-tests.yml'
+              - '.github/actions/load-docker-image/**'
+            # Build and packaging: the acceptance tests run on Vite's dev
+            # pipeline, so only the built image shows a break here.
+            e2e-main:
+              - *e2e_suite
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '.npmrc'
+              - 'Dockerfile.production'
+              - '.dockerignore'
+              - '**/vite.config.*'
+            # The data files plus the tracker script and the services that
+            # read from or write to Tinybird, which the Tinybird tests skip.
+            e2e-analytics:
+              - *e2e_suite
+              - 'ghost/core/server/data/tinybird/**'
+              - '!ghost/core/server/data/tinybird/**/*.md'
+              - 'ghost/core/frontend/src/ghost-stats/**'
+              - 'ghost/core/server/services/tinybird/**'
+              - 'ghost/core/server/services/stats/**'
+              - 'compose.dev.analytics.yaml'
+              - 'docker/analytics/**'
+              - 'docker/tb-cli/**'
+            e2e-better-auth:
+              - *e2e_suite
+              - 'ghost/core/server/auth/**'
+              - 'ghost/core/composition/better-auth.ts'
+              - 'ghost/bootstrap/better-auth.ts'
+              - 'ghost/core/server/web/api/endpoints/admin/better-auth.ts'
+              - 'clients/admin/src/auth/**'
+              - '!clients/admin/src/auth/**/*.test.ts'
+              - '!clients/admin/src/auth/**/*.test.tsx'
             # The Analytics E2E shards normally pull a prebuilt tb-cli image
             # from GHCR, which is only republished from main. Without this the
             # PR that changes the Dockerfile is the one PR that never exercises
@@ -277,6 +316,40 @@ jobs:
               - 'ghost/package.json'
               - '.nvmrc'
               - '.node-version'
+
+      # Tags run every leg, pushes none: the daily scheduled run covers main.
+      # A pull request runs the legs its changed files call for, or every leg
+      # with the e2e-tests label. Labels are read live so that adding the label
+      # and re-running the workflow is enough.
+      - name: Pick E2E legs
+        id: e2e_legs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          CHANGED_MAIN: ${{ steps.changed.outputs.e2e-main }}
+          CHANGED_ANALYTICS: ${{ steps.changed.outputs.e2e-analytics }}
+          CHANGED_BETTER_AUTH: ${{ steps.changed.outputs.e2e-better-auth }}
+        run: |
+          legs=()
+          labelled=false
+          if [ "$IS_TAG" = "true" ]; then
+            legs=(main analytics better-auth)
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            labels=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '[.labels[].name]' 2>/dev/null || echo "$EVENT_LABELS")
+            if jq -e 'index("e2e-tests")' <<< "$labels" > /dev/null; then
+              labelled=true
+              legs=(main analytics better-auth)
+            else
+              if [ "$CHANGED_MAIN" = "true" ]; then legs+=(main); fi
+              if [ "$CHANGED_ANALYTICS" = "true" ]; then legs+=(analytics); fi
+              if [ "$CHANGED_BETTER_AUTH" = "true" ]; then legs+=(better-auth); fi
+            fi
+          fi
+          joined=$(IFS=,; echo "${legs[*]}")
+          echo "E2E legs: ${joined:-none}"
+          echo "legs=$joined" >> "$GITHUB_OUTPUT"
+          echo "labelled=$labelled" >> "$GITHUB_OUTPUT"
 
       - name: Define Node test matrix
         # Node lines the unit / legacy / acceptance / Ghost-CLI suites must keep
@@ -432,10 +505,13 @@ jobs:
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
       changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
-      # Single gate for the build + browser-E2E lane. True for tags, or when a
-      # changed file could affect a running Ghost instance (see the `e2e` path
-      # filter above). A test-only / docs-only change keeps this false.
-      run_e2e: ${{ env.IS_TAG == 'true' || steps.changed.outputs.e2e == 'true' }}
+      # Single gate for the build lane, which builds and boots the images. True
+      # for tags, or when a changed file could affect a running Ghost instance
+      # (see the `e2e` path filter above), or with the e2e-tests label. A
+      # test-only / docs-only change keeps this false.
+      run_e2e: ${{ env.IS_TAG == 'true' || steps.changed.outputs.e2e == 'true' || steps.e2e_legs.outputs.labelled == 'true' }}
+      # The E2E legs this run needs, comma-separated; empty for none.
+      e2e_legs: ${{ steps.e2e_legs.outputs.legs }}
       # Coverage instrumentation (c8 for core) and the Codecov upload only happen on the canonical repo. Forks
       # — including TryGhost's private ones — don't report to Ghost's Codecov
       # project, so instrumenting their test runs just slows CI down to produce
@@ -2453,9 +2529,8 @@ jobs:
   job_e2e_tests:
     name: E2E
     needs: [job_docker, job_setup]
-    # Inherits the run_e2e gate transitively via job_docker (which builds the
-    # ghost-e2e image).
-    if: needs.job_docker.result == 'success'
+    # Needs the ghost-e2e image job_docker builds, and a leg to run.
+    if: needs.job_docker.result == 'success' && needs.job_setup.outputs.e2e_legs != ''
     # The report job comments on the pull request when tests fail.
     permissions:
       contents: read
@@ -2463,14 +2538,12 @@ jobs:
     uses: ./.github/workflows/e2e-tests.yml
     with:
       node-version: ${{ needs.job_setup.outputs.node_version }}
+      legs: ${{ needs.job_setup.outputs.e2e_legs }}
       image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
       # Forks load the image from an artifact instead
       use-artifact: ${{ needs.job_docker.outputs.use-artifact == 'true' }}
       timings: ${{ needs.job_setup.outputs.e2e_timings }}
       changed-tb-cli: ${{ needs.job_setup.outputs.changed_tb_cli == 'true' }}
-      record-timings: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    secrets:
-      SLACK_WEBHOOK_URL: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.SLACK_WEBHOOK_URL || '' }}
 
   job_coverage:
     name: Coverage
