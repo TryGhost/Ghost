@@ -558,7 +558,7 @@ describe('IframeBuffering', () => {
     expect(error.element().getAttribute('data-visible')).toBe('true');
   });
 
-  it('keeps the page out of sight out of reach, and off the screen when it loads again', async () => {
+  it("keeps a page off the screen when it loads again, and it can't be focused while out of sight", async () => {
     const shown: string[] = [];
     const onShow = (document: { pageUrl: string }) => {
       shown.push(document.pageUrl);
@@ -581,11 +581,27 @@ describe('IframeBuffering', () => {
     const screen = await renderInApp(buffering(first));
     await expect.poll(() => shown, { timeout: 8000 }).toEqual([firstUrl]);
 
+    // Each later page has a field, and says when the keyboard reaches it
+    const focusable = (name: string) =>
+      page(
+        `<input aria-label="Search"><script>addEventListener('focusin', function () { for (var t = window.parent; ; t = t.parent) { t.postMessage({focused: '${name}'}, '*'); if (t === t.parent) break; } });</script>`,
+      );
+    const focused: string[] = [];
+    const listener = (event: MessageEvent<{ focused?: string } | null>) => {
+      if (event.data?.focused) {
+        focused.push(event.data.focused);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
     await screen.rerender(
-      <InAppProviders>{buffering({ html: page(), pageUrl: secondUrl })}</InAppProviders>,
+      <InAppProviders>
+        {buffering({ html: focusable('second'), pageUrl: secondUrl })}
+      </InAppProviders>,
     );
     await expect.poll(() => shown).toEqual([firstUrl, secondUrl]);
 
+    await expect.poll(() => slot(firstUrl)!.dataset.visible).toBe('false');
     const retry = slot(firstUrl)!.querySelector('button')!;
     retry.focus();
     expect(document.activeElement).not.toBe(retry);
@@ -604,16 +620,28 @@ describe('IframeBuffering', () => {
     expect(slot(firstUrl)!.dataset.visible).toBe('false');
     expect(slot(secondUrl)!.dataset.visible).toBe('true');
 
-    // A page that has loaded is out of reach too, once out of sight
+    // A page that has loaded can't be focused while out of sight either
     const thirdUrl = `${SITE_URL}third/`;
     await screen.rerender(
-      <InAppProviders>{buffering({ html: page(), pageUrl: thirdUrl })}</InAppProviders>,
+      <InAppProviders>{buffering({ html: focusable('third'), pageUrl: thirdUrl })}</InAppProviders>,
     );
     await expect.poll(() => slot(secondUrl)?.dataset.visible).toBe('false');
     // Focus moves to the page on screen, and can't go back to the one before
     slot(thirdUrl)!.focus();
     slot(secondUrl)!.focus();
     expect(document.activeElement).toBe(slot(thirdUrl));
+    // From a control before both frames, the keyboard goes past the page out of sight, the first
+    // of them, into the page on screen
+    expect(slot(secondUrl)!.compareDocumentPosition(slot(thirdUrl)!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const before = document.createElement('input');
+    document.body.prepend(before);
+    onTestFinished(() => before.remove());
+    before.focus();
+    focused.length = 0;
+    await userEvent.tab();
+    await expect.poll(() => focused).toEqual(['third']);
   });
 
   it('shows the next page once it has loaded, where the last one was scrolled to', async () => {

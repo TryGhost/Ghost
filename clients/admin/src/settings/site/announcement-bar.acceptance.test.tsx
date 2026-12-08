@@ -23,6 +23,12 @@ function latestPost(): string {
   return latest.url;
 }
 
+// The pages of the renderer's frames on screen
+const visiblePages = () =>
+  [...document.querySelectorAll('iframe[data-renderer][data-visible="true"]')].map((frame) =>
+    frame.getAttribute('data-page-url'),
+  );
+
 function siteUrl(): string {
   const url = siteResponse().site.url;
   if (typeof url !== 'string') {
@@ -78,6 +84,8 @@ describe('Announcement bar', () => {
       announcement_bg: 'dark',
       announcement: '',
     });
+    // It rendered in the renderer's frame
+    await expect.poll(visiblePages).toEqual([siteUrl()]);
 
     await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
     await expect(postPreview).toHaveRequestedPreview({
@@ -85,10 +93,7 @@ describe('Announcement bar', () => {
       announcement: '',
     });
     expect(homepagePreview.requests[0]?.accept).toContain('text/html');
-    // A preview rendered, in the renderer's frame
-    await expect
-      .poll(() => document.querySelector('iframe[data-renderer][data-visible="true"]'))
-      .toBeTruthy();
+    await expect.poll(visiblePages).toEqual([latestUrl]);
 
     await modal.getByRole('radio', { name: 'Mobile' }).click();
     await expect.element(settingsScreen.previewMobile()).toBeVisible();

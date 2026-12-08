@@ -85,6 +85,7 @@ const IsolatedThemePreview: React.FC<ThemePreviewProps> = ({
       resetsScrollOnNewPage={browsable}
       siteUrl={getHomepageUrl(siteData)}
       testId="theme-preview"
+      visible={isVisible}
       onNavigate={onNavigate}
       onShow={(shown) => {
         shownUrl.current = shown.pageUrl;

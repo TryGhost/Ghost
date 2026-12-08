@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
 
 import {
   activeThemeResponse,
   currentRoute,
+  failFrameOrigin,
   fakeAdminEndpoint,
   fakeEditSettings,
   fakeEndpoint,
@@ -64,6 +65,12 @@ function fakeDesignWorld(
   const postPreview = latest?.url ? fakeSitePreview(latest.url, previewHtml) : undefined;
   return { homepagePreview, postPreview, latest };
 }
+
+// The pages of the renderer's frames on screen
+const visiblePages = () =>
+  [...document.querySelectorAll('iframe[data-renderer][data-visible="true"]')].map((frame) =>
+    frame.getAttribute('data-page-url'),
+  );
 
 async function openThemeTab() {
   const modal = settingsScreen.designModal();
@@ -180,7 +187,7 @@ describe('Design settings', () => {
 
   // With the `isolatedPreviews` flag, the preview renders through the preview renderer
   it('requests homepage and post previews and switches device size with isolated previews', async () => {
-    const { homepagePreview, postPreview } = fakeDesignWorld([], { withPost: true });
+    const { homepagePreview, postPreview, latest } = fakeDesignWorld([], { withPost: true });
     await renderAdminApp('/settings/design/edit', {
       labs: { isolatedPreviews: true },
       config: await servePreviewRenderer(),
@@ -191,16 +198,51 @@ describe('Design settings', () => {
     // Both previews are fetched up front, before either tab is selected.
     await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
     await expect(postPreview!).toHaveRequestedPreview({ custom: '{}' });
+    // Each rendered in the renderer's frame, and only the selected one is on screen
+    await expect.poll(visiblePages).toEqual([siteUrl()]);
     await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
-    // A preview rendered, in the renderer's frame
-    await expect
-      .poll(() => document.querySelector('iframe[data-renderer][data-visible="true"]'))
-      .toBeTruthy();
+    await expect.poll(visiblePages).toEqual([latest!.url]);
 
     await modal.getByRole('radio', { name: 'Mobile' }).click();
     await expect.element(settingsScreen.previewMobile()).toBeVisible();
     await modal.getByRole('radio', { name: 'Desktop' }).click();
     await expect(settingsScreen.previewMobile()).toHaveCount(0);
+  });
+
+  it("doesn't let the keyboard focus the preview of the tab that isn't selected", async () => {
+    const { latest } = fakeDesignWorld([], { withPost: true });
+    // The homepage can't load the site's stylesheet, so it shows an error with a retry
+    await failFrameOrigin(new URL(siteUrl()).origin);
+    fakeSitePreview(
+      siteUrl(),
+      previewHtml.replace(
+        '</head>',
+        '<link rel="stylesheet" href="/assets/built/screen.css"></head>',
+      ),
+    );
+    await renderAdminApp('/settings/design/edit?preview=post', {
+      labs: { isolatedPreviews: true },
+      config: await servePreviewRenderer(),
+    });
+
+    const homepage = () => document.querySelector<HTMLElement>(`[data-page-url="${siteUrl()}"]`);
+    await expect.poll(() => homepage()?.getAttribute('role'), { timeout: 8000 }).toBe('alert');
+    await expect.poll(visiblePages).toHaveLength(1);
+
+    // From the preview tabs, past the previews and back
+    const postTab = settingsScreen.designToolbar().getByRole('tab', { name: 'Post' });
+    (postTab.element() as HTMLElement).focus();
+    const reached: Element[] = [];
+    for (const shift of [false, true]) {
+      for (let i = 0; i < 8; i += 1) {
+        await userEvent.tab({ shift });
+        reached.push(document.activeElement!);
+      }
+    }
+    expect(reached).toContain(document.querySelector(`[data-page-url="${latest!.url}"]`));
+    expect(reached.some((element) => homepage()!.contains(element))).toBe(false);
+    // Nor is its error read out
+    expect(page.getByRole('alert').query()).toBeNull();
   });
 
   it('confirms before discarding unsaved brand changes', async () => {

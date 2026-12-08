@@ -20,6 +20,8 @@ type IframeBufferingProps = {
    * preview that follows links. New content for the page on screen keeps its place either way.
    */
   resetsScrollOnNewPage?: boolean;
+  /** False when out of sight: nothing in either frame can then be focused, used or read out. */
+  visible?: boolean;
 };
 
 type Slot = {
@@ -48,6 +50,7 @@ const IframeBuffering: React.FC<IframeBufferingProps> = ({
   testId,
   addDelay = false,
   resetsScrollOnNewPage = false,
+  visible = true,
 }) => {
   const [slots, setSlots] = useState<[Slot | null, Slot | null]>([null, null]);
   const slotsRef = useRef(slots);
@@ -180,7 +183,7 @@ const IframeBuffering: React.FC<IframeBufferingProps> = ({
             scrollY={slot.scrollY}
             siteUrl={siteUrl}
             title={`Buffered Preview ${index + 1}`}
-            visible={visibleIndex === index}
+            visible={visible && visibleIndex === index}
             // A page that can't render shows its error, as a page that has loaded would show
             onFail={() => handleLoad(index, slot)}
             onLoad={() => handleLoad(index, slot)}
