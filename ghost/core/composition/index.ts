@@ -8,10 +8,11 @@
  * setup in `ghost/test/utils/`, and `ghost/MigratorConfig.mts` and
  * `tools/gx/repl.ts`, which load models without booting Ghost and so register
  * the instances those models use. Boot registers every instance, Better Auth's
- * only under `auth:engine: better-auth`, and the shared modules with one call
- * to `registerShared()`, as the test setup does. The test setup also registers
- * the adapter manager, `gx repl` the adapter manager and the limit service, and
- * `MigratorConfig.mts` only the adapter manager.
+ * only under `auth:engine: better-auth`, and the modules `startShared()` starts
+ * with one call to `registerShared()`, as the test setup does. The test setup
+ * also registers the adapter manager, `gx repl` the adapter manager and, with
+ * `registerLimits()`, the limit service, and `MigratorConfig.mts` only the
+ * adapter manager.
  * Code that can take arguments receives the instance from boot instead, and
  * the list of files that import an accessor should only shrink: a new one
  * fails `composition-accessors` in `.dependency-cruiser.cjs` unless a
@@ -86,11 +87,10 @@ export function registerLimits(limits: SiteDependencies['limits']): void {
 }
 
 /**
- * Registers the shared modules that legacy code reads: the limit service and
- * the mail policy. Boot calls it in the shared phase, with what `startShared()`
- * returned, before settings; the test setup calls it as boot does. The mail
- * policy reads settings only when an email is sent or a sender address is
- * validated.
+ * Registers the modules `startShared()` starts: the limit service and the mail
+ * policy. Boot calls it in the shared phase, before settings, with `site` once
+ * the result of `startShared()` is added to it; the test setup passes the
+ * result of `startShared()` itself. Registering reads no settings.
  */
 export function registerShared(shared: SharedDependencies): void {
   register('limits', shared.limits);

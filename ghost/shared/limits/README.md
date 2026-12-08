@@ -56,11 +56,11 @@ The public interface is the `LimitService`. Consumers call its methods, such as
 
 Bootstrap starts the module. [`startShared()`](../../bootstrap/shared.ts)
 starts it with Ghost's config, database and the logger bootstrap composes, and
-returns `{ limits }`, the started `LimitService`. `core/boot.js` calls
-`startShared()` through `composition` in `initCore`, before settings, which
-calculate from the limits. It adds the result to `site`, the
-`SiteDependencies`, and registers the service, with the mail module, through
-one call to `registerShared()` in the
+returns `{ limits, mail }`, where `limits` is the started `LimitService`.
+`core/boot.js` calls `startShared()` through `composition` in `initCore`,
+before settings, which calculate from the limits. It adds the result to
+`site`, the `SiteDependencies`, and registers the service, with the mail
+module, through one call to `registerShared()` in the
 [composition bridge](../../bootstrap/README.md#the-composition-bridge).
 
 Each boot calls `startShared()` again, which stops and restarts the module, so

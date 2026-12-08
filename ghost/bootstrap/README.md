@@ -45,9 +45,10 @@ and middleware, reads what boot registered through
 registered instances, and there is one accessor file per instance, such as
 `composition/adapter-manager.ts` exporting `getAdapterManager()`.
 
-- Registration uses one function per instance, such as
-  `registerAdapterManager()`, except the shared modules that legacy code
-  reads, which `registerShared()` registers together. Only these call them:
+- Registration uses a function per instance, such as
+  `registerAdapterManager()`, except that `registerShared()` registers the
+  modules `startShared()` starts together, and `registerLimits()` registers
+  the limit service alone for `gx repl`. Only these call them:
   - `core/boot.js`, at the phase where the instance becomes valid;
   - the unit and DB test setup, `ghost/test/utils/vitest-setup.ts` and
     `vitest-setup-db.ts`, so tests that load Core files directly get it;
