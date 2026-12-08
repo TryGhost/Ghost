@@ -11,12 +11,12 @@ import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from 
 export const INSERT_SIGNUP_COMMAND = createCommand();
 
 export class SignupNode extends BaseSignupNode {
-    __disclaimerTextEditor;
-    __disclaimerTextEditorInitialState;
-    __headerTextEditor;
-    __headerTextEditorInitialState;
-    __subheaderTextEditor;
-    __subheaderTextEditorInitialState;
+    __disclaimerEditor;
+    __disclaimerEditorInitialState;
+    __headerEditor;
+    __headerEditorInitialState;
+    __subheaderEditor;
+    __subheaderEditorInitialState;
 
     static kgMenu = {
         label: 'Signup',
@@ -44,43 +44,43 @@ export class SignupNode extends BaseSignupNode {
     constructor(dataset = {}, key) {
         super(dataset, key);
 
-        setupNestedEditor(this, '__headerTextEditor', {editor: dataset.headerTextEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__subheaderTextEditor', {editor: dataset.subheaderTextEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__disclaimerTextEditor', {editor: dataset.disclaimerTextEditor, nodes: MINIMAL_NODES});
+        setupNestedEditor(this, '__headerEditor', {editor: dataset.headerTextEditor, nodes: MINIMAL_NODES});
+        setupNestedEditor(this, '__subheaderEditor', {editor: dataset.subheaderTextEditor, nodes: MINIMAL_NODES});
+        setupNestedEditor(this, '__disclaimerEditor', {editor: dataset.disclaimerTextEditor, nodes: MINIMAL_NODES});
 
         // populate nested editors on initial construction
         if (!dataset.headerTextEditor && dataset.header) {
-            populateNestedEditor(this, '__headerTextEditor', `${dataset.header}`);
+            populateNestedEditor(this, '__headerEditor', `${dataset.header}`);
         }
 
         // populate nested editors on initial construction
         if (!dataset.subheaderTextEditor && dataset.subheader) {
-            populateNestedEditor(this, '__subheaderTextEditor', `${dataset.subheader}`);
+            populateNestedEditor(this, '__subheaderEditor', `${dataset.subheader}`);
         }
 
         // populate nested editors on initial construction
         if (!dataset.disclaimerTextEditor && dataset.disclaimer) {
-            populateNestedEditor(this, '__disclaimerTextEditor', `${dataset.disclaimer}`);
+            populateNestedEditor(this, '__disclaimerEditor', `${dataset.disclaimer}`);
         }
     }
 
     exportJSON() {
         const json = super.exportJSON();
 
-        if (this.__disclaimerTextEditor) {
-            const html = generateNestedEditorHtml(this.__disclaimerTextEditor);
+        if (this.__disclaimerEditor) {
+            const html = generateNestedEditorHtml(this.__disclaimerEditor);
             const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
             json.disclaimer = cleanedHtml;
         }
 
-        if (this.__headerTextEditor) {
-            const html = generateNestedEditorHtml(this.__headerTextEditor);
+        if (this.__headerEditor) {
+            const html = generateNestedEditorHtml(this.__headerEditor);
             const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
             json.header = cleanedHtml;
         }
 
-        if (this.__subheaderTextEditor) {
-            const html = generateNestedEditorHtml(this.__subheaderTextEditor);
+        if (this.__subheaderEditor) {
+            const html = generateNestedEditorHtml(this.__subheaderEditor);
             const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
             json.subheader = cleanedHtml;
         }
@@ -96,9 +96,9 @@ export class SignupNode extends BaseSignupNode {
         const dataset = super.getDataset();
         const self = this.getLatest();
 
-        dataset.disclaimerTextEditor = self.__disclaimerTextEditor;
-        dataset.headerTextEditor = self.__headerTextEditor;
-        dataset.subheaderTextEditor = self.__subheaderTextEditor;
+        dataset.disclaimerTextEditor = self.__disclaimerEditor;
+        dataset.headerTextEditor = self.__headerEditor;
+        dataset.subheaderTextEditor = self.__subheaderEditor;
 
         return dataset;
     }
@@ -120,18 +120,18 @@ export class SignupNode extends BaseSignupNode {
                     buttonText={this.buttonText}
                     buttonTextColor={this.buttonTextColor}
                     disclaimer={this.disclaimer}
-                    disclaimerTextEditor={this.__disclaimerTextEditor}
-                    disclaimerTextEditorInitialState={this.__disclaimerTextEditorInitialState}
+                    disclaimerTextEditor={this.__disclaimerEditor}
+                    disclaimerTextEditorInitialState={this.__disclaimerEditorInitialState}
                     header={this.header}
-                    headerTextEditor={this.__headerTextEditor}
-                    headerTextEditorInitialState={this.__headerTextEditorInitialState}
+                    headerTextEditor={this.__headerEditor}
+                    headerTextEditorInitialState={this.__headerEditorInitialState}
                     isSwapped={this.swapped}
                     labels={this.labels}
                     layout={this.layout}
                     nodeKey={this.getKey()}
                     subheader={this.subheader}
-                    subheaderTextEditor={this.__subheaderTextEditor}
-                    subheaderTextEditorInitialState={this.__subheaderTextEditorInitialState}
+                    subheaderTextEditor={this.__subheaderEditor}
+                    subheaderTextEditorInitialState={this.__subheaderEditorInitialState}
                     textColor={this.textColor}
                 />
             </KoenigCardWrapper>
@@ -141,9 +141,9 @@ export class SignupNode extends BaseSignupNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHeaderEmpty = this.__headerTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isSubheaderEmpty = this.__subheaderTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isDisclaimerEmpty = this.__disclaimerTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHeaderEmpty = this.__headerEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isSubheaderEmpty = this.__subheaderEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isDisclaimerEmpty = this.__disclaimerEditor.getEditorState().read($canShowPlaceholderCurry(false));
 
         return !this.__backgroundColor &&
             !this.__backgroundImageSrc &&

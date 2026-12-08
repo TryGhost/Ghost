@@ -11,10 +11,10 @@ import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from 
 export const INSERT_CALL_TO_ACTION_COMMAND = createCommand();
 
 export class CallToActionNode extends BaseCallToActionNode {
-    __callToActionHtmlEditor;
-    __callToActionHtmlEditorInitialState;
-    __sponsorLabelHtmlEditor;
-    __sponsorLabelHtmlEditorInitialState;
+    __textValueEditor;
+    __textValueEditorInitialState;
+    __sponsorLabelEditor;
+    __sponsorLabelEditorInitialState;
 
     static kgMenu = {
         label: 'Call to action',
@@ -37,15 +37,15 @@ export class CallToActionNode extends BaseCallToActionNode {
         // set up nested editor instances
         // HeadingNode lets the format toolbar offer H2/H3 inside the CTA text. It is
         // replaced as in the main editor, so headings copied there paste here
-        setupNestedEditor(this, '__callToActionHtmlEditor', {editor: dataset.callToActionHtmlEditor, nodes: [...BASIC_NODES, HeadingNode, ExtendedHeadingNode, extendedHeadingNodeReplacement]});
-        setupNestedEditor(this, '__sponsorLabelHtmlEditor', {editor: dataset.sponsorLabelHtmlEditor, nodes: BASIC_NODES});
+        setupNestedEditor(this, '__textValueEditor', {editor: dataset.callToActionHtmlEditor, nodes: [...BASIC_NODES, HeadingNode, ExtendedHeadingNode, extendedHeadingNodeReplacement]});
+        setupNestedEditor(this, '__sponsorLabelEditor', {editor: dataset.sponsorLabelHtmlEditor, nodes: BASIC_NODES});
 
         // populate nested editors on initial construction
         if (!dataset.callToActionHtmlEditor && dataset.textValue) {
-            populateNestedEditor(this, '__callToActionHtmlEditor', `${dataset.textValue}`); // we serialize with no wrapper
+            populateNestedEditor(this, '__textValueEditor', `${dataset.textValue}`); // we serialize with no wrapper
         }
         if (!dataset.sponsorLabelHtmlEditor) {
-            populateNestedEditor(this, '__sponsorLabelHtmlEditor', `${dataset.sponsorLabel || '<p><span style="white-space: pre-wrap;">SPONSORED</span></p>'}`);
+            populateNestedEditor(this, '__sponsorLabelEditor', `${dataset.sponsorLabel || '<p><span style="white-space: pre-wrap;">SPONSORED</span></p>'}`);
         }
     }
 
@@ -53,10 +53,10 @@ export class CallToActionNode extends BaseCallToActionNode {
         const dataset = super.getDataset();
         // client-side only data properties such as nested editors
         const self = this.getLatest();
-        dataset.callToActionHtmlEditor = self.__callToActionHtmlEditor;
-        dataset.callToActionHtmlEditorInitialState = self.__callToActionHtmlEditorInitialState;
-        dataset.sponsorLabelHtmlEditor = self.__sponsorLabelHtmlEditor;
-        dataset.sponsorLabelHtmlEditorInitialState = self.__sponsorLabelHtmlEditorInitialState;
+        dataset.callToActionHtmlEditor = self.__textValueEditor;
+        dataset.callToActionHtmlEditorInitialState = self.__textValueEditorInitialState;
+        dataset.sponsorLabelHtmlEditor = self.__sponsorLabelEditor;
+        dataset.sponsorLabelHtmlEditorInitialState = self.__sponsorLabelEditorInitialState;
 
         return dataset;
     }
@@ -66,14 +66,14 @@ export class CallToActionNode extends BaseCallToActionNode {
 
         // convert nested editor instance back into HTML because `text` may not
         // be automatically updated when the nested editor changes
-        if (this.__callToActionHtmlEditor) {
-            const html = generateNestedEditorHtml(this.__callToActionHtmlEditor);
+        if (this.__textValueEditor) {
+            const html = generateNestedEditorHtml(this.__textValueEditor);
             const cleanedHtml = cleanBasicHtml(html, {allowBr: true});
             json.textValue = cleanedHtml;
         }
 
-        if (this.__sponsorLabelHtmlEditor) {
-            const html = generateNestedEditorHtml(this.__sponsorLabelHtmlEditor);
+        if (this.__sponsorLabelEditor) {
+            const html = generateNestedEditorHtml(this.__sponsorLabelEditor);
             const cleanedHtml = cleanBasicHtml(html, {allowBr: false});
             json.sponsorLabel = cleanedHtml;
         }
@@ -96,16 +96,16 @@ export class CallToActionNode extends BaseCallToActionNode {
                     buttonUrl={this.buttonUrl}
                     hasSponsorLabel={this.hasSponsorLabel}
                     href={this.href}
-                    htmlEditor={this.__callToActionHtmlEditor}
-                    htmlEditorInitialState={this.__callToActionHtmlEditorInitialState}
+                    htmlEditor={this.__textValueEditor}
+                    htmlEditorInitialState={this.__textValueEditorInitialState}
                     imageUrl={this.imageUrl}
                     layout={this.layout}
                     linkColor={this.linkColor}
                     nodeKey={this.getKey()}
                     showButton={this.showButton}
                     showDividers={this.showDividers}
-                    sponsorLabelHtmlEditor={this.__sponsorLabelHtmlEditor}
-                    sponsorLabelHtmlEditorInitialState={this.__sponsorLabelHtmlEditorInitialState}
+                    sponsorLabelHtmlEditor={this.__sponsorLabelEditor}
+                    sponsorLabelHtmlEditorInitialState={this.__sponsorLabelEditorInitialState}
                     textValue={this.textValue}
                 />
             </KoenigCardWrapper>

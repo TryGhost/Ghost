@@ -12,10 +12,10 @@ import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from 
 export const INSERT_HEADER_COMMAND = createCommand();
 
 export class HeaderNode extends BaseHeaderNode {
-    __headerTextEditor;
-    __subheaderTextEditor;
-    __headerTextEditorInitialState;
-    __subheaderTextEditorInitialState;
+    __headerEditor;
+    __subheaderEditor;
+    __headerEditorInitialState;
+    __subheaderEditorInitialState;
 
     // We keep Header v1 here for testing and backwards compatibility
     // we keep it hidden in the Menu in Ghost but visible in the Demo to ensure it remains tested till we full deprecate it in the future
@@ -56,29 +56,29 @@ export class HeaderNode extends BaseHeaderNode {
     constructor(dataset = {}, key) {
         super(dataset, key);
 
-        setupNestedEditor(this, '__headerTextEditor', {editor: dataset.headerTextEditor, nodes: MINIMAL_NODES});
-        setupNestedEditor(this, '__subheaderTextEditor', {editor: dataset.subheaderTextEditor, nodes: MINIMAL_NODES});
+        setupNestedEditor(this, '__headerEditor', {editor: dataset.headerTextEditor, nodes: MINIMAL_NODES});
+        setupNestedEditor(this, '__subheaderEditor', {editor: dataset.subheaderTextEditor, nodes: MINIMAL_NODES});
 
         // populate nested editors on initial construction
         if (!dataset.headerTextEditor && dataset.header) {
-            populateNestedEditor(this, '__headerTextEditor', `${dataset.header}`); // we serialize with no wrapper
+            populateNestedEditor(this, '__headerEditor', `${dataset.header}`); // we serialize with no wrapper
         }
         if (!dataset.subheaderTextEditor && dataset.subheader) {
-            populateNestedEditor(this, '__subheaderTextEditor', `${dataset.subheader}`); // we serialize with no wrapper
+            populateNestedEditor(this, '__subheaderEditor', `${dataset.subheader}`); // we serialize with no wrapper
         }
     }
 
     exportJSON() {
         const json = super.exportJSON();
 
-        if (this.__headerTextEditor) {
-            const html = generateNestedEditorHtml(this.__headerTextEditor);
+        if (this.__headerEditor) {
+            const html = generateNestedEditorHtml(this.__headerEditor);
             const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
             json.header = cleanedHtml;
         }
 
-        if (this.__subheaderTextEditor) {
-            const html = generateNestedEditorHtml(this.__subheaderTextEditor);
+        if (this.__subheaderEditor) {
+            const html = generateNestedEditorHtml(this.__subheaderEditor);
             const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true, allowBr: true});
             json.subheader = cleanedHtml;
         }
@@ -91,8 +91,8 @@ export class HeaderNode extends BaseHeaderNode {
 
         // client-side only data properties such as nested editors
         const self = this.getLatest();
-        dataset.headerTextEditor = self.__headerTextEditor;
-        dataset.subheaderTextEditor = self.__subheaderTextEditor;
+        dataset.headerTextEditor = self.__headerEditor;
+        dataset.subheaderTextEditor = self.__subheaderEditor;
         return dataset;
     }
 
@@ -120,13 +120,13 @@ export class HeaderNode extends BaseHeaderNode {
                         buttonText={this.buttonText}
                         buttonUrl={this.buttonUrl}
                         header={this.header}
-                        headerTextEditor={this.__headerTextEditor}
-                        headerTextEditorInitialState={this.__headerTextEditorInitialState}
+                        headerTextEditor={this.__headerEditor}
+                        headerTextEditorInitialState={this.__headerEditorInitialState}
                         nodeKey={this.getKey()}
                         size={this.size}
                         subheader={this.subheader}
-                        subheaderTextEditor={this.__subheaderTextEditor}
-                        subheaderTextEditorInitialState={this.__subheaderTextEditorInitialState}
+                        subheaderTextEditor={this.__subheaderEditor}
+                        subheaderTextEditorInitialState={this.__subheaderEditorInitialState}
                         type={this.style}
                     />
                 </KoenigCardWrapper>
@@ -150,15 +150,15 @@ export class HeaderNode extends BaseHeaderNode {
                         buttonTextColor={this.buttonTextColor}
                         buttonUrl={this.buttonUrl}
                         header={this.header}
-                        headerTextEditor={this.__headerTextEditor}
-                        headerTextEditorState={this.__headerTextEditorInitialState}
+                        headerTextEditor={this.__headerEditor}
+                        headerTextEditorState={this.__headerEditorInitialState}
                         isSwapped={this.swapped}
                         layout={this.layout}
                         nodeKey={this.getKey()}
                         subheader={this.subheader}
-                        subheaderTextEditor={this.__subheaderTextEditor}
-                        subheaderTextEditorInitialState={this.__subheaderTextEditorInitialState}
-                        subheaderTextEditorState={this.__subheaderTextEditorInitialState}
+                        subheaderTextEditor={this.__subheaderEditor}
+                        subheaderTextEditorInitialState={this.__subheaderEditorInitialState}
+                        subheaderTextEditorState={this.__subheaderEditorInitialState}
                         textColor={this.textColor}
                     />
                 </KoenigCardWrapper>
@@ -169,8 +169,8 @@ export class HeaderNode extends BaseHeaderNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHtmlEmpty = this.__headerTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isSubHtmlEmpty = this.__subheaderTextEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHtmlEmpty = this.__headerEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isSubHtmlEmpty = this.__subheaderEditor.getEditorState().read($canShowPlaceholderCurry(false));
         return isHtmlEmpty && isSubHtmlEmpty && (!this.buttonEnabled || (!this.buttonText && !this.buttonUrl)) && !this.backgroundImageSrc;
     }
 }
