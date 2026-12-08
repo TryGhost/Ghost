@@ -3,7 +3,7 @@ import React from 'react';
 export interface ProgressBarProps {
     style?: React.CSSProperties;
     fullWidth?: boolean;
-    bgStyle?: string;
+    bgStyle?: 'transparent';
 }
 
 export function ProgressBar({style, fullWidth, bgStyle}: ProgressBarProps) {
