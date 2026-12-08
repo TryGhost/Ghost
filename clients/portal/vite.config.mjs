@@ -21,9 +21,15 @@ export default publicAppViteConfig({
     },
     resolve: {
       dedupe: ['@tryghost/debug'],
+      ...(process.env.VITEST ? { mainFields: ['browser', 'module', 'main'] } : {}),
     },
     test: {
       setupFiles: './test/setup-tests.ts',
+      server: {
+        deps: {
+          inline: [/@opentelemetry\//],
+        },
+      },
       coverage: {
         reporter: ['cobertura', 'text-summary', 'html'],
       },
