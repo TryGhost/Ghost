@@ -517,6 +517,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // and automation polling sends through it once jobs start.
   await memberWelcomeEmails.init(site);
 
+  debug('Begin: Register event subscribers');
+  const { registerInInitServices } = require('./register-event-subscribers');
+  registerInInitServices({ eventBus: site.eventBus });
+  debug('End: Register event subscribers');
+
   debug('Begin: Register job handlers');
   const registerJobHandlers =
     require('./server/services/jobs-service/register-job-handlers').default;
@@ -807,6 +812,14 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
+    debug('Begin: Event Bus');
+    // Every boot registers its subscribers again, and tests boot more than once in a
+    // process, so each boot starts from a bus with none.
+    const eventBus = composition.provideEventBus();
+    eventBus.clearSubscribers();
+    Object.assign(site, { eventBus });
+    debug('End: Event Bus');
+
     await initCore({
       ghostServer,
       config,

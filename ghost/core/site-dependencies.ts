@@ -1,6 +1,7 @@
 // What boot hands Core. Type-only: importing this file loads nothing, and
 // bootstrap checks what it builds against these types.
 import type { AdapterManager } from '#foundation/adapter-manager';
+import type { EventBus } from '#foundation/events';
 import type { Logger } from '#foundation/logging';
 import type { SchedulingBase } from '@tryghost/adapter-base-scheduling';
 import type { SSOBase } from '@tryghost/adapter-base-sso';
@@ -28,6 +29,9 @@ export type GhostAdapterBaseClasses = {
 /** Ghost's configured adapter manager. */
 export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
 
+/** Ghost's typed event bus. */
+export type GhostEventBus = EventBus;
+
 /**
  * What boot hands every edge, such as a `defineService` root that takes an
  * argument. An edge names what it uses as a `Pick` of this type and passes
@@ -43,6 +47,8 @@ export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
 export type SiteDependencies = {
   readonly logging: Logger;
   readonly adapterManager: GhostAdapterManager;
+  /** Ghost's typed event bus. Added just before `initCore`. */
+  readonly eventBus: GhostEventBus;
   /** Ghost's limit service, the limits shared module's public interface. Added in the shared phase. */
   readonly limits: LimitService;
   /** Ghost's mail policy, the mail shared module's public interface. Added in the shared phase. */

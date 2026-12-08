@@ -30,6 +30,7 @@ same package exports.
 | ------------- | -------------------------------------------------------------------------------------------------------- |
 | `async`       | `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                              |
 | `collections` | `AutoFillingMap`                                                                                         |
+| `events`      | `defineEvent()`; types `EventDefinition`, `EventPayload` and `EventHandler`                              |
 | `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                   |
 | `service`     | `defineService()`; type `ServiceLifecycle`                                                               |
 | `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()` |
@@ -84,6 +85,32 @@ The current time and calendar dates in IANA timezones. Calendar dates are ISO
 Support does not export Moment and does not depend on it. The few Ghost files
 whose date logic still uses Moment Timezone import it directly, as the
 [dependency rules](../../docs/practices/dependencies.md#import-forms) allow.
+
+### Events
+
+Typed event definitions. An event is defined once, with a name and a
+[Zod](https://zod.dev/) schema, and the definition is what emitters and
+subscribers share. The bus that delivers them is `EventBus` in
+[Foundation](../foundation/README.md#events): it holds subscribers, so the
+application builds one and hands it to the code that uses it.
+
+```ts
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
+
+export const InvoicePaidEvent = defineEvent({
+  name: 'invoice.paid',
+  schema: z.object({ invoiceId: z.string(), paidAt: z.date() }),
+});
+export type InvoicePaidEventPayload = EventPayload<typeof InvoicePaidEvent>;
+```
+
+- `defineEvent({ name, schema })` returns a frozen definition.
+  `EventPayload<typeof Event>` is the payload type, inferred from the schema,
+  and `EventHandler<typeof Event>` the type of a subscriber.
+- A schema must not transform, coerce or default: subscribers receive the
+  object that was emitted, never the parsed copy. It must be synchronous: the
+  bus validates with `safeParse`, which cannot wait for an async refinement.
 
 ### Module
 
