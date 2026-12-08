@@ -7,6 +7,11 @@ const DomainEvents = require('@tryghost/domain-events');
 const models = require('../../../../../core/server/models');
 const linkRedirection = require('../../../../../core/server/services/link-redirection').default;
 const linkTracking = require('../../../../../core/server/services/link-tracking');
+const { EventBus } = require('#foundation/events') as typeof import('#foundation/events');
+const { afterCommit } = require('../../../../../core/server/lib/after-commit');
+const {
+  MemberLinkClickEvent,
+} = require('../../../../../core/shared/events/member-link-click-event');
 const LinkClickTrackingService = require('../../../../../core/server/services/link-tracking/link-click-tracking-service');
 const RedirectEvent = require('../../../../../core/server/services/link-redirection/redirect-event');
 
@@ -14,6 +19,16 @@ describe('LinkTrackingServiceWrapper', function () {
   afterEach(function () {
     sinon.restore();
   });
+
+  function createSite() {
+    const eventBus = new EventBus({
+      logger: { error: sinon.stub(), warn: sinon.stub() },
+      afterCommit,
+      testHelpers: true,
+    });
+    eventBus.forTests().setThrowOnValidationError(true);
+    return { eventBus };
+  }
 
   function stubLinkRedirection() {
     sinon.stub(linkRedirection, 'service').get(() => ({}));
@@ -38,8 +53,9 @@ describe('LinkTrackingServiceWrapper', function () {
     });
     const wrapper = new linkTracking.LinkTrackingServiceWrapper();
 
-    const firstInit = wrapper.init();
-    const secondInit = wrapper.init();
+    const site = createSite();
+    const firstInit = wrapper.init(site);
+    const secondInit = wrapper.init(site);
     let secondInitFinished = false;
     secondInit.then(() => {
       secondInitFinished = true;
@@ -65,8 +81,8 @@ describe('LinkTrackingServiceWrapper', function () {
     init.onSecondCall().resolves();
     const wrapper = new linkTracking.LinkTrackingServiceWrapper();
 
-    await assert.rejects(wrapper.init(), /Initialization failed/);
-    await wrapper.init();
+    await assert.rejects(wrapper.init(createSite()), /Initialization failed/);
+    await wrapper.init(createSite());
 
     sinon.assert.calledTwice(init);
     assert.ok(wrapper.service);
@@ -96,7 +112,12 @@ describe('LinkTrackingServiceWrapper', function () {
     const wrapper = new linkTracking.LinkTrackingServiceWrapper({
       automationsApi: { trackEmailClicked },
     });
-    await wrapper.init();
+    const site = createSite();
+    const clicks: unknown[] = [];
+    site.eventBus.forTests().subscribe(MemberLinkClickEvent, (payload) => {
+      clicks.push(payload);
+    });
+    await wrapper.init(site);
 
     const subscriber = subscribe.firstCall.args[1];
     const clickedAt = new Date('2026-07-29T12:34:56.000Z');
@@ -133,5 +154,15 @@ describe('LinkTrackingServiceWrapper', function () {
       },
       { transacting },
     );
+    // The click reaches subscribers once the transaction it was saved in commits.
+    await site.eventBus.forTests().allSettled();
+    assert.deepEqual(clicks, [
+      {
+        memberId: 'member-id',
+        memberLastSeenAt: null,
+        linkId: linkId.toHexString(),
+        timestamp: clickedAt,
+      },
+    ]);
   });
 });

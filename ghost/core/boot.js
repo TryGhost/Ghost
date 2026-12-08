@@ -490,9 +490,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       settingsCache,
     }),
     webhooks.listen(),
-    comments.init(),
-    linkTracking.init(),
-    emailSuppressionList.init(),
+    comments.init(site),
+    linkTracking.init(site),
+    emailSuppressionList.init({ eventBus: site.eventBus }),
     mediaInliner.init(site),
     contentImport.init(),
     donationService.init(),
@@ -515,6 +515,17 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Member welcome emails captures the ready Link tracking instance during initialization,
   // and automation polling sends through it once jobs start.
   await memberWelcomeEmails.init(site);
+
+  debug('Begin: Register event subscribers');
+  const { registerInInitServices } = require('./register-event-subscribers');
+  assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
+  assert(members.api, 'Members service should be initialized');
+  registerInInitServices({
+    eventBus: site.eventBus,
+    lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
+    membersApi: members.api,
+  });
+  debug('End: Register event subscribers');
 
   debug('Begin: Register job handlers');
   const registerJobHandlers =
@@ -809,6 +820,14 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Step 4 - Load Ghost with all its services
     debug('Begin: Load Ghost Services & Apps');
+    debug('Begin: Event Bus');
+    // Every boot registers its subscribers again, and tests boot more than once in a
+    // process, so each boot starts from a bus with none.
+    const eventBus = composition.provideEventBus();
+    eventBus.clearSubscribers();
+    Object.assign(site, { eventBus });
+    debug('End: Event Bus');
+
     await initCore({
       ghostServer,
       config,

@@ -1,8 +1,4 @@
-const {
-  MemberPageViewEvent,
-  MemberCommentEvent,
-  MemberLinkClickEvent,
-} = require('../../../shared/events');
+const { MemberPageViewEvent } = require('../../../shared/events');
 const moment = require('moment-timezone');
 const { IncorrectUsageError } = require('@tryghost/errors');
 const { EmailOpenedEvent } = require('../email-service/events/email-opened-event');
@@ -56,37 +52,6 @@ class LastSeenAtUpdater {
       }
     });
 
-    // Only disable if explicitly set to false in config
-    const shouldUpdateForClickTracking =
-      !this._config || this._config.get('backgroundJobs:clickTrackingLastSeenAtUpdater') !== false;
-    if (shouldUpdateForClickTracking) {
-      domainEvents.subscribe(MemberLinkClickEvent, async (event) => {
-        try {
-          await this.cachedUpdateLastSeenAt(
-            event.data.memberId,
-            event.data.memberLastSeenAt,
-            event.timestamp,
-          );
-        } catch (err) {
-          logging.error(
-            `Error in LastSeenAtUpdater.MemberLinkClickEvent listener for member ${event.data.memberId}`,
-          );
-          logging.error(err);
-        }
-      });
-    }
-
-    domainEvents.subscribe(MemberCommentEvent, async (event) => {
-      try {
-        await this.updateLastCommentedAt(event.data.memberId, event.timestamp);
-      } catch (err) {
-        logging.error(
-          `Error in LastSeenAtUpdater.MemberCommentEvent listener for member ${event.data.memberId}`,
-        );
-        logging.error(err);
-      }
-    });
-
     domainEvents.subscribe(EmailOpenedEvent, async (event) => {
       try {
         await this.updateLastSeenAtWithoutKnownLastSeen(event.memberId, event.timestamp);
@@ -97,6 +62,42 @@ class LastSeenAtUpdater {
         logging.error(err);
       }
     });
+  }
+
+  /**
+   * Handles `member.link_clicked` events by updating `last_seen_at` when the member is not
+   * in today's cache and was not seen on the click's day, unless config
+   * `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`.
+   * @param {import('../../../shared/events/member-link-click-event').MemberLinkClickEventPayload} event
+   */
+  async handleMemberLinkClick(event) {
+    if (this._config?.get('backgroundJobs:clickTrackingLastSeenAtUpdater') === false) {
+      return;
+    }
+    try {
+      await this.cachedUpdateLastSeenAt(event.memberId, event.memberLastSeenAt, event.timestamp);
+    } catch (err) {
+      logging.error(
+        `Error in LastSeenAtUpdater.MemberLinkClickEvent listener for member ${event.memberId}`,
+      );
+      logging.error(err);
+    }
+  }
+
+  /**
+   * Handles `member.commented` events by updating `last_seen_at` and `last_commented_at` when
+   * either is empty or before the comment's day.
+   * @param {import('../../../shared/events/member-comment-event').MemberCommentEventPayload} event
+   */
+  async handleMemberComment(event) {
+    try {
+      await this.updateLastCommentedAt(event.memberId, event.timestamp);
+    } catch (err) {
+      logging.error(
+        `Error in LastSeenAtUpdater.MemberCommentEvent listener for member ${event.memberId}`,
+      );
+      logging.error(err);
+    }
   }
 
   /**

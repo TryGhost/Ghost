@@ -1,8 +1,8 @@
 module.exports = {
-  MemberCommentEvent: require('./member-comment-event'),
+  MemberCommentEvent: require('./member-comment-event').MemberCommentEvent,
   MemberCreatedEvent: require('./member-created-event'),
   MemberEntryViewEvent: require('./member-entry-view-event'),
-  MemberLinkClickEvent: require('./member-link-click-event'),
+  MemberLinkClickEvent: require('./member-link-click-event').MemberLinkClickEvent,
   MemberPageViewEvent: require('./member-page-view-event'),
   MemberPaidCancellationEvent: require('./member-paid-cancellation-event'),
   MemberPaidConversionEvent: require('./member-paid-conversion-event'),
