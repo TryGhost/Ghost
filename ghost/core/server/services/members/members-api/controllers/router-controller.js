@@ -15,6 +15,7 @@ const errors = require('@tryghost/errors');
 const { isEmail } = require('@tryghost/validator');
 const { normalizeEmail } = require('../utils/normalize-email');
 const { hasActiveOffer } = require('../utils/has-active-offer');
+const { portalJourneyIn } = require('../utils/portal-journey');
 const { getInboxLinks } = require('../../../../lib/get-inbox-links');
 const { builder: f } = require('../../../../lib/filters');
 const { SIGNUP_CONTEXTS } = require('../../../../lib/member-signup-contexts');
@@ -632,6 +633,11 @@ module.exports = class RouterController {
       // Add success parameters
       welcomeUrl.searchParams.set('success', 'true');
       welcomeUrl.searchParams.set('action', 'signup');
+
+      const journey = portalJourneyIn(originalSuccessUrl);
+      if (journey && welcomeUrl.origin === new URL(siteUrl).origin) {
+        welcomeUrl.searchParams.set('portal_journey', journey);
+      }
 
       return welcomeUrl.href;
     } catch (err) {

@@ -2202,6 +2202,50 @@ describe('RouterController', function () {
       assert.equal(result, 'https://example.com/welcome-paid-members/?success=true&action=signup');
     });
 
+    it("carries Portal's journey from the original success URL to a welcome page on the site", function () {
+      const routerController = new RouterController({
+        urlUtils: urlUtilsStub,
+      });
+      const journey =
+        'portal_journey=0af7651916cd43dd8448eb211c80319c.upgrade.portal.1796750000000';
+
+      const result = routerController._generateSuccessUrl(
+        `https://example.com/?stripe=success&${journey}`,
+        '/welcome-paid-members/',
+      );
+
+      assert.equal(
+        result,
+        `https://example.com/welcome-paid-members/?success=true&action=signup&${journey}`,
+      );
+    });
+
+    it('leaves out a journey that is not the shape Portal writes', function () {
+      const routerController = new RouterController({
+        urlUtils: urlUtilsStub,
+      });
+
+      const result = routerController._generateSuccessUrl(
+        'https://example.com/?stripe=success&portal_journey=0af7651916cd43dd8448eb211c80319c.Upgrade',
+        '/welcome-paid-members/',
+      );
+
+      assert.equal(result, 'https://example.com/welcome-paid-members/?success=true&action=signup');
+    });
+
+    it("keeps Portal's journey off a welcome page on another site", function () {
+      const routerController = new RouterController({
+        urlUtils: urlUtilsStub,
+      });
+
+      const result = routerController._generateSuccessUrl(
+        'https://example.com/?stripe=success&portal_journey=0af7651916cd43dd8448eb211c80319c.upgrade.portal',
+        'https://external-site.com/welcome',
+      );
+
+      assert.equal(result, 'https://external-site.com/welcome?success=true&action=signup');
+    });
+
     it('handles absolute URLs in welcomePageURL', function () {
       const routerController = new RouterController({
         urlUtils: urlUtilsStub,

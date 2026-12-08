@@ -13,6 +13,7 @@ const tiers = require('../tiers').default;
 const config = require('../../../shared/config');
 const settingsHelpers = require('../settings-helpers');
 const { timingSafeStringEqual } = require('../../../shared/timing-safe-string-equal');
+const { portalJourneyIn } = require('./members-api/utils/portal-journey');
 
 const messages = {
   missingUuid: 'Missing uuid.',
@@ -532,6 +533,10 @@ const createSessionFromMagicLink = async function createSessionFromMagicLink(req
           // Add only for non-external URLs
           redirectUrl.searchParams.set('success', 'true');
           redirectUrl.searchParams.set('action', 'signup');
+          const journey = isSiteUrl(req.query.r) ? portalJourneyIn(req.query.r) : undefined;
+          if (journey) {
+            redirectUrl.searchParams.set('portal_journey', journey);
+          }
         }
 
         return res.redirect(redirectUrl.href);
