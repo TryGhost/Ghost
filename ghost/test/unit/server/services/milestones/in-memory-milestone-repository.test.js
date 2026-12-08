@@ -139,10 +139,21 @@ describe('InMemoryMilestoneRepository', function () {
   });
 
   it('Can save the milestones decided from what is stored', async function () {
+    const ownRepository = new InMemoryMilestoneRepository({ DomainEvents: { dispatch() {} } });
+    await ownRepository.save(await Milestone.create({ type: 'arr', value: 1000, currency: 'gbp' }));
+    await ownRepository.save(
+      await Milestone.create({
+        type: 'arr',
+        value: 2000,
+        currency: 'gbp',
+        emailSentAt: '2023-02-01T01:00:00Z',
+      }),
+    );
+
     let stored;
     const milestone = await Milestone.create({ type: 'arr', value: 3000, currency: 'gbp' });
 
-    await repository.addMilestones('arr', 'gbp', async (given) => {
+    await ownRepository.addMilestones('arr', 'gbp', async (given) => {
       stored = given;
       return [milestone];
     });
@@ -151,7 +162,7 @@ describe('InMemoryMilestoneRepository', function () {
       stored.milestones.map((item) => item.value),
       [2000, 1000],
     );
-    assert.equal(stored.lastEmailSent.emailSentAt.toISOString(), '2023-02-01T01:00:00.000Z');
-    assert.equal((await repository.getLatestByType('arr', 'gbp')).value, 3000);
+    assert.equal(stored.lastEmailSent.value, 2000);
+    assert.equal((await ownRepository.getLatestByType('arr', 'gbp')).value, 3000);
   });
 });
