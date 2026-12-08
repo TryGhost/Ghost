@@ -17,6 +17,14 @@ interface KoenigTestEditor {
     dispatchCommand(command: unknown, payload: unknown): void;
 }
 
+// a message the embed renderer posts to the window that framed it
+interface KoenigTestEmbedMessage {
+    type: string;
+    token?: string;
+    version?: number;
+    height?: number;
+}
+
 declare interface Window {
     lexicalEditor: KoenigTestEditor;
     originalEditorState: unknown;
@@ -26,6 +34,15 @@ declare interface Window {
     failBookmarkRequest: () => void;
     // set by read-only.test.ts to record the keys that reach the window
     _seenKeys: string[];
+    // set by card-behaviour.test.ts to count selectionchange events
+    selectionChanges: number;
+    countSelectionChange: () => void;
+    // set by embed-renderer-v2.test.ts's Admin page and its same-origin page
+    messages: KoenigTestEmbedMessage[];
+    ownMessages: KoenigTestEmbedMessage[];
+    render: (message: object) => void;
+    renderFromHost: (message: object) => void;
+    sent: boolean;
 }
 
 declare module 'fs-extra' {

@@ -1,6 +1,6 @@
 import {assertHTML, assertSelection, ctrlOrCmd, focusEditor, getScrollPosition, html, initialize, insertCard, pasteText} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
-import type {Page} from '@playwright/test';
+import type {Locator, Page} from '@playwright/test';
 
 test.describe('Card behaviour', async () => {
     let page: Page;
@@ -317,7 +317,7 @@ test.describe('Card behaviour', async () => {
         // editor while a card is selected, when the mouse is released or a key is pressed,
         // which must not be taken for the one the earlier press was waiting for
         test.describe('after a click that did not move the cursor', function () {
-            let lastParagraph;
+            let lastParagraph: Locator;
 
             const card = () => page.locator('[data-kg-card="horizontalrule"]');
 
@@ -355,8 +355,8 @@ test.describe('Card behaviour', async () => {
             async function placeCaretAtStartOfEditor() {
                 await expect(card()).toHaveAttribute('data-kg-card-selected', 'true');
                 await page.evaluate(() => {
-                    const firstText = document.querySelector('[data-lexical-editor] > p span').firstChild;
-                    window.getSelection().collapse(firstText, 0);
+                    const firstText = document.querySelector('[data-lexical-editor] > p span')!.firstChild;
+                    window.getSelection()!.collapse(firstText, 0);
                 });
                 await selectionChangesSettled();
             }
@@ -380,7 +380,7 @@ test.describe('Card behaviour', async () => {
                 lastParagraph = page.locator('[data-lexical-editor] > p').last();
             });
 
-            test('click selects card', async function () {
+            test('click on card selects card', async function () {
                 await placeCursor();
                 await clickWithoutMovingCursor();
 
