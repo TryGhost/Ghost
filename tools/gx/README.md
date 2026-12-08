@@ -98,11 +98,10 @@ in `startShared()`, adds it to `SiteDependencies` and `registerShared()`, lists
 its compiled entry in `requiredFiles` in `ghost/scripts/pack.mts`, and adds a
 row to the module index. It refuses an existing module or test folder and a
 name that `shared.ts`, the site dependencies or the bridge already use, and
-writes nothing when a
-file it edits no longer has the shape it expects. One run at a time changes a
-checkout: a second run that starts meanwhile stops and says to run it again. It
-does not edit
-`.github/CODEOWNERS`, and prints the steps left to the author. See
+writes nothing if it cannot identify the declarations or index table to edit.
+The checkout lock coordinates runs of this generator only. Avoid editing the
+wiring files while it runs; the five replacements are not one crash-atomic write.
+It leaves `.github/CODEOWNERS` alone and prints the steps left to the author. See
 [add a shared module](../../ghost/shared/README.md#add-a-shared-module).
 
 ## Rebuild development tables

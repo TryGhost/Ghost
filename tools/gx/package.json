@@ -30,6 +30,7 @@
     "oxfmt": "catalog:",
     "semver": "catalog:",
     "tsx": "catalog:",
+    "typescript": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -40,8 +41,7 @@
     "@types/luxon": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
-    "eslint": "catalog:",
-    "typescript": "catalog:"
+    "eslint": "catalog:"
   },
   "nx": {
     "implicitDependencies": [

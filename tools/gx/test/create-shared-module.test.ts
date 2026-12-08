@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -127,11 +127,19 @@ test('registers the module in registerShared(), which boot and the test setups c
 
 test('requires the compiled module in the release', () => {
   const root = fixture();
-  createSharedModule({ name, rootDir: root });
-  assert.match(
-    read(root, 'ghost/scripts/pack.mts'),
-    /const requiredFiles = \[[^\]]*'shared\/gx-fixture-module\/index\.js',/,
+  const file = 'ghost/scripts/pack.mts';
+  // Neither the release requirement nor its meaning depends on the author's comments or quotes.
+  writeFileSync(
+    path.join(root, file),
+    read(root, file)
+      .replaceAll("// tsc's output: bootstrap builds", '// Keep the compiled entry for')
+      .replace("'shared/mail/index.js'", '"shared/mail/index.js" /* packaged mail */'),
   );
+  createSharedModule({ name, rootDir: root });
+  const pack = read(root, file);
+  assert.match(pack, /const requiredFiles = \[[^\]]*'shared\/gx-fixture-module\/index\.js',/);
+  assert.ok(pack.includes('// Keep the compiled entry for'));
+  assert.ok(pack.includes('/* packaged mail */'));
 });
 
 test('lists the module in the index', () => {
@@ -201,48 +209,6 @@ test('refuses to run while another run holds the checkout, and changes nothing',
   createSharedModule({ name, rootDir: root });
 });
 
-// Starts one process per name at the same moment, each generating into root.
-function temporary() {
-  const dir = mkdtempSync(path.join(tmpdir(), 'gx-run-'));
-  roots.push(dir);
-  return dir;
-}
-
-async function overlapping(root: string, moduleNames: string[]) {
-  const generator = fileURLToPath(new URL('../create-shared-module.ts', import.meta.url));
-  const at = Date.now() + 1000;
-  return Promise.all(
-    moduleNames.map(
-      (moduleName) =>
-        new Promise<{ name: string; status: number | null; stderr: string }>((resolve) => {
-          const child = spawn(
-            process.execPath,
-            [
-              '--input-type=module',
-              '-e',
-              `const { createSharedModule } = await import(${JSON.stringify(generator)});
-while (Date.now() < ${at});
-try {
-  createSharedModule({ name: ${JSON.stringify(moduleName)}, rootDir: ${JSON.stringify(root)} });
-} catch (error) {
-  process.stderr.write(error.message);
-  process.exitCode = 1;
-}`,
-            ],
-            {
-              stdio: ['ignore', 'ignore', 'pipe'],
-              // Each run has its own temp directory, as runs from different shells may.
-              env: { ...process.env, TMPDIR: temporary() },
-            },
-          );
-          let stderr = '';
-          child.stderr.on('data', (chunk) => (stderr += chunk));
-          child.on('close', (status) => resolve({ name: moduleName, status, stderr }));
-        }),
-    ),
-  );
-}
-
 function assertWired(root: string, moduleName: string) {
   const camel = moduleName.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
   assert.ok(existsSync(path.join(root, `ghost/shared/${moduleName}/index.ts`)), moduleName);
@@ -257,39 +223,56 @@ function assertWired(root: string, moduleName: string) {
   assert.ok(read(root, 'ghost/shared/README.md').includes(`(${moduleName}/README.md)`));
 }
 
-test('overlapping runs with different names keep every module that succeeds', async () => {
+test('an overlapping process with another temp directory cannot overwrite the holder', () => {
   const root = fixture();
-  createSharedModule({ name, rootDir: root });
-  const results = await overlapping(root, ['gx-first-run', 'gx-second-run', 'gx-third-run']);
-  for (const result of results) {
-    if (result.status === 0) {
-      continue;
+  const other = 'gx-second-run';
+  const temp = mkdtempSync(path.join(root, 'child-temp-'));
+  const generator = new URL('../create-shared-module.ts', import.meta.url).href;
+  const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
+  const mkdir = fs.mkdirSync;
+  const refusals: string[] = [];
+  // Creating the module folder signals that this run owns it. Do not let the
+  // holder proceed until both child processes have attempted generation and exited.
+  const hook = mock.method(fs, 'mkdirSync', (dir: string) => {
+    mkdir(dir);
+    if (dir !== path.join(root, `ghost/shared/${name}`)) {
+      return;
     }
-    // A run that overlapped another refused before changing anything, and says why.
-    assert.match(result.stderr, /Another gx generate shared-module run .* Run this again/);
-    assert.equal(existsSync(path.join(root, `ghost/shared/${result.name}`)), false);
-    createSharedModule({ name: result.name, rootDir: root });
+    for (const contender of [name, other]) {
+      const child = spawnSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `import { createSharedModule } from ${JSON.stringify(generator)};
+         createSharedModule({ name: process.argv[1], rootDir: process.argv[2] });`,
+          contender,
+          root,
+        ],
+        { encoding: 'utf8', env: { ...process.env, TMPDIR: temp }, timeout: 60_000 },
+      );
+      assert.ifError(child.error);
+      assert.equal(child.status, 1, child.stderr);
+      assert.ok(
+        child.stderr.includes(`Another gx generate shared-module run (process ${process.pid})`),
+        child.stderr,
+      );
+      refusals.push(contender);
+    }
+  });
+  syncBuiltinESMExports();
+  try {
+    createSharedModule({ name, rootDir: root });
+  } finally {
+    hook.mock.restore();
+    syncBuiltinESMExports();
   }
-  assert.ok(results.some((result) => result.status === 0));
-  for (const moduleName of [name, 'gx-first-run', 'gx-second-run', 'gx-third-run']) {
-    assertWired(root, moduleName);
-  }
-});
-
-test('overlapping runs with one name leave the winner whole', async () => {
-  const root = fixture();
-  createSharedModule({ name, rootDir: root });
-  const results = await overlapping(root, ['gx-same-run', 'gx-same-run', 'gx-same-run']);
-  assert.equal(results.filter((result) => result.status === 0).length, 1, JSON.stringify(results));
-  for (const result of results.filter(({ status }) => status !== 0)) {
-    assert.match(result.stderr, /Another gx generate shared-module run|already exists/);
-  }
+  assert.deepEqual(refusals, [name, other]);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${other}`)), false);
   assertWired(root, name);
-  assertWired(root, 'gx-same-run');
-  assert.equal(
-    read(root, 'ghost/scripts/pack.mts').split(`'shared/gx-same-run/index.js'`).length,
-    2,
-  );
+  createSharedModule({ name: other, rootDir: root });
+  assertWired(root, name);
+  assertWired(root, other);
 });
 
 test('the generated root passes the shared-module-shape rule', () => {
@@ -384,15 +367,21 @@ test('refuses an existing module, test or clashing name without changing files',
 test('writes nothing when a file it edits no longer has the shape it expects', () => {
   const root = fixture();
   const file = 'ghost/scripts/pack.mts';
-  writeFileSync(path.join(root, file), read(root, file).replaceAll("'shared/", "'lib/"));
-  const before = snapshot(root);
-  assert.throws(
-    () => createSharedModule({ name, rootDir: root }),
-    /Cannot wire the module into ghost\/scripts\/pack\.mts.*by hand/,
-  );
-  assert.deepEqual(snapshot(root), before);
-  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
-  assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
+  const pack = read(root, file);
+  for (const unknown of [
+    pack.replaceAll("'shared/", "'lib/"),
+    `${pack}\nconst requiredFiles = [];`,
+  ]) {
+    writeFileSync(path.join(root, file), unknown);
+    const before = snapshot(root);
+    assert.throws(
+      () => createSharedModule({ name, rootDir: root }),
+      /Cannot wire the module into ghost\/scripts\/pack\.mts.*by hand/,
+    );
+    assert.deepEqual(snapshot(root), before);
+    assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+    assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
+  }
 });
 
 test('gx routes shared module generation and prints what it leaves to the author', () => {

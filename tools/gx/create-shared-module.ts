@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Script } from 'node:vm';
+import ts from 'typescript';
 import { formatSource } from './create-service.ts';
 
 const SHARED = 'ghost/shared';
@@ -136,124 +137,249 @@ pnpm nx run ghost:test:unit test/unit/shared/${name}
   };
 }
 
-// Inserts text at one anchor, which must match exactly once, so an edit to a file
-// the generator does not recognise fails before anything is written.
-function insert(
-  file: string,
-  source: string,
-  anchor: RegExp,
-  text: (match: RegExpExecArray) => string,
-) {
-  const matches = [
-    ...source.matchAll(new RegExp(anchor.source, `${anchor.flags.replace('g', '')}g`)),
-  ];
-  if (matches.length !== 1) {
-    throw new Error(
-      `Cannot wire the module into ${file}: expected one match for ${anchor}, found ${matches.length}. Wire it by hand as ghost/shared/README.md describes.`,
-    );
-  }
-  const match = matches[0]!;
-  const end = match.index + match[0].length;
-  return source.slice(0, match.index) + text(match) + source.slice(end);
+function unexpected(file: string, expected: string): never {
+  throw new Error(
+    `Cannot wire the module into ${file}: expected ${expected}. Wire it by hand as ghost/shared/README.md describes.`,
+  );
 }
 
-// Appends an item to a comma-, semicolon- or bar-separated list.
-function append(list: string, item: string, separator: string) {
-  const trimmed = list.trimEnd();
-  return `${trimmed.replace(/[,;|]$/, '')}${separator}${item}`;
+function wireTypeScript(file: string, text: string, name: string) {
+  const { camel, pascal } = names(name);
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  if (
+    (source as ts.SourceFile & { parseDiagnostics: readonly ts.Diagnostic[] }).parseDiagnostics
+      .length
+  ) {
+    unexpected(file, 'valid TypeScript');
+  }
+  const additions: [number, string][] = [];
+  function identifier(node: ts.Node | undefined, label: string) {
+    return node && ts.isIdentifier(node) && node.text === label;
+  }
+  function one<T>(nodes: readonly T[], label: string): T {
+    return nodes.length === 1 ? nodes[0]! : unexpected(file, `one ${label}, found ${nodes.length}`);
+  }
+  function alias(label: string) {
+    return one(
+      source.statements.filter(ts.isTypeAliasDeclaration).filter((d) => d.name.text === label),
+      label,
+    ).type;
+  }
+  function namedFunction(label: string) {
+    return one(
+      source.statements.filter(ts.isFunctionDeclaration).filter((d) => identifier(d.name, label)),
+      label,
+    );
+  }
+  function initializer(statements: readonly ts.Statement[], label: string) {
+    return (
+      one(
+        statements
+          .filter(ts.isVariableStatement)
+          .flatMap((s) => [...s.declarationList.declarations])
+          .filter((d) => identifier(d.name, label)),
+        label,
+      ).initializer ?? unexpected(file, `${label} initializer`)
+    );
+  }
+  function afterTrailingComments(pos: number) {
+    return ts.getTrailingCommentRanges(text, pos)?.at(-1)?.end ?? pos;
+  }
+  function appendProperty(object: ts.ObjectLiteralExpression, property: string) {
+    if (object.properties.length && !object.properties.hasTrailingComma) {
+      additions.push([object.properties.end, ',']);
+    }
+    additions.push([object.end - 1, ` ${property} `]);
+  }
+
+  if (file === BOOTSTRAP || file === SITE_DEPENDENCIES) {
+    const typeOnly = file === SITE_DEPENDENCIES;
+    const last = source.statements
+      .filter(ts.isImportDeclaration)
+      .findLast(
+        (d) =>
+          ts.isStringLiteral(d.moduleSpecifier) &&
+          d.moduleSpecifier.text.startsWith('../shared/') &&
+          d.importClause?.isTypeOnly === typeOnly,
+      );
+    if (!last) {
+      unexpected(file, 'a shared import');
+    }
+    additions.push([
+      afterTrailingComments(last.end),
+      `\nimport ${typeOnly ? 'type ' : ''}{ ${typeOnly ? pascal : camel} } from '../shared/${name}';`,
+    ]);
+  }
+
+  if (file === BOOTSTRAP) {
+    const slot = alias('ModulesSlot');
+    if (!ts.isTypeLiteralNode(slot)) {
+      unexpected(file, 'ModulesSlot type literal');
+    }
+    const member = one(
+      slot.members
+        .filter(ts.isPropertySignature)
+        .filter(
+          (p) => ts.isComputedPropertyName(p.name) && identifier(p.name.expression, 'modulesKey'),
+        ),
+      '[modulesKey] property',
+    );
+    if (!member.type || !ts.isTypeLiteralNode(member.type)) {
+      unexpected(file, '[modulesKey] type literal');
+    }
+    additions.push([
+      afterTrailingComments(member.type.members.end),
+      `\nreadonly ${camel}: typeof ${camel};`,
+    ]);
+
+    const startShared = namedFunction('startShared');
+    if (!startShared.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword)) {
+      unexpected(file, 'async startShared');
+    }
+    const start = startShared.body ?? unexpected(file, 'startShared body');
+    let modules = initializer(start.statements, 'modules');
+    while (ts.isParenthesizedExpression(modules)) {
+      modules = modules.expression;
+    }
+    if (
+      !ts.isBinaryExpression(modules) ||
+      modules.operatorToken.kind !== ts.SyntaxKind.QuestionQuestionEqualsToken ||
+      !ts.isElementAccessExpression(modules.left) ||
+      !identifier(modules.left.argumentExpression, 'modulesKey') ||
+      !ts.isObjectLiteralExpression(modules.right)
+    ) {
+      unexpected(file, 'modules initialized from the modulesKey slot');
+    }
+    appendProperty(modules.right, camel);
+    const returns: ts.ReturnStatement[] = [];
+    function visit(node: ts.Node) {
+      if (ts.isReturnStatement(node)) {
+        returns.push(node);
+      } else if (!ts.isFunctionLike(node)) {
+        ts.forEachChild(node, visit);
+      }
+    }
+    visit(start);
+    const ret = one(returns, 'startShared return');
+    if (
+      ret !== start.statements.at(-1) ||
+      !ret.expression ||
+      !ts.isObjectLiteralExpression(ret.expression)
+    ) {
+      unexpected(file, 'a final object return in startShared');
+    }
+    additions.push([
+      afterTrailingComments(ret.pos),
+      `\n\nconst ${camel}Interface = await modules.${camel}.start({ logging: provideLogger() });`,
+    ]);
+    appendProperty(ret.expression, `${camel}: ${camel}Interface`);
+  }
+
+  if (file === SITE_DEPENDENCIES || file === COMPOSITION) {
+    const type = alias(file === SITE_DEPENDENCIES ? 'SharedDependencies' : 'Registered');
+    const pick = one(
+      (ts.isIntersectionTypeNode(type) ? [...type.types] : [type])
+        .filter(ts.isTypeReferenceNode)
+        .filter(
+          (t) =>
+            identifier(t.typeName, 'Pick') &&
+            t.typeArguments?.length === 2 &&
+            ts.isTypeReferenceNode(t.typeArguments[0]!) &&
+            identifier(t.typeArguments[0]!.typeName, 'SiteDependencies'),
+        ),
+      'Pick of SiteDependencies',
+    );
+    const keys = pick.typeArguments![1]!;
+    if (
+      !(ts.isUnionTypeNode(keys) ? keys.types : [keys]).every(
+        (t) => ts.isLiteralTypeNode(t) && ts.isStringLiteral(t.literal),
+      )
+    ) {
+      unexpected(file, 'literal shared keys');
+    }
+    additions.push([keys.end, ` | '${camel}'`]);
+    if (file === SITE_DEPENDENCIES) {
+      const site = alias('SiteDependencies');
+      if (!ts.isTypeLiteralNode(site)) {
+        unexpected(file, 'SiteDependencies type literal');
+      }
+      additions.push([
+        afterTrailingComments(site.members.end),
+        `\n/** Ghost's ${name} module's public interface. Added in the shared phase. */\nreadonly ${camel}: ${pascal};`,
+      ]);
+    } else {
+      const register = namedFunction('registerShared');
+      const parameter = register.parameters[0];
+      if (
+        register.parameters.length !== 1 ||
+        !parameter?.type ||
+        !ts.isTypeReferenceNode(parameter.type) ||
+        !identifier(parameter.type.typeName, 'SharedDependencies') ||
+        !identifier(parameter.name, 'shared') ||
+        !register.body?.statements.length ||
+        !register.body.statements.every(
+          (s) =>
+            ts.isExpressionStatement(s) &&
+            ts.isCallExpression(s.expression) &&
+            identifier(s.expression.expression, 'register'),
+        )
+      ) {
+        unexpected(file, 'register calls in registerShared(shared)');
+      }
+      additions.push([
+        afterTrailingComments(register.body.statements.end),
+        `\nregister('${camel}', shared.${camel});`,
+      ]);
+    }
+  }
+
+  if (file === PACK) {
+    const required = initializer(source.statements, 'requiredFiles');
+    if (!ts.isArrayLiteralExpression(required)) {
+      unexpected(file, 'requiredFiles array');
+    }
+    const last = required.elements.findLastIndex(
+      (e) => ts.isStringLiteral(e) && /^shared\/[^/]+\/index\.js$/.test(e.text),
+    );
+    if (last < 0) {
+      unexpected(file, 'a compiled shared entry in requiredFiles');
+    }
+    const next = required.elements[last + 1];
+    if (!next && !required.elements.hasTrailingComma) {
+      additions.push([required.elements[last]!.end, ',']);
+    }
+    additions.push([
+      next ? afterTrailingComments(next.pos) : required.end - 1,
+      `\n  // tsc's output: bootstrap builds Ghost's ${name} module from it, and the prune drops its source.\n  'shared/${name}/index.js',`,
+    ]);
+  }
+  // Keep source positions valid as we insert, without reprinting unrelated declarations.
+  for (const [pos, addition] of additions.reverse().sort(([a], [b]) => b - a)) {
+    text = text.slice(0, pos) + addition + text.slice(pos);
+  }
+  return text;
 }
 
 function wire(name: string, read: (file: string) => string) {
-  const { camel, pascal } = names(name);
-  const edits: Record<string, string> = {};
-
-  let bootstrap = read(BOOTSTRAP);
-  // The runtime import, after the last shared module's.
-  bootstrap = insert(
-    BOOTSTRAP,
-    bootstrap,
-    /(?:^import \{\s*\w+,?\s*\} from '\.\.\/shared\/[^']+';\n)+/m,
-    ([imports]) => `${imports}import { ${camel} } from '../shared/${name}';\n`,
+  return Object.fromEntries(
+    wiredFiles.map((file) => {
+      const text = read(file);
+      if (file !== INDEX) {
+        return [file, wireTypeScript(file, text, name)];
+      }
+      const tables = [
+        ...text.matchAll(/\| Module +\| Provides +\|\n\| -+ \| -+ \|\n(?:\| [^\n]+\|\n)+/g),
+      ];
+      if (tables.length !== 1) {
+        unexpected(file, 'one module index');
+      }
+      const end = tables[0]!.index + tables[0]![0].length;
+      return [
+        file,
+        text.slice(0, end) + `| [\`${name}\`](${name}/README.md) | |\n` + text.slice(end),
+      ];
+    }),
   );
-  // The module kept in the globalThis slot, so one instance per thread.
-  bootstrap = insert(
-    BOOTSTRAP,
-    bootstrap,
-    /\[modulesKey\]\?: \{([^}]*)\}/,
-    ([, members]) =>
-      `[modulesKey]?: {${append(members!, ` readonly ${camel}: typeof ${camel} `, ';')}}`,
-  );
-  bootstrap = insert(
-    BOOTSTRAP,
-    bootstrap,
-    /\[modulesKey\] \?\?= \{([^}]*)\}/,
-    ([, members]) => `[modulesKey] ??= {${append(members!, ` ${camel} `, ',')}}`,
-  );
-  // Start it last, and add its interface to what startShared() returns.
-  bootstrap = insert(
-    BOOTSTRAP,
-    bootstrap,
-    /(export async function startShared\(\)[^{]*\{[\s\S]*?)\n {2}return \{([^}]*)\};\n\}/,
-    ([, body, members]) =>
-      `${body}\n  const ${camel}Interface = await modules.${camel}.start({ logging: provideLogger() });\n\n  return {${append(members!, ` ${camel}: ${camel}Interface `, ',')}};\n}`,
-  );
-  edits[BOOTSTRAP] = bootstrap;
-
-  let site = read(SITE_DEPENDENCIES);
-  site = insert(
-    SITE_DEPENDENCIES,
-    site,
-    /(?:^import type \{\s*\w+,?\s*\} from '\.\.\/shared\/[^']+';\n)+/m,
-    ([imports]) => `${imports}import type { ${pascal} } from '../shared/${name}';\n`,
-  );
-  site = insert(
-    SITE_DEPENDENCIES,
-    site,
-    /(export type SiteDependencies = \{[^}]*?)\n\};/,
-    ([, body]) =>
-      `${body}\n  /** Ghost's ${name} module's public interface. Added in the shared phase. */\n  readonly ${camel}: ${pascal};\n};`,
-  );
-  site = insert(
-    SITE_DEPENDENCIES,
-    site,
-    /export type SharedDependencies = Pick<\s*SiteDependencies,([^>]*)>;/,
-    ([, keys]) =>
-      `export type SharedDependencies = Pick<SiteDependencies, ${append(keys!, ` '${camel}'`, ' |')}>;`,
-  );
-  edits[SITE_DEPENDENCIES] = site;
-
-  let composition = read(COMPOSITION);
-  composition = insert(
-    COMPOSITION,
-    composition,
-    /type Registered = Pick<\s*SiteDependencies,([^>]*)>/,
-    ([, keys]) => `type Registered = Pick<SiteDependencies, ${append(keys!, ` '${camel}'`, ' |')}>`,
-  );
-  // The formatter wraps a call whose names are long over several lines.
-  composition = insert(
-    COMPOSITION,
-    composition,
-    /(export function registerShared\(shared: SharedDependencies\): void \{\n(?: {2}register\(\s*'\w+',\s*shared\.\w+,?\s*\);\n)+)\}/,
-    ([, body]) => `${body}  register('${camel}', shared.${camel});\n}`,
-  );
-  edits[COMPOSITION] = composition;
-
-  edits[PACK] = insert(
-    PACK,
-    read(PACK),
-    /(?:^ {2}\/\/ tsc's output: bootstrap builds [^\n]*\n {2}'shared\/[^']+\/index\.js',\n)+/m,
-    ([entries]) =>
-      `${entries}  // tsc's output: bootstrap builds Ghost's ${name} module from it, and the prune drops its source.\n  'shared/${name}/index.js',\n`,
-  );
-
-  // A row in the module index, with an empty Provides cell for the author.
-  edits[INDEX] = insert(
-    INDEX,
-    read(INDEX),
-    /(\| Module +\| Provides +\|\n\| -+ \| -+ \|\n(?:\| [^\n]+\|\n)+)/,
-    ([table]) => `${table}| [\`${name}\`](${name}/README.md) | |\n`,
-  );
-  return edits;
 }
 
 // Lets one run at a time change a checkout. Overlapping runs would each write the
