@@ -219,6 +219,15 @@ export class MemberDetailsPage extends AdminPage {
     await this.page.getByRole('button', { name: 'Remove', exact: true }).click();
   }
 
+  /**
+   * A signup detail in the member's sidebar. Reads "Source — Direct" on one line, or with
+   * admin7Design on, a "Source" label over "Direct".
+   */
+  signupDetail(label: 'Source' | 'Page', value: string): Locator {
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return this.page.getByText(new RegExp(`^${label}\\s*—?\\s*${escaped}$`));
+  }
+
   async clickNewsletterSubscriptionToggle(index: number = 0) {
     await this.newsletterSubscriptionToggles.nth(index).click();
   }
