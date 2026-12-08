@@ -105,10 +105,11 @@ no code does today.
 
 ## Testing
 
-- **Assert `logger.warn` is not called.** A payload that fails its schema is
-  logged and still delivered, so a test that ignores the logger passes with a
-  wrong schema. Give the bus a stubbed logger and assert on it, or call
-  `setThrowOnValidationError(true)`.
+- **An invalid payload throws in tests.** In production a payload that fails
+  its schema is logged and still delivered. The shared test setup calls
+  `setThrowOnValidationError(true)` on boot's bus before each test, so the
+  emit throws instead. A test that builds its own `EventBus` calls it too, or
+  gives the bus a stubbed logger and asserts `warn` is not called.
 - **Get boot's bus from `getEventBus()`.** `provideEventBus()` keeps the bus
   on `globalThis`, so a test reaches the bus boot built whichever copy of the
   module it loads. A unit test of a root builds its own `EventBus` and passes

@@ -149,6 +149,11 @@ beforeEach(
   },
 );
 
+beforeEach(() => {
+  // A payload that fails its schema throws from the emit, so no test passes with a wrong schema.
+  require('./event-bus').getEventBusForTests().setThrowOnValidationError(true);
+});
+
 afterEach(async () => {
   const domainEvents = require('@tryghost/domain-events');
   const eventBusTestHelpers = require('./event-bus');
