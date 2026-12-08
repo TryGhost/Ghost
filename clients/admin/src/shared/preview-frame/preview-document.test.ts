@@ -182,6 +182,53 @@ describe('preparePreviewDocument', () => {
     expect(prepared.startsWith('<!doctype html><base ')).toBe(true);
     expect(parse(prepared).compatMode).toBe('CSS1Compat');
   });
+
+  it('lets only the helper run in a page that runs none of its own scripts', () => {
+    const page =
+      '<!doctype html><html><head><title>T</title><script>1</script></head><body><script>2</script></body></html>';
+    const prepared = preparePreviewDocument(page, {
+      pageUrl: SITE_URL,
+      adminOrigin: ADMIN_ORIGIN,
+      withoutScripts: true,
+    });
+
+    expect(prepared.startsWith('<!doctype html><html><head><meta ')).toBe(true);
+    const doc = parse(prepared);
+    const policy = doc.head.firstElementChild!;
+    expect(policy.getAttribute('http-equiv')).toBe('Content-Security-Policy');
+    const nonce = /^script-src 'nonce-([A-Za-z0-9+/=]{24})'$/.exec(
+      policy.getAttribute('content')!,
+    )?.[1];
+    expect(nonce).toBeDefined();
+    expect(policy.nextElementSibling?.tagName).toBe('BASE');
+    const [helper, ...pageScripts] = Array.from(doc.querySelectorAll('script'));
+    expect(helper.getAttribute('nonce')).toBe(nonce);
+    expect(pageScripts.map((script) => script.getAttribute('nonce'))).toEqual([null, null]);
+  });
+
+  it('gives each render a nonce of its own', () => {
+    const nonce = () =>
+      parse(
+        preparePreviewDocument('<html></html>', {
+          pageUrl: SITE_URL,
+          adminOrigin: ADMIN_ORIGIN,
+          withoutScripts: true,
+        }),
+      )
+        .querySelector('script')
+        ?.getAttribute('nonce');
+
+    expect(nonce()).not.toBe(nonce());
+  });
+
+  it('sets no policy for a page that runs its own scripts', () => {
+    const doc = parse(
+      preparePreviewDocument('<html></html>', { pageUrl: SITE_URL, adminOrigin: ADMIN_ORIGIN }),
+    );
+
+    expect(doc.querySelector('meta')).toBeNull();
+    expect(doc.querySelector('script')?.hasAttribute('nonce')).toBe(false);
+  });
 });
 
 describe('getPreviewableUrl', () => {
@@ -289,6 +336,29 @@ describe('readPreviewMessage', () => {
         expected,
       ),
     ).toEqual({ type: 'navigate', url: 'https://example.com/about/' });
+    expect(
+      readPreviewMessage(
+        event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'height', height: 1200.5 }),
+        expected,
+      ),
+    ).toEqual({ type: 'height', height: 1201 });
+  });
+
+  it('clamps a height, and ignores one that is not a positive number', () => {
+    expect(
+      readPreviewMessage(
+        event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'height', height: 1e9 }),
+        expected,
+      ),
+    ).toEqual({ type: 'height', height: 100_000 });
+    for (const badHeight of [0, -5, '120', [120], Infinity, Number.NaN, undefined]) {
+      expect(
+        readPreviewMessage(
+          event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'height', height: badHeight }),
+          expected,
+        ),
+      ).toBeNull();
+    }
   });
 
   it('ignores messages from other windows and origins', () => {

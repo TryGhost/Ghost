@@ -22,6 +22,9 @@ function load(
   html: string,
   options: {
     interactive?: boolean;
+    linksInNewTab?: boolean;
+    withoutScripts?: boolean;
+    reportHeight?: boolean;
     site?: string;
     pagePath?: string;
     adminOrigin?: string;
@@ -58,11 +61,16 @@ function load(
     pageUrl: `${options.site ?? SITE}${options.pagePath ?? '/about/'}`,
     adminOrigin: options.adminOrigin ?? location.origin,
     interactive: options.interactive,
+    linksInNewTab: options.linksInNewTab,
+    withoutScripts: options.withoutScripts,
+    reportHeight: options.reportHeight,
     scrollY: options.scrollY,
   });
   const at = prepared.indexOf('<base ');
+  // With the helper's nonce, where the page runs none of its own scripts
+  const nonce = /<script( nonce="[^"]+")>/.exec(prepared)?.[1] ?? '';
   frame.srcdoc = options.before
-    ? `${prepared.slice(0, at)}<script>${options.before}</script>${prepared.slice(at)}`
+    ? `${prepared.slice(0, at)}<script${nonce}>${options.before}</script>${prepared.slice(at)}`
     : prepared;
   const frameLoaded = new Promise((resolve) => {
     frame.addEventListener('load', resolve, { once: true });
@@ -86,6 +94,9 @@ function click(frame: HTMLIFrameElement, id: string, init: MouseEventInit = {}) 
 
 const navigations = (messages: Message[]) =>
   messages.filter((message) => message.type === 'navigate').map((message) => message.url);
+
+const heights = (messages: Message[]) =>
+  messages.filter((message) => message.type === 'height').map((message) => message.height);
 
 // Stands in for the browser's window.open, which the helper takes before the page's scripts run
 const RECORD_OPENED =
@@ -543,5 +554,118 @@ describe('the preview helper', () => {
       scrollTo(300),
     );
     await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
+  });
+
+  it("runs none of the page's own scripts when asked, and still reports that it loaded and its height", async () => {
+    const page = `<!doctype html><html><head>
+      <script>window.inline = true;</script>
+      <script src="data:text/javascript,window.fromFile%20%3D%20true"></script>
+      </head><body style="margin: 0" onload="window.handler = true">
+      <div style="height: 700px"></div>
+      </body></html>`;
+    const ran = (frame: HTMLIFrameElement) => {
+      const pageWindow = frame.contentWindow as Window & Record<string, unknown>;
+      return [pageWindow.inline, pageWindow.fromFile, pageWindow.handler];
+    };
+    const withScripts = load(page, { style: 'height: 150px' });
+    const without = load(page, {
+      withoutScripts: true,
+      reportHeight: true,
+      style: 'height: 150px',
+    });
+    await expect.poll(withScripts.loaded, { timeout: 10000 }).toBeTruthy();
+    await expect.poll(without.loaded, { timeout: 10000 }).toBeTruthy();
+
+    expect(ran(withScripts.frame)).toEqual([true, true, true]);
+    expect(ran(without.frame)).toEqual([undefined, undefined, undefined]);
+    await expect.poll(() => heights(without.messages)).toEqual([700]);
+    // Only a page asked for its height measures itself
+    expect(heights(withScripts.messages)).toEqual([]);
+  });
+
+  it('reports the height again as the page grows', async () => {
+    const { frame, messages, loaded } = load(
+      '<!doctype html><html><body style="margin: 0"><div id="content" style="height: 300px"></div></body></html>',
+      { withoutScripts: true, reportHeight: true, style: 'height: 150px' },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    await expect.poll(() => heights(messages)).toEqual([300]);
+
+    frame.contentDocument!.getElementById('content')!.style.height = '900px';
+
+    await expect.poll(() => heights(messages)).toEqual([300, 900]);
+  });
+
+  it.each([
+    ['that runs its own scripts', {}],
+    ['that runs none of its own scripts', { withoutScripts: true }],
+  ])(
+    'keeps working in a page %s, whatever its elements are named',
+    async (_description, options) => {
+      const names = [
+        'querySelector',
+        'querySelectorAll',
+        'getElementById',
+        'baseURI',
+        'documentElement',
+        'body',
+      ];
+      const { frame, messages, loaded } = load(
+        `<!doctype html><html><body style="margin: 0">
+          <div style="height: 700px"><a id="next" href="/next/">Next</a></div>
+          <div hidden>${names.map((name) => `<img name="${name}" alt="">`).join('')}</div>
+        </body></html>`,
+        {
+          ...options,
+          interactive: true,
+          linksInNewTab: true,
+          reportHeight: true,
+          style: 'height: 150px',
+          before: RECORD_OPENED,
+        },
+      );
+      await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+      await expect.poll(() => heights(messages)).toEqual([700]);
+
+      // The test's own lookups are shadowed too
+      frame.contentDocument!.links[0].dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+      expect(opened(frame)).toEqual([`${SITE}/next/`]);
+    },
+  );
+
+  it('opens every web link in a new tab, and none in the frame, when links open in a new tab', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body>
+        <a id="site" href="/next/">Site</a>
+        <a id="other" href="https://example.com/page/" target="_self">Other</a>
+        <a id="blank" href="https://example.com/blank/" target="_blank">Blank</a>
+        <a id="portal" href="#/portal/signup">Sign up</a>
+        <a id="mail" href="mailto:hello@example.com">Mail</a>
+      </body></html>`,
+      { interactive: true, linksInNewTab: true, withoutScripts: true, before: RECORD_OPENED },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    for (const id of ['site', 'other', 'blank', 'portal', 'mail']) {
+      expect(click(frame, id), id).toBe(false);
+    }
+    expect(
+      frame
+        .contentDocument!.getElementById('other')!
+        .dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })),
+    ).toBe(false);
+    await wait(100);
+
+    expect(opened(frame)).toEqual([
+      `${SITE}/next/`,
+      'https://example.com/page/',
+      'https://example.com/blank/',
+      `${SITE}/about/#/portal/signup`,
+      'https://example.com/page/',
+    ]);
+    expect(navigations(messages)).toEqual([]);
+    expect(frame.contentWindow!.location.href).toBe('about:srcdoc');
   });
 });
