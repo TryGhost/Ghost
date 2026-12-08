@@ -1,17 +1,11 @@
 import IframeBuffering from '@/settings/utils/iframe-buffering';
 import React, { useCallback, useRef } from 'react';
-import {
-  type EmbedSignupLayout,
-  getEmbedPreviewLayoutMarker,
-} from '@/settings/utils/generate-embed-code';
+import { type EmbedSignupPreviewProps, getEmbedSignupDocument } from './embed-signup-document';
+import { getEmbedPreviewLayoutMarker } from '@/settings/utils/generate-embed-code';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import IsolatedEmbedSignupPreview from './isolated-embed-signup-preview';
 
-type EmbedSignupPreviewProps = {
-  backgroundColor: string;
-  html: string;
-  style: EmbedSignupLayout;
-};
-
-const EmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
+export const LegacyEmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
   backgroundColor,
   html,
   style,
@@ -35,14 +29,7 @@ const EmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
 
       iframe.dataset.previewLayout = style;
 
-      const docString = `
-            <html>
-                <head>
-                    <style>body, html {height: 100%; padding: 0; margin: 0; overflow: hidden; background: ${backgroundColorRef.current}; transition: background-color 200ms ease;}</style>
-                </head>
-                <body>${htmlRef.current}</body>
-            </html>
-        `;
+      const docString = getEmbedSignupDocument(backgroundColorRef.current, htmlRef.current);
 
       iframeDoc.open();
       iframeDoc.write(docString);
@@ -113,5 +100,16 @@ const EmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
     />
   );
 };
+
+/**
+ * With the `isolatedPreviews` flag, the preview renders the form through the preview renderer, in a
+ * sandboxed frame. The implementation above is the one it replaces, until the flag is removed.
+ */
+const EmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = (props) =>
+  useFeatureFlag('isolatedPreviews') ? (
+    <IsolatedEmbedSignupPreview {...props} />
+  ) : (
+    <LegacyEmbedSignupPreview {...props} />
+  );
 
 export default EmbedSignupPreview;
