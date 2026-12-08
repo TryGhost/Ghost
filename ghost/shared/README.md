@@ -18,75 +18,76 @@ how code uses one, pointing at limits and mail for each step.
 
 First decide that the capability is a shared module, with the questions under
 [deciding where code goes](../../docs/codebase/application-layers.md#deciding-where-code-goes).
-Then, in order:
+Then generate it from the repository root, with a lowercase kebab-case name:
 
-1. **Write its root.** Create `ghost/shared/<name>/index.ts`. It exports one
-   module, `export const <name> = defineModule(...)`, with `defineModule`
-   imported from `#support/module`, and only types besides. Limits and mail
-   name the export after their folder; `ghost/shared-module-shape` does not check the name. Put
-   the implementation in other files in the folder, and export from `index.ts` the
-   types other code needs. See [`limits/index.ts`](limits/index.ts) and
-   [`mail/index.ts`](mail/index.ts), and the
-   [`defineModule` contract](../../framework/support/README.md#module) for
-   `create`, `start` and `stop`.
-2. **Type its dependencies.** Declare one type for everything `start()`
-   receives, such as config, the database, the logger or getters, and export it
-   from `index.ts`. Limits declares `LimitsDependencies` in
-   [`load-host-limits.ts`](limits/load-host-limits.ts); mail exports
-   `SenderPolicyDependencies` from
-   [`sender-policy.ts`](mail/sender-policy.ts) as `MailDependencies`. Both
-   type the logger as `Logger` from `#foundation/logging`, a type-only import.
-   A module whose `create` takes no dependencies but whose `start` needs some,
-   as limits does, passes both type arguments to `defineModule`.
-3. **Add it to the site dependencies.** In
-   [`core/site-dependencies.ts`](../core/site-dependencies.ts), add a
-   `readonly <name>` key to `SiteDependencies`, typed with the module's public
-   interface imported type-only from `../shared/<name>`, and add the key to
-   `SharedDependencies`. Limits adds `limits: LimitService` and mail adds
-   `mail: Mail`.
-4. **Start it in bootstrap.** In
-   [`startShared()`](../bootstrap/shared.ts), add the module to the object kept
-   in the `globalThis` slot, start it after any module it depends on, and add
-   its public interface to the object `startShared()` returns. Build its
-   dependencies there: limits gets config, the database and `provideLogger()`;
-   mail gets getters from `mailDependencies()`. `core/boot.js` copies what
-   `startShared()` returns onto `site` with `Object.assign`, so boot needs no
-   change for a root to receive the module. Add the module to the comment
-   above that call, which names the modules the shared phase starts.
-5. **Test it.** Unit-test the module with fakes, in
-   `ghost/test/unit/shared/<name>/`, as
-   [`limits.test.ts`](../test/unit/shared/limits/limits.test.ts) and
+```bash
+pnpm gx generate shared-module sign-in-policy
+```
+
+The generator refuses a name whose folder or test folder exists, or that
+clashes with a name bootstrap's `shared.ts`, the site dependencies or the
+composition bridge already uses. If a file it edits no longer has the shape it
+expects, it names the file and changes nothing; make the changes in both tables
+by hand. It creates:
+
+| File                                           | Holds                                                                                                                                    |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `ghost/shared/<name>/index.ts`                 | One `defineModule` export, named in camelCase, such as `signInPolicy`, and the module's types, as [`mail/index.ts`](mail/index.ts) has   |
+| `ghost/shared/<name>/<name>.ts`                | The public interface, a class, and its dependencies type, which holds a `logging` logger                                                 |
+| `ghost/shared/<name>/README.md`                | Public interface, construction, consumption and test sections, as the [limits](limits/README.md) and [mail](mail/README.md) READMEs have |
+| `ghost/test/unit/shared/<name>/<name>.test.ts` | A unit test of the class with a logging fake                                                                                             |
+
+It wires the module into:
+
+| File                                                              | Change                                                                                                                     |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [`ghost/bootstrap/shared.ts`](../bootstrap/shared.ts)             | `startShared()` keeps the module in its `globalThis` slot, starts it last with `provideLogger()` and returns its interface |
+| [`ghost/core/site-dependencies.ts`](../core/site-dependencies.ts) | A key in `SiteDependencies` and `SharedDependencies`                                                                       |
+| [`ghost/core/composition/index.ts`](../core/composition/index.ts) | The key in `Registered`, and a `register()` call in `registerShared()`                                                     |
+| [`ghost/scripts/pack.mts`](../scripts/pack.mts)                   | `shared/<name>/index.js` in `requiredFiles`, so a release without the compiled module fails to pack                        |
+| This README                                                       | A row in the index above, with an empty Provides cell                                                                      |
+
+Boot copies what `startShared()` returns onto `site` and calls
+`registerShared(site)`, and both test setups,
+[`vitest-setup.ts`](../test/utils/vitest-setup.ts) and
+[`vitest-setup-db.ts`](../test/utils/vitest-setup-db.ts), call
+`registerShared()` with what `startShared()` returns. So `core/boot.js` and the
+test setups need no change, and a `defineService` root can take the module from
+the site dependencies at once. The `gx` service generator's test copies all of
+`ghost/shared/`, so it needs no change either.
+
+Then, by hand:
+
+1. **Build the capability.** Add its operations to the class, and each runtime
+   dependency, such as config, the database or a getter, to its dependencies
+   type and to the module's `start()` call in `startShared()`. Limits gets
+   config, the database and `provideLogger()`; mail gets the getters
+   `mailDependencies()` builds. The generator starts the module last; move the
+   call if it depends on another module. The generated `create` builds the
+   interface from the dependencies, as mail's does. A module that loads state
+   on each start, as limits does, uses `start` instead; see the
+   [`defineModule` contract](../../framework/support/README.md#module).
+2. **Test it.** Extend the generated test with the module's behavior, using
+   fakes, as [`limits.test.ts`](../test/unit/shared/limits/limits.test.ts) and
    [`sender-policy.test.ts`](../test/unit/shared/mail/sender-policy.test.ts)
    do. Test the dependencies bootstrap builds for it in
    `ghost/test/unit/bootstrap/<name>.test.ts`, as
    [`mail.test.ts`](../test/unit/bootstrap/mail.test.ts) does.
-6. **Check the release.** Add `shared/<name>/index.js` to `requiredFiles` in
-   [`ghost/scripts/pack.mts`](../scripts/pack.mts), beside
-   `shared/limits/index.js` and `shared/mail/index.js`. `ghost/package.json`
-   already ships `shared/` and `ghost/tsconfig.json` already compiles it.
-7. **Update the service generator's test.** `SiteDependencies` now imports the
-   module's type, and the `gx` service generator's test type-checks a copy of
-   `site-dependencies.ts`. Add each of the module's files to the list copied beside
-   `ghost/core/site-dependencies.ts` in
-   [`tools/gx/test/create-service.test.ts`](../../tools/gx/test/create-service.test.ts),
-   and `{workspaceRoot}/ghost/shared/<name>/**/*` to the `serviceGenerator`
-   inputs in [`tools/gx/package.json`](../../tools/gx/package.json). When the
-   module imports a workspace package that must be built first, add it to the
-   projects that the `test:unit` target there builds: mail added
-   `@tryghost/parse-email-address`, as limits had `@tryghost/limit-service`.
-   Run `pnpm nx run @internal/gx:test` to check.
-8. **Document it.** Write `ghost/shared/<name>/README.md` with the sections the
-   [limits](limits/README.md) and [mail](mail/README.md) READMEs have: public
-   interface, construction, consumption and test. Add a row for it to the table
-   above. In the [bootstrap guide](../bootstrap/README.md#shared-modules), add
-   it to the modules `startShared()` starts, to the object it resolves with
-   and to what boot copies onto `site`.
-9. **Record its owner.** When its owner is not the owner of `/ghost/shared/`,
+3. **Document it.** Say what it provides in its row in the index, and replace
+   the placeholder at the top of its README.
+4. **Record its owner.** When its owner is not the owner of `/ghost/shared/`,
    add a `/ghost/shared/<name>/` entry below that one in
-   [`.github/CODEOWNERS`](../../.github/CODEOWNERS).
+   [`.github/CODEOWNERS`](../../.github/CODEOWNERS). The generator leaves this
+   file alone, because whether the owner differs is a decision, not a fact it
+   can read.
+5. **Build its workspace packages for `gx`.** When the module imports a
+   workspace package that must be built first, add it to the projects that
+   the `test:unit` target in [`tools/gx/package.json`](../../tools/gx/package.json)
+   builds: mail added `@tryghost/parse-email-address`, as limits had
+   `@tryghost/limit-service`.
 
-Code that cannot take arguments, such as a model, needs two more steps before
-it can read the module; see
+Code that cannot take arguments, such as a model, needs more before it can read
+the module; see
 [through a composition accessor](#legacy-through-a-composition-accessor).
 
 Check the module with the commands below, then start Ghost with `pnpm dev:up`
@@ -136,25 +137,22 @@ middleware and legacy service wrappers, reads the module through the
 [composition bridge](../bootstrap/README.md#the-composition-bridge). The first
 time a module has such a reader:
 
-1. **Register it.** In [`core/composition/index.ts`](../core/composition/index.ts),
-   add the key to the `Pick` in `Registered`, and register the module in
-   `registerShared()`, beside `limits` and `mail`, naming it in that
-   function's comment. Boot calls `registerShared(site)` right after
-   `startShared()` in `initCore`, and the `beforeAll` hook of both test
-   setups, [`vitest-setup.ts`](../test/utils/vitest-setup.ts) and
-   [`vitest-setup-db.ts`](../test/utils/vitest-setup-db.ts), passes it what
-   `startShared()` returned, so none of them changes. `tools/gx/repl.ts` and
-   `ghost/MigratorConfig.mts` do not call `registerShared()`. Register the
-   module there only when the models they load read it: add a function that
-   registers it alone, as `registerLimits()` does for `gx repl`, call it there,
-   and name it in the file's opening comment. For `repl.ts`, also add the module
-   to `startShared` and the new function to the fake composition in
-   [`tools/gx/test/interactive.test.ts`](../../tools/gx/test/interactive.test.ts),
-   which runs the real `repl.ts` against them.
-2. **Add an accessor.** Write `core/composition/<name>.ts`, which reads the
+1. **Add an accessor.** Write `core/composition/<name>.ts`, which reads the
    registered instance with `read()`, as
    [`limits.ts`](../core/composition/limits.ts) exports `getLimitService()` and
-   [`mail.ts`](../core/composition/mail.ts) exports `getSenderPolicy()`.
+   [`mail.ts`](../core/composition/mail.ts) exports `getSenderPolicy()`. The
+   generator has already registered the module in `registerShared()`, which
+   boot and both test setups call.
+2. **Register it outside boot only if needed.** `tools/gx/repl.ts` and
+   `ghost/MigratorConfig.mts` load models without booting Ghost and do not call
+   `registerShared()`. Register the module there only when the models they load
+   read it: add a function to
+   [`core/composition/index.ts`](../core/composition/index.ts) that registers it
+   alone, as `registerLimits()` does for `gx repl`, call it there, and name it in
+   that file's opening comment. For `repl.ts`, also add the module to
+   `startShared` and the new function to the fake composition in
+   [`tools/gx/test/interactive.test.ts`](../../tools/gx/test/interactive.test.ts),
+   which runs the real `repl.ts` against them.
 
 Each reader calls the accessor when it uses the module, never when its file
 loads, and is recorded in

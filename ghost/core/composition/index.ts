@@ -29,7 +29,7 @@ import type {
   SiteDependencies,
 } from '../site-dependencies';
 
-/** The instances the bridge holds, by name. Each has one accessor file. */
+/** The instances the bridge holds, by name. Each that Core reads has one accessor file. */
 type Registered = Pick<SiteDependencies, 'adapterManager' | 'limits' | 'mail'> & {
   betterAuth: GhostAuth;
 };
@@ -87,11 +87,10 @@ export function registerLimits(limits: SiteDependencies['limits']): void {
 }
 
 /**
- * Registers the modules `startShared()` starts: the limit service and the mail
- * policy. Boot calls it in the shared phase, before settings, with `site`, once
- * it has copied the `limits` and `mail` that `startShared()` returned onto it;
- * the test setup passes what `startShared()` returned. Registering reads no
- * settings.
+ * Registers every module `startShared()` starts. Boot calls it in the shared
+ * phase, before settings, with `site`, once it has copied what `startShared()`
+ * returned onto it; the test setup passes what `startShared()` returned.
+ * Registering reads no settings.
  */
 export function registerShared(shared: SharedDependencies): void {
   register('limits', shared.limits);

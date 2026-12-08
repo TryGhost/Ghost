@@ -150,13 +150,12 @@ their adapters from boot (PLA-666). Do not add imports of it.
 ## Shared modules
 
 [`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
-modules under [`ghost/shared/`](../shared/):
-[limits](../shared/limits/README.md) and [mail](../shared/mail/README.md).
+modules under `ghost/shared/` that its [index](../shared/README.md) lists.
 `startShared()` starts each one with the config, database, logger and getters
-it needs and resolves with their public interfaces, `{ limits, mail }`, a
-`Pick` of `SiteDependencies`. `core/boot.js` calls
+it needs and resolves with their public interfaces, such as
+`{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, copies the returned
-`limits` and `mail` onto `site` and registers both with one call to
+interfaces onto `site` and registers them all with one call to
 `registerShared(site)` in the [bridge](#the-composition-bridge). `startShared()` itself registers nothing,
 so a caller that only starts or reloads the modules publishes nothing.
 
