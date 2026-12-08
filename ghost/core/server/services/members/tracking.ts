@@ -1,17 +1,17 @@
 import { portsOf, type RequirementName } from '@tryghost/checkout';
-import type { ValidationError } from '@tryghost/errors';
+import { BadRequestError, NotFoundError, type ValidationError } from '@tryghost/errors';
 import { trackOutcome, type RefusalOwner } from '../../lib/tracing/outcome';
-import type { Tracer } from '../../lib/tracing/tracer';
+import type { Span, Tracer } from '../../lib/tracing/tracer';
 import type {
   StripeRefusalKind,
   stripeRefusalOf as recogniseStripeRefusal,
 } from '../stripe/stripe-refusals';
 
-// The span a member's change of tier records. Its name and attributes are defined here, in one
-// place, because the Stripe Checkout dashboard in TryGhost/k8s queries them by name: renaming one
-// or an attribute breaks the dashboard until it's changed to match. The members API's member
-// controller records the span, and reports to an attempt object what happened, in terms of the
-// change, and the function below decides how each report is recorded on the span.
+// The spans a member's commands record. Their names and attributes are defined here, in one
+// place, because dashboards query them by name: renaming one or an attribute
+// breaks the dashboards until they're changed to match. The members API records the spans, and
+// reports to an attempt object what happened, in terms of the command, and the functions below
+// decide how each report is recorded on the span.
 
 /**
  * What became of the answers a member gave to one requirement of the tier they changed to, the
@@ -51,6 +51,82 @@ export class AnswersRefused extends Error {
     super(refusal.message);
     this.refusal = refusal;
   }
+}
+
+export interface CommandAttempt<Reason extends string> {
+  refused(reason: Reason): void;
+  failed(err: unknown): void;
+}
+
+async function trackCommand<Reason extends string>(
+  tracer: Tracer,
+  name: string,
+  owners: Record<Reason, RefusalOwner>,
+  refusalOf: (err: unknown) => Reason | undefined,
+  run: (attempt: CommandAttempt<Reason>, span: Span) => Promise<unknown>,
+): Promise<void> {
+  const refusals: Reason[] = [];
+  const failures: unknown[] = [];
+  const ended = (reason: Reason | undefined, thrown: unknown[]) =>
+    reason === undefined
+      ? { result: 'handled' as const, thrown }
+      : { result: 'refused' as const, reason, owner: owners[reason], thrown };
+  try {
+    const { thrown } = await trackOutcome(tracer, name, async (span) => {
+      try {
+        await run(
+          {
+            refused: (reason) => void refusals.push(reason),
+            failed: (err) => void failures.push(err),
+          },
+          span,
+        );
+      } catch (err) {
+        const reason = refusals.at(-1) ?? refusalOf(err);
+        if (reason === undefined) {
+          throw err;
+        }
+        return ended(reason, [err]);
+      }
+      if (failures.length > 0) {
+        throw failures[0];
+      }
+      return ended(refusals.at(-1), []);
+    });
+    if (thrown.length > 0) {
+      throw thrown[0];
+    }
+  } catch (err) {
+    if (!failures.includes(err)) {
+      throw err;
+    }
+  }
+}
+
+const STRIPE_ACCESS_REVOKED: Record<StripeRefusalKind, 'stripe_access_revoked' | 'unexpected'> = {
+  access_revoked: 'stripe_access_revoked',
+  customer_currency_mismatch: 'unexpected',
+  live_charges_disabled: 'unexpected',
+  payment_methods_unavailable: 'unexpected',
+  email_invalid: 'unexpected',
+};
+
+export type SubscriptionCancellationRefusalReason =
+  | 'subscription_not_found'
+  | 'stripe_not_connected'
+  | 'stripe_access_revoked';
+
+const SUBSCRIPTION_CANCELLATION_OWNERS: Record<
+  SubscriptionCancellationRefusalReason,
+  RefusalOwner
+> = {
+  subscription_not_found: 'buyer',
+  stripe_not_connected: 'site',
+  stripe_access_revoked: 'site',
+};
+
+export interface SubscriptionCancellationAttempt {
+  immediately(): void;
 }
 
 export type TierChangeRefusalReason =
@@ -95,7 +171,43 @@ export function membersTracking({
   const refusalOf = (err: unknown) =>
     err instanceof AnswersRefused ? ANSWERS_INVALID : stripeRefusalOf(err, STRIPE_REFUSAL_OF);
 
+  const stripeAccessRevoked = (err: unknown) =>
+    stripeRefusalOf<'stripe_access_revoked'>(err, STRIPE_ACCESS_REVOKED);
+
+  const subscriptionCancellationRefusalOf = (
+    err: unknown,
+  ): SubscriptionCancellationRefusalReason | undefined => {
+    if (err instanceof NotFoundError) {
+      return 'subscription_not_found';
+    }
+    if (err instanceof BadRequestError) {
+      return 'stripe_not_connected';
+    }
+    return stripeAccessRevoked(err);
+  };
+
   return {
+    subscriptionCancellation(
+      { cancelling, smart }: { cancelling: boolean; smart: boolean },
+      change: (attempt: SubscriptionCancellationAttempt) => Promise<unknown>,
+    ): Promise<void> {
+      return trackCommand(
+        tracer,
+        cancelling ? 'members.subscription.cancel' : 'members.subscription.continue',
+        SUBSCRIPTION_CANCELLATION_OWNERS,
+        subscriptionCancellationRefusalOf,
+        (_attempt, span) => {
+          if (cancelling) {
+            span.setAttribute('request', smart ? 'smart_cancel' : 'cancel_at_period_end');
+            span.setAttribute('takes_effect', 'period_end');
+          }
+          return change({
+            immediately: () => span.setAttribute('takes_effect', 'immediately'),
+          });
+        },
+      );
+    },
+
     /**
      * Records one `members.tier_change` span for each change of a member's plan to a price of a
      * tier through the members API, such as a member moving to another tier in Portal, from the

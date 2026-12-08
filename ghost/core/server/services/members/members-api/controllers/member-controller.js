@@ -19,7 +19,7 @@ module.exports = class MemberController {
    * @param {any} deps.sendEmailWithMagicLink
    * @param {any} deps.settingsCache
    * @param {Pick<import('../../account-service').MemberAccountService, 'planAnswers' | 'saveAnswers'>} deps.account
-   * @param {Pick<import('../../tracking').MembersTracking, 'tierChange'>} deps.tracking
+   * @param {Pick<import('../../tracking').MembersTracking, 'tierChange' | 'subscriptionCancellation'>} deps.tracking
    */
   constructor({
     memberRepository,
@@ -215,40 +215,50 @@ module.exports = class MemberController {
           answers,
         });
       } else if (cancelAtPeriodEnd !== undefined) {
-        await this._memberRepository.updateSubscription({
-          email,
-          subscription: {
-            subscription_id: subscriptionId,
-            cancel_at_period_end: cancelAtPeriodEnd,
-            cancellationReason,
-          },
-        });
+        await this._tracking.subscriptionCancellation(
+          { cancelling: Boolean(cancelAtPeriodEnd), smart: false },
+          () =>
+            this._memberRepository.updateSubscription({
+              email,
+              subscription: {
+                subscription_id: subscriptionId,
+                cancel_at_period_end: cancelAtPeriodEnd,
+                cancellationReason,
+              },
+            }),
+        );
       } else if (smartCancel) {
-        const currentSubscription = await this._memberRepository.getSubscription({
-          email,
-          subscription: {
-            subscription_id: subscriptionId,
-          },
-        });
+        await this._tracking.subscriptionCancellation(
+          { cancelling: true, smart: true },
+          async (attempt) => {
+            const currentSubscription = await this._memberRepository.getSubscription({
+              email,
+              subscription: {
+                subscription_id: subscriptionId,
+              },
+            });
 
-        if (['past_due', 'unpaid'].includes(currentSubscription.status)) {
-          await this._memberRepository.cancelSubscription({
-            email,
-            subscription: {
-              subscription_id: subscriptionId,
-              cancellationReason,
-            },
-          });
-        } else {
-          await this._memberRepository.updateSubscription({
-            email,
-            subscription: {
-              subscription_id: subscriptionId,
-              cancel_at_period_end: true,
-              cancellationReason,
-            },
-          });
-        }
+            if (['past_due', 'unpaid'].includes(currentSubscription.status)) {
+              attempt.immediately();
+              await this._memberRepository.cancelSubscription({
+                email,
+                subscription: {
+                  subscription_id: subscriptionId,
+                  cancellationReason,
+                },
+              });
+            } else {
+              await this._memberRepository.updateSubscription({
+                email,
+                subscription: {
+                  subscription_id: subscriptionId,
+                  cancel_at_period_end: true,
+                  cancellationReason,
+                },
+              });
+            }
+          },
+        );
       }
 
       res.writeHead(204);

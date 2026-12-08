@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+
+const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
+const DomainEvents = require('@tryghost/domain-events');
+const models = require('../../../core/server/models');
+const membersService = require('../../../core/server/services/members');
+
+interface Agent {
+  get: (_url: string) => any;
+  put: (_url: string) => any;
+  post: (_url: string) => any;
+}
+
+interface AdminAgent extends Agent {
+  loginAsOwner: () => Promise<void>;
+}
+
+const STRIPE_DOWN = [500, { error: { type: 'api_error', message: 'Stripe is down' } }];
+
+describe('Member commands as recorded for dashboards', function () {
+  let adminAgent: AdminAgent;
+  let membersAgent: Agent;
+  let metrics: { tracked: (_name: string) => Record<string, unknown>[] };
+  let email: string;
+  let tierId: string;
+  let subscriptionId: string;
+
+  async function identityOf(address = email): Promise<string> {
+    const member = await models.Member.findOne({ email: address }, { require: true });
+    return membersService.api.getMemberIdentityToken(member.get('transient_id'));
+  }
+
+  beforeAll(async function () {
+    ({ adminAgent, membersAgent } = await agentProvider.getAgentsForMembers());
+    await fixtureManager.init('newsletters', 'members:newsletters');
+    await adminAgent.loginAsOwner();
+  });
+
+  beforeEach(async function () {
+    mockManager.mockMail();
+    mockManager.mockStripe();
+    const tier = await stripeMocker.createTier({
+      currency: 'usd',
+      monthly_price: 500,
+      yearly_price: 5000,
+    });
+    tierId = tier.id;
+    email = `paying-${Date.now()}@example.com`;
+    await adminAgent
+      .post('members/')
+      .body({ members: [{ email }] })
+      .expectStatus(201);
+    const customer = stripeMocker.createCustomer({ email });
+    const price = await stripeMocker.getPriceForTier(tier.get('slug'), 'month');
+    ({ id: subscriptionId } = await stripeMocker.createSubscription({ customer, price }));
+    await DomainEvents.allSettled();
+    metrics = mockManager.mockMetrics();
+  });
+
+  afterEach(function () {
+    mockManager.restore();
+  });
+
+  describe('cancelling and continuing a subscription', function () {
+    async function updateSubscription(
+      body: Record<string, unknown>,
+      status: number,
+      subscription = subscriptionId,
+    ) {
+      return membersAgent
+        .put(`/api/subscriptions/${subscription}/`)
+        .body({ identity: await identityOf(), ...body })
+        .expectStatus(status);
+    }
+
+    const cancels = () => metrics.tracked('members.subscription.cancel');
+    const continues = () => metrics.tracked('members.subscription.continue');
+
+    it('records a cancel at the end of the period', async function () {
+      await updateSubscription({ cancel_at_period_end: true }, 204);
+
+      expect(cancels()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: {
+            request: 'cancel_at_period_end',
+            takes_effect: 'period_end',
+            result: 'handled',
+          },
+        },
+      ]);
+      assert.deepEqual(continues(), []);
+    });
+
+    it('records a smart cancel of a subscription in good standing', async function () {
+      await updateSubscription({ smart_cancel: true }, 204);
+
+      expect(cancels()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { request: 'smart_cancel', takes_effect: 'period_end', result: 'handled' },
+        },
+      ]);
+    });
+
+    it('records a smart cancel of an unpaid subscription as taking effect immediately', async function () {
+      await models.StripeCustomerSubscription.where({ subscription_id: subscriptionId }).save(
+        { status: 'past_due' },
+        { patch: true, method: 'update' },
+      );
+
+      await updateSubscription({ smart_cancel: true }, 204);
+
+      expect(cancels()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { request: 'smart_cancel', takes_effect: 'immediately', result: 'handled' },
+        },
+      ]);
+    });
+
+    it('records a subscription continued', async function () {
+      await updateSubscription({ cancel_at_period_end: true }, 204);
+      await updateSubscription({ cancel_at_period_end: false }, 204);
+
+      expect(continues()).toMatchObject([
+        { event: { outcome: 'success' }, labels: { result: 'handled' } },
+      ]);
+      assert.equal(cancels().length, 1);
+    });
+
+    it('records a cancel of a subscription the member does not have as refused', async function () {
+      await updateSubscription({ cancel_at_period_end: true }, 404, 'sub_not_theirs');
+
+      expect(cancels()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { result: 'refused', reason: 'subscription_not_found', owner: 'buyer' },
+        },
+      ]);
+    });
+
+    it('records a cancel that failed as Stripe was unavailable', async function () {
+      stripeMocker.failures.push({ resource: 'subscriptions', reply: STRIPE_DOWN });
+
+      await updateSubscription({ smart_cancel: true }, 500);
+
+      expect(cancels()).toMatchObject([
+        { event: { outcome: 'failure' }, error: { type: 'StripeAPIError' } },
+      ]);
+    });
+
+    it('records a change of tier sent with a cancel as a change of tier alone', async function () {
+      await updateSubscription({ tierId, cadence: 'month', cancel_at_period_end: true }, 204);
+
+      assert.equal(metrics.tracked('members.tier_change').length, 1);
+      assert.deepEqual(cancels(), []);
+    });
+  });
+});
