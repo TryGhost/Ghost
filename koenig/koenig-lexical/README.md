@@ -168,6 +168,8 @@ Package tests live in `test/unit/` and `test/e2e/`, with shared test helpers in
 - `pnpm test:unit:watch` runs unit tests and starts a test watcher that re-runs tests on file changes
 - `pnpm test:unit:watch --ui` runs unit tests and opens a browser UI for exploring and re-running tests
 - `pnpm test:acceptance` runs browser acceptance tests headlessly
+- `pnpm test:acceptance:slots` runs the same acceptance tests with card fields
+  kept in slots of the main document (see "Card fields" below)
 - `pnpm test:acceptance:headed` runs acceptance tests with the browser visible
 - `pnpm test:acceptance:report` generates an HTML report
 - `pnpm test:acceptance:quiet` uses minimal output, showing failures only
@@ -191,6 +193,21 @@ The acceptance runner requires that port to be free, so stop the manual server
 before running tests. For collaboration development, `pnpm dev:multiplayer`
 starts the demo and WebSocket server together; acceptance tests do not start the
 unused WebSocket server.
+
+#### Card fields
+
+A card's rich-text fields are kept in nested editors, or in slots of the main
+document when the host passes `cardFieldMode="slots"` to `KoenigComposer`. The
+prop is read once, when the editor is created.
+
+The acceptance suite passes both ways. `pnpm test:acceptance` runs it with
+nested editors, the default, and `pnpm test:acceptance:slots` with slots, by
+setting `VITE_CARD_FIELD_MODE=slots` for the demo server and the tests. The two
+kinds of field put different elements in the page, so a test that names a
+field's element uses `cardFieldSelector` or `cardFieldHtml` from
+`test/utils/e2e.ts`, and a test of behaviour that differs says so with
+`CARD_FIELD_MODE`. A demo page takes `?cardFields=slots` or `?cardFields=nested`
+to choose for that page.
 
 The acceptance-test commands use these environment variables:
 

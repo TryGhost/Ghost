@@ -2,6 +2,7 @@ import DEFAULT_NODES from '../nodes/DefaultNodes';
 import KoenigComposerContext from '../context/KoenigComposerContext';
 import React from 'react';
 import defaultTheme from '../themes/default';
+import {CardFieldSlotsExtension} from '../utils/card-fields';
 import {CollaborationPlugin} from '@lexical/react/LexicalCollaborationPlugin';
 import {DEFAULT_CONFIG} from '@tryghost/kg-default-nodes';
 import {Doc} from 'yjs';
@@ -35,6 +36,10 @@ const KoenigComposer = ({
     fileUploader = {},
     cardConfig = {},
     darkMode = false,
+    // Where cards keep their rich-text fields: 'nested' for a nested editor
+    // per field, 'slots' for slots in the main document. Read once, when the
+    // editor is created.
+    cardFieldMode = 'nested',
     enableMultiplayer = false,
     isTKEnabled,
     multiplayerEndpoint,
@@ -74,7 +79,7 @@ const KoenigComposer = ({
             onError,
             // the collaboration plugin owns the content in multiplayer
             $initialEditorState: enableMultiplayer ? null : editorState,
-            dependencies: KOENIG_EDITOR_EXTENSIONS
+            dependencies: cardFieldMode === 'slots' ? [...KOENIG_EDITOR_EXTENSIONS, CardFieldSlotsExtension] : KOENIG_EDITOR_EXTENSIONS
         }));
         return [editor, createLexicalComposerContext(null, defaultConfig.theme)];
         // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,10 +1,11 @@
-import {cardFieldSelector, focusEditor, initialize, insertCard, pasteHtml, selectBackwards} from '../utils/e2e';
+import {CARD_FIELD_MODE, cardFieldSelector, focusEditor, initialize, insertCard, pasteHtml, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import type {Locator, Page} from '@playwright/test';
 
 // What a writer can do in the text of the header, signup, call-to-action,
-// product, email and email call-to-action cards. The file says what the cards
-// do and not how their fields are kept.
+// product, email and email call-to-action cards. Every test passes whether a
+// card's fields are nested editors or slots, apart from the differences marked
+// DIFFERENCE, so the file says what the cards do and not how.
 
 const card = (page: Page, type: string) => page.locator(`[data-kg-card="${type}"]`);
 // a card's fields in the order the card shows them
@@ -96,9 +97,11 @@ test.describe('Card fields of the cards with settings', async () => {
             }
             await page.keyboard.press('Enter');
 
-            // the nested editor makes the second paragraph and then keeps only
-            // the first, so the text after the caret is deleted
-            await expectSaved(page, 'header', {header: '<span>Heading</span>', subheader: '<span>Sub</span>'});
+            // DIFFERENCE: a nested editor makes the second paragraph and then
+            // keeps only the first, so the text after the caret is deleted. A
+            // slot has nowhere to put a second paragraph and leaves the text.
+            const subheader = CARD_FIELD_MODE === 'nested' ? '<span>Sub</span>' : '<span>Subheading</span>';
+            await expectSaved(page, 'header', {header: '<span>Heading</span>', subheader});
         });
 
         test('the heading of a version 2 header offers no bold, and its subheading does', async function () {

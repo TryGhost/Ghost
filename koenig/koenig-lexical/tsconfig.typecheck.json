@@ -40,6 +40,8 @@
         "src/hooks/useSettingsPanelReposition.ts",
         "src/hooks/useTypeaheadTriggerMatch.ts",
         "src/hooks/useVisibilityToggle.ts",
+        "src/components/KoenigCardFieldSlot.tsx",
+        "src/plugins/CardFieldPlugin.tsx",
         "src/utils/caption-field.ts",
         "src/utils/card-fields.ts",
         "src/utils/nested-editors.ts",

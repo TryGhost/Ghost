@@ -1,12 +1,13 @@
-import {ctrlOrCmd, dragMouse, focusEditor, initialize, insertCard, paste, pasteHtml, pasteText, selectBackwards} from '../utils/e2e';
+import {CARD_FIELD_MODE, ctrlOrCmd, dragMouse, focusEditor, initialize, insertCard, paste, pasteHtml, pasteText, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-// What a writer can do in and around a callout's text. The tests say what
-// the card does and not how its text is kept, so they hold the card to the
-// same behaviour when that changes.
+// What a writer can do in and around a callout's text. Each test passes
+// whether the text is in a nested editor or in a slot of the main document,
+// apart from the two that say otherwise with CARD_FIELD_MODE, so the suite
+// says what a card must keep when its field moves.
 
-// the element the text is edited in
+// the element the text is edited in: a nested editor's root, or a card field's container
 const calloutText = (page: Page) => page.locator('[data-kg-card="callout"] [data-kg="editor"] > div');
 const callout = (page: Page) => page.locator('[data-kg-card="callout"]');
 
@@ -364,16 +365,20 @@ test.describe('Callout text', async () => {
             await expect.poll(async () => (await documentSummary(page)).filter(line => line.startsWith('callout:'))).toEqual(['callout:<p><span>Moved</span></p>']);
         });
 
-        // the copied HTML has no text, because the card renders the HTML it
-        // was created with, not what was typed since
-        test('the copied HTML of a callout has the text the card was created with', async function () {
+        // DIFFERENCE: with a nested editor the copied HTML has no text, because
+        // the card renders the HTML it was created with, not what was typed since
+        test('the copied HTML of a callout holds its text when the text is in a slot', async function () {
             await insertCard(page, {cardName: 'callout'});
             await page.keyboard.type('Rendered');
             await page.keyboard.press('Escape');
             const clipboard = await copyOrCut(page, 'copy');
 
             expect(clipboard['text/html']).toContain('kg-callout-text');
-            expect(clipboard['text/html']).not.toContain('Rendered');
+            if (CARD_FIELD_MODE === 'slots') {
+                expect(clipboard['text/html']).toContain('Rendered');
+            } else {
+                expect(clipboard['text/html']).not.toContain('Rendered');
+            }
         });
 
         test('a dragged callout keeps its text', async function () {
@@ -407,8 +412,10 @@ test.describe('Callout text', async () => {
     });
 
     test.describe('removal by code', function () {
-        // Koenig's own ways of deleting a card move the selection first; this
-        // is any other code that calls `remove()`.
+        // Lexical fails an update that removes a node while the caret is in
+        // one of its slots, so a card moves the caret out of its fields
+        // before it is removed. Koenig's own ways of deleting a card move the
+        // selection first; this is any other code that calls `remove()`.
         test('a callout removed while the caret is in its text is removed', async function () {
             await insertCard(page, {cardName: 'callout'});
             await page.keyboard.type('Text');
@@ -529,14 +536,18 @@ test.describe('Callout text', async () => {
             await expect.poll(async () => (await savedCallout(page)).calloutText).toBe('');
         });
 
-        // both paragraphs are shown, and saved as two <p> until the text is edited
+        // DIFFERENCE: a nested editor shows both paragraphs and saves them as
+        // two <p> until the text is edited. A slot is one paragraph, so the
+        // second becomes a line.
         test('callout text stored as two paragraphs keeps both', async function () {
             await initialize({page, uri: withContent([{type: 'callout', version: 1, calloutText: '<p>One</p><p>Two</p>', calloutEmoji: '💡', backgroundColor: 'blue'}])});
 
             await expect(calloutText(page)).toContainText('One');
             await expect(calloutText(page)).toContainText('Two');
             const saved = await savedCallout(page);
-            expect(String(saved.calloutText).replace(/ dir="\w+"| style="white-space: pre-wrap;"/g, '')).toBe('<p><span>One</span></p><p><span>Two</span></p>');
+            expect(String(saved.calloutText).replace(/ dir="\w+"| style="white-space: pre-wrap;"/g, '')).toBe(CARD_FIELD_MODE === 'slots'
+                ? '<p><span>One</span><br><span>Two</span></p>'
+                : '<p><span>One</span></p><p><span>Two</span></p>');
         });
     });
 });

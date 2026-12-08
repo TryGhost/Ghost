@@ -1,10 +1,11 @@
+import {CARD_FIELD_MODE, cardFieldSelector, ctrlOrCmd, initialize, pasteHtml} from '../utils/e2e';
 import {E2E_PORT} from '../../playwright.config';
-import {cardFieldSelector, ctrlOrCmd, initialize, pasteHtml} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-// What a card's caption does, for the six cards that have one. The file says
-// what a caption does and not how it is kept.
+// What a card's caption does, for the six cards that have one. Every test
+// passes with the caption in a nested editor and in a slot; the suite runs
+// once for each (see CARD_FIELD_MODE in utils/e2e.ts).
 
 const PNG = `http://localhost:${E2E_PORT}/Koenig-editor-1.png`;
 const text = (value: string) => ({detail: 0, format: 0, mode: 'normal', style: '', text: value, type: 'extended-text', version: 1});
@@ -38,7 +39,8 @@ async function selectCard(page: Page, type = 'image') {
 }
 
 // The caret Lexical has for the caption, as an offset into its text node, or
-// null while it has none. The caption's nested editor has its own selection.
+// null while it has none. A nested editor has its own selection; a slot's is
+// the main editor's.
 async function captionCaret(page: Page, type = 'image'): Promise<number | null> {
     return page.evaluate((cardType) => {
         const nested = document.querySelector(`[data-kg-card="${cardType}"] figcaption [data-lexical-editor]`) as unknown as {__lexicalEditor?: typeof window.lexicalEditor} | null;
@@ -53,9 +55,10 @@ async function captionCaret(page: Page, type = 'image'): Promise<number | null> 
 // or key that moved it, and a key pressed before then is handled as if the
 // caret were still where it was.
 //
-// It then waits as long as a person takes to reach for the next key. What
-// Escape, the arrow keys and the delete keys do in the first moments after a
-// click into a caption varies from run to run; after the pause it doesn't.
+// It then waits as long as a person takes to reach for the next key. With a
+// nested editor, what Escape, the arrow keys and the delete keys do in the
+// first moments after a click into a caption varies from run to run; after
+// the pause it doesn't. A slot gives the same result with or without it.
 async function clickCaptionEnd(page: Page, type = 'image') {
     const box = (await caption(page, type).boundingBox())!;
     const length = ((await caption(page, type).textContent()) ?? '').length;
@@ -193,12 +196,20 @@ test.describe('Card captions', async () => {
             await page.keyboard.press('Escape');
             await expect(caption(page)).not.toBeFocused();
 
-            // Escape gives the browser's focus to the main editor, which has
-            // no caret, so the browser puts one at the start of the document
-            // and the card is deselected
-            await expect(card(page)).toHaveAttribute('data-kg-card-selected', 'false');
-            await page.keyboard.type('!');
-            await expectDocument(page, ['p:!Before', 'image:<span>Caption</span>', 'p:After']);
+            // DIFFERENCE: with a nested editor Escape gives the browser's
+            // focus to the main editor, which has no caret, so the browser
+            // puts one at the start of the document and the card is
+            // deselected. With a slot the card stays selected, as a callout
+            // does when Escape leaves its text.
+            if (CARD_FIELD_MODE === 'nested') {
+                await expect(card(page)).toHaveAttribute('data-kg-card-selected', 'false');
+                await page.keyboard.type('!');
+                await expectDocument(page, ['p:!Before', 'image:<span>Caption</span>', 'p:After']);
+            } else {
+                await expect(card(page)).toHaveAttribute('data-kg-card-selected', 'true');
+                await page.keyboard.press('Backspace');
+                await expectDocument(page, ['p:Before', 'p:After']);
+            }
         });
 
         for (const key of ['Backspace', 'Delete']) {
@@ -210,11 +221,18 @@ test.describe('Card captions', async () => {
                 await page.keyboard.press(key);
                 await expectDocument(page, ['p:Before', 'image:', 'p:After']);
 
-                // the key deselects the card, the empty caption goes away
-                // with the browser's focus in it, and the keyboard is left
-                // with nothing to type into
-                await expect(card(page)).toHaveAttribute('data-kg-card-selected', 'false');
-                expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+                // DIFFERENCE: with a nested editor the key deselects the card,
+                // the empty caption goes away with the browser's focus in it,
+                // and the keyboard is left with nothing to type into. With a
+                // slot the caret stays in the caption.
+                if (CARD_FIELD_MODE === 'nested') {
+                    await expect(card(page)).toHaveAttribute('data-kg-card-selected', 'false');
+                    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+                } else {
+                    await expect(card(page)).toHaveAttribute('data-kg-card-selected', 'true');
+                    await page.keyboard.type('New');
+                    await expectDocument(page, ['p:Before', 'image:<span>New</span>', 'p:After']);
+                }
             });
         }
     });
@@ -316,10 +334,12 @@ test.describe('Card captions', async () => {
     });
 
     test.describe('stored and copied', function () {
-        // A caption is one paragraph, but stored HTML can hold more. They are
-        // all shown until the caption is edited; an image then saves the
-        // first only, because it saves its caption without the paragraph, and
-        // the other cards save them all.
+        // DIFFERENCE: a caption is one paragraph, but stored HTML can hold
+        // more. A nested editor shows them all until the caption is edited;
+        // an image then saves the first only, because it saves its caption
+        // without the paragraph, and the other cards save them all. A slot is
+        // one paragraph from the start, so the paragraphs become lines of it,
+        // and a line break in a caption is saved as a space.
         test('a caption stored as two paragraphs is opened and saved', async function () {
             const gallery = {type: 'gallery', version: 1, images: [{row: 0, src: PNG, width: 600, height: 400, fileName: 'one.png'}], caption: '<p>One</p><p>Two</p>'};
             await initialize({page, uri: withContent([paragraph('Before'), imageCard('<p>One</p><p>Two</p>'), gallery, paragraph('After')])});
@@ -328,11 +348,14 @@ test.describe('Card captions', async () => {
                 await expect(caption(page, type)).toContainText('One');
                 await expect(caption(page, type)).toContainText('Two');
             }
-            await expectDocument(page, ['p:Before', 'image:<span>One</span>', 'gallery:<p><span>One</span></p><p><span>Two</span></p>', 'p:After']);
+            await expectDocument(page, CARD_FIELD_MODE === 'slots'
+                ? ['p:Before', 'image:<span>One</span> <span>Two</span>', 'gallery:<p><span>One</span> <span>Two</span></p>', 'p:After']
+                : ['p:Before', 'image:<span>One</span>', 'gallery:<p><span>One</span></p><p><span>Two</span></p>', 'p:After']);
         });
 
-        // the copied HTML has the caption the card was created with, because
-        // the card renders that and not what was typed since
+        // DIFFERENCE: with a nested editor the copied HTML has the caption the
+        // card was created with, because the card renders that and not what
+        // was typed since. With a slot it has the caption as it is.
         test('the copied HTML of an image holds its caption', async function () {
             await initialize({page, uri: withContent([paragraph('Before'), imageCard('Stored'), paragraph('After')])});
             await clickCaptionEnd(page);
@@ -350,7 +373,7 @@ test.describe('Card captions', async () => {
             });
             expect(html).toContain('<figcaption>');
             expect(html).toContain('Stored');
-            expect(html).not.toContain('Stored typed');
+            expect(html.includes('Stored typed')).toBe(CARD_FIELD_MODE === 'slots');
         });
     });
 

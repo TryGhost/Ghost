@@ -1,5 +1,6 @@
 import CardContext from '../context/CardContext';
 import KoenigCaptionEditor from './KoenigCaptionEditor';
+import KoenigCardFieldSlot, {useIsSlotFieldEmpty} from './KoenigCardFieldSlot';
 import KoenigNestedEditor from './KoenigNestedEditor';
 import React from 'react';
 import {$getNodeByKey} from 'lexical';
@@ -92,19 +93,23 @@ function readNestedFieldEditor(editor: LexicalEditor, nodeKey: string, name: str
 
 // Whether a field of the card being rendered has no content, for a card that
 // renders differently around an empty field, as a caption is hidden while it
-// is empty and its card isn't selected. It is read when the card renders, as
-// it always was.
+// is empty and its card isn't selected.
+//
+// With a nested editor this is read when the card renders, as it always was.
+// With a slot it also follows the document, so a caption typed by a
+// collaborator shows up on a card nobody here has selected.
 export function useIsCardFieldEmpty(name: string): boolean {
     const [editor] = useLexicalComposerContext();
     const {nodeKey} = React.useContext(CardContext);
     const nestedEditor = readNestedFieldEditor(editor, nodeKey, name);
+    const isSlotEmpty = useIsSlotFieldEmpty(editor, nodeKey, name, nestedEditor === null);
 
-    return nestedEditor === null || isEditorEmpty(nestedEditor);
+    return nestedEditor !== null ? isEditorEmpty(nestedEditor) : isSlotEmpty;
 }
 
 // One of a card's rich-text fields. The card's node keeps the field's content
-// in a nested editor (see utils/card-fields.ts), and this renders it from the
-// field's definition, so a card component names its fields and nothing more.
+// in a nested editor or in a slot (see utils/card-fields.ts), and this renders
+// whichever the node has, so a card component is written once for both.
 const KoenigCardField = (props: KoenigCardFieldProps) => {
     const [editor] = useLexicalComposerContext();
     const {nodeKey} = React.useContext(CardContext);
@@ -114,6 +119,9 @@ const KoenigCardField = (props: KoenigCardFieldProps) => {
         return null;
     }
     const definition = getCardFieldDefinitions(card.constructor)[props.name];
+    if (getNestedFieldEditor(card, props.name) === null) {
+        return <KoenigCardFieldSlot definition={definition} {...props} />;
+    }
     return definition.caption
         ? <NestedCaptionField card={card} definition={definition} {...props} />
         : <NestedCardField card={card} definition={definition} {...props} />;

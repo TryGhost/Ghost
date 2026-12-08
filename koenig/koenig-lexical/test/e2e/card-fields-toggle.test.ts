@@ -3,8 +3,9 @@ import {expect, test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
 // What a writer can do in a toggle card's two fields: a heading of one
-// paragraph, and content of several paragraphs and lists. The file says what
-// the card does and not how its fields are kept.
+// paragraph, and content of several paragraphs and lists. Every test passes
+// whether the fields are nested editors or slots, so the file says what the
+// card does and not how.
 
 const toggle = (page: Page) => page.locator('[data-kg-card="toggle"]');
 const heading = (page: Page) => toggle(page).locator(cardFieldSelector('heading')).nth(0);
@@ -216,5 +217,6 @@ test.describe('Toggle heading and content', async () => {
         const saved = await page.evaluate(() => window.lexicalEditor.getEditorState().toJSON().root.children[0] as unknown as Record<string, string>);
         expect(saved.heading).toBe(stored.heading);
         expect(saved.content).toBe(stored.content);
+        expect(Object.keys(saved)).not.toContain('$slots');
     });
 });
