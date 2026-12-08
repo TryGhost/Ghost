@@ -344,6 +344,20 @@ describe('the preview helper', () => {
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
   });
 
+  it('opens a link to another site in a tab of its own on a plain click', async () => {
+    const { frame, messages, loaded } = load(
+      '<!doctype html><html><body><a id="other" href="https://example.com/page/">Other</a></body></html>',
+      { interactive: true, before: RECORD_OPENED },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    expect(click(frame, 'other')).toBe(false);
+    await wait(100);
+
+    expect(opened(frame)).toEqual(['https://example.com/page/']);
+    expect(navigations(messages)).toEqual([]);
+  });
+
   it("stops forms before the page's own handlers", async () => {
     const { frame, loaded } = load(
       `<!doctype html><html><body>
