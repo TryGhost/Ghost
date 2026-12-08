@@ -140,17 +140,23 @@ module.exports = class BookshelfMilestoneRepository {
    * @returns {Promise<Milestone|null>}
    */
   async getLastEmailSent() {
-    let milestone = await this.#MilestoneModel.findAll(
-      { filter: f.ne('email_sent_at', null), order: 'email_sent_at ASC' },
+    const milestone = await this.#MilestoneModel.findAll(
+      { filter: f.ne('email_sent_at', null) },
       { require: false },
     );
 
     if (!milestone || !milestone?.models?.length) {
       return null;
-    } else {
-      milestone = milestone.models?.[0];
     }
 
-    return this.#modelToMilestone(milestone);
+    // findAll ignores `order`, so pick the latest email here; the highest value wins a tie
+    const [lastEmailSent] = [...milestone.models].sort((a, b) => {
+      return (
+        b.get('email_sent_at').valueOf() - a.get('email_sent_at').valueOf() ||
+        b.get('value') - a.get('value')
+      );
+    });
+
+    return this.#modelToMilestone(lastEmailSent);
   }
 };

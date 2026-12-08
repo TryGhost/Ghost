@@ -89,10 +89,8 @@ module.exports = class InMemoryMilestoneRepository {
     return (
       this.#store
         .filter((item) => item.emailSentAt)
-        // sort by emailSentAt desc
-        .sort((a, b) => b.emailSentAt.valueOf() - a.emailSentAt.valueOf())
-        // if we end up with more values with the same datetime, pick the highest value
-        .sort((a, b) => b.value - a.value)[0]
+        // latest emailSentAt first; the highest value wins a tie
+        .sort((a, b) => b.emailSentAt.valueOf() - a.emailSentAt.valueOf() || b.value - a.value)[0]
     );
   }
 
