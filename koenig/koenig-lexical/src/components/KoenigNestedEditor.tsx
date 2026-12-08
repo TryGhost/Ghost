@@ -1,6 +1,8 @@
 import KoenigNestedEditorPlugin from '../plugins/KoenigNestedEditorPlugin.jsx';
 import {BASIC_TRANSFORMERS, KoenigComposableEditor, KoenigNestedComposer, MINIMAL_TRANSFORMERS, RestrictContentPlugin} from '../index.js';
 import {EmojiPickerPlugin} from '../plugins/EmojiPickerPlugin.jsx';
+import {HEADING} from '@lexical/markdown';
+import {HeadingNode} from '@lexical/rich-text';
 import {ListItemNode, ListNode} from '@lexical/list';
 import {ListPlugin} from '@lexical/react/LexicalListPlugin';
 
@@ -12,6 +14,15 @@ const Placeholder = ({text = 'Type here', className = ''}) => {
         </div>
     );
 };
+
+// Typing "## " at the start of a line makes a heading, in an editor that has
+// headings: the text of a call to action. Made on first use, because this
+// module loads while the transformers' own module is still loading.
+let headingTransformers = null;
+function getHeadingTransformers() {
+    headingTransformers ??= [HEADING, ...BASIC_TRANSFORMERS];
+    return headingTransformers;
+}
 
 const KoenigNestedEditor = ({
     initialEditor,
@@ -32,10 +43,12 @@ const KoenigNestedEditor = ({
     children
 }) => {
     // The card created this editor with the nodes it allows, so offer the list
-    // shortcuts only where lists can exist. KoenigNestedEditorPlugin, not
-    // Lexical, decides when the editor is editable (skipEditableListener).
+    // and heading shortcuts only where lists and headings can exist.
+    // KoenigNestedEditorPlugin, not Lexical, decides when the editor is
+    // editable (skipEditableListener).
     const hasLists = initialEditor.hasNodes([ListNode, ListItemNode]);
-    const markdownTransformers = customMarkdownTransformers ?? (hasLists ? BASIC_TRANSFORMERS : MINIMAL_TRANSFORMERS);
+    const hasHeadings = initialEditor.hasNodes([HeadingNode]);
+    const markdownTransformers = customMarkdownTransformers ?? (hasHeadings ? getHeadingTransformers() : (hasLists ? BASIC_TRANSFORMERS : MINIMAL_TRANSFORMERS));
 
     return (
         <KoenigNestedComposer

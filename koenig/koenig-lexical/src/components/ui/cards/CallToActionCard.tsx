@@ -1,24 +1,17 @@
 import CenterAlignIcon from '../../../assets/icons/kg-align-center.svg?react';
 import ImmersiveLayoutIcon from '../../../assets/icons/kg-layout-immersive.svg?react';
-import KoenigNestedEditor from '../../KoenigNestedEditor.jsx';
+import KoenigCardField from '../../KoenigCardField';
 import LeftAlignIcon from '../../../assets/icons/kg-align-left.svg?react';
 import MinimalLayoutIcon from '../../../assets/icons/kg-layout-minimal.svg?react';
 import PropTypes from 'prop-types';
-import ReplacementStringsPlugin from '../../../plugins/ReplacementStringsPlugin.jsx';
 import clsx from 'clsx';
-import {BASIC_TRANSFORMERS} from '../../../plugins/MarkdownShortcutPlugin';
 import {Button} from '../Button.jsx';
 import {ButtonGroupSetting, ColorOptionSetting, ColorPickerSetting, InputSetting, InputUrlSetting, MediaUploadSetting, SettingsPanel, ToggleSetting} from '../SettingsPanel.jsx';
 import {CALLTOACTION_COLORS} from '../../../utils/callToActionColors.js';
-import {HEADING} from '@lexical/markdown';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay.jsx';
-import {RestrictContentPlugin} from '../../../index.js';
 import {getAccentColor} from '../../../utils/getAccentColor.js';
 import {textColorForBackgroundColor} from '@tryghost/color-utils';
 import {useState} from 'react';
-
-// Typing "## " or "### " at the start of a line turns it into a heading, as in the post body
-const CTA_TEXT_TRANSFORMERS = [HEADING, ...BASIC_TRANSFORMERS];
 
 export const callToActionColorPicker = [
     {
@@ -89,10 +82,6 @@ export function CallToActionCard({
     buttonUrl = '',
     color = 'none',
     hasSponsorLabel = false,
-    htmlEditor,
-    htmlEditorInitialState,
-    sponsorLabelHtmlEditor,
-    sponsorLabelHtmlEditorInitialState,
     imageSrc = '',
     isEditing = false,
     layout = 'immersive',
@@ -313,19 +302,16 @@ export function CallToActionCard({
                         'py-3',
                         {'mx-6': color !== 'none'}
                     )}>
-                        <KoenigNestedEditor
+                        <KoenigCardField
                             autoFocus={true}
                             dataTestId={'sponsor-label-editor'}
                             hasSettingsPanel={true}
-                            initialEditor={sponsorLabelHtmlEditor}
-                            initialEditorState={sponsorLabelHtmlEditorInitialState}
+                            name="sponsorLabel"
                             textClassName={clsx(
                                 'koenig-lexical-cta-label not-kg-prose w-full whitespace-normal font-sans !text-xs font-semibold uppercase leading-8 tracking-normal text-grey-900/50 dark:text-grey-200/40'
                             )}
                             useDefaultClasses={false}
-                        >
-                            <RestrictContentPlugin allowBr={false} paragraphs={1} />
-                        </KoenigNestedEditor>
+                        />
                     </div>
                 )}
 
@@ -358,22 +344,18 @@ export function CallToActionCard({
                         layout === 'immersive' && alignment === 'center' ? 'items-center' : ''
                     )}>
                         {/* HTML content */}
-                        <KoenigNestedEditor
+                        <KoenigCardField
                             autoFocus={true}
                             dataTestId={'cta-card-content-editor'}
                             hasSettingsPanel={true}
-                            initialEditor={htmlEditor}
-                            initialEditorState={htmlEditorInitialState}
-                            markdownTransformers={CTA_TEXT_TRANSFORMERS}
+                            name="textValue"
                             placeholderClassName={`bg-transparent whitespace-normal font-body text-body text-grey-500 dark:text-grey-800`}
                             placeholderText="Write something worth clicking..."
                             textClassName={clsx(
                                 'koenig-lexical-cta-text w-full whitespace-normal text-pretty bg-transparent font-body text-body text-grey-900 dark:text-grey-200',
                                 alignment === 'center' && layout === 'immersive' ? 'text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left' : 'text-left'
                             )}
-                        >
-                            <ReplacementStringsPlugin />
-                        </KoenigNestedEditor>
+                        />
 
                         {/* Button */}
                         { (showButton && (isEditing || (buttonText && buttonUrl))) &&
@@ -433,8 +415,6 @@ CallToActionCard.propTypes = {
     layout: PropTypes.oneOf(['minimal', 'immersive']),
     showButton: PropTypes.bool,
     showDividers: PropTypes.bool,
-    htmlEditor: PropTypes.object,
-    htmlEditorInitialState: PropTypes.object,
     updateAlignment: PropTypes.func,
     updateButtonText: PropTypes.func,
     updateButtonUrl: PropTypes.func,
@@ -447,8 +427,6 @@ CallToActionCard.propTypes = {
     onFileChange: PropTypes.func,
     setFileInputRef: PropTypes.func,
     onRemoveMedia: PropTypes.func,
-    sponsorLabelHtmlEditor: PropTypes.object,
-    sponsorLabelHtmlEditorInitialState: PropTypes.object,
     visibilitySettings: PropTypes.node,
     imageUploadHandler: PropTypes.func,
     imageDragHandler: PropTypes.object,

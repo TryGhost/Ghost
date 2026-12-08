@@ -1,9 +1,7 @@
 import VisibilityIndicatorIcon from '../../../assets/icons/kg-indicator-visibility.svg?react';
-import populateEditor from '../../../utils/storybook/populate-storybook-editor.js';
-import {BASIC_NODES} from '../../../index.js';
 import {CallToActionCard} from './CallToActionCard';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from '../CardWrapper';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -55,43 +53,26 @@ const story = {
 export default story;
 
 const Template = ({display, value, ...args}) => {
-    // Main editor setup
-    const htmlEditor = createNestedEditor(BASIC_NODES);
-    populateEditor({editor: htmlEditor, initialHtml: `${value}`});
-
-    // Sponsor label editor setup
-    let sponsorLabelHtmlEditor = null;
-    let sponsorLabelHtmlEditorInitialState = null;
-
-    if (args.hasSponsorLabel) {
-        sponsorLabelHtmlEditor = createNestedEditor(BASIC_NODES);
-        sponsorLabelHtmlEditorInitialState = populateEditor({
-            editor: sponsorLabelHtmlEditor,
-            initialHtml: 'Sponsored'
-        });
-    }
-
     return (
-        <div className="kg-prose">
-            <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-                <CardWrapper
-                    IndicatorIcon={VisibilityIndicatorIcon}
-                    indicatorPosition={{
-                        top: '1.2rem'
-                    }}
-                    {...(args.color === '' && {wrapperStyle: 'wide'})}
-                    {...display}
-                    {...args}>
-                    <CallToActionCard
+        <CardNodeStory node={{type: 'call-to-action', textValue: value, sponsorLabel: '<p>Sponsored</p>', hasSponsorLabel: !!args.hasSponsorLabel}} {...display}>
+    <div className="kg-prose">
+                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                    <CardWrapper
+                        IndicatorIcon={VisibilityIndicatorIcon}
+                        indicatorPosition={{
+                            top: '1.2rem'
+                        }}
+                        {...(args.color === '' && {wrapperStyle: 'wide'})}
                         {...display}
-                        {...args}
-                        htmlEditor={htmlEditor}
-                        sponsorLabelHtmlEditor={sponsorLabelHtmlEditor}
-                        sponsorLabelHtmlEditorInitialState={sponsorLabelHtmlEditorInitialState}
-                    />
-                </CardWrapper>
+                        {...args}>
+                        <CallToActionCard
+                            {...display}
+                            {...args}
+                        />
+                    </CardWrapper>
+                </div>
             </div>
-        </div>
+        </CardNodeStory>
     );
 };
 
