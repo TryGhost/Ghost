@@ -80,7 +80,6 @@ export interface MediaPlaceholderProps {
     dataTestId?: string;
     errorDataTestId?: string;
     multiple?: boolean;
-    [key: string]: unknown;
 }
 
 export function MediaPlaceholder({
