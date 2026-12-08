@@ -143,7 +143,11 @@ time a module has such a reader:
    [`vitest-setup.ts`](../test/utils/vitest-setup.ts) and
    [`vitest-setup-db.ts`](../test/utils/vitest-setup-db.ts), as
    `registerLimits()` and `registerMail()` are. Register it in `tools/gx/repl.ts`
-   or `ghost/MigratorConfig.mts` only when the models they load read it. Add
+   or `ghost/MigratorConfig.mts` only when the models they load read it. If
+   you register it in `repl.ts`, also add the module to `startShared` and
+   `register<Name>` to the fake composition in
+   [`tools/gx/test/interactive.test.ts`](../../tools/gx/test/interactive.test.ts),
+   which runs the real `repl.ts` against them. Add
    the module to the file's opening comment, which lists what each of these
    registers, and add `register<Name>` to the fake `./composition` in
    [`init-core.test.ts`](../test/unit/boot/init-core.test.ts), or the tests
@@ -170,7 +174,11 @@ with an entry such as:
 for a reader with no entry. A reader inside a service under
 `core/server/services/` is also reported under `service-dependencies`, and
 needs an entry for that rule too, as `email-service-wrapper.js` and
-`settings-service.js` have. The file's code owners review each new entry.
+`settings-service.js` have, unless its service is marked
+`dependencyChecks: deferred` in
+[`legacy-service-inventory.yaml`](../core/server/services/legacy-service-inventory.yaml).
+Boundary lint rejects that entry for a deferred service, so `members/api.js`
+has only its `composition-accessors` entry. The file's code owners review each new entry.
 
 ### Moving existing callers onto a module
 
