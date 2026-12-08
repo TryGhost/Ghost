@@ -2942,6 +2942,21 @@ jobs:
               "preview": "${{ steps.params.outputs.preview }}"
             }
 
+      # Temporary, for Ghost 7 only: builds of the `seven` development branch get an event of their own, so they
+      # are never handled as a main build. Remove this step when `seven` is merged into main for 7.0
+      - name: Dispatch Ghost 7 branch build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/seven'
+        uses: peter-evans/repository-dispatch@28959ce8df70de7be546dd1250a005dd32156697 # v4.0.1
+        with:
+          token: ${{ secrets.CANARY_DOCKER_BUILD }}
+          repository: TryGhost/Ghost-Moya
+          event-type: ghost-branch-ready
+          client-payload: >-
+            {
+              "branch": "seven",
+              "ref": "${{ github.sha }}"
+            }
+
   # --------------------------------------------------------------------------- #
   # Publish Ghost npm package — runs on version tags only (OIDC, no stored token)
   # --------------------------------------------------------------------------- #
