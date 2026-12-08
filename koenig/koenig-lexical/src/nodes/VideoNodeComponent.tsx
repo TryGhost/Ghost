@@ -23,8 +23,6 @@ export function VideoNodeComponent({
     height,
     thumbnail,
     customThumbnail,
-    captionEditor,
-    captionEditorInitialState,
     totalDuration,
     cardWidth,
     triggerFileDialog,
@@ -226,8 +224,6 @@ export function VideoNodeComponent({
     return (
         <>
             <VideoCard
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
                 cardWidth={cardWidth}
                 customThumbnail={customThumbnail}
                 customThumbnailUploader={customThumbnailUploader}

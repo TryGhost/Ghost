@@ -1,9 +1,9 @@
 import KoenigComposerContext from '../../context/KoenigComposerContext.jsx';
 import React from 'react';
 import UnsplashModal from './file-selectors/UnsplashModal.jsx';
-import generateEditorState from '../../utils/generateEditorState';
 import {$createNodeSelection, $getNodeByKey, $setSelection} from 'lexical';
 import {$isKoenigCard} from '@tryghost/kg-default-nodes';
+import {$setCardFieldContent} from '../../utils/card-fields';
 import {useIsDocumentEditable} from '../../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
@@ -31,13 +31,8 @@ const UnsplashPlugin = ({nodeKey, isModalOpen = true}) => {
             node.src = image.src;
             node.height = image.height;
             node.width = image.width;
-            node.caption = image.caption;
             node.alt = image.alt;
-            const editorState = generateEditorState({
-                editor: node.__captionEditor,
-                initialHtml: `${image.caption}`
-            });
-            node.__captionEditor.setEditorState(editorState);
+            $setCardFieldContent(node, 'caption', `${image.caption}`);
             const nodeSelection = $createNodeSelection();
             nodeSelection.add(node.getKey());
             $setSelection(nodeSelection);
