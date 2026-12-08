@@ -349,6 +349,24 @@ describe('readPreviewMessage', () => {
       failedScripts: 0,
     });
   });
+
+  it('takes a missing number as nothing, and ignores a link without an address', () => {
+    expect(
+      readPreviewMessage(event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'loaded', scripts: 2 }), expected),
+    ).toEqual({
+      type: 'loaded',
+      stylesheets: 0,
+      failedStylesheets: 0,
+      scripts: 2,
+      failedScripts: 0,
+    });
+    expect(
+      readPreviewMessage(event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'scroll' }), expected),
+    ).toEqual({ type: 'scroll', y: 0 });
+    expect(
+      readPreviewMessage(event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'navigate' }), expected),
+    ).toBeNull();
+  });
 });
 
 describe('toPreviewCommand', () => {

@@ -2,6 +2,8 @@
 // messages the page sends back. The page runs in the same document as the helper below, so it
 // can send any message the helper can, and each one is checked as it arrives.
 
+import { z } from 'zod';
+
 export const PREVIEW_MESSAGE_KEY = 'ghostPreview';
 
 // Ghost's own paths on the site, which aren't pages: Admin and its API, the members API, uploaded
@@ -18,6 +20,13 @@ const NON_PAGE_SEGMENTS = new Set([
 
 // Scroll positions beyond this are clamped
 const MAX_SCROLL = 10_000_000;
+
+// Anything but a finite positive number is the top
+const scrollSchema = z
+  .number()
+  .positive()
+  .catch(0)
+  .transform((value) => Math.min(Math.round(value), MAX_SCROLL));
 
 export type PreviewOptions = {
   /** The page's own address: the preview's base URL and the origin its links must stay on. */
@@ -361,7 +370,7 @@ export function preparePreviewDocument(html: string, options: PreviewOptions): s
   const helperOptions = {
     pageUrl: options.pageUrl,
     interactive: Boolean(options.interactive),
-    scrollY: clampScroll(options.scrollY ?? 0),
+    scrollY: scrollSchema.parse(options.scrollY ?? 0),
   };
   const added =
     `<base href="${escapeAttribute(baseUrl)}">` +
@@ -449,17 +458,6 @@ function toScriptValue(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
-function clampScroll(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return 0;
-  }
-  return Math.min(Math.round(value), MAX_SCROLL);
-}
-
-function toCount(value: unknown): number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
-}
-
 /**
  * A site page Admin may preview next: on the site's origin and under the site, and not one of
  * Ghost's own paths.
@@ -525,16 +523,53 @@ function decodeSegment(segment: string): string {
   }
 }
 
-export type PreviewMessage =
-  | {
-      type: 'loaded';
-      stylesheets: number;
-      failedStylesheets: number;
-      scripts: number;
-      failedScripts: number;
-    }
-  | { type: 'scroll'; y: number }
-  | { type: 'navigate'; url: string };
+// A count that isn't a positive integer is taken as none
+const countSchema = z
+  .number()
+  .refine((value) => Number.isInteger(value) && value > 0)
+  .catch(0);
+
+// The helper marks each message with the key, which the message read leaves out
+const marked = { [PREVIEW_MESSAGE_KEY]: z.literal(1) };
+
+function withoutMark<T extends { [PREVIEW_MESSAGE_KEY]: 1 }>({
+  [PREVIEW_MESSAGE_KEY]: _mark,
+  ...message
+}: T) {
+  return message;
+}
+
+function previewMessageSchema(siteUrl: string) {
+  return z.discriminatedUnion('type', [
+    z
+      .object({
+        ...marked,
+        type: z.literal('loaded'),
+        stylesheets: countSchema,
+        failedStylesheets: countSchema,
+        scripts: countSchema,
+        failedScripts: countSchema,
+      })
+      .transform(withoutMark),
+    z.object({ ...marked, type: z.literal('scroll'), y: scrollSchema }).transform(withoutMark),
+    z
+      .object({
+        ...marked,
+        type: z.literal('navigate'),
+        url: z.string().transform((url, ctx) => {
+          const previewable = getPreviewableUrl(url, siteUrl);
+          if (previewable === null) {
+            ctx.issues.push({ code: 'custom', message: 'Not a page of the site', input: url });
+            return z.NEVER;
+          }
+          return previewable;
+        }),
+      })
+      .transform(withoutMark),
+  ]);
+}
+
+export type PreviewMessage = z.output<ReturnType<typeof previewMessageSchema>>;
 
 /**
  * The preview's message, or null when it isn't one: from another window or origin, or not
@@ -548,33 +583,8 @@ export function readPreviewMessage(
     return null;
   }
 
-  const data: unknown = event.data;
-  if (!data || typeof data !== 'object') {
-    return null;
-  }
-  if ((data as Record<string, unknown>)[PREVIEW_MESSAGE_KEY] !== 1) {
-    return null;
-  }
-
-  const message = data as Record<string, unknown>;
-  switch (message.type) {
-    case 'loaded':
-      return {
-        type: 'loaded',
-        stylesheets: toCount(message.stylesheets),
-        failedStylesheets: toCount(message.failedStylesheets),
-        scripts: toCount(message.scripts),
-        failedScripts: toCount(message.failedScripts),
-      };
-    case 'scroll':
-      return { type: 'scroll', y: clampScroll(message.y) };
-    case 'navigate': {
-      const url = getPreviewableUrl(message.url, expected.siteUrl);
-      return url ? { type: 'navigate', url } : null;
-    }
-    default:
-      return null;
-  }
+  const message = previewMessageSchema(expected.siteUrl).safeParse(event.data);
+  return message.success ? message.data : null;
 }
 
 export type PreviewCommand = { type: 'scroll-to'; y: number };
