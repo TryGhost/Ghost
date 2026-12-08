@@ -1,7 +1,8 @@
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 
 // Boot initializes oEmbed before this root, which reads its ready instance.
-export default defineService('Mentions', () => {
+export default defineService('Mentions', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const MentionController = require('./mention-controller');
   const WebmentionMetadata = require('./webmention-metadata');
   const MentionsAPI = require('./mentions-api');
@@ -12,7 +13,6 @@ export default defineService('Mentions', () => {
   const RoutingService = require('./routing-service');
   const { createPostUrlHelpers } = require('./post-urls');
   const DomainEvents = require('@tryghost/domain-events');
-  const logging = require('@tryghost/logging');
   const models = require('../../models');
   const events = require('../../lib/common/events');
   const externalRequest = require('../../lib/request-external.js');
