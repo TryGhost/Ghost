@@ -12,7 +12,7 @@ block=$(cat <<'EOF'
 
 - The orb's `ghost` service, from `.amp/services.yaml`, already runs `pnpm dev`
   in this checkout on port 2370. While it runs, `pnpm dev:up` cannot start
-  Ghost and `pnpm dev:down` does not stop it.
+  Ghost, and `pnpm dev:down` is not how to stop it.
 - Before you switch branches or run `pnpm dev:up`, check whether
   `amp orb service status ghost` shows the service running. If it does, wait
   until `curl -sf -o /dev/null localhost:2370/ghost/api/admin/site/` succeeds,
@@ -31,7 +31,10 @@ set +e
     begins="$(grep -Fnx "$begin" "$guidance" | cut -d: -f1 || true)"
     ends="$(grep -Fnx "$end" "$guidance" | cut -d: -f1 || true)"
     if [[ -z "$begins$ends" ]] || [[ "$begins" =~ ^[0-9]+$ && "$ends" =~ ^[0-9]+$ && "$begins" -lt "$ends" ]]; then
-        next="$(mktemp)"
+        # Write beside the file and rename over it, so a failed write leaves it whole
+        [[ -w "$guidance" ]] || { echo "$guidance is not writable" >&2; exit 1; }
+        next="$(mktemp "$guidance.XXXXXX")"
+        trap 'rm -f "$next"' EXIT
         if [[ -z "$begins" ]]; then
             # No block yet: append it after a blank line
             { cat "$guidance"; if [[ -s "$guidance" ]]; then echo; fi; printf '%s\n%s\n%s\n' "$begin" "$block" "$end"; } >"$next"
@@ -43,11 +46,9 @@ set +e
                 !skip
             ' "$guidance" >"$next"
         fi
-        if cmp -s "$next" "$guidance"; then
-            rm -f "$next"
-        else
-            cat "$next" >"$guidance"
-            rm -f "$next"
+        if ! cmp -s "$next" "$guidance"; then
+            chmod --reference="$guidance" "$next"
+            mv -f "$next" "$guidance"
         fi
     else
         echo "Left $guidance unchanged: its Ghost orb guidance markers are not one begin and end pair" >&2
