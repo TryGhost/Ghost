@@ -19,7 +19,8 @@ import { createSharedModule, wiredFiles } from '../create-shared-module.ts';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
 const requireRoot = createRequire(path.join(repo, 'package.json'));
-const name = 'sign-in-policy';
+// Not the README's example name, so generating that example leaves these tests passing.
+const name = 'gx-fixture-module';
 const roots: string[] = [];
 
 afterEach(() => {
@@ -78,7 +79,7 @@ test('creates the module, its test and its README', () => {
   ]);
   assert.match(
     read(root, created[0]!),
-    /export const signInPolicy = defineModule<SignInPolicyDependencies, SignInPolicy>\('SignInPolicy', \{\n {2}create: \(dependencies: SignInPolicyDependencies\) => new SignInPolicy\(dependencies\),\n\}\);/,
+    /export const gxFixtureModule = defineModule<\s*GxFixtureModuleDependencies,\s*GxFixtureModule,?\s*>\(\s*'GxFixtureModule',\s*\{\s*create: \(dependencies: GxFixtureModuleDependencies\) =>\s*new GxFixtureModule\(dependencies\),\s*\},?\s*\);/,
   );
   assert.match(read(root, created[1]!), /logging: Logger;/);
 });
@@ -87,36 +88,39 @@ test('starts the module in startShared() and returns its interface', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
   const source = read(root, 'ghost/bootstrap/shared.ts');
-  assert.match(source, /^import \{ signInPolicy \} from '\.\.\/shared\/sign-in-policy';$/m);
-  assert.match(source, /readonly signInPolicy: typeof signInPolicy;/);
-  assert.match(source, /\?\?= \{ limits, mail, signInPolicy \}/);
+  assert.match(source, /^import \{ gxFixtureModule \} from '\.\.\/shared\/gx-fixture-module';$/m);
+  assert.match(source, /readonly gxFixtureModule: typeof gxFixtureModule;/);
+  assert.match(source, /\?\?= \{[^}]*\bgxFixtureModule,?\s*\}/);
   assert.match(
     source,
-    /const signInPolicyInterface = await modules\.signInPolicy\.start\(\{ logging: provideLogger\(\) \}\);/,
+    /const gxFixtureModuleInterface = await modules\.gxFixtureModule\.start\(\{\s*logging: provideLogger\(\),?\s*\}\);/,
   );
-  assert.match(source, /return \{[^}]*\bsignInPolicy: signInPolicyInterface[^}]*\};\n\}/);
+  assert.match(source, /return \{[^}]*\bgxFixtureModule: gxFixtureModuleInterface[^}]*\};\n\}/);
 });
 
 test('adds the module to SiteDependencies and SharedDependencies', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
   const source = read(root, 'ghost/core/site-dependencies.ts');
-  assert.match(source, /^import type \{ SignInPolicy \} from '\.\.\/shared\/sign-in-policy';$/m);
   assert.match(
     source,
-    /export type SiteDependencies = \{[^}]*readonly signInPolicy: SignInPolicy;\n\};/,
+    /^import type \{ GxFixtureModule \} from '\.\.\/shared\/gx-fixture-module';$/m,
   );
-  assert.match(source, /SharedDependencies = Pick<SiteDependencies, [^>]*'signInPolicy'>/);
+  assert.match(
+    source,
+    /export type SiteDependencies = \{[^}]*readonly gxFixtureModule: GxFixtureModule;\n\};/,
+  );
+  assert.match(source, /SharedDependencies = Pick<\s*SiteDependencies,[^>]*'gxFixtureModule'\s*>/);
 });
 
 test('registers the module in registerShared(), which boot and the test setups call', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
   const source = read(root, 'ghost/core/composition/index.ts');
-  assert.match(source, /type Registered = Pick<SiteDependencies, [^>]*'signInPolicy'>/);
+  assert.match(source, /type Registered = Pick<\s*SiteDependencies,[^>]*'gxFixtureModule'\s*>/);
   assert.match(
     source,
-    /export function registerShared\(shared: SharedDependencies\): void \{[^}]*register\('signInPolicy', shared\.signInPolicy\);\n\}/,
+    /export function registerShared\(shared: SharedDependencies\): void \{[^}]*register\('gxFixtureModule', shared\.gxFixtureModule\);\n\}/,
   );
 });
 
@@ -125,7 +129,7 @@ test('requires the compiled module in the release', () => {
   createSharedModule({ name, rootDir: root });
   assert.match(
     read(root, 'ghost/scripts/pack.mts'),
-    /const requiredFiles = \[[^\]]*'shared\/sign-in-policy\/index\.js',/,
+    /const requiredFiles = \[[^\]]*'shared\/gx-fixture-module\/index\.js',/,
   );
 });
 
@@ -134,21 +138,22 @@ test('lists the module in the index', () => {
   createSharedModule({ name, rootDir: root });
   assert.match(
     read(root, 'ghost/shared/README.md'),
-    /\| \[`mail`\]\(mail\/README\.md\) +\| [^\n]+\|\n\| \[`sign-in-policy`\]\(sign-in-policy\/README\.md\) +\| +\|\n/,
+    // The last row of the index table, with an empty Provides cell.
+    /\| \[`gx-fixture-module`\]\(gx-fixture-module\/README\.md\) +\| +\|\n\n/,
   );
 });
 
 test('wires a second module after the first, and the output stays formatted', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
-  const { created, edited } = createSharedModule({ name: 'flags', rootDir: root });
+  const { created, edited } = createSharedModule({ name: 'gx-second-fixture', rootDir: root });
   assert.match(
     read(root, 'ghost/bootstrap/shared.ts'),
-    /\?\?= \{\s*limits,\s*mail,\s*signInPolicy,\s*flags,?\s*\}/,
+    /\?\?= \{[^}]*\bgxFixtureModule,\s*gxSecondFixture,?\s*\}/,
   );
   assert.match(
     read(root, 'ghost/core/composition/index.ts'),
-    /register\('flags', shared\.flags\);/,
+    /register\('gxSecondFixture', shared\.gxSecondFixture\);/,
   );
   const oxfmt = path.join(path.dirname(requireRoot.resolve('oxfmt/package.json')), 'bin/oxfmt');
   success(run(root, oxfmt, ['--check', ...created, ...edited]));

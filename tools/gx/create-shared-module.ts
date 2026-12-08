@@ -207,7 +207,7 @@ function wire(name: string, read: (file: string) => string) {
   site = insert(
     SITE_DEPENDENCIES,
     site,
-    /export type SharedDependencies = Pick<SiteDependencies, ([^>]*)>;/,
+    /export type SharedDependencies = Pick<\s*SiteDependencies,([^>]*)>;/,
     ([, keys]) =>
       `export type SharedDependencies = Pick<SiteDependencies, ${append(keys!, ` '${camel}'`, ' |')}>;`,
   );
@@ -217,7 +217,7 @@ function wire(name: string, read: (file: string) => string) {
   composition = insert(
     COMPOSITION,
     composition,
-    /type Registered = Pick<SiteDependencies, ([^>]*)>/,
+    /type Registered = Pick<\s*SiteDependencies,([^>]*)>/,
     ([, keys]) => `type Registered = Pick<SiteDependencies, ${append(keys!, ` '${camel}'`, ' |')}>`,
   );
   composition = insert(

@@ -101,7 +101,7 @@ pnpm format:check
 pnpm lint:docs
 pnpm nx run ghost:test:types
 pnpm nx run ghost:test:unit test/unit/shared test/unit/bootstrap test/unit/boot
-pnpm nx run @internal/gx:test
+pnpm nx run @internal/gx:test:unit
 ```
 
 ## Use a shared module
@@ -168,14 +168,16 @@ with an entry such as:
 ```
 
 `pnpm lint:boundaries` prints `error composition-accessors: <from> → <to>`
-for a reader with no entry. A reader inside a service under
-`core/server/services/` is also reported under `service-dependencies`, and
-needs an entry for that rule too, as `email-service-wrapper.js` and
-`settings-service.js` have, unless its service is marked
+for a reader with no entry. A reader in a service's implementation under
+`core/server/services/`, any file there except the service's root `index.js` or
+`index.ts`, is also reported under `service-dependencies`, and needs an entry
+for that rule too, as `email-service-wrapper.js` and `settings-service.js`
+have. A root, such as `webhooks/index.js`, is not checked by that rule, so it
+has only its `composition-accessors` entry. So does a file in a service marked
 `dependencyChecks: deferred` in
-[`legacy-service-inventory.yaml`](../core/server/services/legacy-service-inventory.yaml).
-Boundary lint rejects that entry for a deferred service, so `members/api.js`
-has only its `composition-accessors` entry. The file's code owners review each new entry.
+[`legacy-service-inventory.yaml`](../core/server/services/legacy-service-inventory.yaml),
+such as `members/api.js`: boundary lint rejects a `service-dependencies` entry
+for a deferred service. The file's code owners review each new entry.
 
 ### Moving existing callers onto a module
 
@@ -201,12 +203,12 @@ should only shrink.
 
 ## Standard and legacy paths
 
-| Path                                                                       | Status                                               |
-| -------------------------------------------------------------------------- | ---------------------------------------------------- |
-| A `defineService` root takes the module from `site`                        | Standard. New code uses it                           |
-| A composition accessor in `core/composition/`                              | Legacy. Only for code that cannot take arguments yet |
-| Importing the module at runtime outside bootstrap and other shared modules | Rejected by `pnpm lint:boundaries`                   |
-| Building the capability from its library in place                          | Not allowed; review rejects it                       |
+| Path                                                                       | Status                                                                                                                                                                                           |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A `defineService` root takes the module from `site`                        | Standard. New code uses it                                                                                                                                                                       |
+| A composition accessor in `core/composition/`                              | Legacy. Only for code that cannot take arguments yet                                                                                                                                             |
+| Importing the module at runtime outside bootstrap and other shared modules | Rejected by `pnpm lint:boundaries` in the code it scans. `ghost/test/`, `tools/gx` and `ghost/MigratorConfig.mts` are not scanned: follow the rule there by hand, except in a module's own tests |
+| Building the capability from its library in place                          | Not allowed; review rejects it                                                                                                                                                                   |
 
 New code takes the module from the site dependencies, and a `defineService`
 root never imports an accessor. The accessors and the bridge stay until the
