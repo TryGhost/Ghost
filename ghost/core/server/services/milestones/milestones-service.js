@@ -119,12 +119,15 @@ module.exports = class MilestonesService {
     const latestMilestone = stored.milestones[0];
     const highestAchievedMilestone = Math.max(...values);
     const milestones = [];
+    const existingValues = new Set(stored.milestones.map((milestone) => milestone.value));
 
     for (const value of values) {
       // Ensure the milestone doesn't already exist
-      if (stored.milestones.some((milestone) => milestone.value === value)) {
+      if (existingValues.has(value)) {
         continue;
       }
+
+      existingValues.add(value);
 
       const meta = { currentValue };
       let emailSentAt;
