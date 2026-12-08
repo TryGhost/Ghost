@@ -203,6 +203,46 @@ function lastTextIn(document: Record<string, unknown>): string {
   return last;
 }
 
+/** The first card of a type in the body a save submitted. */
+function submittedCard(capture: EndpointCapture, type: string): Record<string, string> {
+  const body = submittedBody(capture);
+  const { root } = (body ? JSON.parse(body) : { root: { children: [] } }) as {
+    root: { children: Record<string, string>[] };
+  };
+  return root.children.find((node) => node.type === type) ?? {};
+}
+
+// Koenig keeps the text fields of cards in the post's main document.
+const CARD_FIELDS_IN_DOCUMENT = { labs: { editorCardFields: true } };
+
+/** Opens a stored document and waits long enough for a change to be saved if there were one. */
+async function expectOpensUnchanged(
+  document: Record<string, unknown>,
+  options: RenderAdminAppOptions,
+) {
+  const saveApi = fakeSavablePost({ lexical: JSON.stringify(document) });
+  // The email CTA card loads labels, and image cards load their images.
+  fakeLabels([]);
+  fakeImage('https://example.com/image.jpg');
+  fakeImage('https://ghost.org/images/meta/ghost.png');
+  const statuses = recordStatuses();
+  await renderAdminApp(`/editor/post/${POST_ID}`, options);
+
+  const lastText = lastTextIn(document);
+  await expect.element(editorScreen.body().getByText(lastText).last()).toBeVisible();
+  await expect
+    .element(editorScreen.secondaryInstance().getByText(lastText).last())
+    .toBeInTheDocument();
+  await editorScreen.titleInput().click();
+  // Ten times the autosave delay, for a change to be saved if there were one.
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 500);
+  });
+  expect(saveApi.requests).toHaveLength(0);
+  await expect.poll(unsavedChangesGuarded).toBe(false);
+  expect(statuses).toEqual(['Draft - Saved']);
+}
+
 function bodyElement(): Element | null {
   return document.querySelector(`[data-testid="${editorBody}"]`);
 }
@@ -308,29 +348,44 @@ describe('Post editor saving', () => {
   it.each(Object.entries(STORED_DOCUMENTS))(
     'opens a post saved by an older editor without marking it changed (%s)',
     async (_name, document) => {
-      const saveApi = fakeSavablePost({ lexical: JSON.stringify(document) });
-      // The email CTA card loads labels, and image cards load their images.
-      fakeLabels([]);
-      fakeImage('https://example.com/image.jpg');
-      fakeImage('https://ghost.org/images/meta/ghost.png');
-      const statuses = recordStatuses();
-      await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-
-      const lastText = lastTextIn(document);
-      await expect.element(editorScreen.body().getByText(lastText).last()).toBeVisible();
-      await expect
-        .element(editorScreen.secondaryInstance().getByText(lastText).last())
-        .toBeInTheDocument();
-      await editorScreen.titleInput().click();
-      // Ten times the autosave delay, for a change to be saved if there were one.
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 500);
-      });
-      expect(saveApi.requests).toHaveLength(0);
-      await expect.poll(unsavedChangesGuarded).toBe(false);
-      expect(statuses).toEqual(['Draft - Saved']);
+      await expectOpensUnchanged(document, withFastAutosave());
     },
   );
+
+  // The same documents with the editorCardFields flag on, which moves the text
+  // fields of cards into the main document of both editor instances.
+  it.each(Object.entries(STORED_DOCUMENTS))(
+    'opens a post saved by an older editor without marking it changed, with card fields in the document (%s)',
+    async (_name, document) => {
+      await expectOpensUnchanged(document, withFastAutosave(CARD_FIELDS_IN_DOCUMENT));
+    },
+  );
+
+  it('saves what is typed into a card field kept in the document', async () => {
+    const saveApi = fakeSavablePost({ lexical: JSON.stringify(STORED_DOCUMENTS.cards) });
+    fakeLabels([]);
+    fakeImage('https://example.com/image.jpg');
+    fakeImage('https://ghost.org/images/meta/ghost.png');
+    await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave(CARD_FIELDS_IN_DOCUMENT));
+
+    const calloutText = editorScreen.body().getByText('Hello!');
+    await expect.element(calloutText).toBeVisible();
+    await expect.element(editorScreen.secondaryInstance().getByText('Hello!')).toBeInTheDocument();
+    // The post body is the only editor: a card field has none of its own.
+    expect(bodyElement()?.querySelectorAll('[data-lexical-editor]')).toHaveLength(1);
+    expect(saveApi.requests).toHaveLength(0);
+    await expect.poll(unsavedChangesGuarded).toBe(false);
+
+    // A card covers its text until it is edited, so the clicks land on the cover:
+    // the first selects the card and the second puts the cursor in its text.
+    await userEvent.dblClick(calloutText, { force: true });
+    await userEvent.keyboard(' typed in the callout');
+
+    await expect
+      .poll(() => submittedCard(saveApi, 'callout').calloutText)
+      .toContain('typed in the callout');
+    await expect.poll(unsavedChangesGuarded).toBe(false);
+  });
 
   it('creates a new post on the first edit and swaps the URL without remounting', async () => {
     fakeEditorChrome();
