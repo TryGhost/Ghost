@@ -5,18 +5,30 @@ declare const opaqueBrand: unique symbol;
 /**
  * Marks a payload field as a non-plain/domain object passed through unparsed.
  * It is any value of `T` except `null` or `undefined`, as `opaque()` checks at
- * runtime. The unbranded member lets producers pass a plain value, even for
- * `opaque<unknown>()`, and subscribers read it without casts; the branded member
- * is what type-level checks detect via `keyof`.
+ * runtime; `opaque<any>()` is typed as `opaque<unknown>()`. The unbranded member
+ * lets producers pass a plain value, even for `opaque<unknown>()`, and subscribers
+ * read it without casts; the branded member is what type-level checks detect via
+ * `keyof`.
  */
-export type Opaque<T> = NonNullable<T> | (NonNullable<T> & { readonly [opaqueBrand]?: true });
+export type Opaque<T> = OpaqueOf<NonNullable<0 extends 1 & T ? unknown : T>>;
+
+type OpaqueOf<T> = T | (T & { readonly [opaqueBrand]?: true });
+
+// True when any member of the union `T` carries the brand. Checked before
+// `HasOpaqueMember` walks an object's fields, so an `Opaque<T>` field is
+// detected without walking `T`, which may be recursive, such as a model.
+type HasBrandedMember<T> = true extends (
+  T extends unknown ? (typeof opaqueBrand extends keyof T ? true : never) : never
+)
+  ? true
+  : false;
 
 type HasOpaqueMember<T> = 0 extends 1 & T
   ? false
-  : T extends unknown
-    ? typeof opaqueBrand extends keyof T
-      ? true
-      : T extends null | undefined | string | number | boolean | bigint | symbol
+  : HasBrandedMember<T> extends true
+    ? true
+    : T extends unknown
+      ? T extends null | undefined | string | number | boolean | bigint | symbol
         ? false
         : T extends Date | RegExp | ((...args: never[]) => unknown)
           ? false
@@ -29,7 +41,7 @@ type HasOpaqueMember<T> = 0 extends 1 & T
                 : T extends object
                   ? { [K in keyof T]: HasOpaqueMember<T[K]> }[keyof T]
                   : false
-    : never;
+      : never;
 
 /**
  * Evaluates to `true` if `T` is or contains any `Opaque<...>` field (including

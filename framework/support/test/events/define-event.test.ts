@@ -17,6 +17,11 @@ class Tier {
   }
 }
 
+interface RecursiveComment {
+  id: string;
+  parent?: RecursiveComment;
+}
+
 describe('defineEvent and opaque', function () {
   it('creates a frozen event definition preserving the literal name', function () {
     const MemberCommented = defineEvent({
@@ -131,6 +136,26 @@ describe('defineEvent and opaque', function () {
     assert.equal(RawReceived.schema.safeParse(missing).success, false);
   });
 
+  it('types an opaque<any>() field as it types opaque<unknown>()', function () {
+    const AnyReceived = defineEvent({
+      name: 'any.received',
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      schema: z.object({ raw: opaque<any>() }),
+    });
+    type AnyPayload = EventPayload<typeof AnyReceived>;
+
+    const valid: AnyPayload = { raw: new Date() };
+    assert.equal(AnyReceived.schema.safeParse(valid).success, true);
+
+    // @ts-expect-error A null value is rejected, as the runtime check rejects it.
+    const nullValue: AnyPayload = { raw: null };
+    assert.equal(AnyReceived.schema.safeParse(nullValue).success, false);
+
+    // @ts-expect-error An undefined value is rejected, as the runtime check rejects it.
+    const undefinedValue: AnyPayload = { raw: undefined };
+    assert.equal(AnyReceived.schema.safeParse(undefinedValue).success, false);
+  });
+
   it('rejects opaque fields on serializable routes at compile time', function () {
     const PlainEvent = defineEvent({
       name: 'plain.event',
@@ -196,6 +221,28 @@ describe('defineEvent and opaque', function () {
       }),
     });
 
+    const AnyOpaqueEvent = defineEvent({
+      name: 'opaque.any',
+      schema: z.object({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        raw: opaque<any>(),
+      }),
+    });
+
+    const RecursiveOpaqueEvent = defineEvent({
+      name: 'opaque.recursive',
+      schema: z.object({
+        comment: opaque<RecursiveComment>(),
+      }),
+    });
+
+    const RecursiveArrayOpaqueEvent = defineEvent({
+      name: 'opaque.recursive_array',
+      schema: z.object({
+        comments: z.array(opaque<RecursiveComment>()),
+      }),
+    });
+
     const MapOpaqueEvent = defineEvent({
       name: 'opaque.map',
       schema: z.object({
@@ -218,6 +265,10 @@ describe('defineEvent and opaque', function () {
     expectTypeOf<HasOpaque<EventPayload<typeof NestedOpaqueEvent>>>().toEqualTypeOf<true>();
     expectTypeOf<HasOpaque<EventPayload<typeof DateOpaqueEvent>>>().toEqualTypeOf<true>();
     expectTypeOf<HasOpaque<EventPayload<typeof UnknownOpaqueEvent>>>().toEqualTypeOf<true>();
+    expectTypeOf<HasOpaque<EventPayload<typeof AnyOpaqueEvent>>>().toEqualTypeOf<true>();
+    // A recursive model is detected by its brand, without walking its own fields.
+    expectTypeOf<HasOpaque<EventPayload<typeof RecursiveOpaqueEvent>>>().toEqualTypeOf<true>();
+    expectTypeOf<HasOpaque<EventPayload<typeof RecursiveArrayOpaqueEvent>>>().toEqualTypeOf<true>();
     expectTypeOf<HasOpaque<EventPayload<typeof MapOpaqueEvent>>>().toEqualTypeOf<true>();
     expectTypeOf<HasOpaque<EventPayload<typeof SetOpaqueEvent>>>().toEqualTypeOf<true>();
 
@@ -267,6 +318,12 @@ describe('defineEvent and opaque', function () {
       enqueueAny(DateOpaqueEvent, { raw: new Date() });
       // @ts-expect-error Unknown opaque fields are rejected.
       enqueueAny(UnknownOpaqueEvent, { raw: 'x' });
+      // @ts-expect-error Any opaque fields are rejected.
+      enqueueAny(AnyOpaqueEvent, { raw: new Date() });
+      // @ts-expect-error Recursive opaque fields are rejected.
+      enqueueAny(RecursiveOpaqueEvent, { comment: { id: 'c1', parent: { id: 'c0' } } });
+      // @ts-expect-error Arrays of recursive opaque fields are rejected.
+      enqueueAny(RecursiveArrayOpaqueEvent, { comments: [{ id: 'c1' }] });
       // @ts-expect-error Map opaque fields are rejected.
       enqueueAny(MapOpaqueEvent, { tiers: new Map() });
       // @ts-expect-error Set opaque fields are rejected.
