@@ -491,7 +491,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       settingsCache,
     }),
     webhooks.listen(),
-    comments.init(),
+    comments.init(site),
     linkTracking.init(),
     emailSuppressionList.init(),
     mediaInliner.init(),
@@ -519,7 +519,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
 
   debug('Begin: Register event subscribers');
   const { registerInInitServices } = require('./register-event-subscribers');
-  registerInInitServices({ eventBus: site.eventBus });
+  assert(membersEvents.lastSeenAtUpdater, 'Members events service should be initialized');
+  registerInInitServices({
+    eventBus: site.eventBus,
+    lastSeenAtUpdater: membersEvents.lastSeenAtUpdater,
+  });
   debug('End: Register event subscribers');
 
   debug('Begin: Register job handlers');

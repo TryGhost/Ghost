@@ -231,8 +231,7 @@ nested folders named `test` or `fixtures`. The scan cannot follow a computed
 in every service file.
 
 `@tryghost/domain-events` is a process-wide event bus. Roots inject it, and the
-event classes they publish, as [comments](comments/index.ts) and
-[users](users/index.ts) do.
+event classes they publish, as [users](users/index.ts) does.
 
 A [provider client](../../../../docs/practices/dependencies.md#specialist-dependencies)
 used by one service lives in that service, like the Machine Payments adapters,

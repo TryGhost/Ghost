@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const models = require('../../../core/server/models');
+const { getEventBus } = require('../../utils/event-bus');
 const commentsService = require('../../../core/server/services/comments').default;
 const testUtils = require('../../utils');
 const { mockSetting, restore: restoreMocks } = require('../../utils/e2e-framework-mock-manager');
@@ -11,7 +12,7 @@ describe('CommentsService', function () {
   afterEach(testUtils.teardownDb);
 
   beforeEach(async function () {
-    await commentsService.init();
+    await commentsService.init({ eventBus: getEventBus() });
     mockSetting('comments_enabled', 'all');
   });
 

@@ -42,6 +42,13 @@ A service root that emits takes the bus as
 as the [services guide](../../ghost/core/server/services/README.md#what-boot-hands-a-root)
 describes.
 
+[`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
+is the example to read. The
+[comments service](../../ghost/core/server/services/comments/comments-service.js)
+emits it and does not know that the members events service updates the
+member's last-seen time from it, in `handleMemberComment` on
+[`LastSeenAtUpdater`](../../ghost/core/server/services/members-events/last-seen-at-updater.js).
+
 ## What the bus does not do
 
 - **Delivery is at most once.** A subscriber that throws is logged and not

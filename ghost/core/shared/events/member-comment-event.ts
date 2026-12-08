@@ -1,20 +1,14 @@
-/**
- * Server-side event firing on page views (page, post, tags...)
- */
-module.exports = class MemberCommentEvent {
-  declare data: {
-    memberId: string;
-    commentId: string;
-    postId: string;
-  };
-  declare timestamp: Date;
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
 
-  constructor(data: MemberCommentEvent['data'], timestamp: Date) {
-    this.data = data;
-    this.timestamp = timestamp;
-  }
+export const MemberCommentEvent = defineEvent({
+  name: 'member.commented',
+  schema: z.object({
+    memberId: z.string(),
+    postId: z.string(),
+    commentId: z.string(),
+    timestamp: z.date(),
+  }),
+});
 
-  static create(data: MemberCommentEvent['data'], timestamp?: Date) {
-    return new MemberCommentEvent(data, timestamp || new Date());
-  }
-};
+export type MemberCommentEventPayload = EventPayload<typeof MemberCommentEvent>;
