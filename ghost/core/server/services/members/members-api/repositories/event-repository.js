@@ -835,9 +835,7 @@ module.exports = class EventRepository {
     const columnFilter = refine(filter, feedKeys())?.node;
 
     const { events, total } = await this._metafieldActivity.browse({
-      // The feed's limit arrives as the request sent it, which can be a numeric string
-      // or `all`; the service takes a number, or nothing for every entry.
-      limit: options.limit === 'all' ? undefined : Number(options.limit),
+      limit: options.limit === 'all' ? undefined : options.limit,
       filter: columnFilter,
     });
 

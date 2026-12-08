@@ -59,19 +59,8 @@ module.exports = class MentionController {
    * @returns {Promise<Page<MentionDTO>>}
    */
   async browse(frame) {
-    let limit;
-    if (frame.options.limit === undefined || frame.options.limit === 'all') {
-      limit = 'all';
-    } else {
-      limit = parseInt(frame.options.limit);
-    }
-
-    let page;
-    if (frame.options.page) {
-      page = parseInt(frame.options.page);
-    } else {
-      page = 1;
-    }
+    const limit = frame.options.limit ?? 'all';
+    const page = frame.options.page || 1;
 
     let order;
     if (frame.options.order && frame.options.order === 'created_at desc') {
