@@ -170,7 +170,8 @@ export type ReloadSource =
   | 'conflict_banner'
   | 'newer_version'
   | 'lapse'
-  | 'recheck';
+  | 'recheck'
+  | 'room_ended';
 
 /** Only these reloads replace unsaved work after a confirm the writer answered. */
 const CONFIRMING_SOURCES: ReadonlySet<ReloadSource> = new Set([

@@ -13,6 +13,7 @@
     "build",
     "!build/**/*.tsbuildinfo"
   ],
+  "sideEffects": false,
   "main": "build/cjs/index.js",
   "module": "build/esm/index.js",
   "types": "build/esm/index.d.ts",

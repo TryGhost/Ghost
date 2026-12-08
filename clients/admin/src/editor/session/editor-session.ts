@@ -143,6 +143,12 @@ export interface EditorSessionOptions {
   onLeaveConfirmed?: (leave: EditorLeaveConfirmation) => void;
   /** Keeps local copies of a draft that holds unsaved work. */
   localRevisions?: LocalRevisionWriter;
+  /**
+   * Whether the body is a document shared with other editors, which the server
+   * loads and saves. A session never sends a shared body or counts it as unsaved.
+   * Read each time it is asked: a post can stop being shared while it is open.
+   */
+  sharedBody?: () => boolean;
 }
 
 /** The state React renders, published together after a session change. */
@@ -223,6 +229,13 @@ export interface EditorSession {
   dispatchRevert: () => Promise<SaveCompletion>;
   getLiveLexical: () => string | null;
   recordRefetched: (record: EditorRecord) => boolean;
+  /**
+   * Takes a later version of the post as the one this session's next save is made
+   * from. Only for a version whose changes this document already has: the server's
+   * save of a body shared with other editors, or a save of other fields that a
+   * refetch is about to bring.
+   */
+  adoptVersion: (updatedAt: string) => void;
   /**
    * Whether `record` is a later version of this post than the one the document was read or saved
    * at. False while a save is out, and for the copy a save whose answer was lost would have left:
@@ -346,6 +359,7 @@ export function createEditorSession({
   onSaveFailed,
   onLeaveConfirmed,
   localRevisions,
+  sharedBody = () => false,
 }: EditorSessionOptions): EditorSession {
   let identity: PersistedIdentity = record
     ? { id: record.id, updatedAt: record.updated_at ?? '' }
@@ -408,7 +422,7 @@ export function createEditorSession({
     }
   }
 
-  const tracker = createChangeTracker({ siteUrl });
+  const tracker = createChangeTracker({ siteUrl, ownsBody: () => !sharedBody() });
   tracker.load(identity.id, live);
 
   const machine = createSlugMachine({
@@ -745,6 +759,12 @@ export function createEditorSession({
         status: request.target.status,
         published_at: request.target.publishedAt,
       };
+      // The server saves a shared body. Sending this editor's copy would write
+      // over what the others typed, and end the room they are in.
+      if (sharedBody()) {
+        delete projection.lexical;
+        delete payload.lexical;
+      }
     }
     // An Author's or Contributor's create is refused unless `authors` names them
     // (core/server/models/relations/authors.js). Updates never resend it.
@@ -1222,6 +1242,15 @@ export function createEditorSession({
     dispatchSchedule: (options) => engine.dispatch('schedule', options),
     dispatchRevert: () => engine.dispatch('revert'),
     getLiveLexical: () => live.lexical,
+
+    adoptVersion: (updatedAt) => {
+      if (disposed || identity.id === null || !isLaterToken(updatedAt, identity.updatedAt)) {
+        return;
+      }
+      identity = { id: identity.id, updatedAt };
+      live = { ...live, updated_at: updatedAt };
+      notifyChanged();
+    },
 
     recordRefetched: (next) => {
       if (disposed || identity.id !== next.id) {

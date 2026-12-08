@@ -71,6 +71,11 @@ import {
 
 export * from './utils';
 
+// The layout of the shared document this editor reads and writes when people
+// edit together. A host sends it to its server, which keeps editors with
+// different layouts apart.
+export {COLLABORATION_FORMAT} from '@tryghost/kg-card-fields';
+
 export {
     DesignSandbox,
     EmailEditor,

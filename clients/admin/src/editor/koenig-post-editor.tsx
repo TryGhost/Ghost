@@ -18,6 +18,7 @@ import {
 import { type PostCardConfig, getCardFieldMode } from './card-config';
 import { editorFileUploader } from './koenig-file-uploader';
 import { koenigErrorReporters } from './report-error';
+import type { KoenigCollaboration } from './collaboration/use-collaboration';
 
 const NOOP = () => {};
 
@@ -41,6 +42,12 @@ export interface KoenigPostEditorProps {
   /** The selection's word count, or null while nothing is selected. */
   onSelectionWordCountChange: (count: number | null) => void;
   onTkCountChange: (count: number) => void;
+  /**
+   * The room to edit the body in with other people, or `'joining'` while it is
+   * being asked for. In a room the server fills the editor and saves it, so
+   * `initialLexical` is not used and no baseline instance is mounted.
+   */
+  collaboration?: KoenigCollaboration | 'joining' | null;
 }
 
 interface KoenigInstanceMountProps extends KoenigPostEditorProps {
@@ -66,9 +73,11 @@ function KoenigInstanceMount({
   onWordCountChange,
   onSelectionWordCountChange,
   onTkCountChange,
+  collaboration,
 }: KoenigInstanceMountProps) {
   const { KoenigComposer, KoenigEditor, WordCountPlugin, SelectionWordCountPlugin, TKCountPlugin } =
     editor.read();
+  const room = typeof collaboration === 'object' ? collaboration : null;
 
   return (
     <div
@@ -80,10 +89,17 @@ function KoenigInstanceMount({
         cardConfig={cardConfig}
         cardFieldMode={getCardFieldMode(cardConfig)}
         darkMode={darkMode}
+        enableMultiplayer={room !== null}
         fileUploader={editorFileUploader}
-        initialEditorState={initialLexical ?? undefined}
+        initialEditorState={room ? undefined : (initialLexical ?? undefined)}
         isTKEnabled={true}
+        multiplayerCursorColor={room?.cursorColor}
+        multiplayerDocId={room?.room}
+        multiplayerEndpoint={room?.endpoint}
+        multiplayerToken={room?.getTicket}
+        multiplayerUsername={room?.username}
         onError={onError}
+        onMultiplayerEvent={room?.onEvent}
       >
         <KoenigEditor
           cursorDidExitAtTop={isSecondary ? undefined : cursorDidExitAtTop}
@@ -162,7 +178,10 @@ class BodyFrame extends Component<{ contentKey?: number; children: ReactNode }> 
 // the editor must not re-render two composer subtrees.
 export const KoenigPostEditor = memo(function KoenigPostEditor(props: KoenigPostEditorProps) {
   const editor = loadKoenig();
-  const { contentKey, onSecondaryError } = props;
+  const { contentKey, onSecondaryError, collaboration } = props;
+  const room = typeof collaboration === 'object' ? collaboration : null;
+  // a room's document belongs to that room: another room is another editor
+  const editorKey = room ? `${contentKey}:${room.room}` : contentKey;
 
   const onSecondaryInstanceError = useCallback(
     (error: unknown) => {
@@ -182,7 +201,7 @@ export const KoenigPostEditor = memo(function KoenigPostEditor(props: KoenigPost
 
   return (
     <BodyFrame contentKey={contentKey}>
-      <ErrorBoundary key={contentKey} name="the editor" onError={primaryErrors.onRenderError}>
+      <ErrorBoundary key={editorKey} name="the editor" onError={primaryErrors.onRenderError}>
         <Suspense
           fallback={
             <div className="flex justify-center py-10">
@@ -190,22 +209,31 @@ export const KoenigPostEditor = memo(function KoenigPostEditor(props: KoenigPost
             </div>
           }
         >
+          {collaboration === 'joining' ? (
+            <div className="flex justify-center py-10" data-testid="editor-joining-room">
+              <LoadingIndicator size="lg" />
+            </div>
+          ) : null}
           {/* Mounted first so each load-time normalization reaches the baseline before
               the visible instance reports it. A crash costs only the baseline. */}
-          <ErrorBoundary fallback={null} name="the editor" onError={onSecondaryRenderError}>
+          {collaboration ? null : (
+            <ErrorBoundary fallback={null} name="the editor" onError={onSecondaryRenderError}>
+              <KoenigInstanceMount
+                {...props}
+                editor={editor}
+                isSecondary={true}
+                onError={onSecondaryInstanceError}
+              />
+            </ErrorBoundary>
+          )}
+          {collaboration === 'joining' ? null : (
             <KoenigInstanceMount
               {...props}
               editor={editor}
-              isSecondary={true}
-              onError={onSecondaryInstanceError}
+              isSecondary={false}
+              onError={primaryErrors.onError}
             />
-          </ErrorBoundary>
-          <KoenigInstanceMount
-            {...props}
-            editor={editor}
-            isSecondary={false}
-            onError={primaryErrors.onError}
-          />
+          )}
         </Suspense>
       </ErrorBoundary>
     </BodyFrame>
