@@ -1,8 +1,6 @@
-import populateEditor from '../../../../../utils/storybook/populate-storybook-editor';
+import {CardNodeStory} from '../../../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from '../../../CardWrapper';
 import {HeaderCard} from './HeaderCard';
-import {MINIMAL_NODES} from '../../../../../index.js';
-import {createNestedEditor} from '../../../../../utils/nested-editors';
 import {editorEmptyState} from '../../../../../../.storybook/editorEmptyState';
 
 const displayOptions = {
@@ -39,26 +37,22 @@ const story = {
 export default story;
 
 const Template = ({display, header, subheader, ...args}) => {
-    const headerTextEditor = createNestedEditor(MINIMAL_NODES);
-    const subheaderTextEditor = createNestedEditor(MINIMAL_NODES);
-
-    populateEditor({editor: headerTextEditor, initialHtml: `${header}`});
-    populateEditor({editor: subheaderTextEditor, initialHtml: `${subheader}`});
-
-    return (<div className="kg-prose">
-        <div className="mx-auto my-8 w-full min-w-[initial]">
-            <CardWrapper {...display} {...args}>
-                <HeaderCard
-                    {...display}
-                    {...args}
-                    header={header}
-                    headerTextEditor={headerTextEditor}
-                    subheader={subheader}
-                    subheaderTextEditor={subheaderTextEditor}
-                />
-            </CardWrapper>
-        </div>
-    </div>);
+    return (
+        <CardNodeStory node={{type: 'header', version: 1, header, subheader}} {...display}>
+            <div className="kg-prose">
+                <div className="mx-auto my-8 w-full min-w-[initial]">
+                    <CardWrapper {...display} {...args}>
+                        <HeaderCard
+                            {...display}
+                            {...args}
+                            header={header}
+                            subheader={subheader}
+                        />
+                    </CardWrapper>
+                </div>
+            </div>
+        </CardNodeStory>
+    );
 };
 
 export const Empty = Template.bind({});

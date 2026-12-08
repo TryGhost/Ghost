@@ -406,8 +406,9 @@ test.describe('Card fields of the cards with settings', async () => {
     });
 
     test.describe('word count', () => {
-        // The count of a header, signup or call-to-action card used to be of
-        // the HTML the card was created with, and didn't follow what was typed.
+        // Before these cards declared their fields, the count of a header,
+        // signup or call-to-action card was of the HTML the card was created
+        // with, and didn't follow what was typed.
         test('follows the text typed in a header card', async function () {
             await insertFromMenu(page, 'header', 'Header', 'header');
             await page.keyboard.type('One two');

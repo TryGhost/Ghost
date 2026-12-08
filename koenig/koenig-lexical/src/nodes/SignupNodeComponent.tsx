@@ -23,17 +23,8 @@ function SignupNodeComponent({
     buttonText,
     buttonTextColor,
     nodeKey,
-    disclaimer,
-    disclaimerTextEditor,
-    disclaimerTextEditorInitialState,
-    header,
-    headerTextEditor,
-    headerTextEditorInitialState,
     labels,
     layout,
-    subheader,
-    subheaderTextEditor,
-    subheaderTextEditorInitialState,
     textColor,
     isSwapped
 }) {
@@ -248,9 +239,6 @@ function SignupNodeComponent({
                 buttonColor={buttonColor}
                 buttonText={buttonText}
                 buttonTextColor={buttonTextColor}
-                disclaimer={disclaimer}
-                disclaimerTextEditor={disclaimerTextEditor}
-                disclaimerTextEditorInitialState={disclaimerTextEditorInitialState}
                 fileUploader={imageUploader}
                 handleAlignment={handleAlignment}
                 handleBackgroundColor={handleBackgroundColor}
@@ -265,9 +253,6 @@ function SignupNodeComponent({
                 handleShowBackgroundImage={handleShowBackgroundImage}
                 handleSwapLayout={handleSwapLayout}
                 handleTextColor={handleTextColor}
-                header={header}
-                headerTextEditor={headerTextEditor}
-                headerTextEditorInitialState={headerTextEditorInitialState}
                 imageDragHandler={imageDragHandler}
                 isEditing={isEditing}
                 isPinturaEnabled={isPinturaEnabled}
@@ -278,9 +263,6 @@ function SignupNodeComponent({
                 renderLabels={cardConfig.renderLabels}
                 setFileInputRef={ref => fileInputRef.current = ref}
                 showBackgroundImage={showBackgroundImage}
-                subheader={subheader}
-                subheaderTextEditor={subheaderTextEditor}
-                subheaderTextEditorInitialState={subheaderTextEditorInitialState}
                 textColor={textColor}
                 onFileChange={onFileChange}
             />

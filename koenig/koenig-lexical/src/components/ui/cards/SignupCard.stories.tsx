@@ -1,8 +1,6 @@
-import populateEditor from '../../../utils/storybook/populate-storybook-editor';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from './../CardWrapper';
-import {MINIMAL_NODES} from '../../../index.js';
 import {SignupCard} from './SignupCard';
-import {createNestedEditor} from '../../../utils/nested-editors';
 import {editorEmptyState} from '../../../../.storybook/editorEmptyState';
 
 const displayOptions = {
@@ -43,28 +41,22 @@ const story = {
 export default story;
 
 const Template = ({display, heading, subheader, disclaimer, ...args}) => {
-    const headerTextEditor = createNestedEditor(MINIMAL_NODES);
-    const subheaderTextEditor = createNestedEditor(MINIMAL_NODES);
-    const disclaimerTextEditor = createNestedEditor(MINIMAL_NODES);
     const cardWidth = args.layout === 'split' ? 'full' : args.layout;
 
-    populateEditor({editor: headerTextEditor, initialHtml: `${heading}`});
-    populateEditor({editor: subheaderTextEditor, initialHtml: `${subheader}`});
-    populateEditor({editor: disclaimerTextEditor, initialHtml: `${disclaimer}`});
-
-    return (<div className="kg-prose">
-        <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-            <CardWrapper {...display} cardWidth={cardWidth}>
-                <SignupCard
-                    {...display}
-                    {...args}
-                    disclaimerTextEditor={disclaimerTextEditor}
-                    headerTextEditor={headerTextEditor}
-                    subheaderTextEditor={subheaderTextEditor}
-                />
-            </CardWrapper>
-        </div>
-    </div>);
+    return (
+        <CardNodeStory node={{type: 'signup', header: heading, subheader, disclaimer}} {...display}>
+            <div className="kg-prose">
+                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                    <CardWrapper {...display} cardWidth={cardWidth}>
+                        <SignupCard
+                            {...display}
+                            {...args}
+                        />
+                    </CardWrapper>
+                </div>
+            </div>
+        </CardNodeStory>
+    );
 };
 
 export const Default = Template.bind({});
