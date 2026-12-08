@@ -1,32 +1,36 @@
-const assert = require('node:assert/strict');
+import assert from 'node:assert/strict';
+
 const DomainEvents = require('@tryghost/domain-events');
 const testUtils = require('../../../utils');
 const models = require('../../../../core/server/models');
 const BookshelfMilestoneRepository = require('../../../../core/server/services/milestones/bookshelf-milestone-repository');
-const InMemoryMilestoneRepository = require('../../../../core/server/services/milestones/in-memory-milestone-repository');
 const Milestone = require('../../../../core/server/services/milestones/milestone');
+
+type MilestoneInput = {
+  type: 'arr' | 'members';
+  value: number;
+  currency?: string;
+  createdAt: string;
+  emailSentAt?: string;
+};
 
 describe('BookshelfMilestoneRepository', function () {
   beforeAll(testUtils.teardownDb);
   beforeEach(testUtils.setup());
   afterEach(testUtils.teardownDb);
 
-  let repository;
-  let inMemoryRepository;
+  let repository: InstanceType<typeof BookshelfMilestoneRepository>;
 
   beforeEach(function () {
     repository = new BookshelfMilestoneRepository({
       DomainEvents,
       MilestoneModel: models.Milestone,
     });
-    inMemoryRepository = new InMemoryMilestoneRepository({ DomainEvents });
   });
 
-  async function saveAll(inputs) {
+  async function saveAll(inputs: MilestoneInput[]) {
     for (const input of inputs) {
-      const milestone = await Milestone.create(input);
-      await repository.save(milestone);
-      await inMemoryRepository.save(milestone);
+      await repository.save(await Milestone.create(input));
     }
   }
 
@@ -60,7 +64,7 @@ describe('BookshelfMilestoneRepository', function () {
       assert.equal(lastEmailSent.emailSentAt.toISOString(), '2023-02-01T00:00:00.000Z');
     });
 
-    it('returns the same milestone as the in-memory repository', async function () {
+    it('returns the highest value when two emails were sent at the same time', async function () {
       await saveAll([
         {
           type: 'members',
@@ -85,10 +89,9 @@ describe('BookshelfMilestoneRepository', function () {
       ]);
 
       const lastEmailSent = await repository.getLastEmailSent();
-      const inMemoryLastEmailSent = await inMemoryRepository.getLastEmailSent();
 
+      assert.equal(lastEmailSent.type, 'arr');
       assert.equal(lastEmailSent.value, 50000);
-      assert.equal(lastEmailSent.id.toHexString(), inMemoryLastEmailSent.id.toHexString());
     });
 
     it('returns null when no email has been sent', async function () {

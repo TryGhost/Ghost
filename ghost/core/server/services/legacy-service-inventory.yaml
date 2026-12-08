@@ -4485,10 +4485,10 @@ services:
         goal constraint, and saving the same entity again redispatches its retained events.
         Persistence precedes notification completion; email_sent_at is not a delivery receipt.
       - >-
-        Verify production repository behavior with multiple prior emailed goals. Bookshelf
-        getLastEmailSent selects email_sent_at ASC, while the fake makes value descending primary and email date
-        only breaks equal-value ties. The production repository and query unit tests only assert
-        method presence, and the E2E test does not distinguish these ordering rules.
+        Extend production repository coverage beyond getLastEmailSent. Both repositories return
+        the latest email_sent_at, with the highest value breaking a tie, and the integration test
+        covers the Bookshelf one with multiple prior emailed goals. The production repository
+        and query unit tests still only assert method presence.
       - >-
         Add a production repository-to-event-to-notification contract. Staff/Slack tests
         dispatch events manually, implementation tests use the fake repository and E2E
