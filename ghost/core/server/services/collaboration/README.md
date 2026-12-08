@@ -101,3 +101,40 @@ for their next title or settings save.
   copy.
 
 Everything is held in memory, in one process. A restart ends every room.
+
+## Trying it by hand
+
+For two people on one site, such as a pull request's preview site.
+
+1. In Settings → Labs → Private features, turn on "Editor card fields in
+   document" and "Edit drafts together". Both people reload Ghost Admin.
+2. Make a draft with a paragraph, a callout, a toggle, an image with a caption
+   and a header card. Both open it.
+3. Both type in the body, then in the same callout, then one in the image's
+   caption and the other in the header card. Each sees the other's caret, with
+   their name, and their text as it is typed.
+4. Each presses undo a few times. Only their own text goes.
+5. Watch the status line: it reads "Saving…" while typing and "Saved" a couple
+   of seconds after. Neither tab shows a conflict banner.
+6. Keep typing for more than seven minutes. Nothing jumps; "Reconnecting…" may
+   show for a moment when the server or the host cuts the connection.
+7. One person turns Wi-Fi off, types a sentence, and turns it on again. The
+   other types meanwhile. Both sentences are there for both, once.
+8. Both close the tab in the middle of a sentence and open the post again
+   within ten minutes. The sentences are there, the content is there once, and
+   the post's history has a revision.
+9. Both open another existing draft by clicking at the same moment. Its content
+   appears once.
+10. One changes the title and clicks away from it. The other sees the new title
+    a few seconds later, and can then change the excerpt without a conflict.
+11. A third person, in a browser with "Edit drafts together" switched off (or
+    an API client), saves the post's body. Both tabs show that saved body
+    within a few seconds and can go on typing together.
+12. One publishes. The other tab reloads the post and is now the ordinary
+    editor of a published post: an Update button, and no carets.
+13. On a preview site, push a commit while both are typing. After the redeploy
+    both tabs load the post again; what was typed up to the last "Saved" is
+    there.
+
+Open a published post at any point: it opens as it always has, with no
+request to `/collaboration/tickets/`.
