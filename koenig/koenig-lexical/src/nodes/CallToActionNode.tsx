@@ -1,22 +1,17 @@
-import BASIC_NODES from './BasicNodes';
 import EmailCtaCardIcon from '../assets/icons/kg-card-type-email-cta.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import {CallToActionNode as BaseCallToActionNode, ExtendedHeadingNode, extendedHeadingNodeReplacement} from '@tryghost/kg-default-nodes';
+import {CallToActionNode as BaseCallToActionNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {CallToActionNodeComponent} from './CallToActionNodeComponent';
-import {HeadingNode} from '@lexical/rich-text';
 import {createCommand} from 'lexical';
 import {replacementStrings} from '../plugins/ReplacementStringsPlugin';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_CALL_TO_ACTION_COMMAND = createCommand();
 
-// HeadingNode lets the format toolbar offer H2/H3 inside the CTA text. It is
-// replaced as in the main editor, so headings copied there paste here
-const CTA_TEXT_NODES = [...BASIC_NODES, HeadingNode, ExtendedHeadingNode, extendedHeadingNodeReplacement];
-
 export class CallToActionNode extends withCardFields(BaseCallToActionNode, {
-    sponsorLabel: {nodes: BASIC_NODES, html: {allowBr: false}, singleParagraph: true, defaultHtml: '<p><span style="white-space: pre-wrap;">SPONSORED</span></p>'},
-    textValue: {nodes: CTA_TEXT_NODES, html: {allowBr: true}, behaviours: [replacementStrings]}
+    sponsorLabel: CARD_FIELDS['call-to-action'].sponsorLabel,
+    textValue: {...CARD_FIELDS['call-to-action'].textValue, behaviours: [replacementStrings]}
 }) {
     static kgMenu = {
         label: 'Call to action',

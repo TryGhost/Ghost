@@ -2,22 +2,19 @@ import HeaderCardIcon from '../assets/icons/kg-card-type-header.svg?react';
 import HeaderNodeComponent from './header/v2/HeaderNodeComponent';
 import HeaderNodeComponentV1 from './header/v1/HeaderNodeComponent';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import MINIMAL_NODES from './MinimalNodes';
 import {$isCardFieldEmpty} from '../utils/card-fields';
 import {HeaderNode as BaseHeaderNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {createCommand} from 'lexical';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_HEADER_COMMAND = createCommand();
 
-// one paragraph of text, saved without its <p>
-const HEADER_TEXT = {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true};
-
 export class HeaderNode extends withCardFields(BaseHeaderNode, {
     // The heading is bold already, so version 2 doesn't offer bold. Version 1
     // always has.
-    header: {...HEADER_TEXT, enter: {focusField: 'subheader'}, hiddenFormats: card => (card.version === 1 ? [] : ['bold'])},
-    subheader: HEADER_TEXT
+    header: {...CARD_FIELDS.header.header, enter: {focusField: 'subheader'}, hiddenFormats: card => (card.version === 1 ? [] : ['bold'])},
+    subheader: CARD_FIELDS.header.subheader
 }) {
 
     // We keep Header v1 here for testing and backwards compatibility

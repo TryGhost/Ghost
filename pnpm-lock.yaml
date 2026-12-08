@@ -3035,6 +3035,64 @@ importers:
         specifier: 'catalog:'
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@30.0.1(@noble/hashes@1.8.0))(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@8.1.6(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
 
+  koenig/kg-card-fields:
+    dependencies:
+      '@lexical/extension':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/html':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/link':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/list':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/rich-text':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@lexical/utils':
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+      '@tryghost/kg-clean-basic-html':
+        specifier: workspace:~
+        version: link:../kg-clean-basic-html
+      '@tryghost/kg-default-nodes':
+        specifier: workspace:~
+        version: link:../kg-default-nodes
+      lexical:
+        specifier: 'catalog:'
+        version: 0.54.0(@typescript/typescript6@6.0.2)
+    devDependencies:
+      '@eslint/js':
+        specifier: 'catalog:'
+        version: 9.39.5
+      '@types/jsdom':
+        specifier: 'catalog:'
+        version: 30.0.0
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 4.1.12(@vitest/browser@4.1.12)(vitest@4.1.12)
+      eslint-plugin-ghost:
+        specifier: 'catalog:'
+        version: 4.0.1(@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(@typescript-eslint/parser@8.74.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2))(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))
+      jsdom:
+        specifier: 'catalog:'
+        version: 30.0.1(@noble/hashes@1.8.0)
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      typescript-eslint:
+        specifier: 'catalog:'
+        version: 8.74.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2)
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@30.0.1(@noble/hashes@1.8.0))(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@8.1.6(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+
   koenig/kg-clean-basic-html:
     devDependencies:
       '@eslint/js':
@@ -3693,6 +3751,9 @@ importers:
       '@tryghost/helpers':
         specifier: 'catalog:'
         version: 1.1.111
+      '@tryghost/kg-card-fields':
+        specifier: workspace:~
+        version: link:../kg-card-fields
       '@tryghost/kg-clean-basic-html':
         specifier: workspace:~
         version: link:../kg-clean-basic-html

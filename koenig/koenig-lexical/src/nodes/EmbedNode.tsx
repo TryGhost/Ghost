@@ -7,6 +7,7 @@ import VimeoIcon from '../assets/icons/kg-card-type-vimeo.svg?react';
 import XIcon from '../assets/icons/kg-card-type-x.svg?react';
 import YouTubeIcon from '../assets/icons/kg-card-type-youtube.svg?react';
 import {EmbedNode as BaseEmbedNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {EmbedNodeComponent} from './EmbedNodeComponent';
 import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
@@ -14,7 +15,7 @@ import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_EMBED_COMMAND = createCommand();
 
-export class EmbedNode extends withCardFields(BaseEmbedNode, {caption: captionField()}) {
+export class EmbedNode extends withCardFields(BaseEmbedNode, {caption: captionField(CARD_FIELDS.embed.caption)}) {
     __createdWithUrl;
 
     static kgMenu = [{

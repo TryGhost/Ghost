@@ -3,6 +3,7 @@ import ImageCardIcon from '../assets/icons/kg-card-type-image.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import UnsplashIcon from '../assets/icons/kg-card-type-unsplash.svg?react';
 import {ImageNode as BaseImageNode, normalizeCardWidth} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {ImageNodeComponent} from './ImageNodeComponent';
 import {OPEN_GIF_SELECTOR_COMMAND, OPEN_UNSPLASH_SELECTOR_COMMAND} from '../plugins/KoenigSelectorPlugin.jsx';
 import {captionField} from '../utils/caption-field';
@@ -11,7 +12,7 @@ import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_IMAGE_COMMAND = createCommand();
 
-export class ImageNode extends withCardFields(BaseImageNode, {caption: captionField({firstChildInnerContent: true})}) {
+export class ImageNode extends withCardFields(BaseImageNode, {caption: captionField(CARD_FIELDS.image.caption)}) {
     // transient properties used to control node behaviour
     __triggerFileDialog = false;
     __previewSrc = null;

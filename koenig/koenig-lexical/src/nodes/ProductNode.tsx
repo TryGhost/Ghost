@@ -1,9 +1,8 @@
-import BASIC_NODES from './BasicNodes';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import MINIMAL_NODES from './MinimalNodes';
 import ProductCardIcon from '../assets/icons/kg-card-type-product.svg?react';
 import {$isCardFieldEmpty} from '../utils/card-fields';
 import {ProductNode as BaseProductNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {ProductNodeComponent} from './ProductNodeComponent';
 import {createCommand} from 'lexical';
 import {withCardFields} from '../utils/withCardFields';
@@ -11,8 +10,8 @@ import {withCardFields} from '../utils/withCardFields';
 // re-export here, so we don't need to import from multiple places throughout the app
 export const INSERT_PRODUCT_COMMAND = createCommand();
 export class ProductNode extends withCardFields(BaseProductNode, {
-    productTitle: {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true, enter: {focusField: 'productDescription'}},
-    productDescription: {nodes: BASIC_NODES, html: {allowBr: true}}
+    productTitle: {...CARD_FIELDS.product.productTitle, enter: {focusField: 'productDescription'}},
+    productDescription: CARD_FIELDS.product.productDescription
 }) {
     static kgMenu = [{
         label: 'Product',

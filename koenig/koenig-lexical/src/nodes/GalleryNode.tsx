@@ -2,6 +2,7 @@ import GalleryCardIcon from '../assets/icons/kg-card-type-gallery.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import pick from 'lodash/pick';
 import {GalleryNode as BaseGalleryNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {GalleryNodeComponent} from './GalleryNodeComponent';
 import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
@@ -21,7 +22,7 @@ export function recalculateImageRows(images) {
     });
 }
 
-export class GalleryNode extends withCardFields(BaseGalleryNode, {caption: captionField()}) {
+export class GalleryNode extends withCardFields(BaseGalleryNode, {caption: captionField(CARD_FIELDS.gallery.caption)}) {
 
     static kgMenu = [{
         label: 'Gallery',

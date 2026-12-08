@@ -88,6 +88,7 @@
     "@testing-library/react": "catalog:",
     "@tryghost/color-utils": "catalog:",
     "@tryghost/helpers": "catalog:",
+    "@tryghost/kg-card-fields": "workspace:~",
     "@tryghost/kg-clean-basic-html": "workspace:~",
     "@tryghost/kg-default-nodes": "workspace:~",
     "@tryghost/kg-default-transforms": "workspace:~",
