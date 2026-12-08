@@ -16,6 +16,9 @@ export const PLACEHOLDER_ICONS: Record<string, React.ComponentType<React.SVGProp
     product: ProductPlaceholderIcon
 };
 
+export type MediaPlaceholderIcon = 'image' | 'gallery' | 'video' | 'audio' | 'file' | 'product';
+export type MediaPlaceholderSize = 'xsmall' | 'small' | 'medium' | 'large';
+
 export const CardText = ({text, type}: {text: string; type?: string}) => (
     <span
         className={clsx(
@@ -35,7 +38,7 @@ const ButtonContents = ({desc, hasErrors}: {desc?: string; hasErrors: boolean}) 
     return <p className="!font-sans !text-[1.3rem] !font-medium text-grey-900">{desc}</p>;
 };
 
-const StandardContents = ({desc, hasErrors, icon, size}: {desc?: string; hasErrors: boolean; icon?: string; size?: string}) => {
+const StandardContents = ({desc, hasErrors, icon, size}: {desc?: string; hasErrors: boolean; icon?: MediaPlaceholderIcon; size?: MediaPlaceholderSize}) => {
     if (size === 'xsmall' && hasErrors) {
         return null;
     }
@@ -65,9 +68,9 @@ const StandardContents = ({desc, hasErrors, icon, size}: {desc?: string; hasErro
 
 export interface MediaPlaceholderProps {
     desc?: string;
-    icon?: 'image' | 'gallery' | 'video' | 'audio' | 'file' | 'product';
+    icon?: MediaPlaceholderIcon;
     filePicker?: () => void;
-    size?: 'xsmall' | 'small' | 'medium' | 'large';
+    size?: MediaPlaceholderSize;
     type?: 'image' | 'button';
     borderStyle?: 'squared' | 'rounded';
     isDraggedOver?: boolean;

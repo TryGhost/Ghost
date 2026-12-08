@@ -9,6 +9,7 @@ import {ProgressBar} from './ProgressBar';
 import {createFileInputChangeEventFromBlob} from '../../utils/createFileInputChangeEvent';
 import {openFileSelection} from '../../utils/openFileSelection';
 import {useRef} from 'react';
+import type {MediaPlaceholderIcon, MediaPlaceholderSize} from './MediaPlaceholder';
 import type {OpenImageEditor} from '../../hooks/usePinturaEditor';
 
 interface MediaUploaderProps {
@@ -17,8 +18,8 @@ interface MediaUploaderProps {
     src?: string;
     alt?: string;
     desc?: string;
-    icon?: string;
-    size?: string;
+    icon?: MediaPlaceholderIcon;
+    size?: MediaPlaceholderSize;
     type?: 'image' | 'button';
     borderStyle?: 'squared' | 'rounded';
     backgroundSize?: 'cover' | 'contain';
@@ -91,10 +92,10 @@ export function MediaUploader({
                     errorDataTestId="media-upload-errors"
                     errors={errors}
                     filePicker={pickFile}
-                    icon={icon as 'image' | 'gallery' | 'video' | 'audio' | 'file' | 'product'}
+                    icon={icon}
                     isDraggedOver={dragHandler?.isDraggedOver}
                     placeholderRef={dragHandler?.setRef}
-                    size={size as 'xsmall' | 'small' | 'medium' | 'large'}
+                    size={size}
                     type={type}
                 />
                 <ImageUploadForm
