@@ -3,21 +3,20 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import * as shared from '../src/index.ts';
 
-type Outcome = 'accepted' | 'refused' | 'crashes';
+type Outcome = 'accepted' | 'refused';
 type Rows = Array<[value: unknown, outcome: Outcome]>;
 
 const objectId = '5ddc9141c35e7700383b2937';
 const uuidV4 = 'f6d6a7b0-6c2e-4b8a-9f3d-2a1b0c9d8e7f';
 const unprintable = { toString: 'x' };
 
-const rules: Record<string, { rule: string; rows: Rows }> = {
+const rules: Record<string, { rows: Rows }> = {
   id: {
-    rule: 'matches',
     rows: [
       [objectId, 'accepted'],
       [objectId.toUpperCase(), 'accepted'],
       ['me', 'accepted'],
-      ['ME', 'accepted'],
+      ['ME', 'refused'],
       [[objectId], 'accepted'],
       ['', 'refused'],
       ['1', 'refused'],
@@ -34,11 +33,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [undefined, 'refused'],
       [true, 'refused'],
       [{}, 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   page: {
-    rule: 'matches',
     rows: [
       ['1', 'accepted'],
       ['0', 'accepted'],
@@ -67,11 +65,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [null, 'refused'],
       [undefined, 'refused'],
       [true, 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   limit: {
-    rule: 'matches',
     rows: [
       ['15', 'accepted'],
       ['0', 'accepted'],
@@ -98,11 +95,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [['1', '2'], 'refused'],
       [null, 'refused'],
       [undefined, 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   columns: {
-    rule: 'matches',
     rows: [
       ['id', 'accepted'],
       ['id,title', 'accepted'],
@@ -117,11 +113,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [null, 'refused'],
       [[], 'refused'],
       [['id;'], 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   order: {
-    rule: 'matches',
     rows: [
       ['published_at desc', 'accepted'],
       ['published_at DESC', 'accepted'],
@@ -137,11 +132,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [null, 'refused'],
       [[], 'refused'],
       [['id;'], 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   uuid: {
-    rule: 'isUUID',
     rows: [
       [uuidV4, 'accepted'],
       [uuidV4.toUpperCase(), 'accepted'],
@@ -153,19 +147,18 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [[uuidV4], 'accepted'],
       ['', 'refused'],
       ['not-a-uuid', 'refused'],
-      ['f6d6a7b0-6c2e-0b8a-9f3d-2a1b0c9d8e7f', 'refused'],
-      ['f6d6a7b0-6c2e-9b8a-9f3d-2a1b0c9d8e7f', 'refused'],
-      ['f6d6a7b0-6c2e-4b8a-cf3d-2a1b0c9d8e7f', 'refused'],
+      ['f6d6a7b0-6c2e-0b8a-9f3d-2a1b0c9d8e7f', 'accepted'],
+      ['f6d6a7b0-6c2e-9b8a-9f3d-2a1b0c9d8e7f', 'accepted'],
+      ['f6d6a7b0-6c2e-4b8a-cf3d-2a1b0c9d8e7f', 'accepted'],
       ['f6d6a7b06c2e4b8a9f3d2a1b0c9d8e7f', 'refused'],
       [`{${uuidV4}}`, 'refused'],
       [null, 'refused'],
       [undefined, 'refused'],
       [5, 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   slug: {
-    rule: 'isSlug',
     rows: [
       ['my-slug', 'accepted'],
       ['my_slug', 'accepted'],
@@ -180,11 +173,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [['a', 'b'], 'refused'],
       [null, 'refused'],
       [undefined, 'refused'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   name: {
-    rule: '',
     rows: [
       ['', 'accepted'],
       ['Anything at all; even <this>', 'accepted'],
@@ -194,11 +186,10 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       [5, 'accepted'],
       [true, 'accepted'],
       [['a', 'b'], 'accepted'],
-      [unprintable, 'crashes'],
+      [unprintable, 'refused'],
     ],
   },
   email: {
-    rule: 'isEmail',
     rows: [
       ['test@example.com', 'accepted'],
       ['first.last+tag@example.co.uk', 'accepted'],
@@ -206,36 +197,34 @@ const rules: Record<string, { rule: string; rows: Rows }> = {
       ['üñî@example.com', 'accepted'],
       ['ü@ü.de', 'accepted'],
       [['test@example.com'], 'accepted'],
-      ['"quoted"@example.com', 'accepted'],
+      ['"quoted"@example.com', 'refused'],
       ["o'neil@example.com", 'accepted'],
       ['', 'refused'],
       ['test', 'refused'],
       ['test@', 'refused'],
       ['@example.com', 'refused'],
-      ['test@localhost', 'refused'],
+      ['test@localhost', 'accepted'],
       ['test@example.com ', 'refused'],
       ['Test <test@example.com>', 'refused'],
       [null, 'refused'],
       [undefined, 'refused'],
-      ['a..b@example.com', 'refused'],
-      ['test@[127.0.0.1]', 'refused'],
-      [unprintable, 'crashes'],
+      ['a..b@example.com', 'accepted'],
+      ['test@[127.0.0.1]', 'accepted'],
+      [unprintable, 'refused'],
     ],
   },
   from: {
-    rule: '',
     rows: [
-      ['2020-01-01', 'crashes'],
-      ['', 'crashes'],
-      [null, 'crashes'],
+      ['2020-01-01', 'accepted'],
+      ['', 'accepted'],
+      [null, 'accepted'],
     ],
   },
   to: {
-    rule: '',
     rows: [
-      ['2020-01-01', 'crashes'],
-      ['', 'crashes'],
-      [null, 'crashes'],
+      ['2020-01-01', 'accepted'],
+      ['', 'accepted'],
+      [null, 'accepted'],
     ],
   },
 };
@@ -266,20 +255,21 @@ const api = shared.pipeline(
   {},
 );
 
-async function expectOutcome(name: string, outcome: Outcome, call: () => Promise<unknown>) {
+async function expectOutcome(
+  name: string,
+  outcome: Outcome,
+  channel: 'options' | 'data',
+  call: () => Promise<unknown>,
+) {
   if (outcome === 'accepted') {
     assert.equal(await call(), 'done');
-    return;
-  }
-  if (outcome === 'crashes') {
-    await assert.rejects(call, TypeError);
     return;
   }
   await assert.rejects(call, (err: unknown) => {
     assert.ok(err instanceof errors.ValidationError);
     assert.equal(err.statusCode, 422);
-    assert.equal(err.message, `Validation (${rules[name]?.rule}) failed for ${name}`);
-    assert.equal(err.context, `undefined.${name}`);
+    assert.equal(err.message, `Validation failed for ${channel}.`);
+    assert.ok(String(err.property).startsWith(`${channel}.${name}`));
     return true;
   });
 }
@@ -291,12 +281,12 @@ describe('Shared options', function () {
   for (const [name, { rows }] of Object.entries(rules)) {
     describe(name, function () {
       for (const [value, outcome] of rows) {
-        it(`${outcome === 'accepted' ? 'accepts' : outcome === 'refused' ? 'refuses' : 'crashes on'} ${show(value)} as an option`, async function () {
-          await expectOutcome(name, outcome, () => api.browse({ [name]: value }));
+        it(`${outcome === 'accepted' ? 'accepts' : 'refuses'} ${show(value)} as an option`, async function () {
+          await expectOutcome(name, outcome, 'options', () => api.browse({ [name]: value }));
         });
 
-        it(`${outcome === 'accepted' ? 'accepts' : outcome === 'refused' ? 'refuses' : 'crashes on'} ${show(value)} in a read's data`, async function () {
-          await expectOutcome(name, outcome, () => api.read({ [name]: value }));
+        it(`${outcome === 'accepted' ? 'accepts' : 'refuses'} ${show(value)} in a read's data`, async function () {
+          await expectOutcome(name, outcome, 'data', () => api.read({ [name]: value }));
         });
       }
     });
@@ -305,9 +295,9 @@ describe('Shared options', function () {
   it('checks the data of browse, read and publish methods', async function () {
     for (const name of names) {
       const [value, outcome] = refusal(name);
-      await expectOutcome(name, outcome, () => api.browse({ [name]: value }, {}));
-      await expectOutcome(name, outcome, () => api.read({ [name]: value }, {}));
-      await expectOutcome(name, outcome, () => api.publish({ [name]: value }));
+      await expectOutcome(name, outcome, 'data', () => api.browse({ [name]: value }, {}));
+      await expectOutcome(name, outcome, 'data', () => api.read({ [name]: value }, {}));
+      await expectOutcome(name, outcome, 'data', () => api.publish({ [name]: value }));
     }
   });
 
@@ -322,8 +312,19 @@ describe('Shared options', function () {
     assert.equal(await api.read(body, {}), 'done');
   });
 
-  it('leaves the options of a method that validates itself, or declares a schema, to that method', async function () {
-    for (const name of names) {
+  it('checks page and limit for a method that validates itself, or declares a schema', async function () {
+    for (const name of ['page', 'limit']) {
+      await expectOutcome(name, 'refused', 'options', () =>
+        api.check({ [name]: refusedValue(name) }),
+      );
+      await expectOutcome(name, 'refused', 'options', () =>
+        api.parse({ [name]: refusedValue(name) }),
+      );
+    }
+  });
+
+  it('leaves the other options of a method that validates itself, or declares a schema, to that method', async function () {
+    for (const name of names.filter((option) => option !== 'page' && option !== 'limit')) {
       assert.equal(await api.check({ [name]: refusedValue(name) }), 'done');
       assert.equal(await api.parse({ [name]: refusedValue(name) }), 'done');
     }

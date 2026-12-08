@@ -110,13 +110,27 @@ stage passes the method's transforms, or an empty list, to the `prepareFilter` f
 utilities with the frame and the filter texts. A method with transforms fails with an
 `IncorrectUsageError` when the utilities have no `prepareFilter` function.
 
-Before any stage runs and before the cache key is built, the framework reads the `filter` option
-as text: a value that can be turned into text becomes that text, and a list becomes a list of
-texts. A value that cannot, such as the object `?filter[toString]=x` produces, is refused with a
-`ValidationError` (HTTP 422). The filter stage reads the option the same way when it runs, after
-validation, and hands `prepareFilter` its texts as a non-empty list (`FilterTexts`), or `null`
-when the option is absent, empty text or an empty list. The stage runs either way, so transforms
-can add conditions when there is no filter.
+Before any stage runs and before the cache key is built, the framework checks the shared options
+against one Zod schema in `src/shared-options.ts`. Each option is read as text: a number, a
+boolean or a string becomes its text, and a list becomes its items joined with commas, as lodash's
+`toString` does. `null` and `undefined` are refused like an empty value, except by `filter` and
+`name`, which accept them as they are. A value with no text form, such as the object
+`?page[toString]=x` produces, is refused.
+
+- `filter`, `page` and `limit` are checked for every method. `filter` is any text or a list of
+  texts; `page` is digits; `limit` is digits or `all`.
+- `id`, `columns`, `order`, `uuid`, `slug`, `name` and `email` are checked only for a method that
+  leaves validation to the framework, one with no `schema` and no `validation` function. For its
+  `browse`, `read` and `publish` methods they apply to its data as well.
+
+A value that fails is refused with a `ValidationError` (HTTP 422) whose property names the channel
+and the option, such as `options.page` or `data.slug`. Apart from `filter`, the options reach the
+method as they arrived.
+
+The filter stage reads the `filter` option the same way when it runs, after validation, and hands
+`prepareFilter` its texts as a non-empty list (`FilterTexts`), or `null` when the option is
+absent, empty text or an empty list. The stage runs either way, so transforms can add conditions
+when there is no filter.
 
 #### Examples
 

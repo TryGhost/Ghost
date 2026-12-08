@@ -435,7 +435,7 @@ function pipeline(
       frame.docName = docName;
       frame.method = method;
 
-      parseSharedOptions(frame);
+      parseSharedOptions(frame, apiImpl);
       const validatedRequest = apiImpl.schema
         ? await parseRequest(apiImpl.schema, frame)
         : undefined;

@@ -4151,9 +4151,6 @@ importers:
       '@tryghost/tpl':
         specifier: 'catalog:'
         version: 2.3.22
-      '@tryghost/validator':
-        specifier: 'catalog:'
-        version: 3.3.0
       lodash:
         specifier: 'catalog:'
         version: 4.18.1
