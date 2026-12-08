@@ -509,13 +509,24 @@ test('keeps an uncommitted edit when the file size limit stops every write', () 
   writeFileSync(pack, `${read(root, 'ghost/scripts/pack.mts')}// a local note\n`);
   const before = snapshot(root);
   const limit = Math.floor(Buffer.byteLength(before[3]!) / 1024) - 1;
-  const generator = fileURLToPath(new URL('../create-shared-module.ts', import.meta.url));
-  const script = `const { createSharedModule } = await import(${JSON.stringify(generator)});
-createSharedModule({ name: ${JSON.stringify(name)}, rootDir: ${JSON.stringify(root)} });`;
+  // The shell command and script are constant; the paths reach them through the environment.
   const result = spawnSync(
     'bash',
-    ['-c', `ulimit -f ${limit}; exec "$0" --input-type=module -e "$1"`, process.execPath, script],
-    { encoding: 'utf8', timeout: 60_000 },
+    ['-c', 'ulimit -f "$GX_LIMIT" && exec "$GX_NODE" --input-type=module -e "$GX_SCRIPT"'],
+    {
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: {
+        ...process.env,
+        GX_LIMIT: String(limit),
+        GX_NODE: process.execPath,
+        GX_GENERATOR: fileURLToPath(new URL('../create-shared-module.ts', import.meta.url)),
+        GX_NAME: name,
+        GX_ROOT: root,
+        GX_SCRIPT: `const { createSharedModule } = await import(process.env.GX_GENERATOR);
+createSharedModule({ name: process.env.GX_NAME, rootDir: process.env.GX_ROOT });`,
+      },
+    },
   );
   assert.notEqual(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stderr, /EFBIG|file too large/i);
