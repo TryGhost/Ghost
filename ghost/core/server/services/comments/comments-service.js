@@ -2,6 +2,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const moment = require('moment-timezone');
 const { builder: f, narrow, refine } = require('../../lib/filters');
+const { MemberCommentEvent } = require('../../../shared/events/member-comment-event');
 
 const messages = {
   commentNotFound: 'Comment could not be found',
@@ -117,8 +118,7 @@ class CommentsService {
     urlService,
     urlUtils,
     contentGating,
-    DomainEvents,
-    MemberCommentEvent,
+    eventBus,
     byNQL,
     t,
     createUnsubscribeUrl,
@@ -137,10 +137,7 @@ class CommentsService {
     this.urlService = urlService;
 
     /** @private */
-    this.DomainEvents = DomainEvents;
-
-    /** @private */
-    this.MemberCommentEvent = MemberCommentEvent;
+    this.eventBus = eventBus;
 
     /** @private */
     this.byNQL = byNQL;
@@ -833,13 +830,12 @@ class CommentsService {
       await this.sendNewCommentNotifications(model);
     }
 
-    this.DomainEvents.dispatch(
-      this.MemberCommentEvent.create({
-        memberId: member,
-        postId: post,
-        commentId: model.id,
-      }),
-    );
+    this.eventBus.emit(MemberCommentEvent, {
+      memberId: member,
+      postId: post,
+      commentId: model.id,
+      timestamp: new Date(),
+    });
 
     // Instead of returning the model, fetch it again, so we have all the relations properly fetched
     return await this.models.Comment.findOne({ id: model.id }, { ...options, require: true });
@@ -913,13 +909,12 @@ class CommentsService {
       await this.sendNewCommentNotifications(model);
     }
 
-    this.DomainEvents.dispatch(
-      this.MemberCommentEvent.create({
-        memberId: member,
-        postId: parentComment.get('post_id'),
-        commentId: model.id,
-      }),
-    );
+    this.eventBus.emit(MemberCommentEvent, {
+      memberId: member,
+      postId: parentComment.get('post_id'),
+      commentId: model.id,
+      timestamp: new Date(),
+    });
 
     // Instead of returning the model, fetch it again, so we have all the relations properly fetched
     return await this.models.Comment.findOne({ id: model.id }, { ...options, require: true });

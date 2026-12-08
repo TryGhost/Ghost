@@ -218,6 +218,7 @@ beforeEach(
 
 afterEach(async () => {
   const domainEvents = require('@tryghost/domain-events');
+  const eventBusTestHelpers = require('./event-bus');
 
   const timeout = setTimeout(() => {
     // eslint-disable-next-line no-console
@@ -230,8 +231,10 @@ afterEach(async () => {
   }, 2000);
 
   await domainEvents.allSettled();
+  await eventBusTestHelpers.allEventsSettled();
   // Once more for events emitted while the first round settled
   await domainEvents.allSettled();
+  await eventBusTestHelpers.allEventsSettled();
 
   clearTimeout(timeout);
 

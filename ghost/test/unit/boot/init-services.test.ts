@@ -32,6 +32,8 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const slackStop = sinon.stub().resolves();
   // Webhook listener registration is synchronous in production; boot awaits whatever it returns.
   const webhooks = sinon.stub();
+  const registerEventSubscribers = sinon.stub();
+  const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
   const register = sinon.stub();
   const signingKeys = {};
   const start = sinon.stub().resolves();
@@ -40,6 +42,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const automations = sinon.stub();
   const reschedule = sinon.stub().resolves();
   const jobsService = { start };
+  const eventBus = { emit: sinon.stub(), register: sinon.stub() };
   const genericService = {
     init: async () => {},
     listen() {},
@@ -48,7 +51,11 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     service: {},
   };
   const scheduler = { run() {}, rescheduleOnBoot };
-  const site = { adapterManager: { getAdapter: () => scheduler }, mail: { senderPolicy: {} } };
+  const site = {
+    adapterManager: { getAdapter: () => scheduler },
+    mail: { senderPolicy: {} },
+    eventBus,
+  };
   // Permissive: initServices has many dependencies, and only those listed here matter to these
   // tests. Every other dependency gets a generic service.
   const initServices = loadBootFunction(
@@ -82,6 +89,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/tiers': { default: { init: tiers } },
       './server/services/member-attribution': { default: { init: memberAttribution } },
       './server/services/staff': { default: { init: staff } },
+      './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
       './server/services/link-tracking': { init: linkTracking },
       './server/services/member-welcome-emails': { default: { init: memberWelcomeEmails } },
       './server/services/webhooks': { listen: webhooks },
@@ -93,6 +101,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/stats': { default: { init: stats } },
       './server/services/editor-presence': { default: { init: editorPresence } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
+      './register-event-subscribers': {
+        registerInInitServices: registerEventSubscribers,
+      },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
@@ -138,6 +149,9 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     indexnowStop,
     slack,
     slackStop,
+    eventBus,
+    lastSeenAtUpdater,
+    registerEventSubscribers,
     register,
     signingKeys,
     start,
@@ -465,4 +479,15 @@ it('propagates a synchronous automations init error without post rescheduling', 
   sinon.assert.calledOnce(boot.start);
   sinon.assert.calledOnce(boot.automations);
   sinon.assert.notCalled(boot.reschedule);
+});
+
+it('registers event subscribers after services initialize and before jobs start', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  sinon.assert.calledOnceWithExactly(boot.registerEventSubscribers, {
+    eventBus: sinon.match.same(boot.eventBus),
+    lastSeenAtUpdater: sinon.match.same(boot.lastSeenAtUpdater),
+  });
+  sinon.assert.callOrder(boot.memberWelcomeEmails, boot.registerEventSubscribers, boot.start);
 });

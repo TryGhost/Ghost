@@ -3,7 +3,7 @@
 // root imports, because it names types only boot needs, such as Better Auth's.
 import type { Logger } from '#foundation/logging';
 import type { GhostAuth } from './server/auth/better-auth';
-import type { GhostAdapterManager, SharedDependencies } from './site-dependencies';
+import type { GhostAdapterManager, GhostEventBus, SharedDependencies } from './site-dependencies';
 
 /**
  * The one object bootstrap passes `core/boot.js`. Each member builds or returns
@@ -17,6 +17,12 @@ export interface BootComposition {
   provideLogger(): Logger;
   /** Returns Ghost's adapter manager. Boot calls it right after the logger and validates it later. */
   provideAdapterManager(): GhostAdapterManager;
+  /**
+   * Returns Ghost's typed event bus. Boot calls it before `initCore`, and on each
+   * later boot in the process, which clears the subscribers before registering
+   * them again. Every call returns the same bus.
+   */
+  provideEventBus(): GhostEventBus;
   /**
    * Starts the shared modules and returns their public interfaces. Boot calls
    * it in initCore, before settings, and on each later boot in the process.
