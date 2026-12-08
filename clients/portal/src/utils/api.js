@@ -1,6 +1,7 @@
 import { HumanReadableError } from './errors';
 import { fetchWithEdgeChallenge } from './edge-challenge';
 import { transformApiSiteData, transformApiTiersData, getUrlHistory } from './helpers';
+import { journey } from '../telemetry';
 
 /** @param {{siteUrl?: string, apiUrl?: string, apiKey?: string}} options */
 function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
@@ -636,14 +637,14 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
           ? new URL(window.location.href)
           : new URL(siteUrl);
         checkoutSuccessUrl.searchParams.set('stripe', 'success');
-        successUrl = checkoutSuccessUrl.href;
+        successUrl = journey.returnUrl(checkoutSuccessUrl.href);
       }
       if (!cancelUrl) {
         const checkoutCancelUrl = window.location.href.startsWith(siteUrlObj.href)
           ? new URL(window.location.href)
           : new URL(siteUrl);
         checkoutCancelUrl.searchParams.set('stripe', 'cancel');
-        cancelUrl = checkoutCancelUrl.href;
+        cancelUrl = journey.returnUrl(checkoutCancelUrl.href);
       }
       const metadataObj = {
         name,
@@ -687,6 +688,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
             const errMssg = err.message || 'Failed to signup, please try again.';
             const error = new Error(errMssg);
             error.code = err.code;
+            error.type = err.type;
             throw error;
           }
           return res.json();

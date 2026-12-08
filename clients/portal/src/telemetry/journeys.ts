@@ -75,3 +75,8 @@ export function canReturn(value: string): value is JourneyWith<'returned'> {
 export function isEntry(value: string): value is Entry {
   return entries.some((entry) => entry === value);
 }
+
+export function handsOffTo(journey: JourneyName, handoff: Handoff): boolean {
+  const handoffs: readonly Handoff[] = journeys[journey].handoffs;
+  return handoffs.includes(handoff);
+}

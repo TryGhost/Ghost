@@ -4,6 +4,7 @@ import { HumanReadableError, chooseBestErrorMessage } from './utils/errors';
 import { t } from './utils/i18n';
 import { fetchWithEdgeChallenge } from './utils/edge-challenge';
 import { journey } from './telemetry';
+import { refusalIn } from './telemetry/failures';
 
 function displayErrorIfElementExists(errorEl, message) {
   if (errorEl) {
@@ -198,6 +199,8 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
   if (urlHistory) {
     metadata.urlHistory = urlHistory;
   }
+  const journeyName = member ? 'upgrade' : 'sign_up_paid';
+  journey.submit(journeyName, 'theme_button');
 
   return fetch(`${siteUrl}/members/api/session`, {
     credentials: 'same-origin',
@@ -221,14 +224,16 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
           cancelUrl: checkoutCancelUrl,
           metadata,
         }),
-      }).then(function (res) {
+      }).then(async function (res) {
         if (!res.ok) {
+          journey.fail(journeyName, await refusalIn(res));
           throw new Error(t('Could not create Stripe checkout session'));
         }
         return res.json();
       });
     })
     .then(function (responseBody) {
+      journey.handOff(journeyName, 'stripe');
       if (responseBody.url) {
         return window.location.assign(responseBody.url);
       }
@@ -244,6 +249,7 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
         });
     })
     .catch(function (err) {
+      journey.fail(journeyName, err);
       console.error(err);
       el.addEventListener('click', clickHandler);
       el.classList.remove('loading');

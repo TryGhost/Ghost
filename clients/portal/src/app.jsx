@@ -181,7 +181,11 @@ export default class App extends React.Component {
     const pageShown = (state) =>
       state.initStatus === 'success' && state.showPopup ? this.getContextPage(state) : null;
     if (pageShown(prevState) !== pageShown(this.state)) {
-      readerSees({ page: pageShown(this.state), signedIn: Boolean(this.state.member) });
+      readerSees({
+        page: pageShown(this.state),
+        signedIn: Boolean(this.state.member),
+        paid: isPaidMember({ member: this.state.member ?? undefined }),
+      });
     }
 
     if (this.state.initStatus === 'success' && prevState.initStatus !== this.state.initStatus) {

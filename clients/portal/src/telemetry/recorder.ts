@@ -1,5 +1,5 @@
 import { classifyFailure } from './failures';
-import { allows, canReturn, isEntry } from './journeys';
+import { allows, canReturn, handsOffTo, isEntry } from './journeys';
 import type { Entry, HandoffOf, JourneyName, JourneyWith, Outcome, Step } from './journeys';
 
 export type JourneyRecord = {
@@ -188,7 +188,7 @@ export function createRecorder() {
     },
 
     handOff<J extends JourneyWith<'handed_off'>>(name: J, to: HandoffOf<J>) {
-      if (open?.name === name) {
+      if (open?.name === name && handsOffTo(name, to)) {
         report('handed_off', { 'portal.journey.handoff': to });
       }
     },

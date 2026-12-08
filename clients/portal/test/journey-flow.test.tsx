@@ -1,10 +1,11 @@
 import App from '../src/app';
-import { formSubmitHandler } from '../src/data-attributes';
+import { formSubmitHandler, planClickHandler } from '../src/data-attributes';
 import setupGhostApi from '../src/utils/api';
-import { site as FixtureSite } from './utils/test-fixtures';
+import { member as FixtureMember, site as FixtureSite } from './utils/test-fixtures';
 import { appRender, fireEvent, within } from './utils/test-utils';
 import {
   TELEMETRY_PATH,
+  requestsTo,
   sentSteps,
   stepNames,
   telemetryRequests,
@@ -16,6 +17,8 @@ const SITE_URL = 'https://portal.localhost';
 const EMAIL = 'jamie@example.com';
 const NAME = 'Jamie Larsen';
 const TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
+const CHECKOUT_PATH = '/members/api/create-stripe-checkout-session/';
+const CHECKOUT_URL = 'https://checkout.stripe.com/c/pay/session';
 const realLocation = window.location;
 const locationAssign = vi.fn<(url: string) => void>();
 
@@ -38,11 +41,19 @@ function setLocation(url: string) {
 const returningAs = (name: string, entry = 'portal', startedAt = Date.now() - 90_000) =>
   `portal_journey=${TRACE_ID}.${name}.${entry}.${startedAt}`;
 
+const settled = () =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, 50);
+  });
+
 function serve(routes: Routes = {}) {
   const answers: Routes = {
     '/members/api/integrity-token/': () => new Response('integrity-token'),
     '/members/api/send-magic-link/': () => json({ otc_ref: 'otc-ref' }, 201),
     '/members/api/verify-otc/': () => json({ redirectUrl: `${SITE_URL}/?action=signin` }),
+    '/members/api/session/': () => new Response('identity'),
+    '/members/api/session': () => new Response('identity'),
+    [CHECKOUT_PATH]: () => json({ url: CHECKOUT_URL }),
     [TELEMETRY_PATH]: () => new Response(null, { status: 204 }),
     ...routes,
   };
@@ -53,14 +64,22 @@ function serve(routes: Routes = {}) {
   });
 }
 
+type Member = typeof FixtureMember.free | typeof FixtureMember.paid | null;
+
 async function openPortal({
   site = FixtureSite.singleTier.basic,
+  member = null,
   showPopup = true,
   reporting = true,
+}: {
+  site?: typeof FixtureSite.singleTier.basic;
+  member?: Member;
+  showPopup?: boolean;
+  reporting?: boolean;
 } = {}) {
   const api = setupGhostApi({ siteUrl: SITE_URL, apiUrl: '', apiKey: '' });
   api.member.customFields = vi.fn().mockResolvedValue([]);
-  api.init = vi.fn().mockResolvedValue({ site: { ...site, url: `${SITE_URL}/` }, member: null });
+  api.init = vi.fn().mockResolvedValue({ site: { ...site, url: `${SITE_URL}/` }, member });
   const utils = appRender(
     <App
       api={api}
@@ -406,6 +425,228 @@ describe('Journey telemetry', () => {
       expect(stepNames(steps)).toEqual(['sign_up_free:returned', 'sign_up_free:ended']);
       expect(steps[1]?.traceId).toBe(TRACE_ID);
       expect(steps[1]?.attributes['portal.journey.result']).toBe('success');
+    });
+  });
+
+  describe('sign up paid', () => {
+    test('reports the steps up to Stripe and carries the journey in the return URLs', async () => {
+      const fetchSpy = serve();
+      const { portal } = await openPortal();
+
+      fireEvent.click(portal.getByText('Monthly'));
+      submitEmail(portal, 'Continue');
+
+      await vi.waitFor(() => expect(locationAssign).toHaveBeenCalledWith(CHECKOUT_URL));
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(3));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual([
+        'sign_up_paid:started',
+        'sign_up_paid:submitted',
+        'sign_up_paid:handed_off',
+      ]);
+      expect(new Set(steps.map((step) => step.traceId)).size).toBe(1);
+      expect(steps[2]?.attributes['portal.journey.handoff']).toBe('stripe');
+      const [checkout] = requestsTo(fetchSpy.mock.calls, CHECKOUT_PATH);
+      const returning = `portal_journey=${steps[0]?.traceId}\\.sign_up_paid\\.portal\\.\\d{13}"`;
+      expect(checkout?.body).toMatch(new RegExp(`stripe=success&${returning}`));
+      expect(checkout?.body).toMatch(new RegExp(`stripe=cancel&${returning}`));
+      for (const request of telemetryRequests(fetchSpy.mock.calls)) {
+        expect(request.body).not.toContain(EMAIL);
+        expect(request.body).not.toContain(NAME);
+      }
+    });
+
+    test('hands off to a sign-in email when the email already has a subscription', async () => {
+      const fetchSpy = serve({
+        [CHECKOUT_PATH]: () =>
+          json(
+            {
+              errors: [
+                {
+                  message: 'A subscription exists for this Member.',
+                  type: 'NoPermissionError',
+                  code: 'CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION',
+                },
+              ],
+            },
+            403,
+          ),
+      });
+      const { portal } = await openPortal();
+
+      fireEvent.click(portal.getByText('Monthly'));
+      submitEmail(portal, 'Continue');
+      await portal.findByText(/Now check your email/i);
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(3));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual([
+        'sign_up_paid:started',
+        'sign_up_paid:submitted',
+        'sign_up_paid:handed_off',
+      ]);
+      expect(steps[2]?.attributes['portal.journey.handoff']).toBe('email');
+    });
+
+    test.each([
+      ['success', 'success'],
+      ['cancel', 'abandoned'],
+    ])('continues the journey when the reader returns with stripe=%s', async (stripe, result) => {
+      setLocation(`${SITE_URL}/?stripe=${stripe}&${returningAs('sign_up_paid')}`);
+      const fetchSpy = serve();
+      const replaceState = vi
+        .spyOn(window.history, 'replaceState')
+        .mockImplementation(() => undefined);
+      await openPortal({ showPopup: false });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(2));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual(['sign_up_paid:returned', 'sign_up_paid:ended']);
+      expect(steps.map((step) => step.traceId)).toEqual([TRACE_ID, TRACE_ID]);
+      expect(steps[1]?.attributes['portal.journey.result']).toBe(result);
+      expect(replaceState).toHaveBeenCalledWith({}, '', `/?stripe=${stripe}`);
+    });
+
+    test('reports one paid sign-up when the reader returns signed in by a sign-up link', async () => {
+      setLocation(
+        `${SITE_URL}/?stripe=success&${returningAs('sign_up_paid')}&action=signup&success=true`,
+      );
+      const fetchSpy = serve();
+      await openPortal({ member: FixtureMember.paid, showPopup: false });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(2));
+      await settled();
+
+      expect(stepNames(sentSteps(fetchSpy.mock.calls))).toEqual([
+        'sign_up_paid:returned',
+        'sign_up_paid:ended',
+      ]);
+    });
+
+    test('continues the journey on a welcome page', async () => {
+      setLocation(`${SITE_URL}/welcome/?success=true&action=signup&${returningAs('sign_up_paid')}`);
+      const fetchSpy = serve();
+      await openPortal({ member: FixtureMember.paid, showPopup: false });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(2));
+      await settled();
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual(['sign_up_paid:returned', 'sign_up_paid:ended']);
+      expect(steps[1]?.traceId).toBe(TRACE_ID);
+      expect(steps[1]?.attributes['portal.journey.result']).toBe('success');
+    });
+
+    test('reports a checkout started from a theme button', async () => {
+      const fetchSpy = serve();
+      const button = document.createElement('a');
+      button.setAttribute('data-members-plan', 'monthly');
+
+      await planClickHandler({
+        event: { preventDefault: () => undefined },
+        el: button,
+        errorEl: null,
+        siteUrl: SITE_URL,
+        site: FixtureSite.singleTier.basic,
+        member: null,
+        clickHandler: () => undefined,
+      });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(3));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual([
+        'sign_up_paid:started',
+        'sign_up_paid:submitted',
+        'sign_up_paid:handed_off',
+      ]);
+      expect(steps[0]?.attributes['portal.journey.entry']).toBe('theme_button');
+    });
+  });
+
+  describe('upgrade', () => {
+    test('reports a free member choosing a paid plan', async () => {
+      setLocation(`${SITE_URL}/#/portal/account/plans`);
+      const fetchSpy = serve();
+      const { portal } = await openPortal({ member: FixtureMember.free });
+
+      fireEvent.click(await portal.findByText('Monthly'));
+      fireEvent.click(await portal.findByRole('button', { name: 'Continue' }));
+
+      await vi.waitFor(() => expect(locationAssign).toHaveBeenCalledWith(CHECKOUT_URL));
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(3));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual([
+        'upgrade:started',
+        'upgrade:submitted',
+        'upgrade:handed_off',
+      ]);
+      expect(steps[0]?.attributes['portal.journey.entry']).toBe('link');
+      expect(steps[2]?.attributes['portal.journey.handoff']).toBe('stripe');
+    });
+
+    test('continues the journey when a member returns from Stripe', async () => {
+      setLocation(`${SITE_URL}/?stripe=success&${returningAs('upgrade')}`);
+      const fetchSpy = serve();
+      await openPortal({ member: FixtureMember.free, showPopup: false });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(2));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual(['upgrade:returned', 'upgrade:ended']);
+      expect(steps[1]?.traceId).toBe(TRACE_ID);
+      expect(steps[1]?.attributes['portal.journey.result']).toBe('success');
+    });
+  });
+
+  describe('change tier', () => {
+    const subscriptionPath = `/members/api/subscriptions/${FixtureMember.paid.subscriptions[0]?.id}/`;
+
+    async function changePlan(routes: Routes) {
+      setLocation(`${SITE_URL}/#/portal/account/plans`);
+      const fetchSpy = serve({
+        '/members/api/member/': () => json(FixtureMember.paid),
+        ...routes,
+      });
+      const { portal } = await openPortal({ member: FixtureMember.paid });
+
+      fireEvent.click(await portal.findByRole('button', { name: 'Choose' }));
+      fireEvent.click(await portal.findByRole('button', { name: 'Confirm' }));
+      return fetchSpy;
+    }
+
+    test('reports a paid member changing plan without leaving the browser', async () => {
+      const fetchSpy = await changePlan({ [subscriptionPath]: () => json({}) });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(3));
+      const steps = sentSteps(fetchSpy.mock.calls);
+
+      expect(stepNames(steps)).toEqual([
+        'change_tier:started',
+        'change_tier:submitted',
+        'change_tier:ended',
+      ]);
+      expect(new Set(steps.map((step) => step.traceId)).size).toBe(1);
+      expect(steps[2]?.attributes['portal.journey.result']).toBe('success');
+    });
+
+    test('names Ghost as the owner when the change fails on the server', async () => {
+      const fetchSpy = await changePlan({
+        [subscriptionPath]: () =>
+          json({ errors: [{ message: 'Oops', type: 'InternalServerError' }] }, 500),
+      });
+
+      await vi.waitFor(() => expect(sentSteps(fetchSpy.mock.calls)).toHaveLength(3));
+
+      expect(sentSteps(fetchSpy.mock.calls)[2]?.attributes).toMatchObject({
+        'portal.journey.name': 'change_tier',
+        'portal.journey.result': 'failure',
+        'portal.journey.owner': 'ghost',
+      });
     });
   });
 

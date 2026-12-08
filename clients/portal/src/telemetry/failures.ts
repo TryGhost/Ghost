@@ -38,6 +38,17 @@ function textField(
   return typeof found === 'string' && found !== '' ? found : undefined;
 }
 
+export async function refusalIn(response: Response): Promise<unknown> {
+  try {
+    const body: unknown = await response.clone().json();
+    const errors: unknown =
+      typeof body === 'object' && body !== null ? Reflect.get(body, 'errors') : [];
+    return Array.isArray(errors) ? errors[0] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function classifyFailure(error: unknown): { owner: Owner; errorType: string } {
   const code = textField(error, 'code');
   const type = textField(error, 'type');

@@ -42,6 +42,19 @@ function textOf(body: BodyInit | null | undefined): string {
   return ArrayBuffer.isView(body) ? new TextDecoder().decode(body) : '';
 }
 
+export function requestsTo(
+  calls: FetchCall[],
+  path: string,
+): { url: string; body: string; headers: Headers }[] {
+  return calls
+    .map(([input, init]) => ({
+      url: urlOf(input),
+      body: textOf(init?.body),
+      headers: new Headers(init?.headers),
+    }))
+    .filter(({ url }) => url.includes(path));
+}
+
 export function telemetryRequests(calls: FetchCall[]): { url: string; body: string }[] {
   return calls
     .map(([input, init]) => ({ url: urlOf(input), body: textOf(init?.body) }))
