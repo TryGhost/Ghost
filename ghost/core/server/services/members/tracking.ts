@@ -144,6 +144,19 @@ const STRIPE_SESSION_START_OWNERS: Record<StripeSessionStartRefusalReason, Refus
   stripe_access_revoked: 'site',
 };
 
+export type EmailChangeStartRefusalReason =
+  | 'identity_missing'
+  | 'identity_invalid'
+  | 'email_domain_blocked'
+  | 'email_taken';
+
+const EMAIL_CHANGE_START_OWNERS: Record<EmailChangeStartRefusalReason, RefusalOwner> = {
+  identity_missing: 'buyer',
+  identity_invalid: 'buyer',
+  email_domain_blocked: 'buyer',
+  email_taken: 'buyer',
+};
+
 export type TierChangeRefusalReason =
   | 'answers_invalid'
   | 'stripe_access_revoked'
@@ -243,6 +256,18 @@ export function membersTracking({
         'members.payment_method.start',
         STRIPE_SESSION_START_OWNERS,
         stripeAccessRevoked,
+        start,
+      );
+    },
+
+    emailChangeStart(
+      start: (attempt: CommandAttempt<EmailChangeStartRefusalReason>) => Promise<unknown>,
+    ): Promise<void> {
+      return trackCommand(
+        tracer,
+        'members.email_change.start',
+        EMAIL_CHANGE_START_OWNERS,
+        () => undefined,
         start,
       );
     },

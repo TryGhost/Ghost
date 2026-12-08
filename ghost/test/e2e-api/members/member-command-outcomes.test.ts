@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const DomainEvents = require('@tryghost/domain-events');
+const sinon = require('sinon');
+const settingsCache = require('../../../core/shared/settings-cache');
+const { GhostMailer } = require('../../../core/server/lib/mail');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
 
@@ -220,6 +223,69 @@ describe('Member commands as recorded for dashboards', function () {
       expect(starts()).toMatchObject([
         { event: { outcome: 'failure' }, error: { type: 'StripeAPIError' } },
       ]);
+    });
+  });
+
+  describe('changing email address', function () {
+    const starts = () => metrics.tracked('members.email_change.start');
+
+    it('records a confirmation link sent', async function () {
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ identity: await identityOf(), email: `new-${email}` })
+        .expectStatus(201);
+
+      expect(starts()).toMatchObject([
+        { event: { outcome: 'success' }, labels: { result: 'handled' } },
+      ]);
+    });
+
+    it('records a change to an address another member holds as refused', async function () {
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ identity: await identityOf(), email: 'member1@test.com' })
+        .expectStatus(201);
+
+      expect(starts()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { result: 'refused', reason: 'email_taken', owner: 'buyer' },
+        },
+      ]);
+    });
+
+    it('records a change to a blocked domain as refused', async function () {
+      settingsCache.set('all_blocked_email_domains', { value: ['blocked.example'] });
+
+      try {
+        await membersAgent
+          .post('/api/member/email/')
+          .body({ identity: await identityOf(), email: 'new@blocked.example' })
+          .expectStatus(400);
+      } finally {
+        settingsCache.set('all_blocked_email_domains', { value: [] });
+      }
+
+      expect(starts()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { result: 'refused', reason: 'email_domain_blocked', owner: 'buyer' },
+        },
+      ]);
+    });
+
+    it('records a confirmation link that failed to send', async function () {
+      GhostMailer.prototype.sendMail.restore();
+      sinon
+        .stub(GhostMailer.prototype, 'sendMail')
+        .rejects(new Error('The mail server went away.'));
+
+      await membersAgent
+        .post('/api/member/email/')
+        .body({ identity: await identityOf(), email: `new-${email}` })
+        .expectStatus(500);
+
+      expect(starts()).toMatchObject([{ event: { outcome: 'failure' } }]);
     });
   });
 });
