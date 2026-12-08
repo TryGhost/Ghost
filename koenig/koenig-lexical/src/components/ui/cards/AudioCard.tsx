@@ -53,7 +53,7 @@ function EmptyAudioCard({
                     desc='Click to upload an audio file'
                     errorDataTestId="audio-upload-errors"
                     errors={errors}
-                    filePicker={() => openFileSelection({fileInputRef: fileInputRef})}
+                    filePicker={() => openFileSelection({fileInputRef})}
                     icon='audio'
                     isDraggedOver={audioDragHandler.isDraggedOver}
                     placeholderRef={audioDragHandler.setRef}
@@ -61,7 +61,7 @@ function EmptyAudioCard({
                 />
                 <AudioUploadForm
                     fileInputRef={onFileInputRef}
-                    filePicker={() => openFileSelection({fileInputRef: fileInputRef})}
+                    filePicker={() => openFileSelection({fileInputRef})}
                     mimeTypes={audioMimeTypes}
                     onFileChange={onFileChange}
                 />
@@ -134,14 +134,14 @@ function AudioThumbnail({
                     className="flex size-20 cursor-pointer items-center justify-center"
                     data-testid="upload-thumbnail"
                     type="button"
-                    onClick={() => openFileSelection({fileInputRef: fileInputRef})}
+                    onClick={() => openFileSelection({fileInputRef})}
                 >
                     {(isEditing && <FilePlaceholderIcon className="ease-inx size-6 text-white transition-all duration-75 group-hover:scale-105" />) || <AudioFileIcon className="size-6 text-white" />}
                 </button>
                 <ImageUploadForm
                     disabled={!isEditing}
                     fileInputRef={onFileInputRef}
-                    filePicker={() => openFileSelection({fileInputRef: fileInputRef})}
+                    filePicker={() => openFileSelection({fileInputRef})}
                     mimeTypes={mimeTypes}
                     onFileChange={onFileChange}
                 />

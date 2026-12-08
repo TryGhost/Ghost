@@ -1,16 +1,13 @@
-import nql from '@tryghost/nql';
 import assert from 'assert/strict';
 import { Knex } from 'knex';
+import mingo from 'mingo';
 import {
   BookshelfRepository,
   ModelClass,
   ModelInstance,
 } from '../../../../../../core/server/services/recommendations/service/bookshelf-repository';
-import {
-  type FilterOptions,
-  type FilterTransformer,
-  ResolvedFilter,
-} from '../../../../../../core/server/models/base/plugins/resolved-filter';
+import { type Condition, type ParsedFilter } from '../../../../../../core/server/lib/filters';
+import { ResolvedFilter } from '../../../../../../core/server/models/base/plugins/resolved-filter';
 
 type SimpleEntity = {
   id: string;
@@ -51,8 +48,6 @@ class SimpleBookshelfRepository extends BookshelfRepository<string, SimpleEntity
   }
 }
 
-// A fake model that resolves its filter without any work of its own and filters the items it
-// holds in memory with NQL
 class Model implements ModelClass<string> {
   items: ModelInstance<string>[] = [];
 
@@ -124,11 +119,11 @@ class Model implements ModelClass<string> {
     return Promise.resolve(item);
   }
 
-  async resolveFilter(options: { filter?: string; mongoTransformer?: FilterTransformer }) {
+  async resolveFilter(options: { filter?: Condition }) {
     return new ResolvedFilter(
       { ...options },
       {
-        collection: (resolved) => this.filtered(resolved),
+        collection: () => this.filtered(options.filter?.node),
         apply: () => {
           throw new Error('The repository only builds new queries');
         },
@@ -136,17 +131,14 @@ class Model implements ModelClass<string> {
     );
   }
 
-  filtered({ filter, mongoTransformer }: Readonly<FilterOptions>) {
-    // Filter all items by filter and mongoTransformer
+  filtered(filter: ParsedFilter | undefined) {
     if (!filter) {
       return this;
     }
-    const n = nql(filter, {
-      transformer: mongoTransformer,
-    });
+    const query = new mingo.Query(filter);
 
     const duplicate = new Model();
-    duplicate.items = this.items.filter((item) => n.queryJSON(item));
+    duplicate.items = this.items.filter((item) => query.test(item));
     return duplicate;
   }
 

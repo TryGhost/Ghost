@@ -1,7 +1,6 @@
 import { useMobileFilters } from '@tryghost/shade/patterns';
 import { METAFIELDS_FIELD_PREFIX } from '@/members/member-fields';
 import { keyBelow } from '@/shared/filters';
-import ManageViewPopover from './manage-view-popover';
 import React, { useCallback, useMemo } from 'react';
 import { type Filter, FilterBar, Filters } from '@tryghost/shade/patterns';
 import { cn } from '@tryghost/shade/utils';
@@ -31,22 +30,23 @@ import {
   usePostResourceValueSource,
   useTierValueSource,
 } from '@/shared/filter-sources';
-import type { Segment } from '@tryghost/admin-x-framework/api/segments';
+import { useMembersScreen } from '@/members/members-screen-context';
+import {
+  FilterActionsPlacementContext,
+  useFilterActionsPlacement,
+} from './filter-actions-placement';
 
 interface MembersFiltersProps {
   mobileBarContainer?: HTMLElement | null;
   filters: Filter[];
   multipleActiveSubscriptionsCount: number;
-  nql?: string;
   onFiltersChange: (filters: Filter[]) => void;
-  savedViews?: Segment[];
-  activeView?: Segment | null;
-  /** Inside another control: no keyboard shortcut, and no page actions. */
+  sheetClear?: { label: string; onSelect: () => void };
+  children?: React.ReactNode;
+  /** Inside another control: no keyboard shortcut, and no page padding. */
   embedded?: boolean;
   /** Stands in for the trigger while there is no filter. */
   addButton?: React.ReactNode;
-  /** Shows Clear while embedded. */
-  clearable?: boolean;
 }
 
 const EMPTY_OFFERS: typeof buildOfferOptions extends (offers: infer T) => unknown ? T : never = [];
@@ -94,13 +94,11 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   filters,
   mobileBarContainer,
   multipleActiveSubscriptionsCount,
-  nql,
   onFiltersChange,
-  savedViews = [],
-  activeView,
+  sheetClear,
+  children,
   embedded = false,
   addButton,
-  clearable = false,
 }) => {
   const { data: offersData } = useBrowseOffers({});
   const { data: newslettersData } = useBrowseNewsletters({ searchParams: { limit: '100' } });
@@ -195,67 +193,69 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   const mobile = useMobileFilters();
   const hasFilters = filters.length > 0;
 
-  const clearAndSaveButtons = hasFilters ? (
-    <FilterBar.Actions data-testid="members-filter-actions" gap="sm">
-      <FilterBar.Action
-        className="hidden items-center lg:inline-flex"
-        type="button"
-        variant="ghost"
-        onClick={() => onFiltersChange([])}
-      >
-        Clear
-      </FilterBar.Action>
-      {nql && (
-        <ManageViewPopover
-          activeView={activeView}
-          existingViews={savedViews}
-          filter={nql}
-          onDeleted={() => onFiltersChange([])}
-        />
-      )}
-    </FilterBar.Actions>
-  ) : undefined;
-
-  const clearOnly = (
-    <FilterBar.Actions>
-      <FilterBar.Action type="button" variant="ghost" onClick={() => onFiltersChange([])}>
-        Clear
-      </FilterBar.Action>
-    </FilterBar.Actions>
-  );
+  const hasActions = React.Children.toArray(children).length > 0;
+  const actions =
+    hasActions && hasFilters ? (
+      <FilterActionsPlacementContext.Provider value="bar">
+        <FilterBar.Actions data-testid="members-filter-actions" gap="sm">
+          {children}
+        </FilterBar.Actions>
+      </FilterActionsPlacementContext.Provider>
+    ) : undefined;
 
   return (
-    <Filters
-      addButton={addButton && !hasFilters ? addButton : <Filters.Trigger />}
-      barContainer={mobileBarContainer}
-      className={
-        mobile || embedded
-          ? cn(clearable && '[&>button]:order-last')
-          : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
-      }
+    <>
+      <Filters
+        addButton={addButton && !hasFilters ? addButton : <Filters.Trigger />}
+        barContainer={mobileBarContainer}
+        className={
+          mobile || embedded
+            ? cn(embedded && hasActions && '[&>button]:order-last')
+            : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
+        }
 
-      clearButton={clearable ? clearOnly : clearAndSaveButtons}
-      fields={filterFields}
-      filters={displayFilters}
-      inlineActions={
-        nql ? (
-          <ManageViewPopover
-            activeView={activeView}
-            existingViews={savedViews}
-            filter={nql}
-            onDeleted={() => onFiltersChange([])}
-          />
-        ) : undefined
-      }
-      keyboardShortcut={embedded ? undefined : 'f'}
-      popoverAlign="start"
-      popoverContentClassName="z-[80] w-[280px] [&_[data-slot=command-list]]:max-h-[450px]"
-      showClearButton={hasFilters && (!embedded || clearable)}
-      allowMultiple
-      showSearchInput
-      onChange={handleFiltersChange}
-    />
+        clearButton={actions}
+        clearButtonText={sheetClear?.label}
+        fields={filterFields}
+        filters={displayFilters}
+        inlineActions={
+          hasActions ? (
+            <FilterActionsPlacementContext.Provider value="sheet">
+              {children}
+            </FilterActionsPlacementContext.Provider>
+          ) : undefined
+        }
+        keyboardShortcut={embedded ? undefined : 'f'}
+        popoverAlign="start"
+        popoverContentClassName="z-[80] w-[280px] [&_[data-slot=command-list]]:max-h-[450px]"
+        showClearButton={Boolean(actions)}
+        allowMultiple
+        showSearchInput
+        onChange={handleFiltersChange}
+        onClear={sheetClear?.onSelect}
+      />
+    </>
   );
 };
+
+export function ClearFiltersButton() {
+  const placement = useFilterActionsPlacement();
+  const { filters } = useMembersScreen();
+
+  if (placement === 'sheet') {
+    return null;
+  }
+
+  return (
+    <FilterBar.Action
+      className="hidden items-center lg:inline-flex"
+      type="button"
+      variant="ghost"
+      onClick={() => filters.setFilters([])}
+    >
+      Clear
+    </FilterBar.Action>
+  );
+}
 
 export default MembersFilters;

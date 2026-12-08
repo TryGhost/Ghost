@@ -79,6 +79,21 @@ describe('Active label automation lookup', () => {
     expect(result.current).toMatchObject({ data: [], isError: false });
   });
 
+  it('returns no references for an automation deactivated after browse', async () => {
+    fetchApi.mockResolvedValueOnce({ automations: [summary] }).mockResolvedValueOnce({
+      automations: [
+        {
+          ...summary,
+          status: 'inactive',
+          trigger_rules: [{ trigger_type: 'label_added', label_id: null }],
+        },
+      ],
+    });
+    const { result } = renderLookup(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current).toMatchObject({ data: [], isError: false });
+  });
+
   it.each([404, 500])(
     'reports a %s lookup failure and retries with only active trigger references',
     async (status) => {

@@ -4,7 +4,7 @@ const path = require('path');
 const security = require('@tryghost/security');
 const request = require('@tryghost/request');
 const errors = require('@tryghost/errors');
-const { limitService } = require('../../services/limits');
+const { getLimitService } = require('../../../composition/limits');
 const { setFromZip } = require('./storage');
 
 const messages = {
@@ -19,17 +19,19 @@ const messages = {
 const installFromGithub = async (ref) => {
   const [org, repo] = ref.toLowerCase().split('/');
 
-  if (limitService.isLimited('customThemes')) {
+  if (getLimitService().isLimited('customThemes')) {
     // The custom theme limit might consist of only one single theme, so we can't rely on
     // the org alone to determine if the request is allowed or not.
-    const noOtherThemesAllowed = limitService.limits.customThemes?.allowlist?.length === 1;
+    const noOtherThemesAllowed = getLimitService().limits.customThemes?.allowlist?.length === 1;
     //TODO: move the organization check to config
     const isNotOfficialThemeRequest = org.toLowerCase() !== 'tryghost';
 
     const checkThemeLimit = noOtherThemesAllowed || isNotOfficialThemeRequest;
 
     if (checkThemeLimit) {
-      await limitService.errorIfWouldGoOverLimit('customThemes', { value: repo.toLowerCase() });
+      await getLimitService().errorIfWouldGoOverLimit('customThemes', {
+        value: repo.toLowerCase(),
+      });
     }
   }
 

@@ -90,11 +90,9 @@ async function settle<T>(
   }
 }
 
-const translateSignIn = (ghost: GhostError, status: number): Translation => {
+const translateSignIn = (ghost: GhostError): Translation => {
   let code: AuthErrorCode | undefined;
-  if (status === 404) {
-    code = 'USER_NOT_FOUND';
-  } else if (ghost.code === 'PASSWORD_INCORRECT') {
+  if (ghost.code === 'PASSWORD_INCORRECT') {
     code = 'INVALID_PASSWORD';
   } else if (ghost.type === 'PasswordResetRequiredError') {
     code = 'PASSWORD_RESET_REQUIRED';
@@ -172,14 +170,7 @@ export function useGhostAuthClient(): AuthClient {
         },
       },
       requestPasswordReset: ({ email }) =>
-        settle(
-          requestReset({ email }),
-          () => ({ status: true as const }),
-          (ghost, status) => ({
-            ...messageOnly(ghost),
-            code: status === 404 ? 'USER_NOT_FOUND' : undefined,
-          }),
-        ),
+        settle(requestReset({ email }), () => ({ status: true as const }), messageOnly),
       resetPassword: ({ newPassword, token }) =>
         settle(
           completeReset({ token, newPassword, ne2Password: newPassword }),

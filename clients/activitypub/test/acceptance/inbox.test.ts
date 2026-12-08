@@ -66,7 +66,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(postFixture.id)}`,
+          path: `/v1/replies/${encodeURIComponent(postFixture.id)}?format=reader`,
           response: {
             ...postFixture,
             // TODO: Add metadata to the post fixture
@@ -163,7 +163,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}?format=reader`,
           response: {
             ...sensitivePost,
             contentWarning: 'Sensitive article',
@@ -265,7 +265,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}?format=reader`,
           response: {
             ...sensitivePost,
             post: {
@@ -400,7 +400,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(articlePost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(articlePost.id)}?format=reader`,
           response: {
             ...articlePost,
             post: {
@@ -495,7 +495,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(sensitiveTextPost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(sensitiveTextPost.id)}?format=reader`,
           response: {
             ...sensitiveTextPost,
             post: {
@@ -586,7 +586,8 @@ test.describe('Inbox', async () => {
     // Verify the like button is now active
     await expect(likeButton).toHaveAttribute('title', 'Undo like');
     const icon = likeButton.locator('svg');
-    await expect(icon).toHaveClass(/fill-pink-500/);
+    await expect(likeButton).toHaveClass(/text-reaction-liked/);
+    await expect(icon).toHaveClass(/fill-current/);
 
     // Check that the like was created
     await expect.poll(() => lastApiRequests.likePost).toBeTruthy();

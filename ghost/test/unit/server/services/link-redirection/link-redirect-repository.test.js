@@ -313,7 +313,7 @@ describe('LinkRedirectRepository class', function () {
     it('should clear cache on site.changed event', function () {
       const reset = sinon.stub();
       const cacheAdapterStub = {
-        reset: reset,
+        reset,
       };
       const EventRegistry = new EventEmitter();
       linkRedirectRepository = createLinkRedirectRepository({

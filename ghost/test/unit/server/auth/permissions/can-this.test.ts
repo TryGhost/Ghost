@@ -6,12 +6,11 @@ import testUtils from '../../../../utils';
 // @ts-expect-error This module lacks type definitions.
 import models = require('../../../../../core/server/models');
 import type permissionsType from '../../../../../core/server/auth/permissions';
-import type * as limitsType from '../../../../../core/server/services/limits';
 import { toCheckResult } from '../../../../../core/server/auth/permissions/can-this';
 
 // require(), not import: the stubs must patch the instances the models load
 const permissions: typeof permissionsType = require('../../../../../core/server/auth/permissions');
-const { limitService }: typeof limitsType = require('../../../../../core/server/services/limits');
+import { getLimitService } from '../../../../../core/composition/limits';
 
 // Tests pass fake contexts, ids and provider results the real types reject
 const canThis = permissions.canThis as (
@@ -101,6 +100,18 @@ describe('Permissions', function () {
       assert(_.isPlainObject(canThisResult.destroy));
       assert.equal(typeof canThisResult.destroy.post, 'function');
       assert.equal(typeof canThisResult.destroy.user, 'function');
+
+      // A finer scope is no action: a route names it beside the action it checks
+      assert.equal(canThisResult.read_stats, undefined);
+    });
+
+    it('asks the model about the action for a route that names a finer scope', async function () {
+      const permissibleStub = sinon.stub(models.Post, 'permissible').resolves();
+      await canThis(staff(['Contributor'])).read.post('1', {}, 'post:read_stats');
+      sinon.assert.calledOnce(permissibleStub);
+      assert.equal(permissibleStub.firstCall.args[0], '1');
+      assert.equal(permissibleStub.firstCall.args[1], 'read');
+      assert.equal(permissibleStub.firstCall.args[5], true);
     });
 
     describe('Non user permissions', function () {
@@ -285,6 +296,7 @@ describe('Permissions', function () {
 
     it('reads the post and checks publishing limits only once', async function () {
       findPostSpy.resolves(models.Post.forge({ id: 'post-1', status: 'draft' }));
+      const limitService = getLimitService();
       sinon.stub(limitService, 'isLimited').withArgs('members').returns(true);
       const limitCheck = sinon.stub(limitService, 'errorIfIsOverLimit').resolves();
 
@@ -451,6 +463,7 @@ describe('Permissions', function () {
     it('refuses an app acting for a user who lacks the permission', async function () {
       await assert.rejects(canThis(appFor(['tag:edit'], ['Contributor'])).edit.tag({ id: 1 }), {
         errorType: 'NoPermissionError',
+        code: null,
       });
     });
 
@@ -460,9 +473,13 @@ describe('Permissions', function () {
       for (const scopes of [[], ['post:read']]) {
         await assert.rejects(canThis(appFor(scopes)).edit.post({ id: 1 }), {
           errorType: 'NoPermissionError',
+          code: 'APP_SCOPE_REQUIRED',
+          message: 'This app was not approved for the post:edit scope',
         });
         await assert.rejects(canThis(appFor(scopes)).edit.tag({ id: 1 }), {
           errorType: 'NoPermissionError',
+          code: 'APP_SCOPE_REQUIRED',
+          message: 'This app was not approved for the tag:edit scope',
         });
       }
 
@@ -476,6 +493,30 @@ describe('Permissions', function () {
       sinon.assert.notCalled(permissibleStub);
       assert.equal(await canThis(appFor(['post:edit'])).edit.post({ id: 1 }), undefined);
       sinon.assert.calledOnce(permissibleStub);
+    });
+
+    it('needs the finer scope a route names and the action before asking the model', async function () {
+      const permissibleStub = sinon.stub(models.Post, 'permissible').resolves();
+
+      for (const scopes of [
+        ['post:read'],
+        ['post:read_stats'],
+        ['post:browse', 'post:read_stats'],
+      ]) {
+        await assert.rejects(canThis(appFor(scopes)).read.post('1', {}, 'post:read_stats'), {
+          errorType: 'NoPermissionError',
+        });
+      }
+      await assert.rejects(
+        canThis(appFor(['post:destroy'])).destroy.post(null, {}, 'post:bulk_destroy'),
+        {
+          errorType: 'NoPermissionError',
+        },
+      );
+      sinon.assert.notCalled(permissibleStub);
+
+      await canThis(appFor(['post:read', 'post:read_stats'])).read.post('1', {}, 'post:read_stats');
+      sinon.assert.calledOnceWithMatch(permissibleStub, '1', 'read');
     });
   });
 

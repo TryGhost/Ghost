@@ -17,24 +17,16 @@ import {
   useRequestExport,
   type SiteExportComponent,
 } from '@tryghost/admin-x-framework/api/exports';
-import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
-import { isOwnerUser } from '@tryghost/admin-x-framework/api/users';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
 
 export type ExportMode = 'sync' | 'async';
 
 type ExportComponentKey = 'content' | 'members' | 'analytics' | 'themes' | 'routes' | 'media';
 
-/**
- * An emailed export always goes to the site owner, whoever requests it. The
- * copy says "you" to the owner and names the owner to everyone else.
- */
-type ExportRecipient = 'you' | 'siteOwner';
-
 type ExportComponent = {
   key: ExportComponentKey;
   label: string;
-  description: string | Record<ExportRecipient, string>;
+  description: string;
   defaultChecked: boolean;
   asyncOnly?: boolean;
 };
@@ -73,28 +65,12 @@ const EXPORT_COMPONENTS: ExportComponent[] = [
   {
     key: 'media',
     label: 'Media files',
-    description: {
-      you: 'All images, video and audio files. Exports with media are prepared in the background and emailed to you as a download link.',
-      siteOwner:
-        'All images, video and audio files. Exports with media are prepared in the background and emailed to the site owner as a download link.',
-    },
+    description:
+      'All images, video and audio files. Exports with media are prepared in the background and emailed to you as a download link.',
     defaultChecked: false,
     asyncOnly: true,
   },
 ];
-
-const EMAILED_EXPORT_COPY: Record<ExportRecipient, { submit: string; confirmation: string }> = {
-  you: {
-    submit: 'Email me the export',
-    confirmation:
-      'A link to download your data will be emailed to you once the export is complete. The link will be valid for 7 days. You can now close this window.',
-  },
-  siteOwner: {
-    submit: 'Email export to site owner',
-    confirmation:
-      'A link to download the data will be emailed to the site owner once the export is complete. The link will be valid for 7 days. You can now close this window.',
-  },
-};
 
 type ExportPhase = 'select' | 'confirmed' | 'preparing' | 'done';
 
@@ -105,9 +81,6 @@ const ExportAllModal: React.FC<{
 }> = ({ open, onOpenChange, mode }) => {
   const { mutateAsync: requestExport, isPending: isRequestingExport } = useRequestExport();
   const handleError = useHandleError();
-  const { data: currentUser } = useCurrentUser();
-  // Naming the owner is true for every requester, so it is the fallback too
-  const recipient: ExportRecipient = currentUser && isOwnerUser(currentUser) ? 'you' : 'siteOwner';
   const [phase, setPhase] = useState<ExportPhase>('select');
   const [selected, setSelected] = useState<Record<ExportComponentKey, boolean>>(() => {
     const initial = {} as Record<ExportComponentKey, boolean>;
@@ -230,11 +203,7 @@ const ExportAllModal: React.FC<{
                   />
                   <span className="flex flex-col">
                     <span className="text-sm font-medium text-foreground">{component.label}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {typeof component.description === 'string'
-                        ? component.description
-                        : component.description[recipient]}
-                    </span>
+                    <span className="text-xs text-muted-foreground">{component.description}</span>
                   </span>
                 </label>
               ))}
@@ -253,7 +222,7 @@ const ExportAllModal: React.FC<{
               >
                 {isAsyncExport ? (
                   <>
-                    <LucideIcon.Mail /> {EMAILED_EXPORT_COPY[recipient].submit}
+                    <LucideIcon.Mail /> Email me the export
                   </>
                 ) : (
                   <>
@@ -272,7 +241,10 @@ const ExportAllModal: React.FC<{
                 <LucideIcon.CircleCheck className="size-5 text-green-600" /> Exporting data&hellip;
               </DialogTitle>
             </DialogHeader>
-            <DialogDescription>{EMAILED_EXPORT_COPY[recipient].confirmation}</DialogDescription>
+            <DialogDescription>
+              A link to download your data will be emailed to you once the export is complete. The
+              link will be valid for 7 days. You can now close this window.
+            </DialogDescription>
             <DialogFooter className="sm:justify-end">
               <Button onClick={() => handleOpenChange(false)}>Close</Button>
             </DialogFooter>

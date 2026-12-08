@@ -1,86 +1,85 @@
 import errors from '@tryghost/errors';
-import { expandFilters } from '@tryghost/mongo-utils';
+import { expandFilters, mergeFilters, rejectStatements } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
+import { Condition } from './condition';
 import { expandAllFilters } from './nql-utils';
 import { type ParsedFilter, isParsedFilter, parseFilter, unreadableFilter } from './parse';
+import { statementsIn } from './read';
 
-/** Rewrites a parsed filter, as NQL's `mongoTransformer` option takes it. */
-export type FilterTransformer = (filter: unknown) => unknown;
-
-/** What a step reads besides the filter, from the query the filter is for. */
 export interface FilterContext {
-  /** The transaction the query runs in, when it runs in one. A step that reads the database reads in it. */
   readonly transacting?: Knex.Transaction;
+  readonly context?: { readonly public?: boolean; readonly internal?: boolean };
 }
 
-/**
- * One rewrite of a parsed filter, such as putting a saved segment's filter in place of its name or
- * mapping a key that isn't a column onto one that is. A step returns the rewritten filter and
- * throws to reject the filter. A step that doesn't read the database ignores the context.
- */
-export type FilterStep = (
+export type Transform = (
   filter: ParsedFilter,
   context: FilterContext,
 ) => ParsedFilter | Promise<ParsedFilter>;
 
-/**
- * Runs `rewrite` on `filter`, reporting anything it throws as `unreadableFilter`, as NQL reports a
- * failure after parsing.
- */
-function rewritten(
-  rewrite: (filter: ParsedFilter) => ParsedFilter,
-  filter: ParsedFilter,
-): ParsedFilter {
-  try {
-    return rewrite(filter);
-  } catch (err) {
-    throw unreadableFilter(err);
-  }
+export type Step = (filter: ParsedFilter, context: FilterContext) => ParsedFilter;
+
+export function listOf<T extends Transform>(oneOrMany: T | readonly T[]): readonly T[] {
+  return typeof oneOrMany === 'function' ? [oneOrMany] : oneOrMany;
 }
 
-/**
- * Applies `transformer` to `filter`. A transformer comes from outside this library and can return
- * anything, so a result that isn't a parsed filter is reported as `unreadableFilter`, as is
- * anything the transformer throws.
- */
-function transform(transformer: FilterTransformer, filter: ParsedFilter): ParsedFilter {
-  let transformed: unknown;
-  try {
-    transformed = transformer(filter);
-  } catch (err) {
-    throw unreadableFilter(err);
-  }
-  if (!isParsedFilter(transformed)) {
+export function refine(
+  condition: Condition | undefined,
+  steps: Step | readonly Step[],
+  context: FilterContext = {},
+): Condition | undefined {
+  const start: ParsedFilter = condition ? structuredClone(condition.node) : {};
+  const refined = listOf(steps).reduce((filter, step) => step(filter, context), start);
+  return statementsIn(refined).length > 0 ? new Condition(refined) : undefined;
+}
+
+export function narrow(condition: Condition): Step {
+  return (filter) =>
+    statementsIn(filter).length > 0 ? { $and: [filter, condition.node] } : condition.node;
+}
+
+export function defaultUnless(names: (key: string) => boolean, condition: Condition): Step {
+  const fallback = narrow(condition);
+  return (filter, context) =>
+    statementsIn(filter).some(({ key }) => names(key)) ? filter : fallback(filter, context);
+}
+
+export function drop(rejects: (key: string) => boolean): Step {
+  return (filter) => {
+    const kept: unknown = rejectStatements(filter, rejects);
+    return isParsedFilter(kept) ? kept : {};
+  };
+}
+
+export function alias(renames: Readonly<Record<string, string>>): Step {
+  const expansions = Object.entries(renames).map(([key, replacement]) => ({ key, replacement }));
+  return (filter) => expandFilters(filter, expansions);
+}
+
+function rejectKeys(filter: ParsedFilter, rejects: (key: string) => boolean): ParsedFilter {
+  const rejected = statementsIn(filter).find(({ key }) => rejects(key))?.key;
+  if (rejected !== undefined) {
     throw unreadableFilter(
-      new errors.IncorrectUsageError({
-        message: 'A filter transformer returned something other than a filter.',
-      }),
+      'FILTER_KEY_REFUSED',
+      new errors.BadRequestError({ context: `Filtering by ${rejected} is not allowed.` }),
     );
   }
-  return transformed;
+  return filter;
 }
 
-/** A step that applies `transformer`, a rewrite in the form NQL's `mongoTransformer` option takes. */
-export function transformerStep(transformer: FilterTransformer): FilterStep {
-  return (filter) => transform(transformer, filter);
+export function only(keys: Iterable<string>): Step {
+  const allowed = new Set(keys);
+  return (filter) => rejectKeys(filter, (key) => !allowed.has(key));
 }
 
-/**
- * The step that applies the caller's own rewrite, such as the Admin API's check for restricted
- * fields. When the caller has none, the step returns the filter it is given.
- */
-export function callerTransformerStep(transformer: FilterTransformer | undefined): FilterStep {
-  return transformer ? transformerStep(transformer) : (filter) => filter;
-}
-
-/**
- * A step that renames each key `renames` names to the key it stands for, such as `label` to
- * `labels.slug`, wherever the key is used. A key that only renames another gives the same filter
- * whether its `$all` is expanded before or after the rename, so the query stage expands it.
- */
-export function renameStep(renames: Readonly<Record<string, string>>): FilterStep {
-  const expansions = Object.entries(renames).map(([key, replacement]) => ({ key, replacement }));
-  return (filter) => rewritten((parsed) => expandFilters(parsed, expansions), filter);
+export function never(keys: Iterable<string>): Step {
+  const forbidden = new Set([...keys].map((key) => key.toLowerCase()));
+  return (filter) =>
+    rejectKeys(filter, (key) =>
+      key
+        .toLowerCase()
+        .split('.')
+        .some((segment) => forbidden.has(segment)),
+    );
 }
 
 /** A filter key that stands for another key together with a condition. */
@@ -89,27 +88,33 @@ export interface KeyWithCondition {
   readonly key: string;
   /** The key it stands for, such as `emails.post_id`. */
   readonly replacement: string;
-  /**
-   * Filter text for the condition each statement on the key carries, such as
-   * `email_recipients.opened_at:>=0`. It is parsed once, when the step is built.
-   */
   readonly condition: string;
 }
 
-/**
- * A step that replaces each statement on `key` with the same statement on `replacement`, grouped
- * with `condition`. Each value of an `$all` on the key, as in `key:[a+b]`, gets its own group with
- * its own copy of the condition, so `opened_emails.post_id:[a+b]` matches members who opened both
- * emails, not members who received both and opened one. Every other statement on the key becomes
- * what `@tryghost/nql` makes of a key with an expansion.
- */
-export function keyWithConditionStep({
-  key,
-  replacement,
-  condition,
-}: KeyWithCondition): FilterStep {
+export function aliasWith({ key, replacement, condition }: KeyWithCondition): Step {
   const expansions = [{ key, replacement, expansion: parseFilter(condition) }];
   const expandsKey = (name: string) => name === key;
-  return (filter) =>
-    rewritten((parsed) => expandFilters(expandAllFilters(parsed, expandsKey), expansions), filter);
+  return (filter) => expandFilters(expandAllFilters(filter, expandsKey), expansions);
 }
+
+type ConditionFor = Condition | ((context: FilterContext) => Condition | undefined);
+
+function conditionFor(condition: ConditionFor, context: FilterContext): ParsedFilter | undefined {
+  return (condition instanceof Condition ? condition : condition(context))?.node;
+}
+
+export function enforce(condition: ConditionFor): Step {
+  return (filter, context) => {
+    const enforced = conditionFor(condition, context);
+    return enforced ? mergeFilters(enforced, filter) : filter;
+  };
+}
+
+export function defaultTo(condition: ConditionFor): Step {
+  return (filter, context) => {
+    const fallback = conditionFor(condition, context);
+    return fallback ? mergeFilters(filter, fallback) : filter;
+  };
+}
+
+export const WITHHELD_FIELDS = ['password', 'token', 'gift_link_token', 'secret'] as const;

@@ -58,8 +58,8 @@ function entryLookup(postUrl, routerOptions, locals, { giftToken } = {}) {
       }
 
       return {
-        entry: entry,
-        isEditURL: isEditURL,
+        entry,
+        isEditURL,
         isUnknownOption: isEditURL ? false : !!params.options,
       };
     });

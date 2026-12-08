@@ -12,12 +12,11 @@ const stripeCheckoutConfig: typeof import('../../../core/server/services/stripe-
 const tiers: typeof import('../../../core/server/services/tiers') = require('../../../core/server/services/tiers');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const {
-  SegmentFilter,
-  SegmentName,
-}: typeof import('../../../core/server/services/segments/models') = require('../../../core/server/services/segments/models');
-const {
   SegmentsService,
 }: typeof import('../../../core/server/services/segments/service') = require('../../../core/server/services/segments/service');
+const {
+  PostSegmentBindingsService,
+}: typeof import('../../../core/server/services/posts/segment-bindings') = require('../../../core/server/services/posts/segment-bindings');
 const {
   segmentsTracking,
 }: typeof import('../../../core/server/services/segments/tracking') = require('../../../core/server/services/segments/tracking');
@@ -104,13 +103,28 @@ describe('Commands and transactions', function () {
   }
 
   const newSegment = () => ({
-    name: SegmentName.parse('VIP'),
-    filter: SegmentFilter.parse('label:vip'),
+    name: 'VIP',
+    filter: 'label:vip',
   });
 
   /** Adds a segment in a transaction of its own, and returns its id. */
   async function addSegment(): Promise<string> {
     return (await segments.default.service.add(context, newSegment())).id;
+  }
+
+  /** A segment of paid members, a free member, and a change that makes the member paid. */
+  async function memberJoiningSegment() {
+    const memberId = await createMember();
+    const { id } = await segments.default.service.add(context, {
+      name: 'Paid',
+      filter: 'status:paid',
+    });
+    return {
+      id,
+      memberId,
+      change: (trx: Knex.Transaction) =>
+        trx('members').where({ id: memberId }).update({ status: 'paid' }),
+    };
   }
 
   // Every row of each table, in an order that doesn't depend on how the database returns them.
@@ -303,6 +317,27 @@ describe('Commands and transactions', function () {
       },
     },
     {
+      name: 'post segment bindings: edit',
+      tables: ['posts_segments'],
+      recorded: false,
+      arrange: async () => {
+        await segments.default.service.add(context, newSegment());
+        const bindings = new PostSegmentBindingsService({ knex });
+        return (executor) => bindings.edit(postId, ['vip'], executor);
+      },
+    },
+    {
+      name: 'post segment bindings: destroy',
+      tables: ['posts_segments'],
+      recorded: false,
+      arrange: async () => {
+        await segments.default.service.add(context, newSegment());
+        const bindings = new PostSegmentBindingsService({ knex });
+        await bindings.edit(postId, ['vip']);
+        return (executor) => bindings.destroy(postId, executor);
+      },
+    },
+    {
       name: 'segments: add',
       tables: ['segments'],
       recorded: true,
@@ -315,7 +350,7 @@ describe('Commands and transactions', function () {
       recorded: true,
       arrange: async () => {
         const id = await addSegment();
-        const rename = { name: SegmentName.parse('Gold') };
+        const rename = { name: 'Gold' };
         return (executor) => segments.default.service.edit(context, id, rename, executor);
       },
     },
@@ -326,8 +361,8 @@ describe('Commands and transactions', function () {
       arrange: async () => {
         const first = await addSegment();
         const { id: second } = await segments.default.service.add(context, {
-          name: SegmentName.parse('Gold'),
-          filter: SegmentFilter.parse('label:gold'),
+          name: 'Gold',
+          filter: 'label:gold',
         });
         return (executor) => segments.default.service.reorder([second, first], executor);
       },
@@ -363,6 +398,7 @@ describe('Commands and transactions', function () {
     await knex('post_gift_links').del();
     await knex('gift_links').del();
     await knex('members').where('email', 'commands@example.com').del();
+    await knex('posts_segments').del();
     await knex('segments').del();
     await knex('actions').whereIn('resource_type', HISTORY).del();
   });
@@ -657,6 +693,17 @@ describe('Commands and transactions', function () {
       },
     },
     {
+      name: 'post segment bindings: browse',
+      arrange: async () => {
+        await segments.default.service.add(context, newSegment());
+        const bindings = new PostSegmentBindingsService({ knex });
+        return {
+          change: (trx) => bindings.edit(postId, ['vip'], trx),
+          read: (executor) => bindings.browse(postId, executor),
+        };
+      },
+    },
+    {
       name: 'segments: browse',
       arrange: async () => ({
         change: (trx) => segments.default.service.add(context, newSegment(), trx),
@@ -676,6 +723,27 @@ describe('Commands and transactions', function () {
               (segment) => segment.name,
               () => 'not found',
             ),
+        };
+      },
+    },
+    {
+      name: 'segments: members',
+      arrange: async () => {
+        const { id, change } = await memberJoiningSegment();
+        return {
+          change,
+          read: async (executor) =>
+            (await segments.default.service.members(id, executor)).memberIds,
+        };
+      },
+    },
+    {
+      name: 'segments: hasMember',
+      arrange: async () => {
+        const { id, memberId, change } = await memberJoiningSegment();
+        return {
+          change,
+          read: (executor) => segments.default.service.hasMember(id, memberId, executor),
         };
       },
     },
@@ -739,6 +807,7 @@ describe('Commands and transactions', function () {
         onSegmentUpdated: async () => {
           throw new Error('Reporting the change failed');
         },
+        resolveMembersFilter: () => Promise.reject(new Error('This test reads no members')),
       });
 
       await assert.rejects(failing.add(context, newSegment()), /Reporting the change failed/);

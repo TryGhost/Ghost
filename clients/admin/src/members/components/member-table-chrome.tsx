@@ -22,31 +22,28 @@ export const MembersTableColGroup = ({
   return (
     <colgroup>
       <col
-        className="max-sm:!w-full max-sm:!min-w-0 in-data-[admin7-mobile=true]:sm:max-[1440px]:!min-w-0 in-data-[admin7-mobile=false]:sm:max-lg:!w-auto in-data-[admin7-mobile=false]:sm:max-lg:!min-w-0 in-data-[admin7-mobile=true]:sm:max-lg:!w-auto in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-auto in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+        className="max-sm:!w-full max-sm:!min-w-0 sm:max-[1440px]:!min-w-0 sm:max-lg:!w-auto lg:max-[1440px]:!w-auto lg:max-[1440px]:!min-w-0"
         style={columnStyles.member}
       />
       <col
-        className="hidden sm:table-column in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[120px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+        className="hidden sm:table-column lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
         style={columnStyles.status}
       />
       {showEmailOpenRate && (
         <col
-          className="hidden in-data-[admin7-mobile=false]:lg:table-column in-data-[admin7-mobile=true]:min-[1024px]:table-column in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[100px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+          className="hidden min-[1024px]:table-column lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0"
           style={columnStyles.openRate}
         />
       )}
       <col
-        className="hidden in-data-[admin7-mobile=false]:lg:table-column in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[140px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0 in-data-[admin7-mobile=true]:min-[1200px]:table-column"
+        className="hidden lg:max-[1440px]:!w-[140px] lg:max-[1440px]:!min-w-0 min-[1200px]:table-column"
         style={columnStyles.location}
       />
-      <col
-        className="hidden in-data-[admin7-mobile=false]:lg:table-column in-data-[admin7-mobile=true]:min-[1440px]:table-column"
-        style={columnStyles.created}
-      />
+      <col className="hidden min-[1440px]:table-column" style={columnStyles.created} />
       {activeColumns.map((col) => (
         <col
           key={col.key}
-          className="hidden in-data-[admin7-mobile=false]:lg:table-column in-data-[admin7-mobile=true]:min-[1440px]:table-column"
+          className="hidden min-[1440px]:table-column"
           style={columnStyles.dynamic}
         />
       ))}
@@ -73,48 +70,45 @@ export const MembersTableHeader = ({
     <TableHeader
       ref={headerRef}
       className={cn(
-        'hidden bg-transparent in-data-[admin7-mobile=false]:lg:table-header-group in-data-[admin7-mobile=true]:lg:table-header-group [&_th]:whitespace-nowrap',
+        'hidden bg-transparent lg:table-header-group [&_th]:whitespace-nowrap',
         className,
       )}
     >
       <TableRow>
         <TableHead
           ref={memberHeaderRef}
-          className="sticky left-0 z-[70] bg-transparent px-4 [--members-sticky-fade-base:var(--background)] in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-auto in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+          className="sticky left-0 z-[70] bg-transparent px-4 [--members-sticky-fade-base:var(--background)] lg:max-[1440px]:!w-auto lg:max-[1440px]:!min-w-0"
           style={columnStyles.member}
         >
           Member
         </TableHead>
         <TableHead
-          className="bg-transparent px-4 in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[120px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+          className="bg-transparent px-4 lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
           style={columnStyles.status}
         >
           Status
         </TableHead>
         {showEmailOpenRate && (
           <TableHead
-            className="bg-transparent px-4 in-data-[admin7-mobile=true]:max-[1024px]:hidden in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[100px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+            className="bg-transparent px-4 max-[1024px]:hidden lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0"
             style={columnStyles.openRate}
           >
             Open rate
           </TableHead>
         )}
         <TableHead
-          className="bg-transparent px-4 in-data-[admin7-mobile=true]:max-[1200px]:hidden in-data-[admin7-mobile=true]:lg:max-[1440px]:!w-[140px] in-data-[admin7-mobile=true]:lg:max-[1440px]:!min-w-0"
+          className="bg-transparent px-4 max-[1200px]:hidden lg:max-[1440px]:!w-[140px] lg:max-[1440px]:!min-w-0"
           style={columnStyles.location}
         >
           Location
         </TableHead>
-        <TableHead
-          className="bg-transparent px-4 in-data-[admin7-mobile=true]:max-[1440px]:hidden"
-          style={columnStyles.created}
-        >
+        <TableHead className="bg-transparent px-4 max-[1440px]:hidden" style={columnStyles.created}>
           Created
         </TableHead>
         {activeColumns.map((col) => (
           <TableHead
             key={col.key}
-            className="bg-transparent px-4 in-data-[admin7-mobile=true]:max-[1440px]:hidden"
+            className="bg-transparent px-4 max-[1440px]:hidden"
             style={columnStyles.dynamic}
           >
             {col.label}
@@ -142,7 +136,7 @@ export const PinnedMemberHeader = ({
         <colgroup>
           <col style={{ width: '100%' }} />
         </colgroup>
-        <TableHeader className="bg-transparent in-data-[admin7-mobile=false]:lg:table-header-group in-data-[admin7-mobile=true]:lg:table-header-group [&_th]:whitespace-nowrap">
+        <TableHeader className="bg-transparent lg:table-header-group [&_th]:whitespace-nowrap">
           <TableRow>
             <TableHead className="bg-transparent px-4">Member</TableHead>
           </TableRow>

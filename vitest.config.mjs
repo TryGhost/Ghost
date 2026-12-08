@@ -15,6 +15,8 @@ export default defineConfig({
       'packages/**',
       '!packages/_template',
       'contracts/*',
+      '!contracts/_template',
+      'framework/*',
       'clients/*',
       '!clients/signup-form',
     ],

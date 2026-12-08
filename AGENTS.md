@@ -1,18 +1,22 @@
 # AGENTS.md
 
-Agent-specific execution guidance for the Ghost monorepo. Human-readable setup,
+This codebase is yours: what it's for and how it's built are your call, and you'll
+keep building on it.
+
+Human-readable setup,
 workflow, architecture, and practice guidance lives in the
 [codebase documentation](docs/README.md) and nearby package READMEs.
 
 Start with:
 
 - [Development setup](docs/contributing/development-setup.md)
+- [Code style guide](docs/practices/code-style-guide.md)
 - [Contribution workflow](docs/contributing/workflow.md)
+- [Codebase direction](docs/codebase/direction.md)
+- [Monorepo structure](docs/codebase/monorepo-structure.md)
 - [Writing codebase documentation](docs/contributing/documentation.md)
 - [Testing](docs/contributing/testing.md)
 - [Shipping](docs/contributing/shipping.md)
-- [Codebase direction](docs/codebase/direction.md)
-- [Monorepo structure](docs/codebase/monorepo-structure.md)
 
 ## Required workflow
 
@@ -29,9 +33,15 @@ Start with:
   exits.
 - Use `pnpm check` as the default full validation command. Browser E2E tests
   run separately; follow the testing guide.
+- Run type checks and focused tests through Nx, such as
+  `pnpm nx run ghost:test:types`, so workspace packages' `build/` is current.
+  See [Run focused tests](docs/contributing/testing.md#run-focused-tests).
 - Read the nearest `AGENTS.md` and README before changing a package
   or subsystem. More specific guidance overrides this file.
 - When committing, load and follow `.agents/skills/commit/SKILL.md`.
+- A draft pull request is never verified. Report a pull request as verified
+  only when it meets
+  [Get the pull request verified](docs/contributing/workflow.md#get-the-pull-request-verified).
 
 ## Repository skills
 
@@ -59,9 +69,16 @@ service.
   [internationalization guide](docs/practices/internationalization.md). Run the
   extraction command after changing `t()` calls and never split one sentence
   across translation calls.
+- **Public site and themes:** never pass services or server state through
+  `app.set()` or `app.locals`; Express exposes both to theme templates. See
+  [Public site and themes](docs/codebase/runtime-architecture.md#public-site-and-themes).
 - **Public apps:** read the app's README and the
   [shipping guide](docs/contributing/shipping.md). Their release and CSS lanes
   differ from Admin.
+- **Framework and bootstrap:** before changing `framework/` or
+  `ghost/bootstrap/`, read [`framework/README.md`](framework/README.md),
+  [`ghost/bootstrap/README.md`](ghost/bootstrap/README.md) and the
+  [application layers guide](docs/codebase/application-layers.md).
 - **Ghost Core:** use the [server map](docs/codebase/monorepo-structure.md#ghost-core)
   and read the [services guide](ghost/core/server/services/README.md) before
   adding or relocating a service root; apply its placement rules rather than
@@ -71,6 +88,9 @@ service.
   in an existing service. New standalone services use TypeScript; keep CommonJS
   only at existing `require()` boundaries. Boot owns service initialization;
   do not initialize on the first request.
+  A Ghost-specific capability that several product areas need and none owns
+  may be a shared module, not a service: decide with the
+  [application layers guide](docs/codebase/application-layers.md).
   Before writing a record's relations or link tables outside `Model.edit`,
   read [row locking](docs/codebase/database.md#row-locking).
   Before adding an import, check the

@@ -9,29 +9,20 @@ on:
       - main
       - 'v[0-9]+.*' # Matches any release branch, e.g. v6.0.3, v12.1.0
       - '[0-9]+.x' # Matches any major version branch, e.g. 5.x, 23.x
+      - seven # Ghost 7 development branch
     tags:
       - 'v[0-9]*' # Version tags trigger release publishing (npm, GitHub Release, Docker)
 
 env:
   FORCE_COLOR: 1
   HEAD_COMMIT: ${{ github.sha }}
-  NODE_VERSION: 22.23.5
+  NODE_VERSION: 26.14.0
   # Disable v8-compile-cache to prevent intermittent V8 deserializer crashes
   # when multiple parallel Nx workers race to read/write shared bytecode cache
   # files. The cache lives in /tmp and is discarded after each run anyway,
   # so disabling it has no meaningful performance impact in CI.
   # See: https://github.com/nodejs/node/issues/51555
   DISABLE_V8_COMPILE_CACHE: 1
-  # Nx's native (Rust/NAPI) command runner intermittently segfaults on the CI
-  # runners when it forks a task through its pseudo-terminal — the process is
-  # killed with SIGSEGV before the target script even starts. It's an upstream
-  # Nx instability (see nrwl/nx#27917, nrwl/nx#2956), not a Ghost bug, and it
-  # can hit any job that runs `nx run`/`nx run-many`, so the switch to the
-  # legacy child_process runner is set globally rather than per-job. The legacy
-  # runner was Nx's default before the native one existed; parallelism is
-  # unaffected and output/colour is preserved (FORCE_COLOR is set above), so
-  # there's no meaningful cost in CI.
-  NX_NATIVE_COMMAND_RUNNER: 'false'
 
 concurrency:
   # Tag pushes get a unique uninterruptible group so a release CI run always
@@ -63,6 +54,11 @@ jobs:
       IS_DEVELOPMENT: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/6.x' }}
       IS_SIX: ${{ github.ref == 'refs/heads/6.x' }}
       IS_SIX_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == '6.x' }}
+      # Runs that hold the Nx Cloud token run lint, typecheck, primary-Node unit
+      # tests and the Stripe fixture check on Nx Cloud workers (job_nx_cloud).
+      # Fork PRs, forks of this repo and the NX_CLOUD_WORKERS=false repository
+      # variable keep them on GitHub runners.
+      USE_NX_WORKERS: ${{ github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       actions: read
       contents: read
@@ -166,6 +162,7 @@ jobs:
               - '.github/workflows/**'
               - *renovate_only
               - '.github/actions/**'
+              - '.nx/pipelines/**'
               - '.github/scripts/**'
               - 'tools/scripts/**'
             service-inventory:
@@ -178,13 +175,21 @@ jobs:
               - '.github/workflows/ci.yml'
             package-standards:
               - 'packages/**'
-              - 'contracts/**'
               - 'package.json'
               - 'pnpm-workspace.yaml'
               - 'tools/scripts/ci/check-internal-packages.ts'
               - 'tools/gx/**'
               - 'tools/scripts/lib/constants.ts'
               - 'tools/scripts/test/check-internal-packages.test.ts'
+              - '.github/workflows/ci.yml'
+            contract-standards:
+              - 'contracts/**'
+              - 'package.json'
+              - 'pnpm-workspace.yaml'
+              - 'tools/scripts/ci/check-contracts.ts'
+              - 'tools/scripts/ci/check-versioning-ignore.ts'
+              - 'tools/scripts/lib/**'
+              - 'tools/scripts/test/check-contracts.test.ts'
               - '.github/workflows/ci.yml'
             core:
               - *shared
@@ -204,6 +209,10 @@ jobs:
               - '!koenig/kg-unsplash-selector/**'
               - '!koenig/kg-simplemde/**'
               - '!koenig/*/test/**'
+              # Framework packages such as Support are runtime deps of ghost
+              # and ship in the release; their tests do not.
+              - 'framework/**'
+              - '!framework/*/test/**'
               # Documentation does not affect Ghost runtime behaviour, even
               # when it lives inside a project root. Keep this after every
               # positive pattern so micromatch cannot add docs files back.
@@ -259,13 +268,38 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
+            # Dependency and Node pin changes are what usually break the
+            # non-default Node lines, so they run the full matrix on PRs.
+            node-matrix:
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'package.json'
+              - 'ghost/package.json'
+              - '.nvmrc'
+              - '.node-version'
 
       - name: Define Node test matrix
-        # Node lines the unit / legacy / acceptance suites must keep passing on.
+        # Node lines the unit / legacy / acceptance / Ghost-CLI suites must keep
+        # passing on. PRs run only the default (Ghost(Pro)'s) unless they match
+        # the node-matrix filter or carry the node-matrix label; pushes and tags
+        # run every line, which gates releases on all of them.
         # test:unit's Nx cache is keyed on `node -v` (nx.json) so each leg runs.
         id: node_matrix
+        env:
+          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
-          echo "matrix=[\"${NODE_VERSION}\", \"24.22.3\"]" >> $GITHUB_OUTPUT
+          if [ "$FULL_MATRIX" = "true" ]; then
+            matrix="[\"${NODE_VERSION}\", \"22.23.5\", \"24.22.3\"]"
+          else
+            matrix="[\"${NODE_VERSION}\"]"
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          # job_nx_cloud runs the primary Node leg's unit tests on Nx Cloud workers.
+          if [ "$USE_NX_WORKERS" = "true" ]; then
+            jq -c --arg primary "$NODE_VERSION" 'map(select(. != $primary))' <<< "$matrix" | sed 's/^/unit_matrix=/' >> "$GITHUB_OUTPUT"
+          else
+            echo "unit_matrix=$matrix" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Start Nx Cloud CI run
         if: github.repository == 'TryGhost/Ghost'
@@ -396,6 +430,7 @@ jobs:
       changed_any_code: ${{ steps.changed.outputs.any-code }}
       changed_service_inventory: ${{ steps.changed.outputs.service-inventory }}
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
+      changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
       # Single gate for the build + browser-E2E lane. True for tags, or when a
       # changed file could affect a running Ghost instance (see the `e2e` path
@@ -414,6 +449,8 @@ jobs:
       has_perf_tests_label: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf-tests') }}
       node_version: ${{ env.NODE_VERSION }}
       node_test_matrix: ${{ steps.node_matrix.outputs.matrix }}
+      unit_test_node_matrix: ${{ steps.node_matrix.outputs.unit_matrix }}
+      use_nx_workers: ${{ env.USE_NX_WORKERS }}
       nx_base: ${{ env.NX_BASE }}
       e2e_timings: ${{ steps.e2e_timings.outputs.json }}
 
@@ -500,7 +537,7 @@ jobs:
   job_lint:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Lint
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -530,11 +567,11 @@ jobs:
       - name: Lint boundaries
         run: pnpm nx run ghost-monorepo:lint:boundaries
 
+      - name: Lint framework
+        run: pnpm lint:framework
+
       - name: Lint dependencies
         run: pnpm lint:dependencies
-
-      - name: Check formatting
-        run: pnpm format:check
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -548,7 +585,8 @@ jobs:
     runs-on: ubuntu-slim
     needs: [job_setup]
     # No path filter: a link breaks when its target is removed or renamed, and
-    # the target can be any file in the repository.
+    # the target can be any file in the repository. The formatting check runs
+    # here for the same reason: it covers files that belong to no project.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -565,6 +603,9 @@ jobs:
 
       - name: Lint documentation
         run: pnpm lint:docs
+
+      - name: Check formatting
+        run: pnpm format:check
 
   job_service_inventory:
     name: Validate service inventory
@@ -643,6 +684,28 @@ jobs:
 
       - name: Test internal package checker
         run: node --test tools/scripts/test/check-internal-packages.test.ts
+
+  job_lint_contracts:
+    name: Lint contracts
+    runs-on: ubuntu-slim
+    needs: [job_setup]
+    if: needs.job_setup.outputs.changed_contract_standards == 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+          # The checker reuses the versioning check, which needs semver.
+          install-args: --filter @internal/scripts --prod --ignore-scripts
+          store-cache: 'false'
+
+      - name: Check contract package rules
+        run: pnpm lint:contracts
+
+      - name: Test contract checker
+        run: node --test tools/scripts/test/check-contracts.test.ts
 
   job_i18n:
     runs-on: ubuntu-latest
@@ -818,11 +881,11 @@ jobs:
   job_unit-tests:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != ''
+    if: needs.job_setup.outputs.unit_test_node_matrix != '[]' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
+        node: ${{ fromJSON(needs.job_setup.outputs.unit_test_node_matrix) }}
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented, as in the acceptance job —
@@ -942,7 +1005,7 @@ jobs:
   job_typecheck:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.typecheck_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.typecheck_projects_str != '')
     name: Typecheck
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -960,6 +1023,115 @@ jobs:
         env:
           FORCE_COLOR: 0
           NX_SKIP_LOG_GROUPING: true
+
+      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          status: ${{ job.status }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # Lint, typecheck, the primary Node leg's unit tests and the Stripe fixture
+  # check, run as one Nx task graph spread across Nx Cloud workers (configured
+  # in .nx/pipelines/ci.yaml). Replaces job_lint, job_typecheck,
+  # job_stripe_fixtures and that job_unit-tests leg on runs that hold the Nx
+  # Cloud token; see USE_NX_WORKERS in job_setup.
+  job_nx_cloud:
+    runs-on: ubuntu-latest
+    needs: [job_setup]
+    if: |
+      needs.job_setup.outputs.use_nx_workers == 'true' && (
+        needs.job_setup.outputs.is_tag == 'true'
+        || needs.job_setup.outputs.affected_projects_str != ''
+        || needs.job_setup.outputs.unit_test_projects_str != ''
+      )
+    name: Lint, typecheck and unit tests (Nx Cloud)
+    timeout-minutes: 45
+    env:
+      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      # Its own CI Pipeline Execution: job_setup's start-ci-run opens one
+      # without workers for every other job in the run.
+      NX_CI_EXECUTION_ENV: nx-workers
+      NX_CLOUD_ULTRACACHE_MODE: 'on'
+      # Forwarded to the workers. Every attempt reuses the run's seed, so a
+      # retry can't hide an order-dependent test (see job_unit-tests).
+      GHOST_UNIT_TEST_SEED: ${{ github.run_id }}
+      FORCE_COLOR: 0
+      NX_SKIP_LOG_GROUPING: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nx Cloud sizes the worker pool from the HEAD~1 diff.
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+
+      # Without workers the Nx steps below run their tasks on this runner.
+      - name: Start Nx Cloud workers
+        continue-on-error: true
+        timeout-minutes: 2
+        run: pnpm exec nx-cloud start-workers --forward-vars GHOST_UNIT_TEST_SEED
+
+      # These run here, outside Nx, while the workers boot.
+      - name: Lint with Oxlint
+        run: pnpm lint:oxlint
+
+      - name: Lint framework
+        run: pnpm lint:framework
+
+      - name: Lint dependencies
+        run: pnpm lint:dependencies
+
+      # On the instrumented leg ghost runs test:ci:unit, which writes the
+      # coverage report as an Nx output, so it lands here even from a worker.
+      # Both commands are retried up to 3 attempts, for the vitest worker crash
+      # described in job_unit-tests; passed tasks are cache hits on retry.
+      # test:fixtures is job_stripe_fixtures' check.
+      - name: Lint, typecheck and unit test projects
+        env:
+          AFFECTED_PROJECTS: ${{ needs.job_setup.outputs.affected_projects_str }}
+          UNIT_TEST_PROJECTS: ${{ needs.job_setup.outputs.unit_test_projects_str }}
+        run: |
+          PROJECTS=$(printf '%s,%s' "$AFFECTED_PROJECTS" "$UNIT_TEST_PROJECTS" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
+
+          run_nx() {
+            for attempt in 1 2 3; do
+              timeout 25m pnpm nx run-many "$@" && return 0
+              if [ "${attempt}" -lt 3 ]; then
+                echo "::warning::nx run-many $* attempt ${attempt} failed — retrying"
+              else
+                echo "::error::nx run-many $* failed after ${attempt} attempts — no more retries"
+              fi
+            done
+            return 1
+          }
+
+          # Both commands below start at once; build the project graph first
+          # so they don't both compute it.
+          pnpm nx show projects > /dev/null
+
+          run_nx -t lint lint:boundaries test:types test:unit test:fixtures -p "${PROJECTS},ghost-monorepo" --exclude ghost &
+          projects_pid=$!
+          ghost_pid=
+          if [[ ",${PROJECTS}," == *",ghost,"* ]]; then
+            run_nx -t lint test:types test:ci:unit -p ghost &
+            ghost_pid=$!
+          fi
+
+          status=0
+          wait "$projects_pid" || status=1
+          if [ -n "$ghost_pid" ]; then
+            wait "$ghost_pid" || status=1
+          fi
+          exit "$status"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
+        with:
+          name: unit-coverage
+          path: ghost/coverage-unit/cobertura-coverage.xml
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -992,7 +1164,7 @@ jobs:
           --health-timeout=5s
           --health-retries=60
       redis:
-        image: redis:7.4@sha256:2e3eb11462c4e3759e6972678dd051d150ff54b1e60714b3c33b701260172a90
+        image: redis:7.4@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
         ports:
           - 6379:6379
         options: >-
@@ -1004,12 +1176,14 @@ jobs:
       fail-fast: false
       matrix:
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
+        # Separate jobs so the two suites run in parallel rather than back to back.
+        suite: [e2e, integration]
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       # Only the primary Node leg is instrumented — the others cover the same
-      # code, and a second leg would collide on the e2e-coverage artifact name.
+      # code, and a second leg would collide on the coverage artifact name.
       COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Acceptance tests (Node ${{ matrix.node }}, mysql8)
+    name: Acceptance tests (${{ matrix.suite }}, Node ${{ matrix.node }}, mysql8)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
@@ -1036,15 +1210,8 @@ jobs:
             echo "database__connection__password=root"
           } >> "$GITHUB_ENV"
 
-      - name: E2E tests
-        run: |
-          if [ "$COVERAGE_ENABLED" = "true" ]; then
-            pnpm nx run ghost:test:ci:e2e
-          else
-            pnpm nx run ghost:test:e2e
-          fi
-
       - name: Start VersityGW for integration tests
+        if: matrix.suite == 'integration'
         run: |
           docker run -d --rm --name versitygw \
             -p 9000:9000 \
@@ -1066,12 +1233,14 @@ jobs:
           docker logs versitygw
           exit 1
 
-      - name: Integration tests
+      - name: Run ${{ matrix.suite }} tests
+        env:
+          SUITE: ${{ matrix.suite }}
         run: |
           if [ "$COVERAGE_ENABLED" = "true" ]; then
-            pnpm nx run ghost:test:ci:integration
+            pnpm nx run "ghost:test:ci:$SUITE"
           else
-            pnpm nx run ghost:test:integration
+            pnpm nx run "ghost:test:$SUITE"
           fi
 
       - name: Check for unexpected file changes
@@ -1086,10 +1255,8 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.COVERAGE_ENABLED == 'true'
         with:
-          name: e2e-coverage
-          path: |
-            ghost/coverage-e2e/cobertura-coverage.xml
-            ghost/coverage-integration/cobertura-coverage.xml
+          name: acceptance-coverage-${{ matrix.suite }}
+          path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -1122,7 +1289,7 @@ jobs:
           --health-timeout=5s
           --health-retries=60
       redis:
-        image: redis:7.4@sha256:2e3eb11462c4e3759e6972678dd051d150ff54b1e60714b3c33b701260172a90
+        image: redis:7.4@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
         ports:
           - 6379:6379
         options: >-
@@ -1413,10 +1580,9 @@ jobs:
         scenario: [clean-install]
         node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
         include:
-          # Upgrading from the newest Ghost on npm only works on the Node
-          # version that release's `engines` declared, so this leg tracks the
-          # default rather than the full list. It can join the matrix above
-          # once a published release supports the newer line.
+          # Upgrade from the newest Ghost on npm. Runs on the default only;
+          # the step skips Ghost-CLI's engines check because the published
+          # release may predate the default Node line.
           - scenario: latest-release
             node: ${{ needs.job_setup.outputs.node_version }}
     steps:
@@ -1469,6 +1635,9 @@ jobs:
         # direction — the CLI logs "All up to date!", never installs the
         # archive, and the curl below silently smoke-tests the published Ghost
         # instead of this build. --force makes the update path run either way.
+        env:
+          # The published release may predate the default Node line in its engines.
+          GHOST_NODE_VERSION_CHECK: 'false'
         run: |
           DIR=$(mktemp -d)
           ghost install local -d "$DIR"
@@ -1492,7 +1661,7 @@ jobs:
   job_stripe_fixtures:
     runs-on: ubuntu-latest
     needs: [job_setup]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != ''
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Stripe fixture checks
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -1554,16 +1723,14 @@ jobs:
           fi
           pnpm nx run @tryghost/admin:build
 
-      # The built admin and embed renderer are consumed by both job_pack (packed
-      # into the Ghost-CLI archive) and job_docker (COPYed into the full image).
+      # The built admin and embed renderer are packed into the Ghost-CLI archive
+      # by job_pack. job_docker builds its own identical copy in the image.
       # Ship them as a tarball to preserve file modes and speed transfer.
       #
-      # --exclude '*.map': sourcemaps are not shipped in the image. Shipping
-      # builds (IS_SHIPPING) upload the React Admin maps to Sentry
-      # in job_upload_sourcemaps. ghost's
-      # `files` field strips them from the Ghost-CLI archive
-      # (!core/built/**/*.map), so excluding them here matches that for the
-      # Docker image too.
+      # --exclude '*.map': ghost's `files` field strips sourcemaps from the
+      # Ghost-CLI archive (!core/built/**/*.map) anyway. Shipping builds
+      # (IS_SHIPPING) upload the React Admin maps to Sentry in
+      # job_upload_sourcemaps.
       - name: Pack admin build
         run: tar --exclude='*.map' -czf admin-build.tar.gz -C ghost/core/built admin embed-renderer
 
@@ -1733,11 +1900,9 @@ jobs:
 
   job_docker:
     name: Build Docker Images
-    # Starts after job_build_admin, because the full image includes its build.
-    # Not gated on job_build_e2e_public_apps: that artifact is only needed for the
-    # E2E image, and on tag runs a failure there must not block the release, so
-    # the job waits for it (via wait-for-artifact) just before the E2E image.
-    needs: [job_setup, job_build_admin]
+    # Builds admin and the public apps itself (Dockerfile admin-build and
+    # public-apps-build stages), so it waits for no other build job.
+    needs: [job_setup]
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
     if: needs.job_setup.outputs.run_e2e == 'true'
     runs-on: ubuntu-latest
@@ -1801,6 +1966,11 @@ jobs:
           fi
 
           echo "use-artifact=$USE_ARTIFACT" >> $GITHUB_OUTPUT
+          # Builds that can ship (pushes to main, release branches, tags) compile
+          # the server's workspace packages in the deploy stage instead of
+          # restoring them from the Nx Cloud remote cache. Every build of the
+          # deploy stage in this job passes the same value, so they share layers.
+          echo "nx-no-cloud=${{ github.event_name != 'pull_request' && 'true' || '' }}" >> "$GITHUB_OUTPUT"
           echo "should-push=$( [ "$USE_ARTIFACT" = "false" ] && echo "true" || echo "false" )" >> $GITHUB_OUTPUT
           echo "owner=$OWNER" >> $GITHUB_OUTPUT
           echo "image-core-name=$IMAGE_CORE_NAME" >> $GITHUB_OUTPUT
@@ -1870,6 +2040,31 @@ jobs:
             org.opencontainers.image.description=Ghost production build (server + admin)
             org.opencontainers.image.vendor=TryGhost
 
+      - name: Build & push full image
+        id: build-full
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          BUILDKIT_PROGRESS: plain
+        with:
+          # Built before core: BuildKit runs the deploy and admin-build stages in
+          # parallel, and core then reuses the deploy layers.
+          context: .
+          file: Dockerfile.production
+          target: full
+          build-args: |
+            NODE_VERSION=${{ env.NODE_VERSION }}
+            GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_BRANCH=${{ github.event.pull_request.number || github.ref_name }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
+            IS_SHIPPING=${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
+          push: ${{ steps.strategy.outputs.should-push }}
+          load: ${{ steps.strategy.outputs.should-push == 'false' }}
+          tags: ${{ steps.meta-full.outputs.tags }}
+          labels: ${{ steps.meta-full.outputs.labels }}
+          cache-from: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-main
+          # See core image below: PRs skip cache-to; only main/tag publish cache-main, mode=min.
+          cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=min', steps.strategy.outputs.image-full-name) || '' }}
+
       - name: Build & push core image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         env:
@@ -1883,6 +2078,7 @@ jobs:
           build-args: |
             NODE_VERSION=${{ env.NODE_VERSION }}
             GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
           push: ${{ steps.strategy.outputs.should-push }}
           load: ${{ steps.strategy.outputs.should-push == 'false' }}
           tags: ${{ steps.meta-core.outputs.tags }}
@@ -1893,17 +2089,16 @@ jobs:
           # mode=min: deploy-stage layers miss on any source change; keep only the apt layer.
           cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=min', steps.strategy.outputs.image-core-name) || '' }}
 
-      # Uploaded here, before the full image is even built: on the artifact path
-      # consumers (Ghost-Moya CD) need the core image — server only, no admin —
-      # and would otherwise have to fall back to `docker-image-production`.
+      # On the artifact path consumers (Ghost-Moya CD) need the core image —
+      # server only, no admin — and would otherwise have to fall back to
+      # `docker-image-production`.
       - name: Save core image as artifact
         if: steps.strategy.outputs.use-artifact == 'true'
         run: |
           IMAGE_TAG=$(echo "${{ steps.meta-core.outputs.tags }}" | head -n1)
           echo "Saving image: $IMAGE_TAG"
           # Written outside the repo root: a stray tarball there would change the
-          # `.` context between the core and full builds and bust the deploy-stage
-          # COPY cache (same reason the admin artifact lands in RUNNER_TEMP below).
+          # `.` context for later builds and bust the deploy-stage COPY cache.
           docker save "$IMAGE_TAG" | gzip > "${RUNNER_TEMP}/docker-image-core.tar.gz"
           ls -lh "${RUNNER_TEMP}/docker-image-core.tar.gz"
 
@@ -1916,46 +2111,6 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Download admin build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: admin-build
-          # Outside the build context: a stray admin-build.tar.gz in the repo root
-          # would change the `.` context between the core and full builds and bust
-          # the deploy-stage COPY cache, re-running the whole closure build.
-          path: ${{ runner.temp }}/admin-artifact
-
-      - name: Extract admin build into context
-        # The full stage COPYs the admin and embed renderer from the context; the
-        # deploy stage excludes core/built entirely, so neither leaks into core and
-        # adding them is the only context change between the core and full builds.
-        run: |
-          mkdir -p ghost/core/built
-          tar -xzf "${RUNNER_TEMP}/admin-artifact/admin-build.tar.gz" -C ghost/core/built
-
-      - name: Build & push full image
-        id: build-full
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        env:
-          BUILDKIT_PROGRESS: plain
-        with:
-          # Same repo-root context as core (admin and embed renderer now present
-          # under ghost/core/built, excluded by the deploy stage) so the
-          # deploy/install/build layers cache-hit from the core build above.
-          context: .
-          file: Dockerfile.production
-          target: full
-          build-args: |
-            NODE_VERSION=${{ env.NODE_VERSION }}
-            GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
-          push: ${{ steps.strategy.outputs.should-push }}
-          load: ${{ steps.strategy.outputs.should-push == 'false' }}
-          tags: ${{ steps.meta-full.outputs.tags }}
-          labels: ${{ steps.meta-full.outputs.labels }}
-          cache-from: type=registry,ref=${{ steps.strategy.outputs.image-full-name }}:cache-main
-          # See core image above: PRs skip cache-to; only main/tag publish cache-main, mode=min.
-          cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=min', steps.strategy.outputs.image-full-name) || '' }}
-
       # The production image artifact is saved before the e2e steps below:
       # Ghost-Moya CD discovers `docker-image-production` by name in this run
       # (cd.yml / cd-server.yml on the artifact path), so an e2e-lane failure
@@ -1965,16 +2120,17 @@ jobs:
         run: |
           IMAGE_TAG=$(echo "${{ steps.meta-full.outputs.tags }}" | head -n1)
           echo "Saving image: $IMAGE_TAG"
-          docker save "$IMAGE_TAG" | gzip > docker-image-production.tar.gz
-          echo "Image saved as docker-image-production.tar.gz"
-          ls -lh docker-image-production.tar.gz
+          # Outside the repo root: the e2e build below uses `.` as its context, and
+          # a stray tarball there would bust the shared COPY layer.
+          docker save "$IMAGE_TAG" | gzip > "${RUNNER_TEMP}/docker-image-production.tar.gz"
+          ls -lh "${RUNNER_TEMP}/docker-image-production.tar.gz"
 
       - name: Upload image artifact
         if: steps.strategy.outputs.use-artifact == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docker-image-production
-          path: docker-image-production.tar.gz
+          path: ${{ runner.temp }}/docker-image-production.tar.gz
           retention-days: 1
 
       - name: Inspect image size and layers
@@ -2026,11 +2182,10 @@ jobs:
 
           } >> $GITHUB_STEP_SUMMARY
 
-      # ---- Build the ghost-e2e image here, while the production "full" image is
-      # still warm in this job's BuildKit cache. The e2e image is FROM the full
-      # image + a COPY of the public-app UMD bundles + 6 ENV vars. Building it in
-      # this same job (same buildx builder) means the base resolves from the local
-      # BuildKit cache instead of a 54s re-pull on a separate fresh runner.
+      # ---- Build the ghost-e2e image here: the e2e target is the full image + the
+      # public-app UMD bundles + 6 ENV vars. Every stage under it but
+      # public-apps-build is warm in this builder's cache from the full build
+      # above, workspace install included, so only the cached nx build runs.
       # ghost-e2e stays a SEPARATE tag, so the deployed production image stays clean.
       #
       # On tag runs every e2e step below is continue-on-error: this job gates the
@@ -2039,57 +2194,6 @@ jobs:
       # release.js --skip-checks can bypass a red e2e lane pre-tag but has no
       # override inside this run. The e2e tests on the tag run still fail visibly
       # if the image is missing or broken.
-      - name: Resolve full image tag for E2E base
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        env:
-          FULL_IMAGE_TAGS: ${{ steps.meta-full.outputs.tags }}
-        run: |
-          # Use the first full-image tag as the FROM base for the e2e build.
-          GHOST_IMAGE_TAG="${FULL_IMAGE_TAGS%%$'\n'*}"
-          echo "GHOST_IMAGE_TAG=${GHOST_IMAGE_TAG}" >> "$GITHUB_ENV"
-
-      - name: Wait for public app artifacts (e2e)
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: ./.github/actions/wait-for-artifact
-        with:
-          artifact-name: e2e-public-apps
-          job-name: Build E2E Public App Assets
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Extract into a clean staging dir and build from there: the tarball holds
-      # exactly the clients/*/umd paths the Dockerfile COPYs, while the workspace at
-      # this point is dirty (node_modules, dist/ outputs from the earlier builds)
-      # and the root-anchored .dockerignore patterns don't cover the nested
-      # copies — using `.` as context would ship hundreds of MB into the builder
-      # and let stray build output under clients/*/umd leak into the image.
-      - name: Download public app artifacts (e2e)
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: e2e-public-apps
-          path: ${{ runner.temp }}/e2e-context
-
-      - name: Extract public app artifacts (e2e)
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        run: |
-          tar -xzf "${RUNNER_TEMP}/e2e-context/e2e-public-apps.tar.gz" -C "${RUNNER_TEMP}/e2e-context"
-          rm "${RUNNER_TEMP}/e2e-context/e2e-public-apps.tar.gz"
-
-      # On the artifact (fork/cross-repo) path the full image is only loaded into
-      # the local docker daemon (never pushed), so the default docker-container
-      # buildx driver — which resolves FROM via a registry — cannot see it. Spin up
-      # a second buildx builder on the host `docker` driver, which shares the
-      # daemon's image store, and use it only for the e2e build on this path. The
-      # production builds keep using the default builder so their registry cache
-      # import/export keeps working.
-      - name: Set up Docker Buildx (e2e host driver)
-        if: steps.strategy.outputs.use-artifact == 'true'
-        continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        id: buildx-e2e-host
-        with:
-          driver: docker
-
       - name: Docker meta (e2e)
         continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
         id: meta-e2e
@@ -2114,26 +2218,20 @@ jobs:
         env:
           BUILDKIT_PROGRESS: plain
         with:
-          # Artifact path: use the host `docker`-driver builder so FROM resolves the
-          # locally loaded full image. Registry path: empty → default (docker-container)
-          # builder, where the just-built full image's layers are warm in BuildKit cache.
-          builder: ${{ steps.strategy.outputs.use-artifact == 'true' && steps.buildx-e2e-host.outputs.name || '' }}
-          context: ${{ runner.temp }}/e2e-context
-          file: e2e/Dockerfile.e2e
-          # GHOST_IMAGE is the full image tag we just built. On the registry path
-          # it was pushed moments ago by the same buildx builder, so its layers are
-          # already in this builder's BuildKit cache — FROM resolves from cache, not
-          # a full re-download. On the artifact path the full image was load:true'd
-          # into the local daemon, so it resolves there.
+          # Same context and build args as the full image, so its stages cache-hit.
+          context: .
+          file: Dockerfile.production
+          target: e2e
           build-args: |
-            GHOST_IMAGE=${{ env.GHOST_IMAGE_TAG }}
+            NODE_VERSION=${{ env.NODE_VERSION }}
+            GHOST_BUILD_VERSION=${{ env.GHOST_BUILD_VERSION }}
+            NX_BRANCH=${{ github.event.pull_request.number || github.ref_name }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
+            IS_SHIPPING=${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
           push: ${{ steps.strategy.outputs.should-push }}
           load: ${{ steps.strategy.outputs.use-artifact == 'true' }}
           tags: ${{ steps.meta-e2e.outputs.tags }}
           labels: ${{ steps.meta-e2e.outputs.labels }}
-          cache-from: ${{ steps.strategy.outputs.should-push == 'true' && format('type=registry,ref={0}:cache-main', steps.strategy.outputs.image-e2e-name) || '' }}
-          # See core image above: PRs skip cache-to; only main/tag publish cache-main.
-          cache-to: ${{ steps.strategy.outputs.should-push == 'true' && github.event_name != 'pull_request' && format('type=registry,ref={0}:cache-main,mode=max', steps.strategy.outputs.image-e2e-name) || '' }}
 
       - name: Save E2E image as artifact
         if: steps.strategy.outputs.use-artifact == 'true'
@@ -2250,6 +2348,7 @@ jobs:
           target: report
           build-args: |
             NODE_VERSION=${{ env.NODE_VERSION }}
+            NX_NO_CLOUD=${{ steps.strategy.outputs.nx-no-cloud }}
           outputs: type=local,dest=${{ runner.temp }}/image-report
           cache-from: type=registry,ref=${{ steps.strategy.outputs.image-core-name }}:cache-main
 
@@ -2310,10 +2409,11 @@ jobs:
     name: Build E2E Public App Assets
     needs: [job_setup]
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
-    # Doubles as public-app build verification and the gate for publish_continuous:
-    # the `pnpm --filter @tryghost/e2e build:apps` step below is exactly the
+    # Public-app build verification and the gate for publish_continuous: the
+    # `pnpm --filter @tryghost/e2e build:apps` step below is exactly the
     # `nx run-many --target=build --projects='tag:public-app'` build the publish flow
-    # requires, so there's no separate build_public_apps job. Intentionally has no
+    # requires. The E2E image builds its own copy (Dockerfile public-apps-build), so
+    # nothing waits on this job's output. Intentionally has no
     # `id-token: write` — PR-controlled code (nx build) must never execute in a job
     # that can mint an npm OIDC token; the publish flows (publish_ghost here, and
     # publish-packages.yml) hold the privileged path.
@@ -2332,28 +2432,6 @@ jobs:
 
       - name: Build public apps for E2E
         run: pnpm --filter @tryghost/e2e build:apps
-
-      - name: Pack public app artifacts
-        run: |
-          apps=(
-            clients/portal/umd
-            clients/comments-ui/umd
-            clients/sodo-search/umd
-            clients/signup-form/umd
-            clients/announcement-bar/umd
-            clients/admin-toolbar/umd
-          )
-          # Nx cache restores keep the uploader's file modes; Ghost reads these as a non-root user
-          chmod -R u=rwX,go=rX "${apps[@]}"
-          tar -czf e2e-public-apps.tar.gz "${apps[@]}"
-          ls -lh e2e-public-apps.tar.gz
-
-      - name: Upload public app artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-public-apps
-          path: e2e-public-apps.tar.gz
-          retention-days: 1
 
   job_e2e_tests:
     name: E2E Tests (${{ matrix.projectName }} ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
@@ -2482,13 +2560,18 @@ jobs:
           docker build --tag "$COMPOSE_IMAGE" --file docker/tb-cli/Dockerfile .
           docker builder prune --all --force
 
-      - name: Load Image
-        uses: ./.github/actions/load-docker-image
-        id: load
-        with:
-          use-artifact: ${{ needs.job_docker.outputs.use-artifact }}
-          image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
-          artifact-name: docker-image-e2e
+      # Pulls the runner, gateway, infra and Ghost images and starts MySQL, Redis and
+      # Mailpit in the background while Node and dependencies install. Not on Analytics,
+      # where the Tinybird image's extraction slows Node setup more than the overlap saves.
+      - name: Start E2E runtime preflight
+        if: matrix.analytics != 'true'
+        env:
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+          # Forks load the image from an artifact instead
+          GHOST_E2E_PREPULL_IMAGE: ${{ needs.job_docker.outputs.use-artifact == 'false' && needs.job_docker.outputs.image-e2e-tags || '' }}
+        run: |
+          export GHOST_E2E_PREPULL_IMAGE="${GHOST_E2E_PREPULL_IMAGE%%$'\n'*}"
+          bash ./e2e/scripts/ci-e2e-preflight.sh start
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -2500,18 +2583,14 @@ jobs:
           install-args: --filter @tryghost/e2e...
           store-cache: 'false'
 
-      - name: Report Analytics runner disk usage
-        if: matrix.analytics == 'true'
+      # Test files import the app SDK's build output, so listing them needs it. The shards
+      # install only the E2E package's dependencies, which leave out Nx. Shards that don't
+      # plan build it during the prepare step.
+      - name: Build app SDK
+        if: matrix.projects == 'main' && !matrix.testFiles
         run: |
-          df -h /
-          docker system df
-
-      - name: Prepare E2E CI job
-        env:
-          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
-          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
-          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
-        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
+          pnpm --filter '@tryghost/app-sdk...' run build
+          echo "GHOST_E2E_APP_SDK_BUILT=true" >> "$GITHUB_ENV"
 
       # Splits the main project by recorded file duration rather than test count;
       # falls back to an estimate from test counts until main has recorded timings.
@@ -2533,6 +2612,27 @@ jobs:
             --shard-total "$SHARD_TOTAL" \
             --out shard-plan/tests.txt
           echo "E2E_TEST_LIST=shard-plan/tests.txt" >> "$GITHUB_ENV"
+
+      - name: Load Image
+        uses: ./.github/actions/load-docker-image
+        id: load
+        with:
+          use-artifact: ${{ needs.job_docker.outputs.use-artifact }}
+          image-tags: ${{ needs.job_docker.outputs.image-e2e-tags }}
+          artifact-name: docker-image-e2e
+
+      - name: Report Analytics runner disk usage
+        if: matrix.analytics == 'true'
+        run: |
+          df -h /
+          docker system df
+
+      - name: Prepare E2E CI job
+        env:
+          GHOST_E2E_IMAGE: ${{ steps.load.outputs.image-tag }}
+          GHOST_E2E_SKIP_IMAGE_BUILD: 'true'
+          GHOST_E2E_ANALYTICS: ${{ matrix.analytics }}
+        run: bash ./e2e/scripts/prepare-ci-e2e-job.sh
 
       # The browser runs with host networking, so Chrome sees the host side of
       # every container's veth. About 1.5s after a Ghost container starts, its
@@ -2722,7 +2822,7 @@ jobs:
 
   job_coverage:
     name: Coverage
-    needs: [job_setup, job_acceptance-tests, job_better-auth-tests, job_unit-tests]
+    needs: [job_setup, job_acceptance-tests, job_better-auth-tests, job_unit-tests, job_nx_cloud]
     if: always() && needs.job_setup.outputs.coverage_enabled == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -2732,7 +2832,7 @@ jobs:
         if: contains(needs.job_acceptance-tests.result, 'success')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: e2e-coverage
+          pattern: acceptance-coverage-*
           path: ghost
 
       - name: Upload E2E test coverage
@@ -2740,7 +2840,7 @@ jobs:
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           flags: e2e-tests
-          files: ghost/coverage-e2e/cobertura-coverage.xml,ghost/coverage-integration/cobertura-coverage.xml
+          files: ghost/acceptance-coverage-e2e/cobertura-coverage.xml,ghost/acceptance-coverage-integration/cobertura-coverage.xml
           disable_search: true
 
       # Its own flag, so a failed better-auth run carries its last report
@@ -2763,7 +2863,7 @@ jobs:
       # The unit job only uploads this artifact when ghost was among the
       # affected projects, so a missing artifact is expected, not an error.
       - name: Restore Unit coverage
-        if: contains(needs.job_unit-tests.result, 'success')
+        if: contains(needs.job_unit-tests.result, 'success') || contains(needs.job_nx_cloud.result, 'success')
         continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -2771,7 +2871,7 @@ jobs:
           path: ghost/coverage-unit
 
       - name: Upload Unit test coverage
-        if: contains(needs.job_unit-tests.result, 'success') && hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
+        if: (contains(needs.job_unit-tests.result, 'success') || contains(needs.job_nx_cloud.result, 'success')) && hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           flags: unit-tests
@@ -2790,6 +2890,7 @@ jobs:
         job_service_inventory,
         job_legacy_services,
         job_lint_packages,
+        job_lint_contracts,
         job_stripe_fixtures,
         job_i18n,
         job_build_admin,
@@ -2798,6 +2899,7 @@ jobs:
         job_ghost-cli,
         job_typecheck,
         job_unit-tests,
+        job_nx_cloud,
         job_acceptance-tests,
         job_better-auth-tests,
         job_legacy-tests,
@@ -2826,7 +2928,8 @@ jobs:
   # (ref: ONC-1677). The changeset lane (koenig/*, packages/*, contracts/*) is the separate
   # publish-packages.yml, which runs off release tags.
   publish_continuous:
-    needs: [job_setup, job_lint, job_typecheck, job_unit-tests, job_build_e2e_public_apps]
+    needs:
+      [job_setup, job_lint, job_typecheck, job_unit-tests, job_nx_cloud, job_build_e2e_public_apps]
     name: Publish ${{ matrix.package_name }}
     runs-on: ubuntu-latest
     # Serialize per-package publishes so two quick main merges can't both compute
@@ -2842,9 +2945,11 @@ jobs:
       && github.repository == 'TryGhost/Ghost'
       && needs.job_setup.outputs.is_main == 'true'
       && needs.job_setup.result == 'success'
-      && needs.job_lint.result == 'success'
+      && (needs.job_lint.result == 'success' || needs.job_nx_cloud.result == 'success')
       && (needs.job_typecheck.result == 'success' || needs.job_typecheck.result == 'skipped')
-      && needs.job_unit-tests.result == 'success'
+      && (needs.job_unit-tests.result == 'success' || needs.job_unit-tests.result == 'skipped')
+      && (needs.job_nx_cloud.result == 'success' || needs.job_nx_cloud.result == 'skipped')
+      && (needs.job_unit-tests.result == 'success' || needs.job_nx_cloud.result == 'success')
       && needs.job_build_e2e_public_apps.result == 'success'
       && needs.job_setup.outputs.publish_matrix != '[]'
     permissions:
@@ -2944,13 +3049,14 @@ jobs:
 
   # Ghost core serves CDN packages from jsDelivr version aliases
   # (`~major.minor`), which jsDelivr resolves once and caches for twelve hours.
-  # A purge moves an alias to a new release only once npm lists that release,
-  # which takes minutes, so purging from the publish job left the alias on the
-  # previous release.
+  # A purge moves an alias to a new release only once jsDelivr sees that
+  # release, which can be minutes after npm lists it, so purging from the
+  # publish job left the alias on the previous release.
   #
   # This job reconciles on every run on main: it purges each alias that serves
   # an older release than npm lists, after waiting for npm to list whatever
-  # this run published. Reconciling every alias, not only this run's releases,
+  # this run published and for the release to be old enough for jsDelivr to
+  # see it. Reconciling every alias, not only this run's releases,
   # is how a release is recovered when a later push cancels its run while this
   # job waits: a later run purges the alias. That is best effort. A run that
   # gets here before npm lists the release finds nothing to purge, and the
@@ -2991,6 +3097,14 @@ jobs:
               "https://registry.npmjs.org/${1/\//%2f}" | jq -r '.versions | keys[]'
           }
 
+          # When npm published a version of a package, in seconds since the epoch.
+          published_at() {
+            local time
+            # Checked before date, which reads an empty string as today's midnight.
+            time=$(curl -fsS --retry 3 "https://registry.npmjs.org/${1/\//%2f}" | jq -er --arg v "$2" '.time[$v]') || return 1
+            date -d "$time" +%s
+          }
+
           # The package version jsDelivr serves a URL from.
           served_version() {
             curl -fsSI --retry 3 "$1" | tr -d '\r' | awk 'tolower($1) == "x-jsd-version:" {print $2}'
@@ -3005,6 +3119,10 @@ jobs:
             echo "::error::job_setup listed no CDN aliases"
             exit 1
           fi
+
+          # Seconds into this step by which waits for a purge throttle end, leaving
+          # the rest of the job's timeout for the remaining checks.
+          deadline=$((25 * 60))
 
           failed=0
           while read -r alias; do
@@ -3043,22 +3161,65 @@ jobs:
               continue
             fi
 
+            ready_at=
             while read -r url; do
               # Checked again after each purge, because the check itself makes jsDelivr
               # resolve the alias, and an answer that is still the previous release
               # would stay cached for twelve hours.
-              for purges in 0 1 2; do
+              purges=0
+              while :; do
                 served=$(served_version "$url" || true)
                 if at_least "$served" "$newest"; then
                   echo "$url serves $served"
                   continue 2
                 fi
-                if [ "$purges" != 2 ]; then
-                  echo "$url serves ${served:-nothing}, behind $newest: purging"
-                  curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true
-                  echo
-                  sleep 10
+                if [ "$purges" = 2 ]; then
+                  break
                 fi
+
+                # jsDelivr resolves aliases from its own view of npm, which has lagged
+                # npm by about five minutes, and a purge before it sees the release
+                # caches the previous one for twelve hours and spends the purge
+                # throttle. So purge only once the release is ten minutes old.
+                if [ -z "$ready_at" ]; then
+                  if published=$(published_at "$package" "$newest"); then
+                    ready_at=$((published + 600))
+                  else
+                    echo "::warning::npm gave no publish time for $package@$newest: purging without waiting"
+                    ready_at=0
+                  fi
+                fi
+                left=$((ready_at - $(date +%s)))
+                if (( left > 0 )); then
+                  echo "$url serves ${served:-nothing}, behind $newest, which npm published under ten minutes ago: waiting ${left}s"
+                  sleep "$left"
+                  continue
+                fi
+
+                echo "$url serves ${served:-nothing}, behind $newest: purging"
+                reply=$(curl -fsS --retry 3 "${url/cdn.jsdelivr.net/purge.jsdelivr.net}" || true)
+                echo "$reply"
+
+                # jsDelivr limits how often a path can be purged. A throttled purge still
+                # answers "finished", but marks the path "throttled" with the seconds
+                # until it accepts the next purge in "throttlingReset", and purges
+                # nothing. Purging again sooner does nothing, so wait the reset out.
+                reset=$(jq -r '[.paths[]? | select(.throttled == true) | .throttlingReset // 0] | max // empty' <<< "$reply" 2> /dev/null || true)
+                if [ -n "$reset" ]; then
+                  if (( SECONDS + reset + 5 > deadline )); then
+                    echo "::error::$url serves ${served:-nothing}, not $newest, and jsDelivr throttles its purges for ${reset}s more, longer than this job can wait"
+                    failed=1
+                    continue 2
+                  fi
+                  echo "jsDelivr throttles purges of $url for ${reset}s: waiting"
+                  sleep "$((reset + 5))"
+                  continue
+                fi
+
+                # jsDelivr caches npm's version list for up to a minute, so checking or
+                # purging again sooner can resolve the alias from the same stale list.
+                purges=$((purges + 1))
+                sleep 60
               done
               echo "::error::$url serves ${served:-nothing}, not $newest, after 2 purges"
               failed=1

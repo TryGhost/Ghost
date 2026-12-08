@@ -62,9 +62,6 @@
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
-  "ghostPackage": {
-    "goldenPath": "compliant"
-  },
   "nx": {
     "targets": {
       "build": {

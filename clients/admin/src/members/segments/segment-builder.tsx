@@ -331,10 +331,13 @@ function SegmentBuilderForm({
             }
             filters={conditions.filters}
             multipleActiveSubscriptionsCount={0}
-            clearable
             embedded
             onFiltersChange={builder.setFilters}
-          />
+          >
+            <FilterBar.Action type="button" variant="ghost" onClick={() => builder.setFilters([])}>
+              Clear
+            </FilterBar.Action>
+          </MembersFilters>
         </FilterBar>
         {filterError && <FieldError>{filterError}</FieldError>}
         {suggestions.length > 0 && (

@@ -8,6 +8,7 @@ import {
 } from '@tryghost/shade/components';
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
+import { formatPostTime } from '@/posts/list/post-time';
 import FeatureImagePlaceholder from '@/shared/feature-image-placeholder';
 import { PresenceAvatars } from '@/shared/presence/presence-avatars';
 import type { ActivePresence } from '@/shared/presence/presence-api';
@@ -122,14 +123,7 @@ function FeatureImage({ post }: { post: PostListItem }) {
 
   // `p-0` because the placeholder's own padding is sized for a larger box;
   // here the icon just centres in the thumbnail.
-  return (
-    <FeatureImagePlaceholder
-      className={cn(
-        FEATURE_IMAGE_GEOMETRY,
-        'p-0 group-hover:brightness-95 in-data-[admin7-mobile=true]:max-sm:group-hover:brightness-100',
-      )}
-    />
-  );
+  return <FeatureImagePlaceholder className={cn(FEATURE_IMAGE_GEOMETRY, 'p-0')} />;
 }
 
 type RowLinkProps = ComponentPropsWithoutRef<typeof AdminLink> & { offsite: boolean };
@@ -222,7 +216,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
         ref={ref}
         {...rest}
         className={cn(
-          'group border-b border-border-default in-data-[admin7-mobile=true]:max-lg:border-b-border in-data-[admin7-mobile=true]:max-lg:[--table-row-hover:transparent]',
+          'group border-b border-border-default max-lg:border-b-border max-lg:[--table-row-hover:transparent]',
           // A light blue rather than a grey: selection is a different
           // kind of state from hover, and two greys a step apart read as
           // degrees of the same thing.
@@ -308,12 +302,18 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                     }
                   >
                     {displayedStatusLabel}
+                    {post.status === 'scheduled' && post.published_at && (
+                      <span className="sm:hidden">
+                        {' · '}
+                        {formatPostTime(post.published_at, { timezone, compact: true })}
+                      </span>
+                    )}
                     {/* Mounted only while hovered, fading in and out. A CSS
                                   opacity fade alone would keep it in the DOM, so a screen
                                   reader would read every row's full dispatch details
                                   aloud, always. */}
                     {emailSendingState.status !== 'failed' && statusDetail && (
-                      <span className="in-data-[admin7-mobile=true]:max-sm:hidden">
+                      <span className="max-sm:hidden">
                         <FadingText show={isHovered}> {statusDetail}</FadingText>
                       </span>
                     )}
@@ -354,13 +354,13 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
                 className={cn(
                   'my-4 shrink-0',
                   'relative z-10',
-                  'ms-8 in-data-[admin7-mobile=true]:max-sm:ms-0',
+                  'ms-8 max-sm:ms-0',
                   // Below 1200px the metrics are hidden, so with avatars beside it the
                   // action needs no extra separation and the title keeps the room.
                   presenceActive && presenceActive.length > 0 && 'max-[1200px]:ms-2',
                   'text-muted-foreground hover:bg-background hover:text-foreground',
                   isHovered && 'bg-background',
-                  'in-data-[admin7-mobile=true]:max-sm:border-transparent in-data-[admin7-mobile=true]:max-sm:bg-transparent in-data-[admin7-mobile=true]:max-sm:shadow-none in-data-[admin7-mobile=true]:max-sm:hover:bg-transparent in-data-[admin7-mobile=true]:max-sm:hover:text-muted-foreground',
+                  'max-sm:border-transparent max-sm:bg-transparent max-sm:shadow-none max-sm:hover:bg-transparent max-sm:hover:text-muted-foreground',
                 )}
                 size="icon"
                 variant={isHovered ? 'outline' : 'ghost'}

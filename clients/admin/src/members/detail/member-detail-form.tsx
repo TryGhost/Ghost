@@ -54,7 +54,7 @@ const MemberDetailForm: React.FC<MemberDetailFormProps> = ({
     // so the textarea's bottom border lines up with the labels field's
     // bottom border in the left column.
     <div
-      className="grid items-stretch gap-6 in-data-[admin7-mobile=true]:grid-cols-1! md:grid-cols-2 in-data-[admin7-mobile=true]:@min-[560px]/member-form:grid-cols-2!"
+      className="grid grid-cols-1 items-stretch gap-6 @min-[560px]/member-form:grid-cols-2"
       data-testid="member-detail-form"
     >
       <div className="flex flex-col gap-5">

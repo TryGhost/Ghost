@@ -8,7 +8,9 @@ describe('WebmentionMetadata', function () {
   let oembedService;
 
   beforeAll(async function () {
-    await oembed.init();
+    await oembed.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
     oembedService = oembed.service;
   });
 

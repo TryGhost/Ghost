@@ -3,11 +3,13 @@ import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import type { ReadonlyDeep } from 'type-fest';
-import { AutoFillingMap } from '../../lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
   EmailRecipientToInsert,
+  LockedRunStep,
   RecordEmailSentOptions,
   RunStepToInsert,
   RunToInsert,
@@ -17,7 +19,9 @@ import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } f
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
-type Labs = { isSet(key: 'automations' | 'automationsLeadMagnets'): boolean };
+type Labs = {
+  isSet(key: 'automations' | 'automationsLeadMagnets' | 'automationsSegments'): boolean;
+};
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
@@ -47,11 +51,67 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
 
+  const rescheduleStep = async (
+    step: LockedRunStep,
+    readyAt: Readonly<Date>,
+    attempts?: number,
+  ): Promise<boolean> =>
+    await repository.withTransaction(async (trx) => {
+      const active = await repository.isAutomationActiveForRunStep(trx, step.id);
+      const now = new Date();
+      const updated = await repository.updateLockedRunStep(
+        trx,
+        step,
+        active
+          ? {
+              status: 'pending',
+              started_at: null,
+              finished_at: null,
+              ready_at: readyAt,
+              updated_at: now,
+              step_attempts: attempts,
+            }
+          : { status: 'automation disabled', finished_at: now, updated_at: now },
+      );
+      return active && updated;
+    });
+
   return {
+    deferStep: async (
+      step: LockedRunStep & { step_attempts: number },
+      readyAt: Readonly<Date>,
+    ): Promise<void> => {
+      await rescheduleStep(step, readyAt, step.step_attempts - 1);
+    },
+
+    getMemberEnrollments: (memberId: string): Promise<string[]> =>
+      repository.withConnection(
+        async (connection) => await repository.getMemberEnrollments(connection, memberId),
+      ),
+
     getNumberOfAutomations: (): Promise<number> =>
       repository.withConnection(
         async (connection) => await repository.getNumberOfAutomations(connection),
       ),
+
+    hasActiveLabelAddedTrigger: (labelId: string): Promise<boolean> =>
+      repository.withConnection(async (connection) =>
+        repository.hasActiveLabelAddedTrigger(connection, labelId),
+      ),
+
+    markStepTerminal: async (
+      step: LockedRunStep,
+      status: AutomationStepTerminalStatus,
+    ): Promise<boolean> => {
+      const now = new Date();
+      return await repository.withConnection((connection) =>
+        repository.updateLockedRunStep(connection, step, {
+          status,
+          finished_at: now,
+          updated_at: now,
+        }),
+      );
+    },
 
     notify: async (
       event: ReadonlyDeep<
@@ -168,6 +228,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
         const runsToInsert: RunToInsert[] = [];
         const stepsToInsert: RunStepToInsert[] = [];
+        let skippedCount = 0;
 
         for (const member of members) {
           for (const firstAction of firstActions) {
@@ -180,9 +241,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
                 hashEnrollment({ automation_id: automationId, member_id: memberId }),
               )
             ) {
-              logging.info(
-                `Skipping automation ${automationId} for member ${memberId} because they have already run it`,
-              );
+              skippedCount += 1;
               continue;
             }
 
@@ -215,6 +274,12 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
         await repository.insertRuns(trx, runsToInsert);
         await repository.insertRunSteps(trx, stepsToInsert);
+
+        if (skippedCount > 0) {
+          logging.info(
+            `Skipping ${skippedCount} automation enrollments because the members have already run those automations`,
+          );
+        }
 
         return runsToInsert.length > 0;
       });
@@ -262,6 +327,8 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
 
     requestPoll,
+
+    retryStep: (step: LockedRunStep, retryAt: Readonly<Date>) => rescheduleStep(step, retryAt),
 
     trackEmailClicked: async (
       {
@@ -350,3 +417,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     },
   };
 };
+
+export type AutomationsApi2<RepositoryTransaction> = ReturnType<
+  typeof createAutomationsApi2<RepositoryTransaction>
+>;

@@ -1,7 +1,5 @@
-import errors from '@tryghost/errors';
 import type { StripeSubscription } from '../../stripe-api-responses';
-import type { WebhookOutcome } from '../../tracking';
-import { FAILURE_CODES } from '../../failures';
+import type { WebhookOutcome } from '../../webhook/outcome';
 import type { Invoice } from '../../webhook/webhook-event';
 
 export interface InvoiceDeps {
@@ -26,7 +24,7 @@ export interface InvoiceDeps {
  */
 export async function recordInvoicePayment(
   deps: InvoiceDeps,
-  { subscriptionId, amountPaid, currency }: Invoice,
+  { subscriptionId, amountPaid, currency, renewal }: Invoice,
 ): Promise<WebhookOutcome> {
   if (!subscriptionId) {
     return { result: 'handled' };
@@ -55,9 +53,13 @@ export async function recordInvoicePayment(
   if (!product) {
     return { result: 'handled' };
   }
-  // Ghost records the payment against a member, and no member has this customer.
-  throw new errors.NotFoundError({
-    code: FAILURE_CODES.noMemberForCustomer,
-    message: `No member found for customer ${subscription.customer}`,
-  });
+  // Ghost records the payment against a member, and no member has this customer. An invoice
+  // can arrive before the checkout that makes the buyer a member, so Stripe is asked to send it
+  // again, unless it's a renewal's: a subscription is renewed only long after its checkout.
+  return {
+    result: 'refused',
+    reason: 'no_member_for_customer',
+    owner: 'site',
+    retry: !renewal,
+  };
 }

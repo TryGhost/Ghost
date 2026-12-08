@@ -1,8 +1,10 @@
+/* global vi */
 const DomainEvents = require('@tryghost/domain-events');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
 const assert = require('node:assert/strict');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 describe('Posts Bulk API', function () {
   let agent;
@@ -47,9 +49,11 @@ describe('Posts Bulk API', function () {
 
   describe('Edit', function () {
     it('Rejects restricted filter fields without broadening the operation', async function () {
-      const featuredBefore = await models.Post.findAll({ filter: 'featured:true', status: 'all' });
+      const featuredBefore = await models.Post.findAll({
+        filter: parseCondition('featured:true+status:[published,draft,scheduled,sent]'),
+      });
 
-      await agent
+      const { body } = await agent
         .put('/posts/bulk/?filter=' + encodeURIComponent('authors.password:abcd'))
         .body({
           bulk: {
@@ -58,12 +62,17 @@ describe('Posts Bulk API', function () {
         })
         .expectStatus(400);
 
-      const featuredAfter = await models.Post.findAll({ filter: 'featured:true', status: 'all' });
+      assert.equal(body.errors[0].context, 'Filtering by authors.password is not allowed.');
+      const featuredAfter = await models.Post.findAll({
+        filter: parseCondition('featured:true+status:[published,draft,scheduled,sent]'),
+      });
       assert.deepEqual(featuredAfter.pluck('id'), featuredBefore.pluck('id'));
     });
 
     it('Rejects restricted filter fields inside a negated group', async function () {
-      const featuredBefore = await models.Post.findAll({ filter: 'featured:true', status: 'all' });
+      const featuredBefore = await models.Post.findAll({
+        filter: parseCondition('featured:true+status:[published,draft,scheduled,sent]'),
+      });
 
       // No author's password is abcd, so applying the filter would feature every post
       await agent
@@ -75,7 +84,9 @@ describe('Posts Bulk API', function () {
         })
         .expectStatus(400);
 
-      const featuredAfter = await models.Post.findAll({ filter: 'featured:true', status: 'all' });
+      const featuredAfter = await models.Post.findAll({
+        filter: parseCondition('featured:true+status:[published,draft,scheduled,sent]'),
+      });
       assert.deepEqual(featuredAfter.pluck('id'), featuredBefore.pluck('id'));
     });
 
@@ -83,7 +94,7 @@ describe('Posts Bulk API', function () {
       const filter = 'status:[published,draft,scheduled,sent]';
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -107,19 +118,37 @@ describe('Posts Bulk API', function () {
       );
 
       // Fetch all posts and check if they are featured
-      const posts = await models.Post.findAll({ filter, status: 'all' });
+      const posts = await models.Post.findAll({ filter: parseCondition(filter) });
       assert.equal(posts.length, amount, `Expect all matching posts (${amount}) to be changed`);
 
       for (const post of posts) {
         assert(post.get('featured') === true, `Expect post ${post.id} to be featured`);
       }
+
+      const recorded = await vi.waitFor(async () => {
+        const { body } = await agent
+          .get(
+            `actions/?filter=${encodeURIComponent('resource_type:post+event:edited+resource_id:null')}`,
+          )
+          .expectStatus(200);
+        const featured = body.actions.filter(
+          (action) => JSON.parse(action.context).action_name === 'featured',
+        );
+        assert.equal(featured.length, 1);
+        return featured[0];
+      });
+      assert.deepEqual(JSON.parse(recorded.context), {
+        count: amount,
+        action_name: 'featured',
+        type: 'post',
+      });
     });
 
     it('Can unfeature multiple posts', async function () {
       const filter = 'status:[published,draft,scheduled,sent]';
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -143,7 +172,7 @@ describe('Posts Bulk API', function () {
       );
 
       // Fetch all posts and check if they are featured
-      const posts = await models.Post.findAll({ filter, status: 'all' });
+      const posts = await models.Post.findAll({ filter: parseCondition(filter) });
       assert.equal(posts.length, amount, `Expect all matching posts (${amount}) to be changed`);
 
       for (const post of posts) {
@@ -155,7 +184,7 @@ describe('Posts Bulk API', function () {
       const filter = 'status:[published,draft,scheduled,sent]';
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -180,7 +209,7 @@ describe('Posts Bulk API', function () {
       );
 
       // Fetch all posts and check if they have the correct access
-      const posts = await models.Post.findAll({ filter, status: 'all' });
+      const posts = await models.Post.findAll({ filter: parseCondition(filter) });
       assert.equal(posts.length, amount, `Expect all matching posts (${amount}) to be changed`);
 
       for (const post of posts) {
@@ -199,7 +228,7 @@ describe('Posts Bulk API', function () {
       assert(tier1.id && tier2.id);
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -232,7 +261,10 @@ describe('Posts Bulk API', function () {
       );
 
       // Fetch all posts and check if they have the correct access
-      const posts = await models.Post.findAll({ filter, status: 'all', withRelated: ['tiers'] });
+      const posts = await models.Post.findAll({
+        filter: parseCondition(filter),
+        withRelated: ['tiers'],
+      });
       assert.equal(posts.length, amount, `Expect all matching posts (${amount}) to be changed`);
 
       for (const post of posts) {
@@ -247,7 +279,7 @@ describe('Posts Bulk API', function () {
       assert(tag);
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -276,7 +308,10 @@ describe('Posts Bulk API', function () {
       );
 
       // Fetch all posts and check if they have the tag
-      const posts = await models.Post.findAll({ filter, status: 'all', withRelated: ['tags'] });
+      const posts = await models.Post.findAll({
+        filter: parseCondition(filter),
+        withRelated: ['tags'],
+      });
       assert.equal(posts.length, amount, `Expect all matching posts (${amount}) to be changed`);
 
       for (const post of posts) {
@@ -352,7 +387,7 @@ describe('Posts Bulk API', function () {
         .body({ bulk: { action: 'addTag', meta: { tags: [{ name }, { name }] } } })
         .expectStatus(200);
 
-      const tags = await models.Tag.findAll({ filter: `name:'${name}'` });
+      const tags = await models.Tag.findAll({ filter: parseCondition(`name:'${name}'`) });
       assert.equal(
         tags.length,
         1,
@@ -398,7 +433,10 @@ describe('Posts Bulk API', function () {
         assert.equal(await countTagsLike(), 1, `Expect no new tag to be created for "${name}"`);
       }
 
-      const posts = await models.Post.findAll({ filter, status: 'all', withRelated: ['tags'] });
+      const posts = await models.Post.findAll({
+        filter: parseCondition(filter),
+        withRelated: ['tags'],
+      });
       for (const post of posts) {
         assert(
           post.related('tags').find((t) => t.id === existing.id),
@@ -434,7 +472,10 @@ describe('Posts Bulk API', function () {
         'Expect no second tag to be created',
       );
 
-      const posts = await models.Post.findAll({ filter, status: 'all', withRelated: ['tags'] });
+      const posts = await models.Post.findAll({
+        filter: parseCondition(filter),
+        withRelated: ['tags'],
+      });
       for (const post of posts) {
         assert(
           post.related('tags').find((t) => t.id === existing.id),
@@ -457,7 +498,7 @@ describe('Posts Bulk API', function () {
         })
         .expectStatus(200);
 
-      const named = await models.Tag.findAll({ filter: `name:'${existing.id}'` });
+      const named = await models.Tag.findAll({ filter: parseCondition(`name:'${existing.id}'`) });
       assert.equal(named.length, 1, 'Expect the tag named after the id to still be created');
     });
 
@@ -496,7 +537,7 @@ describe('Posts Bulk API', function () {
       };
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -528,13 +569,16 @@ describe('Posts Bulk API', function () {
       );
 
       // Check if the new tag was created
-      const newTags = await models.Tag.findAll({ filter: `name:'${newTag.name}'` });
+      const newTags = await models.Tag.findAll({ filter: parseCondition(`name:'${newTag.name}'`) });
       assert.equal(newTags.length, 1, `Expect tag to be created`);
 
       const newTagModel = newTags.models[0];
 
       // Fetch all posts and check if they have the tag
-      const posts = await models.Post.findAll({ filter, status: 'all', withRelated: ['tags'] });
+      const posts = await models.Post.findAll({
+        filter: parseCondition(filter),
+        withRelated: ['tags'],
+      });
       assert.equal(posts.length, amount, `Expect all matching posts (${amount}) to be changed`);
 
       for (const post of posts) {
@@ -648,7 +692,7 @@ describe('Posts Bulk API', function () {
 
     it('Can unpublish posts', async function () {
       const filter = 'status:[published]';
-      const changedPosts = await models.Post.findPage({ filter, status: 'published' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter) });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -670,7 +714,7 @@ describe('Posts Bulk API', function () {
       );
 
       // Fetch all posts and check if they are unpublished
-      const posts = await models.Post.findAll({ filter, status: 'all' });
+      const posts = await models.Post.findAll({ filter: parseCondition(filter) });
       assert.equal(posts.length, 0, `Expect all matching posts (${amount}) to be unpublished`);
 
       // Re-publish the posts so we don't affect later tests
@@ -688,7 +732,10 @@ describe('Posts Bulk API', function () {
       const filter = 'tag:' + tag.get('slug');
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({
+        filter: parseCondition(`${filter}+status:[published,draft,scheduled,sent]`),
+        limit: 1,
+      });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -705,7 +752,9 @@ describe('Posts Bulk API', function () {
       );
 
       // Check if all posts were deleted
-      const posts = await models.Post.findPage({ filter, status: 'all' });
+      const posts = await models.Post.findPage({
+        filter: parseCondition(`${filter}+status:[published,draft,scheduled,sent]`),
+      });
       assert.equal(
         posts.meta.pagination.total,
         0,
@@ -788,7 +837,7 @@ describe('Posts Bulk API', function () {
       const filter = 'status:[published,draft,scheduled,sent]';
 
       // Check all the posts that should be affected
-      const changedPosts = await models.Post.findPage({ filter, limit: 1, status: 'all' });
+      const changedPosts = await models.Post.findPage({ filter: parseCondition(filter), limit: 1 });
       const amount = changedPosts.meta.pagination.total;
 
       assert(amount > 0, 'Expect at least one post to be affected for this test to work');
@@ -805,7 +854,7 @@ describe('Posts Bulk API', function () {
       );
 
       // Check if all posts were deleted
-      const posts = await models.Post.findPage({ filter, status: 'all' });
+      const posts = await models.Post.findPage({ filter: parseCondition(filter) });
       assert.equal(
         posts.meta.pagination.total,
         0,

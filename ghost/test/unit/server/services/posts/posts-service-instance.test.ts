@@ -81,6 +81,12 @@ describe('Posts service factory', function () {
     }
   });
 
+  it('records refused saves only on a service given metrics', function () {
+    const metrics = { metric: sandbox.stub() };
+    assert.equal(getPostsService({ metrics }).metrics, metrics);
+    assert.equal(getPostsService().metrics, undefined);
+  });
+
   it('calls the current shared labs function from an already constructed service', function () {
     const service = getPostsService();
     const isSet = sandbox.stub(labs, 'isSet').returns(false);

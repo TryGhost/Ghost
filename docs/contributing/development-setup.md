@@ -9,11 +9,11 @@ Mailpit run in Docker.
 Install:
 
 - [Git](https://git-scm.com/)
-- Node.js `22.23.5` (the version in [`.nvmrc`](../../.nvmrc) and
+- Node.js `26.14.0` (the version in [`.nvmrc`](../../.nvmrc) and
   [`.node-version`](../../.node-version))
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
-- [Corepack](https://nodejs.org/api/corepack.html), included with supported
-  Node.js distributions
+- [Corepack](https://github.com/nodejs/corepack). Node.js 25 and later no
+  longer bundle it, so install it with `npm install -g corepack`
 
 For Node.js support in older Ghost releases, see the
 [Node.js compatibility reference](../reference/node-compatibility.md).

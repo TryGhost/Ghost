@@ -79,6 +79,11 @@ export function stripFingerprintingPlugin(): Plugin {
           replace: '/Macintosh|iPhone|iPad|iPod/.test(navigator.userAgent)',
           description: 'prosemirror-keymap: mac/iOS detection (navigator.platform)',
         },
+        {
+          search: '/Win/.test(navigator.platform)',
+          replace: '/Windows/.test(navigator.userAgent)',
+          description: 'prosemirror-keymap: windows detection (navigator.platform)',
+        },
       ],
     },
     {

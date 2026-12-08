@@ -2,6 +2,7 @@ const sinon = require('sinon');
 const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
 const OffersAPI = require('../../../../../../core/server/services/offers/application/offers-api');
+const { parseFilter } = require('../../../../../../core/server/lib/filters');
 
 /**
  * @typedef {import('../../../../../../core/server/services/offers/offer-bookshelf-repository')} OfferBookshelfRepository
@@ -240,7 +241,10 @@ describe('OffersAPI', function () {
 
       // Verify getAll was called with status:active filter
       sinon.assert.calledOnce(repository.getAll);
-      assert.equal(repository.getAll.firstCall.args[0].filter, 'status:active');
+      assert.deepEqual(
+        repository.getAll.firstCall.args[0].filter.node,
+        parseFilter('status:active'),
+      );
 
       // Only active offer returned
       assert.equal(result.length, 1);
@@ -688,9 +692,9 @@ describe('OffersAPI', function () {
       await api.archiveActiveRetentionOffers('offer-id', 'month');
 
       sinon.assert.calledOnce(repository.getAll);
-      assert.equal(
-        repository.getAll.firstCall.args[0].filter,
-        'status:active+redemption_type:retention',
+      assert.deepEqual(
+        repository.getAll.firstCall.args[0].filter.node,
+        parseFilter('status:active+redemption_type:retention'),
       );
       assert.deepEqual(repository.getAll.firstCall.args[1], { withRedemptionStats: false });
     });

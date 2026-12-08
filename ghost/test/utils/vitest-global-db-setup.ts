@@ -12,9 +12,22 @@
 // Those values give every worker a unique, discoverable database name so global
 // teardown can remove all schemas created by this run.
 
+import { registerHooks } from 'node:module';
+
 // Register tsx's CommonJS hook so requiring Ghost's .ts sources works here too
 // (mirrors vitest-setup-db.ts). Must run before any Ghost source is required.
 require('tsx/cjs');
+
+// Resolve workspace packages to their src/ through the `source` export
+// condition, as the forks do: Vitest starts them with `--conditions source`
+// from the projects' ssr.resolve.conditions. This setup runs in Vitest's own
+// process, which lacks that flag, so without the hook it would load a
+// package's build/, which is missing or stale until the package is rebuilt.
+registerHooks({
+  resolve: (specifier, context, nextResolve) =>
+    nextResolve(specifier, { ...context, conditions: ['source', ...context.conditions] }),
+});
+
 const crypto = require('crypto');
 const knex = require('knex');
 

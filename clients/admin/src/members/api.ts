@@ -14,7 +14,8 @@ export {
   normalizeSharedViewName,
   parseAllSharedViewsJSON,
 } from './shared-views';
-export { useMemberViews } from './hooks/use-member-views';
+export { useCanChangeMemberViews, useMemberViews } from './hooks/use-member-views';
+export { segmentPath } from './segments/segment-path';
 export { LabelPicker } from './label-picker';
 export { SegmentPicker } from './segments/prototype/versioned-segment-picker';
 export { SegmentVersionMenu } from './segments/prototype/segment-version-menu';

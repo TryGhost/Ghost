@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 
 const setup = async ({ site, member = null, newsletters }, loggedOut = false) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,

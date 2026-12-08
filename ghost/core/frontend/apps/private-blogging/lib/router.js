@@ -1,7 +1,7 @@
 const path = require('path');
 const express = require('../../../../shared/express');
 const middleware = require('./middleware');
-const bodyParser = require('body-parser');
+const { urlencoded } = require('express');
 const renderer = require('../../../services/rendering');
 const web = require('../../../../server/web');
 const templateName = 'private';
@@ -31,7 +31,7 @@ privateRouter
   .route('/')
   .get(middleware.redirectPrivateToHomeIfLoggedIn, _renderer)
   .post(
-    bodyParser.urlencoded({ extended: true }),
+    urlencoded({ extended: true, limit: '100kb' }),
     middleware.redirectPrivateToHomeIfLoggedIn,
     web.shared.middleware.rateLimiting.privateBlog,
     middleware.doLoginToPrivateSite,

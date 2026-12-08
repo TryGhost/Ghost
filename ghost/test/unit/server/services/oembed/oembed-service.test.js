@@ -167,61 +167,102 @@ describe('oembed-service', function () {
     });
   });
 
-  describe('fetchOembedData', function () {
-    const pageHtml = `<html><head><link type="application/json+oembed" href="https://www.example.com/oembed"></head></html>`;
+  describe('self-declared oEmbed endpoints', function () {
+    // Embeds only come from @extractus/oembed-extractor's provider list. A
+    // page's own <link type="application/json+oembed"> endpoint could carry
+    // attacker-controlled html into post content (ONC-1648), so it is never
+    // requested, whatever it would answer.
+    const pageHtml = `<html><head><link type="application/json+oembed" href="https://www.example.com/oembed"><title>Example</title></head></html>`;
 
-    it('drops rich-type responses from non-allowlisted providers (ONC-1648)', async function () {
-      // Self-declared oEmbed endpoints for arbitrary sites cannot be trusted
-      // to return safe HTML — known providers (Twitter, YouTube, …) go through
-      // `knownProvider` which uses an allowlist. Rich/video responses reaching
-      // this fallback path must not propagate their html into post content.
-      nock('https://www.example.com').get('/oembed').reply(200, {
+    const mockPage = () => nock('https://www.example.com').get('/').reply(200, pageHtml);
+
+    const responses = [
+      {
         type: 'rich',
-        version: '1.0',
-        title: 'Test Title',
         html: '<img src=x onerror="alert(1)">',
         width: 640,
         height: 480,
-      });
-
-      const response = await oembedService.fetchOembedData('https://www.example.com', pageHtml);
-
-      // Returning undefined signals the caller to fall back to a bookmark
-      // card instead of storing the attacker-controlled html.
-      assert.equal(response, undefined);
-    });
-
-    it('drops video-type responses from non-allowlisted providers (ONC-1648)', async function () {
-      nock('https://www.example.com').get('/oembed').reply(200, {
+      },
+      {
         type: 'video',
-        version: '1.0',
-        title: 'Test Title',
         html: '<iframe src="javascript:alert(1)"></iframe>',
         width: 640,
         height: 480,
-      });
-
-      const response = await oembedService.fetchOembedData('https://www.example.com', pageHtml);
-
-      assert.equal(response, undefined);
-    });
-
-    it('drops photo-type responses from non-allowlisted providers', async function () {
-      // `photo` responses may also carry an `html` field, which would be
-      // rendered via innerHTML just like rich/video.
-      nock('https://www.example.com').get('/oembed').reply(200, {
+      },
+      {
+        // `photo` responses may also carry an `html` field, which would be
+        // rendered via innerHTML just like rich/video
         type: 'photo',
-        version: '1.0',
-        title: 'Test Title',
         url: 'https://www.example.com/photo.jpg',
         html: '<img src=x onerror="alert(1)">',
         width: 640,
         height: 480,
+      },
+      {
+        type: 'link',
+        url: 'https://www.example.com',
+      },
+    ];
+
+    for (const body of responses) {
+      it(`returns a bookmark without requesting an endpoint that answers with ${body.type}`, async function () {
+        mockPage();
+        const endpoint = nock('https://www.example.com')
+          .get('/oembed')
+          .reply(200, { version: '1.0', title: 'Test Title', ...body });
+
+        const response = await oembedService.fetchOembedDataFromUrl('https://www.example.com');
+
+        assert.equal(response.type, 'bookmark');
+        assert.equal(response.url, 'https://www.example.com');
+        assert.equal(response.metadata.title, 'Example');
+        assert.equal('html' in response, false);
+        assert.equal(endpoint.isDone(), false);
       });
+    }
 
-      const response = await oembedService.fetchOembedData('https://www.example.com', pageHtml);
+    it('returns a bookmark when the advertised endpoint fails', async function () {
+      mockPage();
+      const endpoint = nock('https://www.example.com').get('/oembed').reply(404);
 
-      assert.equal(response, undefined);
+      const response = await oembedService.fetchOembedDataFromUrl('https://www.example.com');
+
+      assert.equal(response.type, 'bookmark');
+      assert.equal(response.metadata.title, 'Example');
+      assert.equal(endpoint.isDone(), false);
+      sinon.assert.notCalled(logging.error);
+    });
+
+    it('rejects an embed request as an unknown provider without requesting the endpoint', async function () {
+      const page = mockPage();
+      const endpoint = nock('https://www.example.com')
+        .get('/oembed')
+        .reply(200, { version: '1.0', ...responses[0] });
+
+      await assert.rejects(
+        oembedService.fetchOembedDataFromUrl('https://www.example.com', 'embed'),
+        {
+          name: 'ValidationError',
+          message: 'No provider found for supplied URL.',
+        },
+      );
+      assert.equal(page.isDone(), true);
+      assert.equal(endpoint.isDone(), false);
+    });
+
+    it('logs an unexpected bookmark fallback failure and rejects as an unknown provider', async function () {
+      mockPage();
+      const failure = new Error('favicon lookup failed');
+      sinon.stub(oembedService, 'findFallbackFavicon').rejects(failure);
+
+      await assert.rejects(oembedService.fetchOembedDataFromUrl('https://www.example.com'), {
+        name: 'ValidationError',
+        message: 'No provider found for supplied URL.',
+      });
+      sinon.assert.calledOnce(logging.error);
+      const logged = logging.error.firstCall.args[0];
+      assert.equal(logged.message, 'Encountered error when fetching oembed');
+      assert.match(logged.stack, /^Error: favicon lookup failed/);
     });
   });
 
@@ -311,33 +352,7 @@ describe('oembed-service', function () {
       assert.equal(response.metadata.publisher, 'Evil Site');
     });
 
-    it('should return a bookmark response when the oembed endpoint returns a link type', async function () {
-      nock('https://www.example.com')
-        .get('/')
-        .query(true)
-        .reply(
-          200,
-          `<html><head><link type="application/json+oembed" href="https://www.example.com/oembed"><title>Example</title></head></html>`,
-        );
-
-      nock('https://www.example.com').get('/oembed').query(true).reply(200, {
-        type: 'link',
-        version: '1.0',
-        title: 'Test Title',
-        author_name: 'Test Author',
-        author_url: 'https://example.com/user/testauthor',
-        url: 'https://www.example.com',
-      });
-
-      const response = await oembedService.fetchOembedDataFromUrl('https://www.example.com');
-
-      assert.equal(response.version, '1.0');
-      assert.equal(response.type, 'bookmark');
-      assert.equal(response.url, 'https://www.example.com');
-      assert.equal(response.metadata.title, 'Example');
-    });
-
-    it('enriches other allowlisted provider bookmarks without discarding page metadata', async function () {
+    it('enriches bookmarks for other listed providers without discarding page metadata', async function () {
       const knownProviderStub = sinon.stub(oembedService, 'knownProvider').resolves({
         title: 'Vimeo oEmbed title',
         author_name: 'Vimeo author',
@@ -485,11 +500,11 @@ describe('oembed-service', function () {
     });
 
     // Regression coverage for https://github.com/TryGhost/Ghost/issues/24741
-    // A YouTube bookmark request must build the card from the allowlisted
-    // oEmbed provider metadata (video title/author/publisher/thumbnail)
+    // A YouTube bookmark request must build the card from YouTube's
+    // oEmbed metadata (video title/author/publisher/thumbnail)
     // rather than the generic scraped page, and must never leak the
     // provider embed HTML into the bookmark card.
-    it('builds a YouTube bookmark card from allowlisted oEmbed provider metadata (#24741)', async function () {
+    it('builds a YouTube bookmark card from YouTube oEmbed metadata (#24741)', async function () {
       const thumbnailUrl = 'https://i.ytimg.com/vi/0i1Xz-xiYSU/hqdefault.jpg';
       const processImageFromUrlStub = sinon
         .stub(oembedService, 'processImageFromUrl')

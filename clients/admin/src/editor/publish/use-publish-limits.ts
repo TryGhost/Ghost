@@ -1,27 +1,17 @@
 import { useMemo, useRef } from 'react';
 import { useQueryClient, type QueryState } from '@tanstack/react-query';
-import { useBrowseConfig, type Config } from '@tryghost/admin-x-framework/api/config';
+import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { getMemberCountQueryKey } from '@tryghost/admin-x-framework/api/members';
-import { getSettingValue, type Setting } from '@tryghost/admin-x-framework/api/settings';
+import type { Setting } from '@tryghost/admin-x-framework/api/settings';
 import { HostLimitError } from '@tryghost/admin-x-framework/errors';
 import { useLimiter } from '@tryghost/admin-x-framework/hooks';
 import { EDITOR_REQUEST_OPTIONS } from '@/editor/request-options';
 import { useEditorSettings } from '@/editor/use-editor-settings';
+import { readEmailVerificationHold } from '@/shared/email-verification-hold';
 import { LimitCheckError } from './publish-options';
-import type { EmailVerificationHold, LimitKind, PublishLimitPorts } from './publish-options';
+import type { LimitKind, PublishLimitPorts } from './publish-options';
 
 const PUBLISH_LIMITS = ['members', 'emails'] as const satisfies readonly LimitKind[];
-
-/** The sending hold as the settings and the host's config describe it. */
-export function readEmailVerificationHold(
-  settings: Setting[] | null | undefined,
-  config: Config | undefined,
-): EmailVerificationHold {
-  return {
-    required: getSettingValue<boolean>(settings, 'email_verification_required') === true,
-    message: config?.hostSettings?.emailVerification?.emailSendingDisabledMessage ?? null,
-  };
-}
 
 /**
  * Only a `HostLimitError` is a limit that was reached. Anything else the limiter

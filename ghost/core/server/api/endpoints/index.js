@@ -15,6 +15,10 @@ module.exports = {
     return apiFramework.pipeline(require('./automation-performance-stats'), localUtils);
   },
 
+  get automationEnrollments() {
+    return apiFramework.pipeline(require('./automation-enrollments'), localUtils);
+  },
+
   get automationRuns() {
     return apiFramework.pipeline(require('./automation-runs'), localUtils);
   },
@@ -184,11 +188,11 @@ module.exports = {
   },
 
   get previews() {
-    return apiFramework.pipeline(require('./previews'), localUtils);
+    return apiFramework.pipeline(require('./previews'), localUtils, 'content');
   },
 
   get emailPost() {
-    return apiFramework.pipeline(require('./email-post'), localUtils);
+    return apiFramework.pipeline(require('./email-post'), localUtils, 'content');
   },
 
   get oembed() {

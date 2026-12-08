@@ -19,8 +19,10 @@ export type SaveIntent =
   | 'revert';
 
 export interface ReloadOptions {
-  /** The writer confirmed that the server's copy may replace their unsaved work. */
+  /** The server's copy may replace unsaved work: the writer confirmed it, or the lease lost a race for it. */
   discardUnsaved?: boolean;
+  /** The edit version the replacement was read at: unsaved work edited since is kept, confirmed or not. */
+  readAtVersion?: number;
 }
 
 /** `timed` is engine-internal: an autosave dispatch arms the 60s cycle. */
@@ -255,7 +257,7 @@ export interface SaveEnginePorts<
   onSaveFailed?: (failure: SaveFailure) => void;
 }
 
-export interface SaveEngine {
+export interface SaveEngine<P = unknown> {
   dispatch(kind: 'schedule', options: ScheduleOptions): Promise<SaveCompletion>;
   dispatch(kind: 'publish', options?: PublishOptions): Promise<SaveCompletion>;
   dispatch(kind: 'settings', options?: SettingsSaveOptions): Promise<SaveCompletion>;
@@ -264,6 +266,8 @@ export interface SaveEngine {
   ): Promise<SaveCompletion>;
   getState(): SaveEngineState;
   getPendingSave(): PendingSave | null;
+  /** An update whose answer was lost and may have landed, until the next save reads it back. */
+  getUnconfirmed(): P | null;
   subscribe(listener: (state: SaveEngineState) => void): () => void;
   reauthSucceeded(): void;
   reauthAbandoned(): void;
@@ -430,7 +434,7 @@ export function createSaveEngine<
   S extends SaveSnapshot = SaveSnapshot,
   P extends SaveRequest<S> = SaveRequest<S>,
   R extends SaveResult = SaveResult,
->(ports: SaveEnginePorts<S, P, R>): SaveEngine {
+>(ports: SaveEnginePorts<S, P, R>): SaveEngine<P> {
   const autosaveDebounceMs = (): number => ports.autosaveDebounceMs?.() ?? AUTOSAVE_DEBOUNCE_MS;
   const schedule = ports.setTimeout ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
   const cancel = ports.clearTimeout ?? ((handle) => globalThis.clearTimeout(handle as number));
@@ -1155,7 +1159,8 @@ export function createSaveEngine<
     adopt?: () => void,
     options: ReloadOptions = {},
   ): boolean {
-    const candidate = updatedAt ?? readSnapshot()?.updatedAt;
+    const snapshot = readSnapshot();
+    const candidate = updatedAt ?? snapshot?.updatedAt;
     if (
       adopting ||
       disposed ||
@@ -1163,10 +1168,11 @@ export function createSaveEngine<
       inFlight ||
       frozen ||
       !isCollisionToken(candidate) ||
-      // Without a collision to recover from, unsaved work is replaced only when the writer chose that.
-      (conflict
-        ? candidate === conflict.updatedAt
-        : !options.discardUnsaved && readSnapshot()?.isDirty !== false)
+      candidate === conflict?.updatedAt ||
+      // Unsaved work is replaced only when the writer chose that, and never work done after the read.
+      (snapshot?.isDirty !== false &&
+        (!options.discardUnsaved ||
+          (options.readAtVersion !== undefined && snapshot?.version !== options.readAtVersion)))
     ) {
       return false;
     }
@@ -1285,6 +1291,7 @@ export function createSaveEngine<
     dispatch,
     getState: () => state,
     getPendingSave,
+    getUnconfirmed: () => unconfirmed,
     subscribe,
     reauthSucceeded,
     reauthAbandoned,

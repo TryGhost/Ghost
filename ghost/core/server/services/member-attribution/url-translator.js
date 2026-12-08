@@ -5,6 +5,7 @@
  */
 
 const { toPlain } = require('../../lib/common/to-plain');
+const { builder: f } = require('../../lib/filters');
 
 const TYPE_TO_RESOURCE = {
   post: 'posts',
@@ -170,7 +171,7 @@ class UrlTranslator {
           { id },
           {
             require: false,
-            filter: 'type:[post,page]+status:[published,sent]',
+            filter: f.and(f.in('type', ['post', 'page']), f.in('status', ['published', 'sent'])),
             withRelated: ['tags', 'authors'],
           },
         );

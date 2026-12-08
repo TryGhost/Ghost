@@ -1,29 +1,62 @@
 import { JSONError } from '@tryghost/admin-x-framework/errors';
 import { z } from 'zod';
 
-// A write a validation rule rejected, such as a name another segment has: it names the field,
-// and its `context` is written for a publisher.
+export type SegmentWrite = 'add' | 'edit' | 'delete';
+
+const WRITE_FAILED: Record<SegmentWrite, string> = {
+  add: 'Failed to save segment',
+  edit: 'Failed to save segment',
+  delete: 'Failed to delete segment',
+};
+
+const RULE_CODES = [
+  'SEGMENT_NAME_TAKEN',
+  'SEGMENT_SLUG_TAKEN',
+  'SEGMENT_SLUG_UNUSABLE',
+  'SEGMENT_NO_FREE_SLUG',
+  'SEGMENT_IN_USE',
+] as const;
+
+const RULE_MESSAGES: Record<(typeof RULE_CODES)[number], string> = {
+  SEGMENT_NAME_TAKEN: 'A segment with this name already exists',
+  SEGMENT_SLUG_TAKEN: 'A segment with a name like this already exists',
+  SEGMENT_SLUG_UNUSABLE: 'Choose a name with a letter in it',
+  SEGMENT_NO_FREE_SLUG: 'Too many segments have a name like this. Choose another name',
+  SEGMENT_IN_USE: 'A post waiting to be emailed uses this segment',
+};
+
 const RuleRejection = z.object({
   type: z.literal('ValidationError'),
-  context: z.string().min(1),
-  property: z.string().min(1),
-  details: z.null().optional(),
+  code: z.enum(RULE_CODES),
 });
 
-/** What a failed save shows, and whether the failure should be reported. */
-export function segmentWriteFailure(error: unknown): { message: string; report: boolean } {
+export interface SegmentWriteFailure {
+  message: string;
+  isGone: boolean;
+  report: boolean;
+}
+
+export function segmentWriteFailure(error: unknown, write: SegmentWrite): SegmentWriteFailure {
   const status = error instanceof JSONError ? error.response?.status : undefined;
 
+  if (status === 404 && write !== 'add') {
+    return { message: 'This segment no longer exists', isGone: true, report: false };
+  }
+
   if (status === 403) {
-    return { message: 'You do not have permission to change segments', report: false };
+    return {
+      message: 'You do not have permission to change segments',
+      isGone: false,
+      report: false,
+    };
   }
 
   if (status === 422 && error instanceof JSONError) {
     const rejection = RuleRejection.safeParse(error.data?.errors?.[0]);
     if (rejection.success) {
-      return { message: rejection.data.context, report: false };
+      return { message: RULE_MESSAGES[rejection.data.code], isGone: false, report: false };
     }
   }
 
-  return { message: 'Failed to save segment', report: true };
+  return { message: WRITE_FAILED[write], isGone: false, report: true };
 }

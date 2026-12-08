@@ -130,7 +130,7 @@ const StatsHeader: React.FC<StatsHeaderProps> = ({ children }) => {
     <>
       <header className="z-40 -mx-(--page-gutter) bg-white/70 backdrop-blur-md dark:bg-background">
         <div
-          className="relative flex w-full flex-wrap items-center justify-between gap-5 px-(--page-gutter) pt-[28px]! pb-0 in-data-[admin7-mobile=true]:max-sm:pt-5!"
+          className="relative flex w-full flex-wrap items-center justify-between gap-5 px-(--page-gutter) pt-[28px]! pb-0 max-sm:pt-5!"
           data-header="header"
         >
           <H1

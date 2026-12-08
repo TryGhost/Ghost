@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import { SlackPingService } from './slack-ping-service';
 
 export default defineService('Slack ping', {

@@ -138,7 +138,7 @@ export function settingsGroupItems(
         icon: LucideIcon.ClipboardType,
         keywords: growthSearchKeywords.embedSignupForm,
       },
-      visibility.customFields && {
+      {
         navid: 'custom-fields',
         title: 'Custom fields',
         icon: LucideIcon.TextCursorInput,

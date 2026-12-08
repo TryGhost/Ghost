@@ -1,7 +1,17 @@
 import clsx from 'clsx';
 import {Tooltip} from './Tooltip';
+import type React from 'react';
+import type {SvgIcon} from '../../types/SvgIcon';
 
-export function IconButton({className, onClick, label, dataTestId, Icon}) {
+export interface IconButtonProps {
+    className?: string;
+    onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+    label: string;
+    dataTestId?: string;
+    Icon: SvgIcon;
+}
+
+export function IconButton({className, onClick, label, dataTestId, Icon}: IconButtonProps) {
     return (
         <button
             aria-label={label}

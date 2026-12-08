@@ -23,11 +23,9 @@ import {
   LucideIcon,
   formatPercentage,
   formatTimestamp,
-  stringToHslColor,
   stringToTonalAvatarClasses,
   useSimplePagination,
 } from '@tryghost/shade/utils';
-import { useShade } from '@tryghost/shade/app';
 import { formatMemberName, getMemberInitials } from '@/members/api';
 import { useNavigate, useParams } from '@tryghost/admin-x-framework';
 import { usePostFeedback } from '@/posts/analytics/hooks/use-post-feedback';
@@ -45,7 +43,6 @@ interface FeedbackProps {
 }
 
 const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
-  const { admin7Design: tonalAvatars } = useShade();
   const { postId } = useParams();
   const navigate = useNavigate();
   const { isNewsletterDataHidden } = useEmailSendingStatusContext();
@@ -156,18 +153,7 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
                           />
                         )}
                         <AvatarFallback
-                          className={
-                            tonalAvatars
-                              ? stringToTonalAvatarClasses(formatMemberName(item.member))
-                              : 'text-white'
-                          }
-                          style={
-                            tonalAvatars
-                              ? undefined
-                              : {
-                                  backgroundColor: `${stringToHslColor(formatMemberName(item.member), '45', '55')}`,
-                                }
-                          }
+                          className={stringToTonalAvatarClasses(formatMemberName(item.member))}
                         >
                           {getMemberInitials(item.member)}
                         </AvatarFallback>

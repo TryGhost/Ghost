@@ -8,6 +8,7 @@ const {
   configUtils,
   resetRateLimits,
 } = require('../../utils/e2e-framework');
+const { mockMail, restore } = require('../../utils/e2e-framework-mock-manager');
 
 describe('Sessions API', function () {
   let agent;
@@ -98,6 +99,47 @@ describe('Sessions API', function () {
 
       assert.equal((await login('session')).status, 429);
     } finally {
+      configUtils.set('spam:global_block:freeRetries', globalRetries);
+      configUtils.set('spam:user_login:freeRetries', loginRetries);
+      await resetRateLimits();
+    }
+  });
+
+  it('Does not count correct passwords that still need device verification', async function () {
+    const spam = configUtils.config.get('spam');
+    const globalRetries = spam.global_block.freeRetries;
+    const loginRetries = spam.user_login.freeRetries;
+    const owner = await fixtureManager.get('users', 0);
+
+    const login = (password) => {
+      // A fresh browser each time, so every correct sign-in needs a code
+      agent.clearCookies();
+      return agent.post('session/').body({
+        grant_type: 'password',
+        username: owner.email,
+        password,
+      });
+    };
+
+    try {
+      configUtils.set('security:staffDeviceVerification', true);
+      configUtils.set('spam:global_block:freeRetries', 100);
+      configUtils.set('spam:user_login:freeRetries', 1);
+      await resetRateLimits();
+      mockMail();
+
+      // One more than the login limit allows
+      for (let i = 0; i < 3; i++) {
+        const { body } = await login(owner.password).expectStatus(403);
+        assert.equal(body.errors[0].code, '2FA_NEW_DEVICE_DETECTED');
+      }
+
+      await login('parseword').expectStatus(422);
+      await login('parseword').expectStatus(422);
+      await login('parseword').expectStatus(429);
+    } finally {
+      restore();
+      configUtils.set('security:staffDeviceVerification', false);
       configUtils.set('spam:global_block:freeRetries', globalRetries);
       configUtils.set('spam:user_login:freeRetries', loginRetries);
       await resetRateLimits();

@@ -28,11 +28,12 @@ export default createNonTransactionalMigration(
     logging.info(`Creating index ${INDEX_NAME} on members for created_at, id`);
 
     if (DatabaseInfo.isMySQL(knex)) {
+      // No LOCK is named: MySQL then takes the weakest lock the operation allows,
+      // and Galera-based servers such as Percona XtraDB Cluster reject LOCK=NONE.
       await knex.raw(`
                 ALTER TABLE members
                 ADD INDEX ${INDEX_NAME} (created_at, id),
-                ALGORITHM=INPLACE,
-                LOCK=NONE
+                ALGORITHM=INPLACE
             `);
       return;
     }
@@ -56,8 +57,7 @@ export default createNonTransactionalMigration(
       await knex.raw(`
                 ALTER TABLE members
                 DROP INDEX ${INDEX_NAME},
-                ALGORITHM=INPLACE,
-                LOCK=NONE
+                ALGORITHM=INPLACE
             `);
       return;
     }

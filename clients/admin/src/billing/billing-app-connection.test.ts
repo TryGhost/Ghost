@@ -331,6 +331,93 @@ describe('BillingAppConnection', () => {
     });
   });
 
+  describe('in a background tab', () => {
+    function setTabVisibility(state: DocumentVisibilityState) {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    beforeEach(() => setTabVisibility('hidden'));
+
+    afterEach(() => {
+      delete (document as { visibilityState?: unknown }).visibilityState;
+    });
+
+    it('does not load the billing app or start the load monitor while the tab stays hidden', () => {
+      const { connection, detach, iframe, onLoadFailure } = connect();
+
+      vi.advanceTimersByTime(60_000);
+      setTabVisibility('hidden');
+
+      expect(iframe.src).toBe('');
+      expect(vi.getTimerCount()).toBe(0);
+      expect(connection.getSnapshot()).toEqual({ loaded: false, failed: false });
+      expect(onLoadFailure).not.toHaveBeenCalled();
+      detach();
+    });
+
+    it('loads the billing app once the tab shows', () => {
+      locationSubRoute = '/domain';
+      const { iframe } = connect();
+
+      setTabVisibility('visible');
+
+      expect(srcPath(iframe)).toBe('/domain');
+      expect(new URL(iframe.src).searchParams.get('bmaAttemptId')).toMatch(/^\d+-1$/);
+    });
+
+    it('does not reload once loading has started when the tab hides and shows again', () => {
+      const { iframe } = connect();
+      setTabVisibility('visible');
+      const src = iframe.src;
+
+      setTabVisibility('hidden');
+      setTabVisibility('visible');
+
+      expect(iframe.src).toBe(src);
+    });
+
+    it('opens the billing screen at its route once the tab shows, without a second load', () => {
+      const { connection, iframe, onLoadFailure } = connect();
+      connection.setVisible(true);
+      connection.navigateToSubRoute('/domain');
+      expect(iframe.src).toBe('');
+      expect(vi.getTimerCount()).toBe(0);
+
+      vi.advanceTimersByTime(60_000);
+      setTabVisibility('visible');
+      expect(srcPath(iframe)).toBe('/domain');
+
+      vi.advanceTimersByTime(210);
+      expect(onLoadFailure).toHaveBeenCalledOnce();
+      expect(onLoadFailure.mock.calls[0][0].billingMonitor).toMatchObject({
+        attempts: 2,
+        has_preload_failure: false,
+      });
+    });
+
+    it('reloads when the billing screen opens after the load that waited failed', () => {
+      const { connection, iframe } = connect();
+      setTabVisibility('visible');
+      vi.advanceTimersByTime(210);
+      const src = iframe.src;
+
+      connection.setVisible(true);
+
+      expect(iframe.src).not.toBe(src);
+    });
+
+    it('stops waiting for the tab when detached', () => {
+      const { detach, iframe } = connect();
+
+      detach();
+      setTabVisibility('visible');
+
+      expect(iframe.src).toBe('');
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('stops the load monitor when detached', () => {
     const { connection, detach, iframe } = connect();
     const src = iframe.src;

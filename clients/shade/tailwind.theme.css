@@ -22,15 +22,14 @@
   --color-transparent: transparent;
   --color-current: currentColor;
   --color-white: oklch(100% 0 0);
-  /* Admin 7 palette (admin7Design). Gray keeps Shade's lightness at each step
+  /* Shared color palette. Gray keeps Shade's lightness at each step
      and is a slightly cool neutral (hue 255, chroma 0.0032 at most, about an
      eighth of the previous slate greys). It departs from Shapeshifter's warm
      sand on purpose, so Admin doesn't read brown or dated. The
      colour families are Shapeshifter's ramps (TryGhost/shapeshifter
      src/styles/tokens.css at 53cd116): red, orange = coral, yellow,
      green = emerald, blue = sky, purple = indigo, pink. Lime has no
-     Shapeshifter family and is unchanged. The previous palette lives in
-     theme-variables.css under [data-admin7-design='false']. */
+     Shapeshifter family and is unchanged. */
   --color-black: oklch(16% 0.002 255);
   --color-gray-50: oklch(99% 0.0004 255);
   --color-gray-100: oklch(97.83% 0.0006 255);
@@ -297,6 +296,11 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-action-accent: var(--action-accent);
+  --color-action-accent-hover: var(--action-accent-hover);
+  --color-action-accent-foreground: var(--action-accent-foreground);
+  --color-reaction-foreground: var(--reaction-foreground);
+  --color-reaction-liked: var(--reaction-liked);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);

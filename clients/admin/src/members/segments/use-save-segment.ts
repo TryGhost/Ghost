@@ -35,7 +35,7 @@ export function useSaveSegment(onCreated?: (segment: Segment) => void) {
       }
       return true;
     } catch (err) {
-      const failure = segmentWriteFailure(err);
+      const failure = segmentWriteFailure(err, 'add');
       if (failure.report) {
         handleError(err, { withToast: false, displayedMessage: failure.message });
       }

@@ -18,7 +18,7 @@ export type Site = Readonly<StartContext['site']>;
 
 /**
  * Who is using the app, by ID and role. Read anything more, such as their name, through
- * `` ghost.fetch(`/users/?filter=id:${ghost.user.id}`) ``: `/users/:id/` isn't allowed.
+ * `` ghost.fetch(`/users/?filter=id:${ghost.user.id}`) ``: no scope lets an app call `/users/:id/`.
  */
 export type User = Readonly<StartContext['user']>;
 
@@ -114,9 +114,10 @@ export interface Ghost {
   /** The installation's revision when this session started. */
   readonly session: Session;
   /**
-   * The permission keys the app was approved for on this site. Admin refuses a call none of
-   * them covers, rejecting it with `blocked`, so check here before offering something the app
-   * can't do. They don't change while the session lasts.
+   * The permission keys the app was approved for on this site. They don't change while the
+   * session lasts. Check here before offering something the app can't do: Ghost refuses a call
+   * none of them covers with a `403` whose code is `APP_SCOPE_REQUIRED`, and Admin rejects an
+   * `include` or `order` that needs a scope the app lacks as `blocked`.
    */
   readonly scopes: Scopes;
   /** The app's route, kept in step with Admin's URL. */

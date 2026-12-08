@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Display user profile images with fallback initials when images fail to load. Built on Radix UI primitives with consistent sizing and styling.',
+          'Display user profile images with tonal palette initials when images fail to load, independent of admin7Design. Built on Radix UI primitives with consistent sizing and styling.',
       },
     },
   },

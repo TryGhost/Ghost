@@ -103,7 +103,7 @@ export const getTriggerLabelId = (rules: readonly AutomationTriggerRule[]): stri
   rules.find(
     (rule): rule is Extract<AutomationTriggerRule, { trigger_type: 'label_added' }> =>
       rule.trigger_type === 'label_added',
-  )?.label_id;
+  )?.label_id ?? undefined;
 
 export const getTriggerSegmentId = (rules: readonly AutomationTriggerRule[]): string | undefined =>
   rules.find(

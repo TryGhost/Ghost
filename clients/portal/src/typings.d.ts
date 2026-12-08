@@ -8,3 +8,8 @@ declare module '*.svg?react' {
   const ReactComponent: FunctionComponent<SVGProps<SVGSVGElement>>;
   export default ReactComponent;
 }
+
+declare module '*.css?inline' {
+  const styles: string;
+  export default styles;
+}

@@ -7,9 +7,7 @@
  */
 export const labsDefaults: Record<string, boolean> = {
   selfServeArchives: true,
-  membersCustomFields: true,
-  stripeCheckoutCollection: true,
-  customFieldTypePhone: true,
+  memberSegments: true,
   superEditors: false,
   editorExcerpt: false,
   additionalPaymentMethods: false,

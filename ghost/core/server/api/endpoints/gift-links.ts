@@ -65,7 +65,7 @@ const controller = {
     headers: noCacheInvalidation,
     statusCode: 200,
     permissions(frame: GiftLinksFrame) {
-      return permissionsService.canThis(frame.options.context).removeAll.gift_link();
+      return permissionsService.canThis(frame.options.context).remove_all.gift_link();
     },
     async query(frame: GiftLinksFrame) {
       const count = await giftLinks.service.removeAll(actingContext(frame.options.context));

@@ -9,7 +9,8 @@ export { hasProvider } from '@extractus/oembed-extractor';
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /**
- * Fetches oEmbed data for a URL from its allowlisted provider endpoint
+ * Fetches oEmbed data for a URL from the endpoint the extractor's provider
+ * list maps it to
  *
  * `fetch` should be `externalRequest.fetch` so requests get SSRF protection
  */

@@ -147,6 +147,8 @@ export type Config = {
     emailVerification?: {
       // Shown in place of the default hold copy while the host reviews the account
       emailSendingDisabledMessage?: string;
+      // Shown in place of the default Automations banner copy during the same review
+      automationSendingDisabledMessage?: string;
     };
     export?: {
       // Host export webhook — when set, "Export data" delivers the

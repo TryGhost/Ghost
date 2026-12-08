@@ -67,7 +67,7 @@ module.exports =
 
       await apiFramework.serializers.handle.output(
         model,
-        { docName: docName, method: 'read' },
+        { docName, method: 'read' },
         api.serializers.output,
         frame,
       );
@@ -98,7 +98,7 @@ module.exports =
 
       await apiFramework.serializers.handle.output(
         model,
-        { docName: docName, method: 'read' },
+        { docName, method: 'read' },
         api.serializers.output,
         frame,
       );

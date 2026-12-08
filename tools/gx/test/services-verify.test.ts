@@ -181,7 +181,7 @@ test('added allowances must match imports under both resolutions and have regres
         '^packages/typed/',
         '^packages/root/',
       ],
-      rule,
+      rules: [rule],
       cruises: [source, built],
       regressionCases: "'packages/pkg/src/index.ts' 'packages/pkg/build/esm/index.js'",
     }),
@@ -190,6 +190,20 @@ test('added allowances must match imports under both resolutions and have regres
       '^packages/typed/ matches no import from a service.',
       '^packages/root/ matches no import from a service.',
     ],
+  );
+  // A file a second rule covers counts, as the Moment importers do; the root still does not.
+  const split = [
+    { ...rule, from: { ...rule.from, pathNot: `(?:${rule.from.pathNot})|^${service}$` } },
+    { ...rule, from: { path: `(?=^${service}$)^ghost/core/server/services/(staff)/` } },
+  ];
+  assert.deepEqual(
+    allowanceProblems({
+      allowances: ['^packages/pkg/src/', '^packages/root/'],
+      rules: split,
+      cruises: [source],
+      regressionCases: "'packages/pkg/src/index.ts'",
+    }),
+    ['^packages/root/ matches no import from a service.'],
   );
   assert.equal(fixturePath('packages/pkg/src/index.ts'), 'packages/pkg/src/index.ts');
   assert.deepEqual(addedAllowances("+  'one', // why\n-  'two',\n   'three',\n"), ['one']);
@@ -495,6 +509,37 @@ test('an added allowance that only holds for authored source fails on built outp
   const result = f.status();
   assert.equal(result['allowances-accurate'], 'pass');
   assert.equal(result['built-boundaries'], 'fail');
+  f.cruises.source = empty;
+  f.cruises.built = empty;
+  assert.equal(f.status()['allowances-accurate'], 'fail');
+});
+
+test('an allowance added only to a second service-dependencies rule is checked too', async (t) => {
+  const f = await fixture(t);
+  const allowance = '^pkg$|^packages/pkg/(src|build)/index\\.(ts|js)$';
+  const service = 'ghost/core/server/services/staff/a.ts';
+  await f.write(
+    '.dependency-cruiser.cjs',
+    [
+      `const from = ${JSON.stringify(rule.from)};`,
+      'module.exports = { forbidden: [',
+      "  { name: 'service-dependencies', from, to: { pathNot: ['^ghost/core/server/services/$1/'] } },",
+      `  { name: 'service-dependencies', from: { path: '(?=^${service}$)^ghost/core/server/services/(staff)/' }, to: { pathNot: [`,
+      `    '${allowance.replaceAll('\\', '\\\\')}',`,
+      "    '^ghost/core/server/services/$1/',",
+      '  ] } },',
+      '] };',
+      '',
+    ].join('\n'),
+  );
+  await f.write(
+    'tools/scripts/test/service-dependencies.test.ts',
+    "'packages/pkg/src/index.ts' 'packages/pkg/build/index.js'",
+  );
+  f.commit('allowance');
+  f.cruises.source = cruise([[service, 'pkg', 'packages/pkg/src/index.ts']]);
+  f.cruises.built = cruise([[service, 'pkg', 'packages/pkg/build/index.js']]);
+  assert.equal(f.status()['allowances-accurate'], 'pass');
   f.cruises.source = empty;
   f.cruises.built = empty;
   assert.equal(f.status()['allowances-accurate'], 'fail');

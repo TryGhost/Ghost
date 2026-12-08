@@ -60,8 +60,10 @@ describe('ManagePostViewPopover deletion', () => {
 
     finishDeletion();
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/posts'));
-    expect(screen.queryByText('Delete view?')).not.toBeInTheDocument();
+    // The component calls navigate in the same tick as it closes the popover,
+    // but React removes the popover in a later render, so wait for that.
+    await waitFor(() => expect(screen.queryByText('Delete view?')).not.toBeInTheDocument());
+    expect(navigate).toHaveBeenCalledWith('/posts');
   });
 
   it('returns to editing when confirmation is cancelled, preserving unsaved changes', () => {

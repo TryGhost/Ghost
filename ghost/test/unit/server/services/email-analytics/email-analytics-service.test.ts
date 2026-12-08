@@ -1087,6 +1087,136 @@ describe('EmailAnalyticsService', function () {
       });
     });
 
+    describe('shutdown', function () {
+      function createInterruptibleService({
+        aggregate,
+      }: {
+        aggregate?: ReturnType<typeof createStubEventProcessor>['aggregate'];
+      } = {}) {
+        const begin = new Date(Date.now() - 10 * 60 * 1000);
+        const lastProcessed = new Date(begin.getTime() + 5000);
+        const shutdown = new AbortController();
+        const setJobTimestamp = sinon.stub().resolves();
+        const setJobStatus = sinon.stub().resolves();
+        const eventProcessor = createStubEventProcessor();
+        if (aggregate) {
+          eventProcessor.aggregate = aggregate;
+        }
+        eventProcessor.processBatch.callsFake(async (_events, result, fetchData) => {
+          result.memberIds.push('member-1');
+          fetchData.lastEventTimestamp = lastProcessed;
+        });
+        const fetchEvents = sinon.stub().callsFake(async ({ batchHandler, signal }) => {
+          await batchHandler([{ timestamp: lastProcessed }]);
+          shutdown.abort();
+          // The client stops like a cap once the signal aborts
+          return { safeCursor: lastProcessed, interrupted: signal.aborted };
+        });
+        const service = createService({
+          queries: {
+            getLastEventTimestamp: sinon.stub().resolves(begin),
+            setJobTimestamp,
+            setJobStatus,
+          },
+          fetchEvents,
+          createEventProcessor: () => eventProcessor,
+        });
+        return {
+          service,
+          shutdown,
+          begin,
+          lastProcessed,
+          setJobTimestamp,
+          setJobStatus,
+          eventProcessor,
+          fetchEvents,
+        };
+      }
+
+      it('saves the cursor at the last processed event without advancing past it', async function () {
+        const { service, shutdown, lastProcessed, setJobTimestamp, fetchEvents } =
+          createInterruptibleService();
+
+        const result = await service.fetchLatestOpenedEvents({
+          maxEvents: 10000,
+          signal: shutdown.signal,
+        });
+
+        assert.equal(result.interrupted, true);
+        sinon.assert.calledWith(fetchEvents, sinon.match({ signal: shutdown.signal }));
+        sinon.assert.calledWithExactly(
+          setJobTimestamp,
+          JOB_NAMES.latestOpened,
+          'finished',
+          lastProcessed,
+        );
+        assert.deepEqual(service.getStatus().latestOpened.lastEventTimestamp, lastProcessed);
+      });
+
+      it('replays the run after restart when aggregation stops early', async function () {
+        const aggregate = sinon
+          .stub()
+          .callsFake(async ({ signal }) =>
+            signal?.aborted
+              ? { emailAggregationTimeMs: 0, memberAggregationTimeMs: 0, interrupted: true }
+              : null,
+          );
+        const { service, shutdown, begin, setJobTimestamp, setJobStatus } =
+          createInterruptibleService({ aggregate });
+
+        const result = await service.fetchLatestOpenedEvents({
+          maxEvents: 10000,
+          signal: shutdown.signal,
+        });
+
+        assert.equal(result.interrupted, true);
+        sinon.assert.calledWith(aggregate, sinon.match({ isFinal: true, signal: shutdown.signal }));
+        assert.ok(setJobTimestamp.getCalls().every((call) => call.args[1] !== 'finished'));
+        sinon.assert.calledWithExactly(setJobStatus, JOB_NAMES.latestOpened, 'finished');
+        assert.deepEqual(service.getStatus().latestOpened.lastEventTimestamp, begin);
+      });
+
+      it('lets the missing sweep finish its aggregation', async function () {
+        const processor = createStubEventProcessor();
+        const shutdown = new AbortController();
+        const service = createService({
+          queries: {
+            setJobTimestamp: sinon.stub().resolves(),
+            setJobStatus: sinon.stub().resolves(),
+            getLastJobRunTimestamp: sinon
+              .stub()
+              .resolves(new Date(Date.now() - 3 * 60 * 60 * 1000)),
+          },
+          createEventProcessor: () => processor,
+        });
+
+        await service.fetchMissing({ signal: shutdown.signal });
+
+        sinon.assert.calledWith(processor.aggregate, sinon.match({ signal: undefined }));
+      });
+
+      it('keeps a scheduled fetch that stopped before fetching any events', async function () {
+        const setJobMetadata = sinon.stub().resolves();
+        const service = createService({
+          queries: {
+            setJobTimestamp: sinon.stub().resolves(),
+            setJobStatus: sinon.stub().resolves(),
+            setJobMetadata,
+          },
+          fetchEvents: sinon
+            .stub()
+            .resolves({ safeCursor: new Date(2023, 0, 1), interrupted: true }),
+        });
+        await service.schedule({ begin: new Date(2023, 0, 1), end: new Date(2023, 0, 2) });
+
+        const result = await service.fetchScheduled({ maxEvents: 100 });
+
+        assert.equal(result.interrupted, true);
+        assert.ok(service.getStatus().scheduled.schedule);
+        sinon.assert.neverCalledWith(setJobMetadata, JOB_NAMES.scheduled, null);
+      });
+    });
+
     describe('restoreScheduled', function () {
       afterEach(function () {
         sinon.restore();

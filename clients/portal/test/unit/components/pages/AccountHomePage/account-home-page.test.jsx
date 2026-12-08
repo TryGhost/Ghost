@@ -34,7 +34,7 @@ describe('Account Home Page', () => {
   });
 
   test('can show Manage button for few newsletters', () => {
-    const { mockDoActionFn, utils } = setup({ site: site });
+    const { mockDoActionFn, utils } = setup({ site });
 
     expect(utils.queryByText('Update your preferences')).toBeInTheDocument();
     expect(utils.queryByText("You're currently not receiving emails")).not.toBeInTheDocument();

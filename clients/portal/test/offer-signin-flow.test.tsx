@@ -29,6 +29,7 @@ async function openPortal({
   offerError = false,
 }: PortalOptions = {}) {
   const api = setupGhostApi({ siteUrl: site.url, apiUrl: '', apiKey: '' });
+  api.member.customFields = vi.fn().mockResolvedValue([]);
   api.init = vi.fn().mockResolvedValue({ site, member });
   api.site.offer = offerError
     ? vi.fn().mockRejectedValue(new Error('Offer not found'))

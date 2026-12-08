@@ -216,17 +216,26 @@ const upgradeApiBlock = () =>
     help: 'Wait for Retry-After before retrying. Reuse the original idempotency_key for the same update.',
   });
 
+const staffUserKey = {
+  ignoreIP: true,
+  key: (req: Request) => (req as Request & { user?: { id: string } }).user?.id,
+};
+
 // A staff user has one budget across IP addresses. Kept in memory, not the
 // database: an open editor asks every ten seconds.
 const presenceBlock = () =>
+  requestBlock('presence', 'presence_block', { message: messages.presenceBlock }, staffUserKey, {
+    memory: true,
+  });
+
+// Separate from the poll budget: a refused leave keeps the tab's lease held
+// until the lease window ends.
+const presenceLeaveBlock = () =>
   requestBlock(
-    'presence',
-    'presence_block',
+    'presence_leave',
+    'presence_leave_block',
     { message: messages.presenceBlock },
-    {
-      ignoreIP: true,
-      key: (req) => (req as Request & { user?: { id: string } }).user?.id,
-    },
+    staffUserKey,
     { memory: true },
   );
 
@@ -495,6 +504,7 @@ const spamPrevention = {
   upgradeBlock,
   upgradeApiBlock,
   presenceBlock,
+  presenceLeaveBlock,
   staffInviteBlock,
   memberEmailUpdateBlock,
   globalBlock,

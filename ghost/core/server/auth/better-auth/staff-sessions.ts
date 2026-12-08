@@ -1,5 +1,6 @@
 import type { GhostAuth } from './create-auth';
 import { sessionCookies } from './session-controller';
+import { getBetterAuth } from '../../../composition/better-auth';
 
 export type StaffSessionsDeps = {
   /** Read per call: the instance is built by boot */
@@ -70,12 +71,11 @@ let staffSessions: StaffSessions | undefined;
 /** Better Auth loads only under its engine, so callers check it first */
 export default function getStaffSessions(): StaffSessions {
   if (!staffSessions) {
-    const betterAuth = require('./index').default;
     const { knex } = require('../../data/db');
     const urlUtils = require('../../../shared/url-utils').default;
 
     staffSessions = createStaffSessions({
-      getAuth: () => betterAuth.service.api,
+      getAuth: () => getBetterAuth().api,
       deleteLegacyUserSessions: (userId) => knex('sessions').where({ user_id: userId }).del(),
       getAdminOrigin: () => urlUtils.getAdminOrigin(),
     });

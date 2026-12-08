@@ -71,9 +71,7 @@ const SettingsGroupContent: React.FC<{ group: SettingsGroupId }> = ({ group }) =
           <SpamFilters keywords={membershipSearchKeywords.access} />
           <Portal keywords={membershipSearchKeywords.portal} />
           <EmbedSignupForm keywords={growthSearchKeywords.embedSignupForm} />
-          {visibility.customFields && (
-            <CustomFields keywords={membershipSearchKeywords.customFields} />
-          )}
+          <CustomFields keywords={membershipSearchKeywords.customFields} />
         </>
       );
     case 'payments':

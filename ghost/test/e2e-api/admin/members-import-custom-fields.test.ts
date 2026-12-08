@@ -470,6 +470,19 @@ describe('Members import — custom fields', function () {
 
   // These run on MySQL only, as SQLite only runs one write at a time.
   describe.runIf(DatabaseInfo.isMySQL(knex))('alongside other writes', function () {
+    // Stops the clock at a minute no earlier import in this database started in: a minute of its
+    // own in 2000, one later on each call. Two imports started together both insert the label for
+    // their minute. The cleanup deletes the labels of earlier imports, but InnoDB keeps a deleted
+    // name in the unique index until it purges the row. Two inserts of a name still there each
+    // lock the gap next to it while checking for a duplicate, then each waits to insert into the
+    // gap the other locked, and MySQL fails one import with a deadlock. Purge keeps up on an idle
+    // server but falls behind on CI, where many test files share one MySQL server.
+    let minutesUsed = 0;
+    const stopClockAtUnusedMinute = () => {
+      minutesUsed += 1;
+      return mockSystemTime(Date.UTC(2000, 0, 1, 0, minutesUsed));
+    };
+
     // An import row has to see the custom field values an Admin edit to the same member saved
     // just before it. Otherwise the row replaces only the values it saw, and leaves behind any
     // the edit added.
@@ -531,6 +544,8 @@ describe('Members import — custom fields', function () {
         // A locking read of every member blocks every insert of a new one, so each import stops
         // just before it adds its member, once it has looked for one with its email.
         const gate = await models.Base.knex.transaction();
+        // Both imports insert the label for the minute they start in, at the same time.
+        const clock = stopClockAtUnusedMinute();
         let imports: Array<Promise<any>> = [];
         try {
           await gate('members').forUpdate();
@@ -550,6 +565,7 @@ describe('Members import — custom fields', function () {
             );
           }
         } finally {
+          clock.restore();
           if (!gate.isCompleted()) {
             await gate.rollback();
           }
@@ -571,9 +587,8 @@ describe('Members import — custom fields', function () {
         // A locking read of every label blocks every insert of a new one, so each import stops
         // just before it adds the label, once it has looked for the label and not found it.
         const gate = await models.Base.knex.transaction();
-        // The clock stops, so both imports start in the same minute wherever in the minute the
-        // test runs.
-        const clock = mockSystemTime();
+        // The clock stops, so both imports start in the same minute.
+        const clock = stopClockAtUnusedMinute();
         let imports: Array<Promise<any>> = [];
         const labelSlugs: string[] = [];
         try {

@@ -11,6 +11,7 @@ import {
   label as buildLabel,
   member,
   renderAdminApp,
+  segmentFixture,
   settingsResponse,
   settleTransitions,
   unsavedChangesGuarded,
@@ -547,18 +548,16 @@ describe('New automation', () => {
             status: 422,
           }),
       );
-      const vips = {
+      const vips = segmentFixture({
         id: '64b6f7b7c8f1a2b3c4d5e6f8',
         name: 'VIPs',
-        slug: 'vips',
         filter: 'label:vip',
-      };
-      const locals = {
+      });
+      const locals = segmentFixture({
         id: '64b6f7b7c8f1a2b3c4d5e6f9',
         name: 'Hollywood locals',
-        slug: 'hollywood-locals',
         filter: 'geolocation:~Hollywood',
-      };
+      });
       fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
       fakeMembers(({ filter }) => (filter === vips.filter ? [member(), member()] : [member()]));
 
@@ -650,7 +649,10 @@ describe('New automation', () => {
     const segments = Array.from({ length: 8 }, (_, index) => ({
       id: `64b6f7b7c8f1a2b3c4d5e6f${index}`,
       name: `Segment ${index}`,
+      slug: `segment-${index}`,
       filter: `label:segment-${index}`,
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
     }));
     const search = page.getByRole('combobox', { name: 'Search segments' });
     fakeAutomations([]);
@@ -805,7 +807,14 @@ describe('New automation', () => {
   });
 
   it('locks the segment while the automation is on', async () => {
-    const vips = { id: '64b6f7b7c8f1a2b3c4d5e6f8', name: 'VIPs', filter: 'label:vip' };
+    const vips = {
+      id: '64b6f7b7c8f1a2b3c4d5e6f8',
+      name: 'VIPs',
+      slug: 'vips',
+      filter: 'label:vip',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    };
     fakeMembers([]);
     fakeAdminEndpoint('GET', '/segments/', { segments: [vips] });
     fakeAdminEndpoint('GET', '/automations/first/', {

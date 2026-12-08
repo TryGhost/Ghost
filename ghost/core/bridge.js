@@ -97,7 +97,7 @@ class Bridge {
       logging.error(
         new errors.InternalServerError({
           message: tpl(messages.activateFailed, { theme: loadedTheme.name }),
-          err: err,
+          err,
         }),
       );
     }

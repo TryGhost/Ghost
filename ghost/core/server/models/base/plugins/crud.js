@@ -170,20 +170,6 @@ module.exports = function (Bookshelf) {
           });
         }
 
-        if (Array.isArray(options.cte)) {
-          options.cte.forEach((cte) => {
-            itemCollection.query((qb) => {
-              qb.with(cte.name, qb.client.raw(cte.query));
-            });
-          });
-        }
-
-        if (options.from) {
-          itemCollection.query((qb) => {
-            qb.from(options.from);
-          });
-        }
-
         //option param to skip distinct from count query, distinct adds a lot of latency and in this case the result set will always be unique.
         if (unfilteredOptions.useBasicCount) {
           options.useBasicCount = unfilteredOptions.useBasicCount;
@@ -207,7 +193,7 @@ module.exports = function (Bookshelf) {
         });
 
         return {
-          data: data,
+          data,
           meta: buildPaginationMeta(skipPagination, response.pagination),
         };
       },
@@ -265,9 +251,11 @@ module.exports = function (Bookshelf) {
       edit: async function edit(data, unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'edit');
         const id = options.id;
-        const model = this.forge({ id: id });
+        const model = this.forge({ id });
 
         data = this.filterData(data);
+        // The row to update is the one identified by `options.id`
+        delete data.id;
 
         // @NOTE: The API layer decides if this option is allowed
         if (options.filter) {

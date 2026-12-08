@@ -187,6 +187,17 @@ describe('Migration: move saved member views to segments', function () {
     );
   });
 
+  it('rejects a roll back when the setting cannot be read as views, and keeps the segments', async function () {
+    await store(JSON.stringify([memberView('VIP', 'label:vip')]));
+    await run('up');
+    await store('"not a list"');
+
+    await assert.rejects(run('down'), /cannot be read as views/);
+
+    assert.deepEqual(await segmentNames(), ['VIP']);
+    assert.equal(await stored(), '"not a list"');
+  });
+
   // A version from before the migration can't load History while it holds an action of a kind
   // it doesn't know.
   it('turns the actions logged for segments into edits of the setting when rolled back', async function () {

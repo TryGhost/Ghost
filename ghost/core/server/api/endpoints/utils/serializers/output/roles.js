@@ -9,7 +9,7 @@ module.exports = {
 
     if (frame.options.permissions !== 'assign') {
       return (frame.response = {
-        roles: roles,
+        roles,
       });
     } else {
       const results = await Promise.all(

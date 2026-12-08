@@ -27,6 +27,24 @@ export const StripeRefusal = z.object({
   message: z.string().nullish(),
 });
 
+const EMAIL_ADDRESS = /\S+@\S+/g;
+
+export function removeEmailAddresses(err: unknown): void {
+  if (!(err instanceof Error)) {
+    return;
+  }
+  const original = err.message;
+  const message = original.replace(EMAIL_ADDRESS, '[redacted]');
+  if (message === original) {
+    return;
+  }
+  err.message = message;
+  err.stack = err.stack?.replace(original, () => message);
+  if ('raw' in err && typeof err.raw === 'object' && err.raw !== null) {
+    Object.assign(err.raw, { message });
+  }
+}
+
 /**
  * Reads Stripe's response about `object`, such as `subscription sub_123`, with `schema`. A
  * response Ghost can't read, such as one missing a field Ghost relies on, fails here, naming the
