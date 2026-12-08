@@ -155,9 +155,9 @@ modules under [`ghost/shared/`](../shared/):
 `startShared()` starts each one with the config, database, logger and getters
 it needs and resolves with their public interfaces, `{ limits, mail }`, a
 `Pick` of `SiteDependencies`. `core/boot.js` calls
-it through `composition` in `initCore`, before settings, adds the result to
-`site` and registers the instances with one call to `registerShared()` in the
-[bridge](#the-composition-bridge). `startShared()` itself registers nothing,
+it through `composition` in `initCore`, before settings, copies the returned
+`limits` and `mail` onto `site` and registers both with one call to
+`registerShared(site)` in the [bridge](#the-composition-bridge). `startShared()` itself registers nothing,
 so a caller that only starts or reloads the modules publishes nothing.
 
 Each call stops and starts limits again, so it reads config again, as each

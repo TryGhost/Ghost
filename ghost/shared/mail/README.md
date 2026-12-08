@@ -71,9 +71,9 @@ starts it with the logger bootstrap composes and getters over:
 The policy calls a getter each time it needs the value, so a change to
 config or settings applies to the next email, and the module reads nothing
 when it starts. That matters because `core/boot.js` calls `startShared()`
-through `composition` in `initCore`, before settings load. Boot adds the
-result to `site`, the `SiteDependencies`, as `mail`, and registers it, with
-the limit service, through one call to `registerShared()` in the
+through `composition` in `initCore`, before settings load. Boot copies the
+returned `limits` and `mail` onto `site`, the `SiteDependencies`, and
+registers both with one call to `registerShared(site)` in the
 [composition bridge](../../bootstrap/README.md#the-composition-bridge).
 
 No entry point that loads models without booting Ghost registers the module:

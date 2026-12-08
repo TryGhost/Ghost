@@ -88,9 +88,10 @@ export function registerLimits(limits: SiteDependencies['limits']): void {
 
 /**
  * Registers the modules `startShared()` starts: the limit service and the mail
- * policy. Boot calls it in the shared phase, before settings, with `site` once
- * the result of `startShared()` is added to it; the test setup passes the
- * result of `startShared()` itself. Registering reads no settings.
+ * policy. Boot calls it in the shared phase, before settings, with `site`, once
+ * it has copied the `limits` and `mail` that `startShared()` returned onto it;
+ * the test setup passes what `startShared()` returned. Registering reads no
+ * settings.
  */
 export function registerShared(shared: SharedDependencies): void {
   register('limits', shared.limits);
