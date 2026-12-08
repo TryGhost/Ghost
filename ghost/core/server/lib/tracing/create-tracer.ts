@@ -184,7 +184,7 @@ export function createTracer({
       };
       try {
         const result = await withTraceContext(
-          { traceId: context.trace.id, spanId: context.span.id },
+          { ...parent, traceId: context.trace.id, spanId: context.span.id },
           () => fn(span),
         );
         record(name, context, attributes, start, { outcome: 'success' });

@@ -223,6 +223,86 @@ describe('sendMagicLink', function () {
     assert.equal(Object.hasOwn(untraced, 'traceparent'), false);
   });
 
+  describe('The journey a magic link was asked for in', function () {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const traceparent = `00-${traceId}-00f067aa0ba902b7-01`;
+
+    const magicLinkFor = async (email, headers) => {
+      const request = postWithIntegrityToken('/api/send-magic-link');
+      for (const [name, value] of Object.entries(headers)) {
+        request.header(name, value);
+      }
+      await request.body({ email, emailType: 'signup' }).expectStatus(201);
+      const mail = mockManager.assert.sentEmail({ to: email });
+      const [url] = mail.text.match(/https?:\/\/[^\s]+/);
+      return new URL(url);
+    };
+
+    const redirectOf = async (reader, path) => {
+      const { headers } = await reader.get(path).expectStatus(302);
+      return new URL(headers.location, 'http://ghost.test');
+    };
+
+    it('Is named once in every redirect that follows the exchange of its token, whatever journey the exchanged URL names', async function () {
+      const magicLink = await magicLinkFor('journey-magic-link@test.com', {
+        traceparent,
+        tracestate: 'ghost=sign_in.portal.1765213234084',
+      });
+      const token = magicLink.searchParams.get('token');
+      const carried = `portal_journey=${'0'.repeat(31)}1.sign_up.theme_button.1765213200000`;
+      const post = new URL(`/a-post/?${carried}`, magicLink);
+      const reader = membersAgent.duplicate();
+
+      const redirects = [
+        await redirectOf(reader, `/${magicLink.search}`),
+        await redirectOf(reader, `/${magicLink.search}&${carried}`),
+        await redirectOf(reader, `/?token=${token}&action=signin`),
+        await redirectOf(reader, `/?token=${token}&action=signin&${carried}`),
+        await redirectOf(
+          reader,
+          `/?token=${token}&action=signin&${carried}&r=${encodeURIComponent(post)}`,
+        ),
+      ];
+      await DomainEvents.allSettled();
+
+      assert.deepEqual(
+        redirects.map(({ pathname }) => pathname),
+        ['/welcome-free/', '/welcome-free/', '/', '/', '/a-post/'],
+      );
+      assert.deepEqual(
+        redirects.map(({ searchParams }) => searchParams.getAll('portal_journey')),
+        Array(redirects.length).fill([`${traceId}.sign_in.portal.1765213234084`]),
+      );
+    });
+
+    it('Is named in no redirect when the request names no journey Ghost accepts, or no trace', async function () {
+      const requests = [
+        { traceparent, tracestate: 'ghost=<script>.x' },
+        { traceparent, tracestate: `ghost=${'a'.repeat(97)}` },
+        { traceparent },
+        { tracestate: 'ghost=sign_in.portal.1765213234084' },
+      ];
+
+      const magicLinks = [];
+      for (const [index, headers] of requests.entries()) {
+        magicLinks.push(await magicLinkFor(`no-journey-magic-link-${index}@test.com`, headers));
+      }
+      const redirects = [];
+      for (const magicLink of magicLinks) {
+        redirects.push(await redirectOf(membersAgent.duplicate(), `/${magicLink.search}`));
+      }
+      await DomainEvents.allSettled();
+
+      assert.deepEqual(
+        redirects.map(({ searchParams }) => [
+          searchParams.get('success'),
+          searchParams.has('portal_journey'),
+        ]),
+        Array(requests.length).fill(['true', false]),
+      );
+    });
+  });
+
   it('Creates a valid magic link with inbox links for Gmail', async function () {
     const email = 'test@gmail.com';
     const res = await postWithIntegrityToken('/api/send-magic-link')

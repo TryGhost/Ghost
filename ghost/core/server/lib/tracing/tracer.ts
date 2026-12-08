@@ -43,8 +43,10 @@ export interface Span {
  * `trace-context.ts`). A span that starts in no context starts a trace of its own.
  *
  * Ghost's tracer also lacks something OpenTelemetry has: a trace context holds only the trace's
- * id and the parent span's id, never the trace's flags or its `tracestate`, because Ghost records
- * every span and hands a trace on only to itself.
+ * id, the parent span's id and the `ghost` member of its `tracestate`, never the trace's flags or
+ * the other members of its `tracestate`, because Ghost records every span and hands a trace on
+ * only to itself and back to Portal. Portal writes the `ghost` member, and Ghost hands it back
+ * without reading it (see `trace-context.ts`).
  */
 export interface Tracer {
   /**

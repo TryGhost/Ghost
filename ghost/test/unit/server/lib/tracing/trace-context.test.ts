@@ -49,6 +49,49 @@ describe('trace context', function () {
     }
   });
 
+  it('keeps the ghost member of a tracestate, wherever it is in the list, when its value is 1 to 96 lowercase letters, digits, underscores and dots', function () {
+    const traceparent = `00-${TRACE}-${SPAN}-01`;
+    const state = 'sign_in.portal.1765213234084';
+    const kept = [
+      [`ghost=${state}`, state],
+      [`vendor=1,ghost=${state}`, state],
+      [`ghost=${state} , vendor=1`, state],
+      ['ghost=a', 'a'],
+      [`ghost=${'a'.repeat(96)}`, 'a'.repeat(96)],
+    ];
+    const dropped = [
+      undefined,
+      42,
+      [`ghost=${state}`],
+      '',
+      'ghost=',
+      'vendor=1',
+      `notghost=${state}`,
+      'ghost=Sign_in.portal',
+      'ghost=sign_in.portal;x',
+      'ghost=sign-in.portal',
+      'ghost=sign_in.portal?x=1',
+      'ghost=<script>.x',
+      `ghost=${'a'.repeat(97)}`,
+    ];
+
+    for (const [tracestate, value] of kept) {
+      assert.deepEqual(traceContextOf(traceparent, tracestate), {
+        traceId: TRACE,
+        spanId: SPAN,
+        state: value,
+      });
+    }
+    for (const tracestate of dropped) {
+      assert.deepEqual(
+        traceContextOf(traceparent, tracestate),
+        { traceId: TRACE, spanId: SPAN },
+        String(tracestate),
+      );
+    }
+    assert.equal(traceContextOf(undefined, `ghost=${state}`), undefined);
+  });
+
   it('holds a context for everything run inside it, across awaits, timers and nesting, and for nothing outside', async function () {
     const outer = { traceId: TRACE, spanId: SPAN };
     const inner = { traceId: TRACE, spanId: 'b7ad6b7169203331' };

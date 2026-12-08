@@ -5,7 +5,8 @@ const logging = require('@tryghost/logging');
 const PaymentsService = require('./services/payments-service');
 const TokenService = require('./services/token-service');
 const { lookupGeolocation } = require('../../../lib/geolocation');
-const { activeTraceparent } = require('../../../lib/tracing/trace-context');
+const { activeTraceparent, activeTracestate } = require('../../../lib/tracing/trace-context');
+const { portalJourneyOf } = require('../portal-journey');
 const MemberBREADService = require('./services/member-bread-service');
 const { MemberAccountService } = require('../account-service');
 const MemberRepository = require('./repositories/member-repository');
@@ -275,7 +276,10 @@ module.exports = function MembersAPI({
     return magicLinkService.sendMagicLink({
       email,
       type,
-      tokenData: Object.assign({ email, type, traceparent: activeTraceparent() }, tokenData),
+      tokenData: Object.assign(
+        { email, type, traceparent: activeTraceparent(), tracestate: activeTracestate() },
+        tokenData,
+      ),
       referrer,
       includeOTC,
     });
@@ -299,18 +303,29 @@ module.exports = function MembersAPI({
     return await magicLinkService.getDataFromToken(token, otcVerification);
   }
 
+  async function exchangeMagicLinkToken(token, otcVerification) {
+    const tokenData = await getTokenDataFromMagicLinkToken(token, otcVerification);
+    return {
+      member: await getMemberDataFromTokenData(tokenData),
+      portalJourney: portalJourneyOf(tokenData),
+    };
+  }
+
   async function getMemberDataFromMagicLinkToken(token, otcVerification) {
-    const {
-      email: tokenEmail,
-      labels = [],
-      name = '',
-      oldEmail,
-      newsletters,
-      attribution,
-      reqIp,
-      type,
-      giftToken,
-    } = await getTokenDataFromMagicLinkToken(token, otcVerification);
+    return (await exchangeMagicLinkToken(token, otcVerification)).member;
+  }
+
+  async function getMemberDataFromTokenData({
+    email: tokenEmail,
+    labels = [],
+    name = '',
+    oldEmail,
+    newsletters,
+    attribution,
+    reqIp,
+    type,
+    giftToken,
+  }) {
     // Members are saved with trimmed emails, which a token made before trimming can lack.
     const email = typeof tokenEmail === 'string' ? tokenEmail.trim() : tokenEmail;
     if (!email) {
@@ -543,6 +558,7 @@ module.exports = function MembersAPI({
   return {
     middleware,
     getMemberDataFromMagicLinkToken,
+    exchangeMagicLinkToken,
     getMemberIdentityToken,
     getMemberEntitlementToken,
     getMemberIdentityDataFromTransientId,

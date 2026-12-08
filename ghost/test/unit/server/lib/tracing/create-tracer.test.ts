@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createTracer } from '../../../../../core/server/lib/tracing/create-tracer';
 import { trackOutcome, type Outcome } from '../../../../../core/server/lib/tracing/outcome';
 import {
+  activeTracestate,
   traceContextOf,
   withTraceContext,
 } from '../../../../../core/server/lib/tracing/trace-context';
@@ -341,6 +342,21 @@ describe('createTracer', function () {
     ]);
     expect(shipped[0].document).not.toMatchObject({ span: { id: spanId } });
     expect(shipped[1].document).not.toMatchObject({ trace: { id: traceId } });
+  });
+
+  it('keeps the tracestate of the context a span starts in, for what runs inside the span', async function () {
+    const { tracer } = recording();
+    const context = traceContextOf(
+      '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      'ghost=sign_in.portal.1765213234084',
+    );
+
+    const inside = await withTraceContext(context, () =>
+      tracer.track('test.operation', async () => activeTracestate()),
+    );
+
+    assert.equal(inside, 'ghost=sign_in.portal.1765213234084');
+    assert.equal(await tracer.track('test.operation', async () => activeTracestate()), undefined);
   });
 
   it('makes a span started inside another span its child, in the same trace, and logs a failure with its parent', async function () {

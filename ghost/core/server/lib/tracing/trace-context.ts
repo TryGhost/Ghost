@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from 'zod';
 
-const TraceContext = z.object({ traceId: z.string(), spanId: z.string() });
+const TraceContext = z.object({
+  traceId: z.string(),
+  spanId: z.string(),
+  state: z.string().optional(),
+});
 
 export type TraceContext = z.output<typeof TraceContext>;
 
@@ -14,6 +18,10 @@ export const Traceparent = z.codec(z.string().regex(FORMAT), TraceContext, {
   }),
   encode: ({ traceId, spanId }) => `00-${traceId}-${spanId}-01`,
 });
+
+const GHOST_MEMBER = /(?:^|,)[ \t]*ghost=([a-z0-9_.]{1,96})[ \t]*(?:,|$)/;
+
+const Tracestate = z.string().transform((tracestate) => GHOST_MEMBER.exec(tracestate)?.[1]);
 
 const active = new AsyncLocalStorage<TraceContext>();
 
@@ -28,11 +36,21 @@ export function withTraceContext<Result>(
   return context ? active.run(context, fn) : fn();
 }
 
-export function traceContextOf(traceparent: unknown): TraceContext | undefined {
-  return Traceparent.safeParse(traceparent).data;
+export function traceContextOf(
+  traceparent: unknown,
+  tracestate?: unknown,
+): TraceContext | undefined {
+  const context = Traceparent.safeParse(traceparent).data;
+  const state = Tracestate.safeParse(tracestate).data;
+  return context && state ? { ...context, state } : context;
 }
 
 export function activeTraceparent(): string | undefined {
   const context = activeTraceContext();
   return context && z.encode(Traceparent, context);
+}
+
+export function activeTracestate(): string | undefined {
+  const state = activeTraceContext()?.state;
+  return state && `ghost=${state}`;
 }
