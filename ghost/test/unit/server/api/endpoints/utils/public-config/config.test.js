@@ -278,6 +278,10 @@ describe('Public-config response builders', function () {
           webhookUrl: 'https://example.com/verify',
           webhookSecret: 'verification-secret',
         },
+        events: {
+          webhookUrl: 'https://example.com/host-events',
+          webhookSecret: 'host-events-secret',
+        },
       });
 
       const configProperties = getConfigProperties();
