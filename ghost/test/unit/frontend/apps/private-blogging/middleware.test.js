@@ -8,6 +8,7 @@ const settingsCache = require('../../../../../core/shared/settings-cache');
 const config = require('../../../../../core/shared/config');
 const privateBlogging = require('../../../../../core/frontend/apps/private-blogging/lib/middleware');
 const privateSiteAccess = require('../../../../../core/shared/private-site-access');
+const staticTheme = require('../../../../../core/frontend/web/middleware/static-theme');
 
 const SESSION_SECRET = 'test-theme-session-secret';
 
@@ -527,6 +528,53 @@ describe('Private Blogging', function () {
           sinon.assert.called(res.redirect);
         });
       });
+    });
+
+    describe('Theme files under /assets/', function () {
+      beforeEach(function () {
+        sinon.stub(staticTheme, 'serveThemeAsset');
+      });
+
+      for (const method of ['GET', 'HEAD']) {
+        it(`serves a theme file without a session for ${method}`, function () {
+          req.method = method;
+          req.path = req.url = '/assets/built/screen.css';
+
+          privateBlogging.filterPrivateRoutes(req, res, next);
+          sinon.assert.calledOnceWithExactly(staticTheme.serveThemeAsset, req, res, next);
+          sinon.assert.notCalled(res.redirect);
+        });
+      }
+
+      it('redirects other methods to /private/', function () {
+        req.method = 'POST';
+        req.path = req.url = '/assets/built/screen.css';
+
+        privateBlogging.filterPrivateRoutes(req, res, next);
+        sinon.assert.notCalled(staticTheme.serveThemeAsset);
+        sinon.assert.calledOnceWithExactly(
+          res.redirect,
+          '/private/?r=%2Fassets%2Fbuilt%2Fscreen.css',
+        );
+      });
+
+      for (const path of [
+        '/assets/',
+        '/assets/built/',
+        '/assets/default.hbs',
+        '/assets/../package.json',
+        '/assets/%2e%2e/package.json',
+        '/screenshot.png',
+      ]) {
+        it(`redirects ${path} to /private/`, function () {
+          req.method = 'GET';
+          req.path = req.url = path;
+
+          privateBlogging.filterPrivateRoutes(req, res, next);
+          sinon.assert.notCalled(staticTheme.serveThemeAsset);
+          sinon.assert.calledOnce(res.redirect);
+        });
+      }
     });
 
     describe('With a grant', function () {

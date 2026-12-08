@@ -6,6 +6,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const settingsCache = require('../../../../shared/settings-cache');
 const privateSiteAccess = require('../../../../shared/private-site-access');
+const staticTheme = require('../../../web/middleware/static-theme');
 // routeKeywords.private: 'private'
 const privateRoute = '/private/';
 
@@ -58,6 +59,11 @@ const privateBlogging = {
     // CASE: this is the /private/ page, continue (allow this to be rendered)
     if (req.path === `${privateRoute}`) {
       return next();
+    }
+
+    // CASE: theme files under /assets/ need no session, so a page shown elsewhere can load its styles
+    if ((req.method === 'GET' || req.method === 'HEAD') && staticTheme.isThemeAsset(req.path)) {
+      return staticTheme.serveThemeAsset(req, res, next);
     }
 
     // CASE: this is the robots.txt file, serve a special private version

@@ -688,6 +688,29 @@ describe('Default Frontend routing', function () {
         });
     });
 
+    it('serves theme files under /assets/ without a session', async function () {
+      await supertest(configUtils.config.get('url'))
+        .get('/assets/built/screen.css')
+        .expect('Cache-Control', testUtils.cacheRules.year)
+        .expect('Content-Type', /css/)
+        .expect(200)
+        .expect(assertCorrectFrontendHeaders);
+    });
+
+    it('redirects other methods under /assets/ to /private/', async function () {
+      await supertest(configUtils.config.get('url'))
+        .post('/assets/built/screen.css')
+        .expect('Location', '/private/?r=%2Fassets%2Fbuilt%2Fscreen.css')
+        .expect(302);
+    });
+
+    it('redirects a missing file under /assets/ to /private/', async function () {
+      await supertest(configUtils.config.get('url'))
+        .get('/assets/built/missing.css')
+        .expect('Location', '/private/?r=%2Fassets%2Fbuilt%2Fmissing.css')
+        .expect(302);
+    });
+
     describe('with a grant', function () {
       const privateSiteAccess = require('../../core/shared/private-site-access');
       let grant;
