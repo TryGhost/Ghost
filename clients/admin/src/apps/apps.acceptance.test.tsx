@@ -160,6 +160,54 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.sidebarLink()).not.toBeInTheDocument();
   });
 
+  it('leads from the empty state to Browse until something is installed', async () => {
+    await renderAdminApp('/apps', { labs });
+
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect(appsScreen.browseAppsLink()).toHaveCount(1);
+
+    await appsScreen.browseAppsLink().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+    // Browse lists no apps until it's settled how they get there.
+    await expect.element(appsScreen.browseEmptyState()).toBeVisible();
+
+    await appsScreen.browseBreadcrumb().click();
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+  });
+
+  it('links from the installed apps to Browse, whose breadcrumb leads back', async () => {
+    fakeInstallations([installation()]);
+
+    await renderAdminApp('/apps', { labs });
+    await expect(appsScreen.rows()).toHaveCount(1);
+
+    await appsScreen.browseAppsLink().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+    await expect.element(appsScreen.browsePage()).toBeVisible();
+
+    await appsScreen.browseBreadcrumb().click();
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect(appsScreen.rows()).toHaveCount(1);
+  });
+
+  it('hides Browse without the apps flag', async () => {
+    await renderAdminApp('/apps/browse');
+
+    await expect.element(page.getByText('Page not found')).toBeVisible();
+    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+  });
+
+  it('sends staff who can’t manage apps away from Browse', async () => {
+    const me = currentUserResponse();
+    me.users[0].roles = [staffRole({ name: 'Editor' })];
+
+    await renderAdminApp('/apps/browse', { labs, boot: { browseMe: { response: me } } });
+
+    await expect.poll(currentRoute).toBe('/site');
+    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+  });
+
   it('opens an app from the list, in a sandboxed frame from the app’s own URL', async () => {
     fakeInstallations([installation()]);
     const { sessionsApi, readApi } = await fakeAppPage(installation());
