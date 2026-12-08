@@ -169,7 +169,14 @@ const createWorld = (scenario: FakeScenarioId) => {
   const sends = sendsOf(profile);
   const sendFor = (post: FakePost): FakeSend | undefined =>
     sends.find((send) => send.post.id === post.id);
-  const postById = (id: string) => posts.find((post) => post.id === id);
+  // A made-up post this data size doesn't list (a post's analytics left open
+  // when the size changed, say to Empty) still opens: the same post, with
+  // this size's numbers, as a real post always has its title and details
+  const everyPost = postsOf(PROFILES.large);
+  const postById = (id: string) =>
+    posts.find((post) => post.id === id) ?? everyPost.find((post) => post.id === id);
+  // Its place in the list (proto-post-<index>), wherever it was found
+  const indexOf = (post: FakePost) => Number(post.id.replace('proto-post-', ''));
 
   // Posts this fake doesn't know (the site's own) still get believable
   // traffic: a mid-ranked post from about six weeks ago
@@ -209,7 +216,7 @@ const createWorld = (scenario: FakeScenarioId) => {
     index === 1 ? 'members' : index === 2 ? 'paid' : 'public';
 
   const toPost = (post: FakePost) => {
-    const index = posts.indexOf(post);
+    const index = indexOf(post);
     const views = postViews(
       profile,
       post,
@@ -259,7 +266,7 @@ const createWorld = (scenario: FakeScenarioId) => {
     };
   };
 
-  return { profile, posts, sends, sendFor, postById, postByUuid, ranked, toPost };
+  return { profile, posts, sends, sendFor, postById, indexOf, postByUuid, ranked, toPost };
 };
 
 type World = ReturnType<typeof createWorld>;
@@ -731,7 +738,7 @@ const ghostStats = async (world: World, path: string, params: URLSearchParams) =
   const postMatch = path.match(/^stats\/posts\/(proto-post-\d+)\/(stats|top-referrers|growth)$/);
   const post = postMatch ? world.postById(postMatch[1]) : undefined;
   if (postMatch && post) {
-    const index = world.posts.indexOf(post);
+    const index = world.indexOf(post);
     const views = postViews(
       profile,
       post,
