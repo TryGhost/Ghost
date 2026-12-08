@@ -9,10 +9,13 @@ import {
   fakeAdminEndpoint,
   fakeFrameOrigin,
   fakeNewsletters,
+  fakePrivateSiteGrant,
   fakeTiers,
   newsletter,
+  privateSiteBoot,
   renderInApp,
   settingsResponse,
+  siteResponse,
   staffRole,
   tier,
   type Newsletter,
@@ -285,6 +288,7 @@ describe('Post preview modal', () => {
       previewUrl: `${window.location.origin}/p/post-uuid/`,
     });
 
+    await expect.element(previewScreen.browserFrame()).toBeVisible();
     const frame = previewScreen.browserFrame().element() as HTMLIFrameElement;
     // The frame's listener attaches on load, which this test cannot observe directly.
     await expect
@@ -308,6 +312,7 @@ describe('Post preview modal', () => {
       previewUrl: `${window.location.origin}/p/post-uuid/`,
     });
 
+    await expect.element(previewScreen.browserFrame()).toBeVisible();
     const frame = previewScreen.browserFrame().element() as HTMLIFrameElement;
     await expect
       .poll(() => {
@@ -326,6 +331,39 @@ describe('Post preview modal', () => {
     await previewScreen.emailTab().click();
 
     await expect.element(previewScreen.emailFrame()).toBeVisible();
+  });
+
+  it('previews a private site through /private/ with a grant, and at its own address once open', async () => {
+    const siteUrl = String(siteResponse().site.url);
+    const siteOrigin = new URL(siteUrl).origin;
+    installBootOverrides(privateSiteBoot());
+    fakePrivateSiteGrant('grant-1');
+    fakePreviewWorld();
+    await fakeFrameOrigin(
+      siteOrigin,
+      `<script>parent.postMessage({ previewLoaded: location.href }, '*');</script>`,
+    );
+    const loaded: string[] = [];
+    const onMessage = (event: MessageEvent<{ previewLoaded?: string } | null>) => {
+      if (event.origin === siteOrigin && event.data?.previewLoaded) {
+        loaded.push(event.data.previewLoaded);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    onTestFinished(() => window.removeEventListener('message', onMessage));
+    await renderPreviewModal({ previewUrl: `${siteUrl}p/post-uuid/` });
+
+    await expect.poll(() => loaded).toHaveLength(1);
+    const first = new URL(loaded[0]);
+    expect(first.origin + first.pathname).toBe(`${siteUrl}private/`);
+    expect(first.searchParams.get('grant')).toBe('grant-1');
+    expect(first.searchParams.get('r')).toBe('/p/post-uuid/?member_status=free');
+
+    await previewScreen.previewAs('Public visitor');
+
+    await expect
+      .element(previewScreen.browserFrame())
+      .toHaveAttribute('src', `${siteUrl}p/post-uuid/?member_status=anonymous`);
   });
 
   it('previews as a public visitor', async () => {

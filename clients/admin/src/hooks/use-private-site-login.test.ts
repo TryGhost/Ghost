@@ -9,9 +9,22 @@ vi.mock('@tryghost/admin-x-framework/api/settings', async (importOriginal) => ({
 vi.mock('@tryghost/admin-x-framework/api/site', () => ({
   useBrowseSite: vi.fn(),
 }));
+vi.mock('@tryghost/admin-x-framework/api/config', () => ({
+  useBrowseConfig: vi.fn(),
+}));
+vi.mock('@tryghost/admin-x-framework/hooks', () => ({
+  useFeatureFlag: vi.fn(),
+}));
+vi.mock('@/shared/site-access', () => ({
+  useSiteAccess: vi.fn(),
+}));
 
 const { useBrowseSettings } = vi.mocked(await import('@tryghost/admin-x-framework/api/settings'));
 const { useBrowseSite } = vi.mocked(await import('@tryghost/admin-x-framework/api/site'));
+const { useBrowseConfig } = vi.mocked(await import('@tryghost/admin-x-framework/api/config'));
+const { useFeatureFlag } = vi.mocked(await import('@tryghost/admin-x-framework/hooks'));
+const { useSiteAccess } = vi.mocked(await import('@/shared/site-access'));
+const getSiteAccess = vi.fn<ReturnType<typeof useSiteAccess>>();
 
 function mockSettings(settings: Record<string, unknown> | undefined) {
   useBrowseSettings.mockReturnValue({
@@ -34,6 +47,12 @@ describe('usePrivateSiteLogin', () => {
     fetchMock.mockReset().mockResolvedValue(new Response(null));
     vi.stubGlobal('fetch', fetchMock);
     mockSiteUrl('https://example.com/blog/');
+    useBrowseConfig.mockReturnValue({ data: { config: {} } } as unknown as ReturnType<
+      typeof useBrowseConfig
+    >);
+    useFeatureFlag.mockReturnValue(false);
+    getSiteAccess.mockReset();
+    useSiteAccess.mockReturnValue(getSiteAccess);
   });
 
   afterEach(() => {
@@ -95,6 +114,62 @@ describe('usePrivateSiteLogin', () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     mockSettings({ is_private: true, password: 'secret' });
+    rerender();
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+
+  describe('with the isolatedPreviews flag', () => {
+    beforeEach(() => {
+      useFeatureFlag.mockReturnValue(true);
+    });
+
+    it('does nothing when Ghost gives a grant', async () => {
+      getSiteAccess.mockResolvedValue({ kind: 'grant', grant: 'grant-1' });
+      mockSettings({ is_private: true, password: 'secret' });
+
+      renderHook(() => usePrivateSiteLogin());
+
+      await waitFor(() => expect(getSiteAccess).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('posts the site password when Ghost gives no grants', async () => {
+      getSiteAccess.mockResolvedValue({ kind: 'session' });
+      mockSettings({ is_private: true, password: 'secret' });
+
+      renderHook(() => usePrivateSiteLogin());
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect((fetchMock.mock.calls[0][0] as URL).href).toBe(
+        'https://example.com/blog/private/?r=%2F',
+      );
+    });
+
+    it('asks for no grant for a public site', () => {
+      mockSettings({ is_private: false, password: 'secret' });
+
+      renderHook(() => usePrivateSiteLogin());
+
+      expect(getSiteAccess).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  it('waits for config, which holds Labs flags, before deciding', async () => {
+    useBrowseConfig.mockReturnValue({ data: undefined } as unknown as ReturnType<
+      typeof useBrowseConfig
+    >);
+    mockSettings({ is_private: true, password: 'secret' });
+    const { rerender } = renderHook(() => usePrivateSiteLogin());
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    useBrowseConfig.mockReturnValue({ data: { config: {} } } as unknown as ReturnType<
+      typeof useBrowseConfig
+    >);
     rerender();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

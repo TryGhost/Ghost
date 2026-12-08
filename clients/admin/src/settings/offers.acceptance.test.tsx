@@ -5,9 +5,11 @@ import {
   currentRoute,
   fakeAdminEndpoint,
   fakeOffers,
+  fakePrivateSiteGrant,
   fakeSettingsScreens,
   fakeTiers,
   offer,
+  privateSiteBoot,
   renderAdminApp,
   retentionOffer,
   settingsResponse,
@@ -20,18 +22,18 @@ import { offersScreen } from './offers.screen';
 
 // Offers only exist with Stripe connected; the Growth section's button is
 // disabled otherwise.
+const STRIPE_SETTINGS = {
+  stripe_connect_publishable_key: 'pk_test_123',
+  stripe_connect_secret_key: 'sk_test_123',
+  stripe_connect_display_name: 'Dummy',
+  stripe_connect_account_id: 'acct_123',
+};
+
 function withStripe(): RenderAdminAppOptions {
   return {
     boot: {
       browseSettings: {
-        response: settingsResponse({
-          settings: {
-            stripe_connect_publishable_key: 'pk_test_123',
-            stripe_connect_secret_key: 'sk_test_123',
-            stripe_connect_display_name: 'Dummy',
-            stripe_connect_account_id: 'acct_123',
-          },
-        }),
+        response: settingsResponse({ settings: STRIPE_SETTINGS }),
       },
     },
   };
@@ -128,6 +130,28 @@ describe('Offers', () => {
 
     await offersScreen.newOfferButton().click();
     await expect.element(offersScreen.addModal()).toBeVisible();
+  });
+
+  it('previews a new offer on a private site through /private/ with a grant', async () => {
+    fakeSettingsScreens();
+    const supporter = supporterTier();
+    fakeTiers([supporter]);
+    fakeOffers(signupOffers(supporter));
+    fakePrivateSiteGrant('grant-1');
+    await renderAdminApp('/settings/offers/edit', {
+      labs: { isolatedPreviews: true },
+      boot: privateSiteBoot(STRIPE_SETTINGS),
+    });
+
+    await offersScreen.newOfferButton().click();
+    await expect.element(offersScreen.addModal()).toBeVisible();
+
+    await expect
+      .poll(() => offersScreen.portalPreview().query()?.getAttribute('src') ?? '')
+      .toContain('/private/?grant=grant-1&');
+    const src = new URL(offersScreen.portalPreview().query()!.getAttribute('src')!);
+    expect(src.searchParams.get('r')).toBe('/?v=modal-portal-offer');
+    expect(src.hash).toMatch(/^#\/portal\/preview\/offer\?/);
   });
 
   it('can add a new offer', async () => {

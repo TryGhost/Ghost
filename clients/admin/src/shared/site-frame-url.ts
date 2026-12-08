@@ -1,0 +1,84 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
+import { useIsPrivateSite, useSiteAccess } from './site-access';
+
+/**
+ * The address that opens `pageUrl` on a private site with a grant. The site's /private/ page
+ * starts the site's session and redirects to the page's path and query, given as `r` relative to
+ * the site, and the page's hash stays on the end.
+ */
+export function privateSiteUrl(siteUrl: string, pageUrl: string, grant: string): string {
+  const site = new URL(siteUrl.replace(/\/?$/, '/'));
+  const page = new URL(pageUrl);
+  if (page.origin !== site.origin) {
+    return pageUrl;
+  }
+  const path = page.pathname.startsWith(site.pathname)
+    ? `/${page.pathname.slice(site.pathname.length)}`
+    : page.pathname;
+
+  const url = new URL('private/', site);
+  url.searchParams.set('grant', grant);
+  url.searchParams.set('r', `${path}${page.search}`);
+  return `${url.href}${page.hash}`;
+}
+
+/**
+ * The address for a frame that shows `pageUrl` on the site, with the `onLoad` the frame calls. On
+ * a private site the frame's first page goes through /private/ with a grant, and the address is
+ * undefined until the grant arrives. Once that page has loaded, the site's session is set, so
+ * later pages in the same frame use their own address.
+ */
+export function useSiteFrameUrl(pageUrl: string | undefined): {
+  src: string | undefined;
+  onLoad: () => void;
+} {
+  const { data: siteData } = useBrowseSite();
+  const siteUrl = siteData?.site.url;
+  const isPrivate = useIsPrivateSite();
+  const getSiteAccess = useSiteAccess();
+  // `open` once the frame needs nothing more to show the site's pages at their own address
+  const [frame, setFrame] = useState<{ pageUrl: string; src: string; open: boolean }>();
+  const framedPage = frame?.pageUrl;
+  const open = frame?.open ?? false;
+
+  // An open frame takes each new page at its own address
+  if (open && pageUrl && framedPage !== pageUrl) {
+    setFrame({ pageUrl, src: pageUrl, open });
+  }
+
+  useEffect(() => {
+    if (!pageUrl || !siteUrl || isPrivate !== true || open || framedPage === pageUrl) {
+      return;
+    }
+    let current = true;
+    void getSiteAccess().then((access) => {
+      if (!current) {
+        return;
+      }
+      setFrame(
+        access.kind === 'grant'
+          ? { pageUrl, src: privateSiteUrl(siteUrl, pageUrl, access.grant), open: false }
+          : { pageUrl, src: pageUrl, open: true },
+      );
+    });
+    return () => {
+      current = false;
+    };
+  }, [framedPage, getSiteAccess, isPrivate, open, pageUrl, siteUrl]);
+
+  const onLoad = useCallback(() => {
+    setFrame((current) => (current && !current.open ? { ...current, open: true } : current));
+  }, []);
+
+  // The address a frame was given stays until it has a new one: giving it the page's own
+  // address after the redirect would load the page again
+  let src: string | undefined;
+  if (pageUrl && isPrivate === false) {
+    src = pageUrl;
+  } else if (pageUrl && isPrivate) {
+    src = frame?.src;
+  }
+
+  return { src, onLoad };
+}

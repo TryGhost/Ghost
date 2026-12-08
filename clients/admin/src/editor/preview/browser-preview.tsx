@@ -8,6 +8,8 @@ import {
 } from '@tryghost/test-data/selectors/editor';
 import { useRef, type SyntheticEvent } from 'react';
 
+import { useSiteFrameUrl } from '@/shared/site-frame-url';
+
 import { browserPreviewUrl, type PreviewAudience, type PreviewDevice } from './preview-url';
 
 interface BrowserPreviewProps {
@@ -41,6 +43,7 @@ function useFrameEscape(onEscape: () => void) {
 
 export function BrowserPreview({ previewUrl, audience, device, onEscape }: BrowserPreviewProps) {
   const onFrameLoad = useFrameEscape(onEscape);
+  const frame = useSiteFrameUrl(previewUrl ? browserPreviewUrl(previewUrl, audience) : undefined);
 
   if (!previewUrl) {
     return (
@@ -63,13 +66,18 @@ export function BrowserPreview({ previewUrl, audience, device, onEscape }: Brows
       data-testid={postPreviewBrowser}
       {...(device === 'mobile' ? { device } : {})}
     >
-      <iframe
-        className="size-full border-0"
-        data-testid={postPreviewBrowserFrame}
-        src={browserPreviewUrl(previewUrl, audience)}
-        title="Post preview"
-        onLoad={onFrameLoad}
-      />
+      {frame.src && (
+        <iframe
+          className="size-full border-0"
+          data-testid={postPreviewBrowserFrame}
+          src={frame.src}
+          title="Post preview"
+          onLoad={(event) => {
+            frame.onLoad();
+            onFrameLoad(event);
+          }}
+        />
+      )}
     </Frame>
   );
 }
