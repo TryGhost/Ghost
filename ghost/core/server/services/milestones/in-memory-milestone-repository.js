@@ -46,6 +46,24 @@ module.exports = class InMemoryMilestoneRepository {
   }
 
   /**
+   * Reads what is stored for a type, and saves the milestones `decide` returns for it.
+   *
+   * @param {'arr'|'members'} type
+   * @param {string|null} currency
+   * @param {import('./milestones-service').DecideMilestones} decide
+   *
+   * @returns {Promise<void>}
+   */
+  async addMilestones(type, currency, decide) {
+    const milestones = await this.getAllByType(type, currency);
+    const lastEmailSent = await this.getLastEmailSent();
+
+    for (const milestone of await decide({ milestones, lastEmailSent })) {
+      await this.save(milestone);
+    }
+  }
+
+  /**
    * @param {'arr'|'members'} type
    * @param {string} [currency]
    *

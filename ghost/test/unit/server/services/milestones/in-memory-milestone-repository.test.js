@@ -160,4 +160,20 @@ describe('InMemoryMilestoneRepository', function () {
 
     assert(allMembersMilestones.length === 3);
   });
+  it('Can save the milestones decided from what is stored', async function () {
+    let stored;
+    const milestone = await Milestone.create({ type: 'arr', value: 3000, currency: 'gbp' });
+
+    await repository.addMilestones('arr', 'gbp', async (given) => {
+      stored = given;
+      return [milestone];
+    });
+
+    assert.deepEqual(
+      stored.milestones.map((item) => item.value),
+      [2000, 1000],
+    );
+    assert.equal(stored.lastEmailSent.emailSentAt.toISOString(), '2023-02-01T01:00:00.000Z');
+    assert.equal((await repository.getLatestByType('arr', 'gbp')).value, 3000);
+  });
 });
