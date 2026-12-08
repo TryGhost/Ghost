@@ -252,8 +252,9 @@ import form, one deferred to a named refactor or one with no decision yet.
 Boot builds one object, `site`, from what bootstrap built, and passes it to every
 root whose `create` takes an argument. Its type is
 [`SiteDependencies`](../../site-dependencies.ts): today `logging`,
-`adapterManager` and `limits`, the limits shared module's public interface,
-with one key for each shared module's public interface as more arrive. It
+`adapterManager`, and one key for each
+[shared module](../../../shared/README.md)'s public interface, such as
+`limits` and `mail`. It
 holds no services and no domain APIs. A root names what it uses as a
 destructured `Pick` of that type and hands its components single values, never
 the object:

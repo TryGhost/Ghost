@@ -12,12 +12,12 @@ checks limits with that instance.
 Import from the module's root, [`index.ts`](index.ts). The other files are its
 private implementation: the `shared-modules-through-index` rule in
 `pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+the module. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { limits } from '../shared/limits';
-// Anywhere, including Core, which receives the started LimitService from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { LimitService, LimitsDependencies } from '../shared/limits';
 ```
 

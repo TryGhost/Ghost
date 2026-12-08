@@ -155,13 +155,12 @@ in a service whose checks are deferred.
 ## Shared modules
 
 [`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
-modules under [`ghost/shared/`](../shared/):
-[limits](../shared/limits/README.md) and [mail](../shared/mail/README.md).
+modules under `ghost/shared/` that its [index](../shared/README.md) lists.
 `startShared()` starts each one with the config, database, logger and getters
-it needs and resolves with their public interfaces, `{ limits, mail }`, a
-`Pick` of `SiteDependencies`. `core/boot.js` calls
+it needs and resolves with their public interfaces, such as
+`{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, copies the returned
-`limits` and `mail` onto `site` and registers both with one call to
+interfaces onto `site` and registers them all with one call to
 `registerShared(site)` in the [bridge](#the-composition-bridge). `startShared()` itself registers nothing,
 so a caller that only starts or reloads the modules publishes nothing.
 
@@ -173,10 +172,15 @@ of `shared.ts` in one thread start the same ones.
 
 Only bootstrap and other shared modules import a shared module at runtime;
 other code imports its types, and receives its instance from boot. Everyone,
-bootstrap included, imports a module only through its `index.ts`. The
-`shared-modules-started-by-bootstrap` and `shared-modules-through-index` rules
-in `pnpm lint:boundaries` enforce this for the code that scan covers: `ghost/core`,
-`ghost/bootstrap`, `ghost/shared` and `ghost/bin`. Tooling such as `tools/gx`,
+bootstrap included, imports a module only through its `index.ts`.
+`pnpm lint:boundaries` scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`,
+`ghost/bin`, `clients`, `framework` and `contracts`.
+`shared-modules-through-index` applies to all of them.
+`shared-modules-started-by-bootstrap` applies only to importers in `ghost/`;
+other rules reject runtime imports from `clients`, `framework` and contract
+source, and nothing checks contract tests, so review them. The
+[layers guide](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
+names each rule. Tooling such as `tools/gx`,
 `ghost/MigratorConfig.mts` and Ghost's tests are not scanned, so follow the
 rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
 as boot does. The one exception is a module's own unit tests, which may import

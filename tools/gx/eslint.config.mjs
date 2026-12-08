@@ -22,6 +22,7 @@ export default [
     srcGlobs: [
       'create-package.ts',
       'create-service.ts',
+      'create-shared-module.ts',
       'create-contract.ts',
       'promote-contract.ts',
     ],

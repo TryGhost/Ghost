@@ -121,10 +121,10 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // The shared phase starts the shared modules, limits and mail, and adds their
-  // interfaces to the site dependencies. It runs before settings, so that
-  // limits are available for calculated settings; mail's sender policy reads
-  // settings only when it is used. Code that cannot take arguments yet reads
+  // The shared phase starts the shared modules, listed in ghost/shared/README.md,
+  // and adds their interfaces to the site dependencies. It runs before settings,
+  // so that limits are available for calculated settings; mail's sender policy
+  // reads settings only when it is used. Code that cannot take arguments yet reads
   // them through Core's bridge when it uses them.
   debug('Begin: shared modules');
   Object.assign(site, await startShared());
