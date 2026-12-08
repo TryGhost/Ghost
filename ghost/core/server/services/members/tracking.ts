@@ -1,17 +1,19 @@
 import { portsOf, type RequirementName } from '@tryghost/checkout';
-import type { ValidationError } from '@tryghost/errors';
-import { trackOutcome, type RefusalOwner } from '../../lib/tracing/outcome';
-import type { Tracer } from '../../lib/tracing/tracer';
+import { BadRequestError, NotFoundError, ValidationError } from '@tryghost/errors';
+import type { Meter } from '../../lib/tracing/meter';
+import { trackOutcome, type Outcome, type RefusalOwner } from '../../lib/tracing/outcome';
+import type { Span, Tracer } from '../../lib/tracing/tracer';
 import type {
   StripeRefusalKind,
   stripeRefusalOf as recogniseStripeRefusal,
 } from '../stripe/stripe-refusals';
 
-// The span a member's change of tier records. Its name and attributes are defined here, in one
-// place, because the Stripe Checkout dashboard in TryGhost/k8s queries them by name: renaming one
-// or an attribute breaks the dashboard until it's changed to match. The members API's member
-// controller records the span, and reports to an attempt object what happened, in terms of the
-// change, and the function below decides how each report is recorded on the span.
+// The spans and counts the members API records: a member's change of tier, and a reader's sign-in
+// or sign-up from the email they request to their session. Their names and attributes are defined
+// here, in one place, because dashboards query them by name: renaming one or an
+// attribute breaks a dashboard until it's changed to match. The members API records each span, and
+// reports to an attempt object what happened, in the command's own terms, and the functions below
+// decide how each report is recorded on the span or counted.
 
 /**
  * What became of the answers a member gave to one requirement of the tier they changed to, the
@@ -83,15 +85,92 @@ const STRIPE_REFUSAL_OF: Record<StripeRefusalKind, TierChangeRefusal | 'unexpect
   email_invalid: 'unexpected',
 };
 
+type Refusal<Reason extends string> = Extract<Outcome<Reason>, { result: 'refused' }>;
+
+const REQUEST_ERRORS = [BadRequestError, NotFoundError, ValidationError];
+
+const otherRefusalOf = (err: unknown): Refusal<'other'> | undefined =>
+  REQUEST_ERRORS.some((RequestError) => err instanceof RequestError)
+    ? { result: 'refused', reason: 'other', owner: 'buyer' }
+    : undefined;
+
+async function trackReported<Reason extends string, Result>(
+  tracer: Tracer,
+  name: string,
+  refusalOf: (err: unknown) => Refusal<Reason> | undefined,
+  run: (span: Span, report: (outcome: Outcome<Reason>) => void) => Promise<Result>,
+): Promise<Result> {
+  const ended = await trackOutcome(tracer, name, async (span) => {
+    const reports: Outcome<Reason>[] = [];
+    try {
+      const value = await run(span, (outcome) => reports.push(outcome));
+      const outcome: Outcome<Reason> = reports.at(-1) ?? { result: 'handled' };
+      return { ...outcome, value };
+    } catch (error) {
+      const reported = reports.at(-1);
+      const refusal = reported?.result === 'refused' ? reported : refusalOf(error);
+      if (refusal === undefined) {
+        throw error;
+      }
+      return { ...refusal, error };
+    }
+  });
+  if ('error' in ended) {
+    throw ended.error;
+  }
+  return ended.value;
+}
+
+type AuthEmailType = 'signin' | 'signup' | 'subscribe';
+
+const AUTH_START_REFUSAL_OWNER = {
+  email_missing: 'buyer',
+  email_invalid: 'buyer',
+  email_type_unknown: 'site',
+  signup_paid_only: 'site',
+  signup_invite_only: 'site',
+  email_domain_blocked: 'site',
+  recipient_rejected: 'buyer',
+} satisfies Record<string, RefusalOwner>;
+
+type AuthStartRefusal = keyof typeof AUTH_START_REFUSAL_OWNER;
+
+type AuthStartIgnored = 'honeypot' | 'member_not_found';
+
+export type AuthStartReason = AuthStartRefusal | AuthStartIgnored | 'other';
+
+export interface AuthStartAttempt {
+  requesting(type: AuthEmailType): void;
+  offeringCode(): void;
+  ignoring(reason: AuthStartIgnored): void;
+  refusing(reason: AuthStartRefusal): void;
+}
+
+export type OtcVerificationReason =
+  | 'otc_missing'
+  | 'otc_unsupported'
+  | 'otc_invalid'
+  | 'otc_verification_failed';
+
+export interface OtcVerificationAttempt {
+  refusing(reason: OtcVerificationReason): void;
+}
+
+export type IntegrityRefusalReason = 'missing' | 'invalid';
+
 export type MembersTracking = ReturnType<typeof membersTracking>;
 
 export function membersTracking({
   tracer,
+  meter,
   stripeRefusalOf,
 }: {
   tracer: Tracer;
+  meter: Meter;
   stripeRefusalOf: typeof recogniseStripeRefusal;
 }) {
+  const otcVerifications = meter.createCounter('members.auth.verify_otc');
+  const integrityRefusals = meter.createCounter('members.auth.integrity_refused');
   const refusalOf = (err: unknown) =>
     err instanceof AnswersRefused ? ANSWERS_INVALID : stripeRefusalOf(err, STRIPE_REFUSAL_OF);
 
@@ -162,6 +241,53 @@ export function membersTracking({
         throw reported.error;
       }
       return reported.changed;
+    },
+
+    authStart<Result>(start: (attempt: AuthStartAttempt) => Promise<Result>): Promise<Result> {
+      return trackReported<AuthStartReason, Result>(
+        tracer,
+        'members.auth.start',
+        otherRefusalOf,
+        (span, report) => {
+          span.setAttribute('otc', 'none');
+          return start({
+            requesting: (type) => span.setAttribute('type', type),
+            offeringCode: () => span.setAttribute('otc', 'offered'),
+            ignoring: (reason) => report({ result: 'ignored', reason }),
+            refusing: (reason) =>
+              report({ result: 'refused', reason, owner: AUTH_START_REFUSAL_OWNER[reason] }),
+          });
+        },
+      );
+    },
+
+    async otcVerification<Result>(
+      verify: (attempt: OtcVerificationAttempt) => Promise<Result>,
+    ): Promise<Result> {
+      const refusals: OtcVerificationReason[] = [];
+      const count = () => {
+        const reason = refusals.at(-1);
+        otcVerifications.add(
+          1,
+          reason === undefined
+            ? { result: 'handled' }
+            : { result: 'refused', reason, owner: 'buyer' },
+        );
+      };
+      try {
+        const verified = await verify({ refusing: (reason) => refusals.push(reason) });
+        count();
+        return verified;
+      } catch (err) {
+        if (refusals.length > 0) {
+          count();
+        }
+        throw err;
+      }
+    },
+
+    integrityRefused(reason: IntegrityRefusalReason): void {
+      integrityRefusals.add(1, { reason });
     },
   };
 }

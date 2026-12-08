@@ -7,11 +7,22 @@ const { parseFilter } = require('../../../../../../../core/server/lib/filters');
 const { createTracer } = require('../../../../../../../core/server/lib/tracing/create-tracer');
 const { createMeter } = require('../../../../../../../core/server/lib/tracing/create-meter');
 const { stripeTracking } = require('../../../../../../../core/server/services/stripe/tracking');
+const {
+  membersTracking: createMembersTracking,
+} = require('../../../../../../../core/server/services/members/tracking');
+const {
+  stripeRefusalOf,
+} = require('../../../../../../../core/server/services/stripe/stripe-refusals');
 
 const shipNothing = { transport: { metric: async () => null }, logging: { error() {} } };
 const tracking = stripeTracking({
   tracer: createTracer(shipNothing),
   meter: createMeter(shipNothing),
+});
+const membersTracking = createMembersTracking({
+  tracer: createTracer(shipNothing),
+  meter: createMeter(shipNothing),
+  stripeRefusalOf,
 });
 
 describe('RouterController', function () {
@@ -1666,6 +1677,7 @@ describe('RouterController', function () {
 
       const createRouterController = (deps = {}) => {
         return new RouterController({
+          membersTracking,
           allowSelfSignup: sinon.stub().returns(true),
           memberAttributionService: {
             getAttribution: sinon.stub().resolves({}),
@@ -1840,6 +1852,7 @@ describe('RouterController', function () {
 
       const createRouterController = (deps = {}) => {
         return new RouterController({
+          membersTracking,
           allowSelfSignup: sinon.stub().returns(true),
           memberAttributionService: {
             getAttribution: sinon.stub().resolves({}),
@@ -1990,6 +2003,7 @@ describe('RouterController', function () {
           getByEmail: sinon.stub().resolves(null),
         };
         const controller = new RouterController({
+          membersTracking,
           allowSelfSignup: sinon.stub().returns(true),
           memberAttributionService: { getAttribution: sinon.stub().resolves({}) },
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
@@ -2016,6 +2030,7 @@ describe('RouterController', function () {
 
       const createRouterController = (deps = {}) => {
         return new RouterController({
+          membersTracking,
           allowSelfSignup: sinon.stub().returns(true),
           memberAttributionService: {
             getAttribution: sinon.stub().resolves({}),
@@ -2078,6 +2093,7 @@ describe('RouterController', function () {
         handleSigninStub = sinon.stub();
 
         routerController = new RouterController({
+          membersTracking,
           allowSelfSignup: sinon.stub().returns(true),
           memberAttributionService: {
             getAttribution: sinon.stub().resolves({}),
@@ -2130,7 +2146,7 @@ describe('RouterController', function () {
           .returns('support@other.example');
         const policy = getSenderPolicy();
         try {
-          routerController = new RouterController({ senderPolicy: policy });
+          routerController = new RouterController({ senderPolicy: policy, membersTracking });
           routerController._handleSignin = handleSigninStub;
           req.body.email = 'reader@gmail.com';
           handleSigninStub.resolves({});
@@ -2367,6 +2383,7 @@ describe('RouterController', function () {
       };
 
       routerController = new RouterController({
+        membersTracking,
         offersAPI,
         paymentsService,
         tiersService,
