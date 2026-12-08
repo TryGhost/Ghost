@@ -1320,7 +1320,7 @@ class PostsStatsService {
    */
   async getTopPostsViews(options) {
     try {
-      const limit = options.limit || 5;
+      const limit = options.limit ?? 5;
       const timezone = options.timezone || 'UTC';
       let viewsData = [];
 

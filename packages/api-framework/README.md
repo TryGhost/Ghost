@@ -124,8 +124,11 @@ boolean or a string becomes its text, and a list becomes its items joined with c
   `browse`, `read` and `publish` methods they apply to its data as well.
 
 A value that fails is refused with a `ValidationError` (HTTP 422) whose property names the channel
-and the option, such as `options.page` or `data.slug`. Apart from `filter`, the options reach the
-method as they arrived.
+and the option, such as `options.page` or `data.slug`. A value that passes is written back as the
+schema's output, so the method reads `page` and `limit` as numbers (`limit` may also be `all`, and
+a number above `Number.MAX_SAFE_INTEGER` becomes that number), `columns` and `order` as text or a
+list of texts, and the other options as text. A `null` or `undefined` `filter` or `name` stays as
+it arrived.
 
 The filter stage reads the `filter` option the same way when it runs, after validation, and hands
 `prepareFilter` its texts as a non-empty list (`FilterTexts`), or `null` when the option is

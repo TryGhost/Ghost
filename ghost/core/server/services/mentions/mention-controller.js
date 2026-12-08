@@ -60,7 +60,7 @@ module.exports = class MentionController {
    */
   async browse(frame) {
     let limit;
-    if (!frame.options.limit || frame.options.limit === 'all') {
+    if (frame.options.limit === undefined || frame.options.limit === 'all') {
       limit = 'all';
     } else {
       limit = parseInt(frame.options.limit);

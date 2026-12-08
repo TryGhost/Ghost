@@ -68,9 +68,7 @@ module.exports = class EventRepository {
   }
 
   async getEventTimeline(options = {}) {
-    if (!options.limit) {
-      options.limit = 10;
-    }
+    options.limit ??= 10;
 
     const [typeFilter, otherFilter] = this.getNQLSubset(options.filter);
 

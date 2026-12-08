@@ -344,4 +344,45 @@ describe('Shared options', function () {
     );
     assert.equal(await accepts.browse(values), 'done');
   });
+
+  it('hands the method page and limit as numbers and the other options as text', async function () {
+    const echo = shared.pipeline(
+      {
+        browse: {
+          options: names,
+          permissions: false,
+          query(frame: shared.Frame) {
+            const options = { ...frame.options };
+            Reflect.deleteProperty(options, 'context');
+            frame.response = options;
+          },
+        },
+        read: {
+          data: names,
+          permissions: false,
+          query(frame: shared.Frame) {
+            frame.response = frame.data;
+          },
+        },
+      },
+      {},
+    );
+
+    assert.deepEqual(
+      await echo.browse({
+        page: '2',
+        limit: ['5'],
+        id: [objectId],
+        slug: 2020,
+        order: ['title asc'],
+        name: null,
+      }),
+      { page: 2, limit: 5, id: objectId, slug: '2020', order: ['title asc'], name: null },
+    );
+    assert.deepEqual(await echo.browse({ page: '99999999999999999999999', limit: 'all' }), {
+      page: Number.MAX_SAFE_INTEGER,
+      limit: 'all',
+    });
+    assert.deepEqual(await echo.read({ slug: 2020 }), { slug: '2020' });
+  });
 });

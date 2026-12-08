@@ -53,6 +53,7 @@ function parse<Schema extends z.ZodType>(
   if (!result.success) {
     throw validationError(channel, result.error);
   }
+  Object.assign(values, result.data);
   return result.data;
 }
 
@@ -65,9 +66,6 @@ export default function parseSharedOptions(
   const options = parse(schema, 'options', frame.options);
   if (checked && METHODS_WITH_SHARED_DATA.includes(String(frame.method))) {
     parse(sharedData, 'data', frame.data);
-  }
-  if ('filter' in options) {
-    frame.options.filter = options.filter;
   }
   return options;
 }
