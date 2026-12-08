@@ -318,6 +318,37 @@ it('records each Core file against the composition accessor it reads, so the lis
   }
 });
 
+it('records each service root and Core file outside services that imports the adapter manager re-export', (t) => {
+  const reExport = `${services}/adapter-manager/index.ts`;
+  const root = `${alpha}/index.ts`;
+  const outside = 'ghost/core/server/lib/image.js';
+  const implementation = `${alpha}/implementation.ts`;
+  const f = fixture(t, {
+    [reExport]: 'export default { getAdapter() {} };',
+    [outside]: "require('../services/adapter-manager');",
+    '.dependency-cruiser-known-violations.json': JSON.stringify([
+      { rule: 'adapter-manager-re-export', from: outside, to: reExport },
+    ]),
+  });
+  const known = f.lint();
+  assert.equal(known.status, 0, known.stderr);
+
+  // A service root that starts importing it at runtime fails.
+  f.write(root, "import adapterManager from '../adapter-manager'; adapterManager.getAdapter();");
+  const added = f.lint();
+  assert.equal(added.status, 1, added.stderr);
+  assert.match(added.stderr, new RegExp(`error adapter-manager-re-export: ${root} → ${reExport}`));
+
+  // Its type alone is allowed, and a service implementation is left to
+  // service-dependencies, so no file is recorded under both rules.
+  f.write(root, "import type adapterManager from '../adapter-manager'; export {};");
+  f.write(implementation, "import adapterManager from '../adapter-manager'; adapterManager;");
+  const allowed = f.lint();
+  assert.equal(allowed.status, 1, allowed.stderr);
+  assert.match(allowed.stderr, new RegExp(`error service-dependencies: ${implementation}`));
+  assert.doesNotMatch(allowed.stderr, /adapter-manager-re-export/);
+});
+
 it('accepts the checked-in known violations', () => {
   assert.doesNotThrow(() => readKnownViolations(repository));
 });

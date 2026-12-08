@@ -141,7 +141,10 @@ without starting Ghost.
 Most Core code still looks adapters up through
 [`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
 which reads this manager from the bridge. It goes once those callers receive
-their adapters from boot (PLA-666). Do not add imports of it.
+their adapters from boot (PLA-666). Do not add imports of it: the
+`adapter-manager-re-export` rule in `.dependency-cruiser.cjs` rejects a new
+runtime import from a service root or a Core file outside `server/services/`,
+and `service-dependencies` checks the service implementations.
 
 ## Shared modules
 

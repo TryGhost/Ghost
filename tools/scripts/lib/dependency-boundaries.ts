@@ -35,6 +35,11 @@ const knownViolationSchema = z.union([
     // An accessor, never the module that registers.
     to: z.string().regex(/^ghost\/core\/composition\/(?!index\.ts$)[^/]+\.ts$/),
   }),
+  z.strictObject({
+    rule: z.literal('adapter-manager-re-export'),
+    from: z.string().startsWith('ghost/core/'),
+    to: z.literal(`${servicePrefix}adapter-manager/index.ts`),
+  }),
 ]);
 type KnownViolation = z.infer<typeof knownViolationSchema>;
 type LegacyServices = Map<string, LegacyService>;

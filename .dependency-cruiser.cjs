@@ -584,6 +584,29 @@ module.exports = {
       },
       to: { path: '^ghost/core/composition/' },
     },
+    // services/adapter-manager re-exports the adapter manager it reads from the
+    // bridge when it loads (PLA-666). service-dependencies already checks the
+    // imports of service implementations. This rule checks the rest of Core:
+    // service roots and every file outside services/. Each of those files that
+    // imports the re-export at runtime is recorded in
+    // .dependency-cruiser-known-violations.json, so a new importer fails unless
+    // an entry is added, and the list should only shrink. Type-only imports are
+    // allowed.
+    {
+      name: 'adapter-manager-re-export',
+      comment:
+        'Receive the adapter manager from boot instead. A service root or a Core file outside server/services/ imports core/server/services/adapter-manager at runtime only if it is recorded in .dependency-cruiser-known-violations.json.',
+      severity: 'error',
+      from: {
+        path: '^ghost/core/',
+        // The files service-dependencies checks, so none is recorded twice.
+        pathNot: `(?!${serviceImplementations.pathNot})${serviceImplementations.path}`,
+      },
+      to: {
+        path: `^${servicesRoot}/adapter-manager/`,
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
     // Foundation constructs runtime dependencies and application composition
     // imports it to build them. Everything else receives what composition
     // builds. A type builds nothing, so type-only imports are allowed anywhere;
