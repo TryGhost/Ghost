@@ -107,8 +107,10 @@ and handles cookies before calling it.
 A contract defines the shape of data that crosses a boundary, such as the
 custom field types shared by Admin, the API and member services. Contracts live
 in the top-level `contracts/` folder. Like types, they may be imported
-anywhere, so nothing needs to be added to an allowlist to use one. The
-contracts so far are `@tryghost/app-contracts` and `@tryghost/metafield-types`.
+anywhere outside `framework/`, so nothing needs to be added to an allowlist to
+use one. Framework code does not import contracts, a rule that can be lifted if
+a real use case is found; see [`framework/README.md`](../../framework/README.md).
+The contracts so far are `@tryghost/app-contracts` and `@tryghost/metafield-types`.
 In return, a contract may import only other contracts and a reviewed list of
 third-party libraries; see [`contracts/README.md`](../../contracts/README.md).
 A type that crosses a boundary belongs in a contract, which Ghost code imports
@@ -124,8 +126,9 @@ Some libraries are allowed only in one form:
 - **Dates and times:** use [`#support/time`](../../framework/support/README.md#time).
   Do not import Moment, Moment Timezone, Luxon or any other date library
   elsewhere. The only exception is `serviceMomentImporters` in the
-  [dependency-cruiser config](../../.dependency-cruiser.cjs): nine service
-  files whose existing date logic still imports Moment Timezone directly. The
+  [dependency-cruiser config](../../.dependency-cruiser.cjs): the service
+  files it lists, whose existing date logic still imports Moment Timezone
+  directly. The
   list shrinks as that logic moves to `#support/time`. A service migration
   that still needs Moment adds its files to that list, so the addition is
   reviewed.
@@ -163,6 +166,7 @@ type is not a runtime dependency:
 - `service-dependencies`, `service-own-root` and `service-unresolved`;
 - `specialist-dependencies`;
 - `service-roots-in-services`;
+- `adapter-manager-re-export`;
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
 - `public-apps-not-field-rules`;
@@ -201,13 +205,15 @@ Shared modules under `ghost/shared/` have their own rules. The
 states them and says which rule checks each.
 
 `pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, composition accessors and shared modules,
-code outside services is not checked by these rules yet. Apply the same rules
-when you change it.
+Apart from specialist dependencies, composition accessors, shared modules and
+imports of `core/server/services/adapter-manager`, which
+`adapter-manager-re-export` checks, code outside services is not checked by
+these rules yet. Apply the same rules when you change it.
 
-Framework code in `framework/` has its own rules: it depends on no Ghost code,
-Support does not depend on Foundation, and only Ghost's bootstrap imports
-Foundation. The same scan checks them, including Support's stateless rule for
-the instances and I/O modules named here; see
+Framework code in `framework/` has its own rules: it depends on no Ghost code
+and no contract, Support does not depend on Foundation, and only Ghost's
+bootstrap and the adapter validation CLI import Foundation at runtime. The
+same scan checks them, including Support's stateless rule for the instances and
+I/O modules named here; see
 [`framework/README.md`](../../framework/README.md#checks) for the rules and for
 what is left to review.

@@ -11,6 +11,7 @@ import type { JobsBackendBase } from '@tryghost/adapter-base-jobs';
 import type { UpgradeBase } from '@tryghost/adapter-base-upgrade';
 import type { StorageBase } from 'ghost-storage-base';
 import type { LimitService } from '../shared/limits';
+import type { Mail } from '../shared/mail';
 
 /** The base class each adapter type must extend. Bootstrap's `baseClasses` satisfies it. */
 export type GhostAdapterBaseClasses = {
@@ -44,7 +45,9 @@ export type SiteDependencies = {
   readonly adapterManager: GhostAdapterManager;
   /** Ghost's limit service, the limits shared module's public interface. Added in the shared phase. */
   readonly limits: LimitService;
+  /** Ghost's mail policy, the mail shared module's public interface. Added in the shared phase. */
+  readonly mail: Mail;
 };
 
 /** What bootstrap's shared phase returns: each shared module's public interface. */
-export type SharedDependencies = Pick<SiteDependencies, 'limits'>;
+export type SharedDependencies = Pick<SiteDependencies, 'limits' | 'mail'>;

@@ -46,6 +46,7 @@ export type SessionControllerDeps = {
 const GHOST_COOKIES = [SESSION_COOKIE_NAME, DEVICE_COOKIE_NAME].flatMap((name) => [
   name,
   `__Secure-${name}`,
+  `__Host-${name}`,
 ]);
 const isSessionCookie = (cookie: string) =>
   GHOST_COOKIES.includes(cookie.slice(0, cookie.indexOf('=')));
@@ -165,6 +166,10 @@ export function createSessionController(deps: SessionControllerDeps) {
       } catch (err) {
         // An unverified session keeps its cookie, so the browser can verify it
         forwardErrorCookies(err, res);
+        // A correct password that needs a code clears the count, as legacy sign-in does
+        if (isAPIError(err) && NEEDS_2FA.includes(err.body?.code ?? '')) {
+          await deps.resetUserLogin(req);
+        }
         throw toGhostError(err);
       }
 

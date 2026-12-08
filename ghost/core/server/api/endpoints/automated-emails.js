@@ -5,7 +5,7 @@ const errors = require('@tryghost/errors');
 const models = require('../../models');
 const { lockAutomationLimit } = require('../../services/automations/automation-limit');
 const memberWelcomeEmails = require('../../services/member-welcome-emails').default;
-const emailAddressService = require('../../services/email-address');
+const { getSenderPolicy } = require('../../../composition/mail');
 const {
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
   MEMBER_WELCOME_EMAIL_SLUGS,
@@ -176,8 +176,7 @@ const controller = {
       const senderData = _.pick(data, SENDER_FIELDS);
       const automationData = _.pick(data, AUTOMATION_FIELDS);
       automationData.description = DEFAULT_DESCRIPTION_BY_SLUG[data.slug];
-      emailAddressService.init();
-      validateEmailSenderFields(emailAddressService.service, senderData);
+      validateEmailSenderFields(getSenderPolicy(), senderData);
 
       return models.Base.transaction(async (transacting) => {
         const automation = await models.Automation.add(automationData, {
@@ -279,8 +278,7 @@ const controller = {
           ? getChangedSenderData(senderData, designSettings)
           : {};
 
-        emailAddressService.init();
-        validateEmailSenderFields(emailAddressService.service, changedSenderData);
+        validateEmailSenderFields(getSenderPolicy(), changedSenderData);
 
         if (hasEmailContent && Object.keys(emailData).length > 0) {
           email = await models.WelcomeEmailAutomatedEmail.edit(emailData, {

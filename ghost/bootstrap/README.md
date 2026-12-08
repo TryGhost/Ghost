@@ -12,6 +12,10 @@ its options through, adds one `composition` object, and returns or fails
 exactly as `core/boot.js` does. Tests and tools start Ghost through `boot()`
 too; `core/boot.js` exits at its first phase when called without it.
 
+That step order is today's, not the design. Boot is meant to run in three
+phases that match the layers: framework, then shared modules, then the
+application. See [boot phases](../../docs/codebase/application-layers.md#boot-phases).
+
 ## The composition object
 
 `composition` in [`index.ts`](index.ts) holds one named function per thing
@@ -41,8 +45,10 @@ and middleware, reads what boot registered through
 registered instances, and there is one accessor file per instance, such as
 `composition/adapter-manager.ts` exporting `getAdapterManager()`.
 
-- Registration uses one function per instance, such as
-  `registerAdapterManager()`, and only these call it:
+- Registration uses a function per instance, such as
+  `registerAdapterManager()`, except that `registerShared()` registers the
+  modules `startShared()` starts together, and `registerLimits()` registers
+  the limit service alone for `gx repl`. Only these call them:
   - `core/boot.js`, at the phase where the instance becomes valid;
   - the unit and DB test setup, `ghost/test/utils/vitest-setup.ts` and
     `vitest-setup-db.ts`, so tests that load Core files directly get it;
@@ -51,11 +57,15 @@ registered instances, and there is one accessor file per instance, such as
     fixtures, and some models capture adapters when they load.
 
   Boot registers every instance, Better Auth's only under
-  `auth:engine: better-auth`. The test setup and `gx repl` register the adapter
-  manager and the limit service, not Better Auth. `MigratorConfig.mts`
-  registers only the adapter manager: the limit service is read only when a
-  model checks a limit, and nothing `knex-migrator` runs checks one. See the
-  [limits README](../shared/limits/README.md#construction).
+  `auth:engine: better-auth`. The test setup registers the adapter manager
+  and, with `registerShared()`, the limit service and the mail module, not
+  Better Auth. `gx repl` registers the adapter manager and, with
+  `registerLimits()`, the limit service alone: no model reads the sender
+  policy.
+  `MigratorConfig.mts` registers only the adapter manager: the limit service
+  is read only when a model checks a limit, and nothing `knex-migrator` runs
+  checks one. See the [limits README](../shared/limits/README.md#construction)
+  and the [mail README](../shared/mail/README.md#construction).
 
   Registering the same instance again does nothing, because tests boot Ghost
   more than once per process and a boot can follow a migration in one process;
@@ -81,9 +91,9 @@ registered instances, and there is one accessor file per instance, such as
 Boot registers an instance at the phase where it becomes valid. The adapter
 manager is registered in step 0, right after the logger, because
 `core/app.js` loads every model before the database is ready and some Core code
-captures adapters when it loads. The limit service is registered in the
-shared phase of `initCore`, before settings, once `startShared()` has started
-it.
+captures adapters when it loads. The limit service and the mail module are
+registered together with `registerShared()` in the shared phase of
+`initCore`, before settings, once `startShared()` has started them.
 
 ## Logging
 
@@ -135,21 +145,29 @@ without starting Ghost.
 Most Core code still looks adapters up through
 [`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
 which reads this manager from the bridge. It goes once those callers receive
-their adapters from boot (PLA-666). Do not add imports of it.
+their adapters from boot (PLA-666). Do not add imports of it. The
+`adapter-manager-re-export` rule in `.dependency-cruiser.cjs` rejects a new
+runtime import of it that the scan recognizes from a service root or a Core
+file outside `server/services/`; its comment lists the forms the scan misses.
+`service-dependencies` checks service implementations, and only reports those
+in a service whose checks are deferred.
 
 ## Shared modules
 
 [`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
-modules under [`ghost/shared/`](../shared/), such as
-[limits](../shared/limits/README.md). `startShared()` starts each one with the
-config, database and logger it needs and resolves with their public
-interfaces, `{ limits }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
-it through `composition` in `initCore`, before settings, adds the result to
-`site` and registers each instance in the
-[bridge](#the-composition-bridge).
+modules under [`ghost/shared/`](../shared/):
+[limits](../shared/limits/README.md) and [mail](../shared/mail/README.md).
+`startShared()` starts each one with the config, database, logger and getters
+it needs and resolves with their public interfaces, `{ limits, mail }`, a
+`Pick` of `SiteDependencies`. `core/boot.js` calls
+it through `composition` in `initCore`, before settings, copies the returned
+`limits` and `mail` onto `site` and registers both with one call to
+`registerShared(site)` in the [bridge](#the-composition-bridge). `startShared()` itself registers nothing,
+so a caller that only starts or reloads the modules publishes nothing.
 
-Each call stops and starts the modules again, so they read config again, as
-each boot did before, and every call returns the same instances. The modules
+Each call stops and starts limits again, so it reads config again, as each
+boot did before, and every call returns the same instances. Mail reads config
+and settings through its getters whenever it is used, so it starts once. The modules
 live on `globalThis` under a `Symbol.for` key, so a source and a compiled copy
 of `shared.ts` in one thread start the same ones.
 
@@ -227,6 +245,43 @@ boot and service roots remain the supported path.
 - Bootstrap is not a second service lifecycle. It adds no container, string
   lookup, autowiring or generic application API: `composition` is a fixed set
   of named functions, and boot calls each one explicitly.
+
+## Exceptions to the import rules
+
+`pnpm lint:boundaries` enforces the import rules between the layers:
+bootstrap may import Foundation, Foundation imports nothing from Ghost
+(`framework-not-application`), nothing else in Ghost imports Foundation at
+runtime (`foundation-composition-only`) and Core never imports bootstrap
+(`core-not-bootstrap`). `framework-not-application` and `core-not-bootstrap`
+have no exceptions. These do, and each says when it goes:
+
+- **The adapter validation CLI imports Foundation.**
+  [`bin/validate-adapters.ts`](../bin/validate-adapters.ts) imports
+  `loadAdapterClass` from `#foundation/adapter-manager`, with bootstrap's
+  adapter search paths and base classes, to check adapters at build time
+  without starting Ghost. It is listed in `foundationComposition` in
+  `.dependency-cruiser.cjs`. Remove it from that list if bootstrap comes to
+  export the check, so the CLI imports only bootstrap.
+- **Core reads composed instances through the bridge.** Each Core file that
+  reads an instance boot registered is recorded, with the accessor it imports,
+  in `.dependency-cruiser-known-violations.json`. Remove a pair when its file
+  receives the instance as an argument; see
+  [the composition bridge](#the-composition-bridge). Among them,
+  `core/server/services/adapter-manager` goes once its callers receive their
+  adapters from boot (PLA-666); see [Adapters](#adapters).
+- **Better Auth is a shared module that still lives in Core.** The
+  shared-module rules name its `index.ts` explicitly and check it only in
+  part. Those entries go when PLA-704 moves it to `ghost/shared/`; see
+  [Better Auth](#better-auth).
+
+The [legacy logging bridge](#logging) is not an import exception, but it exists
+for the same reason and goes when no code in `ghost/` loads `@tryghost/logging`
+directly.
+
+Code the scan does not cover is not an exception either: Ghost's tests,
+`ghost/MigratorConfig.mts` and `tools/gx` call bootstrap's providers and
+register instances in the bridge, as [the composition bridge](#the-composition-bridge)
+describes. Follow the rules there by hand.
 
 ## Verify
 

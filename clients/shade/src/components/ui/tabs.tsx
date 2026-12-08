@@ -88,7 +88,7 @@ const TabsList = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
 >(({ className, children, style, ...props }, ref) => {
   const { variant } = React.useContext(TabsContext);
-  const { admin7Design, admin7Mobile } = useShade();
+  const { admin7Design } = useShade();
   const listRef = React.useRef<HTMLDivElement | null>(null);
   const [mask, setMask] = React.useState<string>();
   const setRef = React.useCallback(
@@ -105,7 +105,7 @@ const TabsList = React.forwardRef<
 
   React.useEffect(() => {
     const list = listRef.current;
-    if (!admin7Mobile || !list) {
+    if (!list) {
       return;
     }
     const update = () => {
@@ -131,23 +131,19 @@ const TabsList = React.forwardRef<
       observer.disconnect();
       list.removeEventListener('scroll', update);
     };
-  }, [admin7Mobile, children]);
+  }, [children]);
 
-  const solidDivider = admin7Mobile && variant === 'underline';
+  const solidDivider = variant === 'underline';
   const list = (
     <TabsPrimitive.List
       ref={setRef}
       className={cn(
         tabsListVariants({ variant, admin7Design }),
-        admin7Mobile && mask && 'max-lg:[mask-image:var(--tabs-overflow-mask)]',
+        mask && 'max-lg:[mask-image:var(--tabs-overflow-mask)]',
         solidDivider && 'max-lg:relative max-lg:border-b-transparent max-lg:inset-shadow-none',
         className,
       )}
-      style={
-        admin7Mobile && mask
-          ? ({ ...style, '--tabs-overflow-mask': mask } as React.CSSProperties)
-          : style
-      }
+      style={mask ? ({ ...style, '--tabs-overflow-mask': mask } as React.CSSProperties) : style}
       {...props}
     >
       {children}
@@ -332,11 +328,15 @@ interface TabsTriggerCountProps {
   className?: string;
 }
 
+/**
+ * A count after a tab's label. It is never narrower than it is tall, so a single digit sits in a
+ * circle, and it widens into a pill to fit a longer count rather than letting it overflow.
+ */
 const TabsTriggerCount: React.FC<TabsTriggerCountProps> = ({ className = '', children }) => {
   return (
     <span
       className={cn(
-        'mt-px ml-1.5 flex h-5 items-center justify-center rounded-full bg-secondary px-1.5 py-0 text-xs leading-[21px] font-semibold text-text-secondary',
+        'mt-px ml-1.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-secondary px-1.5 py-0 text-xs leading-[21px] font-semibold whitespace-nowrap text-text-secondary',
         className,
       )}
     >

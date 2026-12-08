@@ -45,9 +45,9 @@ and provider adapters as private implementation details.
 For example:
 
 - `email-service` exposes an application-owned wrapper initialized during boot.
-- `email-address` constructs and exposes the application's email-address
-  implementation through `init()` and `service`. It qualifies without owning a
-  background worker.
+- Ghost's email sender policy is not a service. It is the
+  [mail shared module](../../../shared/mail/README.md): bootstrap starts it, and
+  boot hands it to the services that use it.
 - Staff invitation acceptance is a domain action owned by `invites`. Its
   `accept.ts` function keeps transaction state local to each invocation; it
   does not need its own service root or lifecycle.
@@ -251,11 +251,12 @@ import form, one deferred to a named refactor or one with no decision yet.
 
 Boot builds one object, `site`, from what bootstrap built, and passes it to every
 root whose `create` takes an argument. Its type is
-[`SiteDependencies`](../../site-dependencies.ts): today `logging` and
-`adapterManager`, and one key for each shared module's public interface as
-they arrive. It holds no services and no domain APIs. A root names what it uses
-as a destructured `Pick` of that type and hands its components single values,
-never the object:
+[`SiteDependencies`](../../site-dependencies.ts): today `logging`,
+`adapterManager` and `limits`, the limits shared module's public interface,
+with one key for each shared module's public interface as more arrive. It
+holds no services and no domain APIs. A root names what it uses as a
+destructured `Pick` of that type and hands its components single values, never
+the object:
 
 ```ts
 export default defineService('Export Requests', ({ logging }: Pick<SiteDependencies, 'logging'>) => {

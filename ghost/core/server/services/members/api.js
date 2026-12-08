@@ -12,6 +12,7 @@ const subscribeEmail = require('./emails/subscribe');
 const updateEmail = require('./emails/update-email');
 const SingleUseTokenProvider = require('./single-use-token-provider');
 const urlUtils = require('../../../shared/url-utils').default;
+const { getSenderPolicy } = require('../../../composition/mail');
 const urlService = require('../url');
 const labsService = require('../../../shared/labs');
 const offersService = require('../offers');
@@ -20,7 +21,6 @@ const newsletters = require('../newsletters').default;
 const memberAttributionService = require('../member-attribution').default;
 const emailSuppressionList = require('../email-suppression-list');
 const commentsService = require('../comments').default;
-const emailAddressService = require('../email-address');
 const giftService = require('../gifts');
 const stripeCheckoutConfig = require('../stripe-checkout-config').default;
 const metafieldsService = require('../members-metafields');
@@ -282,7 +282,7 @@ function createApiInstance(config) {
     settingsHelpers,
     urlUtils,
     commentsService,
-    emailAddressService: emailAddressService.service,
+    senderPolicy: getSenderPolicy(),
     giftService,
     // Resolved here rather than passed as the module: the members service needs
     // the values service itself, and reading it at construction is what ties the

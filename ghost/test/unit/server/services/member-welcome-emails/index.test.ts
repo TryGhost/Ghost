@@ -8,7 +8,7 @@ const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
-const emailAddressService = require('../../../../../core/server/services/email-address');
+const { getSenderPolicy } = require('../../../../../core/composition/mail');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const automatedEmails = require('../../../../../core/server/api/endpoints/automated-emails');
 const automationEmailPreviews = require('../../../../../core/server/api/endpoints/automation-email-previews');
@@ -85,15 +85,16 @@ function newsletter(sender: string) {
 // The root retains one instance for the process, so each test loads a fresh copy and boots it
 // itself, always through a stubbed emitter so the shared bus never gets a listener from this file.
 // The cached module is put back afterwards, so no ready instance outlives this file.
+// What boot hands the root: the sender policy the test setup registered, as boot does.
+function siteDependencies() {
+  return { mail: { senderPolicy: getSenderPolicy() } };
+}
+
 describe('Member welcome emails root', function () {
   const settings: Attributes = {};
   let sendTransactional: sinon.SinonStub;
   let cachedRoot: NodeJS.Module | undefined;
   let root: Root;
-
-  beforeAll(function () {
-    emailAddressService.init();
-  });
 
   beforeEach(function () {
     cachedRoot = require.cache[ROOT_PATH];
@@ -123,7 +124,7 @@ describe('Member welcome emails root', function () {
     const on = sinon.stub(events, 'on');
     sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
     try {
-      await root.init();
+      await root.init(siteDependencies());
     } finally {
       on.restore();
     }
@@ -142,7 +143,7 @@ describe('Member welcome emails root', function () {
     it('rejects init while link tracking is not ready and leaves no locale listener behind', async function () {
       const on = sinon.stub(events, 'on');
 
-      await assert.rejects(root.init(), /Link tracking must be initialized/);
+      await assert.rejects(root.init(siteDependencies()), /Link tracking must be initialized/);
 
       sinon.assert.notCalled(on);
       assert.throws(() => root.service, { errorType: 'IncorrectUsageError' });
@@ -153,7 +154,7 @@ describe('Member welcome emails root', function () {
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
       const on = sinon.stub(events, 'on');
 
-      await root.init();
+      await root.init(siteDependencies());
 
       sinon.assert.calledOnceWithExactly(on, 'settings.locale.edited', sinon.match.func);
       assert.ok(root.service instanceof MemberWelcomeEmailService);
@@ -164,8 +165,8 @@ describe('Member welcome emails root', function () {
       const on = sinon.stub(events, 'on');
       const service = root.service;
 
-      await root.init();
-      await Promise.all([root.init(), root.init()]);
+      await root.init(siteDependencies());
+      await Promise.all([root.init(siteDependencies()), root.init(siteDependencies())]);
 
       assert.equal(root.service, service);
       sinon.assert.notCalled(on);
@@ -175,7 +176,7 @@ describe('Member welcome emails root', function () {
       settings.locale = 'fr';
       sinon.define(linkTracking, 'service', { addAutomationTrackingToUrl: sinon.stub() });
       const on = sinon.stub(events, 'on');
-      await root.init();
+      await root.init(siteDependencies());
       const localeListener: (model: { get: (key: string) => string }) => unknown =
         on.firstCall.args[1];
       sinon.stub(models.Newsletter, 'getDefaultNewsletter').resolves(newsletter('First'));

@@ -1079,7 +1079,7 @@ describe('Email renderer', function () {
       labs: {
         isSet: () => false,
       },
-      emailAddressService: {
+      senderPolicy: {
         getAddress(addresses) {
           return addresses;
         },
@@ -1126,11 +1126,11 @@ describe('Email renderer', function () {
 
   describe('getReplyToAddress', function () {
     // Tests reconfigure the address service, so each one starts from a fresh one
-    let emailAddressService;
+    let senderPolicy;
     let emailRenderer;
 
     beforeEach(function () {
-      emailAddressService = {
+      senderPolicy = {
         getAddress(addresses) {
           return addresses;
         },
@@ -1155,7 +1155,7 @@ describe('Email renderer', function () {
         labs: {
           isSet: () => false,
         },
-        emailAddressService,
+        senderPolicy,
       });
     });
 
@@ -1170,7 +1170,7 @@ describe('Email renderer', function () {
     });
 
     it('[legacy] returns correct reply to address for newsletter', function () {
-      emailAddressService.managedEmailEnabled = false;
+      senderPolicy.managedEmailEnabled = false;
       const newsletter = createModel({
         sender_email: 'ghost@example.com',
         sender_name: 'Ghost',
@@ -1178,11 +1178,11 @@ describe('Email renderer', function () {
       });
       const response = emailRenderer.getReplyToAddress({}, newsletter);
       assert.equal(response, `"Ghost" <ghost@example.com>`);
-      emailAddressService.managedEmailEnabled = true;
+      senderPolicy.managedEmailEnabled = true;
     });
 
     it('returns null when set to newsletter', function () {
-      emailAddressService.managedEmailEnabled = true;
+      senderPolicy.managedEmailEnabled = true;
       const newsletter = createModel({
         sender_email: 'ghost@example.com',
         sender_name: 'Ghost',
@@ -1208,7 +1208,7 @@ describe('Email renderer', function () {
         sender_name: 'Ghost',
         sender_reply_to: 'anything@iwant.com',
       });
-      emailAddressService.getAddress = ({ from }) => {
+      senderPolicy.getAddress = ({ from }) => {
         return {
           from,
         };
@@ -1224,7 +1224,7 @@ describe('Email renderer', function () {
         sender_reply_to: 'newsletter',
       });
       let capturedOptions;
-      emailAddressService.getAddress = (addresses, options) => {
+      senderPolicy.getAddress = (addresses, options) => {
         capturedOptions = options;
         return {
           from: addresses.from,
@@ -1243,7 +1243,7 @@ describe('Email renderer', function () {
         sender_reply_to: 'custom@example.com',
       });
       let capturedOptions;
-      emailAddressService.getAddress = (addresses, options) => {
+      senderPolicy.getAddress = (addresses, options) => {
         capturedOptions = options;
         return {
           from: addresses.from,

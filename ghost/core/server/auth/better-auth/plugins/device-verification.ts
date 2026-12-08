@@ -12,11 +12,12 @@ import {
   isAPIError,
   sessionMiddleware,
 } from 'better-auth/api';
-import { parseCookies } from 'better-auth/cookies';
+import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import type { SignInCodeMessage } from '../../emails/sign-in-code';
 import type { Limiter } from '../rate-limit';
 import { DEVICE_VERIFICATION_PREFIX, ROUTES, SSO_PREFIX } from '../routes';
+import { cookiePairs, decodeCookieValue, duplicateOutcome } from '../request-cookies';
 
 const CODE_TTL_MS = 5 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -109,16 +110,25 @@ const trustValue = (secret: string, userId: string, expiresAt: number) =>
 
 type Ctx = Pick<GenericEndpointContext, 'context' | 'headers'>;
 
-const requestCookies = (ctx: Ctx) => parseCookies(ctx.headers?.get('cookie') ?? '');
-
-function hasDeviceTrust(ctx: Ctx, userId: string): boolean {
-  const { name } = ctx.context.createAuthCookie(DEVICE_TRUST_COOKIE);
-  const value = requestCookies(ctx).get(name);
-  const expiresAt = Number(value?.split('.')[1]);
-  if (!value || !Number.isSafeInteger(expiresAt) || expiresAt * 1000 <= Date.now()) {
+function isTrustValue(ctx: Ctx, userId: string, value: string): boolean {
+  const expiresAt = Number(value.split('.')[1]);
+  if (!Number.isSafeInteger(expiresAt) || expiresAt * 1000 <= Date.now()) {
     return false;
   }
   return safeEqual(value, trustValue(ctx.context.secret, userId, expiresAt));
+}
+
+// Checks every copy: a sibling host can set the same name on a parent domain
+function hasDeviceTrust(ctx: Ctx, userId: string): boolean {
+  const { name } = ctx.context.createAuthCookie(DEVICE_TRUST_COOKIE);
+  const copies = cookiePairs(ctx.headers?.get('cookie')).filter((p) => p.name === name);
+  const valid = copies.filter((p) => isTrustValue(ctx, userId, decodeCookieValue(p.value)));
+  if (copies.length > 1) {
+    ctx.context.logger.warn(
+      `Request sent ${copies.length} device-trust cookies (${duplicateOutcome(valid.length)})`,
+    );
+  }
+  return valid.length > 0;
 }
 
 export type CodeResult = 'verified' | 'invalid' | 'exhausted';
@@ -152,7 +162,9 @@ export async function verifyCode(ctx: Ctx, sessionId: string, code: string): Pro
     increment: { attempts: 1 },
   });
   if (!counted) {
-    return 'exhausted';
+    // Gone rather than capped when an overlapping request consumed it meanwhile
+    const capped = await adapter.findOne<VerificationRow>({ model: 'verification', where: byId });
+    return capped ? 'exhausted' : 'invalid';
   }
 
   if (!safeEqual(hashCode(ctx.context.secret, sessionId, code), row.value)) {
@@ -394,27 +406,55 @@ export const ghostDeviceVerification = (options: DeviceVerificationOptions) => {
         },
       ),
 
-      /** Verifies the current session with its code (legacy `PUT /session/verify`) */
+      /**
+       * Verifies the current session with its code (legacy `PUT /session/verify`), replacing
+       * it with a new verified session, so a pending token someone else holds never verifies
+       */
       verifyDevice: createAuthEndpoint(
         ROUTES.deviceVerificationVerify,
         { method: 'POST', body: z.object({ code: z.string() }), use: [sessionMiddleware] },
         async (ctx) => {
-          const { session } = ctx.context.session;
+          const { session, user } = ctx.context.session;
+          const pending = session as SessionRow & { origin?: string | null };
           const result = await verifyCode(ctx, session.id, ctx.body.code);
           if (result !== 'verified') {
             throw codeError(result);
           }
 
           await resetEmailLimit(ctx, session.userId);
-          // The cutoff: a session gone by this update gets no verification or
-          // device trust, which is set with no await in between
-          const updated = await ctx.context.internalAdapter.updateSession(session.token, {
-            verified: true,
+          const verified = await runWithTransaction(ctx.context.adapter, async () => {
+            const adapter = await getCurrentAdapter(ctx.context.adapter);
+            // The cutoff: a session gone by this delete gets no verified replacement
+            const deleted = await adapter.deleteMany({
+              model: 'session',
+              where: [{ field: 'id', value: session.id }],
+            });
+            if (!deleted) {
+              return null;
+            }
+            // Hooks join the transaction; overrideAll keeps `verified` from its default
+            const created = await ctx.context.internalAdapter.createSession(
+              session.userId,
+              false,
+              {
+                verified: true,
+                origin: pending.origin ?? undefined,
+                ipAddress: session.ipAddress,
+                userAgent: session.userAgent,
+              },
+              true,
+            );
+            // createSession always sets a fresh expiry; keep the pending session's
+            await ctx.context.internalAdapter.updateSession(created.token, {
+              expiresAt: session.expiresAt,
+            });
+            return { ...created, expiresAt: session.expiresAt };
           });
-          if (!updated) {
+          if (!verified) {
             throw APIError.from('UNAUTHORIZED', BASE_ERROR_CODES.SESSION_EXPIRED);
           }
-          await setDeviceTrust(ctx, session.userId);
+          // Also marks it new, so this plugin's after hook sets device trust
+          await setSessionCookie(ctx, { session: verified, user });
           return ctx.json({ status: true });
         },
       ),

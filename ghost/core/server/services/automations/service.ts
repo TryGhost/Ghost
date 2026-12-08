@@ -26,6 +26,7 @@ type AutomationsServiceOptions = {
   internalKeys: InternalKeys;
   schedulerAdapter: Pick<SchedulerAdapter, 'schedule' | 'register'>;
   siteUuid: unknown;
+  isEmailVerificationRequired: () => Promise<boolean>;
 };
 
 const scheduleAutomationEmailAnalyticsJob = () =>
@@ -63,6 +64,7 @@ export class AutomationsService {
     schedulerAdapter,
     internalKeys,
     siteUuid,
+    isEmailVerificationRequired,
   }: AutomationsServiceOptions): void {
     const isInitialized = Boolean(this.#enqueuePollAt);
     if (isInitialized) {
@@ -142,6 +144,7 @@ export class AutomationsService {
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
+          isEmailVerificationRequired,
         }),
       ),
     );

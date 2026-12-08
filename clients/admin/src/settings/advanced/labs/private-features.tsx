@@ -51,7 +51,8 @@ const features: Feature[] = [
   },
   {
     title: 'Admin 7 · Mobile hardening',
-    description: 'Preview responsive Admin improvements, independently of Admin 7 · Design.',
+    description:
+      'Preview upcoming responsive Admin improvements, independently of Admin 7 · Design.',
     flag: 'admin7Mobile',
   },
   {
@@ -123,12 +124,6 @@ const features: Feature[] = [
     description:
       'Connect Stripe through account.ghost.org, which sends the connection back to Admin, instead of pasting a secure key.',
     flag: 'oauthBridge',
-  },
-  {
-    title: 'Member segments',
-    description:
-      "Work in progress. Members filters that name a segment, Admin's segment screens and emailing posts to segments. So far, members filters in the Admin API can name segments.",
-    flag: 'memberSegments',
   },
   {
     title: 'Grouped settings navigation',

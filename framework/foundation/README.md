@@ -25,7 +25,8 @@ architecture and maintenance rules.
   import and use directly belongs in [Support](../support/README.md).
   Foundation may use Support.
 - **Framework code does not depend on Ghost.** Foundation, like Support, must
-  not import from `ghost/`, `clients/` or Ghost's `#` import aliases.
+  not import from `ghost/`, `clients/`, `contracts/` or Ghost's `#` import
+  aliases.
 
 Existing Ghost services and boot remain the supported path for product code.
 Add a mechanism here only when a concrete consumer needs it, not in advance.

@@ -51,7 +51,7 @@ class EmailServiceWrapper {
     const membersRepository = membersService.api.members;
     const limitService = require('../../../composition/limits').getLimitService();
     const labs = require('../../../shared/labs');
-    const emailAddressService = require('../email-address');
+    const senderPolicy = require('../../../composition/mail').getSenderPolicy();
     const i18nLib = require('@tryghost/i18n').default;
     const lexicalLib = require('../../lib/lexical');
     const urlUtils = require('../../../shared/url-utils').default;
@@ -98,7 +98,7 @@ class EmailServiceWrapper {
       memberAttributionService: memberAttribution.service,
       audienceFeedbackService: audienceFeedback.service.service,
       outboundLinkTagger: memberAttribution.service.outboundLinkTagger,
-      emailAddressService: emailAddressService.service,
+      senderPolicy,
       labs,
       models: { Post },
       t: i18n.t,
@@ -108,7 +108,7 @@ class EmailServiceWrapper {
     const sendingService = new SendingService({
       emailProvider: mailgunEmailProvider,
       emailRenderer,
-      emailAddressService: emailAddressService.service,
+      senderPolicy,
       sentry,
     });
 

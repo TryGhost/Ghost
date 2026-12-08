@@ -669,9 +669,12 @@ by Better Auth under the new engine. When the admin URL is HTTPS it is
 `__Secure-ghost-admin-api-session` (Better Auth's `useSecureCookies`) with
 `sameSite: none`, so browsers only accept it over HTTPS; otherwise `lax`.
 Today's cookie takes `secure` and `sameSite` from the site URL; this follows
-the admin URL, which is where the cookie lives. Not `__Host-`: that needs
-`Path=/`, which would send the admin session with every frontend request. The
-two engines' values are not interchangeable either way, so the name carries no
+the admin URL, which is where the cookie lives. When Ghost owns the whole
+admin host (its own hostname, no admin URL path, no subdirectory) the session
+and device-trust cookies are `__Host-` with `Path=/` instead; elsewhere
+`Path=/` would send the admin session to paths Ghost doesn't serve, such as
+every frontend request. Crossing that line renames them and signs staff out
+once. The two engines' values are not interchangeable either way, so the name carries no
 compatibility.
 
 ### 5.3 Error mapping

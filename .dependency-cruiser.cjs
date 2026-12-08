@@ -41,7 +41,7 @@ const serviceDependencyAllowlist = [
   '^@tryghost/adapter-base-upgrade$|^packages/adapters/upgrade-base/(src|build)/index\\.(ts|js)$', // Upgrade adapter contract schemas and error class.
   '^@tryghost/checkout$|^packages/checkout/(src|build)/index\\.(ts|js)$', // Measured Stripe Checkout countries, ports and fonts shared with Admin; no application instances.
   '^@tryghost/parse-email-address(/mailbox)?$|^packages/parse-email-address/(src|build)/(index|mailbox)\\.(ts|js)$', // Email address and mailbox parsing and formatting; no sender policy or application instances.
-  '^contracts/', // Contracts define the shape of data crossing a boundary and, like types, may be imported anywhere.
+  '^contracts/', // Contracts define the shape of data crossing a boundary and, like types, may be imported anywhere outside framework/.
   '^@tryghost/string$|(^|/)node_modules/@tryghost/string/lib/index\\.js$', // String normalization, slugification and HTML escaping.
   '^@tryghost/version$|(^|/)node_modules/@tryghost/version/index\\.js$', // Ghost's version, a process fact fixed when Ghost is built; reads its own package.json once.
   '^@tryghost/referrer-parser$|(^|/)node_modules/@tryghost/referrer-parser/dist/index\\.(cjs|js)$', // Referrer classification from supplied URLs and static lookup data.
@@ -129,18 +129,23 @@ const core = (file) =>
     : `^ghost/core/${escape(file.replace(/\.(js|ts)$/, ''))}\\.(js|ts)$`;
 const service = (file) => core(`server/services/${file}`);
 
+// The package names of the workspace packages in one folder, skipping its
+// _template.
+const packageNames = (folder) =>
+  existsSync(path.join(__dirname, folder))
+    ? readdirSync(path.join(__dirname, folder))
+        .filter((name) => name !== '_template')
+        .map((name) => path.join(__dirname, folder, name, 'package.json'))
+        .filter((manifest) => existsSync(manifest))
+        .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')).name)
+    : [];
+
 // Ghost's application packages by name: `ghost` and the apps in clients/. A
 // framework package that declared one would resolve it to ghost/ or clients/;
 // one that does not sees the bare name. Both are application code.
-const applicationPackages = [
-  'ghost',
-  ...(existsSync(path.join(__dirname, 'clients'))
-    ? readdirSync(path.join(__dirname, 'clients'))
-        .map((app) => path.join(__dirname, 'clients', app, 'package.json'))
-        .filter((manifest) => existsSync(manifest))
-        .map((manifest) => JSON.parse(readFileSync(manifest, 'utf8')).name)
-    : []),
-];
+const applicationPackages = ['ghost', ...packageNames('clients')];
+// The contracts in contracts/ by name, resolved or not, for the same reason.
+const contractPackages = packageNames('contracts');
 
 // Foundation by alias, by package name or by the source or build file either
 // resolves to.
@@ -579,6 +584,34 @@ module.exports = {
       },
       to: { path: '^ghost/core/composition/' },
     },
+    // services/adapter-manager re-exports the adapter manager it reads from the
+    // bridge when it loads (PLA-666). service-dependencies already checks service
+    // implementations, though in a service whose checks are deferred it only
+    // reports them. This rule checks the rest of Core: service roots and every
+    // file outside services/. It sees an import, a require() and a dynamic
+    // import() of the re-export by a quoted path. Each file with such a runtime
+    // import is recorded in .dependency-cruiser-known-violations.json, so a new
+    // one fails unless an entry is added, and the list should only shrink.
+    // Type-only imports are allowed. The scan does not see a computed path,
+    // module.require(), a createRequire loader under another name, or the
+    // manager reached through another module. It also labels
+    // `import x, { type default as T }` type-only, although x is a runtime
+    // import.
+    {
+      name: 'adapter-manager-re-export',
+      comment:
+        'Receive the adapter manager from boot, on site, instead. This rejects a runtime import of core/server/services/adapter-manager that the scan recognizes, from a service root or a Core file outside server/services/, unless the file is recorded in .dependency-cruiser-known-violations.json.',
+      severity: 'error',
+      from: {
+        path: '^ghost/core/',
+        // The files service-dependencies checks, so none is recorded twice.
+        pathNot: `(?!${serviceImplementations.pathNot})${serviceImplementations.path}`,
+      },
+      to: {
+        path: `^${servicesRoot}/adapter-manager/`,
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
     // Foundation constructs runtime dependencies and application composition
     // imports it to build them. Everything else receives what composition
     // builds. A type builds nothing, so type-only imports are allowed anywhere;
@@ -669,6 +702,17 @@ module.exports = {
         pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
     },
+    // Shared modules and bootstrap are Ghost's server. A client gets what it
+    // needs from a shared module over a boundary, whose types belong in a
+    // contract (contracts/README.md), so type-only imports are rejected too.
+    {
+      name: 'clients-not-shared-modules-or-bootstrap',
+      comment:
+        'Code in clients/ must not import ghost/shared/ or ghost/bootstrap/, types included. Define a type a client shares with the server in a contract under contracts/.',
+      severity: 'error',
+      from: { path: '^clients/' },
+      to: { path: '^ghost/(shared|bootstrap)/' },
+    },
     {
       name: 'define-module-in-shared-roots',
       comment:
@@ -694,17 +738,20 @@ module.exports = {
     // Import aliases such as #support/* are Ghost's, declared in ghost/package.json.
     // Framework code cannot resolve them, so they appear as unresolved specifiers.
     // These rules cover framework source and tests, type-only imports included.
+    // Contracts describe Ghost's boundaries, so framework code does not import
+    // them either. Nothing needs to yet; lift that part of the rule if a real
+    // use case is found.
     {
       name: 'framework-not-application',
       comment:
-        "Framework code must not import Ghost application code: nothing from ghost/ or clients/, by path or by package name, and none of Ghost's # import aliases.",
+        "Framework code must not import Ghost application code or contracts: nothing from ghost/, clients/ or contracts/, by path or by package name, and none of Ghost's # import aliases.",
       severity: 'error',
       from: { path: '^framework/' },
       to: {
         path: [
-          '^(ghost|clients)/',
+          '^(ghost|clients|contracts)/',
           '^#',
-          ...applicationPackages.map((name) => `^${escape(name)}($|/)`),
+          ...[...applicationPackages, ...contractPackages].map((name) => `^${escape(name)}($|/)`),
         ],
       },
     },
@@ -933,6 +980,8 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
+        // Tests are not bundled, so they may load the value rules.
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[cm]?[jt]sx?$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
@@ -1062,11 +1111,18 @@ module.exports = {
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency. Framework
-    // tests stay visible too: they must not depend on the application either.
+    // and client tests stay visible too: framework tests must not depend on the
+    // application, and client tests must not import the server.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages|contracts)/.*/(coverage|coverage-next|test)/',
-        '^framework/[^/]+/coverage/',
+        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next)/',
+        // Shared modules and bootstrap are scanned whole: a test/ folder there is
+        // still a file a client or another module could import.
+        '^(?!ghost/core/server/services/|ghost/shared/|ghost/bootstrap/)(ghost|packages)/.*/test/',
+        '^clients/.*/(coverage|coverage-next)/',
+        // Contract tests stay visible, so framework-not-application sees an
+        // import of one. The contract rules check only contract source.
+        '^(framework|contracts)/[^/]+/coverage/',
         ...sourceExclusions(__dirname),
       ],
     },

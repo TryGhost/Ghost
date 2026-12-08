@@ -3,10 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import sinon from 'sinon';
 
-// Required rather than imported so the stub lands on the same module instance
-// the service requires
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
-const mediaInlinerService = require('../../../../../core/server/services/media-inliner').default;
+const rootPath = require.resolve('../../../../../core/server/services/media-inliner');
 
 const readFixture = (fixture: string) =>
   fs.readFileSync(path.join(__dirname, '../../../../utils/fixtures/images', fixture));
@@ -17,21 +14,31 @@ describe('media-inliner service', function () {
   const fileStorage = { type: 'files' };
 
   let getMediaStorage: (extension: string, fileBuffer: Buffer) => Promise<unknown>;
+  let savedRoot: NodeJS.Module | undefined;
 
   beforeEach(async function () {
+    // The root keeps the manager boot passes it, so load a fresh one for this
+    // file's fake manager and restore the original for the files that captured it.
+    savedRoot = require.cache[rootPath];
+    delete require.cache[rootPath];
+    const mediaInlinerService = require(rootPath).default;
     const storages: Record<string, unknown> = {
       'storage:images': imageStorage,
       'storage:media': mediaStorage,
       'storage:files': fileStorage,
     };
-    sinon.stub(adapterManager, 'getAdapter').callsFake((name) => storages[name as string]);
+    const getAdapter = sinon.stub().callsFake((name) => storages[name as string]);
 
-    await mediaInlinerService.init();
+    await mediaInlinerService.init({ adapterManager: { getAdapter } });
     getMediaStorage = mediaInlinerService.service.getMediaStorage;
   });
 
   afterEach(function () {
     sinon.restore();
+    delete require.cache[rootPath];
+    if (savedRoot) {
+      require.cache[rootPath] = savedRoot;
+    }
   });
 
   it('stores images whose contents are an allowed image format', async function () {

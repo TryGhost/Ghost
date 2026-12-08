@@ -1,6 +1,6 @@
-import logging from '@tryghost/logging';
 import { parseMailbox } from '@tryghost/parse-email-address/mailbox';
 import type { Mailbox as EmailAddress } from '@tryghost/parse-email-address/mailbox';
+import type { Logger } from '#foundation/logging';
 
 export type EmailAddresses = {
   from: EmailAddress;
@@ -19,7 +19,37 @@ type GetAddressOptions = {
   useFallbackAddress: boolean;
 };
 
-export class EmailAddressService {
+/**
+ * What the sender policy reads. Each getter is called whenever the policy
+ * needs its value, never when the module starts, so a change to config or
+ * settings applies to the next email. Bootstrap passes Ghost's own; tests pass
+ * fakes.
+ */
+export interface SenderPolicyDependencies {
+  /** Logs a removed reply-to, a missing fallback address and a sender outside the sending domain. */
+  readonly logging: Pick<Logger, 'warn' | 'error'>;
+  /** Whether the host manages email sending (`hostSettings:managedEmail:enabled`). */
+  readonly getManagedEmailEnabled: () => boolean;
+  /** The domain senders may use on a managed host, if it has one. */
+  readonly getSendingDomain: () => string | null;
+  /** The domain a warming-up custom sending domain falls back to, if any. */
+  readonly getFallbackDomain: () => string | null;
+  /** The site's default sender, which is always allowed. */
+  readonly getDefaultEmail: () => EmailAddress;
+  /** The sender used while a custom sending domain warms up, unparsed, if any. */
+  readonly getFallbackEmail: () => string | null;
+  /** The members support address as configured, before the policy applies. */
+  readonly getMembersSupportAddress: () => string;
+  /** Generic email address validation. */
+  readonly isValidEmailAddress: (email: string) => boolean;
+}
+
+/**
+ * Ghost's configured email sender policy: which from and reply-to addresses an
+ * email may use, and which sender addresses staff may set.
+ */
+export class SenderPolicy {
+  #logging: Pick<Logger, 'warn' | 'error'>;
   #getManagedEmailEnabled: () => boolean;
   #getSendingDomain: () => string | null;
   #getDefaultEmail: () => EmailAddress;
@@ -28,15 +58,8 @@ export class EmailAddressService {
   #getMembersSupportAddress: () => string;
   #isValidEmailAddress: (email: string) => boolean;
 
-  constructor(dependencies: {
-    getManagedEmailEnabled: () => boolean;
-    getSendingDomain: () => string | null;
-    getFallbackDomain: () => string | null;
-    getDefaultEmail: () => EmailAddress;
-    getFallbackEmail: () => string | null;
-    getMembersSupportAddress: () => string;
-    isValidEmailAddress: (email: string) => boolean;
-  }) {
+  constructor(dependencies: SenderPolicyDependencies) {
+    this.#logging = dependencies.logging;
     this.#getManagedEmailEnabled = dependencies.getManagedEmailEnabled;
     this.#getSendingDomain = dependencies.getSendingDomain;
     this.#getFallbackDomain = dependencies.getFallbackDomain;
@@ -113,9 +136,11 @@ export class EmailAddressService {
       // silences a genuinely malformed mail:from, not just the known IP-domain case —
       // demote to warn instead of dropping the signal entirely.
       if (preferred.replyTo.address.toLowerCase() !== this.defaultFromEmail.address.toLowerCase()) {
-        logging.error(`[EmailAddresses] Invalid replyTo address: ${preferred.replyTo.address}`);
+        this.#logging.error(
+          `[EmailAddresses] Invalid replyTo address: ${preferred.replyTo.address}`,
+        );
       } else {
-        logging.warn(
+        this.#logging.warn(
           `[EmailAddresses] replyTo address ${preferred.replyTo.address} matches the default from-address and failed generic validation; removing it`,
         );
       }
@@ -150,7 +175,7 @@ export class EmailAddressService {
           replyTo: preferred.replyTo || preferred.from || this.defaultFromEmail,
         };
       } else {
-        logging.error(
+        this.#logging.error(
           '[EmailAddresses] Fallback email address is not configured, cannot use fallback address for sending email.',
         );
       }
@@ -175,7 +200,7 @@ export class EmailAddressService {
       // Not an error: this is the expected, handled fallback for any sender address that
       // doesn't match the sending domain (staff/member/newsletter senders routinely don't) —
       // we fall through to the default from-address below. Warn-level, not error-level.
-      logging.warn(
+      this.#logging.warn(
         `[EmailAddresses] Cannot send emails from ${preferred.from.address} when sending domain is ${this.sendingDomain} — falling back to the default from-address`,
       );
     }

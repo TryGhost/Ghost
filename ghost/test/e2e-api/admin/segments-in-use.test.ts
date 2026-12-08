@@ -6,7 +6,12 @@ import logging from '@tryghost/logging';
 import ObjectID from 'bson-objectid';
 import sinon from 'sinon';
 
-const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const {
+  agentProvider,
+  fixtureManager,
+  mockManager,
+  configUtils,
+} = require('../../utils/e2e-framework');
 const db = require('../../../core/server/data/db');
 const BatchSendingService = require('../../../core/server/services/email-service/batch-sending-service');
 const { waitForEmailStatus } = require('../../utils/batch-email-utils');
@@ -93,7 +98,6 @@ describe('Segments in use by a pending send', function () {
   });
 
   beforeEach(function () {
-    mockManager.mockLabsEnabled('memberSegments');
     mockManager.mockMailgun();
   });
 
@@ -128,6 +132,17 @@ describe('Segments in use by a pending send', function () {
       assert.equal(body.errors[0].code, 'SEGMENT_IN_USE');
     });
 
+    it('is refused while a scheduled post names the segment inside nested and negated groups', async function () {
+      const vip = await addSegment('VIP');
+      const founders = await addSegment('Founders', 'label:[founder]');
+      await schedule(`status:free+(label:press,segment:${founders.slug},-(segment:${vip.slug}))`);
+
+      for (const segment of [vip, founders]) {
+        const { body } = await agent.delete(`segments/${segment.id}/`).expectStatus(422);
+        assert.equal(body.errors[0].code, 'SEGMENT_IN_USE');
+      }
+    });
+
     it('works once the post is returned to a draft', async function () {
       const vip = await addSegment('VIP');
       const scheduled = await schedule(`segment:${vip.slug}`);
@@ -142,7 +157,7 @@ describe('Segments in use by a pending send', function () {
     it('works once the post is returned to a draft with the memberSegments flag off', async function () {
       const vip = await addSegment('VIP');
       const scheduled = await schedule(`segment:${vip.slug}`);
-      mockManager.mockLabsDisabled('memberSegments');
+      configUtils.set('labs', { memberSegments: false });
 
       await editPost(scheduled, { status: 'draft' });
 

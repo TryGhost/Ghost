@@ -121,12 +121,16 @@ describe('unusedE2eNames', () => {
     const keyed = (k: string) => [
       `ghost-dev-e2e-${k}`,
       `ghost_e2e_${k}_base`,
+      `ghost_e2e_${k}_template`,
+      `ghost_e2e_${k}_worker_0`,
       `ghost_e2e_${k}_0f8fad5b_d9cb_469f_a165_70867728950e`,
       `ghost_e2e_${k}_base.sql`,
     ];
     const names = [
       'ghost-dev-e2e',
       'ghost_e2e_base',
+      'ghost_e2e_template',
+      'ghost_e2e_worker_0',
       'ghost_e2e_0f8fad5b_d9cb_469f_a165_70867728950e',
       'ghost_e2e_base.sql',
       'ghost-dev',

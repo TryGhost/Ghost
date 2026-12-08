@@ -1,6 +1,67 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Guidance for agents in this orb, kept as one block in the orb's own AGENTS.md
+# so it reaches only Amp agents here. Written on every resume, so the block is
+# present whether or not a snapshot or restart kept an earlier copy.
+guidance="$HOME/.config/amp/AGENTS.md"
+begin="<!-- Ghost orb guidance: begin -->"
+end="<!-- Ghost orb guidance: end -->"
+block=$(cat <<'EOF'
+# Ghost in this orb
+
+- The orb's `ghost` service, from `.amp/services.yaml`, already runs `pnpm dev`
+  in this checkout on port 2370. While it runs, `pnpm dev:up` cannot start
+  Ghost, and `pnpm dev:down` is not how to stop it.
+- Before you switch branches or run `pnpm dev:up`, check whether
+  `amp orb service status ghost` shows the service running. If it does, wait
+  until `curl -sf -o /dev/null localhost:2370/ghost/api/admin/site/` succeeds,
+  then run `amp orb service stop ghost`. Stopping it while Ghost is still
+  migrating the database leaves the migration lock held, and Ghost will not
+  boot again until the lock is released.
+- If the check never succeeds, read `amp orb service logs ghost`.
+EOF
+)
+# A failed write stops only the guidance, so the service restart below still runs
+set +e
+(
+    set -e
+    mkdir -p "$(dirname "$guidance")"
+    [[ -e "$guidance" ]] || : >"$guidance"
+    begins="$(grep -Fnx "$begin" "$guidance" | cut -d: -f1 || true)"
+    ends="$(grep -Fnx "$end" "$guidance" | cut -d: -f1 || true)"
+    if [[ -z "$begins$ends" ]] || [[ "$begins" =~ ^[0-9]+$ && "$ends" =~ ^[0-9]+$ && "$begins" -lt "$ends" ]]; then
+        # Write beside the file and rename over it, so a failed write leaves it whole
+        [[ -w "$guidance" ]] || { echo "$guidance is not writable" >&2; exit 1; }
+        next="$(mktemp "$guidance.XXXXXX")"
+        trap 'rm -f "$next"' EXIT
+        if [[ -z "$begins" ]]; then
+            # No block yet: append it after a blank line
+            { cat "$guidance"; if [[ -s "$guidance" ]]; then echo; fi; printf '%s\n%s\n%s\n' "$begin" "$block" "$end"; } >"$next"
+        else
+            # Replace the block where it is, copying the text before and after it byte for byte
+            {
+                head -n "$((begins - 1))" "$guidance"
+                printf '%s\n%s\n%s\n' "$begin" "$block" "$end"
+                tail -n "+$((ends + 1))" "$guidance"
+            } >"$next"
+        fi
+        if ! cmp -s "$next" "$guidance"; then
+            chmod --reference="$guidance" "$next"
+            mv -f "$next" "$guidance"
+        fi
+    else
+        echo "Left $guidance unchanged: its Ghost orb guidance markers are not one begin and end pair" >&2
+    fi
+)
+guidance_status=$?
+set -e
+
 if ! systemctl is-active --quiet amp-svc-docker.service || ! systemctl is-active --quiet amp-svc-ghost.service; then
     amp orb services ensure
+fi
+
+if [[ "$guidance_status" -ne 0 ]]; then
+    echo "Could not write the Ghost orb guidance to $guidance" >&2
+    exit "$guidance_status"
 fi

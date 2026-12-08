@@ -35,7 +35,6 @@ const GLOBAL_VALIDATORS: Record<string, false | Dictionary> = {
   slug: { isSlug: true },
   name: {},
   email: { isEmail: true },
-  filter: false,
   context: false,
   forUpdate: false,
   transacting: false,

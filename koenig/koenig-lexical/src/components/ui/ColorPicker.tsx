@@ -1,18 +1,26 @@
 import EyedropperIcon from '../../assets/icons/kg-eyedropper.svg?react';
 import ImgBgIcon from '../../assets/icons/kg-img-bg.svg?react';
+import React, {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import clsx from 'clsx';
 import {Button} from './Button';
-import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import {HexColorInput, HexColorPicker} from 'react-colorful';
 import {Tooltip} from './Tooltip';
 import {getAccentColor} from '../../utils/getAccentColor';
 import {useClickOutside} from '../../hooks/useClickOutside';
 
-export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, children}) {
-    // HexColorInput doesn't support adding a ref on the input itself
-    const inputWrapperRef = useRef(null);
+export interface ColorPickerProps {
+    value?: string;
+    eyedropper?: boolean;
+    hasTransparentOption?: boolean;
+    onChange: (color: string) => void;
+    children?: React.ReactNode;
+}
 
-    const stopPropagation = useCallback((e) => {
+export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, children}: ColorPickerProps) {
+    // HexColorInput doesn't support adding a ref on the input itself
+    const inputWrapperRef = useRef<HTMLDivElement>(null);
+
+    const stopPropagation = useCallback((e: React.MouseEvent | React.TouchEvent) => {
         e.stopPropagation();
 
         const inputElement = inputWrapperRef.current?.querySelector('input');
@@ -46,8 +54,12 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
         document.addEventListener('touchend', stopUsingColorPicker);
     }, [stopUsingColorPicker]);
 
-    const openColorPicker = useCallback((e) => {
+    const openColorPicker = useCallback((e: React.MouseEvent) => {
         e.preventDefault();
+
+        if (!window.EyeDropper) {
+            return;
+        }
 
         isUsingColorPicker.current = true;
         document.body.style.setProperty('pointer-events', 'none');
@@ -73,7 +85,7 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
         hexValue = '';
     }
 
-    const focusHexInputOnClick = useCallback((e) => {
+    const focusHexInputOnClick = useCallback(() => {
         inputWrapperRef.current?.querySelector('input')?.focus();
     }, []);
 
@@ -102,20 +114,52 @@ export function ColorPicker({value, eyedropper, hasTransparentOption, onChange, 
     );
 }
 
-function ColorSwatch({hex, accent, transparent, title, isSelected, onSelect}) {
-    const backgroundColor = accent ? getAccentColor() : hex;
+interface HexSwatch {
+    title: string;
+    hex: string;
+}
 
-    const ref = useRef(null);
+interface AccentSwatch {
+    title: string;
+    accent: true;
+}
 
-    const onSelectHandler = (e) => {
+interface TransparentSwatch {
+    title: string;
+    transparent: true;
+}
+
+interface CustomSwatch {
+    title: string;
+    customContent: React.ReactNode;
+    image?: boolean;
+}
+
+type ColorSwatchData = HexSwatch | AccentSwatch | TransparentSwatch;
+
+type Swatch = ColorSwatchData | CustomSwatch;
+
+interface ColorSwatchProps {
+    swatch: ColorSwatchData;
+    isSelected?: boolean;
+    onSelect: (value: string) => void;
+}
+
+function ColorSwatch({swatch, isSelected, onSelect}: ColorSwatchProps) {
+    const backgroundColor = 'hex' in swatch ? swatch.hex : ('accent' in swatch ? getAccentColor() : undefined);
+    const transparent = 'transparent' in swatch;
+
+    const ref = useRef<HTMLButtonElement>(null);
+
+    const onSelectHandler = (e: React.MouseEvent) => {
         e.preventDefault();
 
-        if (accent) {
+        if ('accent' in swatch) {
             onSelect('accent');
-        } else if (transparent) {
+        } else if ('transparent' in swatch) {
             onSelect('transparent');
         } else {
-            onSelect(hex);
+            onSelect(swatch.hex);
         }
     };
 
@@ -127,47 +171,59 @@ function ColorSwatch({hex, accent, transparent, title, isSelected, onSelect}) {
                 isSelected && 'outline outline-2 outline-green'
             )}
             style={{backgroundColor}}
-            title={title}
+            title={swatch.title}
             type="button"
             onClick={onSelectHandler}
         >
             {transparent && <div className="absolute left-0 top-0 z-10 w-[136%] origin-left rotate-45 border-b border-b-red" />}
-            <Tooltip label={title} />
+            <Tooltip label={swatch.title} />
         </button>
     );
 }
 
-export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker, onChange, isExpanded, eyedropper, hasTransparentOption, children}) {
+interface ColorIndicatorProps {
+    value?: string;
+    swatches: Swatch[];
+    onSwatchChange: (value: string) => void;
+    onTogglePicker: (expanded: boolean) => void;
+    onChange: (value: string) => void;
+    isExpanded?: boolean;
+    eyedropper?: boolean;
+    hasTransparentOption?: boolean;
+    children?: React.ReactNode;
+}
+
+export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker, onChange, isExpanded, eyedropper, hasTransparentOption, children}: ColorIndicatorProps) {
     const [isOpen, setIsOpen] = useState(false);
     const [showChildren, setShowChildren] = useState(false);
-    const popoverRef = useRef(null);
+    const popoverRef = useRef<HTMLDivElement>(null);
 
     useClickOutside(isOpen, popoverRef, () => setIsOpen(false));
 
-    const stopPropagation = useCallback((e) => {
+    const stopPropagation = useCallback((e: React.MouseEvent | React.TouchEvent) => {
         e.stopPropagation();
         e.preventDefault();
     }, []);
 
     let backgroundColor = value;
-    let selectedSwatch = swatches.find(swatch => swatch.hex === value)?.title;
+    let selectedSwatch = swatches.find(swatch => 'hex' in swatch && swatch.hex === value)?.title;
 
     if (value === 'accent') {
         backgroundColor = getAccentColor();
-        selectedSwatch = swatches.find(swatch => swatch.accent)?.title;
+        selectedSwatch = swatches.find(swatch => 'accent' in swatch)?.title;
     } else if (value === 'image') {
         backgroundColor = 'transparent';
-        selectedSwatch = swatches.find(swatch => swatch.image)?.title;
+        selectedSwatch = swatches.find(swatch => 'image' in swatch && swatch.image)?.title;
     } else if (value === 'transparent') {
         backgroundColor = 'white';
-        selectedSwatch = swatches.find(swatch => swatch.transparent)?.title;
+        selectedSwatch = swatches.find(swatch => 'transparent' in swatch)?.title;
     }
 
     if (isExpanded) {
-        selectedSwatch = null;
+        selectedSwatch = undefined;
     }
 
-    const handleColorPickerChange = (newValue) => {
+    const handleColorPickerChange = (newValue: string) => {
         onChange(newValue);
         // Don't close the popover when using the color picker
     };
@@ -230,17 +286,17 @@ export function ColorIndicator({value, swatches, onSwatchChange, onTogglePicker,
                     {showChildren && children}
                     <div className="flex justify-end gap-1">
                         <div className={`flex items-center gap-1`}>
-                            {swatches.map(({customContent, ...swatch}) => (
-                                customContent ?
-                                    <Fragment key={swatch.title}>{customContent}</Fragment> :
+                            {swatches.map(swatch => (
+                                'customContent' in swatch ?
+                                    <Fragment key={swatch.title}>{swatch.customContent}</Fragment> :
                                     <ColorSwatch
                                         key={swatch.title}
                                         isSelected={selectedSwatch === swatch.title}
+                                        swatch={swatch}
                                         onSelect={(val) => {
                                             onSwatchChange(val);
                                             // setShowColorPicker(false);
                                         }}
-                                        {...swatch}
                                     />
                             ))}
                         </div>

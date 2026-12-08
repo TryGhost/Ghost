@@ -390,11 +390,10 @@ export class GiftBookshelfRepository implements GiftRepository {
     const queryOptions: GiftEventQueryOptions = {
       ...options,
       withRelated: [relation, 'tier'],
-      filter: refine(
-        filter,
+      filter: refine(filter, [
         alias({ 'data.created_at': dateColumn, 'data.member_id': memberIdColumn }),
         narrow(gifts.and(gifts.ne(memberIdColumn, null), gifts.ne(dateColumn, null))),
-      ),
+      ]),
       useBasicCount: true,
     };
 

@@ -318,6 +318,38 @@ it('records each Core file against the composition accessor it reads, so the lis
   }
 });
 
+it('records each service root and Core file outside services that imports the adapter manager re-export', (t) => {
+  const reExport = `${services}/adapter-manager/index.ts`;
+  const root = `${alpha}/index.ts`;
+  const outside = 'ghost/core/server/lib/image.js';
+  const implementation = `${alpha}/implementation.ts`;
+  const f = fixture(t, {
+    [reExport]: 'export default { getAdapter() {} };',
+    [outside]: "require('../services/adapter-manager');",
+    '.dependency-cruiser-known-violations.json': JSON.stringify([
+      { rule: 'adapter-manager-re-export', from: outside, to: reExport },
+    ]),
+  });
+  const known = f.lint();
+  assert.equal(known.status, 0, known.stderr);
+
+  // A service root that starts importing it at runtime fails.
+  f.write(root, "import adapterManager from '../adapter-manager'; adapterManager.getAdapter();");
+  const added = f.lint();
+  assert.equal(added.status, 1, added.stderr);
+  assert.match(added.stderr, new RegExp(`error adapter-manager-re-export: ${root} → ${reExport}`));
+
+  // Its type alone is allowed, and a service implementation is left to
+  // service-dependencies, so no file is recorded under both rules. The lint
+  // still fails, on service-dependencies alone.
+  f.write(root, "import type adapterManager from '../adapter-manager'; export {};");
+  f.write(implementation, "import adapterManager from '../adapter-manager'; adapterManager;");
+  const allowed = f.lint();
+  assert.equal(allowed.status, 1, allowed.stderr);
+  assert.match(allowed.stderr, new RegExp(`error service-dependencies: ${implementation}`));
+  assert.doesNotMatch(allowed.stderr, /adapter-manager-re-export/);
+});
+
 it('accepts the checked-in known violations', () => {
   assert.doesNotThrow(() => readKnownViolations(repository));
 });
@@ -427,11 +459,14 @@ it('continues enforcing non-service boundaries in the same scan', (t) => {
   assert.match(result.stderr, /core-not-bootstrap/);
 });
 
-it('keeps framework code independent of the application, and Support independent of Foundation', (t) => {
+it('keeps framework code independent of the application and contracts, and Support independent of Foundation', (t) => {
   const support = 'framework/support/src/async';
   const supportTest = 'framework/support/test/async/forbidden.test.ts';
   const f = fixture(t, {
     'clients/admin/package.json': '{"name":"@tryghost/admin"}',
+    'contracts/example/package.json': '{"name":"@tryghost/example-contract"}',
+    'contracts/example/src/index.ts': 'export type Example = {};',
+    'contracts/example/test/fixture.ts': 'export const fixture = {};',
     'node_modules/@tryghost/logging/package.json': '{"name":"@tryghost/logging","main":"index.js"}',
     'node_modules/@tryghost/logging/index.js': 'module.exports = {};',
     'node_modules/@tryghost/logging/index.d.ts': 'export type Logger = {};',
@@ -450,12 +485,17 @@ it('keeps framework code independent of the application, and Support independent
       import '#support/async';
       import 'ghost/core/shared/config';
       import '@tryghost/admin/src/app';
+      import type { Example } from '../../../../contracts/example/src/index.ts';
+      import type { Shape } from '@tryghost/example-contract';
+      import '@tryghost/example-contract/structure';
+      import '../../../../contracts/example/test/fixture.ts';
       import '../../../foundation/src/index.ts';
       import '@tryghost/foundation';
       import '#foundation/logging';
       import { readFileSync } from 'node:fs';
       import '@tryghost/logging';
       export const read = readFileSync;
+      export type Types = [Example, Shape];
     `,
     // Framework tests are scanned too, and a type is application code like any other import.
     [supportTest]: "import type { Config } from '../../../../ghost/core/shared/config.ts';",
@@ -473,6 +513,10 @@ it('keeps framework code independent of the application, and Support independent
       `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config.ts`,
       `error framework-not-application: ${support}/forbidden.ts → ghost/core/shared/config`,
       `error framework-not-application: ${support}/forbidden.ts → @tryghost/admin/src/app`,
+      `error framework-not-application: ${support}/forbidden.ts → contracts/example/src/index.ts`,
+      `error framework-not-application: ${support}/forbidden.ts → @tryghost/example-contract`,
+      `error framework-not-application: ${support}/forbidden.ts → @tryghost/example-contract/structure`,
+      `error framework-not-application: ${support}/forbidden.ts → contracts/example/test/fixture.ts`,
       `error framework-not-application: ${supportTest} → ghost/core/shared/config.ts`,
       `error support-not-foundation: ${support}/forbidden.ts → #foundation/logging`,
       `error support-not-foundation: ${support}/forbidden.ts → @tryghost/foundation`,
@@ -535,6 +579,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
     [`${lib}/inline-typed.ts`]:
       "import { type Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/index.ts': 'export const limits = {};',
     'ghost/shared/limits/typed.ts':
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
     'ghost/shared/limits/inline-typed.ts':
@@ -2072,6 +2117,169 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   );
   rmSync(path.join(f.root, 'ghost/bootstrap/peek.ts'));
   rmSync(path.join(f.root, 'ghost/core/server/lib/peek.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('keeps clients, their tests and declaration files included, from importing shared modules or bootstrap, and lets them import contracts', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export const limits = {}; export type Limit = {};',
+    'ghost/shared/limits/types.d.ts': 'export type Policy = {};',
+    // Shared modules and bootstrap are scanned whole, test/ folders included.
+    'ghost/shared/limits/test/fixture.d.ts': 'export type Fixture = {};',
+    'ghost/bootstrap/test/helper.ts': 'export const helper = {};',
+    'ghost/bootstrap/index.ts': 'export type Options = {};',
+    'contracts/limits/src/index.ts': 'export type Limit = {};',
+    'clients/admin/src/runtime.ts': "import '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/typed.ts':
+      "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/boot.ts':
+      "import type { Options } from '../../../ghost/bootstrap/index.ts';",
+    // Client tests and authored declarations are scanned, at either end.
+    'clients/admin/test/unit/limits.test.ts': "import '../../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/globals.d.ts':
+      "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/policy.ts':
+      "import type { Policy } from '../../../ghost/shared/limits/types.d.ts';",
+    'clients/admin/src/fixture.ts':
+      "export type { Fixture } from '../../../ghost/shared/limits/test/fixture.d.ts';",
+    'clients/admin/src/helper.ts': "import '../../../ghost/bootstrap/test/helper.ts';",
+    'clients/admin/src/contract.ts':
+      "import type { Limit } from '../../../contracts/limits/src/index.ts';",
+    'clients/admin/test/unit/contract.test.ts':
+      "import type { Limit } from '../../../../contracts/limits/src/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  const rejected = [
+    'clients/admin/src/boot.ts → ghost/bootstrap/index.ts',
+    'clients/admin/src/fixture.ts → ghost/shared/limits/test/fixture.d.ts',
+    'clients/admin/src/globals.d.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/helper.ts → ghost/bootstrap/test/helper.ts',
+    'clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
+    'clients/admin/src/runtime.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/typed.ts → ghost/shared/limits/index.ts',
+    'clients/admin/test/unit/limits.test.ts → ghost/shared/limits/index.ts',
+  ];
+  assert.deepEqual(
+    result.stderr.trim().split('\n').sort(),
+    [
+      ...rejected.map((edge) => `error clients-not-shared-modules-or-bootstrap: ${edge}`),
+      // These files are private to the module as well.
+      'error shared-modules-through-index: clients/admin/src/fixture.ts → ghost/shared/limits/test/fixture.d.ts',
+      'error shared-modules-through-index: clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
+    ].sort(),
+  );
+  for (const edge of rejected) {
+    rmSync(path.join(f.root, edge.split(' → ')[0]!));
+  }
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets public app tests, which are not bundled, load the custom field value rules', (t) => {
+  const metafields = 'contracts/metafield-types/src/index.ts';
+  const f = fixture(t, {
+    [metafields]: 'export const rules = {};',
+    'clients/portal/src/fields.ts': `import '../../../${metafields}';`,
+    'clients/portal/test/unit/fields.test.ts': `import '../../../../${metafields}';`,
+    'clients/portal/src/fields.test.ts': `import '../../../${metafields}';`,
+    // Only a test file's own ending counts, not .test. inside a longer name.
+    'clients/portal/src/page.test.controller.ts': `import '../../../${metafields}';`,
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(result.stderr.trim().split('\n').sort(), [
+    `error public-apps-not-field-rules: clients/portal/src/fields.ts → ${metafields}`,
+    `error public-apps-not-field-rules: clients/portal/src/page.test.controller.ts → ${metafields}`,
+  ]);
+});
+
+it('rejects runtime import cycles in shared modules, including one dependency-cruiser records through type-only imports', (t) => {
+  const f = fixture(t, {
+    // Each runtime import also has a type-only return, which dependency-cruiser
+    // finds first when it records the import's cycle.
+    'ghost/shared/a/index.ts':
+      "import '../b/index.ts'; import type {} from '../c/index.ts'; export const a = {};",
+    'ghost/shared/b/index.ts':
+      "import '../c/index.ts'; import type {} from '../a/index.ts'; export const b = {};",
+    'ghost/shared/c/index.ts':
+      "import '../a/index.ts'; import type {} from '../b/index.ts'; export const c = {};",
+    // Files of one module count too, test/ folders included.
+    'ghost/shared/limits/index.ts': "import './policy.ts'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': "import './index.ts';",
+    'ghost/shared/k/index.ts': "import '../l/index.ts'; export const k = {};",
+    'ghost/shared/l/index.ts': "import './test/helper.ts'; export const l = {};",
+    'ghost/shared/l/test/helper.ts': "import '../../k/index.ts';",
+    'ghost/shared/zelf/index.ts': "import './index.ts'; export const zelf = {};",
+    // Declarations run nothing, even when they import each other.
+    'ghost/shared/labs/a.d.ts': "import { B } from './b'; export interface A { b: B }",
+    'ghost/shared/labs/b.d.ts': "import { A } from './a'; export interface B { a: A }",
+    // Closed by a type-only import, so nothing runs in a cycle.
+    'ghost/shared/flags/index.ts':
+      "import '../labs/index.ts'; export const flags = {}; export type Flag = {};",
+    'ghost/shared/labs/index.ts': "import type { Flag } from '../flags/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.replace(/ import each other.*/, '')),
+    [
+      'error shared-modules-no-runtime-cycles: ghost/shared/a/index.ts, ghost/shared/b/index.ts, ghost/shared/c/index.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/k/index.ts, ghost/shared/l/index.ts, ghost/shared/l/test/helper.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts, ghost/shared/limits/policy.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/zelf/index.ts imports itself at runtime. Remove the import.',
+    ],
+  );
+  f.write('ghost/shared/c/index.ts', "import type {} from '../a/index.ts'; export const c = {};");
+  f.write('ghost/shared/limits/policy.ts', "import type {} from './index.ts';");
+  f.write('ghost/shared/l/test/helper.ts', "import type {} from '../../k/index.ts';");
+  f.write('ghost/shared/zelf/index.ts', 'export const zelf = {};');
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('requires an index.ts file in every shared module folder', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export const limits = {};',
+    'ghost/shared/limits/README.md': '# Limits',
+    'ghost/shared/notes/README.md': '# Notes',
+    'ghost/shared/data/fields.json': '{}',
+    // A directory named index.ts is not an entry file.
+    'ghost/shared/mail/index.ts/sender.ts': 'export {};',
+    'ghost/shared/README.md': '# Shared modules',
+    'ghost/shared/flags/policy.ts': 'export {};',
+    'ghost/elsewhere/index.ts': 'export const linked = {};',
+    // The scan records the link's target, outside ghost/shared/, so the clients
+    // rule cannot see this import. The links themselves fail instead.
+    'clients/admin/src/linked.ts': "import '../../../ghost/shared/linked/index.ts';",
+  });
+  // A linked module folder, and a module whose index.ts is a link.
+  f.link('ghost/elsewhere', 'ghost/shared/linked');
+  f.link('ghost/elsewhere/index.ts', 'ghost/shared/flags/index.ts');
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.replace(/ (has no index\.ts file|is a symlink)\..*/, '')),
+    [
+      'error shared-module-entry: ghost/shared/data/',
+      'error shared-module-entry: ghost/shared/mail/',
+      'error shared-module-entry: ghost/shared/notes/',
+      'error shared-module-symlink: ghost/shared/flags/index.ts',
+      'error shared-module-symlink: ghost/shared/linked',
+    ],
+  );
+  for (const folder of ['data', 'linked', 'mail', 'notes', 'flags/index.ts']) {
+    rmSync(path.join(f.root, 'ghost/shared', folder), { recursive: true, force: true });
+  }
+  f.write('ghost/shared/flags/index.ts', 'export const flags = {};');
+  rmSync(path.join(f.root, 'clients/admin/src/linked.ts'));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });

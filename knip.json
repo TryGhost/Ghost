@@ -13,8 +13,6 @@
       "ignoreDependencies": [
         "lint-staged",
         "secretlint",
-        "@secretlint/secretlint-rule-pattern",
-        "@secretlint/secretlint-rule-preset-recommend",
         "markdownlint-cli2",
         "remark-cli",
         "remark-validate-links"
@@ -47,9 +45,6 @@
     },
     "packages/app-sdk": {
       "ignoreDependencies": ["zod"]
-    },
-    "tools/configs/oxlint": {
-      "entry": ["plugin.ts", "local-plugin.ts", "filenames-plugin.ts"]
     },
     "tools/gx": {
       "entry": ["*.ts"],

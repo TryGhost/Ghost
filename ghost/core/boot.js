@@ -121,13 +121,14 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // The shared phase starts the shared modules, such as limits, and adds their
+  // The shared phase starts the shared modules, limits and mail, and adds their
   // interfaces to the site dependencies. It runs before settings, so that
-  // limits are available for calculated settings. Code that cannot take
-  // arguments yet reads them through Core's bridge when it checks a limit.
+  // limits are available for calculated settings; mail's sender policy reads
+  // settings only when it is used. Code that cannot take arguments yet reads
+  // them through Core's bridge when it uses them.
   debug('Begin: shared modules');
   Object.assign(site, await startShared());
-  require('./composition').registerLimits(site.limits);
+  require('./composition').registerShared(site);
   debug('End: shared modules');
 
   // Settings are a core concept we use settings to store key-value pairs used in critical pathways as well as public data like the site title
@@ -218,9 +219,9 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
  * These are services required by Ghost's frontend.
  * @param {object} options
  * @param {BootLogger} options.bootLogger
-
+ * @param {import('./site-dependencies').SiteDependencies} options.site What boot hands every edge.
  */
-async function initServicesForFrontend({ bootLogger }) {
+async function initServicesForFrontend({ bootLogger, site }) {
   debug('Begin: initServicesForFrontend');
 
   debug('Begin: Routing Settings');
@@ -235,7 +236,7 @@ async function initServicesForFrontend({ bootLogger }) {
 
   debug('Begin: Link Redirects');
   const linkRedirects = require('./server/services/link-redirection').default;
-  await linkRedirects.init();
+  await linkRedirects.init(site);
   debug('End: Link Redirects');
 
   debug('Begin: Themes');
@@ -402,7 +403,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const giftService = require('./server/services/gifts');
   const machinePaymentsService = require('./server/services/machine-payments');
   const recommendationsService = require('./server/services/recommendations').default;
-  const emailAddressService = require('./server/services/email-address');
   const newsletters = require('./server/services/newsletters').default;
   const statsService = require('./server/services/stats').default;
   const explorePingService = require('./server/services/explore-ping').default;
@@ -425,7 +425,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { checkouts } = require('./server/services/stripe-checkout-config').default.service;
 
   // Initialize things that other services depend on first.
-  emailAddressService.init();
   const apiUrl = urlUtils.urlFor('api', { type: 'admin' }, true);
   const schedulerAdapter = withErrorCapture(site.adapterManager.getAdapter('scheduling'));
   schedulerAdapter.run();
@@ -450,11 +449,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Members captures the ready Newsletters instance during initialization.
   await newsletters.init(site);
   // Mentions and Recommendations read the ready oEmbed instance during initialization.
-  await oembed.init();
+  await oembed.init(site);
   // Recommendations reads the ready Mentions instance during initialization.
   await mentionsService.init();
   // Explore captures the ready Stats aggregate during initialization.
-  await statsService.init();
+  await statsService.init(site);
 
   const postSegmentBindings = new PostSegmentBindingsService({ knex: db.knex });
   models.Post.bindSegmentsWith(postSegmentBindings);
@@ -464,8 +463,8 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     staffService.init(),
     members.init(),
     tiers.init(),
-    tagsPublic.init(),
-    postsPublic.init(),
+    tagsPublic.init(site),
+    postsPublic.init(site),
     membersEvents.init(),
     indexnow.init(),
     upgrades.init(),
@@ -494,13 +493,13 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     comments.init(),
     linkTracking.init(),
     emailSuppressionList.init(),
-    mediaInliner.init(),
+    mediaInliner.init(site),
     contentImport.init(),
     donationService.init(),
     recommendationsService.init(),
     explorePingService.init(),
     users.init(),
-    editorPresence.init(),
+    editorPresence.init(site),
     machinePaymentsService.init(),
     segments.init(),
   ]);
@@ -513,9 +512,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     ghostServer.registerCleanupTask(() => indexnow.stop(), 'IndexNow');
     ghostServer.registerCleanupTask(() => slack.stop(), 'Slack ping');
   }
-  // Member welcome emails captures the ready Email address and Link tracking instances during
-  // initialization, and automation polling sends through it once jobs start.
-  await memberWelcomeEmails.init();
+  // Member welcome emails captures the ready Link tracking instance during initialization,
+  // and automation polling sends through it once jobs start.
+  await memberWelcomeEmails.init(site);
 
   debug('Begin: Register job handlers');
   const registerJobHandlers =
@@ -561,6 +560,9 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     schedulerAdapter,
     internalKeys,
     siteUuid: settingsCache.get('site_uuid'),
+    isEmailVerificationRequired: () =>
+      // Verification holds, not plan limits, pause automation emails.
+      membersService.verificationTrigger.checkVerificationRequired(),
   });
 
   if (schedulerAdapter.rescheduleOnBoot) {
@@ -683,8 +685,11 @@ async function initBackgroundServices({ config }) {
  * @param {boolean} [options.frontend]
  * @param {boolean} [options.server]
  * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
- *   builds, as one function per instance. Boot calls each in step 0, once config has loaded,
- *   and builds `site` from the results. The object goes no further than this function.
+ *   builds, as one function per instance. Boot calls each at the phase where its result
+ *   becomes valid: the logger and adapter manager in step 0, once config has loaded, and
+ *   `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger, the
+ *   adapter manager and the shared modules' interfaces. The object goes no further than this
+ *   function.
  * @returns {Promise<object>} ghostServer
  */
 async function bootGhost({ backend = true, frontend = true, server = true, composition } = {}) {
@@ -818,7 +823,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
       prometheusClient.instrumentKnex(connection);
     }
 
-    await initServicesForFrontend({ bootLogger });
+    await initServicesForFrontend({ bootLogger, site });
 
     if (frontend) {
       initFrontend();

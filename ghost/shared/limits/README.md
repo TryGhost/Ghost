@@ -35,8 +35,15 @@ module:
   periodic limits must configure a subscription. The help link is
   `hostSettings:billing:url` only when `hostSettings:billing:enabled` is exactly
   `true` and the URL is a non-empty string; otherwise it is
-  `https://ghost.org/help/`. An `IncorrectUsageError` from the limit service is
-  logged with `logging.warn`, so a misconfigured host still boots. Loading stops
+  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads
+  `hostSettings:limits` without changing which limits apply, and each value
+  outside the configuration it accepts is logged with `logging.warn` and the
+  message `Host limit configuration outside the accepted rules`, with the
+  problem in `hostLimitConfig`. Its `question`, where it has one, is the number
+  of the production question it answers in the proposal comment on
+  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it). An `IncorrectUsageError` from the limit service is
+  logged with `logging.warn`, so a misconfigured host still boots, followed by a
+  `limits-not-loaded` report naming the limits that were not loaded. Loading stops
   at the limit that failed: the limits configured before it stay active, and
   it and the limits after it are not loaded. Any other error rejects the start.
 - **`stop()`** then **`start()`** loads the limits again into the same service,
@@ -49,10 +56,11 @@ The public interface is the `LimitService`. Consumers call its methods, such as
 
 Bootstrap starts the module. [`startShared()`](../../bootstrap/shared.ts)
 starts it with Ghost's config, database and the logger bootstrap composes, and
-returns `{ limits }`, the started `LimitService`. `core/boot.js` calls
-`startShared()` through `composition` in `initCore`, before settings, which
-calculate from the limits. It adds the result to `site`, the
-`SiteDependencies`, and registers the service in the
+returns `{ limits, mail }`, where `limits` is the started `LimitService`.
+`core/boot.js` calls `startShared()` through `composition` in `initCore`,
+before settings, which calculate from the limits. It copies the returned
+`limits` and `mail` onto `site`, the `SiteDependencies`, and registers both
+with one call to `registerShared(site)` in the
 [composition bridge](../../bootstrap/README.md#the-composition-bridge).
 
 Each boot calls `startShared()` again, which stops and restarts the module, so
@@ -61,8 +69,9 @@ it reads config again and every boot gets the same `LimitService`.
 Entry points that load the models without booting Ghost register the limits
 only when the models they load can check one. `pnpm gx repl` does, because a
 model method called there, such as `User.permissible`, checks the staff limit:
-it calls `startShared()` and `registerLimits()` as boot does, so the REPL
-enforces the host's limits from config. `ghost/MigratorConfig.mts` does not:
+it calls `startShared()` and registers the limit service alone with
+`registerLimits()`, so the REPL enforces the host's limits from config.
+`ghost/MigratorConfig.mts` does not:
 `knex-migrator init` loads the models to add its fixtures, but it adds them
 through `Model.add`, which checks no limit, and no migration calls a model
 method that checks one. Register the limits there if a migration or fixture

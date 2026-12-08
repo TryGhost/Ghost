@@ -24,13 +24,13 @@ describe('RouterController', function () {
   let getDonationLinkSpy;
   let settingsCache;
   let settingsHelpers;
-  let emailAddressService;
+  let senderPolicy;
   let urlUtils;
   let giftService;
 
   beforeEach(async function () {
-    // Mock emailAddressService for inbox links sender address transformation
-    emailAddressService = {
+    // Mock senderPolicy for inbox links sender address transformation
+    senderPolicy = {
       getMembersSupportAddress: sinon.stub().returns('noreply@example.com'),
     };
 
@@ -780,7 +780,7 @@ describe('RouterController', function () {
           },
           urlUtils: { getSiteUrl: sinon.stub().returns('https://example.com/') },
           memberAttributionService: { getAttribution: sinon.stub().resolves({}) },
-          emailAddressService,
+          senderPolicy,
           giftService,
           ...overrides,
         });
@@ -1673,7 +1673,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           ...deps,
         });
       };
@@ -1847,7 +1847,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           memberRepository: memberRepositoryStub,
           ...deps,
         });
@@ -1995,7 +1995,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           memberRepository,
         });
         const res = { writeHead: sinon.stub(), end: sinon.stub() };
@@ -2023,7 +2023,7 @@ describe('RouterController', function () {
           sendEmailWithMagicLink: sendEmailWithMagicLinkStub,
           settingsCache,
           settingsHelpers,
-          emailAddressService,
+          senderPolicy,
           ...deps,
         });
       };
@@ -2100,7 +2100,7 @@ describe('RouterController', function () {
           newslettersService: {},
           sentry: {},
           urlUtils: {},
-          emailAddressService,
+          senderPolicy,
         });
 
         routerController._handleSignin = handleSigninStub;
@@ -2116,34 +2116,38 @@ describe('RouterController', function () {
       });
 
       it('uses the retained real sender policy and live defaults in inbox links', async function () {
-        const {
-          EmailAddressService,
-        } = require('../../../../../../../core/server/services/email-address/email-address-service');
+        // The policy boot starts, over Ghost's config and settings helpers, as the test setup registers it.
+        const { getSenderPolicy } = require('../../../../../../../core/composition/mail');
+        const ghostSettingsHelpers = require('../../../../../../../core/server/services/settings-helpers');
+        const configUtils = require('../../../../../../utils/config-utils');
         let defaultAddress = 'noreply@first.example';
-        const policy = new EmailAddressService({
-          getManagedEmailEnabled: () => true,
-          getSendingDomain: () => null,
-          getFallbackDomain: () => null,
-          getDefaultEmail: () => ({ address: defaultAddress }),
-          getFallbackEmail: () => null,
-          getMembersSupportAddress: () => 'support@other.example',
-          isValidEmailAddress: () => true,
-        });
-        routerController = new RouterController({ emailAddressService: policy });
-        routerController._handleSignin = handleSigninStub;
-        req.body.email = 'reader@gmail.com';
-        handleSigninStub.resolves({});
+        configUtils.set('hostSettings:managedEmail:enabled', true);
+        sinon
+          .stub(ghostSettingsHelpers, 'getDefaultEmail')
+          .callsFake(() => ({ address: defaultAddress }));
+        sinon
+          .stub(ghostSettingsHelpers, 'getMembersSupportAddress')
+          .returns('support@other.example');
+        const policy = getSenderPolicy();
+        try {
+          routerController = new RouterController({ senderPolicy: policy });
+          routerController._handleSignin = handleSigninStub;
+          req.body.email = 'reader@gmail.com';
+          handleSigninStub.resolves({});
 
-        await routerController.sendMagicLink(req, res);
-        const first = JSON.parse(res.end.firstCall.args[0]);
-        assert.equal(first.inboxLinks.provider, 'gmail');
-        assert.ok(first.inboxLinks.desktop.includes('from%3A(noreply%40first.example)'));
+          await routerController.sendMagicLink(req, res);
+          const first = JSON.parse(res.end.firstCall.args[0]);
+          assert.equal(first.inboxLinks.provider, 'gmail');
+          assert.ok(first.inboxLinks.desktop.includes('from%3A(noreply%40first.example)'));
 
-        defaultAddress = 'noreply@second.example';
-        await routerController.sendMagicLink(req, res);
-        const second = JSON.parse(res.end.secondCall.args[0]);
-        assert.ok(second.inboxLinks.desktop.includes('from%3A(noreply%40second.example)'));
-        assert.equal(routerController._emailAddressService, policy);
+          defaultAddress = 'noreply@second.example';
+          await routerController.sendMagicLink(req, res);
+          const second = JSON.parse(res.end.secondCall.args[0]);
+          assert.ok(second.inboxLinks.desktop.includes('from%3A(noreply%40second.example)'));
+          assert.equal(routerController._senderPolicy, policy);
+        } finally {
+          await configUtils.restore();
+        }
       });
 
       it('should not return otc_ref when no otcRef', async function () {
@@ -2244,7 +2248,7 @@ describe('RouterController', function () {
         labsService,
         settingsCache,
         newslettersService: newslettersServiceStub,
-        emailAddressService,
+        senderPolicy,
       });
     });
 

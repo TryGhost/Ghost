@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { buildLexicalParagraph } from '@tryghost/test-data';
+import { buildLexical, buildLexicalParagraph } from '@tryghost/test-data';
 import { type ConfigResponseType, configDataType } from '@tryghost/admin-x-framework/api/config';
 import {
   closeSentry,
@@ -417,6 +417,58 @@ describe('Post editor lease', () => {
       await expect.element(editorScreen.titleInput()).toHaveFocus();
     });
 
+    it('opens the avatar card from a tap, not from the touch passing over it', async () => {
+      fakePublishedPost();
+      alex();
+      fakeLease().state.other = OTHER_USER;
+      await open();
+      await expect.element(avatar()).toBeVisible();
+      const target = avatar().element();
+      for (const type of ['pointerover', 'pointerdown', 'pointerup', 'pointerout']) {
+        target.dispatchEvent(
+          new PointerEvent(type, { bubbles: true, pointerType: 'touch', isPrimary: true }),
+        );
+      }
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      expect(card().query()).toBeNull();
+
+      await avatar().click();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+      await card().getByRole('button', { name: 'Take over', exact: true }).click();
+      await expect.element(takeoverDialog()).toBeVisible();
+    });
+
+    it('keeps the avatar card the mouse just left open when a touch lands on it', async () => {
+      fakePublishedPost();
+      alex();
+      fakeLease().state.other = OTHER_USER;
+      await open();
+      await expect.element(avatar()).toBeVisible();
+      const pointer = (target: Element, type: string, pointerType: string) =>
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            pointerType,
+            isPrimary: true,
+            relatedTarget: type === 'pointerout' ? document.body : null,
+          }),
+        );
+
+      pointer(avatar().element(), 'pointerover', 'mouse');
+      await expect.element(card()).toBeVisible();
+      pointer(avatar().element(), 'pointerout', 'mouse');
+      pointer(card().element(), 'pointerover', 'touch');
+      await new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+
+      await expect.element(card()).toBeVisible();
+    });
+
     it('says why when the writer types', async () => {
       fakePublishedPost();
       alex();
@@ -523,6 +575,44 @@ describe('Post editor lease', () => {
       await expect.poll(canvasLocked).toBe(false);
       // Free to edit is not the same as editing: the tab still only watches.
       expect(asked(polls.requests)).not.toContain('hold');
+    });
+
+    it('keeps the reader’s place in the document as it reads the latest copy and its caption', async () => {
+      const lexical = buildLexical(...Array.from({ length: 12 }, () => 'header'));
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"><rect width="100%" height="100%" fill="purple"/></svg>`;
+      const image = { feature_image: `data:image/svg+xml,${encodeURIComponent(svg)}` };
+      let current = {
+        title: 'Published example',
+        updated_at: LOADED_AT,
+        lexical,
+        ...image,
+        feature_image_caption: 'The caption as loaded',
+      };
+      fakePublishedPost(() => current);
+      alex();
+      const { state } = fakeLease();
+      state.other = OTHER_USER;
+      await open();
+      await expect.element(avatar()).toBeVisible();
+      const pane = editorScreen.scrollPane();
+      await expect.poll(() => pane.scrollHeight - pane.clientHeight).toBeGreaterThan(1200);
+      pane.scrollTo({ top: 1200 });
+      await expect.poll(() => pane.scrollTop).toBe(1200);
+
+      current = {
+        title: 'Saved by Alex',
+        updated_at: SAVED_LATER_AT,
+        lexical,
+        ...image,
+        feature_image_caption: 'Alex’s caption',
+      };
+      state.other = null;
+      pollNow();
+
+      await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
+      await expect.poll(canvasLocked).toBe(false);
+      await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Alex’s caption');
+      expect(editorScreen.scrollPane().scrollTop).toBe(1200);
     });
 
     it('dismisses a takeover confirmation if the other editor leaves before confirming', async () => {

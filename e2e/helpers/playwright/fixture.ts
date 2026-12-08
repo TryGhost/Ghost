@@ -71,7 +71,6 @@ interface InternalFixtures {
 }
 
 interface WorkerFixtures {
-  _cleanupPerFileInstance: void;
   _egressSummary: void;
 }
 
@@ -299,25 +298,6 @@ async function createStaffAccount(
  * and Stripe connection via test.use({stripeEnabled: true})
  */
 export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerFixtures>({
-  _cleanupPerFileInstance: [
-    async ({}, use) => {
-      await use();
-
-      if (!cachedPerFileInstance) {
-        return;
-      }
-
-      const environmentManager = await getEnvironmentManager();
-      await environmentManager.perTestTeardown(cachedPerFileInstance.instance);
-      cachedPerFileInstance = null;
-      cachedPerFileAuthenticatedSession = null;
-    },
-    {
-      scope: 'worker',
-      auto: true,
-    },
-  ],
-
   // At the end of each worker, sweep the external hosts the suite reached and —
   // when E2E_EGRESS_ENFORCE=1 — fail the worker if any were off the allowlist.
   //
@@ -452,13 +432,8 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
         config: mergedConfig,
         stripe,
       });
-      const previousPerFileInstance = cachedPerFileInstance?.instance;
       cachedPerFileInstance = null;
       cachedPerFileAuthenticatedSession = null;
-
-      if (previousPerFileInstance) {
-        await environmentManager.perTestTeardown(previousPerFileInstance);
-      }
 
       await use({
         holder: perTestInstance,
@@ -471,8 +446,6 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
           resetEnvironmentGuard.blocker ??= fixtureName;
         },
       });
-
-      await environmentManager.perTestTeardown(perTestInstance);
       return;
     }
 
@@ -482,7 +455,6 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
       cachedPerFileInstance.environmentSignature !== environmentSignature;
 
     if (mustRecyclePerFileInstance) {
-      const previousPerFileInstance = cachedPerFileInstance?.instance;
       const nextPerFileInstance = await environmentManager.perTestSetup({
         config: mergedConfig,
         stripe,
@@ -493,10 +465,6 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
         instance: nextPerFileInstance,
       };
       cachedPerFileAuthenticatedSession = null;
-
-      if (previousPerFileInstance) {
-        await environmentManager.perTestTeardown(previousPerFileInstance);
-      }
     }
 
     const activePerFileInstance = cachedPerFileInstance;
@@ -506,15 +474,10 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
 
     const holder = { ...activePerFileInstance.instance };
     const cycle = async () => {
-      const previousInstance = cachedPerFileInstance?.instance;
       const nextInstance = await environmentManager.perTestSetup({
         config: mergedConfig,
         stripe,
       });
-
-      if (previousInstance) {
-        await environmentManager.perTestTeardown(previousInstance);
-      }
 
       cachedPerFileInstance = {
         suiteKey,

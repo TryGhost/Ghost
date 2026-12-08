@@ -1,4 +1,11 @@
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { toast } from 'sonner';
 import {
   AlertDialog,
@@ -294,13 +301,21 @@ export function LeaseAvatar({ className, ...props }: LeaseAvatarProps) {
     }
   };
 
-  const enter = () => {
-    focusOnOpen.current = false;
+  // A touch has no hover, and iOS Safari drops the click of a tap whose hover changes the page.
+  const enter = (event: PointerEvent) => {
+    // A touch keeps a card the mouse just left open, but never opens one.
     clearTimeout(closing.current);
+    if (event.pointerType === 'touch') {
+      return;
+    }
+    focusOnOpen.current = false;
     hovered.current = true;
     setOpen(true);
   };
-  const leave = () => {
+  const leave = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') {
+      return;
+    }
     clearTimeout(closing.current);
     closing.current = setTimeout(() => {
       // Only a card the pointer opened closes when the pointer goes.
