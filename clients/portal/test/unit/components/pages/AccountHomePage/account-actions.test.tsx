@@ -24,10 +24,9 @@ describe('AccountActions', () => {
     });
 
     test('shows Podcasts when transistor lab is enabled and API returns member: true', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: true, shows: ['show-1'] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        Response.json({ member: true, shows: ['show-1'] }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -39,10 +38,7 @@ describe('AccountActions', () => {
     });
 
     test('does not show Podcasts when API returns member: false', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: false, shows: [] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(Response.json({ member: false, shows: [] }));
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -55,10 +51,9 @@ describe('AccountActions', () => {
     test('does not show Podcasts when transistor lab is disabled', () => {
       const siteWithoutTransistor = { ...getSiteData(), labs: {} };
 
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: true, shows: ['show-1'] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(
+        Response.json({ member: true, shows: ['show-1'] }),
+      );
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site: siteWithoutTransistor, member },
@@ -80,10 +75,7 @@ describe('AccountActions', () => {
     });
 
     test('does not show Podcasts when API returns non-ok response', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: false,
-        status: 500,
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(new Response(null, { status: 500 }));
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -94,12 +86,7 @@ describe('AccountActions', () => {
     });
 
     test('does not show Podcasts when API returns invalid JSON', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => {
-          throw new SyntaxError('Unexpected token');
-        },
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(new Response('Unexpected token'));
 
       const { queryByText } = render(<AccountActions />, {
         overrideContext: { site, member },
@@ -110,10 +97,7 @@ describe('AccountActions', () => {
     });
 
     test('calls Transistor API with correct member UUID', async () => {
-      vi.spyOn(window, 'fetch').mockResolvedValue({
-        ok: true,
-        json: async () => ({ member: true, shows: [] }),
-      });
+      vi.spyOn(window, 'fetch').mockResolvedValue(Response.json({ member: true, shows: [] }));
 
       render(<AccountActions />, {
         overrideContext: { site, member },
@@ -153,11 +137,11 @@ describe('AccountActions', () => {
     });
 
     test('profile section is keyboard-activatable and opens the edit profile page', () => {
-      const { getByText, mockDoActionFn } = render(<AccountActions />, {
+      const { getByRole, mockDoActionFn } = render(<AccountActions />, {
         overrideContext: { site, member },
       });
 
-      const profileRow = getByText('test@example.com').closest('section');
+      const profileRow = getByRole('button', { name: /^Account/ });
       expect(profileRow).toHaveAttribute('role', 'button');
       expect(profileRow).toHaveAttribute('tabindex', '0');
 
@@ -180,12 +164,11 @@ describe('AccountActions', () => {
     });
 
     test('clicking the Edit button does not double-trigger the section', () => {
-      const { container, mockDoActionFn } = render(<AccountActions />, {
+      const { getByText, mockDoActionFn } = render(<AccountActions />, {
         overrideContext: { site, member },
       });
 
-      const editBtn = container.querySelector('[data-test-button="edit-profile"]');
-      fireEvent.click(editBtn);
+      fireEvent.click(getByText('Edit'));
 
       const switchPageCalls = mockDoActionFn.mock.calls.filter((call) => call[0] === 'switchPage');
       expect(switchPageCalls).toHaveLength(1);

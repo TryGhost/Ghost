@@ -6,22 +6,25 @@ import { t } from '../../../../utils/i18n';
 
 function EmailNewsletterAction() {
   const { member, site, doAction } = useContext(AppContext);
+  if (!member) {
+    throw new TypeError('This page requires an authenticated member');
+  }
   const { newsletters } = member;
 
   const subscribed = !!newsletters?.length;
   const label = subscribed ? t('Subscribed') : t('Unsubscribed');
   const onToggleSubscription = () => {
     const siteNewsletters = getSiteNewsletters({ site });
-    const subscribedNewsletters = !member?.newsletters?.length ? siteNewsletters : [];
+    const subscribedNewsletters = !member.newsletters?.length ? siteNewsletters : [];
     doAction('updateNewsletterPreference', { newsletters: subscribedNewsletters });
   };
 
   return (
     <section
+      aria-pressed={subscribed}
       className="gh-portal-list-clickable"
       role="button"
       tabIndex={0}
-      aria-pressed={subscribed}
       onClick={onToggleSubscription}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) {
@@ -40,6 +43,7 @@ function EmailNewsletterAction() {
           {hasMemberGotEmailSuppression({ member }) && subscribed && (
             <button
               className="gh-portal-btn-text gh-email-faq-page-button"
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 doAction('switchPage', { page: 'emailReceivingFAQ', lastPage: 'accountHome' });
@@ -52,14 +56,12 @@ function EmailNewsletterAction() {
       </div>
       <div onClick={(e) => e.stopPropagation()}>
         <Switch
+          checked={subscribed}
           dataTestId="default-newsletter-toggle"
           id="default-newsletter-toggle"
           label={t('Email newsletter')}
-          onToggle={(e) => {
-            onToggleSubscription(e, subscribed);
-          }}
-          checked={subscribed}
           presentational={true}
+          onToggle={onToggleSubscription}
         />
       </div>
     </section>

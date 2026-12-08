@@ -1,5 +1,6 @@
 import AppContext from '../../../../app-context';
 import { useContext } from 'react';
+import type { ContextType } from 'react';
 import {
   hasCommentsEnabled,
   hasMultipleNewsletters,
@@ -15,7 +16,11 @@ import EmailPreferencesAction from './email-preferences-action';
 import useIntegrations from './use-integrations';
 import { t } from '../../../../utils/i18n';
 
-const shouldShowEmailPreferences = (site, member) => {
+type PortalContext = ContextType<typeof AppContext>;
+type Site = PortalContext['site'];
+type Member = NonNullable<PortalContext['member']>;
+
+const shouldShowEmailPreferences = (site: Site, member: Member) => {
   return (
     (hasMultipleNewsletters({ site }) && hasNewsletterSendingEnabled({ site })) ||
     hasCommentsEnabled({ site }) ||
@@ -23,7 +28,7 @@ const shouldShowEmailPreferences = (site, member) => {
   );
 };
 
-const shouldShowEmailNewsletterAction = (site) => {
+const shouldShowEmailNewsletterAction = (site: Site) => {
   return (
     !hasMultipleNewsletters({ site }) &&
     hasNewsletterSendingEnabled({ site }) &&
@@ -33,7 +38,6 @@ const shouldShowEmailNewsletterAction = (site) => {
 
 const AccountActions = () => {
   const { member, doAction, site } = useContext(AppContext);
-  const { email } = member;
   const { transistor } = useIntegrations();
 
   const openEditProfile = () => {
@@ -42,6 +46,11 @@ const AccountActions = () => {
       lastPage: 'accountHome',
     });
   };
+
+  if (!member) {
+    throw new TypeError('This page requires an authenticated member');
+  }
+  const { email } = member;
 
   const showEmailPreferences = shouldShowEmailPreferences(site, member);
   const showEmailNewsletterAction = shouldShowEmailNewsletterAction(site);
@@ -71,9 +80,9 @@ const AccountActions = () => {
             <p>{email}</p>
           </div>
           <span
-            data-test-button="edit-profile"
-            className="gh-portal-list-action"
             aria-hidden="true"
+            className="gh-portal-list-action"
+            data-test-button="edit-profile"
           >
             {t('Edit')}
           </span>
