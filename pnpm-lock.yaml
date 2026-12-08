@@ -343,8 +343,8 @@ catalogs:
       specifier: 4.3.5
       version: 4.3.5
     '@tanstack/react-query':
-      specifier: 5.108.4
-      version: 5.108.4
+      specifier: 5.108.5
+      version: 5.108.5
     '@tanstack/react-virtual':
       specifier: 3.14.32
       version: 3.14.32
@@ -962,7 +962,7 @@ importers:
         version: 0.1.11(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.4(@types/react@18.3.32)(react@18.3.1)
+        version: 5.108.5(@types/react@18.3.32)(react@18.3.1)
       '@tryghost/admin-x-framework':
         specifier: workspace:*
         version: link:../admin-x-framework
@@ -1098,7 +1098,7 @@ importers:
         version: 2.0.0
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.4(@types/react@18.3.32)(react@18.3.1)
+        version: 5.108.5(@types/react@18.3.32)(react@18.3.1)
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.32(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -1376,7 +1376,7 @@ importers:
         version: 7.120.4(@types/react@18.3.32)(react@18.3.1)
       '@tanstack/react-query':
         specifier: 'catalog:'
-        version: 5.108.4(@types/react@18.3.32)(react@18.3.1)
+        version: 5.108.5(@types/react@18.3.32)(react@18.3.1)
       '@tryghost/adapter-base-upgrade':
         specifier: workspace:*
         version: link:../../packages/adapters/upgrade-base
@@ -8765,11 +8765,11 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tanstack/query-core@5.108.4':
-    resolution: {integrity: sha512-2Ks5dlLWz4eXJrthOyG0qW3SLt3xx0RrQmAmN0rnmogiaaOYuWiAe6HAm9KE2b2v8nig+vraNz8fsfZ6fF6zFg==}
+  '@tanstack/query-core@5.108.5':
+    resolution: {integrity: sha512-jdRxvdXnM+BnmwRtKUjeSeML/Tqi/Nwe4tzMe9OtnQAZNGDe3fi2W2OeC3Tj1v77o5BtOEJQgjMKXVz+OOxKFQ==}
 
-  '@tanstack/react-query@5.108.4':
-    resolution: {integrity: sha512-GlTa94kfEKTVsbzXe58rFA3GZ0ZE7N1aFtbZAfOS3XxMv8YNn4C+8rsz40LorHLazdm5PsqCroWaYAR+ZkMXMQ==}
+  '@tanstack/react-query@5.108.5':
+    resolution: {integrity: sha512-LdEDnALG7eaWKJ0qkkdU9RsT7DCsy4p4yepOsGbXETfiwI/mXQej3kwuFBQNDN5iJSC8gpmJB+JBI7nhCPooeg==}
     peerDependencies:
       '@types/react': ^18 || ^19
       react: ^18 || ^19
@@ -20112,11 +20112,11 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.1.6(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0)
 
-  '@tanstack/query-core@5.108.4': {}
+  '@tanstack/query-core@5.108.5': {}
 
-  '@tanstack/react-query@5.108.4(@types/react@18.3.32)(react@18.3.1)':
+  '@tanstack/react-query@5.108.5(@types/react@18.3.32)(react@18.3.1)':
     dependencies:
-      '@tanstack/query-core': 5.108.4
+      '@tanstack/query-core': 5.108.5
       react: 18.3.1
     optionalDependencies:
       '@types/react': 18.3.32
