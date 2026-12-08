@@ -1,6 +1,39 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Guidance for agents in this orb, kept as one block in the orb's own AGENTS.md
+# so it reaches only Amp agents here. Written on every resume, so the block is
+# present whether or not a snapshot or restart kept an earlier copy.
+guidance="$HOME/.config/amp/AGENTS.md"
+begin="<!-- Ghost orb guidance: begin -->"
+end="<!-- Ghost orb guidance: end -->"
+block=$(cat <<'EOF'
+# Ghost in this orb
+
+- The orb's `ghost` service, from `.amp/services.yaml`, already runs `pnpm dev`
+  in this checkout on port 2370. While it runs, `pnpm dev:up` cannot start
+  Ghost and `pnpm dev:down` does not stop it.
+- Before you switch branches or run `pnpm dev:up`, check whether
+  `amp orb service status ghost` shows the service running. If it does, wait
+  until `curl -sf -o /dev/null localhost:2370/ghost/api/admin/site/` succeeds,
+  then run `amp orb service stop ghost`. Stopping it while Ghost is still
+  migrating the database leaves the migration lock held, and Ghost will not
+  boot again until the database is reset.
+- If the check never succeeds, read `amp orb service logs ghost`.
+EOF
+)
+mkdir -p "$(dirname "$guidance")"
+[[ -e "$guidance" ]] || : >"$guidance"
+rest="$(sed "/^${begin}\$/,/^${end}\$/d" "$guidance")"
+next="$(mktemp)"
+printf '%s\n\n%s\n%s\n%s\n' "$rest" "$begin" "$block" "$end" >"$next"
+if cmp -s "$next" "$guidance"; then
+    rm -f "$next"
+else
+    cat "$next" >"$guidance"
+    rm -f "$next"
+fi
+
 if ! systemctl is-active --quiet amp-svc-docker.service || ! systemctl is-active --quiet amp-svc-ghost.service; then
     amp orb services ensure
 fi
