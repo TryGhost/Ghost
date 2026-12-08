@@ -1,8 +1,9 @@
 import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
+import { AutoFillingMap } from '#support/collections';
 import { z } from 'zod';
 import { toDatabaseDate } from '../../lib/db-types/date';
-import type { AutomationsRepository2 } from './automations-repository-2';
+import type { AutomationsRepository2, LockedRunStep } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
 
@@ -146,6 +147,22 @@ const applyPaidSubscriptionChangedFilters = (
   );
 };
 
+/** Filter to steps still pending and locked by their runner. */
+const whereOwnedRunSteps = (
+  query: Knex.QueryBuilder,
+  steps: ReadonlyArray<LockedRunStep>,
+): Knex.QueryBuilder => {
+  const idsByLock = new AutoFillingMap<string, string[]>(() => []);
+  for (const step of steps) {
+    idsByLock.get(step.locked_by).push(step.id);
+  }
+  return query.where('status', 'pending').where((owned) => {
+    for (const [lockedBy, ids] of idsByLock) {
+      owned.orWhere((byLock) => byLock.where('locked_by', lockedBy).whereIn('id', ids));
+    }
+  });
+};
+
 const labelAddedRules = (connection: Connection, labelId: string) =>
   connection('automation_trigger_rules as rule')
     .select(1)
@@ -286,6 +303,32 @@ export const createDatabaseAutomationsRepository2 = ({
       return rows.map((row) => firstActionRevisionRowSchema.parse(row));
     },
 
+    async findNextActionRevision(connection, sourceActionId) {
+      const row: unknown = await connection('automation_action_edges as edge')
+        .select(
+          'action.id as action_id',
+          'revision.id as automation_action_revision_id',
+          'action.type as type',
+          'revision.wait_hours as wait_hours',
+        )
+        .innerJoin('automation_actions as action', 'action.id', 'edge.target_action_id')
+        .innerJoin('automation_action_revisions as revision', 'revision.action_id', 'action.id')
+        .innerJoin('automations as automation', 'automation.id', 'action.automation_id')
+        .where('edge.source_action_id', sourceActionId)
+        .where('automation.status', 'active')
+        .whereNull('action.deleted_at')
+        .where(
+          'revision.created_at',
+          connection('automation_action_revisions')
+            .max('created_at')
+            .where('action_id', connection.ref('action.id')),
+        )
+        .orderBy('revision.created_at', 'desc')
+        .orderBy('revision.id', 'desc')
+        .first();
+      return row === undefined ? null : nextActionRevisionRowSchema.parse(row);
+    },
+
     async getMemberEnrollments(connection, memberId) {
       const ids = await connection('automation_runs')
         .distinct()
@@ -335,10 +378,12 @@ export const createDatabaseAutomationsRepository2 = ({
         );
     },
 
-    async incrementEmailSentCount(connection, revisionId) {
+    async incrementEmailSentCount(connection, revisionId, count) {
       await connection('automation_action_revisions')
         .where('id', revisionId)
-        .update({ email_sent_count: connection.raw('COALESCE(email_sent_count, 0) + 1') });
+        .update({
+          email_sent_count: connection.raw('COALESCE(email_sent_count, 0) + ?', [count]),
+        });
     },
 
     async insertActions(connection, toInsert) {
@@ -347,12 +392,16 @@ export const createDatabaseAutomationsRepository2 = ({
       }
     },
 
-    async insertEmailRecipient(connection, toInsert) {
-      await connection('automated_email_recipients').insert({
-        ...toInsert,
-        created_at: toDatabaseDate(toInsert.created_at),
-        updated_at: toDatabaseDate(toInsert.updated_at),
-      });
+    async insertEmailRecipients(connection, toInsert) {
+      if (toInsert.length > 0) {
+        await connection('automated_email_recipients').insert(
+          toInsert.map((recipient) => ({
+            ...recipient,
+            created_at: toDatabaseDate(recipient.created_at),
+            updated_at: toDatabaseDate(recipient.updated_at),
+          })),
+        );
+      }
     },
 
     async insertRunSteps(connection, toInsert) {
@@ -452,6 +501,31 @@ export const createDatabaseAutomationsRepository2 = ({
       return new Set(rows.map((row) => emailRecipientIdRowSchema.parse(row).id));
     },
 
+    async lockOwnedRunSteps(connection, steps) {
+      if (steps.length === 0) {
+        return new Set<string>();
+      }
+      // Filter on the primary key alone so this locks only the requested rows.
+      // With the ownership conditions in the query, MySQL can choose the status
+      // index and lock every pending step it scans.
+      const rows: unknown = await connection('automation_run_steps')
+        .select('id', 'status', 'locked_by')
+        .whereIn(
+          'id',
+          steps.map((step) => step.id),
+        )
+        .orderBy('id')
+        .forUpdate();
+      const lockedByStepId = new Map(steps.map((step) => [step.id, step.locked_by]));
+      return new Set(
+        z
+          .array(z.object({ id: z.string(), status: z.string(), locked_by: z.string().nullable() }))
+          .parse(rows)
+          .filter((row) => row.status === 'pending' && row.locked_by === lockedByStepId.get(row.id))
+          .map((row) => row.id),
+      );
+    },
+
     async setEmailRecipientClickedAt(connection, recipientId, clickedAt) {
       const updated = await connection('automated_email_recipients')
         .where({ id: recipientId })
@@ -486,7 +560,10 @@ export const createDatabaseAutomationsRepository2 = ({
         .update(updates);
     },
 
-    async updateLockedRunStep(connection, step, changes) {
+    async updateLockedRunSteps(connection, steps, changes) {
+      if (steps.length === 0) {
+        return 0;
+      }
       const statusChanges =
         changes.status === 'pending'
           ? {
@@ -502,17 +579,12 @@ export const createDatabaseAutomationsRepository2 = ({
               status: changes.status,
               finished_at: toDatabaseDate(changes.finished_at),
             };
-      const updated = await connection('automation_run_steps')
-        .update({
-          ...statusChanges,
-          updated_at: toDatabaseDate(changes.updated_at),
-          locked_by: null,
-          locked_at: null,
-        })
-        .where('id', step.id)
-        .where('status', 'pending')
-        .where('locked_by', step.locked_by);
-      return updated > 0;
+      return await whereOwnedRunSteps(connection('automation_run_steps'), steps).update({
+        ...statusChanges,
+        updated_at: toDatabaseDate(changes.updated_at),
+        locked_by: null,
+        locked_at: null,
+      });
     },
 
     withConnection: (fn) => fn(knex),

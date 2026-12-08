@@ -76,7 +76,7 @@ describe('Automation run history from the execution', function () {
       created_at: new Date(),
     };
     await db('members').insert(member);
-    repository = createDatabaseAutomationsRepository({ knex: db, fakeWaitHoursMultiplier: null });
+    repository = createDatabaseAutomationsRepository({ knex: db });
     automationsApi2 = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex: db }),
       fakeWaitHoursMultiplier: null,
@@ -264,7 +264,7 @@ describe('Automation run history from the execution', function () {
     await db('automation_run_steps')
       .where('id', pendingEmail.id)
       .update({ step_attempts: MAX_ATTEMPTS - 1 });
-    sinon.stub(pollOptions.automationsApi, 'finishStepAndEnqueueNext').callsFake(async () => {
+    sinon.stub(pollOptions.automationsApi, 'finishStepsAndEnqueueNext').callsFake(async () => {
       clock.setSystemTime(new Date('2026-09-16T12:00:06Z'));
       throw new Error('Could not enqueue the next action');
     });

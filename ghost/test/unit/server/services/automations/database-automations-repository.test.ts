@@ -767,7 +767,6 @@ describe('automations repository', function () {
     knex = await createDatabase();
     repo = createDatabaseAutomationsRepository({
       knex,
-      fakeWaitHoursMultiplier: null,
     });
   });
 
@@ -2168,7 +2167,6 @@ describe('automations repository', function () {
 
       repo = createDatabaseAutomationsRepository({
         knex: mockKnex,
-        fakeWaitHoursMultiplier: null,
       });
     };
 
@@ -2501,7 +2499,24 @@ describe('automations repository', function () {
     });
   });
 
-  describe('finishStepAndEnqueueNext', function () {
+  describe('finishStepsAndEnqueueNext', function () {
+    let fakeWaitHoursMultiplier: number | null;
+
+    beforeEach(function () {
+      fakeWaitHoursMultiplier = null;
+    });
+
+    const finishStepsAndEnqueueNext = (steps: AutomationStepToRun[]) =>
+      createAutomationsApi2({
+        repository: createDatabaseAutomationsRepository2({ knex }),
+        domainEvents: { dispatch: () => {} },
+        labs: { isSet: () => true },
+        fakeWaitHoursMultiplier,
+      }).finishStepsAndEnqueueNext(steps);
+
+    const finishStepAndEnqueueNext = async (step: AutomationStepToRun) =>
+      (await finishStepsAndEnqueueNext([step])).get(step.id) ?? null;
+
     it('finishes a locked step and enqueues the next action revision', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const action = await getActionByIndex(automation.id, 0);
@@ -2514,7 +2529,7 @@ describe('automations repository', function () {
       const lockedStep = await getStepById(step.id);
 
       const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const nextReadyAt = await finishStepAndEnqueueNext(step);
       const afterFinish = Date.now();
 
       assert(nextReadyAt);
@@ -2553,7 +2568,7 @@ describe('automations repository', function () {
       const step = await getLockedStep(stepRow.id);
 
       const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const nextReadyAt = await finishStepAndEnqueueNext(step);
       const afterFinish = Date.now();
 
       assert(nextReadyAt);
@@ -2562,10 +2577,7 @@ describe('automations repository', function () {
     });
 
     it('uses the fake wait hours multiplier when configured', async function () {
-      repo = createDatabaseAutomationsRepository({
-        knex,
-        fakeWaitHoursMultiplier: FAKE_WAIT_HOURS_MULTIPLIER,
-      });
+      fakeWaitHoursMultiplier = FAKE_WAIT_HOURS_MULTIPLIER;
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const sendEmailAction = await getActionByIndex(automation.id, 1);
       assert.equal(sendEmailAction.action_type, 'send_email');
@@ -2576,7 +2588,7 @@ describe('automations repository', function () {
       const step = await getLockedStep(stepRow.id);
 
       const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const nextReadyAt = await finishStepAndEnqueueNext(step);
       const afterFinish = Date.now();
 
       assert(nextReadyAt);
@@ -2593,8 +2605,8 @@ describe('automations repository', function () {
       });
       const step = await getLockedStep(stepRow.id);
 
-      const firstNextReadyAt = await repo.finishStepAndEnqueueNext(step);
-      const secondNextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const firstNextReadyAt = await finishStepAndEnqueueNext(step);
+      const secondNextReadyAt = await finishStepAndEnqueueNext(step);
 
       assert(firstNextReadyAt);
       assert.equal(secondNextReadyAt, null);
@@ -2626,7 +2638,7 @@ describe('automations repository', function () {
           })
           .where('id', automation.id);
 
-        const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+        const nextReadyAt = await finishStepAndEnqueueNext(step);
 
         assert.equal(nextReadyAt, null);
 
@@ -2658,7 +2670,7 @@ describe('automations repository', function () {
         })
         .where('id', stepRow.id);
 
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const nextReadyAt = await finishStepAndEnqueueNext(step);
 
       assert.equal(nextReadyAt, null);
 
@@ -2672,6 +2684,60 @@ describe('automations repository', function () {
       assert.equal(allSteps.length, 1);
     });
 
+    it('finishes steps together, skipping a reclaimed step and keeping each priority', async function () {
+      const automation = await getAutomationBySlug('member-welcome-email-free');
+      const action = await getActionByIndex(automation.id, 0);
+      const nextAction = await getActionByIndex(automation.id, 1);
+      const runs = [
+        await insertRun(automation.id),
+        await insertRun(automation.id),
+        await insertRun(automation.id),
+      ];
+      const stepRows = [
+        await insertStep(runs[0].id, action.revision_id, {
+          ready_at: new Date(Date.now() - 1000).toISOString(),
+          priority: 10,
+        }),
+        await insertStep(runs[1].id, action.revision_id, {
+          ready_at: new Date(Date.now() - 1000).toISOString(),
+          priority: 20,
+        }),
+        await insertStep(runs[2].id, action.revision_id, {
+          ready_at: new Date(Date.now() - 1000).toISOString(),
+          priority: 30,
+        }),
+      ];
+      const { steps } = await repo.fetchAndLockSteps(10);
+      assert.deepEqual(
+        steps.map((step) => step.id).toSorted(),
+        stepRows.map((row) => row.id).toSorted(),
+      );
+      await knex('automation_run_steps')
+        .update({ locked_by: 'other-runner-lock' })
+        .where('id', stepRows[1].id);
+
+      const finished = await finishStepsAndEnqueueNext(steps);
+
+      assert.deepEqual(
+        [...finished.keys()].toSorted(),
+        [stepRows[0].id, stepRows[2].id].toSorted(),
+      );
+      assert.equal((await getStepById(stepRows[0].id)).status, 'finished');
+      assert.equal((await getStepById(stepRows[1].id)).status, 'pending');
+      assert.equal((await getStepById(stepRows[1].id)).locked_by, 'other-runner-lock');
+      assert.equal((await getStepById(stepRows[2].id)).status, 'finished');
+
+      const nextSteps = await Promise.all(runs.map((run) => getStepsByRunId(run.id)));
+      assert.deepEqual(
+        nextSteps.map((runSteps) =>
+          runSteps
+            .filter((step) => step.automation_action_revision_id === nextAction.revision_id)
+            .map((step) => step.priority),
+        ),
+        [[10], [], [30]],
+      );
+    });
+
     it('returns null and does not enqueue when there is no next action', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const lastAction = await getActionByIndex(automation.id, 3);
@@ -2681,7 +2747,7 @@ describe('automations repository', function () {
       });
       const step = await getLockedStep(stepRow.id);
 
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const nextReadyAt = await finishStepAndEnqueueNext(step);
 
       assert.equal(nextReadyAt, null);
 
@@ -2725,7 +2791,7 @@ describe('automations repository', function () {
       assert.equal(updatedNextAction.wait_hours, 96);
 
       const beforeFinish = Date.now();
-      const nextReadyAt = await repo.finishStepAndEnqueueNext(step);
+      const nextReadyAt = await finishStepAndEnqueueNext(step);
       const afterFinish = Date.now();
 
       assert(nextReadyAt);

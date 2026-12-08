@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { setTimeout as sleep } from 'node:timers/promises';
 import sinon from 'sinon';
 import logging from '@tryghost/logging';
 
@@ -58,6 +57,7 @@ type PollOptionsStubs = PollOptions & {
 };
 
 type MemberFixture = {
+  id: string;
   email: string;
   name: string;
   status: string;
@@ -68,11 +68,18 @@ type MemberFixture = {
   labels: { id: string }[];
 };
 
+// The event and step of a `logging` call.
+const loggedEvent = (log: unknown) => {
+  const { system } = log as { system: { event: string; step_id?: string } };
+  return [system.event, system.step_id];
+};
+
 const fake = <TFunction extends (..._args: never[]) => unknown>(): StubbedFunction<TFunction> =>
   sinon.stub<Parameters<TFunction>, ReturnType<TFunction>>();
 
 function buildMember(attrs: Partial<MemberFixture> = {}) {
   const values: MemberFixture = {
+    id: 'member-id',
     email: 'member@example.com',
     name: 'Test Member',
     status: 'free',
@@ -85,6 +92,7 @@ function buildMember(attrs: Partial<MemberFixture> = {}) {
   };
 
   return {
+    id: values.id,
     get(key: keyof MemberFixture): string | boolean | null | unknown[] {
       return values[key];
     },
@@ -153,10 +161,16 @@ describe('automations poll', function () {
   let scheduleAutomationEmailAnalyticsJob: sinon.SinonStub;
   let options: PollOptionsStubs;
   let settingsCacheGet: sinon.SinonStub;
-  let memberFindOne: sinon.SinonStub<
-    [{ id: string }, unknown?],
-    Promise<ReturnType<typeof buildMember> | null>
-  >;
+  // Each claimed member, as the poller's one member query would load it.
+  let loadMember: sinon.SinonStub<[{ id: string }], Promise<ReturnType<typeof buildMember> | null>>;
+  let memberQueries: { ids: string[]; withRelated: string[] }[];
+  // Steps whose finish succeeded, in order, whether finished together or alone.
+  let finishedSteps: Parameters<AutomationsApi['finishStepsAndEnqueueNext']>[0][number][];
+  // Finishing any batch that contains one of these steps fails.
+  let finishFailures: Set<string>;
+  let nextReadyAts: Map<string, Date | null>;
+  const recordedEmails = () =>
+    automationsApi.recordEmailsSent.getCalls().flatMap((call) => call.args[0]);
   let clock: sinon.SinonFakeTimers;
 
   beforeEach(function () {
@@ -171,9 +185,17 @@ describe('automations poll', function () {
         steps: [],
         nextStepReadyAt: null,
       }),
-      finishStepAndEnqueueNext: fake<AutomationsApi['finishStepAndEnqueueNext']>().resolves(null),
+      finishStepsAndEnqueueNext: fake<AutomationsApi['finishStepsAndEnqueueNext']>().callsFake(
+        async (steps) => {
+          if (steps.some((step) => finishFailures.has(step.id))) {
+            throw new Error('finish failed');
+          }
+          finishedSteps.push(...steps);
+          return new Map(steps.map((step) => [step.id, nextReadyAts.get(step.id) ?? null]));
+        },
+      ),
       markStepTerminal: fake<AutomationsApi['markStepTerminal']>().resolves(true),
-      recordEmailSent: fake<AutomationsApi['recordEmailSent']>().resolves(),
+      recordEmailsSent: fake<AutomationsApi['recordEmailsSent']>().resolves(),
       retryStep: fake<AutomationsApi['retryStep']>().resolves(true),
     };
 
@@ -199,7 +221,28 @@ describe('automations poll', function () {
     settingsCacheGet = sinon.stub(settingsCache, 'get');
     settingsCacheGet.withArgs('email_track_clicks').returns(false);
     settingsCacheGet.withArgs('email_track_opens').returns(false);
-    memberFindOne = sinon.stub(Member, 'findOne').resolves(buildMember());
+    finishedSteps = [];
+    finishFailures = new Set();
+    nextReadyAts = new Map();
+    memberQueries = [];
+    loadMember = sinon.stub<[{ id: string }], Promise<ReturnType<typeof buildMember> | null>>();
+    loadMember.resolves(buildMember());
+    sinon.stub(Member, 'where').callsFake((column: string, operator: string, ids: string[]) => {
+      assert.equal(column, 'id');
+      assert.equal(operator, 'in');
+      return {
+        fetchAll: async ({ withRelated }: { withRelated: string[] }) => {
+          memberQueries.push({ ids, withRelated });
+          const members = await Promise.all(
+            ids.map(async (id) => {
+              const member = await loadMember({ id });
+              return member && { ...member, id };
+            }),
+          );
+          return { models: members.filter((member) => member !== null) };
+        },
+      };
+    });
   });
 
   afterEach(function () {
@@ -223,20 +266,19 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextStepReadyAt);
   });
 
-  it('keeps processing other steps if one step execution fails', async function () {
+  it('finishes steps one at a time and retries only the failing one when finishing them together fails', async function () {
     const step1 = buildWaitStep({ id: 'step-1' });
     const step2 = buildWaitStep({ id: 'step-2' });
     const pollStart = Date.now();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step1, step2], nextStepReadyAt: null });
-    automationsApi.finishStepAndEnqueueNext.withArgs(step1).rejects(new Error('finish failed'));
-    automationsApi.finishStepAndEnqueueNext.withArgs(step2).resolves();
+    finishFailures.add(step1.id);
 
     await poll(options);
 
     const retryAt = automationsApi.retryStep.firstCall.args[1];
     assert.ok(Math.abs(retryAt.getTime() - (pollStart + RETRY_DELAY_MS)) < 2000);
-    sinon.assert.calledWith(automationsApi.finishStepAndEnqueueNext, step1);
-    sinon.assert.calledWith(automationsApi.finishStepAndEnqueueNext, step2);
+    assert.deepEqual(automationsApi.finishStepsAndEnqueueNext.firstCall.args[0], [step1, step2]);
+    assert.deepEqual(finishedSteps, [step2]);
     sinon.assert.calledOnceWithExactly(automationsApi.retryStep, step1, retryAt);
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, retryAt);
   });
@@ -258,34 +300,23 @@ describe('automations poll', function () {
     );
   });
 
-  it.each(['without', 'with'] as const)(
-    "wait step completion order doesn't affect when the next poll gets scheduled (wait %s a next step finishes last)",
-    async function (lastStep) {
-      const nextReadyAt = new Date(Date.now() + 60 * 1000);
-      const withNext = buildWaitStep({ id: 'with-next' });
-      const withoutNext = buildWaitStep({ id: 'without-next' });
-      automationsApi.fetchAndLockSteps.resolves({
-        steps: [withNext, withoutNext],
-        nextStepReadyAt: null,
-      });
-      const finishLast = async <T>(value: T): Promise<T> => {
-        await sleep(10);
-        return value;
-      };
-      automationsApi.finishStepAndEnqueueNext
-        .withArgs(withNext)
-        .callsFake(() =>
-          lastStep === 'with' ? finishLast(nextReadyAt) : Promise.resolve(nextReadyAt),
-        );
-      automationsApi.finishStepAndEnqueueNext
-        .withArgs(withoutNext)
-        .callsFake(() => (lastStep === 'without' ? finishLast(null) : Promise.resolve(null)));
+  it('finishes wait steps together and polls when the earliest next step is ready', async function () {
+    const later = new Date(Date.now() + 2 * 60 * 1000);
+    const sooner = new Date(Date.now() + 60 * 1000);
+    const steps = [
+      buildWaitStep({ id: 'later' }),
+      buildWaitStep({ id: 'sooner' }),
+      buildWaitStep({ id: 'last' }),
+    ];
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+    nextReadyAts.set('later', later);
+    nextReadyAts.set('sooner', sooner);
 
-      await poll(options);
+    await poll(options);
 
-      sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
-    },
-  );
+    sinon.assert.calledOnceWithExactly(automationsApi.finishStepsAndEnqueueNext, steps);
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, sooner);
+  });
 
   it('requests a wake-up when the poll claims the most steps it can', async function () {
     automationsApi.fetchAndLockSteps.resolves({
@@ -333,7 +364,7 @@ describe('automations poll', function () {
   it('bails if the member no longer exists', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    Member.findOne.resolves(null);
+    loadMember.resolves(null);
 
     await poll(options);
 
@@ -366,7 +397,7 @@ describe('automations poll', function () {
     });
 
     it('bails out if the member becomes paid', async function () {
-      Member.findOne.resolves(buildMember({ status: 'paid' }));
+      loadMember.resolves(buildMember({ status: 'paid' }));
 
       await poll(options);
 
@@ -382,7 +413,7 @@ describe('automations poll', function () {
       await poll(options);
 
       sinon.assert.notCalled(automationsApi.markStepTerminal);
-      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      assert.deepEqual(finishedSteps, [step]);
       sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
   });
@@ -403,7 +434,7 @@ describe('automations poll', function () {
         ],
       });
       automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-      Member.findOne.resolves(buildMember({ status: 'free' }));
+      loadMember.resolves(buildMember({ status: 'free' }));
 
       await poll(options);
 
@@ -439,11 +470,11 @@ describe('automations poll', function () {
         ],
       });
       automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-      Member.findOne.resolves(buildMember({ status: 'paid', products: [{ id: 'bronze' }] }));
+      loadMember.resolves(buildMember({ status: 'paid', products: [{ id: 'bronze' }] }));
 
       await poll(options);
 
-      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      assert.deepEqual(finishedSteps, [step]);
       sinon.assert.notCalled(automationsApi.markStepTerminal);
     });
 
@@ -473,7 +504,7 @@ describe('automations poll', function () {
       const waitStep = buildWaitStep({ ...attrs, id: 'wait-step' });
       const emailStep = buildEmailStep({ ...attrs, id: 'email-step' });
       const products = [{ id: 'silver' }];
-      Member.findOne.resolves(buildMember({ status: 'paid', products }));
+      loadMember.resolves(buildMember({ status: 'paid', products }));
       automationsApi.fetchAndLockSteps
         .onFirstCall()
         .resolves({ steps: [waitStep], nextStepReadyAt: null });
@@ -482,14 +513,13 @@ describe('automations poll', function () {
         .resolves({ steps: [emailStep], nextStepReadyAt: null });
 
       await poll(options);
-      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, waitStep);
+      assert.deepEqual(finishedSteps, [waitStep]);
       sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
 
       products[0].id = 'gold';
       await poll(options);
 
-      sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
-      sinon.assert.calledWithExactly(automationsApi.finishStepAndEnqueueNext, emailStep);
+      assert.deepEqual(finishedSteps, [waitStep, emailStep]);
       sinon.assert.notCalled(automationsApi.markStepTerminal);
       sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
@@ -518,7 +548,7 @@ describe('automations poll', function () {
         })),
       });
       automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-      Member.findOne.resolves(buildMember({ status: 'paid', products }));
+      loadMember.resolves(buildMember({ status: 'paid', products }));
 
       await poll(options);
 
@@ -527,7 +557,7 @@ describe('automations poll', function () {
         step,
         'member changed tier',
       );
-      sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+      sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
       sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
 
@@ -546,12 +576,12 @@ describe('automations poll', function () {
         ],
       });
       automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-      Member.findOne.resolves(buildMember({ status: 'gift' }));
+      loadMember.resolves(buildMember({ status: 'gift' }));
 
       await poll(options);
 
       sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
-      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      assert.deepEqual(finishedSteps, [step]);
     });
   });
 
@@ -586,7 +616,7 @@ describe('automations poll', function () {
       });
 
       it('bails out for a tier change when the member only matches the From tier', async function () {
-        Member.findOne.resolves(buildMember({ status: 'paid', products: [{ id: 'bronze' }] }));
+        loadMember.resolves(buildMember({ status: 'paid', products: [{ id: 'bronze' }] }));
 
         await poll(options);
 
@@ -595,12 +625,12 @@ describe('automations poll', function () {
           step,
           'member changed tier',
         );
-        sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+        sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
         sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it('bails out for a status change even when the member still has the To tier', async function () {
-        Member.findOne.resolves(buildMember({ status: 'free', products: [{ id: 'silver' }] }));
+        loadMember.resolves(buildMember({ status: 'free', products: [{ id: 'silver' }] }));
 
         await poll(options);
 
@@ -609,26 +639,26 @@ describe('automations poll', function () {
           step,
           'member changed status',
         );
-        sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+        sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
         sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it('continues when the member still matches the To tier', async function () {
-        Member.findOne.resolves(buildMember({ status: 'paid', products: [{ id: 'silver' }] }));
+        loadMember.resolves(buildMember({ status: 'paid', products: [{ id: 'silver' }] }));
 
         await poll(options);
 
-        sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+        assert.deepEqual(finishedSteps, [step]);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
         sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
       it('continues when a gift member still matches the To tier', async function () {
-        Member.findOne.resolves(buildMember({ status: 'gift', products: [{ id: 'silver' }] }));
+        loadMember.resolves(buildMember({ status: 'gift', products: [{ id: 'silver' }] }));
 
         await poll(options);
 
-        sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+        assert.deepEqual(finishedSteps, [step]);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
         sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
@@ -666,7 +696,7 @@ describe('automations poll', function () {
       it('continues when the member remains free', async function () {
         await poll(options);
 
-        sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+        assert.deepEqual(finishedSteps, [step]);
         sinon.assert.notCalled(automationsApi.markStepTerminal);
         sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
@@ -674,7 +704,7 @@ describe('automations poll', function () {
       it.each(['paid', 'gift'])(
         'bails out for a status change when the member becomes %s',
         async function (status) {
-          Member.findOne.resolves(buildMember({ status }));
+          loadMember.resolves(buildMember({ status }));
 
           await poll(options);
 
@@ -683,7 +713,7 @@ describe('automations poll', function () {
             step,
             'member changed status',
           );
-          sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+          sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
           sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
         },
       );
@@ -709,7 +739,7 @@ describe('automations poll', function () {
 
     it('executes for a member with a label', async function () {
       const step = buildEmailStep(labelTrigger);
-      Member.findOne.resolves(
+      loadMember.resolves(
         buildMember({
           status: 'free',
           products: [],
@@ -721,7 +751,7 @@ describe('automations poll', function () {
       await poll(options);
 
       sinon.assert.notCalled(automationsApi.markStepTerminal);
-      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+      assert.deepEqual(finishedSteps, [step]);
       sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
 
@@ -729,7 +759,7 @@ describe('automations poll', function () {
       { step: buildWaitStep(labelTrigger), labels: [] },
       { step: buildEmailStep(labelTrigger), labels: [{ id: 'unrelated-label' }] },
     ])('stops a $step.type step when the trigger label is missing', async ({ step, labels }) => {
-      Member.findOne.resolves(buildMember({ labels }));
+      loadMember.resolves(buildMember({ labels }));
       automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
 
       await poll(options);
@@ -739,7 +769,7 @@ describe('automations poll', function () {
         step,
         'member label removed',
       );
-      sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+      sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
       sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
     });
   });
@@ -747,18 +777,18 @@ describe('automations poll', function () {
   it('ends the automation run if the member unsubscribed from updates & announcements', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    Member.findOne.resolves(buildMember({ enable_updates_and_announcements: false }));
+    loadMember.resolves(buildMember({ enable_updates_and_announcements: false }));
 
     await poll(options);
 
     sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.notCalled(automationsApi.recordEmailSent);
+    sinon.assert.notCalled(automationsApi.recordEmailsSent);
     sinon.assert.calledOnceWithExactly(
       automationsApi.markStepTerminal,
       step,
       'member unsubscribed',
     );
-    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+    sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
   });
 
@@ -766,7 +796,7 @@ describe('automations poll', function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
     automationsApi.markStepTerminal.rejects(new Error('db down'));
-    Member.findOne.resolves(buildMember({ enable_updates_and_announcements: false }));
+    loadMember.resolves(buildMember({ enable_updates_and_announcements: false }));
     const pollStart = Date.now();
 
     await poll(options);
@@ -785,7 +815,7 @@ describe('automations poll', function () {
       const failing = buildEmailStep({ id: 'failing', member_id: 'failing-member' });
       const other = buildEmailStep({ id: 'other', member_id: 'other-member' });
       automationsApi.fetchAndLockSteps.resolves({ steps: [failing, other], nextStepReadyAt: null });
-      memberFindOne.callsFake(async ({ id }) => {
+      loadMember.callsFake(async ({ id }) => {
         const member = buildMember({ email: `${id}@example.com` });
         if (id === 'failing-member') {
           const get = sinon.stub(member, 'get').callThrough();
@@ -806,7 +836,7 @@ describe('automations poll', function () {
         automationsApi.retryStep.getCalls().map((call) => call.args[0].id),
         ['failing'],
       );
-      sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, other);
+      assert.deepEqual(finishedSteps, [other]);
     },
   );
 
@@ -815,13 +845,13 @@ describe('automations poll', function () {
     const wait = buildWaitStep({ id: 'wait' });
     const emails = [buildEmailStep({ id: 'email-1' }), buildEmailStep({ id: 'email-2' })];
     automationsApi.fetchAndLockSteps.resolves({ steps: [wait, ...emails], nextStepReadyAt: null });
-    automationsApi.finishStepAndEnqueueNext.withArgs(wait).resolves(nextReadyAt);
+    nextReadyAts.set(wait.id, nextReadyAt);
     settingsCacheGet.withArgs('email_track_clicks').throws(new Error('settings unavailable'));
 
     await poll(options);
 
     sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, wait);
+    assert.deepEqual(finishedSteps, [wait]);
     assert.deepEqual(
       automationsApi.retryStep
         .getCalls()
@@ -835,7 +865,7 @@ describe('automations poll', function () {
   it('sends email if updates & announcements is unset and the member has newsletter subscriptions', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    Member.findOne.resolves(
+    loadMember.resolves(
       buildMember({
         enable_updates_and_announcements: null,
         newsletters: [{}],
@@ -845,13 +875,13 @@ describe('automations poll', function () {
     await poll(options);
 
     sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+    assert.deepEqual(finishedSteps, [step]);
   });
 
   it('ends the automation run if updates & announcements is unset and the member has no newsletter subscriptions', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    Member.findOne.resolves(
+    loadMember.resolves(
       buildMember({
         enable_updates_and_announcements: null,
         newsletters: [],
@@ -861,13 +891,13 @@ describe('automations poll', function () {
     await poll(options);
 
     sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.notCalled(automationsApi.recordEmailSent);
+    sinon.assert.notCalled(automationsApi.recordEmailsSent);
     sinon.assert.calledOnceWithExactly(
       automationsApi.markStepTerminal,
       step,
       'member unsubscribed',
     );
-    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+    sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
   });
 
@@ -888,13 +918,13 @@ describe('automations poll', function () {
     sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, expectedRecheckAt);
     sinon.assert.notCalled(automationsApi.retryStep);
     sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+    sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
 
     await poll(options);
 
     sinon.assert.calledTwice(options.isEmailVerificationRequired);
     sinon.assert.calledTwice(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
+    assert.deepEqual(finishedSteps, steps);
   });
 
   it('schedules an email verification recheck even if we fail to defer a step', async function () {
@@ -920,7 +950,7 @@ describe('automations poll', function () {
     const nextReadyAt = new Date(Date.now() + 60 * 1000);
     const step = buildEmailStep({ email_design_setting_id: 'design-id' });
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    automationsApi.finishStepAndEnqueueNext.resolves(nextReadyAt);
+    nextReadyAts.set(step.id, nextReadyAt);
 
     await poll(options);
 
@@ -966,21 +996,23 @@ describe('automations poll', function () {
         },
       ],
     });
-    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailSent, {
-      automationActionRevisionId: 'revision-id',
-      automationRunStepId: step.id,
-      mailgunMessageId: `${step.id}.hash@mg.example.com`,
-      memberEmail: 'member@example.com',
-      memberId: 'member-id',
-      memberName: 'Test Member',
-      memberUuid: '00000000-0000-4000-8000-000000000001',
-      trackClicks: false,
-      trackOpens: false,
-    });
+    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailsSent, [
+      {
+        automationActionRevisionId: 'revision-id',
+        automationRunStepId: step.id,
+        mailgunMessageId: `${step.id}.hash@mg.example.com`,
+        memberEmail: 'member@example.com',
+        memberId: 'member-id',
+        memberName: 'Test Member',
+        memberUuid: '00000000-0000-4000-8000-000000000001',
+        trackClicks: false,
+        trackOpens: false,
+      },
+    ]);
     sinon.assert.callOrder(
       memberWelcomeEmailService.sendAutomationEmailBatch,
-      automationsApi.recordEmailSent,
-      automationsApi.finishStepAndEnqueueNext,
+      automationsApi.recordEmailsSent,
+      automationsApi.finishStepsAndEnqueueNext,
       scheduleAutomationEmailAnalyticsJob,
     );
   });
@@ -999,12 +1031,11 @@ describe('automations poll', function () {
         trackOpens: true,
       }),
     );
-    sinon.assert.calledOnceWithExactly(
-      automationsApi.recordEmailSent,
+    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailsSent, [
       sinon.match({
         trackOpens: true,
       }),
-    );
+    ]);
   });
 
   it('does not enable open tracking for the send and recipient when the setting is disabled', async function () {
@@ -1021,12 +1052,11 @@ describe('automations poll', function () {
         trackOpens: false,
       }),
     );
-    sinon.assert.calledOnceWithExactly(
-      automationsApi.recordEmailSent,
+    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailsSent, [
       sinon.match({
         trackOpens: false,
       }),
-    );
+    ]);
   });
 
   it('schedules the email analytics job once per poll', async function () {
@@ -1056,13 +1086,12 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.calledOnceWithExactly(
-      automationsApi.recordEmailSent,
+    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailsSent, [
       sinon.match({
         automationRunStepId: step.id,
         trackClicks: true,
       }),
-    );
+    ]);
     sinon.assert.calledOnceWithExactly(
       memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
@@ -1080,13 +1109,12 @@ describe('automations poll', function () {
 
     await poll(options);
 
-    sinon.assert.calledOnceWithExactly(
-      automationsApi.recordEmailSent,
+    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailsSent, [
       sinon.match({
         automationRunStepId: step.id,
         trackClicks: false,
       }),
-    );
+    ]);
     sinon.assert.calledOnceWithExactly(
       memberWelcomeEmailService.sendAutomationEmailBatch,
       sinon.match({
@@ -1112,33 +1140,35 @@ describe('automations poll', function () {
         trackOpens: true,
       }),
     );
-    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailSent, {
-      automationActionRevisionId: 'revision-id',
-      automationRunStepId: step.id,
-      memberEmail: 'member@example.com',
-      memberId: 'member-id',
-      memberName: 'Test Member',
-      memberUuid: '00000000-0000-4000-8000-000000000001',
-      trackClicks: false,
-      trackOpens: false,
-    });
+    sinon.assert.calledOnceWithExactly(automationsApi.recordEmailsSent, [
+      {
+        automationActionRevisionId: 'revision-id',
+        automationRunStepId: step.id,
+        memberEmail: 'member@example.com',
+        memberId: 'member-id',
+        memberName: 'Test Member',
+        memberUuid: '00000000-0000-4000-8000-000000000001',
+        trackClicks: false,
+        trackOpens: false,
+      },
+    ]);
     sinon.assert.callOrder(
       memberWelcomeEmailService.sendAutomationEmailBatch,
-      automationsApi.recordEmailSent,
-      automationsApi.finishStepAndEnqueueNext,
+      automationsApi.recordEmailsSent,
+      automationsApi.finishStepsAndEnqueueNext,
     );
   });
 
   it('does not retry the email send when recording the automated email recipient fails', async function () {
     const step = buildEmailStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
-    automationsApi.recordEmailSent.rejects(new Error('recipient persistence failed'));
+    automationsApi.recordEmailsSent.rejects(new Error('recipient persistence failed'));
 
     await poll(options);
 
     sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
-    sinon.assert.calledOnce(automationsApi.recordEmailSent);
-    sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+    sinon.assert.calledOnce(automationsApi.recordEmailsSent);
+    assert.deepEqual(finishedSteps, [step]);
     sinon.assert.notCalled(automationsApi.retryStep);
     sinon.assert.notCalled(automationsApi.markStepTerminal);
   });
@@ -1153,7 +1183,7 @@ describe('automations poll', function () {
 
     sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
     sinon.assert.calledOnce(scheduleAutomationEmailAnalyticsJob);
-    sinon.assert.calledOnceWithExactly(automationsApi.finishStepAndEnqueueNext, step);
+    assert.deepEqual(finishedSteps, [step]);
     sinon.assert.notCalled(automationsApi.retryStep);
     sinon.assert.notCalled(automationsApi.markStepTerminal);
   });
@@ -1163,7 +1193,7 @@ describe('automations poll', function () {
     const processedNextReadyAt = new Date(Date.now() + 60 * 1000);
     const step = buildWaitStep();
     automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: pendingReadyAt });
-    automationsApi.finishStepAndEnqueueNext.resolves(processedNextReadyAt);
+    nextReadyAts.set(step.id, processedNextReadyAt);
 
     await poll(options);
 
@@ -1205,7 +1235,7 @@ describe('automations poll', function () {
       `[AUTOMATIONS] Failed to execute automation step ${step.id}`,
     );
     sinon.assert.calledOnce(automationsApi.retryStep);
-    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+    sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
   });
 
   it('logs Mailgun context without the email payload', async function () {
@@ -1232,7 +1262,7 @@ describe('automations poll', function () {
       `[AUTOMATIONS] Failed to execute automation step ${step.id}`,
     );
     sinon.assert.calledOnce(automationsApi.retryStep);
-    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+    sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
   });
 
   it('permanently fails email send failures at the attempt limit', async function () {
@@ -1244,6 +1274,103 @@ describe('automations poll', function () {
 
     sinon.assert.notCalled(automationsApi.retryStep);
     sinon.assert.calledOnceWithExactly(automationsApi.markStepTerminal, step, 'failed');
+  });
+
+  it('loads the members of every claimed step in one query, with the relations their checks need', async function () {
+    const labelRule = {
+      id: 'label-rule',
+      automation_id: 'label-automation',
+      created_at: new Date('2026-01-01T00:00:00Z'),
+      trigger_type: 'label_added' as const,
+      scope: null,
+      product_id: null,
+      label_id: 'label-id',
+      direction: null,
+    };
+    const tierRule = {
+      id: 'tier-rule',
+      automation_id: 'tier-automation',
+      created_at: new Date('2026-01-01T00:00:00Z'),
+      trigger_type: 'paid_subscription_started' as const,
+      scope: 'specific_paid_tier' as const,
+      product_id: 'gold',
+      direction: null,
+    };
+    const steps = [
+      buildWaitStep({
+        id: 'label',
+        member_id: 'label-member',
+        automation_trigger_rules: [labelRule],
+      }),
+      buildWaitStep({ id: 'tier', member_id: 'tier-member', automation_trigger_rules: [tierRule] }),
+      buildEmailStep({ id: 'email', member_id: 'email-member' }),
+      buildEmailStep({ id: 'same-member', member_id: 'email-member' }),
+      buildWaitStep({
+        id: 'inactive',
+        member_id: 'inactive-member',
+        automation_status: 'inactive',
+      }),
+      buildWaitStep({ id: 'over-limit', member_id: 'over-limit-member', step_attempts: 11 }),
+    ];
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+
+    await poll(options);
+
+    assert.equal(memberQueries.length, 1);
+    assert.deepEqual(memberQueries[0].ids.toSorted(), [
+      'email-member',
+      'label-member',
+      'tier-member',
+    ]);
+    assert.deepEqual(memberQueries[0].withRelated.toSorted(), [
+      'labels',
+      'newsletters',
+      'products',
+    ]);
+  });
+
+  it('does not query members when no claimed step needs one', async function () {
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: [buildWaitStep({ automation_status: 'inactive' }), buildWaitStep({ member_id: null })],
+      nextStepReadyAt: null,
+    });
+
+    await poll(options);
+
+    assert.deepEqual(memberQueries, []);
+    sinon.assert.calledTwice(automationsApi.markStepTerminal);
+  });
+
+  it('leaves steps locked and logs each when their members cannot be loaded', async function () {
+    const steps = [buildWaitStep({ id: 'wait' }), buildEmailStep({ id: 'email' })];
+    const inactive = buildWaitStep({ id: 'inactive', automation_status: 'inactive' });
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: [...steps, inactive],
+      nextStepReadyAt: null,
+    });
+    loadMember.rejects(new Error('database unavailable'));
+    const logError = sinon.stub(logging, 'error');
+
+    await poll(options);
+
+    assert.deepEqual(
+      logError
+        .getCalls()
+        .map((call) => loggedEvent(call.args[0]))
+        .toSorted(),
+      [
+        ['automations.poll.step_failed', 'email'],
+        ['automations.poll.step_failed', 'wait'],
+      ],
+    );
+    sinon.assert.calledOnceWithExactly(
+      automationsApi.markStepTerminal,
+      inactive,
+      'automation disabled',
+    );
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.notCalled(automationsApi.retryStep);
+    sinon.assert.notCalled(automationsApi.finishStepsAndEnqueueNext);
   });
 
   describe('batched email sends', function () {
@@ -1261,7 +1388,7 @@ describe('automations poll', function () {
       call.args[0].recipients.map(({ stepId, member }) => `${stepId}:${member.email}`);
 
     beforeEach(function () {
-      memberFindOne.callsFake(async ({ id }) => buildMember({ email: id }));
+      loadMember.callsFake(async ({ id }) => buildMember({ email: id }));
     });
 
     it('sends one call per action revision', async function () {
@@ -1289,7 +1416,24 @@ describe('automations poll', function () {
           ['revision-b', 'Subject for revision-b'],
         ],
       );
-      assert.equal(automationsApi.finishStepAndEnqueueNext.callCount, 5);
+      // Each call's steps, and the wait steps, finish together.
+      assert.deepEqual(
+        automationsApi.finishStepsAndEnqueueNext
+          .getCalls()
+          .map((call) => call.args[0].map(({ id }) => id))
+          .toSorted(),
+        [['a1', 'a2'], ['b1', 'b2'], ['wait']],
+      );
+      assert.deepEqual(
+        automationsApi.recordEmailsSent
+          .getCalls()
+          .map((call) => call.args[0].map(({ automationRunStepId }) => automationRunStepId))
+          .toSorted(),
+        [
+          ['a1', 'a2'],
+          ['b1', 'b2'],
+        ],
+      );
     });
 
     it('puts repeated email addresses into another batch for the same revision', async function () {
@@ -1350,11 +1494,11 @@ describe('automations poll', function () {
         ['a1', 'a2'],
       );
       assert.deepEqual(
-        automationsApi.recordEmailSent.getCalls().map((call) => call.args[0].automationRunStepId),
+        recordedEmails().map(({ automationRunStepId }) => automationRunStepId),
         ['b1', 'b2'],
       );
       assert.deepEqual(
-        automationsApi.finishStepAndEnqueueNext.getCalls().map((call) => call.args[0].id),
+        finishedSteps.map(({ id }) => id),
         ['b1', 'b2'],
       );
       sinon.assert.notCalled(automationsApi.markStepTerminal);
@@ -1365,19 +1509,17 @@ describe('automations poll', function () {
       const steps = [buildSendStep('s1', 'revision-a'), buildSendStep('s2', 'revision-a')];
       automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
       memberWelcomeEmailService.sendAutomationEmailBatch.callsFake(sendWithMessageIds);
-      automationsApi.finishStepAndEnqueueNext.withArgs(steps[0]).rejects(new Error('db down'));
+      finishFailures.add(steps[0].id);
 
       await poll(options);
 
       sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
       assert.deepEqual(
-        automationsApi.recordEmailSent
-          .getCalls()
-          .map(({ args: [recipient] }) => [
-            recipient.automationRunStepId,
-            recipient.memberEmail,
-            recipient.mailgunMessageId,
-          ]),
+        recordedEmails().map((recipient) => [
+          recipient.automationRunStepId,
+          recipient.memberEmail,
+          recipient.mailgunMessageId,
+        ]),
         [
           ['s1', 's1@example.com', 's1.hash@mg.example.com'],
           ['s2', 's2@example.com', 's2.hash@mg.example.com'],
@@ -1387,6 +1529,36 @@ describe('automations poll', function () {
         automationsApi.retryStep.getCalls().map((call) => call.args[0].id),
         ['s1'],
       );
+    });
+
+    it('records sent emails one at a time when recording them together fails, without retrying any', async function () {
+      const steps = ['s1', 's2', 's3'].map((id) => buildSendStep(id, 'revision-a'));
+      automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+      automationsApi.recordEmailsSent.callsFake(async (sent) => {
+        if (sent.length > 1 || sent[0]?.automationRunStepId === 's2') {
+          throw new Error('recipient persistence failed');
+        }
+      });
+      const logError = sinon.stub(logging, 'error');
+
+      await poll(options);
+
+      sinon.assert.calledOnce(memberWelcomeEmailService.sendAutomationEmailBatch);
+      assert.deepEqual(
+        automationsApi.recordEmailsSent
+          .getCalls()
+          .map((call) => call.args[0].map(({ automationRunStepId }) => automationRunStepId)),
+        [['s1', 's2', 's3'], ['s1'], ['s2'], ['s3']],
+      );
+      assert.deepEqual(
+        logError.getCalls().map((call) => loggedEvent(call.args[0])),
+        [
+          ['automations.poll.batch_recipient_persistence_failed', undefined],
+          ['automations.poll.recipient_persistence_failed', 's2'],
+        ],
+      );
+      assert.deepEqual(finishedSteps, steps);
+      sinon.assert.notCalled(automationsApi.retryStep);
     });
 
     it('retries only a step the sender returned no result for', async function () {
@@ -1401,11 +1573,11 @@ describe('automations poll', function () {
       await poll(options);
 
       assert.deepEqual(
-        automationsApi.recordEmailSent.getCalls().map((call) => call.args[0].automationRunStepId),
+        recordedEmails().map(({ automationRunStepId }) => automationRunStepId),
         ['s2'],
       );
       assert.deepEqual(
-        automationsApi.finishStepAndEnqueueNext.getCalls().map((call) => call.args[0].id),
+        finishedSteps.map(({ id }) => id),
         ['s2'],
       );
       assert.deepEqual(
@@ -1421,7 +1593,7 @@ describe('automations poll', function () {
         buildSendStep('inactive', 'revision-a', { automation_status: 'inactive' }),
         buildSendStep('missing', 'revision-a'),
       ];
-      memberFindOne.callsFake(async ({ id }) => {
+      loadMember.callsFake(async ({ id }) => {
         if (id === 'missing@example.com') {
           return null;
         }
