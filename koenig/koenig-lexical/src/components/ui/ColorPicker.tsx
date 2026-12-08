@@ -137,7 +137,7 @@ interface CustomSwatch {
 
 type ColorSwatchData = HexSwatch | AccentSwatch | TransparentSwatch;
 
-type Swatch = ColorSwatchData | CustomSwatch;
+export type Swatch = ColorSwatchData | CustomSwatch;
 
 interface ColorSwatchProps {
     swatch: ColorSwatchData;
