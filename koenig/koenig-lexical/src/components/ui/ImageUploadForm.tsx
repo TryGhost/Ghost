@@ -13,7 +13,7 @@ export function ImageUploadForm({onFileChange, fileInputRef, mimeTypes = ['image
     const accept = mimeTypes.join(',');
 
     return (
-        <form onChange={onFileChange as unknown as React.FormEventHandler<HTMLFormElement>}>
+        <form>
             <input
                 ref={fileInputRef}
                 accept={accept}
@@ -22,6 +22,7 @@ export function ImageUploadForm({onFileChange, fileInputRef, mimeTypes = ['image
                 multiple={multiple}
                 name="image-input"
                 type='file'
+                onChange={onFileChange}
                 onClick={e => e.stopPropagation()}
             />
         </form>
