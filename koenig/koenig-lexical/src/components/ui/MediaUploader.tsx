@@ -6,7 +6,7 @@ import clsx from 'clsx';
 import {IconButton} from './IconButton';
 import {MediaPlaceholder} from './MediaPlaceholder';
 import {ProgressBar} from './ProgressBar';
-import {createFileInputChangeFromBlob} from '../../utils/createFileInputChange';
+import {createFileInputChange} from '../../utils/createFileInputChange';
 import {openFileSelection} from '../../utils/openFileSelection';
 import {useRef} from 'react';
 import type {FileInputChange} from '../../utils/createFileInputChange';
@@ -127,8 +127,8 @@ export function MediaUploader({
                     {additionalActions}
                     { isPinturaEnabled && <IconButton Icon={WandIcon} label="Edit" onClick={() => openImageEditor?.({
                         image: src || '',
-                        handleSave: (editedImage: Blob) => {
-                            onFileChange(createFileInputChangeFromBlob(editedImage));
+                        handleSave: (editedImage) => {
+                            onFileChange(createFileInputChange(editedImage));
                         }
                     })} /> }
                     <IconButton dataTestId="media-upload-remove" Icon={DeleteIcon} label="Delete" onClick={onRemove} />

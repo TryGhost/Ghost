@@ -4,24 +4,9 @@ export interface FileInputChange {
     target: {files: FileList | null};
 }
 
-function getFileName(blob: Blob, fileName: string) {
-    const extension = blob.type.split('/')[1]?.split('+')[0];
-
-    if (!extension || fileName.includes('.')) {
-        return fileName;
-    }
-
-    return `${fileName}.${extension === 'jpeg' ? 'jpg' : extension}`;
-}
-
-function createFileList(files: File[]) {
+export function createFileInputChange(file: File): FileInputChange {
     const dataTransfer = new DataTransfer();
-    files.forEach(file => dataTransfer.items.add(file));
-    return dataTransfer.files;
-}
+    dataTransfer.items.add(file);
 
-export function createFileInputChangeFromBlob(blob: Blob, fileName = 'edited-image'): FileInputChange {
-    const file = blob instanceof File ? blob : new File([blob], getFileName(blob, fileName), {type: blob.type});
-
-    return {target: {files: createFileList([file])}};
+    return {target: {files: dataTransfer.files}};
 }
