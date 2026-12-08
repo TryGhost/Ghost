@@ -51,6 +51,7 @@
     "test:acceptance": {
       "cache": true,
       "parallelism": false,
+      "inputs": ["default", "^default", { "env": "CI" }],
       "outputs": [
         "{projectRoot}/playwright-report",
         "{projectRoot}/test-results",

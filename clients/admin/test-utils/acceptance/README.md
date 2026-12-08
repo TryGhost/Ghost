@@ -9,8 +9,9 @@ workers, and in `admin-acceptance-results-<shard>` artifacts on GitHub runners. 
 failed tests, and the slowest files and tests. Use the JSON report's suite
 start/end times and assertion durations to compare shard work, identify slow
 journeys, and investigate timeouts. A failure alone does not prove flakiness;
-compare repeated runs of the same commit. Console output stays minimal;
-failure screenshots remain separate artifacts.
+compare repeated runs of the same commit. Console output stays minimal.
+Failure screenshots go in the same `app-acceptance-reports` artifact on Nx
+Cloud workers, and in `admin-failure-screenshots-<shard>` on GitHub runners.
 
 `--shard` splits files by their duration in `timings.json`, so the slowest files
 spread across shards; a file missing from it counts as the median. Refresh it
@@ -162,8 +163,7 @@ repository root, including dependency builds:
 pnpm nx run @tryghost/admin:test:acceptance:shard-1   # through shard-4
 ```
 
-Each shard uploads its own failure screenshots. Running without `--shard` still
-runs the full suite.
+Running without `--shard` still runs the full suite.
 
 ## Debugging
 
