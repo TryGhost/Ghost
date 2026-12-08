@@ -170,8 +170,11 @@ Only bootstrap and other shared modules import a shared module at runtime;
 other code imports its types, and receives its instance from boot. Everyone,
 bootstrap included, imports a module only through its `index.ts`. The
 `shared-modules-started-by-bootstrap` and `shared-modules-through-index` rules
-in `pnpm lint:boundaries` enforce this for the code that scan covers: `ghost/core`,
-`ghost/bootstrap`, `ghost/shared` and `ghost/bin`. Tooling such as `tools/gx`,
+in `pnpm lint:boundaries` enforce this for the code that scan covers:
+`ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`, `clients`,
+`framework` and `contracts`, as the
+[layers guide](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
+lists. Tooling such as `tools/gx`,
 `ghost/MigratorConfig.mts` and Ghost's tests are not scanned, so follow the
 rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
 as boot does. The one exception is a module's own unit tests, which may import

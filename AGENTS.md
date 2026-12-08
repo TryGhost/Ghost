@@ -95,6 +95,8 @@ service.
   read [row locking](docs/codebase/database.md#row-locking).
   Before adding an import, check the
   [dependency rules](docs/practices/dependencies.md).
+- **Shared modules:** follow [`ghost/shared/README.md`](ghost/shared/README.md)
+  to add a module in `ghost/shared/` or move code onto one.
 - **Background jobs:** read the [jobs guide](docs/codebase/jobs.md) before
   adding a job.
 - **Repository tooling:** read the [tooling ownership guide](tools/README.md)
