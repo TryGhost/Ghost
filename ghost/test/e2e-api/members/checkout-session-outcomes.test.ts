@@ -97,6 +97,27 @@ describe('Checkout session outcomes', function () {
     assert.equal(sessions().length, 1);
   });
 
+  it('continues the trace a request names in its traceparent, and starts a trace for a request that names none it can read', async function () {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const spanId = '00f067aa0ba902b7';
+    for (const traceparent of [`00-${traceId}-${spanId}-01`, `01-${traceId}-${spanId}-01`]) {
+      await membersAgent
+        .post('/api/create-stripe-checkout-session/')
+        .header('traceparent', traceparent)
+        .body({ tierId: paidTierId, cadence: 'month' })
+        .expectStatus(200);
+    }
+
+    const [continued, alone] = checkouts();
+    expect(continued).toMatchObject({ trace: { id: traceId }, parent: { id: spanId } });
+    expect(alone).not.toHaveProperty('parent');
+    expect(alone).not.toMatchObject({ trace: { id: traceId } });
+    expect(sessions()).toMatchObject([
+      { trace: { id: traceId }, parent: continued.span },
+      { trace: alone.trace, parent: alone.span },
+    ]);
+  });
+
   it('records the kind of each checkout a buyer starts', async function () {
     for (const body of [
       { type: 'donation', customerEmail: 'donor@example.com', metadata: {} },

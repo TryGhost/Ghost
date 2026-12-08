@@ -5,17 +5,20 @@ import type { GhostLogger } from '@tryghost/logging';
 import type { GhostMetrics } from '@tryghost/metrics';
 import { firstError } from '../first-error';
 import { noLabels, setLabel, type Labels } from './labels';
+import { activeTraceContext, withTraceContext } from './trace-context';
 import type { Span, Tracer } from './tracer';
 
 type Exit = { outcome: 'success' } | { outcome: 'failure'; err: unknown };
 
 /**
- * The ids OpenTelemetry calls a span context. A failed span's exception log line carries the same
- * ids as the span, so the line can be found from the span and the span from the line.
+ * The ids OpenTelemetry calls a span context, and the id of the span's parent when it has one. A
+ * failed span's exception log line carries the same ids as the span, so the line can be found from
+ * the span and the span from the line.
  */
 interface SpanContext {
   trace: { id: string };
   span: { id: string };
+  parent?: { id: string };
 }
 
 /**
@@ -165,11 +168,13 @@ export function createTracer({
   return {
     async track(name, fn) {
       const start = { timestamp: Date.now(), at: performance.now() };
-      // Ids in OpenTelemetry's formats. Each span starts a new trace, because this tracer doesn't
-      // link a span to another span it runs inside.
+      // Ids in OpenTelemetry's formats. A span started inside a trace context joins that trace as
+      // the child of the context's span, and any other span starts a new trace.
+      const parent = activeTraceContext();
       const context: SpanContext = {
-        trace: { id: randomBytes(16).toString('hex') },
+        trace: { id: parent?.traceId ?? randomBytes(16).toString('hex') },
         span: { id: randomBytes(8).toString('hex') },
+        ...(parent ? { parent: { id: parent.spanId } } : {}),
       };
       const attributes = noLabels();
       const span: Span = {
@@ -178,7 +183,10 @@ export function createTracer({
         },
       };
       try {
-        const result = await fn(span);
+        const result = await withTraceContext(
+          { traceId: context.trace.id, spanId: context.span.id },
+          () => fn(span),
+        );
         record(name, context, attributes, start, { outcome: 'success' });
         return result;
       } catch (err) {

@@ -38,8 +38,13 @@ export interface Span {
  * prices than Ghost supports, reports how it ended as an outcome instead of throwing (see
  * `trackOutcome`), and its span succeeds.
  *
- * Ghost's tracer also lacks something OpenTelemetry has: a span started while another span is
- * running isn't linked to the running span as its child, so each span is a trace of its own.
+ * As in OpenTelemetry, a span joins the trace of the context it starts in, as the child of that
+ * context's span: the span it runs inside, or the caller's span named by a W3C `traceparent` (see
+ * `trace-context.ts`). A span that starts in no context starts a trace of its own.
+ *
+ * Ghost's tracer also lacks something OpenTelemetry has: a trace context holds only the trace's
+ * id and the parent span's id, never the trace's flags or its `tracestate`, because Ghost records
+ * every span and hands a trace on only to itself.
  */
 export interface Tracer {
   /**
