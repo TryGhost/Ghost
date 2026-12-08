@@ -1,16 +1,6 @@
 import MembersFilters from '@/members/components/members-filters';
 import { MEMBER_VIEW_NAME_MAX_LENGTH } from '@/members/hooks/use-member-views';
-import { buildMemberFields } from '@/members/member-filter-catalog';
-import {
-  isPredicateEnabled,
-  parseMemberFilter,
-  serializeMemberFilters,
-} from '@/members/member-filter-query';
-import { useCustomFieldDefinitionsIncludingArchived } from '@/shared/member-custom-fields/use-definitions';
-import { useBrowseNewsletters } from '@tryghost/admin-x-framework/api/newsletters';
 import type { Segment } from '@tryghost/admin-x-framework/api/segments';
-import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
-import { getSiteTimezone } from '@tryghost/admin-x-framework/utils/get-site-timezone';
 import {
   Button,
   Dialog,
@@ -42,45 +32,7 @@ import { formatMemberName } from '@/members/member-format';
 import { type SegmentSuggestion, useNewSuggestions } from './segment-suggestions';
 import { SuggestionChips } from './suggestion-chips';
 import { useMatchingMembers } from './prototype/fake-results';
-import { useSaveSegment } from './use-save-segment';
-
-/** The members screen's filters, kept in the component's own state rather than the URL. */
-function useDraftConditions() {
-  const { data: settingsData } = useBrowseSettings({});
-  const { data: newslettersData } = useBrowseNewsletters({ searchParams: { limit: '100' } });
-  const { data: customFields } = useCustomFieldDefinitionsIncludingArchived();
-  const timezone = getSiteTimezone(settingsData?.settings ?? []);
-  const newsletters = newslettersData?.newsletters;
-  const fields = useMemo(
-    () => buildMemberFields({ newsletters, customFields }),
-    [newsletters, customFields],
-  );
-  const [filters, setFilters] = useState<Filter[]>([]);
-  const completeFilters = useMemo(
-    () => filters.filter((predicate) => isPredicateEnabled(predicate, fields)),
-    [filters, fields],
-  );
-  const filter = useMemo(
-    () => serializeMemberFilters(completeFilters, timezone, fields),
-    [completeFilters, timezone, fields],
-  );
-
-  return {
-    filters,
-    setFilters,
-    filter,
-    completeFilters,
-    customFields,
-    timezone,
-    /** Replaces the conditions with those of a filter, such as a suggestion's. */
-    startFrom: (nql: string) =>
-      setFilters(
-        parseMemberFilter(nql, timezone, fields).filter((predicate) =>
-          isPredicateEnabled(predicate, fields),
-        ),
-      ),
-  };
-}
+import { type SegmentBuilder, useSegmentBuilder } from './use-segment-builder';
 
 interface MembersPreviewProps {
   filter?: string;
@@ -215,53 +167,6 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
   );
 }
 
-interface SegmentBuilderOptions {
-  onCreated?: (segment: Segment) => void;
-  onDone: () => void;
-}
-
-function useSegmentBuilder({ onCreated, onDone }: SegmentBuilderOptions) {
-  const conditions = useDraftConditions();
-  const draft = useSaveSegment(onCreated);
-  const filterError = draft.filterError(conditions.filter);
-  // A name a suggestion filled in is the suggestion's until it is edited.
-  const [suggestedName, setSuggestedName] = useState<string | null>(null);
-  const nameIsSuggested = suggestedName !== null && draft.name === suggestedName;
-
-  const save = async () => {
-    if (await draft.save(conditions.filter)) {
-      onDone();
-    }
-  };
-
-  return {
-    conditions,
-    draft,
-    filterError,
-    hasError: Boolean(draft.error || filterError),
-    isDirty: Boolean(draft.name) || conditions.filters.length > 0,
-    save,
-    /** Starts from a suggestion: its filters, and its name unless one is typed already. */
-    pick: (suggestion: SegmentSuggestion) => {
-      conditions.startFrom(suggestion.filter);
-      if (!draft.name.trim() || nameIsSuggested) {
-        draft.setName(suggestion.name);
-        setSuggestedName(suggestion.name);
-      }
-    },
-    /** Changes the filters. Cleared, they take a suggestion's name with them. */
-    setFilters: (filters: Filter[]) => {
-      conditions.setFilters(filters);
-      if (filters.length === 0 && nameIsSuggested) {
-        draft.setName('');
-        setSuggestedName(null);
-      }
-    },
-  };
-}
-
-type SegmentBuilder = ReturnType<typeof useSegmentBuilder>;
-
 interface SegmentBuilderFormProps {
   builder: SegmentBuilder;
   suggestions?: SegmentSuggestion[];
@@ -389,6 +294,40 @@ function SegmentBuilderForm({
   );
 }
 
+interface SegmentBuilderBodyProps {
+  builder: SegmentBuilder;
+  suggestions?: SegmentSuggestion[];
+  onCancel: () => void;
+}
+
+/** The builder's title, form and actions, inside a dialog. */
+export function SegmentBuilderBody({ builder, suggestions, onCancel }: SegmentBuilderBodyProps) {
+  const { draft, hasError, save } = builder;
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>Create segment</DialogTitle>
+      </DialogHeader>
+      {/* Padded so scrolling doesn't clip a focused control's ring. */}
+      <div className="-mx-6 -mt-3 -mb-1 flex min-h-0 flex-col overflow-y-auto px-6 py-1">
+        <SegmentBuilderForm builder={builder} suggestions={suggestions} />
+      </div>
+      <DialogFooter>
+        <Button disabled={draft.isPending} variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          disabled={draft.isPending}
+          variant={hasError ? 'destructive' : 'default'}
+          onClick={() => void save()}
+        >
+          {draft.isPending ? 'Creating…' : hasError ? 'Retry' : 'Create'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
 interface SegmentBuilderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -411,7 +350,7 @@ export function SegmentBuilderDialog({
   onCreated,
 }: SegmentBuilderDialogProps) {
   const builder = useSegmentBuilder({ onCreated, onDone: () => onOpenChange(false) });
-  const { draft, hasError, save } = builder;
+  const { draft } = builder;
   // A click outside or Escape would throw the segment away. Cancel is the one way to do that.
   const keepOpen = builder.isDirty || draft.isPending;
 
@@ -444,25 +383,11 @@ export function SegmentBuilderDialog({
         onTouchMove={(event) => event.stopPropagation()}
         onWheel={(event) => event.stopPropagation()}
       >
-        <DialogHeader>
-          <DialogTitle>Create segment</DialogTitle>
-        </DialogHeader>
-        {/* Padded so scrolling doesn't clip a focused control's ring. */}
-        <div className="-mx-6 -mt-3 -mb-1 flex min-h-0 flex-col overflow-y-auto px-6 py-1">
-          <SegmentBuilderForm builder={builder} suggestions={suggestions} />
-        </div>
-        <DialogFooter>
-          <Button disabled={draft.isPending} variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            disabled={draft.isPending}
-            variant={hasError ? 'destructive' : 'default'}
-            onClick={() => void save()}
-          >
-            {draft.isPending ? 'Creating…' : hasError ? 'Retry' : 'Create'}
-          </Button>
-        </DialogFooter>
+        <SegmentBuilderBody
+          builder={builder}
+          suggestions={suggestions}
+          onCancel={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

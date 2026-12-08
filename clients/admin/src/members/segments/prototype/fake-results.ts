@@ -6,6 +6,7 @@ import {
 } from '@/members/segments/use-matching-members';
 import type { SegmentSuggestion } from '@/members/segments/segment-suggestions';
 import { seededRandom, withFilteredValues } from './fake-values';
+import { useInStatesScope } from './states-scope';
 
 const FAKE_KEY = 'prototype.fakeFilterResults';
 const LOADING_MS = { normal: 1200, slow: 10_000, fails: 1200 };
@@ -64,7 +65,10 @@ export const setFakeLoading = (loading: FakeLoading) => {
 
 export const useFakeLoading = () => useSyncExternalStore(subscribe, getFakeLoading);
 
-export const useFakeResults = () => useSyncExternalStore(subscribe, getFakeResults);
+export const useFakeResults = () => {
+  const stored = useSyncExternalStore(subscribe, getFakeResults);
+  return useInStatesScope() ? false : stored;
+};
 
 function shuffle(members: Member[], random: () => number): Member[] {
   const shuffled = [...members];

@@ -36,6 +36,15 @@ const ANNUAL_SUBSCRIBERS: SegmentSuggestion = {
   filter: 'status:paid+subscriptions.plan_interval:year',
 };
 
+/** Every suggestion, whatever the site can use. */
+export const ALL_SEGMENT_SUGGESTIONS: SegmentSuggestion[] = [
+  NEW_MEMBERS,
+  ACTIVE_MEMBERS,
+  ENGAGED_FREE_MEMBERS,
+  DISENGAGED_PAID_MEMBERS,
+  ANNUAL_SUBSCRIBERS,
+];
+
 /** The suggestions this site can use: open rates need open tracking, paid members need Stripe. */
 export function useSegmentSuggestions(): SegmentSuggestion[] {
   const { data: settingsData } = useBrowseSettings({});

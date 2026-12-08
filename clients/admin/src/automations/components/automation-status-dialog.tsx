@@ -1,6 +1,7 @@
 import type { AutomationStatus } from '@tryghost/admin-x-framework/api/automations';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { useMembersCount } from '@tryghost/admin-x-framework/api/members';
+import { useBrowseSegments } from '@tryghost/admin-x-framework/api/segments';
 import { escapeNqlString } from '@tryghost/nql-string';
 import { formatNumber } from '@tryghost/shade/utils';
 import {
@@ -12,15 +13,24 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  Checkbox,
+  Field,
+  FieldLabel,
   LoadingIndicator,
 } from '@tryghost/shade/components';
 
+export interface PublishOptions {
+  /** Whether members already in the trigger's segment are enrolled too. */
+  includeExistingMembers: boolean;
+}
+
 interface AutomationStatusDialogProps {
   triggerLabel?: { id: string; name?: string };
+  triggerSegmentId?: string;
   status: AutomationStatus;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
+  onConfirm: (options: PublishOptions) => void;
   isPending: boolean;
   isError: boolean;
   onCloseAutoFocus?: (event: Event) => void;
@@ -64,8 +74,60 @@ const LabelPublishDescription = ({ id, name }: { id: string; name?: string }) =>
   );
 };
 
+export const SegmentPublishDescription = ({
+  id,
+  includeExisting,
+  onIncludeExistingChange,
+}: {
+  id: string;
+  includeExisting: boolean;
+  onIncludeExistingChange: (includeExisting: boolean) => void;
+}) => {
+  const checkboxId = useId();
+  const { data } = useBrowseSegments({ defaultErrorHandler: false });
+  const segment = data?.segments.find((candidate) => candidate.id === id);
+  const { count } = useMembersCount(segment?.filter);
+  const segmentName = segment ? (
+    <>
+      the <strong>{segment.name}</strong> segment
+    </>
+  ) : (
+    'the selected segment'
+  );
+  let existingMembers: ReactNode = 'members';
+  if (count !== null) {
+    existingMembers = (
+      <>
+        <strong>{formatNumber(count)}</strong> {count === 1 ? 'member' : 'members'}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <AlertDialogDescription>
+        Once published, your automation goes live. Members who join {segmentName} from now on will
+        be enrolled automatically.
+      </AlertDialogDescription>
+      {count !== 0 && (
+        <Field className="mt-3" orientation="horizontal">
+          <Checkbox
+            checked={includeExisting}
+            id={checkboxId}
+            onCheckedChange={(checked) => onIncludeExistingChange(checked === true)}
+          />
+          <FieldLabel className="font-normal" htmlFor={checkboxId}>
+            <span>Also enroll the {existingMembers} already in this segment</span>
+          </FieldLabel>
+        </Field>
+      )}
+    </>
+  );
+};
+
 const AutomationStatusDialog = ({
   triggerLabel,
+  triggerSegmentId,
   status,
   open,
   onOpenChange,
@@ -74,6 +136,15 @@ const AutomationStatusDialog = ({
   isError,
   onCloseAutoFocus,
 }: AutomationStatusDialogProps) => {
+  // Each publish starts with existing members left out.
+  const [includeExisting, setIncludeExisting] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setIncludeExisting(false);
+    }
+  }
   const { title, description, buttonLabel, pendingLabel } = (() => {
     switch (status) {
       case 'active':
@@ -112,9 +183,15 @@ const AutomationStatusDialog = ({
       <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          {status === 'active' && triggerLabel ? (
-            <LabelPublishDescription {...triggerLabel} />
-          ) : (
+          {status === 'active' && triggerLabel && <LabelPublishDescription {...triggerLabel} />}
+          {status === 'active' && triggerSegmentId && (
+            <SegmentPublishDescription
+              id={triggerSegmentId}
+              includeExisting={includeExisting}
+              onIncludeExistingChange={setIncludeExisting}
+            />
+          )}
+          {!(status === 'active' && (triggerLabel || triggerSegmentId)) && (
             <AlertDialogDescription>{description}</AlertDialogDescription>
           )}
         </AlertDialogHeader>
@@ -123,7 +200,7 @@ const AutomationStatusDialog = ({
           <Button
             disabled={isPending}
             variant={isError ? 'destructive' : 'default'}
-            onClick={onConfirm}
+            onClick={() => onConfirm({ includeExistingMembers: includeExisting })}
           >
             {isPending ? (
               <>

@@ -1,6 +1,7 @@
 import {
   Button,
   Field,
+  FieldDescription,
   FieldLabel,
   Popover,
   PopoverContent,
@@ -12,8 +13,9 @@ import {
   SelectValue,
   Switch,
 } from '@tryghost/shade/components';
-import { Stack, Text } from '@tryghost/shade/primitives';
+import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
+import { Link } from '@tryghost/admin-x-framework';
 import { useEffect, useState } from 'react';
 import {
   type FakeLoading,
@@ -22,6 +24,13 @@ import {
   useFakeLoading,
   useFakeResults,
 } from './fake-results';
+import {
+  type FakeInUse,
+  setFakeDeletedSegment,
+  setFakeSegmentInUse,
+  useFakeDeletedSegment,
+  useFakeSegmentInUseSetting,
+} from './fake-states';
 import {
   SEGMENT_VERSIONS,
   type SegmentVersion,
@@ -35,6 +44,8 @@ export function SegmentVersionMenu() {
   const version = useSegmentVersion();
   const fakeResults = useFakeResults();
   const fakeLoading = useFakeLoading();
+  const fakeDeleted = useFakeDeletedSegment();
+  const fakeInUse = useFakeSegmentInUseSetting();
 
   // The canvas stops pointer events before Radix sees them, so outside presses are caught here.
   useEffect(() => {
@@ -73,9 +84,17 @@ export function SegmentVersionMenu() {
         </PopoverTrigger>
         <PopoverContent align="end" aria-label="Prototype" className="w-80" side="top">
           <Stack gap="lg">
-            <Text as="h3" size="md" weight="semibold">
-              Prototype
-            </Text>
+            <Inline align="center" gap="sm" justify="between">
+              <Text as="h3" size="md" weight="semibold">
+                Prototype
+              </Text>
+              <Link
+                className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                to="/automations/segment-states"
+              >
+                View UI states
+              </Link>
+            </Inline>
             <Field>
               <FieldLabel htmlFor="prototype-segment-version">Segment picker</FieldLabel>
               <Select
@@ -118,6 +137,31 @@ export function SegmentVersionMenu() {
                   <SelectItem value="fails">Fails</SelectItem>
                 </SelectContent>
               </Select>
+            </Field>
+            <Field className="justify-between" orientation="horizontal">
+              <FieldLabel htmlFor="prototype-fake-deleted">Fake deleted segment</FieldLabel>
+              <Switch
+                checked={fakeDeleted}
+                id="prototype-fake-deleted"
+                onCheckedChange={setFakeDeletedSegment}
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="prototype-fake-in-use">Fake segment in use</FieldLabel>
+              <Select
+                value={fakeInUse}
+                onValueChange={(value) => setFakeSegmentInUse(value as FakeInUse)}
+              >
+                <SelectTrigger id="prototype-fake-in-use">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="off">Off</SelectItem>
+                  <SelectItem value="one">By 1 automation</SelectItem>
+                  <SelectItem value="several">By 3 automations</SelectItem>
+                </SelectContent>
+              </Select>
+              <FieldDescription>Try deleting a segment from Members</FieldDescription>
             </Field>
           </Stack>
         </PopoverContent>

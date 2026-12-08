@@ -1,9 +1,15 @@
 import { useId } from 'react';
 import { FieldError, Label } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
-import { SegmentPicker, useSegmentSuggestions } from '@/members/api';
+import {
+  SegmentPicker,
+  setFakeDeletedSegment,
+  useFakeDeletedSegment,
+  useSegmentSuggestions,
+} from '@/members/api';
 
 type SegmentTriggerPickerProps = {
+  deleted: boolean;
   disabled: boolean;
   errorMessage?: string;
   segmentId?: string;
@@ -11,6 +17,7 @@ type SegmentTriggerPickerProps = {
 };
 
 export function SegmentTriggerPicker({
+  deleted,
   disabled,
   errorMessage,
   segmentId,
@@ -18,6 +25,7 @@ export function SegmentTriggerPicker({
 }: SegmentTriggerPickerProps) {
   const id = useId();
   const suggestions = useSegmentSuggestions();
+  const fakeDeleted = useFakeDeletedSegment();
 
   return (
     <Stack className="nowheel" gap="sm">
@@ -41,11 +49,15 @@ export function SegmentTriggerPicker({
         aria-invalid={Boolean(errorMessage) || undefined}
         aria-labelledby={`${id}-label`}
         contentClassName="nodrag nopan nowheel"
+        deleted={deleted || fakeDeleted}
         disabled={disabled}
         id={id}
         suggestions={suggestions}
-        value={segmentId}
-        onChange={onChange}
+        value={fakeDeleted ? undefined : segmentId}
+        onChange={(nextSegmentId) => {
+          setFakeDeletedSegment(false);
+          onChange(nextSegmentId);
+        }}
       />
       {disabled && (
         <Text as="p" id={`${id}-locked`} size="sm" tone="secondary">

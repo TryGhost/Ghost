@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { useInStatesScope } from './states-scope';
 
 export const SEGMENT_VERSIONS = [
   { id: 'v1', label: 'V1. Renato’s original' },
@@ -40,4 +41,7 @@ const subscribe = (listener: () => void) => {
   };
 };
 
-export const useSegmentVersion = () => useSyncExternalStore(subscribe, getVersion);
+export const useSegmentVersion = (): SegmentVersion => {
+  const stored = useSyncExternalStore(subscribe, getVersion);
+  return useInStatesScope() ? 'v2' : stored;
+};

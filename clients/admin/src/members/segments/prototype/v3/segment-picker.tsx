@@ -15,6 +15,8 @@ interface SegmentPickerProps {
   id?: string;
   /** The id of the segment chosen, if one is. */
   value?: string;
+  /** Whether the chosen segment was deleted, which leaves none chosen. */
+  deleted?: boolean;
   onChange: (segmentId: string) => void;
   disabled?: boolean;
   /** Segments the builder offers to start from. */
@@ -29,6 +31,7 @@ interface SegmentPickerProps {
 /** A form field for choosing a segment, or making a new one, which becomes the one chosen. */
 export function SegmentPicker({
   value,
+  deleted = false,
   onChange,
   disabled = false,
   suggestions,
@@ -44,7 +47,9 @@ export function SegmentPicker({
   const segments = data?.segments ?? [];
 
   let displayName = 'Select a segment...';
-  if (value) {
+  if (deleted) {
+    displayName = '(segment deleted)';
+  } else if (value) {
     displayName =
       segments.find((segment) => segment.id === value)?.name ??
       (isLoading ? 'Loading segment...' : 'Segment unavailable');

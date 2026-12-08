@@ -104,7 +104,7 @@ export type AutomationTriggerRule =
     }
   | {
       trigger_type: 'segment_entered';
-      segment_id: string;
+      segment_id: string | null;
       scope: null;
       product_id: null;
       direction: null;
@@ -153,6 +153,7 @@ export const AutomationReferencesResponseSchema = z.object({
 const AutomationTriggerReferenceSchema = z.object({
   trigger_type: z.string().min(1),
   label_id: z.string().min(1).nullish(),
+  segment_id: z.string().min(1).nullish(),
 });
 
 export const AutomationTriggerReferencesResponseSchema = z.object({
