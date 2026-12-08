@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
@@ -161,6 +161,109 @@ test('wires a second module after the first, and the output stays formatted', ()
   success(run(root, oxfmt, ['--check', ...created, ...edited]));
 });
 
+test('wires another module after one whose long name the formatter wraps', () => {
+  const root = fixture();
+  const long = 'member-signup-verification-policy-engine-for-sites';
+  createSharedModule({ name: long, rootDir: root });
+  // The formatter has spread the long module's register() call over several lines.
+  assert.match(
+    read(root, 'ghost/core/composition/index.ts'),
+    /register\(\n\s+'memberSignupVerificationPolicyEngineForSites',/,
+  );
+  const { created, edited } = createSharedModule({ name: 'gx-second-fixture', rootDir: root });
+  for (const file of edited) {
+    assert.match(read(root, file), /gxSecondFixture|gx-second-fixture/, file);
+    assert.match(
+      read(root, file),
+      /memberSignupVerificationPolicyEngineForSites|member-signup-verification-policy-engine-for-sites/,
+      file,
+    );
+  }
+  const oxfmt = path.join(path.dirname(requireRoot.resolve('oxfmt/package.json')), 'bin/oxfmt');
+  success(run(root, oxfmt, ['--check', ...created, ...edited]));
+});
+
+// Starts one process per name at the same moment, each generating into root.
+async function overlapping(root: string, moduleNames: string[]) {
+  const generator = fileURLToPath(new URL('../create-shared-module.ts', import.meta.url));
+  const at = Date.now() + 1000;
+  return Promise.all(
+    moduleNames.map(
+      (moduleName) =>
+        new Promise<{ name: string; status: number | null; stderr: string }>((resolve) => {
+          const child = spawn(
+            process.execPath,
+            [
+              '--input-type=module',
+              '-e',
+              `const { createSharedModule } = await import(${JSON.stringify(generator)});
+while (Date.now() < ${at});
+try {
+  createSharedModule({ name: ${JSON.stringify(moduleName)}, rootDir: ${JSON.stringify(root)} });
+} catch (error) {
+  process.stderr.write(error.message);
+  process.exitCode = 1;
+}`,
+            ],
+            { stdio: ['ignore', 'ignore', 'pipe'] },
+          );
+          let stderr = '';
+          child.stderr.on('data', (chunk) => (stderr += chunk));
+          child.on('close', (status) => resolve({ name: moduleName, status, stderr }));
+        }),
+    ),
+  );
+}
+
+function assertWired(root: string, moduleName: string) {
+  const camel = moduleName.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+  assert.ok(existsSync(path.join(root, `ghost/shared/${moduleName}/index.ts`)), moduleName);
+  assert.ok(existsSync(path.join(root, `ghost/test/unit/shared/${moduleName}`)), moduleName);
+  assert.match(read(root, 'ghost/bootstrap/shared.ts'), new RegExp(`modules\\.${camel}\\.start`));
+  assert.match(read(root, 'ghost/core/site-dependencies.ts'), new RegExp(`readonly ${camel}:`));
+  assert.match(
+    read(root, 'ghost/core/composition/index.ts'),
+    new RegExp(`register\\(\\s*'${camel}'`),
+  );
+  assert.ok(read(root, 'ghost/scripts/pack.mts').includes(`'shared/${moduleName}/index.js'`));
+  assert.ok(read(root, 'ghost/shared/README.md').includes(`(${moduleName}/README.md)`));
+}
+
+test('overlapping runs with different names keep every module that succeeds', async () => {
+  const root = fixture();
+  createSharedModule({ name, rootDir: root });
+  const results = await overlapping(root, ['gx-first-run', 'gx-second-run', 'gx-third-run']);
+  for (const result of results) {
+    if (result.status === 0) {
+      continue;
+    }
+    // A run that overlapped another refused before changing anything, and says why.
+    assert.match(result.stderr, /Another gx generate shared-module run .* Run this again/);
+    assert.equal(existsSync(path.join(root, `ghost/shared/${result.name}`)), false);
+    createSharedModule({ name: result.name, rootDir: root });
+  }
+  assert.ok(results.some((result) => result.status === 0));
+  for (const moduleName of [name, 'gx-first-run', 'gx-second-run', 'gx-third-run']) {
+    assertWired(root, moduleName);
+  }
+});
+
+test('overlapping runs with one name leave the winner whole', async () => {
+  const root = fixture();
+  createSharedModule({ name, rootDir: root });
+  const results = await overlapping(root, ['gx-same-run', 'gx-same-run', 'gx-same-run']);
+  assert.equal(results.filter((result) => result.status === 0).length, 1, JSON.stringify(results));
+  for (const result of results.filter(({ status }) => status !== 0)) {
+    assert.match(result.stderr, /Another gx generate shared-module run|already exists/);
+  }
+  assertWired(root, name);
+  assertWired(root, 'gx-same-run');
+  assert.equal(
+    read(root, 'ghost/scripts/pack.mts').split(`'shared/gx-same-run/index.js'`).length,
+    2,
+  );
+});
+
 test('the generated root passes the shared-module-shape rule', () => {
   const root = fixture();
   const { created } = createSharedModule({ name, rootDir: root });
@@ -204,7 +307,14 @@ test('rejects invalid and reserved names without changing files', () => {
       /Invalid shared module name/,
     );
   }
-  for (const reserved of ['new', 'await', 'index', 'to-string', 'has-own-property']) {
+  for (const reserved of [
+    'new',
+    'await',
+    'index',
+    'define-module',
+    'to-string',
+    'has-own-property',
+  ]) {
     assert.throws(
       () => createSharedModule({ name: reserved, rootDir: root }),
       /reserved|every object inherits/,
@@ -269,6 +379,8 @@ test('gx routes shared module generation and prints what it leaves to the author
   }
   assert.match(result.stdout, /\.github\/CODEOWNERS/);
   assert.match(result.stdout, /does not edit CODEOWNERS/);
+  assert.match(result.stdout, /tools\/gx\/package\.json/);
+  assert.match(result.stdout, /pnpm dev:up[\s\S]*pnpm dev:down/);
   assert.ok(existsSync(path.join(root, `ghost/shared/${name}/index.ts`)));
   for (const args of [[], ['Bad_Name'], ['valid', 'extra'], ['valid', '--unknown']]) {
     assert.equal(run(tmpdir(), cli, ['generate', 'shared-module', ...args]).status, 1);

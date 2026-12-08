@@ -1,5 +1,15 @@
 #!/usr/bin/env node
-import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -163,7 +173,7 @@ function wire(name: string, read: (file: string) => string) {
   bootstrap = insert(
     BOOTSTRAP,
     bootstrap,
-    /(?:^import \{ \w+ \} from '\.\.\/shared\/[^']+';\n)+/m,
+    /(?:^import \{\s*\w+,?\s*\} from '\.\.\/shared\/[^']+';\n)+/m,
     ([imports]) => `${imports}import { ${camel} } from '../shared/${name}';\n`,
   );
   // The module kept in the globalThis slot, so one instance per thread.
@@ -194,7 +204,7 @@ function wire(name: string, read: (file: string) => string) {
   site = insert(
     SITE_DEPENDENCIES,
     site,
-    /(?:^import type \{ \w+ \} from '\.\.\/shared\/[^']+';\n)+/m,
+    /(?:^import type \{\s*\w+,?\s*\} from '\.\.\/shared\/[^']+';\n)+/m,
     ([imports]) => `${imports}import type { ${pascal} } from '../shared/${name}';\n`,
   );
   site = insert(
@@ -220,10 +230,11 @@ function wire(name: string, read: (file: string) => string) {
     /type Registered = Pick<\s*SiteDependencies,([^>]*)>/,
     ([, keys]) => `type Registered = Pick<SiteDependencies, ${append(keys!, ` '${camel}'`, ' |')}>`,
   );
+  // The formatter wraps a call whose names are long over several lines.
   composition = insert(
     COMPOSITION,
     composition,
-    /(export function registerShared\(shared: SharedDependencies\): void \{\n(?: {2}register\('\w+', shared\.\w+\);\n)+)\}/,
+    /(export function registerShared\(shared: SharedDependencies\): void \{\n(?: {2}register\(\s*'\w+',\s*shared\.\w+,?\s*\);\n)+)\}/,
     ([, body]) => `${body}  register('${camel}', shared.${camel});\n}`,
   );
   edits[COMPOSITION] = composition;
@@ -246,6 +257,30 @@ function wire(name: string, read: (file: string) => string) {
   return edits;
 }
 
+// Lets one run at a time change a checkout. Overlapping runs would each write the
+// wired files from what they read before the other wrote, losing a module.
+function lock(rootDir: string) {
+  const id = createHash('sha256').update(realpathSync(rootDir)).digest('hex').slice(0, 16);
+  const file = path.join(tmpdir(), `gx-shared-module-${id}.lock`);
+  try {
+    writeFileSync(file, String(process.pid), { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      throw error;
+    }
+    let holder = '';
+    try {
+      holder = ` (process ${readFileSync(file, 'utf8')})`;
+    } catch {
+      // The other run released the lock as this one read it.
+    }
+    throw new Error(
+      `Another gx generate shared-module run${holder} is changing this checkout. Run this again when it finishes. If no run is active, delete ${file}.`,
+    );
+  }
+  return () => unlinkSync(file);
+}
+
 export function createSharedModule({ name, rootDir }: { name: string; rootDir: string }) {
   if (
     typeof name !== 'string' ||
@@ -256,15 +291,16 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
       `Invalid shared module name: "${name}". Use lowercase kebab-case beginning with a letter (up to 100 characters).`,
     );
   }
-  const { camel, pascal } = names(name);
+  const { camel } = names(name);
   // The export must be a valid binding in a module, so refuse reserved words.
   try {
     new Script(`'use strict'; let ${camel};`);
   } catch {
     throw new Error(`Invalid shared module name: "${name}" gives the reserved word ${camel}.`);
   }
-  // index.ts is the module's root, so the implementation file cannot share its name.
-  if (camel === 'await' || name === 'index') {
+  // index.ts is the module's root, so the implementation file cannot share its name,
+  // and it imports defineModule, so the export cannot take that name.
+  if (camel === 'await' || camel === 'defineModule' || name === 'index') {
     throw new Error(`Invalid shared module name: "${name}" gives the reserved name ${name}.`);
   }
   // The composition bridge keeps instances on a plain object, where an inherited key
@@ -274,6 +310,16 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
       `Invalid shared module name: "${name}" gives ${camel}, which every object inherits.`,
     );
   }
+  const unlock = lock(rootDir);
+  try {
+    return generate(name, rootDir);
+  } finally {
+    unlock();
+  }
+}
+
+function generate(name: string, rootDir: string) {
+  const { camel, pascal } = names(name);
   const read = (file: string) => readFileSync(path.join(rootDir, file), 'utf8');
   for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
     if (lstatSync(path.join(rootDir, dir), { throwIfNoEntry: false })) {
@@ -304,8 +350,9 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
   const dirs: string[] = [];
   const originals = new Map<string, string>();
   try {
+    // Created exclusively, so the rollback removes only folders this run made.
     for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
-      mkdirSync(path.join(rootDir, dir), { recursive: true });
+      mkdirSync(path.join(rootDir, dir));
       dirs.push(dir);
     }
     for (const [file, content] of Object.entries(created)) {
@@ -350,10 +397,12 @@ export function nextSteps(name: string) {
      ghost/shared/${name}/README.md, including its Construction and Consumption.
   4. If its owner is not the owner of /ghost/shared/, add a /ghost/shared/${name}/
      entry to .github/CODEOWNERS. The generator does not edit CODEOWNERS.
-  5. A defineService root takes it as ${camel} in its Pick of SiteDependencies.
+  5. If it imports a workspace package that must be built first, add that
+     package to the projects the test:unit target in tools/gx/package.json builds.
+  6. A defineService root takes it as ${camel} in its Pick of SiteDependencies.
      Code that cannot take arguments reads it through an accessor; see
      "Use a shared module" in ghost/shared/README.md.
-  6. git add the new files, then run:
+  7. git add the new files, then run:
        pnpm lint:boundaries
        pnpm lint:oxlint
        pnpm format:check
@@ -361,6 +410,8 @@ export function nextSteps(name: string) {
        pnpm nx run ghost:test:types
        pnpm nx run ghost:test:unit test/unit/shared test/unit/bootstrap test/unit/boot
        pnpm nx run @internal/gx:test:unit
+     Then start Ghost with pnpm dev:up, use what the module provides, and stop
+     Ghost with pnpm dev:down.
 `;
 }
 

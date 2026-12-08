@@ -28,7 +28,8 @@ The generator refuses a name whose folder or test folder exists, or that
 clashes with a name bootstrap's `shared.ts`, the site dependencies or the
 composition bridge already uses. If a file it edits no longer has the shape it
 expects, it names the file and changes nothing; make the changes in both tables
-by hand. It creates:
+by hand. While one run changes the checkout, another stops and asks you to run
+it again. It creates:
 
 | File                                           | Holds                                                                                                                                    |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -67,8 +68,12 @@ Then, by hand:
    does, when the module must see a value change after boot, or when it is
    used before settings load, since the shared phase runs before them. The generator starts the module last; move the
    call if it depends on another module. The generated `create` builds the
-   interface from the dependencies, as mail's does. A module that loads state
-   on each start, as limits does, uses `start` instead; see the
+   interface from the dependencies, as mail's does; every module keeps
+   `create`, which runs once. A module that loads state when it starts, as
+   limits does, also adds a `start` hook that loads it. Repeated `start()`
+   calls share one result until `stop()`, so when each boot must load the
+   state again, `startShared()` awaits the module's `stop()` before its
+   `start()`, as it does for limits; see the
    [`defineModule` contract](../../framework/support/README.md#module).
 2. **Test it.** Extend the generated test with the module's behavior, using
    fakes, and pass it each dependency you added, or it stops compiling, as [`limits.test.ts`](../test/unit/shared/limits/limits.test.ts) and
@@ -95,8 +100,8 @@ Code that cannot take arguments, such as a model, needs more before it can read
 the module; see
 [through a composition accessor](#legacy-through-a-composition-accessor).
 
-Check the module with the commands below, then start Ghost with `pnpm dev:up`
-and use what the module provides. `pnpm lint:docs` reads only files git
+Check the module with the commands below, then start Ghost with `pnpm dev:up`,
+use what the module provides, and stop Ghost with `pnpm dev:down`. `pnpm lint:docs` reads only files git
 tracks, so `git add` the new README first; `git add -N` is enough if you are
 not ready to stage it.
 
