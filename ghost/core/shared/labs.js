@@ -65,6 +65,7 @@ const PRIVATE_FEATURES = [
   'memberSegments',
   'settingsGroupedNav',
   'editorCardFields',
+  'editorCollaboration',
 ];
 
 // Never served, whatever sets them, and never registered again. Admin builds older than

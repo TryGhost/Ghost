@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as http from 'node:http';
 import * as net from 'node:net';
 import sinon from 'sinon';
 import logging from '@tryghost/logging';
@@ -105,6 +106,99 @@ describe('GhostServer', function () {
       const res = await fetch(`http://${address}:${port}/`);
       const text = await res.text();
       assert.equal(text, 'Hello world');
+    });
+  });
+
+  describe('onUpgrade', function () {
+    // A bare upgrade request, answered with whatever comes back first
+    function requestUpgrade(port: number, path: string) {
+      return new Promise<{ upgraded: boolean; statusCode?: number; body?: string }>(
+        (resolve, reject) => {
+          const request = http.request({
+            host: '127.0.0.1',
+            port,
+            path,
+            headers: { Connection: 'Upgrade', Upgrade: 'websocket' },
+          });
+          request.on('upgrade', (response, socket) => {
+            socket.destroy();
+            resolve({ upgraded: true, statusCode: response.statusCode });
+          });
+          request.on('response', (response) => {
+            let body = '';
+            response.on('data', (chunk) => (body += chunk));
+            response.on('end', () =>
+              resolve({ upgraded: false, statusCode: response.statusCode, body }),
+            );
+          });
+          request.on('error', reject);
+          request.end();
+        },
+      );
+    }
+
+    async function startServer() {
+      const app = express();
+      app.use((req, res) => {
+        res.status(404).send(`app saw ${req.path}`);
+      });
+      const ghostServer = new GhostServer({
+        url: 'http://localhost:2368',
+        env: 'testing',
+        serverConfig: { host: '127.0.0.1', port: 0, shutdownTimeout: 1 },
+      });
+      await ghostServer.start(app);
+      onTestFinished(async () => {
+        await ghostServer.stop();
+      });
+      const addressInfo = ghostServer.__testOnlyAddress();
+      assert(addressInfo, 'Ghost server should be listening on a host and port');
+      return { ghostServer, port: addressInfo.port };
+    }
+
+    it('gives an upgrade request to the handler for its path, with or without a trailing slash or query', async function () {
+      const { ghostServer, port } = await startServer();
+      const seen: string[] = [];
+      ghostServer.onUpgrade('/ghost/api/admin/sockets/', (request, socket) => {
+        seen.push(request.url ?? '');
+        socket.end(
+          'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n',
+        );
+      });
+
+      for (const path of [
+        '/ghost/api/admin/sockets/',
+        '/ghost/api/admin/sockets',
+        '/ghost/api/admin/sockets/?a=1',
+      ]) {
+        assert.deepEqual(await requestUpgrade(port, path), { upgraded: true, statusCode: 101 });
+      }
+      assert.equal(seen.length, 3);
+    });
+
+    it('leaves an upgrade request for any other path to the app, as an ordinary request', async function () {
+      const { ghostServer, port } = await startServer();
+      const handler = sinon.spy();
+      ghostServer.onUpgrade('/ghost/api/admin/sockets/', handler);
+
+      // with a handler registered, and for a path that only starts like the handler's
+      for (const path of ['/', '/ghost/api/admin/sockets/other/']) {
+        assert.deepEqual(await requestUpgrade(port, path), {
+          upgraded: false,
+          statusCode: 404,
+          body: `app saw ${path}`,
+        });
+      }
+      sinon.assert.notCalled(handler);
+    });
+
+    it('leaves every upgrade request to the app when nothing has registered a handler', async function () {
+      const { port } = await startServer();
+      assert.deepEqual(await requestUpgrade(port, '/ghost/api/admin/sockets/'), {
+        upgraded: false,
+        statusCode: 404,
+        body: 'app saw /ghost/api/admin/sockets/',
+      });
     });
   });
 
