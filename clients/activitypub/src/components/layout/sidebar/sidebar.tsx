@@ -24,7 +24,7 @@ interface SidebarProps {
   onCloseMobileSidebar: () => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
+const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen, onCloseMobileSidebar }) => {
   const { allFlags, flags } = useFeatureFlags();
   const { admin7Design } = useShade();
   const [isSearchOpen, setIsSearchOpen] = React.useState(false);
@@ -37,6 +37,14 @@ const Sidebar: React.FC<SidebarProps> = ({ isMobileSidebarOpen }) => {
   const { topicsQuery } = useTopicsForUser();
   const { data: topicsData, isLoading } = topicsQuery;
   const showExternalExplore = !isLoading && topicsData && topicsData.topics.length === 0;
+
+  const previousPathname = React.useRef(location.pathname);
+  React.useEffect(() => {
+    if (previousPathname.current !== location.pathname) {
+      previousPathname.current = location.pathname;
+      onCloseMobileSidebar();
+    }
+  }, [location.pathname, onCloseMobileSidebar]);
 
   // Reset count when on notifications page
   React.useEffect(() => {
