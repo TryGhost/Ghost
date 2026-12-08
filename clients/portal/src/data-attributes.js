@@ -119,7 +119,7 @@ export async function formSubmitHandler({
 
     const magicLinkRes = await fetchWithEdgeChallenge(`${siteUrl}/members/api/send-magic-link/`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...journey.traceHeaders(siteUrl) },
       body: JSON.stringify({ ...reqBody, integrityToken }),
     });
 
@@ -216,6 +216,7 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...journey.traceHeaders(siteUrl),
         },
         body: JSON.stringify({
           ...requestData,

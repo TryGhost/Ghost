@@ -650,6 +650,87 @@ describe('Journey telemetry', () => {
     });
   });
 
+  describe('trace context', () => {
+    test('names the journey on every members API request made while it is open', async () => {
+      setLocation(`${SITE_URL}/#/portal/signin`);
+      const fetchSpy = serve();
+      const { portal } = await openPortal();
+
+      submitEmail(portal, 'Continue');
+      await portal.findByText(/Now check your email/i);
+      fireEvent.change(portal.getByLabelText(/Code/i), { target: { value: '123456' } });
+
+      await vi.waitFor(() => expect(locationAssign).toHaveBeenCalled());
+      const [started] = sentSteps(fetchSpy.mock.calls);
+      const traceparent = `00-${started?.traceId}-${started?.spanId}-01`;
+
+      expect(traceparent).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+      for (const path of ['integrity-token', 'send-magic-link', 'verify-otc']) {
+        const [request] = requestsTo(fetchSpy.mock.calls, `/members/api/${path}/`);
+        expect(request?.headers.get('traceparent')).toBe(traceparent);
+        expect(request?.headers.get('tracestate')).toMatch(/^ghost=sign_in\.link\.\d{13}$/);
+      }
+    });
+
+    test('names the journey on the requests a theme form and a theme button make', async () => {
+      const fetchSpy = serve();
+      const form = themeForm('signup');
+      await formSubmitHandler({
+        event: { preventDefault: () => undefined, target: form },
+        form,
+        siteUrl: SITE_URL,
+        submitHandler: () => undefined,
+      });
+      const button = document.createElement('a');
+      button.setAttribute('data-members-plan', 'monthly');
+      await planClickHandler({
+        event: { preventDefault: () => undefined },
+        el: button,
+        errorEl: null,
+        siteUrl: SITE_URL,
+        site: FixtureSite.singleTier.basic,
+        member: null,
+        clickHandler: () => undefined,
+      });
+
+      const [magicLink] = requestsTo(fetchSpy.mock.calls, '/members/api/send-magic-link/');
+      const [checkout] = requestsTo(fetchSpy.mock.calls, CHECKOUT_PATH);
+
+      expect(magicLink?.headers.get('traceparent')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+      expect(checkout?.headers.get('traceparent')).toMatch(/^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/);
+      expect(checkout?.headers.get('traceparent')).not.toBe(magicLink?.headers.get('traceparent'));
+    });
+
+    test('leaves the header off requests to another origin', async () => {
+      setLocation(`${SITE_URL}/#/portal/signin`);
+      const fetchSpy = serve();
+      const api = setupGhostApi({
+        siteUrl: SITE_URL,
+        apiUrl: 'https://admin.example.com/ghost/api/content',
+        apiKey: 'key',
+      });
+      await openPortal();
+
+      await api.site.newsletters().catch(() => undefined);
+      await api.member.sessionData().catch(() => undefined);
+
+      const [elsewhere] = requestsTo(fetchSpy.mock.calls, 'https://admin.example.com/');
+      const [sameOrigin] = requestsTo(fetchSpy.mock.calls, '/members/api/member/');
+      expect(elsewhere?.headers.has('traceparent')).toBe(false);
+      expect(sameOrigin?.headers.has('traceparent')).toBe(true);
+    });
+
+    test('leaves the header off when no journey is open', async () => {
+      const fetchSpy = serve();
+      const api = setupGhostApi({ siteUrl: SITE_URL, apiUrl: '', apiKey: '' });
+
+      await api.member.sessionData().catch(() => undefined);
+
+      const [request] = requestsTo(fetchSpy.mock.calls, '/members/api/member/');
+      expect(request?.headers.has('traceparent')).toBe(false);
+    });
+  });
+
   test('sends what is pending when Portal is removed from the page, and nothing afterwards', async () => {
     setLocation(`${SITE_URL}/#/portal/signin`);
     const fetchSpy = serve();
@@ -676,5 +757,7 @@ describe('Journey telemetry', () => {
     fireEvent.click(portal.getByTestId('close-popup'));
 
     expect(telemetryRequests(fetchSpy.mock.calls)).toHaveLength(0);
+    const [magicLink] = requestsTo(fetchSpy.mock.calls, '/members/api/send-magic-link/');
+    expect(magicLink?.headers.has('traceparent')).toBe(false);
   });
 });

@@ -34,7 +34,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
   }) {
     const options = {
       method,
-      headers,
+      headers: { ...headers, ...journey.traceHeaders(url) },
       credentials,
       body,
     };
