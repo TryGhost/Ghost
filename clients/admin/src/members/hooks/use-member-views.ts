@@ -18,13 +18,14 @@ const NO_VIEWS: Segment[] = [];
  * without a toast, because the sidebar asks for it on every screen, and it is requested again
  * the next time the members screen is opened.
  */
-export function useMemberViews(): Segment[] {
+export function useMemberViewsQuery() {
   const { data: currentUser } = useCurrentUser();
-  const { data, error } = useBrowseSegments({
+  const query = useBrowseSegments({
     defaultErrorHandler: false,
     enabled: Boolean(currentUser && canManageMembers(currentUser)),
   });
   const handleError = useHandleError();
+  const { error } = query;
 
   useEffect(() => {
     if (error) {
@@ -32,7 +33,11 @@ export function useMemberViews(): Segment[] {
     }
   }, [error, handleError]);
 
-  return data?.segments ?? NO_VIEWS;
+  return query;
+}
+
+export function useMemberViews(): Segment[] {
+  return useMemberViewsQuery().data?.segments ?? NO_VIEWS;
 }
 
 /**

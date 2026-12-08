@@ -17,7 +17,7 @@ export function parseAudioNode(AudioNode: new (data: Record<string, unknown>) =>
                         const durationText = durationNode && durationNode.innerHTML.trim();
                         const payload: Record<string, unknown> = {
                             src: audioSrc,
-                            title: title
+                            title
                         };
                         if (thumbnailSrc) {
                             payload.thumbnailSrc = thumbnailSrc;

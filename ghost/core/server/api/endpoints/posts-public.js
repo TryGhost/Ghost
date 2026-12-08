@@ -5,12 +5,14 @@ const pick = require('lodash/pick');
 const postsPublicService = require('../../services/posts-public').default;
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const postsService = getPostServiceInstance();
-const { rejectPostsContentApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
+const { withoutPostsContentApiRestrictedFields } = require('./utils/api-filter-utils');
+const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
 
 const ALLOWED_INCLUDES = ['tags', 'authors', 'tiers', 'sentiment'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'uuid'];
+const postsOnly = narrow(f.eq('type', 'post'));
 
 const messages = {
   postNotFound: 'Post not found.',
@@ -57,6 +59,7 @@ const controller = {
       'collection',
       'skipPagination',
     ],
+    filterTransforms: postsOnly,
     validation: {
       options: {
         include: {
@@ -71,7 +74,7 @@ const controller = {
     query(frame) {
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPostsContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPostsContentApiRestrictedFields),
       };
       return postsService.browsePosts(options);
     },
@@ -97,6 +100,7 @@ const controller = {
     },
     options: ['include', 'fields', 'formats', 'debug', 'absolute_urls'],
     data: ALLOWED_READ_FIELDS,
+    filterTransforms: postsOnly,
     validation: {
       options: {
         include: {
@@ -118,7 +122,7 @@ const controller = {
 
       const options = {
         ...frame.options,
-        mongoTransformer: rejectPostsContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutPostsContentApiRestrictedFields),
       };
       const model = await models.Post.findOne(data, options);
       if (!model) {

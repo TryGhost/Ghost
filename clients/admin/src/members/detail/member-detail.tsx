@@ -441,36 +441,33 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             >
               <PageHeader blurredBackground={false} sticky={false}>
                 <PageHeader.Left>
-                  {/*
-                   * Breadcrumb sits directly under Left rather than inside
-                   * PageHeader.Breadcrumb — that slot adds a `pt-1` offset that
-                   * only makes sense when a title stacks below the breadcrumb.
-                   */}
-                  <Breadcrumb>
-                    <BreadcrumbList>
-                      <BreadcrumbItem>
-                        <BreadcrumbLink asChild>
-                          <Link
-                            data-test-link="members-back"
-                            state={getListReturnNavigationState(backPath)}
-                            to={backPath}
-                          >
-                            Members
-                          </Link>
-                        </BreadcrumbLink>
-                      </BreadcrumbItem>
-                      <BreadcrumbSeparator />
-                      <BreadcrumbItem>
-                        {!isCreating && isLoading && !headerMember ? (
-                          <Skeleton className="h-4 w-40" />
-                        ) : (
-                          <BreadcrumbPage className="truncate" data-testid="member-detail-title">
-                            {title}
-                          </BreadcrumbPage>
-                        )}
-                      </BreadcrumbItem>
-                    </BreadcrumbList>
-                  </Breadcrumb>
+                  <PageHeader.Breadcrumb>
+                    <Breadcrumb>
+                      <BreadcrumbList>
+                        <BreadcrumbItem>
+                          <BreadcrumbLink asChild>
+                            <Link
+                              data-test-link="members-back"
+                              state={getListReturnNavigationState(backPath)}
+                              to={backPath}
+                            >
+                              Members
+                            </Link>
+                          </BreadcrumbLink>
+                        </BreadcrumbItem>
+                        <BreadcrumbSeparator />
+                        <BreadcrumbItem>
+                          {!isCreating && isLoading && !headerMember ? (
+                            <Skeleton className="h-4 w-40" />
+                          ) : (
+                            <BreadcrumbPage data-testid="member-detail-title">
+                              {title}
+                            </BreadcrumbPage>
+                          )}
+                        </BreadcrumbItem>
+                      </BreadcrumbList>
+                    </Breadcrumb>
+                  </PageHeader.Breadcrumb>
                   {mapEnabled && (
                     <Inline
                       // A large name wraps rather than truncates, and stops
@@ -551,7 +548,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
             )}
 
             {showEditor && draft && (
-              <div className="flex flex-1 flex-col gap-8 in-data-[admin7-design=true]:[--text-section-heading:var(--text-section-heading-lg)] in-data-[admin7-mobile=true]:max-[1440px]:flex-col! in-data-[admin7-mobile=true]:max-[1440px]:items-stretch! in-data-[admin7-mobile=true]:max-[1440px]:gap-8! lg:flex-row lg:items-start lg:gap-12 in-data-[admin7-design=true]:lg:gap-20">
+              <div className="flex flex-1 flex-col gap-8 in-data-[admin7-design=true]:[--text-section-heading:var(--text-section-heading-lg)] max-[1440px]:flex-col! max-[1440px]:items-stretch! max-[1440px]:gap-8! lg:flex-row lg:items-start lg:gap-12 in-data-[admin7-design=true]:lg:gap-20">
                 {!admin7Design && sidebar}
                 <div className="flex min-w-0 flex-1 flex-col gap-8 in-data-[admin7-design=true]:gap-18">
                   {/* First card: name, email, labels, note. Admin 7 gives it a heading
@@ -573,10 +570,7 @@ const MemberDetailPage: React.FC<MemberDetailPageProps> = ({
                       variant={admin7Design ? 'ruled' : 'outline'}
                     >
                       <CardContent
-                        className={cn(
-                          'in-data-[admin7-mobile=true]:@container/member-form',
-                          admin7Design ? 'pt-0' : 'p-6',
-                        )}
+                        className={cn('@container/member-form', admin7Design ? 'pt-0' : 'p-6')}
                       >
                         <MemberDetailForm
                           disabled={isSaving}

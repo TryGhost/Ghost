@@ -109,8 +109,8 @@ const generateImgSrcAttrs = function ({
     // resolution image to keep images looking good on retina screens
     if (width && height) {
       let imageDimensions = {
-        width: width,
-        height: height,
+        width,
+        height,
       };
       if (width >= 600) {
         const resized = resizeImage(imageDimensions, { width: 600 });

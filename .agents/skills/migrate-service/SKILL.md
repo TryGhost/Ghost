@@ -17,7 +17,7 @@ complete the root instead.
 
 - Read the root and nearest `AGENTS.md`, the
   [services guide](../../../ghost/core/server/services/README.md),
-  [Support contract](../../../ghost/core/support/README.md#service-initialization),
+  [Support contract](../../../framework/support/README.md#service),
   [testing guide](../../../docs/contributing/testing.md) and
   [contribution workflow](../../../docs/contributing/workflow.md).
 - Inspect status, existing branches/worktrees and related PRs. Preserve unrelated
@@ -57,8 +57,14 @@ omits that root's imports.
 Implementations must not retrieve collaborators through their own root.
 
 Wire application instances, models, logging, `DomainEvents` and configured
-adapters in the root. The guide's dependency boundaries cover `fs`, lodash,
-deferred lookups and live configuration reads.
+adapters in the root. Take what bootstrap built, such as the logger and the
+adapter manager, from the argument boot passes `create`: a destructured
+`Pick<SiteDependencies, ...>`, with boot calling `init(site)`, as
+[export requests](../../../ghost/core/server/services/export-requests/index.ts)
+does. Pass the implementation single values. A root never imports an accessor
+from `ghost/core/composition/`, and a migrated root takes `adapterManager` from
+the argument rather than `require('../adapter-manager')`. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
+configuration reads.
 Keep approved libraries imported where used and use explicit type-only imports.
 Type injected logging as `GhostLogger` (or a `Pick` of it) from
 `@tryghost/logging`, never a hand-written shape; class tests inject
@@ -121,15 +127,17 @@ when existing tests protect it.
 ## 4. Make the smallest initializer change
 
 - Create a TypeScript top-level `index.ts` default-exporting `defineService`
-  from Support. Return one fully ready instance from its factory, or one
-  typed object when several objects are built together.
+  from Support. Its `create` returns one instance synchronously, or one typed
+  object when several objects are built together; the types reject a `create`
+  that returns a promise. Move startup work the old initializer awaited into a
+  `start` hook, which `init()` awaits.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
 - Use optional `extras` only for justified transitional concerns. Catalogue each
   helper's purpose, callers, timing, dependencies, failure policy and destination.
   Extras are not automatic lifecycle hooks or a substitute for readiness.
 - Boot calls and **awaits** `init()` in the appropriate phase, even for a
-  synchronous factory. Initialize before eager consumers read `.service`.
+  root without a `start` hook. Initialize before eager consumers read `.service`.
   Importing a root early is fine; evaluating its guarded getter early is not.
 - Adapt every production consumer. Retain CommonJS `.default` at existing
   boundaries; do not convert boot wholesale or add a wrapper solely for it.

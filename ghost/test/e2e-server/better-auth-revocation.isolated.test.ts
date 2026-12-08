@@ -30,7 +30,6 @@ describe.skipIf(isSQLite)('Session revocation under auth:engine better-auth', fu
   const adminOrigin = 'http://localhost:2369';
   const host = new URL(adminOrigin).host;
   let app: Parameters<typeof request>[0];
-  let mail: { getSentEmail(): { text: string } };
 
   // The legacy engine's session handling on the same database: a cookie it
   // issued before the cutover, and the check it runs after a rollback. Under
@@ -135,7 +134,7 @@ describe.skipIf(isSQLite)('Session revocation under auth:engine better-auth', fu
     }
     await db.knex('user_sessions').del();
     await db.knex('sessions').del();
-    mail = mockManager.mockMail();
+    mockManager.mockMail();
   });
 
   afterEach(function () {
@@ -232,7 +231,9 @@ describe.skipIf(isSQLite)('Session revocation under auth:engine better-auth', fu
     await adminApi('post', 'authentication/password_reset/')
       .send({ password_reset: [{ email: owner.email }] })
       .expect(200);
-    const token = mail.getSentEmail().text.match(/\/reset\/([^/]+)\//)?.[1];
+    // The reset email is sent after the response
+    const email = await mockManager.assert.sentEmailEventually({ subject: 'Reset Password' });
+    const token = email.text.match(/\/reset\/([^/]+)\//)?.[1];
 
     const response = await adminApi('put', 'authentication/password_reset/')
       .send({
@@ -261,7 +262,9 @@ describe.skipIf(isSQLite)('Session revocation under auth:engine better-auth', fu
     await adminApi('post', 'authentication/password_reset/')
       .send({ password_reset: [{ email: owner.email }] })
       .expect(200);
-    const token = mail.getSentEmail().text.match(/\/reset\/([^/]+)\//)?.[1];
+    // The reset email is sent after the response
+    const email = await mockManager.assert.sentEmailEventually({ subject: 'Reset Password' });
+    const token = email.text.match(/\/reset\/([^/]+)\//)?.[1];
 
     const response = await adminApi('put', 'authentication/password_reset/')
       .set('Origin', 'http://elsewhere.example')

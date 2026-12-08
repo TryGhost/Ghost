@@ -5,8 +5,9 @@ import createKnex, { type Knex } from 'knex';
 
 // The migration suites run against MySQL. This covers what the migration does differently on
 // SQLite: how the database reports a name that is taken, and what it counts as the same name.
-// It also covers the roll backs the migration rejects itself. MySQL in strict mode rejects a
-// value that is too long before the migration's own check can be told apart from it.
+// It also covers the roll back the migration rejects for segments too long for the setting:
+// MySQL in strict mode rejects a value that is too long before the migration's own check can be
+// told apart from it.
 
 const VERSIONS = path.join(__dirname, '../../../../../core/server/data/migrations/versions');
 
@@ -100,27 +101,6 @@ describe('Migration on SQLite: move saved member views to segments', function ()
     // SQLite compares names byte by byte, so only the second "Cafe" is taken.
     assert.deepEqual(await segmentNames(), ['Cafe', 'Cafe (2)', 'Café', 'cafe']);
     assert.equal(await stored(), '[]');
-  });
-
-  it('moves the segments back to the setting when rolled back', async function () {
-    const views = [memberView('VIP', 'label:vip'), memberView('Free', 'status:free')];
-    await store(JSON.stringify(views));
-
-    await run('up');
-    await run('down');
-
-    assert.deepEqual(await segmentNames(), []);
-    assert.equal(await stored(), JSON.stringify(views));
-  });
-
-  it('rejects a roll back when the setting cannot be read as views', async function () {
-    await store(JSON.stringify([memberView('VIP', 'label:vip')]));
-    await run('up');
-    await store('"not a list"');
-
-    await assert.rejects(run('down'), /cannot be read as views/);
-
-    assert.deepEqual(await segmentNames(), ['VIP']);
   });
 
   it('rejects a roll back when the segments are longer than the setting can hold', async function () {

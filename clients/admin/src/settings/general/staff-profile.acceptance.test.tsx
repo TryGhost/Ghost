@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 
 import {
   currentRoute,
@@ -20,7 +21,27 @@ function stripeSettings() {
   });
 }
 
+afterEach(async () => {
+  await page.viewport(1280, 800);
+});
+
 describe('Staff profiles', () => {
+  it.each([390, 820])('opens the Owner profile with the keyboard at %spx', async (width) => {
+    await page.viewport(width, 800);
+    const { boot, currentUser } = fakeStaffWorld();
+    await renderAdminApp('/settings', { boot, labs: { admin7Mobile: false } });
+    const row = settingsScreen.users().getByTestId('owner-user');
+    const action = row.getByRole('button', { name: 'View profile' });
+    await expect.element(action).toBeInTheDocument();
+    expect(action.element().getBoundingClientRect().width).toBe(1);
+    expect(action.element().tabIndex).toBe(0);
+    action.element().focus();
+    await expect.element(action).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(settingsScreen.userDetailModal()).toBeVisible();
+    await expect.poll(currentRoute).toBe(`/settings/staff/${currentUser.slug}`);
+  });
+
   it('validates required and bounded profile fields without saving', async () => {
     const owner = user('Owner');
     const administrator = user('Administrator');

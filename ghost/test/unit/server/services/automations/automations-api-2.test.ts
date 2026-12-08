@@ -40,6 +40,54 @@ describe('automations API', function () {
       ...overrides,
     });
 
+  const testRescheduling = (method: 'deferStep' | 'retryStep', expectedAttempts?: number) => {
+    const step = { id: 'step-id', locked_by: 'lock-id', step_attempts: 3 };
+    const readyAt = new Date('2026-01-02T03:04:05Z');
+
+    it.each([true, false])(
+      'handles an active step when the update returns %s',
+      async function (updated) {
+        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const repository = createTestAutomationsRepository2({
+          isAutomationActiveForRunStep: (_, id) => id === step.id,
+          updateLockedRunStep,
+        });
+        const api = createApi({ repository });
+
+        await expect(api[method](step, readyAt)).resolves.toBe(
+          method === 'retryStep' ? updated : undefined,
+        );
+
+        expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+          status: 'pending',
+          started_at: null,
+          finished_at: null,
+          ready_at: readyAt,
+          step_attempts: expectedAttempts,
+          updated_at: expect.any(Date),
+        });
+      },
+    );
+
+    it('ends the step if the automation is inactive', async function () {
+      const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => true);
+      const repository = createTestAutomationsRepository2({
+        isAutomationActiveForRunStep: () => false,
+        updateLockedRunStep,
+      });
+      const api = createApi({ repository });
+
+      await expect(api[method](step, readyAt)).resolves.toBe(
+        method === 'retryStep' ? false : undefined,
+      );
+      expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+        status: 'automation disabled',
+        finished_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      });
+    });
+  };
+
   describe('alphabetical key order', function () {
     it('keeps its keys in alphabetical order for consistency', function () {
       const api = createApi();
@@ -50,6 +98,8 @@ describe('automations API', function () {
       expect(actual).toEqual(expected);
     });
   });
+
+  alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation IDs from the repository', async function () {
@@ -75,6 +125,19 @@ describe('automations API', function () {
       const api = createApi({ repository });
 
       await expect(api.getNumberOfAutomations()).resolves.toBe(123);
+    });
+  });
+
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    it('looks up the requested label', async function () {
+      const hasActiveLabelAddedTrigger = vi.fn().mockResolvedValue(true);
+      const repository = createTestAutomationsRepository2({ hasActiveLabelAddedTrigger });
+      const api = createApi({ repository });
+      expect(await api.hasActiveLabelAddedTrigger('label')).toBe(true);
+      expect(hasActiveLabelAddedTrigger).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'label',
+      );
     });
   });
 
@@ -780,6 +843,8 @@ describe('automations API', function () {
       );
     });
   });
+
+  alphabeticalDescribe('retryStep', () => testRescheduling('retryStep'));
 
   alphabeticalDescribe('trackEmailClicked', function () {
     const click = {

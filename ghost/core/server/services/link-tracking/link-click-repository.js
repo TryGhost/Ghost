@@ -78,11 +78,6 @@ module.exports = class LinkClickRepository {
     }
 
     if (!member) {
-      if (config.get('bulkEmail:captureLinkClickBadMemberUuid')) {
-        sentry.captureMessage('LinkClickTrackingService > Member not found', {
-          extra: { member_uuid: linkClick.member_uuid },
-        });
-      }
       return;
     }
 

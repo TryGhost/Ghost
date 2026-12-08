@@ -8,7 +8,7 @@ const tpl = require('@tryghost/tpl');
 const settingsCache = require('../../../shared/settings-cache');
 const urlUtils = require('../../../shared/url-utils').default;
 const metrics = require('@tryghost/metrics');
-const emailAddress = require('../../services/email-address');
+const { getSenderPolicy } = require('../../../composition/mail');
 const messages = {
   title: 'Ghost at {domain}',
   checkEmailConfigInstructions: 'Please see {url} for instructions on configuring email.',
@@ -40,7 +40,7 @@ function getDomain() {
  */
 function getFromAddress(requestedFromAddress, requestedReplyToAddress) {
   // Clean up email addresses (checks whether sending is allowed + email address is valid)
-  const addresses = emailAddress.service.getAddressFromString(
+  const addresses = getSenderPolicy().getAddressFromString(
     requestedFromAddress,
     requestedReplyToAddress,
   );
@@ -108,7 +108,7 @@ function createMailError({ message, err, ignoreDefaultMessage } = { message: '' 
   const statusCode = err && err.name === 'RecipientError' ? 400 : 500;
   return new errors.EmailError({
     message: ignoreDefaultMessage ? message : fullErrorMessage,
-    err: err,
+    err,
     statusCode,
     help: helpMessage,
   });

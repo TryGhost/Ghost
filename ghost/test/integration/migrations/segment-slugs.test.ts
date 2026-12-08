@@ -79,6 +79,7 @@ const slugs = async (): Promise<[string, string][]> =>
 describe('Migrations: segment slugs', function () {
   beforeAll(testUtils.teardownDb);
   beforeAll(testUtils.setup());
+  beforeAll(() => run(loadMigration('add-posts-segments-table'), 'down'));
 
   // Each test starts from the table as it was before segments had slugs.
   beforeEach(async function () {

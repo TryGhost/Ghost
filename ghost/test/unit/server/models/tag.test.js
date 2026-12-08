@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const { Tag } = require('../../../../core/server/models/tag');
 const { knex } = require('../../../../core/server/data/db');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 describe('Unit: models/tag', function () {
   afterEach(function () {
@@ -35,7 +36,7 @@ describe('Unit: models/tag', function () {
       });
 
       return Tag.findPage({
-        filter: 'count.posts:>=1',
+        filter: parseCondition('count.posts:>=1'),
         order: 'count.posts DESC',
         limit: 'all',
         withRelated: ['count.posts'],

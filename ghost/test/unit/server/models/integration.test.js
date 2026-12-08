@@ -3,6 +3,7 @@ const sinon = require('sinon');
 const { Integration } = require('../../../../core/server/models/integration');
 const Base = require('../../../../core/server/models/base');
 const { knex } = require('../../../../core/server/data/db');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 describe('Unit: models/integration', function () {
   afterEach(function () {
@@ -55,7 +56,7 @@ describe('Unit: models/integration', function () {
           id: '123',
         },
         {
-          filter: 'type:[custom,builtin,core]',
+          filter: parseCondition('type:[custom,builtin,core]'),
         },
       ).then(() => {
         assert.equal(queries.length, 1);

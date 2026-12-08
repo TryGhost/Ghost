@@ -1,5 +1,6 @@
 import { IncorrectUsageError } from '@tryghost/errors';
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 
 // link-redirect-repository.js is CommonJS without declarations, so its instance type is
 // opaque here; the consumers that borrow it are CommonJS too.
@@ -24,10 +25,9 @@ const extras = {
 // finds its repository. Models and the cache adapter are only available once boot reaches it.
 export default defineService(
   'Link redirection',
-  () => {
+  ({ adapterManager }: Pick<SiteDependencies, 'adapterManager'>) => {
     const config = require('../../../shared/config');
     const urlUtils = require('../../../shared/url-utils').default;
-    const adapterManager = require('../adapter-manager').default;
     const EventRegistry = require('../../lib/common/events');
     const DomainEvents = require('@tryghost/domain-events');
     const models = require('../../models');

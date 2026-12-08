@@ -29,6 +29,13 @@ describe('normalizeEmail', function () {
     assert.equal(normalizeEmail('User@Example.COM'), 'User@example.com');
   });
 
+  // The em space and ideographic space pass the email check, but sending trims them.
+  it('should trim the spaces around the email', function () {
+    assert.equal(normalizeEmail('\u2003user@example.com'), 'user@example.com');
+    assert.equal(normalizeEmail('\u3000user@example.com\ufeff'), 'user@example.com');
+    assert.equal(normalizeEmail(' user@example.com '), 'user@example.com');
+  });
+
   it('should handle invalid email addresses', function () {
     assert.equal(normalizeEmail(''), null);
     assert.equal(normalizeEmail('invalid-email'), null);

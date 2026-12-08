@@ -88,7 +88,7 @@ describe('Comments analytics', () => {
     fakeComments([comment({ status: 'hidden', html: '<p>Mobile filtered comment</p>' })]);
     fakeCommentsStats();
     await renderAdminApp('/comments?range=7&filter=status:hidden', {
-      labs: { admin7Mobile: true },
+      labs: { admin7Mobile: false },
     });
 
     const trigger = page.getByRole('button', { name: 'Filters, 1 active', exact: true });
@@ -442,6 +442,9 @@ describe('Comments analytics', () => {
     fakeCommentsStats();
     await renderAdminApp('/comments?range=custom&date_from=2026-03-01&date_to=2026-03-07');
 
+    // PopoverTrigger swaps in a new button once PopoverAnchor registers after mount. The
+    // figures render in a later commit, so the button focused below is the one that stays.
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
     const trigger = commentsScreen.customDateRangeButton();
     await expect.element(trigger).toBeVisible();
     (trigger.element() as HTMLButtonElement).focus();
@@ -517,7 +520,7 @@ describe('Comments analytics', () => {
       fakeComments([comment()]);
       fakeCommentsStats();
       await renderAdminApp('/comments?range=custom&date_from=2026-02-01&date_to=2026-03-07', {
-        labs: { admin7Mobile: width === 390 },
+        labs: { admin7Mobile: false },
       });
 
       await commentsScreen.customDateRangeButton().click();

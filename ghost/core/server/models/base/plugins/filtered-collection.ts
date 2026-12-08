@@ -1,8 +1,8 @@
 import { hasPosts } from '@tryghost/bookshelf-plugins';
 import type { HasPostsConfig } from '@tryghost/bookshelf-plugins';
 import type { Knex } from 'knex';
-import { Filter, callerTransformerStep } from '../../../lib/filters';
-import type { FilterRelations, FilterStep } from '../../../lib/filters';
+import { Filter, listOf } from '../../../lib/filters';
+import type { FilterRelations, Transform } from '../../../lib/filters';
 import { ResolvedFilter } from './resolved-filter';
 import type { FilterOptions, FilterQueries, FilterTarget } from './resolved-filter';
 
@@ -23,23 +23,13 @@ interface FilterableModel extends FilterTarget {
   applySearchQuery(options: Readonly<FilterOptions>): void;
   /** How the relations the model's filter keys name join its table. None by default. */
   filterRelations?(): FilterRelations;
-  /**
-   * Filter text for conditions every query of the model has, in place of the caller's conditions
-   * on the same keys. None by default.
-   */
-  enforcedFilters?(options: Readonly<FilterOptions>): string | null | undefined;
-  /**
-   * Filter text for conditions the model's queries have unless the caller's filter names their
-   * keys. None by default.
-   */
-  defaultFilters?(options: Readonly<FilterOptions>): string | null | undefined;
 }
 
 /** Applies a resolved filter to a model's query. */
 type ApplyFilter = (target: FilterableModel) => void;
 
-/** A model class as this plugin uses it: the hook it adds, and `forge`, which makes a new model. */
 interface FilterableModelClass {
+  readonly filterTransforms: Transform | readonly Transform[];
   forge(): FilterableModel;
   rewriteFilteredQuery(query: Knex.QueryBuilder, options: Readonly<FilterOptions>): void;
 }
@@ -101,35 +91,12 @@ function filterQueries(
   };
 }
 
-/**
- * Resolves the filter in `options` for `Model` through `steps`: parses it once, runs each step on
- * it in order with `options` as the context, merges in the model's enforced and default filters,
- * and returns the resolved filter, whose queries compile the result with the model's filter
- * relations.
- */
-export async function resolveFilterWithSteps(
-  Model: FilterableModelClass,
-  steps: readonly FilterStep[],
-  options: FilterOptions,
-): Promise<ResolvedFilter<FilterableModel>> {
-  const model = Model.forge();
-  const filter = await Filter.resolve(options.filter, steps, options, {
-    enforced: model.enforcedFilters?.(options) || undefined,
-    defaults: model.defaultFilters?.(options) || undefined,
-  });
-  return new ResolvedFilter(
-    { ...options },
-    filterQueries(Model, (target) => {
-      const tables = { relations: target.filterRelations?.() ?? {} };
-      target.query((qb) => filter.querySQL(qb, tables));
-    }),
-  );
-}
-
 export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshelf): void {
   Bookshelf.Model = Bookshelf.Model.extend(
     {},
     {
+      filterTransforms: [],
+
       /**
        * Rewrites, in place, the query a resolved filter built for this model, before the query
        * runs. It's called with the knex query builder and the resolved options, and a rewrite
@@ -137,21 +104,17 @@ export default function filteredCollectionPlugin(Bookshelf: FilterPluginBookshel
        */
       rewriteFilteredQuery() {},
 
-      /**
-       * Resolves the filter in `options` with the caller's own rewrite as its only step, such as
-       * the Content API's check for the fields it exposes, and returns the resolved filter, whose
-       * query(), collection() and applyTo() build this model's filtered queries with its enforced
-       * and default filters. A model whose filter needs steps of its own overrides this and calls
-       * resolveFilterWithSteps with them.
-       */
       async resolveFilter(
         this: FilterableModelClass,
         options: FilterOptions,
       ): Promise<ResolvedFilter<FilterableModel>> {
-        return resolveFilterWithSteps(
-          this,
-          [callerTransformerStep(options.mongoTransformer)],
-          options,
+        const filter = await Filter.resolve(options.filter, listOf(this.filterTransforms), options);
+        return new ResolvedFilter(
+          { ...options },
+          filterQueries(this, (target) => {
+            const tables = { relations: target.filterRelations?.() ?? {} };
+            target.query((qb) => filter.querySQL(qb, tables));
+          }),
         );
       },
     },

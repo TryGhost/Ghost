@@ -842,6 +842,46 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    const repository = createDatabaseAutomationsRepository2({ knex });
+
+    it('returns false when no trigger rules exist for the label', async function () {
+      expect(await repository.hasActiveLabelAddedTrigger(knex, ObjectId().toHexString())).toBe(
+        false,
+      );
+    });
+
+    it.each([
+      { status: 'active', triggerType: 'label_added', expected: true },
+      { status: 'active', triggerType: 'label_added', otherLabel: true, expected: false },
+      { status: 'inactive', triggerType: 'label_added', expected: false },
+      { status: 'archived', triggerType: 'label_added', expected: false },
+      { status: 'active', triggerType: 'free_signup', expected: false },
+    ])(
+      'matches label triggers according to status, type and label: %j',
+      async function ({ status, triggerType, otherLabel, expected }) {
+        const trx = await knex.transaction();
+        onTestFinished(async () => {
+          await trx.rollback();
+        });
+        const labelId = ObjectId().toHexString();
+        const automation = createAutomation();
+        await trx('labels').insert({ id: labelId, name: labelId, slug: labelId, created_at: now });
+        await trx('automations').insert({ ...automation, status });
+        await trx('automation_trigger_rules').insert({
+          id: ObjectId().toHexString(),
+          automation_id: automation.id,
+          created_at: now,
+          trigger_type: triggerType,
+          label_id: labelId,
+        });
+
+        const requestedLabel = otherLabel ? ObjectId().toHexString() : labelId;
+        expect(await repository.hasActiveLabelAddedTrigger(trx, requestedLabel)).toBe(expected);
+      },
+    );
+  });
+
   alphabeticalDescribe('incrementEmailClickedCount', function () {
     const fixture = useEmailClickFixture();
     const { repository } = fixture;
@@ -1578,28 +1618,35 @@ describe('database automations repository', function () {
       expect(await getStep(otherStepId)).toEqual(otherBefore);
     });
 
-    it('returns a locked step to the queue', async function () {
-      await expect(
-        repository.updateLockedRunStep(knex, step, {
+    it.each([
+      { name: 'retry', changes: {}, expectedStepAttempts: 1 },
+      { name: 'deferral', changes: { step_attempts: 0 }, expectedStepAttempts: 0 },
+    ])(
+      'returns a locked step to the queue on $name',
+      async function ({ changes, expectedStepAttempts }) {
+        await expect(
+          repository.updateLockedRunStep(knex, step, {
+            status: 'pending',
+            started_at: null,
+            finished_at: null,
+            ready_at: retryAt,
+            updated_at: changedAt,
+            ...changes,
+          }),
+        ).resolves.toBe(true);
+
+        expect(await getStep(step.id)).toEqual({
           status: 'pending',
+          locked_by: null,
+          locked_at: null,
           started_at: null,
           finished_at: null,
           ready_at: retryAt,
           updated_at: changedAt,
-        }),
-      ).resolves.toBe(true);
-
-      expect(await getStep(step.id)).toEqual({
-        status: 'pending',
-        locked_by: null,
-        locked_at: null,
-        started_at: null,
-        finished_at: null,
-        ready_at: retryAt,
-        updated_at: changedAt,
-        step_attempts: 1,
-      });
-    });
+          step_attempts: expectedStepAttempts,
+        });
+      },
+    );
 
     it.each([
       ['is no longer pending', { status: 'finished', finished_at: lockedAt }],
@@ -1608,6 +1655,16 @@ describe('database automations repository', function () {
       await knex('automation_run_steps').where('id', step.id).update(takenOver);
       const before = await getStep(step.id);
 
+      await expect(
+        repository.updateLockedRunStep(knex, step, {
+          status: 'pending',
+          started_at: null,
+          finished_at: null,
+          ready_at: retryAt,
+          updated_at: changedAt,
+          step_attempts: 0,
+        }),
+      ).resolves.toBe(false);
       await expect(
         repository.updateLockedRunStep(knex, step, {
           status: 'failed',

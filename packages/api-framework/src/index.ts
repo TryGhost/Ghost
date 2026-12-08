@@ -17,3 +17,4 @@ export type {
 } from './define-method.ts';
 
 export type { Controller, ControllerMethod } from './pipeline.ts';
+export type { FilterTexts } from './shared-options.ts';

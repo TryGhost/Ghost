@@ -19,6 +19,7 @@ type Row = Record<string, unknown>;
 const PASSWORD = 'correct horse battery staple';
 const ORIGIN = 'http://localhost:2368';
 const DEVICE_COOKIE = 'ghost-admin-device';
+const SESSION_COOKIE = 'better-auth.session_token';
 
 // A passwordless sign-in path and a session-protected endpoint
 const testEndpoints = {
@@ -40,8 +41,8 @@ const testEndpoints = {
 type Adapter = ReturnType<ReturnType<typeof memoryAdapter>>;
 
 type Watch = {
-  /** Where a revocation lands: as the session is read by id, or as it's updated */
-  revokeAt?: 'read' | 'update';
+  /** Where a revocation lands: as the session is read by id, updated or deleted by id */
+  revokeAt?: 'read' | 'update' | 'delete';
   revoke?: () => void;
   inTransaction: boolean;
 };
@@ -68,6 +69,13 @@ function watchSessions(adapter: Adapter, state: Watch): Adapter {
         return Promise.resolve(null);
       }
       return adapter.update(query);
+    },
+    deleteMany: (query) => {
+      if (query.model === 'session' && state.revokeAt === 'delete' && byId(query.where)) {
+        state.revoke?.();
+        return Promise.resolve(0);
+      }
+      return adapter.deleteMany(query);
     },
     transaction: (callback) =>
       adapter.transaction(async (trx) => {
@@ -165,7 +173,10 @@ function setup({
       },
     },
     session: {
-      additionalFields: { verified: { type: 'boolean', defaultValue: false, input: false } },
+      additionalFields: {
+        verified: { type: 'boolean', defaultValue: false, input: false },
+        origin: { type: 'string', required: false, input: false },
+      },
     },
     // As createAuth's hook, minus the rotation and origin rules it tests itself
     databaseHooks: {
@@ -189,14 +200,20 @@ function setup({
 
   // A browser: requests carry the cookies earlier responses set
   const jar = new Map<string, string>();
-  async function request(path: string, init: { method?: string; body?: unknown } = {}) {
+  async function request(
+    path: string,
+    init: { method?: string; body?: unknown; extraCookies?: string[] } = {},
+  ) {
     const response = await auth.handler(
       new Request(`${ORIGIN}/api/auth${path}`, {
         method: init.method ?? (init.body ? 'POST' : 'GET'),
         headers: {
           origin: ORIGIN,
           'content-type': 'application/json',
-          cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
+          cookie: [...jar]
+            .map(([name, value]) => `${name}=${value}`)
+            .concat(init.extraCookies ?? [])
+            .join('; '),
         },
         body: init.body ? JSON.stringify(init.body) : undefined,
       }),
@@ -214,9 +231,10 @@ function setup({
     return { status: response.status, body: text ? JSON.parse(text) : null };
   }
 
-  const signIn = (id = 'staff', body: Row = {}) =>
+  const signIn = (id = 'staff', body: Row = {}, extraCookies?: string[]) =>
     request('/sign-in/email', {
       body: { email: `${id}@example.com`, password: PASSWORD, ...body },
+      extraCookies,
     });
   const verify = (code: string) => request('/device-verification/verify', { body: { code } });
   const sessionsOf = (id: string) => db.session.filter((row) => row.userId === id);
@@ -382,6 +400,25 @@ describe('ghostDeviceVerification', function () {
       assert.equal((await signIn('other')).status, 403);
     });
 
+    for (const order of ['before', 'after'] as const) {
+      it(`is honoured when a copy another host set comes ${order} it`, async function () {
+        const { signIn, jar, sent } = await trustedBrowser();
+        const real = `${DEVICE_COOKIE}=${jar.get(DEVICE_COOKIE)}`;
+        const [, expiresAt] = jar.get(DEVICE_COOKIE)!.split('.');
+        const tossed = `${DEVICE_COOKIE}=staff.${expiresAt}.not-our-signature`;
+        jar.delete(DEVICE_COOKIE);
+
+        const response = await signIn(
+          'staff',
+          {},
+          order === 'before' ? [tossed, real] : [real, tossed],
+        );
+
+        assert.equal(response.status, 200);
+        assert.equal(sent.length, 1);
+      });
+    }
+
     it('is refused once expired, even if the browser kept it', async function () {
       const { signIn, jar } = await trustedBrowser();
       const expiresAt = Number(jar.get(DEVICE_COOKIE)!.split('.')[1]);
@@ -420,8 +457,8 @@ describe('ghostDeviceVerification', function () {
     it('neither verifies nor trusts a session revoked after it was read', async function () {
       const { signIn, verify, lastCode, db, jar, state } = setup();
       await signIn();
-      // A revocation that lands just before the session is marked verified
-      state.revokeAt = 'update';
+      // A revocation that lands just before the session is replaced
+      state.revokeAt = 'delete';
       state.revoke = () => {
         db.session.length = 0;
       };
@@ -443,6 +480,48 @@ describe('ghostDeviceVerification', function () {
       assert.equal(sessionsOf('staff')[0].verified, true);
       assert.deepEqual(limiterResets, ['staff']);
       assert.equal(db.verification.length, 0);
+    });
+
+    it('replaces the pending session, so its token never becomes verified', async function () {
+      const { auth, signIn, verify, lastCode, sessionsOf, jar } = setup();
+      await signIn();
+      const [pending] = sessionsOf('staff');
+      // Pinned at sign-in; the replacement keeps it rather than reading this request
+      pending.origin = 'https://pinned.example';
+      // Someone else holding the pending token, as a tossed cookie would hand it on
+      const pendingCookie = `${SESSION_COOKIE}=${jar.get(SESSION_COOKIE)}`;
+
+      const response = await verify(lastCode());
+
+      assert.equal(response.status, 200);
+      const [current] = sessionsOf('staff');
+      assert.equal(sessionsOf('staff').length, 1);
+      assert.notEqual(current.id, pending.id);
+      assert.notEqual(current.token, pending.token);
+      assert.equal(current.verified, true);
+      assert.equal(current.origin, 'https://pinned.example');
+      assert.ok(jar.has(DEVICE_COOKIE));
+
+      const old = await auth.api.getSession({ headers: new Headers({ cookie: pendingCookie }) });
+      assert.equal(old, null);
+      const renewed = await auth.api.getSession({
+        headers: new Headers({ cookie: `${SESSION_COOKIE}=${jar.get(SESSION_COOKIE)}` }),
+      });
+      assert.equal(renewed?.session.id, current.id);
+    });
+
+    it("keeps the pending session's expiry, so a short sign-in stays short", async function () {
+      const { signIn, verify, lastCode, sessionsOf } = setup();
+      await signIn('staff', { rememberMe: false });
+      const [pending] = sessionsOf('staff');
+      const expiresAt = (pending.expiresAt as Date).getTime();
+      assert.ok(expiresAt - Date.now() <= 86_400_000);
+
+      assert.equal((await verify(lastCode())).status, 200);
+
+      const [current] = sessionsOf('staff');
+      assert.notEqual(current.id, pending.id);
+      assert.equal((current.expiresAt as Date).getTime(), expiresAt);
     });
 
     it('refuses a wrong code and counts the attempt', async function () {

@@ -196,8 +196,8 @@ const Newsletter: React.FC = () => {
     editLinks(
       {
         originalUrl: link.link.originalTo,
-        editedUrl: editedUrl,
-        postId: postId,
+        editedUrl,
+        postId,
       },
       {
         onSuccess: () => {

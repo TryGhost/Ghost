@@ -3,11 +3,15 @@ import ObjectID from 'bson-objectid';
 import type { Knex } from 'knex';
 
 // Required rather than imported, so the test shares the module instances Ghost boots with.
-const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
+const {
+  agentProvider,
+  fixtureManager,
+  mockManager,
+  configUtils,
+} = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
 const segments: typeof import('../../../core/server/services/segments') = require('../../../core/server/services/segments');
 const {
-  SegmentFilterInvalidError,
   SegmentNotFoundError,
 }: typeof import('../../../core/server/services/segments/errors') = require('../../../core/server/services/segments/errors');
 const {
@@ -154,11 +158,6 @@ describe('Reading the members of a segment', function () {
     site = { newsletterSlug: newsletter.slug };
   });
 
-  beforeEach(function () {
-    // The members list names a segment only while the flag is on
-    mockManager.mockLabsEnabled('memberSegments');
-  });
-
   afterEach(function () {
     mockManager.restore();
   });
@@ -192,7 +191,7 @@ describe('Reading the members of a segment', function () {
 
   it("reads a segment's members while the memberSegments flag is off", async function () {
     const { id } = await addSegment('VIP, flag off', 'label:[vip]');
-    mockManager.mockLabsDisabled('memberSegments');
+    configUtils.set('labs', { memberSegments: false });
 
     const { memberIds } = await service().members(id);
     assert.deepEqual(memberIds.map(nameOf).sort(), ['ada', 'grace']);
@@ -206,14 +205,18 @@ describe('Reading the members of a segment', function () {
     await assert.rejects(service().hasMember(unknown, memberId('ada')), SegmentNotFoundError);
   });
 
-  it('fails for a stored segment whose filter can no longer be read as a members filter', async function () {
+  it('fails for a stored segment whose filter can no longer be saved, with the save error naming the segment', async function () {
     const { slug } = await addSegment('VIP, named', 'label:[vip]');
     const unparseable = await storeSegment('Unparseable', 'label:[vip');
     const nested = await storeSegment('Nested', `segment:${slug}`);
 
-    for (const id of [unparseable, nested]) {
-      await assert.rejects(service().members(id), SegmentFilterInvalidError);
-      await assert.rejects(service().hasMember(id, memberId('ada')), SegmentFilterInvalidError);
+    for (const [id, stored, message] of [
+      [unparseable, 'unparseable', "A segment's filter is not valid NQL."],
+      [nested, 'nested', "A segment's filter cannot name another segment."],
+    ] as const) {
+      const rejection = { statusCode: 422, message, context: `Segment: ${stored}` };
+      await assert.rejects(service().members(id), rejection);
+      await assert.rejects(service().hasMember(id, memberId('ada')), rejection);
     }
   });
 });

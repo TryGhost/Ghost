@@ -175,6 +175,14 @@ describe('Comments stats API', function () {
     ]);
   });
 
+  it('counts the comments of other members for a filter that excludes no member and one member', async function () {
+    const filter = encodeURIComponent(`member_id:-null+member_id:-'${members[0].id}'`);
+    const { body } = await agent.get(`stats/comments${range}&filter=${filter}`).expectStatus(200);
+
+    assert.deepEqual(body.stats[0].totals, { comments: 1, commenters: 1, reported: 0 });
+    assert.deepEqual(body.stats[0].previous_totals, { comments: 1, commenters: 1, reported: 0 });
+  });
+
   const paths = ['stats/comments', 'stats/comments/top-posts', 'stats/comments/top-commenters'];
 
   for (const path of paths) {
@@ -183,7 +191,7 @@ describe('Comments stats API', function () {
     });
 
     it(`rejects unsupported filter fields on ${path}`, async function () {
-      await agent.get(`${path}${range}&filter=members.email:secret`).expectStatus(422);
+      await agent.get(`${path}${range}&filter=members.email:secret`).expectStatus(400);
     });
   }
 

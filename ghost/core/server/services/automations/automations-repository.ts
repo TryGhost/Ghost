@@ -203,15 +203,6 @@ export type AutomationsRepository = {
     >,
   ): Promise<Date | null>;
   /**
-   * Put a locked step back in the queue for another attempt.
-   *
-   * Returns whether the step was updated.
-   */
-  retryStep(
-    step: Pick<AutomationStepToRun, 'id' | 'locked_by'>,
-    retryAt: Readonly<Date>,
-  ): Promise<boolean>;
-  /**
    * Fetch sent emails by their Mailgun IDs.
    */
   getAutomatedEmailRecipientsByMailgunIds(

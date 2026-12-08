@@ -4,7 +4,7 @@ export default function trackEvent(eventName: string, props: Record<string, unkn
     window.plausible = window.plausible || function (...args: unknown[]) {
         (window.plausible!.q = window.plausible!.q || []).push(args);
     };
-    window.plausible(eventName, {props: props});
+    window.plausible(eventName, {props});
     if (window.posthog) {
         window.posthog.capture(eventName, props);
     }

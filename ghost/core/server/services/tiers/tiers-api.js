@@ -1,17 +1,20 @@
 const ObjectID = require('bson-objectid').default;
-const { BadRequestError, IncorrectUsageError } = require('@tryghost/errors');
+const { BadRequestError } = require('@tryghost/errors');
 const Tier = require('./tier');
+const { builder: f } = require('../../lib/filters');
 
 /**
  * @typedef {object} ReadOptions
  * @prop {boolean} [withRequirements] - Reads what each tier's members must give
+ * @prop {import('knex').Knex.Transaction} [transacting] - The transaction the caller holds, which
+ * a first read of the tiers goes through
  */
 
 /**
  * @typedef {object} ITierRepository
  * @prop {(id: ObjectID, options?: ReadOptions) => Promise<Tier>} getById
  * @prop {(tier: Tier) => Promise<void>} save
- * @prop {(options?: ReadOptions & {filter?: object}) => Promise<Tier[]>} getAll
+ * @prop {(options?: ReadOptions & {filter?: import('../../lib/filters').Condition}) => Promise<Tier[]>} getAll
  */
 
 /**
@@ -46,16 +49,11 @@ module.exports = class TiersAPI {
   }
 
   /**
-   * @param {ReadOptions & {filter?: any}} [options] - The filter is a mongo query object
+   * @param {ReadOptions & {filter?: import('../../lib/filters').Condition}} [options]
    *
    * @returns {Promise<Page<Tier>>}
    */
   async browse(options = {}) {
-    if (typeof options.filter === 'string') {
-      throw new IncorrectUsageError({
-        message: 'filter must be a mongo query object',
-      });
-    }
     const tiers = await this.#repository.getAll(options);
 
     return {
@@ -102,9 +100,7 @@ module.exports = class TiersAPI {
    */
   async readDefaultTier(options = {}) {
     const [defaultTier] = await this.#repository.getAll({
-      filter: {
-        $and: [{ type: 'paid' }, { active: true }],
-      },
+      filter: f.and(f.eq('type', 'paid'), f.eq('active', true)),
       limit: 1,
       ...options,
     });

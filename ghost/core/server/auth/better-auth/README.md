@@ -10,7 +10,14 @@ for the design.
 `auth:engine` is `legacy` (default) or `better-auth`. Under `legacy` boot never
 loads Better Auth, but its tables are there and the legacy engine keeps
 passwords in `user_accounts` (see [Passwords](#passwords)). Under
-`better-auth` boot builds the instance after settings.
+`better-auth` boot starts it after settings: `index.ts` exports `betterAuth`, a
+`defineModule` whose synchronous `create` is `createAuth()` and whose `start`
+waits for Better Auth's own setup, so that a bad setup fails boot. Bootstrap
+gathers its dependencies and starts it
+([`bootstrap/better-auth.ts`](../../../../bootstrap/better-auth.ts)), and boot
+registers the instance with Core's bridge. Readers call `getBetterAuth()` from
+[`composition/better-auth.ts`](../../../composition/better-auth.ts), which throws
+when nothing is registered, as under legacy. It is not a `defineService` root.
 
 Better Auth needs MySQL. On SQLite the config schema
 ([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns
@@ -50,11 +57,8 @@ authenticated ahead of the key check.
   (plan §3.1) from injected dependencies.
 - `rate-limit.ts`: the `customStorage` that maps native credential routes to
   Ghost's limiters.
-- `index.ts`: the boot-owned service root, exposed as `auth.betterAuth`. Boot
-  calls `init()`; consumers read `.service`. It is the one `defineService` root
-  outside `server/services`, so the
-  [service checks](../../services/README.md#roots-outside-this-directory) do
-  not apply to it.
+- `index.ts`: the `betterAuth` shared module, which bootstrap starts under the
+  engine (see [Engine](#engine)). It exports nothing else at runtime.
 - `plugins/staff-lifecycle.ts`: `ghostStaffLifecycle`, Ghost's staff status
   rules (plan §3.3). `/sign-in/email` keeps Better Auth's
   `INVALID_EMAIL_OR_PASSWORD` for an unknown email, a wrong password and a
@@ -135,10 +139,41 @@ and names it `__Secure-ghost-admin-api-session`, so a browser only accepts it
 over HTTPS, and `sameSite` is `none`; otherwise it is `lax`. Unlike the legacy
 cookie this follows the admin URL rather than the site URL, since the cookie
 lives on the admin origin: an HTTPS site with an HTTP admin URL still gets a
-cookie the browser accepts. It is not `__Host-`, which would need `Path=/` and
-send the admin session with every frontend request. Its `maxAge` is Better
-Auth's, in seconds, from `expiresIn`. The auth frame (`web/admin/app.js`)
-accepts either name.
+cookie the browser accepts. Its `maxAge` is Better Auth's, in seconds, from
+`expiresIn`. The auth frame (`web/admin/app.js`) accepts any of the names.
+
+When Ghost owns the whole admin host, the session and device-trust cookies are
+`__Host-` instead, with `Path=/`, so a browser only sends them back to that
+exact host and a sibling host can't set them. That needs an HTTPS admin URL
+whose hostname differs from the site's (cookies ignore the port), no path on
+the admin URL (one means a proxy serves Ghost under a prefix) and no
+subdirectory, which Ghost mounts on every host. Anywhere else `Path=/` would
+send the session to paths Ghost doesn't serve, so those setups keep the
+`__Secure-` cookie under `/ghost`. Better Auth has no `__Host-` option:
+`createAuth` names the cookies and sets `Secure` itself, and gives Better
+Auth's own cookies, such as `dont_remember`, a `__Host-better-auth.` prefix.
+
+A URL change that crosses that line renames both cookies, so staff sign in
+again, and, with device verification on, verify their device again. Adding a
+custom domain whose site moves off the admin host does this. Better Auth only
+reads the current names, and `ghostStaleCookies` expires the other prefix's
+cookies when a request carries them to sign-in, device verification or
+sign-out, so the old session isn't left in the browser to come back if the URL
+changes back.
+
+Another host under the same parent domain can set a cookie of the same name
+for the parent domain (cookie tossing), and the browser sends both copies.
+Better Auth reads only one of them, so a tossed copy could shadow the real
+session. When the request carries the session cookie more than once,
+`ghostSessionGate` checks each copy's signature and looks up the ones that
+pass: if exactly one is a live session, the request continues with only that
+copy; with none, or more than one, it runs anonymous. `/sign-out` instead
+revokes every copy whose signature passes, in one batch and without looking
+them up, so a tossed copy can't leave the real session alive after the
+browser's cookie is cleared. The device-trust cookie
+is honoured when any copy passes its HMAC check for the user signing in. Both
+log a warning, with the outcome but no values. A request with one copy costs
+no extra lookup.
 
 Better Auth reads the client IP, for session rows and its rate limiter, only
 from request headers. A client can set any header, so Ghost points
@@ -314,19 +349,21 @@ the installation's approved manifest at the time of the call.
 flowchart TD
     REQ["Admin API request"] --> CLAIM{"Authorization:<br/>Bearer ghost_app_…?"}
     CLAIM -- no --> OTHER["Key and staff session<br/>authentication, as before"]
-    CLAIM -- "yes, but malformed" --> R401
-    CLAIM -- yes --> FLAG{"apps flag on?"}
+    CLAIM -- yes --> LISTED{"gateAppRequests:<br/>route listed for apps,<br/>on the better-auth engine?"}
+    LISTED -- no --> R403
+    LISTED -- "yes, but malformed" --> R401
+    LISTED -- yes --> FLAG{"apps flag on?"}
     FLAG -- no --> R401
     FLAG -- yes --> VALID{"AppTokens.validate:<br/>token active, client an app's,<br/>staff session the user's,<br/>verified and unexpired?"}
     VALID -- no --> R401["401 APP_TOKEN_INVALID<br/>never falls back to the cookie"]
     VALID -- yes --> READ{"Installation active<br/>and staff user active?"}
     READ -- no --> R401
     READ -- yes --> PRINCIPAL["Principal: kind 'app',<br/>acting for the staff user,<br/>with the installation's scopes"]
-    PRINCIPAL --> BLOCK{"On the staff token<br/>blocklist?"}
+    PRINCIPAL --> SCOPE{"Approved for the scope<br/>the route is listed under?"}
+    SCOPE -- no --> R403
+    SCOPE -- yes --> BLOCK{"On the staff token<br/>blocklist?"}
     BLOCK -- yes --> R403["403 APP_NOT_ALLOWED,<br/>or APP_SCOPE_REQUIRED<br/>naming the scope"]
-    BLOCK -- no --> EARLY{"refuseAppEarly:<br/>is the route's method in the pipeline,<br/>and could its permission check<br/>ever allow this app?"}
-    EARLY -- no --> R403
-    EARLY -- yes --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
+    BLOCK -- no --> ROUTE["The route's own middleware:<br/>rate limits, uploads"]
     ROUTE --> PIPE{"API pipeline permission stage:<br/>standard check, capped by<br/>the scopes and the user's role"}
     PIPE -- refused --> R403
     PIPE -- allowed --> OK["The controller runs<br/>as the app, for the user"]
@@ -334,12 +371,14 @@ flowchart TD
 
 ### How Ghost limits what an app can call
 
-An app's token carries the scopes an Administrator approved. Ghost checks them
-twice:
+An app's token carries the scopes an Administrator approved. Ghost checks an
+app's request twice:
 
-1. **Before the route's middleware runs** (`refuseAppEarly`). A call the app
-   could never be allowed is refused here, so it doesn't use up the staff
-   user's rate limits or start an upload.
+1. **Before any route runs** (`gateAppRequests` in
+   `web/api/endpoints/admin/gate-app-requests.ts`). Ghost refuses a route that
+   isn't listed for apps in the app contracts' `APP_ROUTES` or
+   `UNSCOPED_APP_ROUTES`, and a route listed under a scope the app wasn't
+   approved for.
 2. **In the API pipeline's permission check.** The app needs the scope for the
    permission the route checks, and the staff user's role has to allow it too.
 
@@ -354,7 +393,19 @@ A refusal because of the staff user's role has no code, as for any staff
 request.
 
 A route that checks permissions itself, or checks none, is closed to apps
-unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which is empty.
+unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which holds one method, `site.read`.
+
+**The gate refuses an unlisted route before anything else runs.** Signing in,
+password reset and Better Auth's own routes under `/auth/*` take anyone's
+request. The gate refuses an app's request to such a route before Ghost
+authenticates the token or counts the request against a rate limit. An app's
+wrong passwords then never count against the publisher, and an app can't send
+staff their reset emails. On the `legacy` engine the gate refuses every app
+token, as only Better Auth issues app tokens.
+
+Admin's bridge sends any Admin API path, so the gate decides which routes an
+app reaches. The bridge still makes a few checks the server doesn't make yet,
+in the app contracts' `src/bridge/server-gaps.ts`.
 
 ### The types
 
@@ -374,114 +425,74 @@ unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which is 
 | `AppSessionTokens`          | `services/app-installations/session-tokens.ts` | Issues and renews an app session's token, and keeps clients in step |
 | `StaffSession`              | `services/app-installations/staff-session.ts`  | The staff user and staff session an app session's tokens are for    |
 | `AppSessionToken`           | `services/app-installations/serializers.ts`    | What Admin gets: `access_token` and `expires_in`                    |
-| `RoutedMethod`              | `@tryghost/api-framework`                      | The controller method a route runs, which `refuseAppEarly` checks   |
+| `RoutedMethod`              | `@tryghost/api-framework`                      | The controller method a route runs, which Ghost's tests read        |
 | `AppTokenHolder`            | `clients/admin/src/apps/lib/app-token.ts`      | Admin's holder of an app session's token, which renews it           |
 
 ### Details
 
-- The provider and the `jwt` plugin it signs with are registered only when the
-  `apps` labs flag is on at boot, so a site that boots without the flag sees
-  no change to sign-in or session reads.
-  Plugins are fixed at boot: turning the flag on or off takes effect at the
-  next restart, and until then a site that turned it off keeps the provider's
-  hooks. The `jwt` plugin sets no header on session reads.
-- Boot reads the flag before remote flags load, so it must come from config
-  or the Labs setting. A flag turned on only through remote flags never
-  registers the provider, however often Ghost restarts.
-- Opaque access tokens carry the `ghost_app_` prefix. App user tokens last
-  the provider's default hour, or until their staff session ends if that's
-  sooner. The provider registers no scopes, `openid`
-  included, so it issues no ID tokens; an ID token would last 5 minutes. No
-  refresh token is issued; Admin renews through Ghost
-  (`POST /apps/installations/:id/tokens/`). Nobody manages clients through the
-  provider's endpoints (`clientPrivileges` refuses every action).
-- Neither plugin's routes are mounted. Ghost issues and validates app tokens
-  through the provider's server API, so every path either plugin declares is
-  in `disabledPaths` (`appOAuthDisabledPaths`): token, authorize,
-  introspection, revocation, userinfo, end-session, consent, registration and
-  client management, `jwt`'s session JWT (`/token`) and signing keys
-  (`/jwks`), and the metadata the provider serves from `onRequest`
-  (`/.well-known/oauth-authorization-server`,
-  `/.well-known/openid-configuration`), so it advertises nothing. The list is
-  read from the plugins, so a route an upgrade adds is disabled too; a test
-  fails if one takes a path parameter, which `disabledPaths` can't match.
-- The provider supports no standard grant (`grantTypes` is empty), so its
-  token endpoint refuses every grant even when called on the server.
-- Registering the provider adds its hooks to every site with the flag on: a
-  request whose body carries `oauth_query` must carry the provider's
-  signature, a response that sets a session cookie resumes a pending
-  authorization (there never is one), and deleting a session runs back-channel
-  logout for clients that registered a URI (none does).
-- `ghostApps` (`plugins/apps.ts`, with `plugins/app-clients.ts`) is the one
-  place that knows the provider's table layout. Its server-only endpoints
-  reconcile an installation's user client and issue and validate app user
-  tokens; one codec maps a client row to its installation and kind. The user
-  client is unowned, public, and lists only a marker grant and no redirect URIs,
-  and its id is lowercase because MySQL compares client ids case-insensitively.
-  With every provider route disabled it can call none of them, `/oauth2/revoke`
-  included, which would take a public client's id alone, and even on the server
-  the token endpoint serves no grant it has.
-  `test/integration/auth/app-oauth-provider.test.ts` compares its row with what
-  the provider's own create-client writes, so an upgrade that changes the layout
-  fails a test.
-- The provider checks no scopes when issuing, so Ghost holds a token to the
-  installation's approved scopes and the client's.
-- `issueAppUserToken` issues and `validateAppToken` accepts a token only
-  while the staff session it's bound to exists, is the user's, is verified and
-  hasn't expired. The session row is parsed, and one that doesn't parse
-  counts as missing.
-- `auth/app-token.ts` acts only on `Bearer ghost_app_…`, ahead of the key
-  check. Every call validates the token, which `validateAppToken` accepts
-  only while the staff session it was issued in exists, is verified and
-  hasn't expired. The middleware then reads the installation (it must be
-  active) and the user again, and takes the scopes from the installation's
-  approved manifest. The user must have one of the active staff statuses in
-  `shared/staff-status.ts`, `warn-*` included. Issuing, the session gate and
-  the sign-in checks read the same list, so no user gets a token that every
-  call refuses or keeps a session the gate would end. The `apps` flag is read
-  per request. A
-  refused token, or a Bearer credential that looks like an app token but is
-  malformed, answers `401 APP_TOKEN_INVALID` and never falls back to the
-  cookie; a failure to read the installation or the user is an error, not a
-  refusal. The principal is `kind: 'app'` with method `app_user_token`,
-  acting for the staff user.
-- The scopes cap the standard permission checks a call meets, through the
-  policy core, on top of the user's role. A method whose permission check is
-  its own or none would see the staff user the app acts for, so the API
-  pipeline refuses apps on every such method (403) unless it's on the
-  allowlist in `api/endpoints/utils/permissions.js`, which is for methods safe
-  for any app whatever its scopes and holds none yet. The session controller
-  runs through the pipeline for this alone: its methods are single functions,
-  which the pipeline runs with no other stage. A unit test lists every such
-  method the Admin API mounts, so a new one is refused until someone decides
-  otherwise. Admin's bridge allowlist still filters what an app can send.
-- A route ending in a controller outside the pipeline, which has no permission
-  stage and no name the allowlist could hold, refuses apps (403). That includes
-  a route whose `http()` mounts a method the API doesn't have. To let an app
-  call one, run it through `pipeline()` first. A unit test drives the refusal
-  over every route the Admin API mounts, and fails on a route in a mounted
-  router that ends outside the pipeline, which nothing could refuse.
-- The Admin API refuses an app on those methods and routes, and on a method
-  whose standard check needs a scope the app wasn't approved for, before the
-  route's own middleware runs (`refuseAppEarly` in the Admin API's
-  `authAdminApi`). It reads the method from the route's last handler, which
-  `routedMethod` recognises for every handler `http()` returns. A route ending
-  in anything else is a `router.all` that authenticates a router mounted after
-  it; the app goes on, and the mounted route's method decides. A rate limit
-  keyed on the staff user the app acts for, or an upload being parsed and
-  stored, never acts for an app request that can't succeed, so an app can't
-  spend the user's budget. The error is the one the pipeline would give. An
-  app approved for the scope goes on to the route and spends the budget as
-  the user would.
-- Reconciling an installation that isn't active (suspension at session
-  start, uninstall) disables its client and
-  deletes its tokens, and enabling a disabled client again deletes its tokens
-  too, so none issued while it was disabled comes back. Each security event
-  under [Revocation](#revocation) deletes the user's, but nothing depends on
-  it: the per-call checks are what refuse a token.
+**The `apps` flag**
 
-The provider's per-IP rate limits don't apply: the `customStorage` limiter
-allows every path it doesn't map.
+- The OAuth provider is registered only if the `apps` flag is on at boot, so a
+  site that boots without it sees no change to sign-in or session reads.
+  Turning the flag on or off takes effect at the next restart.
+- The flag has to come from config or the Labs setting. Boot reads it before
+  remote flags load, so a flag set only remotely never registers the provider.
+- The flag is also checked on every request that carries an app token.
+
+**Tokens**
+
+- Access tokens are opaque and start with `ghost_app_`. A token lasts an
+  hour, or until its staff session ends if that is sooner.
+- There are no refresh tokens and no ID tokens. Admin renews a token through
+  Ghost (`POST /apps/installations/:id/tokens/`).
+- A token is valid only while its staff session exists, is verified and
+  hasn't expired, and while the installation and the staff user are active.
+  Every call checks all of this again, so nothing depends on a token having
+  been deleted.
+- "Active" for a staff user means one of the statuses in
+  `shared/staff-status.ts`. Issuing, the session gate and sign-in read the
+  same list.
+- An invalid or malformed app token answers `401 APP_TOKEN_INVALID`. It never
+  falls back to the session cookie. If Ghost can't read the installation or
+  the user, the call fails with an error, not a 401.
+
+**The provider is used only through its server API**
+
+- None of the provider's or the `jwt` plugin's routes are mounted. Every path
+  they declare is in `disabledPaths` (`appOAuthDisabledPaths`), the
+  `.well-known` metadata included. The list is read from the plugins, so a
+  route added by an upgrade is disabled too.
+- The provider supports no standard grant and registers no scopes. Ghost holds
+  a token to the installation's approved scopes itself.
+- Registering the provider adds its hooks to every site with the flag on. They
+  look for an OAuth authorization in progress, or a client to notify on
+  sign-out, and Ghost has neither.
+- The provider's per-IP rate limits don't apply.
+- `ghostApps` (`plugins/apps.ts`, with `plugins/app-clients.ts`) is the only
+  code that knows the provider's table layout.
+  `test/integration/auth/app-oauth-provider.test.ts` fails if an upgrade
+  changes that layout.
+- A client's id is lowercase, because MySQL compares client ids without regard
+  to case.
+
+**What an app can call**
+
+- An app can call only the routes listed for apps in the app contracts' `APP_ROUTES`. The
+  section above describes the gate that refuses every other route.
+- Apps are refused on any method that checks permissions itself, or checks none, unless it
+  is on the allowlist in `api/endpoints/utils/permissions.js`. The allowlist holds one
+  method, `site.read`. A unit test lists every such method the Admin API mounts, so adding
+  one means deciding whether apps may call it.
+
+**Revocation**
+
+- Suspending or uninstalling an installation disables its client and deletes
+  its tokens. Enabling the client again deletes them once more, so a token
+  issued while it was disabled can't come back.
+- Each security event under [Revocation](#revocation) deletes the user's
+  tokens.
+- Nothing depends on these deletions. The checks on every call are what
+  refuse a token.
 
 ## Running Better Auth locally
 
@@ -515,7 +526,10 @@ it on, sign-in asks for an email code (see
 Under `better-auth`, `POST /session` (`session-controller.ts`) calls
 `signInEmail` with headers only and `returnHeaders`, and forwards the session
 cookie, with the legacy body, `201`, rate limits and `userLogin` reset on
-success. `DELETE /session` calls `signOut` and answers `204`. Server-side calls skip Better
+success. `DELETE /session` calls `signOut` and answers `204`. Without an
+`Authorization` header it skips authentication and checks only the admin
+origin, so a repeated session cookie, which authentication would treat as
+anonymous, still reaches sign-out and is revoked. Server-side calls skip Better
 Auth's origin checks, so the controller keeps the legacy login-CSRF check. It
 answers Better Auth's `INVALID_EMAIL_OR_PASSWORD` with one generic error, a
 `422` `ValidationError` "Your email or password is incorrect." with no `code`,
@@ -568,8 +582,14 @@ replaces the browser's unverified session, as legacy regenerates it.
   new code, until `/device-verification/send` replaces it or it expires, as
   legacy caps a challenge until it is resent.
 - `POST /device-verification/send` emails a new code for the current session,
-  replacing the old one. `POST /device-verification/verify` `{code}` verifies
-  it, or answers `401 INVALID_CODE`. They count against the
+  replacing the old one. `POST /device-verification/verify` `{code}` replaces
+  the session with a new verified one, keeping its pinned origin and expiry
+  (a `rememberMe: false` sign-in stays one day), or answers
+  `401 INVALID_CODE`. The pending token is deleted rather than upgraded, so a
+  copy someone else holds (one planted in the browser by cookie tossing, say)
+  never gains access; legacy `PUT /session/verify` regenerates its session
+  for the same reason, after deleting the stored pending row, so a session
+  revoked or already verified by an overlapping request gets no replacement. They count against the
   `sendVerificationCode` and `userVerification` limiters, as
   `POST`/`PUT /session/verify` do, and every email against the per-user
   `verificationEmail` budget, which a verification resets. Server-side calls
@@ -588,10 +608,10 @@ replaces the browser's unverified session, as legacy regenerates it.
   before it spends the email budget, then locks the row before it stores a
   code; a revocation between the two spends budget but stores and sends
   nothing, and one after the commit still gets the email, whose code can't
-  verify a deleted session. Verifying consumes the code, then marks the session verified and
-  sets device trust with no await in between; a revocation after that
-  update still leaves the device-trust cookie, as it would for any session
-  revoked after verifying.
+  verify a deleted session. Verifying consumes the code, then deletes the
+  pending session and creates its replacement in one transaction; a
+  revocation that has already deleted the row answers `401` with no new
+  session or device trust.
 
 The plugin's endpoints and the inline `token` work through `auth.api` with
 the request's headers, for the `/session/verify` compatibility routes. Those,

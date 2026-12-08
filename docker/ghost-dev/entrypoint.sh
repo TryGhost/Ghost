@@ -35,7 +35,7 @@ fi
 # killed outright and never runs its shutdown work. So this script stays as the first
 # process, sends the stop signal straight to Ghost, waits for it to finish, and only
 # then lets the others exit.
-GHOST_COMMAND='node --conditions=source --import=tsx index.js' # nodemon.json exec
+GHOST_COMMAND='node --disable-proto=delete --conditions=source --import=tsx index.js' # nodemon.json exec
 SHUTDOWN_WAIT_SECONDS=30
 
 ghost_pid() {

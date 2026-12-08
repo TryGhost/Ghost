@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { GhostServer } from '../../core/server/ghost-server';
 
+const { parseCondition } = require('../../core/server/lib/filters');
 const { startGhost, fixtureManager, configUtils, mockManager } = require('../utils/e2e-framework');
 const { AdminAPITestAgent } = require('../utils/agents');
 const { GhostServer: GhostServerClass } = require('../../core/server/ghost-server');
@@ -59,7 +60,7 @@ describe('Retained Posts consumers', function () {
         .expectStatus(200);
 
       const savedPost = await models.Post.findOne({ id: post.id, status: 'all' });
-      const emails = await models.Email.findAll({ filter: `post_id:'${post.id}'` });
+      const emails = await models.Email.findAll({ filter: parseCondition(`post_id:'${post.id}'`) });
       assert.equal(savedPost.get('status'), 'published');
       assert.equal(emails.length, 1);
       const email = emails.models[0];

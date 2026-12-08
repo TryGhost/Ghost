@@ -3,70 +3,32 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   type EndpointCapture,
-  configResponse,
+  closeSentry,
+  envelopeItems,
   failModuleLoads,
   fakeAdminEndpoint,
-  fakeEndpoint,
   fakeMembers,
+  fakeSentryIngest,
   fakeSettingsScreens,
   fakeTags,
   fakeTiers,
   member,
   renderAdminApp,
+  sentryBoot,
+  sentryEvents,
   settleRequests,
-  siteResponse,
 } from '@test-utils/acceptance';
 import { reloadAdmin } from '@/auth/reload';
 import { sidebarScreen } from '@/layout/sidebar.screen';
 
 vi.mock('@/auth/reload', () => ({ reloadAdmin: vi.fn() }));
 
-const SENTRY_DSN = 'https://public@o0.ingest.sentry.io/1';
-const ENVELOPE_URL = 'https://o0.ingest.sentry.io/api/1/envelope/';
-
-interface EnvelopeItem {
-  type: string;
-  payload: Record<string, unknown>;
-}
-
-/** Sentry envelopes are NDJSON: an envelope header, then a header and payload line per item. */
-function envelopeItems(ingest: EndpointCapture): EnvelopeItem[] {
-  return ingest.requests.flatMap(({ body }) => {
-    const [, ...lines] = String(body).split('\n');
-    const items: EnvelopeItem[] = [];
-    for (let index = 0; index + 1 < lines.length; index += 2) {
-      const { type } = JSON.parse(lines[index]) as { type: string };
-      items.push({ type, payload: JSON.parse(lines[index + 1]) as Record<string, unknown> });
-    }
-    return items;
-  });
-}
-
 function handledErrorEvents(ingest: EndpointCapture): Sentry.Event[] {
-  return envelopeItems(ingest)
-    .filter(({ type }) => type === 'event')
-    .map(({ payload }) => payload as Sentry.Event)
-    .filter(({ tags }) => tags?.source === 'useHandleError');
-}
-
-function sentryBoot() {
-  const site = siteResponse();
-  site.site.sentry_dsn = SENTRY_DSN;
-  site.site.sentry_env = 'testing';
-  const config = configResponse();
-  config.config.version = '6.52.1';
-  return { browseSite: { response: site }, browseConfig: { response: config } };
+  return sentryEvents(ingest).filter(({ tags }) => tags?.source === 'useHandleError');
 }
 
 describe('Sentry', () => {
-  afterEach(async () => {
-    // Flush while the ingest fake is still registered, then unbind the closed client
-    await Sentry.close();
-    const hub = Sentry.getCurrentHub();
-    hub.bindClient(undefined);
-    hub.getScope().clear();
-    hub.getIsolationScope().clear();
-  });
+  afterEach(closeSentry);
 
   it('stays off when the site has no DSN', async () => {
     fakeTags([]);
@@ -79,7 +41,7 @@ describe('Sentry', () => {
 
   it('reports to the site DSN with the release, role and route', async () => {
     fakeTags([]);
-    const ingest = fakeEndpoint('POST', ENVELOPE_URL, {});
+    const ingest = fakeSentryIngest();
 
     await renderAdminApp('/tags', { boot: sentryBoot() });
 
@@ -108,7 +70,7 @@ describe('Sentry', () => {
     fakeSettingsScreens();
     fakeTiers([]);
     fakeAdminEndpoint('PUT', '/settings/', {}, { status: 400 });
-    const ingest = fakeEndpoint('POST', ENVELOPE_URL, {});
+    const ingest = fakeSentryIngest();
     const key = 'SECUREKEYMARKER0123456789';
 
     await renderAdminApp(`/settings/stripe-connect?secure_key=${key}`, {
@@ -128,7 +90,7 @@ describe('Sentry', () => {
   it('reports an automatic reload after code failed to load as a warning of its own', async () => {
     await failModuleLoads('/src/posts/list/pages-route.tsx');
     fakeTags([]);
-    const ingest = fakeEndpoint('POST', ENVELOPE_URL, {});
+    const ingest = fakeSentryIngest();
     await renderAdminApp('/tags', { boot: sentryBoot() });
     await expect
       .poll(() => envelopeItems(ingest).some(({ type }) => type === 'session'))
@@ -167,7 +129,7 @@ describe('Sentry', () => {
       { errors: [{ message: 'Offers could not be loaded.' }] },
       { status: 400 },
     );
-    const ingest = fakeEndpoint('POST', ENVELOPE_URL, {});
+    const ingest = fakeSentryIngest();
 
     await renderAdminApp('/members', { boot: sentryBoot() });
 

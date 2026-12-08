@@ -144,11 +144,18 @@ removes the caller's member for that tab immediately, together with its hold
 on the document; closing a tab without it is covered by the active window and
 the lease window.
 
-Both routes carry Ghost's shared rate limiter under `spam.presence_block`: 12
-requests per staff user per 10 seconds, counted in process memory, then a 429
-with `Retry-After`. On a site served by several processes the effective limit
-is that many times 12. Ids must be 24-character hex and `type` must be `post` or `page`,
-and a body without the `presence` envelope is a 422 rather than a silent no-op.
+Each route has its own budget in Ghost's shared rate limiter, per staff user
+and counted in process memory: polls under `spam.presence_block` (30 per 10
+seconds) and leaves under `spam.presence_leave_block` (60 per 10 seconds).
+Past it, one request gets through every 3 seconds until the window resets and
+the last wait ends, and the others get a 429 with a `Retry-After` of at most 3
+seconds. Leave has
+its own budget so a user throttled by polls from many open tabs can still
+release a closing tab's member and lease; a refused leave keeps the lease held
+until the lease window ends. On a site served by several processes the
+effective limits are that many times higher. Ids must be 24-character hex and
+`type` must be `post` or `page`, and a body without the `presence` envelope is
+a 422 rather than a silent no-op.
 
 Presence is advisory and visible site-wide: any staff user, Contributors
 included, can ask about any id and learn which user ids have it open, and can
@@ -189,8 +196,39 @@ saving never depend on presence, and clients treat 503 as a signal to back off.
 ## Metrics
 
 `presence-poll` and `presence-leave` carry `feature: presence`, the store kind,
-duration and outcome; a poll also says which lease it asked for (`hold`,
-`take`, `watch` or `none`).
+duration and outcome, and `leaseFlag`: whether the `editorLeaseV2` Labs flag is
+on, so sites with the lease can be told from sites without it. A tab with an
+older config can still ask for the lease after the flag goes off, or not ask
+after it comes on. A poll also carries:
+
+- `lease`: the mode the poll asked for (`hold`, `take`, `watch`), or `none`
+  when it asked about no lease.
+- `leaseResult`, when it asked about one and the store answered: what the
+  request did.
+  - `acquired`: a `hold` got a document that was free, or whose holder had
+    lapsed or let go.
+  - `renewed`: the tab already held the document and still does.
+  - `held-by-other-user` or `held-by-own-tab`: someone else holds it. A `take`
+    gets this only when another tab's take landed after it.
+  - `took`, `took-from-other-user` or `took-from-own-tab`: a `take` got the
+    document from nobody, from another user, or from another of the same
+    user's tabs. Only the last two are takeovers.
+  - `unheld`: nobody holds the document after the request, as when the tab's
+    claim was dropped twice while it asked.
+  - `released` or `watched`: a `watch` gave up a hold it still had, or held
+    nothing.
+- `others`, on a poll that names the document being edited: how many other
+  users have it open in the active window, whether or not they are typing.
+  The caller's other tabs are not counted.
+
+A leave carries `released`: whether the tab still held its document.
+
+These count polls, not events: a tab that holds a document reports `renewed`
+on every poll, and a tab kept out reports `held-by-other-user` on every poll,
+so counts measure time spent in each state. Numbers such as `others` may be
+stored unindexed: aggregate them rather than filter on them. Where metrics are
+sampled, each document carries `sampleRate` and counts must be scaled by it.
+
 `presence-degraded` records each store failure with the operation (`touch`,
 `read`, `remove`, `hold`, `holders`, `release`) and a reason: `noperm`, `offline` (disconnected with the
 offline queue off), `timeout`, a socket error code, the first word of a Redis

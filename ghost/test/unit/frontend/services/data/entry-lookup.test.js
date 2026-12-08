@@ -36,7 +36,7 @@ describe('Unit - frontend/data/entry-lookup', function () {
 
       pagesReadStub //.withArgs({slug: pages[0].slug, include: 'author,authors,tags,tiers'})
         .resolves({
-          pages: pages,
+          pages,
         });
 
       sinon.stub(api, 'postsPublic').get(() => {
@@ -85,7 +85,7 @@ describe('Unit - frontend/data/entry-lookup', function () {
 
       postsReadStub //.withArgs({slug: posts[0].slug, include: 'author,authors,tags,tiers'})
         .resolves({
-          posts: posts,
+          posts,
         });
 
       sinon.stub(api, 'postsPublic').get(() => {

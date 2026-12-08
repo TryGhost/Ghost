@@ -16,6 +16,7 @@ import {
   type DeviceVerificationCode,
 } from './plugins/device-verification';
 import { ghostSessionGate } from './plugins/session-gate';
+import { ghostStaleCookies, type StaleCookie } from './plugins/stale-cookies';
 import { ghostStaffLifecycle } from './plugins/staff-lifecycle';
 import { ROUTES } from './routes';
 import {
@@ -38,6 +39,8 @@ export type CreateAuthDeps = {
   /** `config.get('admin:sessionMaxAgeMs')` */
   sessionMaxAgeMs: number;
   urlUtils: {
+    getSiteUrl(): string;
+    getAdminUrl(): string | undefined;
     getAdminOrigin(): string;
     getSubdir(): string;
     isSSL(url: string): boolean;
@@ -100,6 +103,22 @@ export function stripSessionTokens(body: unknown): unknown {
   return stripped;
 }
 
+// `__Host-` forces Path=/, so Ghost must own the whole admin host: its own hostname
+// (cookies ignore the port), no subdirectory, which Ghost mounts on every host, and
+// no admin URL path, which means a proxy serves Ghost under a prefix
+function canUseHostCookies(urlUtils: CreateAuthDeps['urlUtils']): boolean {
+  const adminUrl = urlUtils.getAdminUrl();
+  if (!adminUrl) {
+    return false;
+  }
+  const admin = new URL(adminUrl);
+  return (
+    admin.hostname !== new URL(urlUtils.getSiteUrl()).hostname &&
+    admin.pathname === '/' &&
+    !urlUtils.getSubdir()
+  );
+}
+
 /** Builds the Better Auth instance with Ghost's options (plan §3.1). */
 export function createAuth(deps: CreateAuthDeps) {
   const { urlUtils } = deps;
@@ -108,6 +127,17 @@ export function createAuth(deps: CreateAuthDeps) {
   const adminOrigin = urlUtils.getAdminOrigin();
   // The cookie lives on the admin origin, so its security follows the admin URL
   const ssl = urlUtils.isSSL(adminOrigin);
+  const hostCookies = ssl && canUseHostCookies(urlUtils);
+  const cookiePrefix = hostCookies ? '__Host-' : '';
+  const cookiePath = hostCookies ? '/' : `${urlUtils.getSubdir()}/ghost`;
+  // The other HTTPS prefix, which a URL change may have left behind
+  const staleCookies: StaleCookie[] = !ssl
+    ? []
+    : [SESSION_COOKIE_NAME, DEVICE_COOKIE_NAME].map((name) =>
+        hostCookies
+          ? { name: `__Secure-${name}`, path: '/ghost' }
+          : { name: `__Host-${name}`, path: '/' },
+      );
   const appPlugins = deps.apps ? appOAuthPlugins({ adminOrigin }) : [];
   const [, appProvider] = appPlugins;
 
@@ -172,6 +202,7 @@ export function createAuth(deps: CreateAuthDeps) {
         if (ctx.path === ROUTES.changePassword) {
           return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
         }
+        return undefined;
       }),
       after: createAuthMiddleware(async (ctx) => {
         // As revokeUserSessions does: so a rollback to legacy can't revive them, and the app
@@ -184,7 +215,7 @@ export function createAuth(deps: CreateAuthDeps) {
 
         // Server-side `auth.api` calls have no request and keep their tokens
         if (!ctx.request) {
-          return;
+          return undefined;
         }
         const returned = ctx.context.returned;
 
@@ -201,6 +232,7 @@ export function createAuth(deps: CreateAuthDeps) {
         if (Array.isArray(returned) || isPlainObject(returned)) {
           return ctx.json(stripSessionTokens(returned) as Record<string, unknown>);
         }
+        return undefined;
       }),
     },
     databaseHooks: {
@@ -236,6 +268,8 @@ export function createAuth(deps: CreateAuthDeps) {
     plugins: [
       // First, so every other plugin's hooks see the gated request
       ghostSessionGate(),
+      // Ahead of device verification, whose hook can end a sign-in with an error
+      ghostStaleCookies(staleCookies),
       ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail }),
       ghostSso(),
       ghostDeviceVerification({
@@ -258,23 +292,31 @@ export function createAuth(deps: CreateAuthDeps) {
       // Pinned: Better Auth turns both checks off when NODE_ENV is test or TEST is set
       disableOriginCheck: false,
       disableCSRFCheck: false,
-      // Sets `Secure` and the `__Secure-` name prefix together, on an HTTPS admin URL only
-      useSecureCookies: ssl,
+      // Sets `Secure` and the `__Secure-` name prefix together, on an HTTPS admin URL only;
+      // Better Auth has no `__Host-` option, so those cookies set both below
+      useSecureCookies: ssl && !hostCookies,
+      // Better Auth's own cookies, such as dont_remember, keep a prefix and `Secure` too
+      ...(hostCookies && {
+        cookiePrefix: '__Host-better-auth',
+        defaultCookieAttributes: { secure: true },
+      }),
       cookies: {
         session_token: {
-          name: SESSION_COOKIE_NAME,
+          name: `${cookiePrefix}${SESSION_COOKIE_NAME}`,
           attributes: {
-            path: `${urlUtils.getSubdir()}/ghost`,
+            path: cookiePath,
             sameSite: ssl ? 'none' : 'lax',
+            secure: ssl,
             httpOnly: true,
           },
         },
         // Signed and bound to the user; ghostDeviceVerification sets its lifetime
         [DEVICE_TRUST_COOKIE]: {
-          name: DEVICE_COOKIE_NAME,
+          name: `${cookiePrefix}${DEVICE_COOKIE_NAME}`,
           attributes: {
-            path: `${urlUtils.getSubdir()}/ghost`,
+            path: cookiePath,
             sameSite: ssl ? 'none' : 'lax',
+            secure: ssl,
             httpOnly: true,
           },
         },

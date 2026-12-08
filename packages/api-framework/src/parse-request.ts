@@ -1,5 +1,5 @@
-import errors from '@tryghost/errors';
 import type { MethodSchemas } from './define-method.ts';
+import { validationError } from './errors.ts';
 import type Frame from './frame.ts';
 
 /** Parses request channels before any schema-aware callback or cache lookup. */
@@ -26,14 +26,7 @@ export default async function parseRequest(schemas: MethodSchemas, frame: Frame)
 
     const result = await schema.safeParseAsync(input);
     if (!result.success) {
-      throw new errors.ValidationError({
-        message: `Validation failed for ${channel}.`,
-        property: [channel, ...(result.error.issues[0]?.path ?? [])].join('.'),
-        errorDetails: result.error.issues.map((issue) => ({
-          ...issue,
-          path: [channel, ...issue.path],
-        })),
-      });
+      throw validationError(channel, result.error);
     }
     validated[channel] = result.data;
   }

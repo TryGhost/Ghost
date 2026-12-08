@@ -185,7 +185,6 @@ function ErrorPage({ error }) {
       </div>
       <ActionButton
         style={{ width: '100%' }}
-        retry={false}
         onClick={() => doAction('closePopup')}
         disabled={false}
         brandColor="#000000"
@@ -250,7 +249,6 @@ const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
 
       <ActionButton
         classes="gh-portal-confirm-button"
-        retry={false}
         onClick={submit}
         disabled={false}
         brandColor={brandColor}
@@ -290,7 +288,6 @@ const ConfirmFeedback = ({ positive }) => {
       <p className="gh-portal-text-center">{t('Your input helps shape what gets published.')}</p>
       <ActionButton
         style={{ width: '100%' }}
-        retry={false}
         onClick={() => doAction('closePopup')}
         disabled={false}
         brandColor={brandColor}

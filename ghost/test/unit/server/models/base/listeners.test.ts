@@ -5,6 +5,7 @@ import sinon from 'sinon';
 import models from '../../../../../core/server/models';
 // @ts-expect-error This module lacks type definitions.
 import listeners from '../../../../../core/server/models/base/listeners';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 
 type PostAttributes = {
   id: string;
@@ -138,7 +139,7 @@ describe('base model listeners', function () {
       );
       sinon.assert.calledOnce(transactionStub);
       sinon.assert.calledOnceWithExactly(findScheduledPostsStub, {
-        filter: 'status:scheduled',
+        filter: sinon.match.has('node', parseFilter('status:scheduled')),
         context: { internal: true },
         transacting,
         forUpdate: true,

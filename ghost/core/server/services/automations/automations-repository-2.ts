@@ -87,6 +87,7 @@ type LockedRunStepUpdate = ReadonlyDeep<
       started_at: null;
       finished_at: null;
       ready_at: Date;
+      step_attempts?: number;
       updated_at: Date;
     }
 >;
@@ -170,6 +171,9 @@ export type AutomationsRepository2<Connection> = {
 
   /** Get the count of all automations. */
   getNumberOfAutomations: (connection: Connection) => Promisable<number>;
+
+  /** Is there an active automation that uses this label? */
+  hasActiveLabelAddedTrigger: (connection: Connection, labelId: string) => Promisable<boolean>;
 
   /** Check for a current active automation referencing a label. */
   hasActiveLabelAutomation: (connection: Connection, labelId: string) => Promisable<boolean>;

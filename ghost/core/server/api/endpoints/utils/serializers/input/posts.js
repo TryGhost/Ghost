@@ -80,6 +80,11 @@ function mapWithRelated(frame) {
   }
 }
 
+function contentApiRelations(frame) {
+  mapWithRelated(frame);
+  url.forceUrlRelations(frame, 'posts');
+}
+
 function defaultRelations(frame) {
   // Apply same mapping as content API
   mapWithRelated(frame);
@@ -133,35 +138,9 @@ function handlePostsMeta(frame) {
   frame.data.posts[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - posts endpoint only returns posts, not pages
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:post`;
-  } else {
-    frame.options.filter = 'type:post';
-  }
-};
-
-const forceStatusFilter = (frame) => {
-  if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled,sent]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled,sent]`;
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -178,12 +157,10 @@ module.exports = {
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
       forceGatingHtmlColumn(frame);
-      mapWithRelated(frame);
-      url.forceUrlRelations(frame, 'posts');
+      contentApiRelations(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -191,8 +168,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -207,11 +182,10 @@ module.exports = {
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
       forceGatingHtmlColumn(frame);
-      url.forceUrlRelations(frame, 'posts');
+      contentApiRelations(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -243,7 +217,7 @@ module.exports = {
       }
     }
 
-    frame.data.posts[0] = url.forPost(Object.assign({}, frame.data.posts[0]), frame.options);
+    frame.data.posts[0] = url.forPost({ ...frame.data.posts[0] }, frame.options);
 
     // @NOTE: force adding post
     if (options.add) {
@@ -281,9 +255,6 @@ module.exports = {
   edit(apiConfig, frame) {
     debug('edit');
     this.add(apiConfig, frame, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
   },
 
   destroy(apiConfig, frame) {

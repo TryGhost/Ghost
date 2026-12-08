@@ -10,6 +10,18 @@ import {
   ValueSource,
 } from '../../../../src/components/patterns/filters';
 
+beforeAll(() => {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+});
+afterAll(() => vi.unstubAllGlobals());
+
 vi.mock('@/components/ui/calendar', () => ({
   Calendar: ({ selected, onSelect }: { selected?: Date; onSelect?: unknown }) => {
     const handleSelect = () => {

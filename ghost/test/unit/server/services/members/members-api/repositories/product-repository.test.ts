@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 // @ts-expect-error This module lacks type definitions.
 import ProductRepository from '../../../../../../../core/server/services/members/members-api/repositories/product-repository';
+import { parseFilter } from '../../../../../../../core/server/lib/filters';
 
 describe('MemberRepository', function () {
   describe('getDefaultProduct', function () {
@@ -21,9 +22,9 @@ describe('MemberRepository', function () {
 
       sinon.assert.called(listStub);
 
-      assert.equal(
-        listStub.args[0][0].filter,
-        'type:paid+active:true',
+      assert.deepEqual(
+        listStub.args[0][0].filter.node,
+        parseFilter('type:paid+active:true'),
         'should only take into account paid and active records',
       );
       assert.equal(listStub.args[0][0].limit, 1, 'should only fetch a single record');

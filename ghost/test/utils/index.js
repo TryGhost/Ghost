@@ -7,6 +7,8 @@ const _ = require('lodash');
 
 // Ghost Internals
 const models = require('../../core/server/models');
+const db = require('../../core/server/data/db');
+const { PostSegmentBindingsService } = require('../../core/server/services/posts/segment-bindings');
 
 // Other Test Utilities
 const e2eUtils = require('./e2e-utils');
@@ -48,6 +50,7 @@ const initFixtures = async function initFixtures() {
 const setup = function setup(...args) {
   return async function innerSetup() {
     debug('Setup start');
+    models.Post.bindSegmentsWith(new PostSegmentBindingsService({ knex: db.knex }));
     try {
       return await initFixtures(...args);
     } finally {
@@ -97,9 +100,9 @@ module.exports = {
   teardownDb: dbUtils.teardown,
   truncate: dbUtils.truncate,
   knex: dbUtils.knex,
-  setup: setup,
-  createUser: createUser,
-  createPost: createPost,
+  setup,
+  createUser,
+  createPost,
   createEmailedPost,
 
   /**
@@ -130,17 +133,17 @@ module.exports = {
     return hbsStructure;
   },
 
-  initFixtures: initFixtures,
+  initFixtures,
   initData: dbUtils.initData,
 
   fixtures: fixtureUtils.fixtures,
 
-  DataGenerator: DataGenerator,
-  filterData: filterData,
+  DataGenerator,
+  filterData,
   API: APIUtils({ getFixtureOps: fixtureUtils.getFixtureOps }),
 
   // Helpers to make it easier to write tests which are easy to read
-  context: context,
+  context,
   permissions: {
     owner: { user: { roles: [DataGenerator.Content.roles[3]] } },
     admin: { user: { roles: [DataGenerator.Content.roles[0]] } },
@@ -159,5 +162,5 @@ module.exports = {
       super_editor: DataGenerator.Content.roles[6].id,
     },
   },
-  cacheRules: cacheRules,
+  cacheRules,
 };

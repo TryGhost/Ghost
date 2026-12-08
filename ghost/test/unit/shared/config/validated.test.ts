@@ -716,6 +716,46 @@ describe('Validated Config', function () {
       assert.equal(config.get('storage:active'), 'local-storage');
     });
 
+    it('refuses set and reset outside development and test envs', function () {
+      const config = createConfig(
+        configSources({ env: 'production', storage: { active: 'LocalImagesStorage' } }),
+      );
+
+      assert.throws(
+        () => config.set('storage:active', '../../themes/leaky/assets/adapter'),
+        /config\.set\(\) is for tests only and is disabled in the "production" environment/,
+      );
+      assert.throws(() => config.reset(), /config\.reset\(\) is for tests only/);
+      assert.equal(config.get('storage:active'), 'LocalImagesStorage');
+    });
+
+    it('refuses set in a custom env such as staging', function () {
+      const config = createConfig(configSources({ env: 'staging' }));
+
+      assert.throws(
+        () => config.set('url', 'http://elsewhere.test'),
+        /disabled in the "staging" environment/,
+      );
+      assert.equal(config.get('url'), 'http://localhost:2368');
+    });
+
+    it('allows set in development', function () {
+      const config = createConfig(configSources({ env: 'development' }));
+
+      config.set('url', 'http://elsewhere.test');
+
+      assert.equal(config.get('url'), 'http://elsewhere.test');
+    });
+
+    it('decides by the env the config was built with, not NODE_ENV at call time', function () {
+      const config = createConfig(minimal);
+      vi.stubEnv('NODE_ENV', 'production');
+
+      config.set('url', 'http://elsewhere.test');
+
+      assert.equal(config.get('url'), 'http://elsewhere.test');
+    });
+
     it('forgets an override that failed validation', function () {
       const config = createConfig(minimal);
 

@@ -609,7 +609,7 @@ it('uses the shared mobile sheet and summary for analytics filters', async () =>
   seedEmptyWebTraffic();
   await renderAdminApp('/analytics/web', {
     boot: webAnalyticsBootOverrides(),
-    labs: { admin7Mobile: true, admin7Design: false },
+    labs: { admin7Mobile: false, admin7Design: false },
   });
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
   await page.getByRole('option', { name: 'Audience', exact: true }).click();

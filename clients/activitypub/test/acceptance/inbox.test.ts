@@ -66,7 +66,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(postFixture.id)}`,
+          path: `/v1/replies/${encodeURIComponent(postFixture.id)}?format=reader`,
           response: {
             ...postFixture,
             // TODO: Add metadata to the post fixture
@@ -163,7 +163,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}?format=reader`,
           response: {
             ...sensitivePost,
             contentWarning: 'Sensitive article',
@@ -265,7 +265,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(sensitivePost.id)}?format=reader`,
           response: {
             ...sensitivePost,
             post: {
@@ -400,7 +400,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(articlePost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(articlePost.id)}?format=reader`,
           response: {
             ...articlePost,
             post: {
@@ -495,7 +495,7 @@ test.describe('Inbox', async () => {
         },
         getPost: {
           method: 'GET',
-          path: `/v1/replies/${encodeURIComponent(sensitiveTextPost.id)}`,
+          path: `/v1/replies/${encodeURIComponent(sensitiveTextPost.id)}?format=reader`,
           response: {
             ...sensitiveTextPost,
             post: {

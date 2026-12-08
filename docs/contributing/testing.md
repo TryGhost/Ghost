@@ -138,12 +138,17 @@ pnpm nx run ghost:test:e2e
 pnpm nx run ghost:test:unit test/unit/path/to/test.test.js
 pnpm nx run ghost:test:integration test/integration/path/to/test.test.js
 pnpm nx run ghost:test:e2e test/e2e-api/admin/integrations.test.js --maxWorkers=1
+pnpm nx run ghost:test:types
 ```
 
 `pnpm bootstrap` installs dependencies but does not build workspace packages or
 Core's card assets. Direct Vitest and `pnpm test:single` commands from `ghost/`
-bypass Nx's prerequisites; use them once those outputs are prepared. Missing
-package `build/` files or `cards.manifest.json` indicate incomplete setup.
+load workspace packages from their `src/` through the `source` export
+condition, so they need only the card assets (`pnpm build:assets`). TypeScript
+reads packages' `build/` declarations, so run the type check through Nx, which
+rebuilds them; a direct `tsc` after switching branches can report errors from
+another branch's `build/`. The same applies to a package whose tests build it,
+such as `@tryghost/app-sdk`: run them with `pnpm nx run <project>:test:unit`.
 Compiling Core with `build:tsc` is unnecessary for source tests and leaves
 adjacent JavaScript files that can shadow later TypeScript edits in CommonJS
 imports.

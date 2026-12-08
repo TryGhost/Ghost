@@ -3,6 +3,7 @@ const _ = require('lodash');
 const models = require('../../models');
 const logging = require('@tryghost/logging');
 const errors = require('@tryghost/errors');
+const { builder: f } = require('../../lib/filters');
 
 // Listen to settings.timezone.edited and settings.notifications.edited to bind extra logic to settings, similar to the bridge and member service
 const events = require('../../lib/common/events');
@@ -34,7 +35,9 @@ const onTimezoneEdited = function (settingModel, options) {
     options.forUpdate = true;
 
     try {
-      const results = await models.Post.findAll(_.merge({ filter: 'status:scheduled' }, options));
+      const results = await models.Post.findAll(
+        _.merge({ filter: f.eq('status', 'scheduled') }, options),
+      );
       if (!results.length) {
         return;
       }
@@ -74,7 +77,7 @@ const onTimezoneEdited = function (settingModel, options) {
     } catch (err) {
       logging.error(
         new errors.InternalServerError({
-          err: err,
+          err,
           level: 'critical',
         }),
       );

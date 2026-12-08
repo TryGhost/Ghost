@@ -17,6 +17,15 @@ import { configure } from './core/server/data/db/configure-knex.js';
  */
 import './core/server/overrides.js';
 
+// knex-migrator loads this file without booting Ghost, and its init fixtures load
+// the models, some of which capture adapters when they load. Register the adapter
+// manager in Core's bridge as boot does. Inside a boot this registers the manager
+// boot already registered, which the bridge allows.
+import { composition } from './bootstrap/index.js';
+import { registerAdapterManager } from './core/composition/index.js';
+
+registerAdapterManager(composition.provideAdapterManager());
+
 export default defineConfig({
   currentVersion: ghostVersion.safe,
   // The same knex options Ghost connects with, so migrations run with the app's client settings.

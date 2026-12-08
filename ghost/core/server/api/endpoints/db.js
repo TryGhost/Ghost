@@ -5,7 +5,7 @@ const exporter = require('../../data/exporter');
 const importer = require('../../data/importer');
 const mediaInliner = require('../../services/media-inliner').default;
 const errors = require('@tryghost/errors');
-const { promisePool } = require('../../lib/promise-pool');
+const { promisePool } = require('#support/async');
 const models = require('../../models');
 const settingsCache = require('../../../shared/settings-cache');
 
@@ -75,7 +75,7 @@ const controller = {
       try {
         return exporter.doExport({ include: frame.options.withRelated });
       } catch (err) {
-        throw new errors.InternalServerError({ err: err });
+        throw new errors.InternalServerError({ err });
       }
     },
   },
@@ -105,7 +105,7 @@ const controller = {
 
       return importer.getInstance().importFromFile(frame.file, {
         user: {
-          email: email,
+          email,
         },
         importTag,
       });

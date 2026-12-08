@@ -1,6 +1,6 @@
 import logging from '@tryghost/logging';
 import type { NextFunction, Request, Response } from 'express';
-import { limitService } from '../../../services/limits';
+import { getLimitService } from '../../../../composition/limits';
 import type { BackoffLimiter } from './api/backoff-limiter';
 import type { SpamPrevention } from './api/spam-prevention';
 
@@ -17,7 +17,7 @@ const use = (name: LimiterName) => (req: Request, res: Response, next: NextFunct
 
 const rateLimiting = {
   staffInviteLimiter(req: Request, res: Response, next: NextFunction) {
-    if (!limitService.isLimited('inviteEmails')) {
+    if (!getLimitService().isLimited('inviteEmails')) {
       return next();
     }
     return use('staffInviteBlock')(req, res, next);
@@ -25,6 +25,7 @@ const rateLimiting = {
   upgradeApiLimiter: use('upgradeApiBlock'),
   upgradeLimiter: use('upgradeBlock'),
   presenceLimiter: use('presenceBlock'),
+  presenceLeaveLimiter: use('presenceLeaveBlock'),
   globalBlock: use('globalBlock'),
   globalReset: use('globalReset'),
   userLogin: use('userLogin'),

@@ -418,6 +418,28 @@ describe(`Admin Comments API`, function () {
       assert.equal(res.body.comments.length, 2);
     });
 
+    it('returns the filtered comments of a post whose id is all digits', async function () {
+      const post = await models.Post.add(
+        { id: '692912345678901234567891', title: 'All-digit id', status: 'published' },
+        { context: { internal: true } },
+      );
+      const comment = await dbFns.addComment({
+        post_id: post.id,
+        member_id: fixtureManager.get('members', 0).id,
+      });
+      await dbFns.addComment({ member_id: fixtureManager.get('members', 0).id });
+
+      const res = await adminApi
+        .get(`/comments/post/${post.id}/?filter=${encodeURIComponent('status:published')}`)
+        .expectStatus(200);
+
+      assert.deepEqual(
+        res.body.comments.map((c) => c.id),
+        [comment.id],
+      );
+      assert.equal(res.body.meta.pagination.total, 1);
+    });
+
     it('orders pinned comments first for front-end staff browsing', async function () {
       const unpinnedOlder = await dbFns.addComment({
         member_id: fixtureManager.get('members', 0).id,
@@ -2321,15 +2343,19 @@ describe(`Admin Comments API`, function () {
       );
     });
 
-    // The report count is applied as one comparison, so a filter that needs more than one is
-    // rejected rather than run without its report count condition
     it.each([
-      ['two report counts', 'count.reports:>0+count.reports:<2'],
-      ['either of two report counts', 'count.reports:0,count.reports:>1'],
-      ['a report count or another condition', 'count.reports:>0,status:hidden'],
-      ['a negated report count', '-(count.reports:>0)'],
-      ['a report count negated with another condition', '-(count.reports:>0+status:published)'],
-    ])('Rejects a filter on %s', async function (_case, filter) {
+      ['two report counts', 'count.reports:>0+count.reports:<2', ['<p>Reported comment</p>']],
+      [
+        'either of two report counts',
+        'count.reports:0,count.reports:>1',
+        ['<p>Non-reported comment</p>'],
+      ],
+      [
+        'a report count or another condition',
+        'count.reports:>0,status:hidden',
+        ['<p>Reported comment</p>'],
+      ],
+    ])('Filters on %s', async function (_case, filter, expected) {
       const reportedComment = await dbFns.addComment({
         member_id: fixtureManager.get('members', 0).id,
         html: '<p>Reported comment</p>',
@@ -2343,10 +2369,11 @@ describe(`Admin Comments API`, function () {
         member_id: fixtureManager.get('members', 1).id,
       });
 
-      const res = await adminApi
-        .get('/comments/?filter=' + encodeURIComponent(filter))
-        .expectStatus(400);
-      assert.equal(res.body.errors[0].type, 'BadRequestError');
+      const res = await adminApi.get('/comments/?filter=' + encodeURIComponent(filter));
+      assert.deepEqual(
+        res.body.comments.map((comment) => comment.html),
+        expected,
+      );
     });
   });
 

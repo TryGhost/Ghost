@@ -29,7 +29,12 @@ const messages = {
 // flags in this list always return `true`, allows quick global enable prior to full flag removal
 // Admin no longer reads selfServeArchives or admin7EditorImprovements; they stay
 // enabled for older Admin builds during independent deployments.
-const GA_FEATURES = ['selfServeArchives', 'admin7EditorImprovements', 'inAppSupport'];
+const GA_FEATURES = [
+  'selfServeArchives',
+  'admin7EditorImprovements',
+  'inAppSupport',
+  'memberSegments',
+];
 
 // These features are considered publicly available and can be enabled/disabled by users
 const PUBLIC_BETA_FEATURES = [
@@ -60,11 +65,14 @@ const PRIVATE_FEATURES = [
   'apps',
   'editorPresencePolling',
   'editorPresence',
-  'editorLease',
+  'editorLeaseV2',
   'oauthBridge',
-  'memberSegments',
   'settingsGroupedNav',
 ];
+
+// Never served, whatever sets them, and never registered again. Admin builds older than
+// `editorLeaseV2` read `editorLease`; the oldest read it live and run a lease that discards typing.
+const RETIRED_FEATURES = ['editorLease'];
 
 module.exports.GA_KEYS = [...GA_FEATURES];
 module.exports.WRITABLE_KEYS_ALLOWLIST = [...PUBLIC_BETA_FEATURES, ...PRIVATE_FEATURES];
@@ -87,6 +95,10 @@ module.exports.getAll = () => {
   const labsConfig = config.get('labs') || {};
   Object.keys(labsConfig).forEach((key) => {
     labs[key] = labsConfig[key];
+  });
+
+  RETIRED_FEATURES.forEach((key) => {
+    delete labs[key];
   });
 
   labs.members = settingsCache.get('members_signup_access') !== 'none';

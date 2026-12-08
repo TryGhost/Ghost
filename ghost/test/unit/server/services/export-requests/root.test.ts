@@ -43,7 +43,7 @@ describe('Export requests root with its endpoint', function () {
     try {
       transportModule.exports = request;
       root = require(rootPath).default;
-      await root.init();
+      await root.init({ logging });
     } finally {
       transportModule.exports = previousTransport;
     }

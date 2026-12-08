@@ -3,6 +3,7 @@ import ObjectID from 'bson-objectid';
 
 const {
   agentProvider,
+  configUtils,
   dbUtils,
   fixtureManager,
   mockManager,
@@ -20,6 +21,8 @@ const MEMBERS = {
   katherine: { labels: ['lapsed'], status: 'paid' },
 } as const;
 const NAMES = Object.keys(MEMBERS).sort();
+const WITHHELD_MESSAGE =
+  "A segment's filter cannot filter by password, token, gift_link_token, secret.";
 
 const emailOf = (name: string) => `${name}@segment-filter.example`;
 const nameOf = (email: string) => email.replace('@segment-filter.example', '');
@@ -37,6 +40,21 @@ describe('Members filtered by segment', function () {
       .body({ segments: [{ name, filter }] })
       .expectStatus(201);
     return body.segments[0].slug;
+  }
+
+  /** Stores a segment as a row, past the checks a save applies, and returns its id. */
+  async function storeSegment(slug: string, filter: string): Promise<string> {
+    const id = ObjectID().toHexString();
+    await models.Base.knex('segments').insert({
+      id,
+      name: slug,
+      slug,
+      filter,
+      sort_order: 99,
+      created_at: new Date(),
+      updated_at: new Date(),
+    });
+    return id;
   }
 
   /** The names of the members `filter` selects on the members list. */
@@ -94,10 +112,6 @@ describe('Members filtered by segment', function () {
       founders: await addSegment('Founders', 'label:[founder]'),
       lapsed: await addSegment('Lapsed', 'label:[lapsed]'),
     };
-  });
-
-  beforeEach(function () {
-    mockManager.mockLabsEnabled('memberSegments');
   });
 
   afterEach(function () {
@@ -309,6 +323,24 @@ describe('Members filtered by segment', function () {
       ]);
     });
 
+    it('lists the members of a segment named inside a nested group', async function () {
+      assert.deepEqual(await membersList(`status:paid+(segment:${segments.vip},label:lapsed)`), [
+        'grace',
+        'katherine',
+      ]);
+    });
+
+    it('rejects every missing segment in the order the filter names them, at any depth', async function () {
+      const error = await listError(
+        'segment:no-first+(status:paid,-(segment:no-second+segment:no-first))',
+        422,
+      );
+      assert.equal(
+        error.context,
+        'Segment not found. No segment has the slug no-first, no-second.',
+      );
+    });
+
     it('keeps members with no value in a field the left-out segment filters on', async function () {
       // Only Ada has been seen, so leaving out the members seen this year keeps the others
       const seen = await addSegment('Seen this year', "last_seen_at:>'2025-01-01T00:00:00.000Z'");
@@ -343,32 +375,33 @@ describe('Members filtered by segment', function () {
       });
 
       try {
-        const error = await listError('segment:nested', 400);
-        assert.match(error.context, /names another segment/);
+        const error = await listError('segment:nested', 422);
+        assert.equal(error.property, 'filter');
+        assert.equal(
+          error.context,
+          "A segment's filter cannot name another segment. Segment: nested",
+        );
       } finally {
         await models.Base.knex('segments').where({ id: nested }).del();
       }
     });
 
-    it('applies the restricted-field check to the filter of a segment', async function () {
-      // The members list drops a condition on a restricted field, as it does when the condition
-      // is in the filter itself. If the check didn't see the segment's filter, the query would
-      // use a column members don't have and fail with a 500.
-      const probe = await addSegment('Probe', "password:~'a'");
-      assert.deepEqual(await membersList(`segment:${probe}`), await membersList("password:~'a'"));
-    });
+    it('rejects a stored segment whose filter names a restricted field', async function () {
+      const probe = await storeSegment('probe', "password:~'a'");
 
-    it('applies the restricted-field check to the filter of a left-out segment', async function () {
-      // A left-out segment's filter sits inside a negated group, which the check also reads
-      const probe = await addSegment('Probe, left out', "password:~'a'");
-      assert.deepEqual(
-        await membersList(`segment:-${probe}`),
-        await membersList("-(password:~'a')"),
-      );
+      try {
+        for (const filter of ['segment:probe', 'segment:-probe']) {
+          const error = await listError(filter, 422);
+          assert.equal(error.context, `${WITHHELD_MESSAGE} Segment: probe`);
+          assert.equal(error.property, 'filter');
+        }
+      } finally {
+        await models.Base.knex('segments').where({ id: probe }).del();
+      }
     });
 
     it('rejects a segment while the memberSegments flag is off', async function () {
-      mockManager.mockLabsDisabled('memberSegments');
+      configUtils.set('labs', { memberSegments: false });
       const error = await listError(`segment:${segments.vip}`, 400);
       assert.equal(error.type, 'BadRequestError');
       assert.equal(error.property, 'filter');
@@ -459,27 +492,68 @@ describe('Members filtered by segment', function () {
     });
 
     it('deletes nobody for a left-out segment that filters on a restricted field', async function () {
-      const probe = await addSegment('Probe, deleted', "password:~'a'");
+      const probe = await storeSegment('probe-deleted', "password:~'a'");
 
-      await agent
-        .delete(`members/?filter=${encodeURIComponent(`segment:-${probe}`)}`)
+      try {
+        await agent
+          .delete(`members/?filter=${encodeURIComponent('segment:-probe-deleted')}`)
+          .expectStatus(422);
+        const { body } = await agent.get('members/?limit=all').expectStatus(200);
+        assert.deepEqual(
+          body.members.map((member: { email: string }) => nameOf(member.email)).sort(),
+          NAMES,
+        );
+      } finally {
+        await models.Base.knex('segments').where({ id: probe }).del();
+      }
+    });
+  });
+
+  describe('With the memberSegments flag off', function () {
+    beforeEach(function () {
+      configUtils.set('labs', { memberSegments: false });
+    });
+
+    it('rejects a segment in the export', async function () {
+      const { body } = await agent
+        .get(`members/upload/?filter=${encodeURIComponent(`segment:${segments.vip}`)}`)
         .expectStatus(400);
-      const { body } = await agent.get('members/?limit=all').expectStatus(200);
-      assert.deepEqual(
-        body.members.map((member: { email: string }) => nameOf(member.email)).sort(),
-        NAMES,
-      );
+      assert.equal(body.errors[0].message, 'Segments cannot be used in this filter.');
+      assert.equal(body.errors[0].property, 'filter');
+    });
+
+    it('rejects a segment in the bulk actions', async function () {
+      const filter = encodeURIComponent(`segment:-${segments.vip}`);
+      const { body: edited } = await agent
+        .put(`members/bulk/?filter=${filter}`)
+        .body({ bulk: { action: 'unsubscribe' } })
+        .expectStatus(400);
+      const { body: deleted } = await agent.delete(`members/?filter=${filter}`).expectStatus(400);
+
+      for (const error of [edited.errors[0], deleted.errors[0]]) {
+        assert.equal(error.message, 'Segments cannot be used in this filter.');
+        assert.equal(error.property, 'filter');
+      }
+      assert.deepEqual(await membersList(`email:~'segment-filter.example'`), NAMES);
     });
   });
 
   describe('Saving a segment', function () {
+    it('rejects a filter that names a restricted field', async function () {
+      const { body } = await agent
+        .post('segments/')
+        .body({ segments: [{ name: 'Probe', filter: "password:~'a'" }] })
+        .expectStatus(422);
+      assert.equal(body.errors[0].context, WITHHELD_MESSAGE);
+    });
+
     it('rejects a filter that names another segment', async function () {
       const { body } = await agent
         .post('segments/')
         .body({ segments: [{ name: 'Nested', filter: `segment:${segments.vip}+status:paid` }] })
         .expectStatus(422);
       assert.equal(body.errors[0].property, 'filter');
-      assert.equal(body.errors[0].code, 'SEGMENT_FILTER_NAMES_SEGMENT');
+      assert.equal(body.errors[0].context, "A segment's filter cannot name another segment.");
     });
 
     it('rejects an edit that gives a filter naming another segment', async function () {
@@ -493,7 +567,10 @@ describe('Members filtered by segment', function () {
         .body({ segments: [{ filter: `segment:${segments.vip}+status:paid` }] })
         .expectStatus(422);
       assert.equal(body.errors[0].property, 'filter');
-      assert.equal(body.errors[0].code, 'SEGMENT_FILTER_NAMES_SEGMENT');
+      assert.equal(
+        body.errors[0].context,
+        "A segment's filter cannot name another segment. Segment: nested-later",
+      );
     });
 
     it('selects the members of the filter an edit gives the segment, under the same slug', async function () {
@@ -520,44 +597,6 @@ describe('Members filtered by segment', function () {
         .expectStatus(201);
       return body.posts[0];
     }
-
-    it('rejects scheduling an email to a filter that names a segment', async function () {
-      const draft = await addDraft();
-      const { body: newsletters } = await agent.get('newsletters/?limit=1').expectStatus(200);
-      const filter = encodeURIComponent(`segment:${segments.vip}`);
-
-      const { body } = await agent
-        .put(
-          `posts/${draft.id}/?newsletter=${newsletters.newsletters[0].slug}&email_segment=${filter}`,
-        )
-        .body({
-          posts: [
-            {
-              status: 'scheduled',
-              published_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-              updated_at: draft.updated_at,
-            },
-          ],
-        })
-        .expectStatus(400);
-      assert.match(body.errors[0].context, /Emails cannot be sent to a segment yet/);
-    });
-
-    it('rejects publishing an email to a filter that names a segment', async function () {
-      const draft = await addDraft();
-      const { body: newsletters } = await agent.get('newsletters/?limit=1').expectStatus(200);
-      const filter = encodeURIComponent(`segment:${segments.vip}`);
-
-      const { body: rejected } = await agent
-        .put(
-          `posts/${draft.id}/?newsletter=${newsletters.newsletters[0].slug}&email_segment=${filter}`,
-        )
-        .body({ posts: [{ status: 'published', updated_at: draft.updated_at }] })
-        .expectStatus(400);
-      assert.match(rejected.errors[0].context, /Emails cannot be sent to a segment yet/);
-      const { body } = await agent.get(`posts/${draft.id}/`).expectStatus(200);
-      assert.equal(body.posts[0].status, 'draft');
-    });
 
     it('rejects a visibility that names a segment', async function () {
       const draft = await addDraft();

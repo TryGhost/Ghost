@@ -57,10 +57,9 @@ docker run -d --name ghost -p 2368:2368 \
 
 ## Building locally
 
-`full` and `selfhost` COPY the admin build from the context, so build admin first:
+`full` and `selfhost` build admin in the image, so no host build is needed:
 
 ```bash
-pnpm nx run @tryghost/admin:build
 docker buildx build -f Dockerfile.production --target selfhost --load -t ghost:selfhost \
   --build-arg GHOST_BUILD_VERSION="$(jq -r .version ghost/package.json)+$(git rev-parse --short HEAD)" .
 ```

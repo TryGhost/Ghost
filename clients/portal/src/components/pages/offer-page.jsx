@@ -406,17 +406,14 @@ export default class OfferPage extends React.Component {
       label = t('Sending...');
       isRunning = true;
     }
-    let retry = false;
     if (action === 'signup:failed') {
       label = t('Retry');
-      retry = true;
     }
 
     const disabled = action === 'signup:running' ? true : false;
     return (
       <ActionButton
         style={{ width: '100%' }}
-        retry={retry}
         onClick={(e) => this.handleSignup(e)}
         disabled={disabled}
         brandColor={brandColor}
@@ -554,7 +551,7 @@ export default class OfferPage extends React.Component {
         <p className="footnote" data-testid="offer-message">
           {t('Try free for {amount} days, then {originalPrice}.', {
             amount: offer.amount,
-            originalPrice: originalPrice,
+            originalPrice,
           })}{' '}
           <span className="gh-portal-cancel">{t('Cancel anytime.')}</span>
         </p>

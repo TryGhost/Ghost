@@ -77,7 +77,7 @@ describe('{{#recommendations}} helper', function () {
               description: 'Description 2',
             },
           ],
-          meta: meta,
+          meta,
         }),
       };
     });

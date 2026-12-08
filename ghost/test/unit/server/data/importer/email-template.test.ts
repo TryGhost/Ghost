@@ -13,6 +13,32 @@ describe('Importer email template', function () {
     assert.doesNotMatch(html, /Import unsuccessful/);
   });
 
+  it('lists the problems that need attention, and only those, in the finished email', function () {
+    const result = {
+      data: {
+        problems: [
+          { message: 'Theme not imported, please upload in Settings - Design' },
+          {
+            message:
+              'Post "Launch" was imported as a draft without its email recipients, because they name a segment this site does not have: vips.',
+            needsAttention: true,
+          },
+        ],
+      },
+    };
+
+    const html = emailTemplate({ result, siteUrl, postsUrl, emailRecipient });
+
+    assert.match(html, /Your content import has finished</);
+    assert.doesNotMatch(html, /finished successfully/);
+    assert.match(html, /Some of your content needs your attention:/);
+    assert.match(
+      html,
+      /Post &quot;Launch&quot; was imported as a draft without its email recipients, because they name a segment this site does not have: vips\./,
+    );
+    assert.doesNotMatch(html, /Theme not imported/);
+  });
+
   it('lists every error message in the failure email', function () {
     const result = {
       data: {

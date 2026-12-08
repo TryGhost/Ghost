@@ -1,6 +1,5 @@
 import { unreachable } from '../../../lib/unreachable';
 import type { Knex } from 'knex';
-import untypedNql from '@tryghost/nql';
 import knexify from '@tryghost/mongo-knex';
 import { z } from 'zod';
 import type { Identity, Key, Namespace } from '@tryghost/metafield-types/identity';
@@ -27,10 +26,6 @@ const COLUMNS_BESIDE_STATUS = Object.keys({
   updated_at: true,
 } satisfies Record<Exclude<keyof MetafieldRow, 'status'>, true>);
 
-// nql parses a filter string into a Mongo-style query, and mongo-knex turns that into WHERE
-// clauses. nql ships no types, so the one call made of it is typed here, and what it returns is
-// parsed where it is read.
-export const nql: (filter: string) => { toJSON(): unknown } = untypedNql;
 export { knexify };
 
 // Nothing in the database keeps an archived or hidden field out of a read: no
