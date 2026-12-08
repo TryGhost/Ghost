@@ -2631,8 +2631,8 @@ importers:
         specifier: 'catalog:'
         version: 16.0.0
       gscan:
-        specifier: 6.7.0
-        version: 6.7.0(supports-color@10.2.2)
+        specifier: 6.8.0
+        version: 6.8.0(supports-color@10.2.2)
       handlebars:
         specifier: 4.7.10
         version: 4.7.10
@@ -12030,9 +12030,9 @@ packages:
     resolution: {integrity: sha512-Chq1s4CY7jmh8gO2qvLIJyfCDIN+EHLFW/9iShnp1z8FjBQMoodWP1kDC36VAMXXIvAjj4ARa7ntfAV2BrjsbA==}
     engines: {node: ^12.22.0 || ^14.16.0 || ^16.0.0 || >=17.0.0}
 
-  gscan@6.7.0:
-    resolution: {integrity: sha512-qbddQc0IYGT4M+Bu629seJQ+XpGG1rXxLItkB+UfHDnYNzpHbv58FXFyD0X2soPprInuiWr0pXVlKUQfKYfFuw==}
-    engines: {node: ^22.17.0 || ^24.0.0}
+  gscan@6.8.0:
+    resolution: {integrity: sha512-StNHXMb9bnFVeQRH2G4ovnmiz3uFAdSFKC1V6oG12hrNdTX+oXIRKqyxNKq9nDO59T6QYaRDvIkrfcP+WqZiug==}
+    engines: {node: ^22.17.0 || ^24.0.0 || ^26.0.0}
     hasBin: true
 
   gulp-sort@2.0.0:
@@ -15189,11 +15189,6 @@ packages:
 
   semver@6.3.1:
     resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
-    hasBin: true
-
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
-    engines: {node: '>=10'}
     hasBin: true
 
   semver@7.8.6:
@@ -23947,7 +23942,7 @@ snapshots:
 
   graphql@16.14.2: {}
 
-  gscan@6.7.0(supports-color@10.2.2):
+  gscan@6.8.0(supports-color@10.2.2):
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8
@@ -23957,7 +23952,7 @@ snapshots:
       chalk: 6.0.1
       handlebars: 4.7.10
       lodash: 4.18.1
-      semver: 7.8.5
+      semver: 7.8.6
       validator: 13.15.35
     transitivePeerDependencies:
       - bare-abort-controller
@@ -27624,8 +27619,6 @@ snapshots:
       parseley: 0.13.1
 
   semver@6.3.1: {}
-
-  semver@7.8.5: {}
 
   semver@7.8.6: {}
 
