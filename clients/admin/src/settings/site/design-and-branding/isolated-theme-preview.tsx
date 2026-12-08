@@ -6,6 +6,7 @@ import { getHomepageUrl } from '@tryghost/admin-x-framework/api/site';
 import type { PreviewDocument } from '@/shared/preview-frame/preview-frame';
 import { fetchFrontendPreview } from '@/settings/utils/fetch-frontend-preview';
 import { useGlobalData } from '@/settings/providers/global-data-context';
+import { useSiteAccess } from '@/shared/site-access';
 
 const IsolatedThemePreview: React.FC<ThemePreviewProps> = ({
   settings,
@@ -15,6 +16,7 @@ const IsolatedThemePreview: React.FC<ThemePreviewProps> = ({
   onNavigate,
 }) => {
   const { siteData } = useGlobalData();
+  const getSiteAccess = useSiteAccess();
   const previewData = getPreviewData({ ...settings });
   const browsable = Boolean(onNavigate);
   // A request that fails after a newer render reports to the latest callback
@@ -48,7 +50,8 @@ const IsolatedThemePreview: React.FC<ThemePreviewProps> = ({
     latestRequest.current += 1;
     const request = latestRequest.current;
 
-    fetchFrontendPreview(url, previewData)
+    getSiteAccess()
+      .then((access) => fetchFrontendPreview(url, previewData, access))
       .then((html) => {
         if (request === latestRequest.current) {
           contentFor.current = key;
@@ -68,7 +71,7 @@ const IsolatedThemePreview: React.FC<ThemePreviewProps> = ({
           onNavigateRef.current?.(shownUrl.current);
         }
       });
-  }, [previewData, url]);
+  }, [getSiteAccess, previewData, url]);
 
   return (
     <IframeBuffering

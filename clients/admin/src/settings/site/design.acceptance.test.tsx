@@ -204,6 +204,74 @@ describe('Design settings', () => {
     await expect.poll(visiblePages).toEqual([latest!.url]);
   });
 
+  describe('on a private site', () => {
+    const privateSite = () => {
+      // Admin signs into the site as it starts
+      fakeEndpoint('POST', `${siteUrl()}private/`, {});
+      return {
+        browseSettings: {
+          response: settingsResponse({ settings: { is_private: true, password: 'fake-123' } }),
+        },
+      };
+    };
+
+    it('fetches the preview with a grant and no cookies', async () => {
+      const { homepagePreview } = fakeDesignWorld();
+      const grants = fakeAdminEndpoint('GET', '/settings/private_site_grants/', {
+        private_site_grants: [
+          { grant: 'grant-1', expires_at: new Date(Date.now() + 60_000).toISOString() },
+        ],
+      });
+      await renderAdminApp('/settings/design/edit', {
+        labs: { isolatedPreviews: true },
+        config: await servePreviewRenderer(),
+        boot: privateSite(),
+      });
+
+      await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
+      expect(homepagePreview.requests[0]).toMatchObject({
+        grant: 'grant-1',
+        credentials: 'omit',
+      });
+      expect(grants.requests).toHaveLength(1);
+      await expect.poll(visiblePages).toEqual([siteUrl()]);
+    });
+
+    it('fetches the preview with cookies when Ghost gives no grants', async () => {
+      const { homepagePreview } = fakeDesignWorld();
+      fakeAdminEndpoint(
+        'GET',
+        '/settings/private_site_grants/',
+        { errors: [{ message: 'Resource not found' }] },
+        { status: 404 },
+      );
+      await renderAdminApp('/settings/design/edit', {
+        labs: { isolatedPreviews: true },
+        config: await servePreviewRenderer(),
+        boot: privateSite(),
+      });
+
+      await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
+      expect(homepagePreview.requests[0]).toMatchObject({ grant: null, credentials: 'include' });
+      await expect.poll(visiblePages).toEqual([siteUrl()]);
+    });
+  });
+
+  it('fetches the preview of a public site with no grant and no cookies', async () => {
+    const { homepagePreview } = fakeDesignWorld();
+    const grants = fakeAdminEndpoint('GET', '/settings/private_site_grants/', {
+      private_site_grants: [],
+    });
+    await renderAdminApp('/settings/design/edit', {
+      labs: { isolatedPreviews: true },
+      config: await servePreviewRenderer(),
+    });
+
+    await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
+    expect(homepagePreview.requests[0]).toMatchObject({ grant: null, credentials: 'omit' });
+    expect(grants.requests).toHaveLength(0);
+  });
+
   it("doesn't let the keyboard focus the preview of the tab that isn't selected", async () => {
     const { latest } = fakeDesignWorld([], { withPost: true });
     // The homepage can't load the site's stylesheet, so it shows an error with a retry
