@@ -47,7 +47,6 @@ export type SectionMap = Record<string, FileMetrics>;
 
 export interface DefinedEventSite {
   readonly name: string | null;
-  readonly transactional: boolean | null;
   readonly file: string;
   readonly line: number;
 }
@@ -448,35 +447,6 @@ export function scanSourceText(
     return name;
   }
 
-  function extractDefineEventTransactional(call: ts.CallExpression): boolean | null {
-    const firstArg = call.arguments[0];
-    if (!firstArg) {
-      return null;
-    }
-    const unwrapped = unwrapTypeAndParenExpressions(firstArg);
-    if (!ts.isObjectLiteralExpression(unwrapped)) {
-      return null;
-    }
-    let transactional: boolean | null = false;
-    for (const prop of unwrapped.properties) {
-      if (mayOverride(prop)) {
-        transactional = null;
-      } else if (isOptionNamed(prop, 'transactional')) {
-        const init = ts.isPropertyAssignment(prop)
-          ? unwrapTypeAndParenExpressions(prop.initializer)
-          : null;
-        if (init?.kind === ts.SyntaxKind.TrueKeyword) {
-          transactional = true;
-        } else if (init?.kind === ts.SyntaxKind.FalseKeyword) {
-          transactional = false;
-        } else {
-          transactional = null;
-        }
-      }
-    }
-    return transactional;
-  }
-
   // Pass 2: call sites
   function pass2(node: ts.Node): void {
     if (ts.isCallExpression(node)) {
@@ -546,7 +516,6 @@ export function scanSourceText(
           const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
           target.definedEvents.push({
             name: extractDefineEventName(node),
-            transactional: extractDefineEventTransactional(node),
             file: relPosix,
             line,
           });
@@ -560,7 +529,6 @@ export function scanSourceText(
           const line = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
           target.definedEvents.push({
             name: extractDefineEventName(node),
-            transactional: extractDefineEventTransactional(node),
             file: relPosix,
             line,
           });
@@ -627,10 +595,6 @@ export function assertUniqueStaticEventNames(definedEvents: DefinedEventSite[]):
     assert.ok(
       def.name !== null && def.name.length > 0,
       `defineEvent() at ${def.file}:${def.line} must pass a static non-empty string literal name`,
-    );
-    assert.ok(
-      def.transactional !== null,
-      `defineEvent() at ${def.file}:${def.line} must pass a static boolean literal for transactional when set`,
     );
     const previous = seen.get(def.name);
     assert.equal(

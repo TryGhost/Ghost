@@ -4,24 +4,10 @@ import type { GhostEventBus } from './site-dependencies';
 import { EmailSuppressedEvent } from './shared/events/email-suppressed-event';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
 
-export interface RegisterInInitCoreDependencies {
-  eventBus: GhostEventBus;
-}
-
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
   lastSeenAtUpdater: LastSeenAtUpdaterEventHandlers;
   membersApi: MembersApiEventHandlers;
-}
-
-/**
- * Registers typed event subscribers that need only what `initCore` has ready.
- *
- * `boot.js` calls this at the end of `initCore`, so a subscriber registered here hears every
- * event emitted from `initServices` onwards.
- */
-export function registerInInitCore(_deps: RegisterInInitCoreDependencies): void {
-  // No subscribers yet.
 }
 
 /**
@@ -36,11 +22,7 @@ export function registerInInitServices({
   lastSeenAtUpdater,
   membersApi,
 }: RegisterInInitServicesDependencies): void {
-  eventBus.register(EmailSuppressedEvent, {
-    afterCommit: [(event) => membersApi.handleEmailSuppressed(event)],
-  });
+  eventBus.register(EmailSuppressedEvent, (event) => membersApi.handleEmailSuppressed(event));
 
-  eventBus.register(MemberCommentEvent, {
-    afterCommit: [(event) => lastSeenAtUpdater.handleMemberComment(event)],
-  });
+  eventBus.register(MemberCommentEvent, (event) => lastSeenAtUpdater.handleMemberComment(event));
 }

@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import {
-  registerInInitCore,
-  registerInInitServices,
-} from '../../../core/register-event-subscribers';
+import { registerInInitServices } from '../../../core/register-event-subscribers';
 import {
   assertUniqueStaticEventNames,
   coreRoot,
   scanGhostCore,
 } from '../../utils/event-inventory-scanner';
 import {
-  createInitCoreDeps,
   createInitServicesDeps,
   createRegistrationEventBus,
 } from '../../utils/register-event-subscribers';
@@ -36,21 +32,9 @@ describe('register-event-subscribers (completeness)', function () {
     const { eventBus } = createRegistrationEventBus();
     const registerSpy = sinon.spy(eventBus, 'register');
 
-    // Call every boot registration phase here so completeness covers every phase.
-    registerInInitCore(createInitCoreDeps({ eventBus }).deps);
     registerInInitServices(createInitServicesDeps({ eventBus }).deps);
 
-    const registeredNames = new Set<string>();
-    for (const call of registerSpy.getCalls()) {
-      const [eventDef, rawPhases] = call.args;
-      const phases = rawPhases as {
-        afterCommit?: readonly unknown[];
-        inTransaction?: readonly unknown[];
-      };
-      if (phases.afterCommit?.length || phases.inTransaction?.length) {
-        registeredNames.add(eventDef.name);
-      }
-    }
+    const registeredNames = new Set(registerSpy.getCalls().map((call) => call.args[0].name));
 
     for (const name of definedNames) {
       assert.notEqual(

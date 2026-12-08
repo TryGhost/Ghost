@@ -105,11 +105,9 @@ export const InvoicePaidEvent = defineEvent({
 export type InvoicePaidEventPayload = EventPayload<typeof InvoicePaidEvent>;
 ```
 
-- `defineEvent({ name, schema, transactional? })` returns a frozen definition.
-  `transactional: true` marks an event whose subscribers may write inside the
-  emitter's transaction; it defaults to `false`. `EventPayload<typeof Event>`
-  is the payload type, inferred from the schema, and `EventHandler<typeof Event>`
-  the type of an `afterCommit` handler.
+- `defineEvent({ name, schema })` returns a frozen definition.
+  `EventPayload<typeof Event>` is the payload type, inferred from the schema,
+  and `EventHandler<typeof Event>` the type of a subscriber.
 - A schema must not transform, coerce or default: subscribers receive the
   object that was emitted, never the parsed copy. It must be synchronous: the
   bus validates with `safeParse`, and a rejection from an async refinement

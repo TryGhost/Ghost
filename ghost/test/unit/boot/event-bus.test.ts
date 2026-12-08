@@ -35,7 +35,6 @@ describe('Boot event bus wiring', function () {
       clearSubscribers: sinon.stub(),
     };
     const provideEventBus = sinon.stub().returns(busInstance);
-    const registerInInitCore = sinon.stub();
     const lastSeenAtUpdater = { handleMemberComment: sinon.stub() };
     const membersApi = { members: {}, handleEmailSuppressed: sinon.stub() };
     const registerInInitServices = sinon.stub();
@@ -59,7 +58,7 @@ describe('Boot event bus wiring', function () {
         '@tryghost/metrics': { metric() {}, flush: async () => {} },
         './shared/flush': { flushLogsAndMetrics: async () => {} },
         './shared/sentry': { initQueryTracing() {} },
-        './register-event-subscribers': { registerInInitCore, registerInInitServices },
+        './register-event-subscribers': { registerInInitServices },
         './server/services/members-events': { init: async () => {}, lastSeenAtUpdater },
         './server/services/members': {
           init: async () => {},
@@ -102,15 +101,7 @@ describe('Boot event bus wiring', function () {
     sinon.assert.calledOnceWithExactly(provideEventBus);
     // A later boot in the process registers its subscribers again, so it starts with none.
     sinon.assert.calledOnce(busInstance.clearSubscribers);
-    sinon.assert.callOrder(
-      provideEventBus,
-      busInstance.clearSubscribers,
-      registerInInitCore,
-      registerInInitServices,
-    );
-    sinon.assert.calledOnceWithExactly(registerInInitCore, {
-      eventBus: sinon.match.same(busInstance),
-    });
+    sinon.assert.callOrder(provideEventBus, busInstance.clearSubscribers, registerInInitServices);
     sinon.assert.calledOnceWithExactly(registerInInitServices, {
       eventBus: sinon.match.same(busInstance),
       lastSeenAtUpdater: sinon.match.same(lastSeenAtUpdater),

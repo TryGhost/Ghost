@@ -11,10 +11,8 @@ import type { RouteSettingsStoreBase } from '@tryghost/adapter-base-route-settin
 import type { JobsBackendBase } from '@tryghost/adapter-base-jobs';
 import type { UpgradeBase } from '@tryghost/adapter-base-upgrade';
 import type { StorageBase } from 'ghost-storage-base';
-import type { Knex } from 'knex';
 import type { LimitService } from '../shared/limits';
 import type { Mail } from '../shared/mail';
-import type { RequestContext } from './shared/request-context';
 
 /** The base class each adapter type must extend. Bootstrap's `baseClasses` satisfies it. */
 export type GhostAdapterBaseClasses = {
@@ -31,8 +29,8 @@ export type GhostAdapterBaseClasses = {
 /** Ghost's configured adapter manager. */
 export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
 
-/** Ghost's typed event bus: its transactions are Knex's, and its emitters pass a request context. */
-export type GhostEventBus = EventBus<Knex.Transaction, RequestContext>;
+/** Ghost's typed event bus. */
+export type GhostEventBus = EventBus;
 
 /**
  * What boot hands every edge, such as a `defineService` root that takes an

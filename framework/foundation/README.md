@@ -101,34 +101,23 @@ that emits and registers. Ghost's bootstrap builds it in
 
 ```ts
 const bus = new EventBus({ logger, afterCommit });
-bus.register(InvoicePaidEvent, { afterCommit: [(payload) => sendReceipt(payload)] });
+bus.register(InvoicePaidEvent, (payload) => sendReceipt(payload));
 bus.emit(InvoicePaidEvent, { invoiceId, paidAt }, { transacting });
 ```
 
 - `new EventBus({ logger, afterCommit, testHelpers? })` builds a bus. The
   caller supplies `afterCommit(transacting, fn, onFailure)`, which runs `fn`
   once `transacting` has committed and calls `onFailure` if it rolls back. The
-  bus holds no transaction library of its own. `EventBus<Transaction, Context>`
-  types the transaction and the context that `inTransaction` handlers receive.
-- `register(event, { inTransaction?, afterCommit? })` adds subscribers by
-  phase. `inTransaction` is a type error, and throws, for an event that is not
-  transactional.
-- `emit(event, payload, { transacting? })` is for events that are not
-  transactional. Without `transacting` it calls the `afterCommit` handlers
-  before it returns. With `transacting` it hands them to the injected
-  `afterCommit`, so they run once the transaction commits and not at all if
+  bus holds no transaction library of its own.
+- `register(event, handler)` adds a subscriber.
+- `emit(event, payload, { transacting? })` delivers an event. Without
+  `transacting` it calls the subscribers before it returns. With
+  `transacting` it hands them to the injected `afterCommit`, so they run once the transaction commits and not at all if
   it rolls back. Whether a rollback counts is the injected `afterCommit`'s
   decision: Ghost's treats a Knex `trx.rollback()` without an error as a
   commit, as the [events guide](../../docs/codebase/events.md#emitting-and-subscribing)
   says.
-- `emitInTransaction(event, payload, { transacting, context? })` is for
-  transactional events and requires `transacting`. It awaits each
-  `inTransaction(trx, context, payload)` handler in registration order, then
-  schedules the `afterCommit` handlers as `emit` does. The first handler that
-  throws stops the rest, rejects the returned promise and schedules nothing,
-  so the caller must let the error roll the transaction back: a caller that
-  catches it and commits keeps whatever the earlier handlers wrote.
-- `afterCommit` handlers are started in registration order and not awaited by
+- Subscribers are started in registration order and not awaited by
   the emitter or by each other. One that throws or rejects is logged with
   `logger.error`, and the others still run.
 - Every emit checks the payload with `schema.safeParse`. A payload that fails
@@ -140,7 +129,7 @@ bus.emit(InvoicePaidEvent, { invoiceId, paidAt }, { transacting });
 - `forTests()` is available on a bus built with `testHelpers: true` and
   throws otherwise. It returns `allSettled()`, which resolves once every
   started handler and scheduled delivery has finished, `subscribe(event,
-  handler)`, which adds an `afterCommit` handler and returns a function that
+  handler)`, which adds a subscriber and returns a function that
   removes it, and `setThrowOnValidationError(enabled)`, which makes a payload
   that fails its schema throw from the emit.
 

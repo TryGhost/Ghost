@@ -8,11 +8,9 @@ import type { HasOpaque } from './opaque.ts';
 export interface EventDefinition<
   Name extends string = string,
   Schema extends z.ZodType = z.ZodType,
-  Transactional extends boolean = boolean,
 > {
   readonly name: Name;
   readonly schema: Schema;
-  readonly transactional: Transactional;
 }
 
 /**
@@ -38,15 +36,10 @@ export type SerializableEvent<E extends EventDefinition> = E &
 /**
  * Defines a typed event from a unique name and a Zod schema.
  */
-export function defineEvent<
-  const Name extends string,
-  Schema extends z.ZodType,
-  const Transactional extends boolean = false,
->(definition: {
+export function defineEvent<const Name extends string, Schema extends z.ZodType>(definition: {
   readonly name: Name;
   readonly schema: Schema;
-  readonly transactional?: Transactional;
-}): EventDefinition<Name, Schema, Transactional> {
+}): EventDefinition<Name, Schema> {
   if (definition.name.trim().length === 0) {
     throw new errors.IncorrectUsageError({
       message: 'Event name must be a non-empty string',
@@ -56,6 +49,5 @@ export function defineEvent<
   return Object.freeze({
     name: definition.name,
     schema: definition.schema,
-    transactional: (definition.transactional ?? false) as Transactional,
   });
 }

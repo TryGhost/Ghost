@@ -30,33 +30,14 @@ describe('defineEvent and opaque', function () {
     });
 
     assert.equal(MemberCommented.name, 'member.commented');
-    assert.equal(MemberCommented.transactional, false);
     assert.equal(Object.isFrozen(MemberCommented), true);
     expectTypeOf(MemberCommented.name).toEqualTypeOf<'member.commented'>();
-    expectTypeOf(MemberCommented.transactional).toEqualTypeOf<false>();
     expectTypeOf<EventPayload<typeof MemberCommented>>().toEqualTypeOf<{
       memberId: string;
       postId: string;
       commentId: string;
       timestamp: Date;
     }>();
-
-    const ExplicitNonTx = defineEvent({
-      name: 'explicit.non-tx',
-      transactional: false,
-      schema: z.object({ id: z.string() }),
-    });
-    assert.equal(ExplicitNonTx.transactional, false);
-    expectTypeOf(ExplicitNonTx.transactional).toEqualTypeOf<false>();
-
-    const TxEvent = defineEvent({
-      name: 'subscription.activated',
-      transactional: true,
-      schema: z.object({ memberId: z.string() }),
-    });
-    assert.equal(TxEvent.transactional, true);
-    expectTypeOf(TxEvent.transactional).toEqualTypeOf<true>();
-    expectTypeOf<EventPayload<typeof TxEvent>>().toEqualTypeOf<{ memberId: string }>();
   });
 
   it('rejects empty or whitespace-only event names', function () {

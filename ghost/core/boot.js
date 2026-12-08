@@ -213,11 +213,6 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
     debug('End: Jobs Service');
   }
 
-  debug('Begin: Register core event subscribers');
-  const { registerInInitCore } = require('./register-event-subscribers');
-  registerInInitCore({ eventBus: site.eventBus });
-  debug('End: Register core event subscribers');
-
   debug('End: initCore');
 }
 

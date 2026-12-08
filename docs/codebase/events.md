@@ -23,37 +23,23 @@ reference, and this guide covers how Ghost uses them.
 
 ## Emitting and subscribing
 
-An event is either transactional or not, and its definition says which.
-
-| Definition                          | Emit with                                                      | Subscribers                    |
-| ----------------------------------- | -------------------------------------------------------------- | ------------------------------ |
-| `transactional: false`, the default | `emit(event, payload, { transacting? })`                       | `afterCommit`                  |
-| `transactional: true`               | `emitInTransaction(event, payload, { transacting, context? })` | `inTransaction`, `afterCommit` |
-
-Use `emit` when nothing a subscriber does has to be saved with the change.
-Pass `transacting` when the emitter is inside a transaction, so subscribers
-never hear about a change that was rolled back. The exception is
+Emit with `emit(event, payload, { transacting? })`. Pass `transacting` when
+the emitter is inside a transaction: subscribers then run once the outermost
+transaction commits, and not at all if it rolls back. The exception is
 `trx.rollback()` called without an error, which Knex resolves as if the
 transaction had committed, so subscribers still hear about the change. Roll
 back by throwing from the transaction, or with `trx.rollback(error)`.
 
-Use `emitInTransaction` when a subscriber's write must commit or roll back
-with the emitter's. The emitter awaits it, and an error from a subscriber is
-the emitter's error: let it propagate so the transaction rolls back.
+A subscriber receives `(payload)`. It is not awaited, and a failure is logged
+and affects nothing else. Use the bus for what reacts to a change that has
+happened: sending email, updating a cache, calling another service. A
+subscriber never writes inside the emitter's transaction. A write that must
+commit or roll back with the change, such as a history record, stays a
+dependency the emitter is given and awaits, as `OnUpdated` in
+[`server/lib/changes.ts`](../../ghost/core/server/lib/changes.ts) is.
 
-A subscriber registers for one of two phases:
-
-- **`inTransaction`** handlers receive `(trx, context, payload)` and write
-  through `trx`. They run one at a time, in registration order, before the
-  emit resolves. Use this phase for a write that must not exist without the
-  change, such as a history record.
-- **`afterCommit`** handlers receive `(payload)`. They run once the change has
-  committed, are not awaited, and a failure is logged and affects nothing
-  else. Use this phase for everything that reacts to a change that has
-  happened: sending email, updating a cache, calling another service.
-
-`afterCommit` runs synchronously when the emit has no transaction: the
-handlers are called before `emit` returns, and an `async` handler runs up to
+Subscribers run synchronously when the emit has no transaction: they are
+called before `emit` returns, and an `async` handler runs up to
 its first `await`. Two legacy subscribers that have yet to move to the bus
 depend on being called this way, and must keep it when they are ported:
 
@@ -103,15 +89,10 @@ Events to read as examples:
 A service exposes a handler method and the type of the handlers it offers. It
 never subscribes itself.
 [`register-event-subscribers.ts`](../../ghost/core/register-event-subscribers.ts)
-connects each event to its handlers, in one function per boot phase:
-
-- `registerInInitCore` runs at the end of `initCore`, for subscribers that
-  need only what `initCore` has ready.
-- `registerInInitServices` runs once every service in `initServices` has
-  initialized. A subscriber registered here misses an event emitted earlier in
-  `initServices`, so check whether the event is emitted during boot.
-
-Within a function, `inTransaction` registrations come first.
+connects each event to its handlers in `registerInInitServices`, which boot
+calls once every service in `initServices` has initialized. A subscriber
+registered there misses an event emitted earlier in `initServices`, so check
+whether the event is emitted during boot.
 
 A service root that emits takes the bus as
 `Pick<SiteDependencies, 'eventBus'>` and passes it to the classes that emit,
@@ -136,7 +117,7 @@ no code does today.
   [`ghost/test/utils/event-bus.ts`](../../ghost/test/utils/event-bus.ts)
   returns the bus's test helpers. The shared test setup already waits for the
   bus to settle after each test.
-- **Test the registration.** Each boot phase has a test file under
+- **Test the registration.** The registration tests are in
   [`ghost/test/unit/register-event-subscribers/`](../../ghost/test/unit/register-event-subscribers/),
   with dependency helpers in
   [`ghost/test/utils/register-event-subscribers.ts`](../../ghost/test/utils/register-event-subscribers.ts).
@@ -198,16 +179,6 @@ The common emitter and the routing emitter are plain `EventEmitter`s, and
 domain events wrap one. An `EventEmitter` does not await an async listener, so
 its rejection is unhandled. A listener that throws stops the listeners after
 it and throws into the emitter. It has no notion of a transaction, so a
-listener cannot join the emitter's write or wait for its commit. Payloads are
+listener cannot wait for the emitter's commit. Payloads are
 unchecked. Domain events catch and log a listener's error, and model events
 wait for the commit, but each mechanism solves only its own part.
-
-### What `context` is
-
-`context` is the request context an `inTransaction` handler receives beside
-the payload: who made the request, as
-[`RequestContext`](../../ghost/core/shared/request-context.ts). It is the
-same argument as in `OnUpdated` in
-[`server/lib/changes.ts`](../../ghost/core/server/lib/changes.ts). It is
-separate from the payload because who made the request is not part of what
-happened.

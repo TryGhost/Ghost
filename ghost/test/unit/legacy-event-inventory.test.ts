@@ -262,43 +262,13 @@ describe('legacy event inventory scanner', function () {
     });
   });
 
-  it('extracts static transactional flags and rejects non-literal values', function () {
-    const omitted = scanSourceText(
-      'shared/events/plain.ts',
-      `import { defineEvent } from '#support/events';\nexport const Plain = defineEvent({ name: 'plain.event', schema: s });\n`,
-    );
-    assert.equal(omitted.definedEvents[0]?.transactional, false);
-
-    const explicitFalse = scanSourceText(
-      'shared/events/explicit-false.ts',
-      `import { defineEvent } from '#support/events';\nexport const ExplicitFalse = defineEvent({ name: 'explicit.false', transactional: false, schema: s });\n`,
-    );
-    assert.equal(explicitFalse.definedEvents[0]?.transactional, false);
-
-    const explicitTrue = scanSourceText(
-      'shared/events/explicit-true.ts',
-      `import { defineEvent } from '#support/events';\nexport const ExplicitTrue = defineEvent({ name: 'explicit.true', transactional: true, schema: s });\n`,
-    );
-    assert.equal(explicitTrue.definedEvents[0]?.transactional, true);
-    assert.doesNotThrow(() => assertUniqueStaticEventNames(explicitTrue.definedEvents));
-
-    const dynamicFlag = scanSourceText(
-      'shared/events/dynamic-tx.ts',
-      `import { defineEvent } from '#support/events';\nconst tx = true;\nexport const DynTx = defineEvent({ name: 'dynamic.tx', transactional: tx, schema: s });\n`,
-    );
-    assert.equal(dynamicFlag.definedEvents[0]?.transactional, null);
-    assert.throws(
-      () => assertUniqueStaticEventNames(dynamicFlag.definedEvents),
-      /must pass a static boolean literal for transactional/,
-    );
-
+  it('extracts static event names and rejects names an option can replace', function () {
     // A spread after an option can replace it, so the scanner cannot know the value.
     const spreadAfter = scanSourceText(
       'shared/events/spread-after.ts',
       `import { defineEvent } from '#support/events';\nexport const Spread = defineEvent({ name: 'sample.created', schema: s, ...options });\n`,
     );
     assert.equal(spreadAfter.definedEvents[0]?.name, null);
-    assert.equal(spreadAfter.definedEvents[0]?.transactional, null);
     assert.throws(
       () => assertUniqueStaticEventNames(spreadAfter.definedEvents),
       /must pass a static non-empty string literal name/,
@@ -307,10 +277,9 @@ describe('legacy event inventory scanner', function () {
     // A literal written after a spread is the value that counts.
     const spreadBefore = scanSourceText(
       'shared/events/spread-before.ts',
-      `import { defineEvent } from '#support/events';\nexport const Spread = defineEvent({ ...options, name: 'sample.created', transactional: true, schema: s });\n`,
+      `import { defineEvent } from '#support/events';\nexport const Spread = defineEvent({ ...options, name: 'sample.created', schema: s });\n`,
     );
     assert.equal(spreadBefore.definedEvents[0]?.name, 'sample.created');
-    assert.equal(spreadBefore.definedEvents[0]?.transactional, true);
 
     // A computed key can name any option, unless it is a string literal.
     const computed = scanSourceText(
@@ -318,14 +287,12 @@ describe('legacy event inventory scanner', function () {
       `import { defineEvent } from '#support/events';\nexport const Computed = defineEvent({ name: 'first.event', [key]: 'second.event', schema: s });\n`,
     );
     assert.equal(computed.definedEvents[0]?.name, null);
-    assert.equal(computed.definedEvents[0]?.transactional, null);
 
     const literalComputed = scanSourceText(
       'shared/events/literal-computed.ts',
       `import { defineEvent } from '#support/events';\nexport const Literal = defineEvent({ name: 'first.event', ['name']: 'second.event', schema: s });\n`,
     );
     assert.equal(literalComputed.definedEvents[0]?.name, 'second.event');
-    assert.equal(literalComputed.definedEvents[0]?.transactional, false);
   });
 
   it('scans a TypeScript file once when build:tsc has written its JavaScript beside it', function () {

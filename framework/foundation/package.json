@@ -43,8 +43,7 @@
   "dependencies": {
     "@tryghost/errors": "catalog:",
     "@tryghost/logging": "catalog:",
-    "@tryghost/support": "workspace:*",
-    "zod": "catalog:"
+    "@tryghost/support": "workspace:*"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",
@@ -57,7 +56,8 @@
     "eslint": "catalog:",
     "sinon": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "zod": "catalog:"
   },
   "nx": {
     "targets": {

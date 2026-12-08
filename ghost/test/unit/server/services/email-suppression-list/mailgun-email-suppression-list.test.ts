@@ -554,12 +554,8 @@ describe('MailgunEmailSuppressionList', function () {
         afterCommit: (_tx, fn) => fn(),
       });
       const received: unknown[] = [];
-      realBus.register(EmailSuppressedEvent, {
-        afterCommit: [
-          (payload) => {
-            received.push(payload);
-          },
-        ],
+      realBus.register(EmailSuppressedEvent, (payload) => {
+        received.push(payload);
       });
       await list.init({ eventBus: realBus });
 

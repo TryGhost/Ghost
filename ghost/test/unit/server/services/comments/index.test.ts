@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import sinon from 'sinon';
 import type commentsRoot from '../../../../../core/server/services/comments';
-import type { Knex } from 'knex';
-import type { RequestContext } from '../../../../../core/shared/request-context';
 import type { GhostEventBus } from '../../../../../core/site-dependencies';
 
 const fs = require('node:fs/promises') as typeof import('node:fs/promises');
@@ -25,7 +23,7 @@ describe('Comments service root', function () {
     previousRenderer = Object.getOwnPropertyDescriptor(emailService, 'renderer');
     delete require.cache[ROOT_PATH];
     busWarn = sandbox.stub();
-    eventBus = new EventBus<Knex.Transaction, RequestContext>({
+    eventBus = new EventBus({
       logger: { error: sandbox.stub(), warn: busWarn },
       afterCommit: (_tx, fn) => fn(),
     });

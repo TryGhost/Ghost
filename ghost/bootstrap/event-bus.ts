@@ -1,7 +1,5 @@
 import type { EventBus } from '#foundation/events';
-import type { Knex } from 'knex';
 import type * as AfterCommitModule from '../core/server/lib/after-commit';
-import type { RequestContext } from '../core/shared/request-context';
 import type { GhostEventBus } from '../core/site-dependencies';
 import { provideLogger } from './logging';
 
@@ -26,7 +24,7 @@ export function provideEventBus(): GhostEventBus {
     // Required on call, so importing bootstrap loads nothing.
     const { EventBus: Bus }: { EventBus: typeof EventBus } = require('#foundation/events');
     const { afterCommit }: typeof AfterCommitModule = require('../core/server/lib/after-commit');
-    slot[busKey] = new Bus<Knex.Transaction, RequestContext>({
+    slot[busKey] = new Bus({
       logger: provideLogger(),
       afterCommit,
       testHelpers: process.env.NODE_ENV?.startsWith('test') ?? false,
