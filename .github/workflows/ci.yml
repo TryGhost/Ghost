@@ -1723,6 +1723,16 @@ jobs:
           # The published release may predate the default Node line in its engines.
           GHOST_NODE_VERSION_CHECK: 'false'
         run: |
+          # Ghost-CLI's major-update step opens the install's SQLite database
+          # with the `sqlite3` driver, which Ghost no longer ships, so an update
+          # across a major fails before this build is started. Skip that case
+          # until Ghost-CLI can update a SQLite install across a major.
+          BUILD_MAJOR=$(tar -xOf ghost.tgz package/package.json | jq -r '.version | split(".")[0]')
+          RELEASE_MAJOR=$(npm view ghost version | cut -d. -f1)
+          if [ "$BUILD_MAJOR" -gt "$RELEASE_MAJOR" ]; then
+            echo "::notice::Skipped the update from Ghost $RELEASE_MAJOR.x: Ghost-CLI cannot update a SQLite install to Ghost $BUILD_MAJOR.x"
+            exit 0
+          fi
           DIR=$(mktemp -d)
           ghost install local -d "$DIR"
           ghost update -d "$DIR" --force --archive "$(pwd)/ghost.tgz"
