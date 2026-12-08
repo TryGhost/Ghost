@@ -90,9 +90,17 @@ test.describe('Toggle heading and content', async () => {
         await expect(content(page)).toBeFocused();
         await page.keyboard.type('!');
 
+        // the arrow keys keep the caret's column, which depends on the font,
+        // so the test says which field each "!" is in and not where in its text
         const saved = await savedToggle(page);
-        expect(saved.heading.replace(/<[^>]+>/g, '')).toHaveLength('Heading!'.length);
-        expect(saved.content.replace(/<[^>]+>/g, '')).toHaveLength('Content!'.length);
+        const text = await page.evaluate((html) => {
+            const parse = (field: string) => new DOMParser().parseFromString(field, 'text/html').body.textContent;
+            return {heading: parse(html.heading), content: parse(html.content)};
+        }, saved);
+        expect(text.heading).toHaveLength('Heading!'.length);
+        expect(text.heading.replace('!', '')).toEqual('Heading');
+        expect(text.content).toHaveLength('Content!'.length);
+        expect(text.content.replace('!', '')).toEqual('Content');
     });
 
     test('the arrow keys leave the last field for the paragraph below, and the card is no longer edited', async function () {
