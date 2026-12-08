@@ -79,8 +79,8 @@ Then, in order:
    [limits](limits/README.md) and [mail](mail/README.md) READMEs have: public
    interface, construction, consumption and test. Add a row for it to the table
    above. In the [bootstrap guide](../bootstrap/README.md#shared-modules), add
-   it to the modules `startShared()` starts and to the object it resolves
-   with.
+   it to the modules `startShared()` starts, to the object it resolves with
+   and to what boot copies onto `site`.
 9. **Record its owner.** When its owner is not the owner of `/ghost/shared/`,
    add a `/ghost/shared/<name>/` entry below that one in
    [`.github/CODEOWNERS`](../../.github/CODEOWNERS).
@@ -137,21 +137,20 @@ middleware and legacy service wrappers, reads the module through the
 time a module has such a reader:
 
 1. **Register it.** In [`core/composition/index.ts`](../core/composition/index.ts),
-   add the key to `Registered` and a `register<Name>()` function. Call it with
-   the module's interface right after `startShared()` in `initCore` in
-   `core/boot.js`, and in the `beforeAll` hook of both test setups,
-   [`vitest-setup.ts`](../test/utils/vitest-setup.ts) and
-   [`vitest-setup-db.ts`](../test/utils/vitest-setup-db.ts), as
-   `registerLimits()` and `registerMail()` are. Register it in `tools/gx/repl.ts`
-   or `ghost/MigratorConfig.mts` only when the models they load read it. If
-   you register it in `repl.ts`, also add the module to `startShared` and
-   `register<Name>` to the fake composition in
+   add the key to the `Pick` in `Registered`, and register the module in
+   `registerShared()`, beside `limits` and `mail`, naming it in that
+   function's comment. Boot calls `registerShared(site)` right after
+   `startShared()` in `initCore`, and the `beforeAll` hook of both test
+   setups, [`vitest-setup.ts`](../test/utils/vitest-setup.ts) and
+   [`vitest-setup-db.ts`](../test/utils/vitest-setup-db.ts), passes it what
+   `startShared()` returned, so none of them changes. `tools/gx/repl.ts` and
+   `ghost/MigratorConfig.mts` do not call `registerShared()`. Register the
+   module there only when the models they load read it: add a function that
+   registers it alone, as `registerLimits()` does for `gx repl`, call it there,
+   and name it in the file's opening comment. For `repl.ts`, also add the module
+   to `startShared` and the new function to the fake composition in
    [`tools/gx/test/interactive.test.ts`](../../tools/gx/test/interactive.test.ts),
-   which runs the real `repl.ts` against them. Add
-   the module to the file's opening comment, which lists what each of these
-   registers, and add `register<Name>` to the fake `./composition` in
-   [`init-core.test.ts`](../test/unit/boot/init-core.test.ts), or the tests
-   there that run boot's shared phase fail.
+   which runs the real `repl.ts` against them.
 2. **Add an accessor.** Write `core/composition/<name>.ts`, which reads the
    registered instance with `read()`, as
    [`limits.ts`](../core/composition/limits.ts) exports `getLimitService()` and
