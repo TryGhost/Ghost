@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as cheerio from 'cheerio/slim';
 import sinon from 'sinon';
 import { GiftEmailService } from '../../../../../core/server/services/gifts/gift-email-service';
 import { buildGiftManageUrl } from '../../../../../core/server/services/gifts/gift-manage-link';
@@ -191,7 +192,7 @@ describe('GiftEmailService', function () {
         ([, style, content]) => ({
           style,
           content,
-          text: content.replace(/<[^>]+>/g, ''),
+          text: cheerio.load(content, null, false).text(),
         }),
       );
     }
