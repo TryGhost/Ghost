@@ -240,10 +240,9 @@ export class EventBus {
             settle();
           }
         },
-        (err: unknown) => {
-          this.#logger.error(`Skipped event "${eventName}" after transaction failure`, err);
-          settle();
-        },
+        // A rollback reaches the emitter as its own transaction's rejection, so dropping the
+        // event needs no log line of its own.
+        () => settle(),
       );
     } catch (err) {
       // `afterCommit` threw while scheduling, so neither callback will run.

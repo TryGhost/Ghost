@@ -169,7 +169,7 @@ describe('bootstrap event bus', function () {
     assert.deepEqual(delivered, ['sync', 'committed']);
     assert.equal(loggerError.callCount, 0);
 
-    // Rolled back transaction: does not deliver and logs error.
+    // Rolled back transaction: does not deliver and logs nothing.
     const rollback = Promise.withResolvers<void>();
     const rollbackErr = new Error('tx-rollback');
     bus.emit(
@@ -181,8 +181,7 @@ describe('bootstrap event bus', function () {
     await bus.forTests().allSettled();
 
     assert.deepEqual(delivered, ['sync', 'committed']);
-    assert.equal(loggerError.callCount, 1);
-    assert.equal(loggerError.firstCall.args[1], rollbackErr);
+    sinon.assert.notCalled(loggerError);
   });
 
   it('enables forTests() only when NODE_ENV starts with test', function () {

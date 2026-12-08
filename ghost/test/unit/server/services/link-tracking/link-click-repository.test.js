@@ -213,7 +213,7 @@ describe('LinkClickRepository class', function () {
       assert.equal(delivered[0].memberId, 'member-id');
     });
 
-    it('should not tell subscribers of a click when its transaction rolls back', async function () {
+    it('should not tell subscribers of a click, or log, when its transaction rolls back', async function () {
       const execution = Promise.withResolvers();
       const transacting = { executionPromise: execution.promise };
       execution.promise.catch(() => {});
@@ -223,6 +223,8 @@ describe('LinkClickRepository class', function () {
       await eventBus.forTests().allSettled();
 
       assert.deepEqual(delivered, []);
+      // The caller sees the rollback, so the bus adds no log line, as the dispatch it replaced.
+      sinon.assert.notCalled(busLogger.error);
     });
 
     it('should not fail the save when a subscriber fails', async function () {

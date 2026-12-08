@@ -140,7 +140,7 @@ describe('EventBus', function () {
     assert.equal(loggerError.mock.calls.length, 0);
     assert.equal(loggerWarn.mock.calls.length, 0);
 
-    // Rolled back outer transaction drops delivery and logs failure at error level.
+    // A rolled back outer transaction drops delivery and logs nothing: the emitter sees the rollback.
     const outerRollback = createDeferred<void>();
     const rollbackErr = new Error('rollback');
     bus.emit(
@@ -153,8 +153,7 @@ describe('EventBus', function () {
     await bus.forTests().allSettled();
 
     assert.deepEqual(delivered, ['start:tx-commit', 'end:tx-commit']);
-    assert.equal(loggerError.mock.calls.length, 1);
-    assert.equal(loggerError.mock.calls[0]?.[1], rollbackErr);
+    assert.equal(loggerError.mock.calls.length, 0);
     assert.equal(loggerWarn.mock.calls.length, 0);
   });
 
@@ -527,7 +526,8 @@ describe('EventBus', function () {
 
     await setTimeout(10);
     assert.equal(completedUntrackedAsync, true);
-    assert.equal(loggerError.mock.calls.length, 3);
+    // The two handler errors from the commit; the rollback logs nothing.
+    assert.equal(loggerError.mock.calls.length, 2);
   });
 
   it('routes events by name across separate defineEvent instances', function () {

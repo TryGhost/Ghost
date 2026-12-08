@@ -25,10 +25,11 @@ reference, and this guide covers how Ghost uses them.
 
 Emit with `emit(event, payload, { transacting? })`. Pass `transacting` when
 the emitter is inside a transaction: subscribers then run once the outermost
-transaction commits, and not at all if it rolls back. The exception is
-`trx.rollback()` called without an error, which Knex resolves as if the
-transaction had committed, so subscribers still hear about the change. Roll
-back by throwing from the transaction, or with `trx.rollback(error)`.
+transaction commits, and not at all if it rolls back. The bus logs nothing
+for a rollback, since the emitter already sees the transaction fail. The
+exception is `trx.rollback()` called without an error, which Knex resolves as
+if the transaction had committed, so subscribers still hear about the change.
+Roll back by throwing from the transaction, or with `trx.rollback(error)`.
 
 A subscriber receives `(payload)`. It is not awaited, and a failure is logged
 and affects nothing else. Use the bus for what reacts to a change that has
