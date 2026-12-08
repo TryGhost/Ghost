@@ -88,6 +88,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     var baseURI = lookup(docProto, 'baseURI');
     var documentElement = lookup(docProto, 'documentElement');
     var body = lookup(docProto, 'body');
+    var addEventListener = lookup(docProto, 'addEventListener');
     var matches = lookup(Element.prototype, 'matches');
     var getAttribute = lookup(Element.prototype, 'getAttribute');
     var getAttributeNS = lookup(Element.prototype, 'getAttributeNS');
@@ -200,7 +201,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         }
     }, true);
     // An element's load event doesn't reach the window
-    doc.addEventListener('load', function (event) {
+    addEventListener.call(doc, 'load', function (event) {
         if (event.target && event.target.nodeType === 1) {
             failed.delete(event.target);
         }
