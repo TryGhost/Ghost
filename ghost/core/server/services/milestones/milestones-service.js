@@ -199,7 +199,7 @@ module.exports = class MilestonesService {
     if (!decided) {
       // Only now is an email possible. The import check reads a large table, so it is
       // left until here, and it runs before the repository is asked again.
-      const hasMembersImported = await this.#queries.hasImportedMembersInPeriod();
+      const hasMembersImported = Boolean(await this.#queries.hasImportedMembersInPeriod());
 
       await this.#repository.addMilestones(type, currency, (stored) =>
         this.#decideMilestones(achieved, stored, hasMembersImported),
