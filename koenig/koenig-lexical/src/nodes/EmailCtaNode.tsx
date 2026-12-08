@@ -1,12 +1,12 @@
 import EmailCtaCardIcon from '../assets/icons/kg-card-type-email-cta.svg?react';
 import EmailIndicatorIcon from '../assets/icons/kg-indicator-email.svg?react';
-import {$canShowPlaceholderCurry} from '@lexical/text';
 import {BASIC_NODES, KoenigCardWrapper} from '../index.js';
 import {EmailCtaNode as BaseEmailCtaNode} from '@tryghost/kg-default-nodes';
 import {EmailCtaNodeComponent} from './EmailCtaNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
 import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {isEditorEmpty} from '../utils/isEditorEmpty';
 
 export const INSERT_EMAIL_CTA_COMMAND = createCommand();
 
@@ -94,7 +94,7 @@ export class EmailCtaNode extends BaseEmailCtaNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHtmlEmpty = this.__htmlEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHtmlEmpty = isEditorEmpty(this.__htmlEditor);
         return isHtmlEmpty && (!this.showButton || (!this.buttonText && !this.buttonUrl));
     }
 }

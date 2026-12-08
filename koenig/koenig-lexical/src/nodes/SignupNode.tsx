@@ -2,11 +2,11 @@ import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import MINIMAL_NODES from './MinimalNodes';
 import SignupCardIcon from '../assets/icons/kg-card-type-signup.svg?react';
 import SignupNodeComponent from './SignupNodeComponent';
-import {$canShowPlaceholderCurry} from '@lexical/text';
 import {SignupNode as BaseSignupNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
 import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {isEditorEmpty} from '../utils/isEditorEmpty';
 
 export const INSERT_SIGNUP_COMMAND = createCommand();
 
@@ -141,9 +141,9 @@ export class SignupNode extends BaseSignupNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHeaderEmpty = this.__headerEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isSubheaderEmpty = this.__subheaderEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isDisclaimerEmpty = this.__disclaimerEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHeaderEmpty = isEditorEmpty(this.__headerEditor);
+        const isSubheaderEmpty = isEditorEmpty(this.__subheaderEditor);
+        const isDisclaimerEmpty = isEditorEmpty(this.__disclaimerEditor);
 
         return !this.__backgroundColor &&
             !this.__backgroundImageSrc &&

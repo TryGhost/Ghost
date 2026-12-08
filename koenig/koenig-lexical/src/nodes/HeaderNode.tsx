@@ -3,11 +3,11 @@ import HeaderNodeComponent from './header/v2/HeaderNodeComponent';
 import HeaderNodeComponentV1 from './header/v1/HeaderNodeComponent';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import MINIMAL_NODES from './MinimalNodes';
-import {$canShowPlaceholderCurry} from '@lexical/text';
 import {HeaderNode as BaseHeaderNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
 import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {isEditorEmpty} from '../utils/isEditorEmpty';
 
 export const INSERT_HEADER_COMMAND = createCommand();
 
@@ -169,8 +169,8 @@ export class HeaderNode extends BaseHeaderNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHtmlEmpty = this.__headerEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isSubHtmlEmpty = this.__subheaderEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHtmlEmpty = isEditorEmpty(this.__headerEditor);
+        const isSubHtmlEmpty = isEditorEmpty(this.__subheaderEditor);
         return isHtmlEmpty && isSubHtmlEmpty && (!this.buttonEnabled || (!this.buttonText && !this.buttonUrl)) && !this.backgroundImageSrc;
     }
 }

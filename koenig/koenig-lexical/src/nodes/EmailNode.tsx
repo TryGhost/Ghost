@@ -1,12 +1,12 @@
 import EmailCardIcon from '../assets/icons/kg-card-type-email.svg?react';
 import EmailIndicatorIcon from '../assets/icons/kg-indicator-email.svg?react';
-import {$canShowPlaceholderCurry} from '@lexical/text';
 import {BASIC_NODES, KoenigCardWrapper} from '../index.js';
 import {EmailNode as BaseEmailNode} from '@tryghost/kg-default-nodes';
 import {EmailNodeComponent} from './EmailNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
 import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {isEditorEmpty} from '../utils/isEditorEmpty';
 
 export const INSERT_EMAIL_COMMAND = createCommand();
 
@@ -85,7 +85,7 @@ export class EmailNode extends BaseEmailNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHtmlEmpty = this.__htmlEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHtmlEmpty = isEditorEmpty(this.__htmlEditor);
         return isHtmlEmpty;
     }
 }

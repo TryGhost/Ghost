@@ -1,11 +1,11 @@
 import ToggleCardIcon from '../assets/icons/kg-card-type-toggle.svg?react';
-import {$canShowPlaceholderCurry} from '@lexical/text';
 import {BASIC_NODES, KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {ToggleNode as BaseToggleNode} from '@tryghost/kg-default-nodes';
 import {ToggleNodeComponent} from './ToggleNodeComponent';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
 import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {isEditorEmpty} from '../utils/isEditorEmpty';
 
 export const INSERT_TOGGLE_COMMAND = createCommand();
 
@@ -93,8 +93,8 @@ export class ToggleNode extends BaseToggleNode {
     // override the default `isEmpty` check because we need to check the nested editors
     // rather than the data properties themselves
     isEmpty() {
-        const isHeadingEmpty = this.__headingEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        const isContentEmpty = this.__contentEditor.getEditorState().read($canShowPlaceholderCurry(false));
+        const isHeadingEmpty = isEditorEmpty(this.__headingEditor);
+        const isContentEmpty = isEditorEmpty(this.__contentEditor);
 
         return isHeadingEmpty && isContentEmpty;
     }
