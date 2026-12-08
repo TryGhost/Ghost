@@ -44,6 +44,7 @@ import {
     SELECTION_INSERT_CLIPBOARD_NODES_COMMAND,
     createCommand
 } from 'lexical';
+import {$getSelectedCardField, isCardFieldElement, isEditorContentFocused} from '../utils/card-fields';
 import {$insertAndSelectNode} from '../utils/$insertAndSelectNode';
 import {$insertNodesAtHeadingStart} from '../utils/$insertNodesAtHeadingStart';
 import {$insertParagraphIntoEmptyHeading} from '../utils/$insertParagraphIntoEmptyHeading';
@@ -271,8 +272,10 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 }
 
                 // ignore selections inside of nested editors otherwise we'll
-                // mistakenly deselect the card containing the nested editor
-                if (isNested || document.activeElement?.closest('[data-lexical-decorator]')) {
+                // mistakenly deselect the card containing the nested editor.
+                // A card field is not one: its caret is this editor's selection
+                const isFocusInCard = !!document.activeElement?.closest('[data-lexical-decorator]');
+                if (isNested || (isFocusInCard && !isCardFieldElement(editor, document.activeElement))) {
                     return;
                 }
 
@@ -283,8 +286,14 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 }
 
                 // trigger card selection/deselection when selection changes
-                const {isCardSelected, cardKey, cardNode} = editorState.read(() => {
+                const {isCardSelected, isInCardField, cardKey, cardNode} = editorState.read(() => {
                     const selection = $getSelection();
+
+                    // the caret in one of a card's fields keeps that card selected
+                    const field = $getSelectedCardField(selection);
+                    if (field) {
+                        return {isCardSelected: true, isInCardField: true, cardKey: field.card.getKey(), cardNode: field.card};
+                    }
 
                     const hasCardSelection = $isNodeSelection(selection) &&
                         selection.getNodes().length === 1 &&
@@ -313,8 +322,10 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 }
 
                 // When undo/redo restores a card selection, protect it from
-                // being cleared by side-effects of decorator reconciliation
-                if (tags.has('historic') && isCardSelected) {
+                // being cleared by side-effects of decorator reconciliation.
+                // A caret restored into a card field is a selection of its own
+                // and the next undo is free to move it out of the card
+                if (tags.has('historic') && isCardSelected && !isInCardField) {
                     preserveCardSelectionRef.current = cardKey;
                 }
 
@@ -376,6 +387,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 INSERT_CARD_COMMAND,
                 ({cardNode, openInEditMode}) => {
                     if (!isDocumentEditable(editor)) {
+                        return true;
+                    }
+
+                    // a card field takes no cards
+                    if ($getSelectedCardField()) {
                         return true;
                     }
 
@@ -561,7 +577,8 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         const cardNode = $getNodeByKey(selectedCardKey);
                         // in the caption of a card without its own edit mode (e.g. image),
                         // ctrl/cmd+enter keeps moving the cursor to a paragraph after the card
-                        const isPanelOnlyEditFromCaption = event._fromNested && !cardNode.hasEditMode?.();
+                        const isFromCaption = event._fromNested || !!$getSelectedCardField()?.definition.caption;
+                        const isPanelOnlyEditFromCaption = isFromCaption && !cardNode.hasEditMode?.();
 
                         if (cardHasEditMode(cardNode, cardConfig) && !isPanelOnlyEditFromCaption) {
                             event.preventDefault();
@@ -603,8 +620,14 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
 
                     // let the browser handle selection when in a card inner element (e.g. nested editor)
                     // NOTE: must come after ctrl/cmd+enter because that always toggles no matter the selection
-                    if (!event._fromNested && document.activeElement !== editor.getRootElement()) {
+                    if (!event._fromNested && !isEditorContentFocused(editor)) {
                         return true;
+                    }
+
+                    // Shift+Enter in a card field adds a line break; Enter leaves
+                    // the card for a new paragraph, as it does on a selected card
+                    if (event.shiftKey && $getSelectedCardField()) {
+                        return false;
                     }
 
                     // if a card is selected, insert a new paragraph after it
@@ -645,6 +668,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 KEY_ARROW_UP_COMMAND,
                 (event) => {
                     const selection = $getSelection();
+
+                    // the caret in a card field moves as in any text
+                    if ($getSelectedCardField(selection)) {
+                        return false;
+                    }
 
                     // if a selection is being made, we need to handle it ourselves (lexical does not handle decorator nodes at this time)
                     if (event?.shiftKey) {
@@ -699,7 +727,7 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                     }
 
                     // avoid processing card behaviours when an inner element has focus (e.g. nested editors)
-                    if (document.activeElement !== editor.getRootElement()) {
+                    if (!isEditorContentFocused(editor)) {
                         return true;
                     }
 
@@ -784,6 +812,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 (event) => {
                     const selection = $getSelection();
 
+                    // the caret in a card field moves as in any text
+                    if ($getSelectedCardField(selection)) {
+                        return false;
+                    }
+
                     // if a selection is being made, we need to handle it ourselves (lexical does not handle decorator nodes at this time)
                     if (event?.shiftKey) {
                         if ($isRangeSelection(selection)) {
@@ -837,7 +870,7 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                     }
 
                     // avoid processing card behaviours when an inner element has focus (e.g. nested editors)
-                    if (document.activeElement !== editor.getRootElement()) {
+                    if (!isEditorContentFocused(editor)) {
                         return true;
                     }
 
@@ -928,8 +961,13 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             editor.registerCommand(
                 KEY_ARROW_LEFT_COMMAND,
                 (event) => {
+                    // the caret in a card field moves as in any text
+                    if ($getSelectedCardField()) {
+                        return false;
+                    }
+
                     // avoid processing card behaviours when an inner element has focus
-                    if (document.activeElement !== editor.getRootElement()) {
+                    if (!isEditorContentFocused(editor)) {
                         return true;
                     }
 
@@ -987,8 +1025,13 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             editor.registerCommand(
                 KEY_ARROW_RIGHT_COMMAND,
                 (event) => {
+                    // the caret in a card field moves as in any text
+                    if ($getSelectedCardField()) {
+                        return false;
+                    }
+
                     // avoid processing card behaviours when an inner element has focus
-                    if (document.activeElement !== editor.getRootElement()) {
+                    if (!isEditorContentFocused(editor)) {
                         return true;
                     }
 
@@ -1155,7 +1198,7 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 KEY_BACKSPACE_COMMAND,
                 (event) => {
                     // avoid processing card behaviours when an inner element has focus
-                    if (document.activeElement !== editor.getRootElement()) {
+                    if (!isEditorContentFocused(editor)) {
                         return true;
                     }
 
@@ -1251,7 +1294,7 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 KEY_DELETE_COMMAND,
                 (event) => {
                     // avoid processing card behaviours when an inner element has focus
-                    if (document.activeElement !== editor.getRootElement()) {
+                    if (!isEditorContentFocused(editor)) {
                         return true;
                     }
 
@@ -1306,6 +1349,11 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             editor.registerCommand(
                 DELETE_CHARACTER_COMMAND,
                 (isBackward, dispatchingEditor) => {
+                    // a delete in a card field removes text, not the card
+                    if ($getSelectedCardField()) {
+                        return false;
+                    }
+
                     if (dispatchingEditor === editor && !isNested && selectedCardKey) {
                         editor.dispatchCommand(DELETE_CARD_COMMAND, {cardKey: selectedCardKey, direction: isBackward ? 'backward' : 'forward'});
                         return true;
@@ -1361,8 +1409,9 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
             editor.registerCommand(
                 KEY_TAB_COMMAND,
                 (event) => {
-                    // avoid processing card behaviours when an inner element has focus
-                    if (document.activeElement !== editor.getRootElement()) {
+                    // avoid processing card behaviours when an inner element has focus.
+                    // Tab in a card field moves the focus on through the card's controls
+                    if (!isEditorContentFocused(editor) || $getSelectedCardField()) {
                         return true;
                     }
 
@@ -1467,7 +1516,7 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                 (clipboardEvent) => {
                     // avoid Koenig behaviours when an inner element (e.g. a card input) has focus
                     // and event wasn't triggered from nested editor
-                    if (document.activeElement !== editor.getRootElement() && !isNested) {
+                    if (!isEditorContentFocused(editor) && !isNested) {
                         // ignore default Lexical behaviour when inside an inner input or contenteditable,
                         // without this paste events inside CodeMirror for example will replace the card
                         if (shouldIgnoreEvent(clipboardEvent)) {
@@ -1550,8 +1599,9 @@ function useKoenigBehaviour({editor, containerElem, cursorDidExitAtTop, isNested
                         return true;
                     }
 
-                    // if a link is pasted in a populated text node or pasted with Shift pressed, insert a link
-                    if (nodeContent.length > 0 || isShiftPressed.current === true) {
+                    // if a link is pasted in a populated text node or pasted with Shift pressed, insert a link.
+                    // A card field takes no cards, so a link pasted into an empty one stays a link
+                    if (nodeContent.length > 0 || isShiftPressed.current === true || $getSelectedCardField(selection)) {
                         const link = linkMatch[1];
                         const linkNode = $createLinkNode(link);
                         const linkTextNode = $createTextNode(link);

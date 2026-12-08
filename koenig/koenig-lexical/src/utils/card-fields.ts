@@ -1,8 +1,20 @@
 import generateEditorState from './generateEditorState';
-import {$getNodeByKey, getTextDirection} from 'lexical';
+import {
+    $getNodeByKey,
+    $getSelection,
+    $getSlotFrame,
+    $getSlotHost,
+    $getSlotNameWithinHost,
+    $isElementNode,
+    $isRangeSelection,
+    defineExtension,
+    getTextDirection
+} from 'lexical';
+import {$isKoenigCard} from '@tryghost/kg-default-nodes';
+import {getPeerDependencyFromEditor} from '@lexical/extension';
 import {isEditorEmpty} from './isEditorEmpty';
+import type {BaseSelection, EditorState, ElementNode, Klass, LexicalEditor, LexicalNode, LexicalNodeReplacement} from 'lexical';
 import type {CleanBasicHtmlOptions} from '@tryghost/kg-clean-basic-html';
-import type {EditorState, Klass, LexicalEditor, LexicalNode, LexicalNodeReplacement} from 'lexical';
 import type {KoenigCard} from '@tryghost/kg-default-nodes';
 
 // A card field is a rich-text field of a card, such as a callout's text or a
@@ -13,6 +25,14 @@ import type {KoenigCard} from '@tryghost/kg-default-nodes';
 // the card saves it as HTML. The nested editor itself is
 // utils/nested-editors.ts and <KoenigNestedEditor>; this file is the field
 // model, and what a card does with a field without rendering it.
+//
+// A field's content can instead be a slot: a Lexical named slot on the card's
+// node, named after the card property it replaces (`calloutText`). A slot is
+// part of the main document, so the main editor's plugins meet its text and
+// have to know it is a card's. This file has what they ask ($getCardFieldOf,
+// isCardFieldElement). Nothing makes a slot yet, so every answer is "no".
+
+export type CardFieldMode = 'nested' | 'slots';
 
 export interface CardFieldDefinition {
     // The nodes the field's content can be made of. The field's nested editor
@@ -62,10 +82,33 @@ export function getCardFieldHiddenFormats(card: LexicalNode, name: string): Read
 
 export type CardFieldDefinitions = Record<string, CardFieldDefinition>;
 
+// A field kept in a slot
+export interface CardField {
+    card: KoenigCard;
+    name: string;
+    // The slot's value, which holds the field's content
+    value: ElementNode;
+    definition: CardFieldDefinition;
+}
+
 // The fields a card class has, by name. Empty for a card that doesn't declare
 // its fields, and for a node that is no card.
 export function getCardFieldDefinitions(cardClass: unknown): CardFieldDefinitions {
     return (cardClass as {cardFields?: CardFieldDefinitions}).cardFields ?? {};
+}
+
+// An editor built with this extension keeps card fields in slots. It is the
+// one place the choice is recorded, and nodes and plugins ask the editor
+// whether it is there. An editor built any other way, such as a headless one,
+// keeps fields in nested editors. No editor is built with it yet.
+export const CARD_FIELD_SLOTS_EXTENSION_NAME = '@tryghost/koenig-lexical/CardFieldSlots';
+
+export const CardFieldSlotsExtension = defineExtension({
+    name: CARD_FIELD_SLOTS_EXTENSION_NAME
+});
+
+export function getCardFieldMode(editor: LexicalEditor): CardFieldMode {
+    return getPeerDependencyFromEditor<typeof CardFieldSlotsExtension>(editor, CARD_FIELD_SLOTS_EXTENSION_NAME) ? 'slots' : 'nested';
 }
 
 // The nested editor that holds a field, or null when the card has no such field
@@ -77,6 +120,33 @@ export function getNestedFieldEditor(card: object, name: string): LexicalEditor 
 // collaboration plugin wants when the shared document has no content yet
 export function getNestedFieldInitialState(card: LexicalNode, name: string): EditorState | undefined {
     return (card as unknown as Record<string, unknown>)[`__${name}EditorInitialState`] as EditorState | undefined;
+}
+
+// The card field a node is in, or null for a node anywhere else in the document.
+//
+// This and isCardFieldElement are what the main editor's plugins ask before
+// they treat a field differently from the body. In an editor that keeps
+// fields in nested editors both always answer "no", so those plugins behave
+// there exactly as they did before fields could be slots: no node is in a
+// slot, and isCardFieldElement asks the editor first.
+export function $getCardFieldOf(node: LexicalNode): CardField | null {
+    const value = $getSlotFrame(node);
+    if (!$isElementNode(value)) {
+        return null;
+    }
+    const card = $getSlotHost(value);
+    const name = $getSlotNameWithinHost(value);
+    if (!$isKoenigCard(card) || name === null) {
+        return null;
+    }
+    const definition = getCardFieldDefinitions(card.constructor)[name];
+    return definition ? {card, name, value, definition} : null;
+}
+
+// The card field the selection is in. Lexical keeps a selection inside the
+// field it starts in, so the anchor decides.
+export function $getSelectedCardField(selection: BaseSelection | null = $getSelection()): CardField | null {
+    return $isRangeSelection(selection) ? $getCardFieldOf(selection.anchor.getNode()) : null;
 }
 
 // Makes exported HTML the HTML a card saves. Lexical's HTML export leaves a
@@ -126,4 +196,30 @@ export function focusCardField(editor: LexicalEditor, cardKey: string, name: str
         return card === null ? null : getNestedFieldEditor(card, name);
     });
     nestedEditor?.focus();
+}
+
+// Whether an element is the container Lexical renders one of this editor's
+// card fields into. The browser focuses that container, not the editor's root
+// element, while the caret is in the field.
+export function isCardFieldElement(editor: LexicalEditor, element: Element | null): boolean {
+    return getCardFieldMode(editor) === 'slots'
+        && element !== null
+        && element.hasAttribute('data-lexical-slot')
+        && element.closest('[data-lexical-editor]') === editor.getRootElement();
+}
+
+// Whether an element is inside a card field of this editor that can take the
+// caret. A click there belongs to the field's text, as a click in a nested
+// editor belongs to that editor.
+export function isInOpenCardField(editor: LexicalEditor, element: Element | null): boolean {
+    const container = element?.closest('[data-lexical-slot]') ?? null;
+    return isCardFieldElement(editor, container) && container?.getAttribute('contenteditable') === 'true';
+}
+
+// Whether the browser's focus is on the editor's content: its root element, or
+// one of its card fields. When it is not, the focus is on a card's own control,
+// such as an input, CodeMirror or a nested editor, or outside the editor.
+export function isEditorContentFocused(editor: LexicalEditor): boolean {
+    const active = document.activeElement;
+    return active === editor.getRootElement() || isCardFieldElement(editor, active);
 }

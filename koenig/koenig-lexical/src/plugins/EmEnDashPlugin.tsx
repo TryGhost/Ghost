@@ -1,3 +1,4 @@
+import {$getSelectedCardField} from '../utils/card-fields';
 import {
     $getSelection,
     $isRangeSelection,
@@ -14,7 +15,8 @@ const genericDashRegExp = /---?./;
 
 function $getDashedTextNodeAtCursor() {
     const selection = $getSelection();
-    if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+    // dashes in a card field stay as typed, as they did in a card's nested editor
+    if (!$isRangeSelection(selection) || !selection.isCollapsed() || $getSelectedCardField(selection)) {
         return null;
     }
     const node = getSelectedNode(selection);
