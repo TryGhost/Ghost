@@ -26,6 +26,7 @@ const rateLimiting = {
   upgradeLimiter: use('upgradeBlock'),
   presenceLimiter: use('presenceBlock'),
   presenceLeaveLimiter: use('presenceLeaveBlock'),
+  collaborationTicketLimiter: use('collaborationTicketBlock'),
   globalBlock: use('globalBlock'),
   globalReset: use('globalReset'),
   userLogin: use('userLogin'),

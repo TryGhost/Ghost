@@ -591,6 +591,9 @@ catalogs:
     cron-validate:
       specifier: 1.5.3
       version: 1.5.3
+    crossws:
+      specifier: 0.4.17
+      version: 0.4.17
     css-tree:
       specifier: 3.2.1
       version: 3.2.1
@@ -2393,6 +2396,9 @@ importers:
       '@faker-js/faker':
         specifier: 'catalog:'
         version: 10.6.0
+      '@hocuspocus/server':
+        specifier: 'catalog:'
+        version: 4.9.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@sentry/node':
         specifier: 7.120.4
         version: 7.120.4
@@ -2471,6 +2477,9 @@ importers:
       '@tryghost/kg-card-factory':
         specifier: workspace:*
         version: link:../koenig/kg-card-factory
+      '@tryghost/kg-card-fields':
+        specifier: workspace:*
+        version: link:../koenig/kg-card-fields
       '@tryghost/kg-converters':
         specifier: workspace:*
         version: link:../koenig/kg-converters
@@ -2639,6 +2648,9 @@ importers:
       cron-validate:
         specifier: 'catalog:'
         version: 1.5.3
+      crossws:
+        specifier: 'catalog:'
+        version: 0.4.17
       css-tree:
         specifier: 'catalog:'
         version: 3.2.1
@@ -2855,6 +2867,12 @@ importers:
       unidecode:
         specifier: 'catalog:'
         version: 1.1.0
+      y-protocols:
+        specifier: 'catalog:'
+        version: 1.0.7(yjs@13.6.33)
+      yjs:
+        specifier: 'catalog:'
+        version: 13.6.33
       zod:
         specifier: 'catalog:'
         version: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
@@ -2865,6 +2883,9 @@ importers:
       '@eslint/js':
         specifier: 'catalog:'
         version: 9.39.5
+      '@hocuspocus/provider':
+        specifier: 'catalog:'
+        version: 4.9.0(y-protocols@1.0.7(yjs@13.6.33))(yjs@13.6.33)
       '@internal/cfg-eslint':
         specifier: workspace:*
         version: link:../tools/configs/eslint
@@ -3088,9 +3109,6 @@ importers:
       lexical:
         specifier: 'catalog:'
         version: 0.54.0(@typescript/typescript6@6.0.2)
-      yjs:
-        specifier: 'catalog:'
-        version: 13.6.33
     devDependencies:
       '@eslint/js':
         specifier: 'catalog:'
@@ -3119,6 +3137,9 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.7)(@vitest/browser-playwright@4.1.12)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(jsdom@30.0.1(@noble/hashes@1.8.0))(msw@2.15.0(@types/node@22.20.7)(@typescript/typescript6@6.0.2))(vite@8.1.6(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))
+      yjs:
+        specifier: 'catalog:'
+        version: 13.6.33
 
   koenig/kg-clean-basic-html:
     devDependencies:

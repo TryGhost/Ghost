@@ -47,8 +47,7 @@
     "@tryghost/kg-clean-basic-html": "workspace:~",
     "@tryghost/kg-default-nodes": "workspace:~",
     "@tryghost/kg-default-transforms": "workspace:~",
-    "lexical": "catalog:",
-    "yjs": "catalog:"
+    "lexical": "catalog:"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
@@ -59,6 +58,10 @@
     "jsdom": "catalog:",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yjs": "catalog:"
+  },
+  "peerDependencies": {
+    "yjs": "catalog:"
   }
 }

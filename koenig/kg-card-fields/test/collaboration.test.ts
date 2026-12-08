@@ -2,6 +2,7 @@ import assert from 'assert/strict';
 import fs from 'fs';
 import path from 'path';
 import { JSDOM } from 'jsdom';
+import * as Y from 'yjs';
 import { Doc, XmlText, applyUpdate, encodeStateAsUpdate } from 'yjs';
 import { COLLABORATION_FORMAT, readDocument, seedDocument, withDom } from '../src/index.js';
 import type { SerializedEditorState } from 'lexical';
@@ -53,7 +54,7 @@ function seed(lexical: SerializedEditorState | string): Doc {
   return doc;
 }
 
-const read = (doc: Doc) => withDom(window, () => readDocument(doc));
+const read = (doc: Doc) => withDom(window, () => readDocument(doc, Y));
 
 const paragraph = (text: string) => ({
   children: [

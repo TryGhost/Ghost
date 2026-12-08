@@ -1,6 +1,6 @@
+import * as Y from 'yjs';
 import fs from 'fs';
 import path from 'path';
-import {Doc} from 'yjs';
 import {JSDOM} from 'jsdom';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
@@ -20,9 +20,9 @@ const {window: serverWindow} = new JSDOM();
 
 function savedByServer(stored: unknown) {
     return withDom(serverWindow, () => {
-        const doc = new Doc();
+        const doc = new Y.Doc();
         seedDocument(doc, JSON.stringify(stored));
-        return readDocument(doc);
+        return readDocument(doc, Y);
     });
 }
 

@@ -18,13 +18,13 @@ import {
   type SerializedEditorState,
   type SerializedLexicalNode,
 } from 'lexical';
-import { Doc, applyUpdate, encodeStateAsUpdate } from 'yjs';
 import { CardFieldSlotsExtension } from './card-fields.js';
 import { CARD_FIELDS } from './field-table.js';
 import { registerCardFields } from './register.js';
 import { CARD_FIELD_THEME } from './theme.js';
 import { withCardFieldSlots } from './with-card-field-slots.js';
 import type { Provider } from '@lexical/yjs';
+import type * as Yjs from 'yjs';
 import type { CardFieldDefinitions } from './card-fields.js';
 
 // A post edited by several people at once lives in a Yjs document that the
@@ -39,6 +39,13 @@ import type { CardFieldDefinitions } from './card-fields.js';
 //
 // Both functions read and write card-field HTML, so call them inside withDom
 // where there is no DOM.
+//
+// Yjs breaks when a process loads two copies of it, and it ships as both an ES
+// module and a CommonJS one, which count as two. Lexical's binding is an ES
+// module and so uses the first. This file therefore never imports Yjs: the
+// caller makes the document, and hands over the Yjs it made it with where a
+// function needs more than the document. A CommonJS caller gets that copy
+// with `import('yjs')`, not `require`.
 
 // Identifies the shape of the shared document. Editors can only share a
 // document if they agree on how nodes and card fields are laid out in it, so
@@ -124,7 +131,7 @@ function flush(editor: LexicalEditor, { skipTransforms = false } = {}): void {
 // one: Koenig's default transforms, and the creation of each card's fields
 // from the HTML the card was stored with. A document always has a paragraph
 // to put the caret in, as KoenigComposer gives a post stored without one.
-export function seedDocument(doc: Doc, lexical: SerializedEditorState | string): void {
+export function seedDocument(doc: Yjs.Doc, lexical: SerializedEditorState | string): void {
   // parsed afresh either way: a node's importJSON may write to what it is given
   const stored: SerializedEditorState = JSON.parse(
     typeof lexical === 'string' ? lexical : JSON.stringify(lexical),
@@ -179,9 +186,13 @@ export function seedDocument(doc: Doc, lexical: SerializedEditorState | string):
 // The post a shared document holds, in the stored format: what a browser
 // editor showing this document would save.
 //
-// The document is read through a copy, so nothing here can change it.
-export function readDocument(doc: Doc): SerializedEditorState {
-  const copy = new Doc();
+// The document is read through a copy, so nothing here can change it. `Y` is
+// the Yjs module `doc` was made with.
+export function readDocument(
+  doc: Yjs.Doc,
+  Y: Pick<typeof Yjs, 'Doc' | 'applyUpdate' | 'encodeStateAsUpdate'>,
+): SerializedEditorState {
+  const copy = new Y.Doc();
   const editor = getEmptyEditor();
   const binding = createBinding(editor, NO_PROVIDER, 'main', copy, new Map([['main', copy]]));
 
@@ -193,7 +204,7 @@ export function readDocument(doc: Doc): SerializedEditorState {
   };
   sharedRoot.observeDeep(onChanges);
   try {
-    applyUpdate(copy, encodeStateAsUpdate(doc));
+    Y.applyUpdate(copy, Y.encodeStateAsUpdate(doc));
     // nothing is corrected on the way out: the post is saved as the document has it
     flush(editor, { skipTransforms: true });
   } finally {

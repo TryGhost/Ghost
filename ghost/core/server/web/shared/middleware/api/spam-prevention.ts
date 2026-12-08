@@ -32,6 +32,7 @@ const messages = {
   staffInviteBlock: 'Too many invitation requests. Try again in a minute.',
   memberEmailUpdateBlock: 'Too many email change requests. Try again in an hour.',
   presenceBlock: 'Too many presence requests. Try again in a few seconds.',
+  collaborationTicketBlock: 'Too many attempts to join a shared post. Try again in a few seconds.',
 };
 
 const TABLE = 'rate_limits';
@@ -498,6 +499,17 @@ const reset = () => {
   cleanupTimer = undefined;
 };
 
+// An open editor asks for a ticket each time it connects, which is every few minutes
+// and after every dropped connection. The budget stops a script from minting them.
+const collaborationTicketBlock = () =>
+  requestBlock(
+    'collaboration_ticket',
+    'collaboration_ticket_block',
+    { message: messages.collaborationTicketBlock },
+    staffUserKey,
+    { memory: true },
+  );
+
 const spamPrevention = {
   emailKey,
   memberIdentityKey,
@@ -505,6 +517,7 @@ const spamPrevention = {
   upgradeApiBlock,
   presenceBlock,
   presenceLeaveBlock,
+  collaborationTicketBlock,
   staffInviteBlock,
   memberEmailUpdateBlock,
   globalBlock,

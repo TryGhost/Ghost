@@ -271,6 +271,8 @@ catalog:
   y-protocols: 1.0.7
   '@hocuspocus/provider': 4.9.0
   '@hocuspocus/server': 4.9.0
+  # the WebSocket adapter Hocuspocus's own server is built on
+  crossws: 0.4.17
   zod: 4.6.7
   '@quilted/threads': 4.1.0
   form-data: 4.0.6

@@ -203,6 +203,10 @@ module.exports = {
     return apiFramework.pipeline(require('./slack'), localUtils);
   },
 
+  get collaboration() {
+    return apiFramework.pipeline(require('./collaboration'), localUtils);
+  },
+
   get presence() {
     return apiFramework.pipeline(require('./presence'), localUtils);
   },
