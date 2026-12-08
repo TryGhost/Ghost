@@ -33,6 +33,7 @@ export function createInitServicesDeps(
     eventBus,
     lastSeenAtUpdater: {
       handleMemberComment: sinon.stub().resolves(),
+      handleMemberLinkClick: sinon.stub().resolves(),
     },
     membersApi: {
       handleEmailSuppressed: sinon.stub().resolves(),

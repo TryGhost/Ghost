@@ -28,6 +28,7 @@ describe('register-event-subscribers (completeness)', function () {
     assert.ok(definedNames.length > 0, 'the scan finds defined typed events');
     assert.ok(definedNames.includes('email.suppressed'));
     assert.ok(definedNames.includes('member.commented'));
+    assert.ok(definedNames.includes('member.link_clicked'));
 
     const { eventBus } = createRegistrationEventBus();
     const registerSpy = sinon.spy(eventBus, 'register');

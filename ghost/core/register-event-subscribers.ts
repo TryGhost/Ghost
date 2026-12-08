@@ -3,6 +3,7 @@ import type { MembersApiEventHandlers } from './server/services/members/members-
 import type { GhostEventBus } from './site-dependencies';
 import { EmailSuppressedEvent } from './shared/events/email-suppressed-event';
 import { MemberCommentEvent } from './shared/events/member-comment-event';
+import { MemberLinkClickEvent } from './shared/events/member-link-click-event';
 
 export interface RegisterInInitServicesDependencies {
   eventBus: GhostEventBus;
@@ -25,4 +26,8 @@ export function registerInInitServices({
   eventBus.register(EmailSuppressedEvent, (event) => membersApi.handleEmailSuppressed(event));
 
   eventBus.register(MemberCommentEvent, (event) => lastSeenAtUpdater.handleMemberComment(event));
+
+  eventBus.register(MemberLinkClickEvent, (event) =>
+    lastSeenAtUpdater.handleMemberLinkClick(event),
+  );
 }

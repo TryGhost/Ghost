@@ -1,6 +1,6 @@
 const LinkClick = require('./click-event');
 const ObjectID = require('bson-objectid').default;
-const sentry = require('../../../shared/sentry');
+const { MemberLinkClickEvent } = require('../../../shared/events/member-link-click-event');
 const config = require('../../../shared/config');
 const _ = require('lodash');
 
@@ -8,27 +8,22 @@ module.exports = class LinkClickRepository {
   /** @type {Object} */
   #MemberLinkClickEventModel;
 
-  /** @type {Object} */
-  #MemberLinkClickEvent;
-
   /** @type {object} */
   #Member;
 
-  /** @type {object} */
-  #DomainEvents;
+  /** @type {Pick<import('../../../site-dependencies').GhostEventBus, 'emit'>} */
+  #eventBus;
 
   /**
    * @param {object} deps
    * @param {object} deps.MemberLinkClickEventModel Bookshelf Model
    * @param {object} deps.Member Bookshelf Model
-   * @param {object} deps.MemberLinkClickEvent Event
-   * @param {object} deps.DomainEvents
+   * @param {Pick<import('../../../site-dependencies').GhostEventBus, 'emit'>} deps.eventBus
    */
   constructor(deps) {
     this.#MemberLinkClickEventModel = deps.MemberLinkClickEventModel;
     this.#Member = deps.Member;
-    this.#MemberLinkClickEvent = deps.MemberLinkClickEvent;
-    this.#DomainEvents = deps.DomainEvents;
+    this.#eventBus = deps.eventBus;
 
     // Memoize the findOne function
     this.memoizedFindOne = _.memoize(async (uuid, options) => {
@@ -91,31 +86,17 @@ module.exports = class LinkClickRepository {
     );
 
     linkClick.event_id = ObjectID.createFromHexString(model.id);
-    const timestamp = linkClick.timestamp ?? new Date();
-
-    const event = this.#MemberLinkClickEvent.create(
+    // Inside a transaction, subscribers hear of the click once it commits.
+    this.#eventBus.emit(
+      MemberLinkClickEvent,
       {
         memberId: member.id,
         memberLastSeenAt: member.get('last_seen_at'),
         linkId: linkClick.link_id.toHexString(),
+        timestamp: linkClick.timestamp ?? new Date(),
       },
-      timestamp,
+      { transacting: options.transacting },
     );
-
-    if (options.transacting) {
-      options.transacting.executionPromise.then(
-        () => {
-          try {
-            this.#DomainEvents.dispatch(event);
-          } catch (error) {
-            sentry.captureException(error);
-          }
-        },
-        () => undefined,
-      );
-    } else {
-      this.#DomainEvents.dispatch(event);
-    }
 
     return member.id;
   }

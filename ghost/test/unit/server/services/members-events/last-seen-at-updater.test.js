@@ -8,8 +8,10 @@ const {
   MemberPageViewEvent,
   MemberCommentEvent,
   MemberSubscribeEvent,
-  MemberLinkClickEvent,
 } = require('../../../../../core/shared/events');
+const {
+  MemberLinkClickEvent,
+} = require('../../../../../core/shared/events/member-link-click-event');
 const moment = require('moment');
 const {
   EmailOpenedEvent,
@@ -17,6 +19,23 @@ const {
 const EventEmitter = require('events');
 const logging = require('@tryghost/logging');
 const { createLoggingFake } = require('../../../../utils/logging-utils');
+
+/** Emits a link click on a bus boot's registration has wired to `updater`, and waits for it. */
+async function emitLinkClick(updater, payload) {
+  const eventBus = new EventBus({
+    logger: createLoggingFake(),
+    afterCommit: (_tx, fn) => fn(),
+    testHelpers: true,
+  });
+  eventBus.forTests().setThrowOnValidationError(true);
+  registerInInitServices({
+    eventBus,
+    lastSeenAtUpdater: updater,
+    membersApi: { handleEmailSuppressed: sinon.stub() },
+  });
+  eventBus.emit(MemberLinkClickEvent, payload);
+  await eventBus.forTests().allSettled();
+}
 
 describe('LastSeenAtUpdater', function () {
   let events;
@@ -115,7 +134,7 @@ describe('LastSeenAtUpdater', function () {
 
     it('Calls updateLastSeenAt on MemberLinkClickEvents', async function () {
       const now = moment('2022-02-28T18:00:00Z').utc();
-      const previousLastSeen = moment('2022-02-27T23:00:00Z').toISOString();
+      const previousLastSeen = moment('2022-02-27T23:00:00Z').toDate();
       const stub = sinon.stub().resolves();
       const settingsCache = sinon.stub().returns('Etc/UTC');
       const updater = new LastSeenAtUpdater({
@@ -133,20 +152,19 @@ describe('LastSeenAtUpdater', function () {
         },
         events,
       });
-      updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAt');
-      DomainEvents.dispatch(
-        MemberLinkClickEvent.create(
-          { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-          now.toDate(),
-        ),
-      );
+      await emitLinkClick(updater, {
+        memberId: '1',
+        memberLastSeenAt: previousLastSeen,
+        linkId: 'link-1',
+        timestamp: now.toDate(),
+      });
       assert(updater.updateLastSeenAt.calledOnceWithExactly('1', previousLastSeen, now.toDate()));
     });
 
     it('Catches errors in updateLastSeenAt on MemberLinkClickEvents', async function () {
       const now = moment('2022-02-28T18:00:00Z').utc();
-      const previousLastSeen = moment('2022-02-27T23:00:00Z').toISOString();
+      const previousLastSeen = moment('2022-02-27T23:00:00Z').toDate();
       const stub = sinon.stub().resolves();
       const settingsCache = sinon.stub().returns('Etc/UTC');
       const updater = new LastSeenAtUpdater({
@@ -164,15 +182,18 @@ describe('LastSeenAtUpdater', function () {
         },
         events,
       });
-      updater.subscribe(DomainEvents);
       sinon.stub(updater, 'updateLastSeenAt').throws('Error');
-      DomainEvents.dispatch(
-        MemberLinkClickEvent.create(
-          { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-          now.toDate(),
-        ),
+      await emitLinkClick(updater, {
+        memberId: '1',
+        memberLastSeenAt: previousLastSeen,
+        linkId: 'link-1',
+        timestamp: now.toDate(),
+      });
+      // The updater logs the error itself, so the bus has nothing to log.
+      sinon.assert.calledWith(
+        logging.error,
+        sinon.match(/MemberLinkClickEvent listener for member 1/),
       );
-      assert(true, 'The LastSeenAtUpdater should catch errors in updateLastSeenAt');
     });
 
     it('Calls updateLastSeenAtWithoutKnownLastSeen on EmailOpenedEvents', async function () {
@@ -409,14 +430,13 @@ describe('LastSeenAtUpdater', function () {
           },
           events,
         });
-        updater.subscribe(DomainEvents);
         sinon.stub(updater, 'updateLastSeenAt');
-        DomainEvents.dispatch(
-          MemberLinkClickEvent.create(
-            { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-            now.toDate(),
-          ),
-        );
+        await emitLinkClick(updater, {
+          memberId: '1',
+          memberLastSeenAt: previousLastSeen,
+          linkId: 'link-1',
+          timestamp: now.toDate(),
+        });
         assert(
           updater.updateLastSeenAt.notCalled,
           'The LastSeenAtUpdater should not attempt a member update when disabled',
@@ -453,14 +473,13 @@ describe('LastSeenAtUpdater', function () {
           },
           events,
         });
-        updater.subscribe(DomainEvents);
         sinon.stub(updater, 'updateLastSeenAt');
-        DomainEvents.dispatch(
-          MemberLinkClickEvent.create(
-            { memberId: '1', memberLastSeenAt: previousLastSeen, url: '/' },
-            now.toDate(),
-          ),
-        );
+        await emitLinkClick(updater, {
+          memberId: '1',
+          memberLastSeenAt: previousLastSeen,
+          linkId: 'link-1',
+          timestamp: now.toDate(),
+        });
         assert(
           updater.updateLastSeenAt.calledOnce,
           'The LastSeenAtUpdater should attempt a member update when not disabled',

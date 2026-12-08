@@ -45,14 +45,12 @@ domainEvents:
     dispatch: 1
   server/services/link-tracking/index.js:
     imports: 1
-  server/services/link-tracking/link-click-repository.js:
-    dispatch: 2
   server/services/link-tracking/link-click-tracking-service.js:
     subscribe: 1
   server/services/members-events/index.js:
     imports: 1
   server/services/members-events/last-seen-at-updater.js:
-    subscribe: 3
+    subscribe: 2
   server/services/members/members-api/repositories/member-repository.js:
     imports: 1
     dispatch: 1

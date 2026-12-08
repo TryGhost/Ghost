@@ -492,7 +492,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     }),
     webhooks.listen(),
     comments.init(site),
-    linkTracking.init(),
+    linkTracking.init(site),
     emailSuppressionList.init({ eventBus: site.eventBus }),
     mediaInliner.init(site),
     contentImport.init(),

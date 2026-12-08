@@ -522,11 +522,6 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/link-tracking/link-click-repository.js",
-    "to": "ghost/core/shared/sentry.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/link-tracking/link-click-repository.js",
     "to": "lodash"
   },
   {

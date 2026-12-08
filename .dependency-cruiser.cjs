@@ -96,6 +96,7 @@ const serviceDependencyAllowlist = [
   '^#support/time$|^framework/support/(src|build)/time/index\\.(ts|js)$', // Support's time helpers: the current Unix time and calendar dates in IANA timezones.
   '^ghost/core/shared/events/member-comment-event\\.ts$', // The member.commented event: a name and a schema; no application instances.
   '^ghost/core/shared/events/email-suppressed-event\\.ts$', // The email.suppressed event: a name and a schema; no application instances.
+  '^ghost/core/shared/events/member-link-click-event\\.ts$', // The member.link_clicked event: a name and a schema; no application instances.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.

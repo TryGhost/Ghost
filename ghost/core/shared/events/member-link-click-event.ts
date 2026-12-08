@@ -1,20 +1,16 @@
-/**
- * Server-side event firing on page views (page, post, tags...)
- */
-module.exports = class MemberLinkClickEvent {
-  declare data: {
-    memberId: string;
-    memberLastSeenAt: string;
-    linkId: string;
-  };
-  declare timestamp: Date;
+import { z } from 'zod';
+import { defineEvent, type EventPayload } from '#support/events';
 
-  constructor(data: MemberLinkClickEvent['data'], timestamp: Date) {
-    this.data = data;
-    this.timestamp = timestamp;
-  }
+/** A member opened a tracked link, such as one in a newsletter or an automation email. */
+export const MemberLinkClickEvent = defineEvent({
+  name: 'member.link_clicked',
+  schema: z.object({
+    memberId: z.string(),
+    /** The member's `last_seen_at` when the click was saved. */
+    memberLastSeenAt: z.date().nullable(),
+    linkId: z.string(),
+    timestamp: z.date(),
+  }),
+});
 
-  static create(data: MemberLinkClickEvent['data'], timestamp?: Date) {
-    return new MemberLinkClickEvent(data, timestamp || new Date());
-  }
-};
+export type MemberLinkClickEventPayload = EventPayload<typeof MemberLinkClickEvent>;

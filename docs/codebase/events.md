@@ -59,6 +59,11 @@ Events to read as examples:
 - [`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
   is emitted with `emit` by the comments service, which does not know that
   the members events service updates the member's last-seen time from it.
+- [`member.link_clicked`](../../ghost/core/shared/events/member-link-click-event.ts)
+  is emitted by link tracking once it has saved a click. A click on a link in
+  an automation email is saved in the same transaction as the automation's
+  click record, so it is emitted with `transacting` and the members events
+  service hears of it only once that transaction commits.
 
 ## Defining an event
 

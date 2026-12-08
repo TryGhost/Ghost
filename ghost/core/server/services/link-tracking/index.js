@@ -10,14 +10,17 @@ class LinkTrackingServiceWrapper {
     this.#automationsApi = automationsApi;
   }
 
-  async init() {
+  /**
+   * @param {Pick<import('../../../site-dependencies').SiteDependencies, 'eventBus'>} site
+   */
+  async init({ eventBus }) {
     if (this.service) {
       // Already done
       return;
     }
 
     if (!this.#initPromise) {
-      this.#initPromise = this.#initialise();
+      this.#initPromise = this.#initialise(eventBus);
     }
 
     const initPromise = this.#initPromise;
@@ -31,13 +34,12 @@ class LinkTrackingServiceWrapper {
     }
   }
 
-  async #initialise() {
+  async #initialise(eventBus) {
     // Reading the root before boot has initialized it throws its readiness error
     const linkRedirection = require('../link-redirection').default;
 
     // Wire up all the dependencies
     const models = require('../../models');
-    const { MemberLinkClickEvent } = require('../../../shared/events');
     const DomainEvents = require('@tryghost/domain-events');
 
     const LinkClickTrackingService = require('./link-click-tracking-service');
@@ -50,8 +52,7 @@ class LinkTrackingServiceWrapper {
     const linkClickRepository = new LinkClickRepository({
       MemberLinkClickEventModel: models.MemberClickEvent,
       Member: models.Member,
-      MemberLinkClickEvent,
-      DomainEvents,
+      eventBus,
     });
 
     const service = new LinkClickTrackingService({

@@ -192,7 +192,7 @@ it('passes the eager email suppression list to email analytics before calling it
   sinon.assert.callOrder(boot.analytics, boot.emailSuppressionList.init);
 });
 
-it('passes the site dependencies to the roots that look up adapters', async function () {
+it('passes the site dependencies to the roots that take them', async function () {
   const boot = createServicesHarness();
   await boot.initServices();
 
@@ -203,6 +203,7 @@ it('passes the site dependencies to the roots that look up adapters', async func
     boot.postsPublic,
     boot.media,
     boot.editorPresence,
+    boot.linkTracking,
   ]) {
     sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
   }
