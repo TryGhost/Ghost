@@ -12,8 +12,8 @@ import {KoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {LexicalCollaboration} from '@lexical/react/LexicalCollaborationContext';
 import {LexicalComposerContext, createLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {TKContext} from '../context/TKContext';
-import {WebsocketProvider} from 'y-websocket';
 import {buildEditorFromExtensions} from '@lexical/extension';
+import {createCollaborationProvider} from '../utils/collaboration-provider';
 import {defineExtension} from 'lexical';
 
 // Catch any errors that occur during Lexical updates and log them
@@ -42,11 +42,24 @@ const KoenigComposer = ({
     cardFieldMode = 'nested',
     enableMultiplayer: isMultiplayerRequested = false,
     isTKEnabled,
+    // The websocket address of a Hocuspocus server, and the name of this
+    // document on it. The server fills the document: the editor shows what
+    // arrives and ignores `initialEditorState`.
     multiplayerEndpoint,
-    multiplayerDebug = true,
     multiplayerDocId,
+    // Returns what the server asks of someone joining the document. Called
+    // for every connection, reconnections included.
+    multiplayerToken,
+    // Told about the connection; see MultiplayerEvent
+    onMultiplayerEvent,
+    // A host with its own way of sharing the document, such as the demo's
+    // in-memory network, makes the provider itself. Such a document has no
+    // server to fill it, so the first editor to join fills it from
+    // `initialEditorState`.
     multiplayerProviderFactory,
+    // This person's name and colour, on their caret in other people's editors
     multiplayerUsername,
+    multiplayerCursorColor,
     children
 }) => {
     // Collaboration syncs the main document only, so it needs every card field
@@ -126,7 +139,29 @@ const KoenigComposer = ({
         };
     }
 
-    const createWebsocketProvider = React.useCallback((id, yjsDocMap) => {
+    // read when an event arrives, so the host can pass a new function on any render
+    const onMultiplayerEventRef = React.useRef(onMultiplayerEvent);
+    onMultiplayerEventRef.current = onMultiplayerEvent;
+    const multiplayerTokenRef = React.useRef(multiplayerToken);
+    multiplayerTokenRef.current = multiplayerToken;
+
+    // Lexical's plugin disconnects a provider it is done with and never
+    // destroys one, so they are destroyed with the editor
+    const serverProvidersRef = React.useRef([]);
+    React.useEffect(() => {
+        const providers = serverProvidersRef.current;
+        let didMount = false;
+        queueMicrotask(() => {
+            didMount = true;
+        });
+        return () => {
+            if (didMount) {
+                providers.splice(0).forEach(provider => provider.destroy());
+            }
+        };
+    }, []);
+
+    const createServerProvider = React.useCallback((id, yjsDocMap) => {
         let doc = yjsDocMap.get(id);
 
         if (doc === undefined) {
@@ -136,26 +171,21 @@ const KoenigComposer = ({
             doc.load();
         }
 
-        const provider = new WebsocketProvider(
-            multiplayerEndpoint,
-            multiplayerDocId + '/' + id,
+        const provider = createCollaborationProvider({
+            endpoint: multiplayerEndpoint,
+            room: multiplayerDocId,
             doc,
-            {connect: false}
-        );
-
-        if (multiplayerDebug) {
-            provider.on('status', (event) => {
-
-                console.log(event.status, `id: ${multiplayerDocId}/${id}`); // logs "connected" or "disconnected"
-            });
-        }
-
+            getToken: multiplayerTokenRef.current ? () => multiplayerTokenRef.current() : undefined,
+            onEvent: event => onMultiplayerEventRef.current?.(event)
+        });
+        serverProvidersRef.current.push(provider);
         return provider;
-    }, [multiplayerEndpoint, multiplayerDocId, multiplayerDebug]);
+    }, [multiplayerEndpoint, multiplayerDocId]);
 
     // a host that has its own connection to the shared document supplies the
-    // provider; otherwise the editor opens a websocket to `multiplayerEndpoint`
-    const createMultiplayerProvider = multiplayerProviderFactory ?? createWebsocketProvider;
+    // provider; otherwise the editor connects to the server at `multiplayerEndpoint`
+    const createMultiplayerProvider = multiplayerProviderFactory ?? createServerProvider;
+    const isServerSeeded = !multiplayerProviderFactory;
 
     // CollaborationPlugin and useCollaborationContext need this provider around
     // the main editor's composer; card editors share it
@@ -183,10 +213,11 @@ const KoenigComposer = ({
                         <TKContext>
                             {enableMultiplayer ? (
                                 <CollaborationPlugin
+                                    cursorColor={multiplayerCursorColor}
                                     id="main"
-                                    initialEditorState={initialEditorState}
+                                    initialEditorState={isServerSeeded ? undefined : initialEditorState}
                                     providerFactory={createMultiplayerProvider}
-                                    shouldBootstrap={true}
+                                    shouldBootstrap={!isServerSeeded}
                                     username={multiplayerUsername}
                                 />
                             ) : null}

@@ -86,6 +86,11 @@ export default (function viteConfig({mode}) {
             setupFiles: './test/test-setup.ts',
             include: ['./test/unit/**/*.test.{js,jsx,ts,tsx}'],
             testTimeout: process.env.TIMEOUT ? parseInt(process.env.TIMEOUT) : 10000,
+            // Everything that imports Yjs has to get the one copy the `yjs`
+            // alias above points at, as it does in the built editor. Vitest
+            // would otherwise load these straight from node_modules with a
+            // second copy.
+            server: {deps: {inline: [/@hocuspocus\//, 'y-protocols']}},
             ...(process.env.CI && { // https://github.com/vitest-dev/vitest/issues/1674
                 minThreads: 1,
                 maxThreads: 2

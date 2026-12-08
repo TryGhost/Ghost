@@ -44,6 +44,7 @@
         "src/plugins/CardFieldPlugin.tsx",
         "src/utils/caption-field.ts",
         "src/utils/card-fields.ts",
+        "src/utils/collaboration-provider.ts",
         "src/utils/nested-editors.ts",
         "src/utils/withCardFields.ts",
         "src/utils/$getSelectionRangeRect.ts",

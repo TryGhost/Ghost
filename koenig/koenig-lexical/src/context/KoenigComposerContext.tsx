@@ -128,7 +128,7 @@ export interface KoenigComposerContextType {
     multiplayerEndpoint?: string;
     multiplayerDocId?: string;
     multiplayerUsername?: string;
-    // makes the provider for one collaborative document: a y-websocket one,
+    // makes the provider for one collaborative document: one that connects to a Hocuspocus server,
     // or the host's own when it passes `multiplayerProviderFactory`
     createMultiplayerProvider: (id: string, yjsDocMap: Map<string, Doc>) => unknown;
     onWordCountChangeRef: React.MutableRefObject<((counts: unknown) => void) | null>;
