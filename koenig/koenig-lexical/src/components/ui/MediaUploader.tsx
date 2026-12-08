@@ -12,6 +12,7 @@ import {useRef} from 'react';
 import type {FileInputChange} from '../../utils/createFileInputChange';
 import type {MediaPlaceholderIcon, MediaPlaceholderSize} from './MediaPlaceholder';
 import type {OpenImageEditor} from '../../hooks/usePinturaEditor';
+import type {UploadError} from '../../context/KoenigComposerContext';
 
 interface MediaUploaderProps {
     className?: string;
@@ -32,7 +33,7 @@ interface MediaUploaderProps {
     isPinturaEnabled?: boolean;
     openImageEditor?: OpenImageEditor;
     progress?: number;
-    errors?: {message: string}[];
+    errors?: UploadError[];
     onRemoveMedia?: () => void;
     additionalActions?: React.ReactNode;
     setFileInputRef?: (el: HTMLInputElement | null) => void;

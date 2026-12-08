@@ -7,6 +7,7 @@ import React from 'react';
 import VideoPlaceholderIcon from '../../assets/icons/kg-video-placeholder.svg?react';
 import clsx from 'clsx';
 import type {SvgIcon} from '../../types/SvgIcon';
+import type {UploadError} from '../../context/KoenigComposerContext';
 
 export const PLACEHOLDER_ICONS = {
     image: ImgPlaceholderIcon,
@@ -75,7 +76,7 @@ export interface MediaPlaceholderProps {
     type?: 'image' | 'button';
     borderStyle?: 'squared' | 'rounded';
     isDraggedOver?: boolean;
-    errors?: {message: string}[];
+    errors?: UploadError[];
     placeholderRef?: React.Ref<HTMLDivElement>;
     dataTestId?: string;
     errorDataTestId?: string;
