@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page as browserPage } from 'vitest/browser';
 import { toast } from 'sonner';
@@ -6,20 +7,19 @@ import {
   configResponse,
   failFrameOrigin,
   fakeAdminEndpoint,
+  fakeFrameFile,
   fakeFrameOrigin,
   renderInApp,
   siteResponse,
 } from '@test-utils/acceptance';
 import hostedRenderer from '../../../../../koenig/koenig-lexical/public/embed-renderer/v2.html?raw';
-import PreviewFrame from './preview-frame';
+import PreviewFrame, { type PreviewFrameHandle } from './preview-frame';
 
 const SITE_URL = String(siteResponse().site.url);
 const RENDERER_ORIGIN = 'https://renderer.example';
 
 type Probe = {
-  navigated?: boolean;
   popup?: boolean;
-  opened?: string[];
   pageSawSubmit?: boolean;
   followed?: boolean;
   origin: string;
@@ -47,7 +47,7 @@ const probeScript = (extra = '') => `<script>
         try { localStorage.setItem('k', 'v'); sessionStorage.setItem('k', 'w'); return localStorage.getItem('k') + sessionStorage.getItem('k'); } catch (e) { return 'throws'; }
       })()
     })};
-    // Admin is an ancestor, above the preview's host document; tests run in a frame of their own
+    // Admin is the parent; tests run in a frame of their own
     for (var t = window.parent; ; t = t.parent) { t.postMessage(message, '*'); if (t === t.parent) break; }
   }); });
 </script>`;
@@ -103,7 +103,6 @@ describe('PreviewFrame', () => {
       />,
     );
 
-    // The host's policy, which allows the renderer's frame only, isn't the page's
     await expect.poll(() => embeds).toEqual([embedOrigin]);
   });
 
@@ -168,6 +167,7 @@ describe('PreviewFrame', () => {
     await expect
       .poll(() => document.querySelector('iframe')?.dataset.renderer)
       .toBe(RENDERER_ORIGIN);
+    await expect.poll(() => document.activeElement === frame()).toBe(true);
   });
 
   it(
@@ -191,9 +191,10 @@ describe('PreviewFrame', () => {
       expect(onFail).toHaveBeenCalledTimes(1);
       expect(received).toHaveLength(0);
 
-      // Once the renderer answers, retrying renders the page
+      // Once the renderer answers, retrying renders the page, and the keyboard is on it
       await fakeFrameOrigin(RENDERER_ORIGIN, hostedRenderer);
       await browserPage.getByRole('button', { name: 'Try again' }).click();
+      await expect.poll(() => document.activeElement === frame()).toBe(true);
       await expect.poll(() => received.length).toBe(1);
       expect(received[0].origin).toBe(RENDERER_ORIGIN);
       expect(browserPage.getByRole('alert').query()).toBeNull();
@@ -229,30 +230,121 @@ describe('PreviewFrame', () => {
     expect(onLoad).not.toHaveBeenCalled();
   });
 
-  it("keeps the page's frame on the renderer: it can't navigate itself to another page", async () => {
-    const siteOrigin = new URL(SITE_URL).origin;
-    // A page at the site's address, which reports if the frame gets there
-    await fakeFrameOrigin(siteOrigin, page('', 'probe.navigated = true;'));
-    const received = probes();
+  it("loads when some of the site's stylesheets load and others fail", async () => {
+    // On https, so the renderer's page can load its files: one answers, and the other doesn't
+    const siteUrl = 'https://site.example/';
+    await failFrameOrigin(siteUrl);
+    await fakeFrameFile(`${siteUrl}assets/built/screen.css`, 'body{margin:0}', 'text/css');
+    const onLoad = vi.fn();
+    const onFail = vi.fn();
     await renderInApp(
       <PreviewFrame
         document={{
-          html: page(
-            '',
-            `setTimeout(function () { location.href = ${JSON.stringify(`${SITE_URL}other/`)}; }, 100);`,
+          html: page().replace(
+            '</head>',
+            '<link rel="stylesheet" href="/assets/built/screen.css"><link rel="stylesheet" href="/assets/built/missing.css"></head>',
           ),
-          pageUrl: SITE_URL,
+          pageUrl: siteUrl,
         }}
-        siteUrl={SITE_URL}
+        siteUrl={siteUrl}
+        onFail={onFail}
+        onLoad={onLoad}
       />,
     );
 
-    await expect.poll(() => received.length).toBe(1);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 1000);
-    });
-    expect(received).toHaveLength(1);
-    expect(received[0].origin).toBe(RENDERER_ORIGIN);
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+    expect(onFail).not.toHaveBeenCalled();
+    expect(browserPage.getByRole('alert').query()).toBeNull();
+  });
+
+  it('starts the page where it was scrolled to, reports its scrolling, and takes commands once loaded', async () => {
+    const positions: number[] = [];
+    const listener = (event: MessageEvent<{ at?: number } | null>) => {
+      if (typeof event.data?.at === 'number') {
+        positions.push(event.data.at);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    // Holds up loading the page, so a command can be sent while it's loading
+    await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+    const content = `<div style="height: 5000px"></div><iframe src="https://slow.example/"></iframe>
+      <script>setInterval(function () {
+        for (var t = window.parent; ; t = t.parent) { t.postMessage({at: window.scrollY}, '*'); if (t === t.parent) break; }
+      }, 50);</script>`;
+    const handle = createRef<PreviewFrameHandle>();
+    const onLoad = vi.fn();
+    const onScroll = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        ref={handle}
+        document={{ html: page(content), pageUrl: SITE_URL }}
+        scrollY={400}
+        siteUrl={SITE_URL}
+        onLoad={onLoad}
+        onScroll={onScroll}
+      />,
+    );
+
+    await expect.poll(() => positions.length).toBeGreaterThan(0);
+    expect(onLoad).not.toHaveBeenCalled();
+    handle.current!.send({ type: 'scroll-to', y: 900 });
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+    await expect.poll(() => positions.at(-1)).toBe(400);
+    expect(positions).not.toContain(900);
+
+    handle.current!.send({ type: 'scroll-to', y: 1200 });
+    await expect.poll(() => positions.at(-1)).toBe(1200);
+    await expect.poll(() => onScroll.mock.lastCall).toEqual([1200]);
+  });
+
+  it('lets the page take its frame to another origin, and acts on nothing the frame sends from there', async () => {
+    const otherOrigin = 'https://other.example';
+    // Sends what the helper would, before it reports
+    const fromOther = `
+      for (var i = 0; i < 10; i++) { parent.postMessage({type: 'kg-embed-ready', version: 2, token: 'x' + i}, '*'); }
+      parent.postMessage({ghostPreview: 1, type: 'scroll', y: 100}, '*');
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${JSON.stringify(`${SITE_URL}about/`)}}, '*');`;
+    await fakeFrameOrigin(otherOrigin, page('', fromOther));
+    const received = probes();
+    const onLoad = vi.fn();
+    const onScroll = vi.fn();
+    const onNavigate = vi.fn();
+    const onFail = vi.fn();
+    const frameWith = (name: string, extra = '') => (
+      <PreviewFrame
+        key={name}
+        document={{ html: page(`<p>${name}</p>`, extra), pageUrl: SITE_URL }}
+        interactive={true}
+        siteUrl={SITE_URL}
+        onFail={onFail}
+        onLoad={onLoad}
+        onNavigate={onNavigate}
+        onScroll={onScroll}
+      />
+    );
+    const screen = await renderInApp(
+      frameWith(
+        'first',
+        `setTimeout(function () { location.href = ${JSON.stringify(`${otherOrigin}/next/`)}; }, 100);`,
+      ),
+    );
+
+    await expect
+      .poll(() => received.map(({ origin }) => origin))
+      .toEqual([RENDERER_ORIGIN, otherOrigin]);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(onScroll).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onFail).not.toHaveBeenCalled();
+    expect(browserPage.getByRole('alert').query()).toBeNull();
+
+    // A new document renders as ever
+    await screen.rerender(<InAppProviders>{frameWith('second')}</InAppProviders>);
+    await expect.poll(() => received.length).toBe(3);
+    expect(received[2].origin).toBe(RENDERER_ORIGIN);
+    await expect.poll(() => onLoad.mock.calls.length).toBe(2);
+    expect(onFail).not.toHaveBeenCalled();
   });
 
   it('renders the page again when it reloads itself', async () => {
@@ -335,8 +427,6 @@ describe('PreviewFrame', () => {
       <a id="modified-ctrl" href="/modified-ctrl/">Modified with Ctrl</a>
       <form id="form" action="/subscribe/"><button>Subscribe</button></form>`;
     const actions = `
-      var opened = [];
-      window.open = function (url) { opened.push(url); return null; };
       document.getElementById('handled').addEventListener('click', function (event) { event.preventDefault(); });
       probe.pageSawSubmit = false;
       document.getElementById('form').addEventListener('submit', function () { probe.pageSawSubmit = true; });
@@ -350,7 +440,6 @@ describe('PreviewFrame', () => {
       document.getElementById('modified-ctrl').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, ctrlKey: true}));
       document.getElementById('form').requestSubmit();
       document.getElementById('about').click();
-      probe.opened = opened;
       // Reports again later, from this document: a form that navigated the frame would have replaced it
       setTimeout(function () {
         for (var t = window.parent; ; t = t.parent) { t.postMessage({late: location.href}, '*'); if (t === t.parent) break; }
@@ -365,18 +454,12 @@ describe('PreviewFrame', () => {
     );
 
     await expect.poll(() => received.length).toBe(1);
-    // The theme's own handler cancelled its click, after the helper had followed it
+    // The theme's own handler cancelled its click, after the helper had followed it. Another
+    // site's link, and a click with a modifier key, aren't followed in the frame.
     await expect
       .poll(() => onNavigate.mock.calls)
       .toEqual([[`${SITE_URL}handled/`], [`${SITE_URL}about/`]]);
-    // Another site's page opens in a tab of its own, without a link back. So does a click with
-    // a modifier key, whichever key the platform uses: it never takes the frame to the link.
-    expect(received[0].opened).toEqual([
-      'https://elsewhere.example/',
-      `${SITE_URL}modified/`,
-      `${SITE_URL}modified-ctrl/`,
-    ]);
-    // The page's own submit handlers never saw the form, and it didn't take the frame anywhere
+    // The page's own submit handlers never saw the form, and nothing took the frame anywhere
     expect(received[0].pageSawSubmit).toBe(false);
     await expect.poll(() => late).toHaveLength(1);
     expect(late[0]).toBe(`${RENDERER_ORIGIN}/v2.html`);

@@ -46,7 +46,7 @@ off this machine, it leaves `security.embedPreviewUrl` blank, as the HTTPS
 environment below does: the development embed renderer is on
 `http://embed.localhost`, which an HTTPS page can't frame and which lets only
 pages on this machine frame it over HTTP. The editor then previews embed cards
-in place, and Admin's sandboxed previews show an error. `pnpm dev:docker`
+in place, and Admin's preview frame shows an error. `pnpm dev:docker`
 points `security.embedPreviewUrl` at its gateway's renderer whatever the `url`,
 so with an HTTPS `url` in `ghost/config.local.json`, set
 `security__embedPreviewUrl` in the environment, as the HTTPS environment below

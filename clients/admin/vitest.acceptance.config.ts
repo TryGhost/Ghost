@@ -91,6 +91,19 @@ const failFrameOrigin: BrowserCommand<[origin: string]> = async ({ page }, origi
   frameFakes.set(page, [...(frameFakes.get(page) ?? []), { matcher, handler }]);
 };
 
+const fakeFrameFile: BrowserCommand<[url: string, body: string, contentType: string]> = async (
+  { page },
+  url,
+  body,
+  contentType,
+) => {
+  const fakedUrl = new URL(url).href;
+  const matcher = (candidate: URL) => candidate.href === fakedUrl;
+  const handler: FrameRouteHandler = (route) => route.fulfill({ contentType, body });
+  await page.route(matcher, handler);
+  frameFakes.set(page, [...(frameFakes.get(page) ?? []), { matcher, handler }]);
+};
+
 // Returns the code of a build's entry chunk, which is what a frame loads.
 function entryChunkCode(result: Awaited<ReturnType<typeof build>>, what: string): string {
   const outputs = (Array.isArray(result) ? result : [result]) as Rolldown.RolldownOutput[];
@@ -386,6 +399,7 @@ export default defineConfig({
         callInFrame,
         failFrameOrigin,
         failModuleLoads,
+        fakeFrameFile,
         fakeFrameOrigin,
         guardFrameNavigations,
         holdModuleLoads,

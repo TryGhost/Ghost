@@ -64,6 +64,7 @@ describe('with-ghost-dev-env', { skip: process.platform === 'win32' }, () => {
     const setting = (overrides: Record<string, string> = {}) => {
       const env = { ...process.env };
       delete env.url;
+      delete env.GHOST_DEV_HOSTNAME;
       delete env.security__embedPreviewUrl;
       const { stdout, status } = spawnSync(
         process.execPath,

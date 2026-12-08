@@ -31,21 +31,17 @@ import {
 const MAX_RENDERS = 5;
 
 /**
- * Admin's host document around the renderer's frame. Its policy lets frames load the renderer and
- * nothing else, so the preview stays on the renderer's origin. It's part of the document from the
- * start, so it applies before the renderer's frame exists.
- */
-function hostDocument(rendererOrigin: string): string {
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="frame-src ${rendererOrigin}"><style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style></head><body></body></html>`;
-}
-
-/**
  * In place of a preview that can't render: without a renderer it can use, retrying won't help, so
  * it says what's missing. Where retrying could help, it offers that instead.
  */
 function PreviewError({ onRetry }: { onRetry?: () => void }) {
   return (
-    <Stack align="center" className="size-full px-4 text-center" gap="md" justify="center">
+    <Stack
+      align="center"
+      className="size-full bg-background px-4 text-center text-foreground"
+      gap="md"
+      justify="center"
+    >
       <Text tone="secondary">
         {onRetry
           ? "The preview didn't load. Check your connection and try again."
@@ -91,7 +87,6 @@ type PreviewFrameProps = {
   onFail?: () => void;
   className?: string;
   title?: string;
-  visible?: boolean;
 };
 
 /**
@@ -99,9 +94,6 @@ type PreviewFrameProps = {
  * talks to Admin only by message. Each document renders once; a new one needs a new frame, so
  * give the component a new `key` with it. Without a renderer, or when it doesn't answer or can't
  * load the site's files, an error shows instead, with a retry where one could help.
- *
- * The renderer's frame sits in a host document of Admin's own, whose CSP lets frames load the
- * renderer and nothing else, so the page stays on the renderer.
  */
 const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function PreviewFrame(
   {
@@ -115,7 +107,6 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     onFail,
     className,
     title = 'Preview',
-    visible,
   },
   ref,
 ) {
@@ -130,18 +121,16 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   // Which renderer to use isn't known until the config has loaded
   const configSettled = Boolean(configData) || configFailed;
   const renderer = useMemo(
-    () => getRendererUrl(embedPreviewUrl, window.location.origin, siteUrl),
-    [embedPreviewUrl, siteUrl],
+    () => getRendererUrl(embedPreviewUrl, window.location.origin),
+    [embedPreviewUrl],
   );
-  // Each retry renders the page again in a new host document
+  // Each retry renders the page again in a new frame
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-  const hostKey = renderer ? `${renderer.href}#${attempt}` : null;
-  const hostRef = useRef<HTMLIFrameElement>(null);
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const loadedRef = useRef(false);
-  // The host document that has loaded, and each time it has, so the renderer's frame can go in it
-  const [loadedHost, setLoadedHost] = useState<{ key: string; loads: number } | null>(null);
+  // The retry button goes when the frame comes, so focus moves to the frame
+  const focusFrameRef = useRef(false);
 
   // Callbacks change every render, but mustn't restart the handshake. Synced before the effects
   // below run.
@@ -159,6 +148,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     handlers.current.onFail?.();
   };
   const retry = () => {
+    focusFrameRef.current = true;
     setFailed(false);
     setAttempt((current) => current + 1);
   };
@@ -171,14 +161,16 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     }
   }, [unavailable]);
 
-  // Listens before the frame can run, so a cached renderer's ready message isn't missed
+  // Runs in the commit that adds the frame, so it listens before a cached renderer can answer
   useLayoutEffect(() => {
     loadedRef.current = false;
-    const host = hostRef.current;
-    const hostWindow = host?.contentWindow;
-    const hostDoc = host?.contentDocument;
-    if (!renderer || failed || loadedHost?.key !== hostKey || !hostWindow || !hostDoc) {
+    const iframe = iframeRef.current;
+    if (!renderer || failed || !iframe) {
       return;
+    }
+    if (focusFrameRef.current) {
+      focusFrameRef.current = false;
+      iframe.focus();
     }
     const rendererOrigin = renderer.origin;
     let rendered = false;
@@ -186,8 +178,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     let html: string | null = null;
 
     const handleMessage = (event: MessageEvent) => {
-      const iframe = iframeRef.current;
-      if (!iframe?.contentWindow || event.source !== iframe.contentWindow) {
+      if (!iframe.contentWindow || event.source !== iframe.contentWindow) {
         return;
       }
 
@@ -254,7 +245,8 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
           handlers.current.onScroll?.(message.y);
           break;
         case 'navigate':
-          // The page could ask whatever the helper's pointer handling says
+          // The page can send this whatever the helper does with clicks, so Admin checks
+          // interactivity itself
           if (fixedInteractive) {
             handlers.current.onNavigate?.(message.url);
           }
@@ -262,15 +254,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
       }
     };
 
-    // The renderer and the page's helper talk to their parent: the host
-    hostWindow.addEventListener('message', handleMessage);
-    const iframe = hostDoc.createElement('iframe');
-    iframe.setAttribute('sandbox', fixedInteractive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX);
-    iframe.referrerPolicy = 'no-referrer';
-    iframe.title = title;
-    iframe.src = renderer.href;
-    hostDoc.body.append(iframe);
-    iframeRef.current = iframe;
+    window.addEventListener('message', handleMessage);
 
     // The renderer can be blocked, offline, or not serve this version yet
     const timeout = window.setTimeout(() => {
@@ -280,20 +264,11 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     }, RENDERER_TIMEOUT);
 
     return () => {
-      hostWindow.removeEventListener('message', handleMessage);
+      window.removeEventListener('message', handleMessage);
       window.clearTimeout(timeout);
-      iframe.remove();
-      iframeRef.current = null;
     };
     // The document and renderer are fixed for the frame's life; a new document gets a new key
-  }, [renderer, hostKey, failed, loadedHost]);
-
-  // The renderer's frame is made once, with the title at the time
-  useLayoutEffect(() => {
-    if (iframeRef.current) {
-      iframeRef.current.title = title;
-    }
-  }, [title]);
+  }, [renderer, attempt, failed]);
 
   useImperativeHandle(
     ref,
@@ -310,7 +285,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
   );
 
   if (!configSettled) {
-    return <iframe className={className} data-visible={visible} title={title} />;
+    return <iframe className={className} title={title} />;
   }
 
   let onRetry: (() => void) | undefined;
@@ -318,17 +293,15 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     onRetry = retry;
   } else if (!configData) {
     // Which renderer to use isn't known without the config, which may load another time
-    onRetry = () => void refetchConfig();
+    onRetry = () => {
+      focusFrameRef.current = true;
+      void refetchConfig();
+    };
   }
 
-  if (!renderer || !hostKey || failed) {
+  if (!renderer || failed) {
     return (
-      <div
-        className={className}
-        data-page-url={previewDocument.pageUrl}
-        data-visible={visible}
-        role="alert"
-      >
+      <div className={className} role="alert">
         <PreviewError onRetry={onRetry} />
       </div>
     );
@@ -336,21 +309,15 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
 
   return (
     <iframe
-      key={hostKey}
-      ref={hostRef}
+      key={attempt}
+      ref={iframeRef}
       className={className}
-      data-page-url={previewDocument.pageUrl}
       data-renderer={renderer.origin}
-      data-visible={visible}
       frameBorder="0"
-      srcDoc={hostDocument(renderer.origin)}
+      referrerPolicy="no-referrer"
+      sandbox={fixedInteractive ? RENDERER_SANDBOX : STILL_RENDERER_SANDBOX}
+      src={renderer.href}
       title={title}
-      onLoad={() =>
-        setLoadedHost((current) => ({
-          key: hostKey,
-          loads: current?.key === hostKey ? current.loads + 1 : 1,
-        }))
-      }
     />
   );
 });

@@ -8,6 +8,7 @@ declare module 'vitest/browser' {
     bundleAppSdk: () => Promise<string>;
     bundleFrameScript: (entry: string) => Promise<string>;
     callInFrame: (origin: string, hook: string, args: unknown[]) => Promise<unknown>;
+    fakeFrameFile: (url: string, body: string, contentType: string) => Promise<void>;
     fakeFrameOrigin: (origin: string, html: string, delayMs?: number) => Promise<void>;
     failFrameOrigin: (origin: string) => Promise<void>;
     guardFrameNavigations: () => Promise<void>;
@@ -26,6 +27,14 @@ declare module 'vitest/browser' {
  */
 export function fakeFrameOrigin(origin: string, html: string, delayMs = 0): Promise<void> {
   return commands.fakeFrameOrigin(origin, html, delayMs);
+}
+
+/**
+ * Serves `body` for requests to `url` from any frame, such as a stylesheet a framed page loads,
+ * which `fakeFrameOrigin` doesn't answer. Takes precedence over `failFrameOrigin` made before it.
+ */
+export function fakeFrameFile(url: string, body: string, contentType: string): Promise<void> {
+  return commands.fakeFrameFile(url, body, contentType);
 }
 
 /** Refuses every iframe navigation to `origin`, standing in for an external app that is down. */

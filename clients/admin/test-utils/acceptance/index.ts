@@ -113,6 +113,7 @@ export {
   callAppFrame,
   callHostRaw,
   failFrameOrigin,
+  fakeFrameFile,
   fakeFrameOrigin,
   postFrameForm,
   reloadFrame,

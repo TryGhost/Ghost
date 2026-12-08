@@ -83,7 +83,7 @@ The command starts:
   public apps and passes everything else to Ghost
 - Koenig's embed renderer on `http://embed.localhost:2368`, from the same dev
   server: an origin of its own for the editor's embed cards and Admin's
-  previews, which Ghost's `security.embedPreviewUrl` points at
+  preview frame, which Ghost's `security.embedPreviewUrl` points at
 
 Admin and its shared libraries hot-reload. Portal and the other public apps are
 built when the command starts; `pnpm dev:public` rebuilds them as you edit.
