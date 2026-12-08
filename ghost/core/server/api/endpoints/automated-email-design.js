@@ -2,7 +2,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const models = require('../../models');
-const { getSenderPolicy } = require('../../../composition/mail');
+const { getSenderPolicy } = require('../../../legacy-registry/mail');
 const {
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
 } = require('../../services/member-welcome-emails/constants');

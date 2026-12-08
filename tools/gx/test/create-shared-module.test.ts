@@ -153,7 +153,7 @@ test('adds the module to SiteDependencies and SharedDependencies', () => {
 test('registers the module in registerShared(), which boot and the test setups call', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
-  const source = read(root, 'ghost/core/composition/index.ts');
+  const source = read(root, 'ghost/core/legacy-registry/index.ts');
   assert.match(
     source,
     new RegExp(String.raw`type Registered = Pick<\s*SiteDependencies,[^>]*'${camel}'\s*>`),
@@ -202,7 +202,7 @@ test('wires another module after one whose long name the formatter wraps', () =>
   createSharedModule({ name: long.name, rootDir: root });
   // The formatter has spread the long module's register() call over several lines.
   assert.match(
-    read(root, 'ghost/core/composition/index.ts'),
+    read(root, 'ghost/core/legacy-registry/index.ts'),
     new RegExp(String.raw`register\(\n\s+'${long.camel}',`),
   );
   const { created, edited } = createSharedModule({ name, rootDir: root });
@@ -238,7 +238,7 @@ function assertWired(root: string, moduleName: string) {
   assert.match(read(root, 'ghost/bootstrap/shared.ts'), new RegExp(`modules\\.${key}\\.start`));
   assert.match(read(root, 'ghost/core/site-dependencies.ts'), new RegExp(`readonly ${key}:`));
   assert.match(
-    read(root, 'ghost/core/composition/index.ts'),
+    read(root, 'ghost/core/legacy-registry/index.ts'),
     new RegExp(`register\\(\\s*'${key}'`),
   );
   assert.ok(read(root, 'ghost/scripts/pack.mts').includes(`'shared/${moduleName}/index.js'`));

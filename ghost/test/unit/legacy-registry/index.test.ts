@@ -4,25 +4,25 @@ import { readFileSync } from 'node:fs';
 import Module from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
-import * as bridge from '../../../core/composition';
-import { getAdapterManager } from '../../../core/composition/adapter-manager';
-import { getBetterAuth } from '../../../core/composition/better-auth';
+import * as registry from '../../../core/legacy-registry';
+import { getAdapterManager } from '../../../core/legacy-registry/adapter-manager';
+import { getBetterAuth } from '../../../core/legacy-registry/better-auth';
 import type { GhostAdapterManager } from '../../../core/site-dependencies';
 
 const ghostRoot = path.join(__dirname, '../../..');
-const bridgePath = path.join(ghostRoot, 'core/composition/index.ts');
+const registryPath = path.join(ghostRoot, 'core/legacy-registry/index.ts');
 
-// Loads a second copy of the bridge, compiled to JavaScript as the release
+// Loads a second copy of the registry, compiled to JavaScript as the release
 // build emits it beside the source, with its own module state.
-function loadCompiledCopy(): typeof bridge {
-  const { outputText } = ts.transpileModule(readFileSync(bridgePath, 'utf8'), {
+function loadCompiledCopy(): typeof registry {
+  const { outputText } = ts.transpileModule(readFileSync(registryPath, 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
       esModuleInterop: true,
     },
   });
-  const filename = path.join(path.dirname(bridgePath), 'index.js');
+  const filename = path.join(path.dirname(registryPath), 'index.js');
   const copy = new Module(filename) as Module & {
     _compile(code: string, file: string): void;
   };
@@ -31,15 +31,15 @@ function loadCompiledCopy(): typeof bridge {
     Module as unknown as { _nodeModulePaths(directory: string): string[] }
   )._nodeModulePaths(path.dirname(filename));
   copy._compile(outputText, filename);
-  return copy.exports as typeof bridge;
+  return copy.exports as typeof registry;
 }
 
-describe('Composition bridge', function () {
+describe('Legacy registry', function () {
   // The unit setup registers the adapter manager, as boot does.
   it('returns the registered adapter manager, and registering the same one again changes nothing', function () {
     const adapterManager = getAdapterManager();
 
-    assert.doesNotThrow(() => bridge.registerAdapterManager(adapterManager));
+    assert.doesNotThrow(() => registry.registerAdapterManager(adapterManager));
     assert.equal(getAdapterManager(), adapterManager);
   });
 
@@ -47,7 +47,7 @@ describe('Composition bridge', function () {
     const adapterManager = getAdapterManager();
     const other = Object.create(adapterManager) as GhostAdapterManager;
 
-    assert.throws(() => bridge.registerAdapterManager(other), {
+    assert.throws(() => registry.registerAdapterManager(other), {
       name: 'IncorrectUsageError',
       message:
         'A different adapterManager is already registered in this thread. Register each instance once, from boot.',
@@ -59,7 +59,7 @@ describe('Composition bridge', function () {
     const compiled = loadCompiledCopy();
     const adapterManager = getAdapterManager();
 
-    assert.notEqual(compiled.read, bridge.read, 'the compiled copy should be a separate module');
+    assert.notEqual(compiled.read, registry.read, 'the compiled copy should be a separate module');
     assert.equal(compiled.read('adapterManager'), adapterManager);
     assert.doesNotThrow(() => compiled.registerAdapterManager(adapterManager));
     assert.throws(
@@ -73,7 +73,7 @@ describe('Composition bridge', function () {
     const script = `
       const read = (load) => { try { load(); return 'no error'; } catch (error) { return error.name + ': ' + error.message; } };
       process.stdout.write(JSON.stringify({
-        accessor: read(() => require('./core/composition/adapter-manager').getAdapterManager()),
+        accessor: read(() => require('./core/legacy-registry/adapter-manager').getAdapterManager()),
         capture: read(() => require('./core/server/services/adapter-manager')),
       }));
     `;

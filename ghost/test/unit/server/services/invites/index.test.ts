@@ -9,7 +9,7 @@ const settingsCache = require('../../../../../core/shared/settings-cache');
 const settingsHelpers = require('../../../../../core/server/services/settings-helpers');
 const mailService = require('../../../../../core/server/lib/mail');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
-const { getLimitService } = require('../../../../../core/composition/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 
 describe('Invites service root', function () {
   const sandbox = sinon.createSandbox();

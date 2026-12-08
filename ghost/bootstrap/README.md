@@ -35,15 +35,17 @@ or shared module's public interface, and no services or domain APIs. See
 
 Adding something bootstrap builds means a function here, a member of
 `BootComposition`, and, when edges use it, a key of `SiteDependencies`. When code
-that cannot take arguments needs it too, boot also registers it in the bridge.
+that cannot take arguments needs it too, boot also registers it in the registry.
 
-## The composition bridge
+## The legacy registry
+
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code) for the naming and deletion convention.
 
 Code in Core that cannot take arguments yet, such as models, API validators
 and middleware, reads what boot registered through
-[`core/composition/`](../core/composition/index.ts). One module holds the
+[`core/legacy-registry/`](../core/legacy-registry/index.ts). One module holds the
 registered instances, and there is one accessor file per instance, such as
-`composition/adapter-manager.ts` exporting `getAdapterManager()`.
+`legacy-registry/adapter-manager.ts` exporting `getAdapterManager()`.
 
 - Registration uses a function per instance, such as
   `registerAdapterManager()`, except that `registerShared()` registers the
@@ -77,8 +79,8 @@ registered instances, and there is one accessor file per instance, such as
   bridge's do, so a source and a compiled copy in one thread agree. Bootstrap's
   providers keep theirs the same way. There is no reset: a test that needs a
   thread with nothing registered runs in its own process or worker.
-- The `composition-accessors` rule in `pnpm lint:boundaries` rejects any import
-  of `core/composition/` from Core other than `core/boot.js`, except the file and
+- The `legacy-registry-accessors` rule in `pnpm lint:boundaries` rejects any import
+  of `core/legacy-registry/` from Core other than `core/boot.js`, except the file and
   accessor pairs recorded in `.dependency-cruiser-known-violations.json`. A
   file that reads one instance and starts reading another is a new pair, and
   fails unless an entry is added. The check compares against the file, not the
@@ -125,8 +127,8 @@ later call. It configures the manager from:
   up, in order: Ghost's `node_modules`, internal, installed, then content
   adapters.
 - [`config.ts`](adapters/config.ts): Ghost's configuration in the shape the
-  manager resolves lookups from, read on every lookup, including the legacy
-  `storage` and `scheduling` blocks, import-storage isolation and the
+  manager resolves lookups from, read on every lookup, including compatibility
+  with the top-level `storage` and `scheduling` blocks, import-storage isolation and the
   redirects and route-settings path defaults.
 
 The manager loads adapters with the `require` of `adapters/index.ts`, so a
@@ -134,7 +136,7 @@ bare adapter name resolves through the `ghost` package's own dependencies.
 The manager lives on `globalThis` under a `Symbol.for` key, so a source and a
 compiled copy of this module in one thread return the same one. `core/boot.js`
 calls `provideAdapterManager` through `composition` in step 0, registers the
-manager in the [bridge](#the-composition-bridge), hands it to services as
+manager in the [legacy registry](#the-legacy-registry), hands it to services as
 `site.adapterManager`, validates the configured adapters with `init()` in its
 core phase and starts scheduling with it. Core declares its type,
 `GhostAdapterManager`, over `GhostAdapterBaseClasses`, which
@@ -144,7 +146,7 @@ without starting Ghost.
 
 Most Core code still looks adapters up through
 [`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
-which reads this manager from the bridge. It goes once those callers receive
+which reads this manager from the registry. It goes once those callers receive
 their adapters from boot (PLA-666). Do not add imports of it. The
 `adapter-manager-re-export` rule in `.dependency-cruiser.cjs` rejects a new
 runtime import of it that the scan recognizes from a service root or a Core
@@ -161,7 +163,7 @@ it needs and resolves with their public interfaces, such as
 `{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, copies the returned
 interfaces onto `site` and registers them all with one call to
-`registerShared(site)` in the [bridge](#the-composition-bridge). `startShared()` itself registers nothing,
+`registerShared(site)` in the [legacy registry](#the-legacy-registry). `startShared()` itself registers nothing,
 so a caller that only starts or reloads the modules publishes nothing.
 
 Each call stops and starts limits again, so it reads config again, as each
@@ -195,8 +197,8 @@ dependencies from settings, config and the database and starts it with
 `startBetterAuth()`, a separate member of `composition` because it runs at a
 different phase: `core/boot.js` calls it in `initCore` after settings, which
 hold the session secret, and only under `auth:engine: better-auth`, then
-registers the instance in the bridge. Its readers call `getBetterAuth()` from
-`core/composition/better-auth.ts`, which throws under legacy, where nothing is
+registers the instance in the registry. Its readers call `getBetterAuth()` from
+`core/legacy-registry/better-auth.ts`, which throws under legacy, where nothing is
 registered.
 
 Every call in a thread returns the instance the first call built, kept on
@@ -266,11 +268,11 @@ have no exceptions. These do, and each says when it goes:
   without starting Ghost. It is listed in `foundationComposition` in
   `.dependency-cruiser.cjs`. Remove it from that list if bootstrap comes to
   export the check, so the CLI imports only bootstrap.
-- **Core reads composed instances through the bridge.** Each Core file that
+- **Core reads composed instances through the registry.** Each Core file that
   reads an instance boot registered is recorded, with the accessor it imports,
   in `.dependency-cruiser-known-violations.json`. Remove a pair when its file
   receives the instance as an argument; see
-  [the composition bridge](#the-composition-bridge). Among them,
+  [the legacy registry](#the-legacy-registry). Among them,
   `core/server/services/adapter-manager` goes once its callers receive their
   adapters from boot (PLA-666); see [Adapters](#adapters).
 - **Better Auth is a shared module that still lives in Core.** The
@@ -284,7 +286,7 @@ directly.
 
 Code the scan does not cover is not an exception either: Ghost's tests,
 `ghost/MigratorConfig.mts` and `tools/gx` call bootstrap's providers and
-register instances in the bridge, as [the composition bridge](#the-composition-bridge)
+register instances in the registry, as [the legacy registry](#the-legacy-registry)
 describes. Follow the rules there by hand.
 
 ## Verify

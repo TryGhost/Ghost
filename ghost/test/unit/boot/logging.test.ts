@@ -67,13 +67,15 @@ describe('Boot step 0: logging and site dependencies', function () {
     sinon.assert.calledOnceWithExactly(exit, 1);
   });
 
-  it('builds the adapter manager after logging and registers it in the bridge before anything else loads', async function () {
+  it('builds the adapter manager after logging and registers it in the registry before anything else loads', async function () {
     const steps: string[] = [];
     const adapterManager = { name: 'adapter manager' };
     const registerAdapterManager = sinon.spy((_manager: unknown) => {
       steps.push('register');
     });
-    const { bootGhost, exit } = createBoot(steps, { './composition': { registerAdapterManager } });
+    const { bootGhost, exit } = createBoot(steps, {
+      './legacy-registry': { registerAdapterManager },
+    });
 
     await assert.rejects(
       bootGhost({

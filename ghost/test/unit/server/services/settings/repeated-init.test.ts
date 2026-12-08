@@ -5,7 +5,7 @@ const config = require('../../../../../core/shared/config');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
-const { getLimitService } = require('../../../../../core/composition/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 const MemoryCache = require('../../../../../core/server/adapters/cache/MemoryCache');
 const sentry = require('../../../../../core/shared/sentry');
 

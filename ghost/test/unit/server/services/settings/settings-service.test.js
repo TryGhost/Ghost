@@ -6,7 +6,7 @@ const logging = require('@tryghost/logging');
 const metrics = require('@tryghost/metrics');
 const { Settings } = require('../../../../../core/server/models/settings');
 const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
-const { getLimitService } = require('../../../../../core/composition/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 
 describe('Settings Service', function () {
   let settingsService;

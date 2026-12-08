@@ -27,7 +27,7 @@ pnpm gx generate shared-module sign-in-policy
 The generator refuses a name if Git ignores any generated file, if the module
 or test folder already exists, or if the name
 clashes with a name bootstrap's `shared.ts`, the site dependencies or the
-composition bridge already uses. If a file it edits no longer has the shape it
+legacy registry already uses. If a file it edits no longer has the shape it
 expects, it names the file and changes nothing; make the changes in both tables
 by hand. While one run changes the checkout, another stops and asks you to run
 it again. It creates:
@@ -41,13 +41,13 @@ it again. It creates:
 
 It wires the module into:
 
-| File                                                              | Change                                                                                                                     |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| [`ghost/bootstrap/shared.ts`](../bootstrap/shared.ts)             | `startShared()` keeps the module in its `globalThis` slot, starts it last with `provideLogger()` and returns its interface |
-| [`ghost/core/site-dependencies.ts`](../core/site-dependencies.ts) | A key in `SiteDependencies` and `SharedDependencies`                                                                       |
-| [`ghost/core/composition/index.ts`](../core/composition/index.ts) | The key in `Registered`, and a `register()` call in `registerShared()`                                                     |
-| [`ghost/scripts/pack.mts`](../scripts/pack.mts)                   | `shared/<name>/index.js` in `requiredFiles`, so a release without the compiled module fails to pack                        |
-| This README                                                       | A row in the index above, with an empty Provides cell                                                                      |
+| File                                                                      | Change                                                                                                                     |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| [`ghost/bootstrap/shared.ts`](../bootstrap/shared.ts)                     | `startShared()` keeps the module in its `globalThis` slot, starts it last with `provideLogger()` and returns its interface |
+| [`ghost/core/site-dependencies.ts`](../core/site-dependencies.ts)         | A key in `SiteDependencies` and `SharedDependencies`                                                                       |
+| [`ghost/core/legacy-registry/index.ts`](../core/legacy-registry/index.ts) | The key in `Registered`, and a `register()` call in `registerShared()`                                                     |
+| [`ghost/scripts/pack.mts`](../scripts/pack.mts)                           | `shared/<name>/index.js` in `requiredFiles`, so a release without the compiled module fails to pack                        |
+| This README                                                               | A row in the index above, with an empty Provides cell                                                                      |
 
 Boot copies what `startShared()` returns onto `site` and calls
 `registerShared(site)`, and both test setups,
@@ -99,7 +99,7 @@ Then, by hand:
 
 Code that cannot take arguments, such as a model, needs more before it can read
 the module; see
-[through a composition accessor](#legacy-through-a-composition-accessor).
+[through a legacy registry accessor](#legacy-through-a-legacy-registry-accessor).
 
 Check the module with the commands below, then start Ghost with `pnpm dev:up`,
 use what the module provides, and stop Ghost with `pnpm dev:down`. `pnpm lint:docs` reads only files git
@@ -145,17 +145,19 @@ export default defineService(
 );
 ```
 
-### Legacy: through a composition accessor
+### Legacy: through a legacy registry accessor
+
+Mark each accessor as described in [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
 
 Code that cannot take arguments yet, such as models, API endpoints, serializers,
 middleware and legacy service wrappers, reads the module through the
-[composition bridge](../bootstrap/README.md#the-composition-bridge). The first
+[legacy registry](../bootstrap/README.md#the-legacy-registry). The first
 time a module has such a reader:
 
-1. **Add an accessor.** Write `core/composition/<name>.ts`, which reads the
+1. **Add an accessor.** Write `core/legacy-registry/<name>.ts`, which reads the
    registered instance with `read()`, as
-   [`limits.ts`](../core/composition/limits.ts) exports `getLimitService()` and
-   [`mail.ts`](../core/composition/mail.ts) exports `getSenderPolicy()`. The
+   [`limits.ts`](../core/legacy-registry/limits.ts) exports `getLimitService()` and
+   [`mail.ts`](../core/legacy-registry/mail.ts) exports `getSenderPolicy()`. The
    generator has already registered the module in `registerShared()`, which
    boot and both test setups call, so a unit test can call the accessor and
    check it returns what `startShared()` returned, as
@@ -165,7 +167,7 @@ time a module has such a reader:
    `ghost/MigratorConfig.mts` load models without booting Ghost and do not call
    `registerShared()`. Register the module there only when the models they load
    read it: add a function to
-   [`core/composition/index.ts`](../core/composition/index.ts) that registers it
+   [`core/legacy-registry/index.ts`](../core/legacy-registry/index.ts) that registers it
    alone, as `registerLimits()` does for `gx repl`, call it there, and name it in
    that file's opening comment. For `repl.ts`, also add the module to
    `startShared` and the new function to the fake composition in
@@ -179,19 +181,19 @@ with an entry such as:
 
 ```json
 {
-  "rule": "composition-accessors",
+  "rule": "legacy-registry-accessors",
   "from": "ghost/core/server/lib/mail/ghost-mailer.js",
-  "to": "ghost/core/composition/mail.ts"
+  "to": "ghost/core/legacy-registry/mail.ts"
 }
 ```
 
-`pnpm lint:boundaries` prints `error composition-accessors: <from> → <to>`
+`pnpm lint:boundaries` prints `error legacy-registry-accessors: <from> → <to>`
 for a reader with no entry. A reader in a service's implementation under
 `core/server/services/`, any file there except the service's root `index.js` or
 `index.ts`, is also reported under `service-dependencies`, and needs an entry
 for that rule too, as `email-service-wrapper.js` and `settings-service.js`
 have. A root, such as `webhooks/index.js`, is not checked by that rule, so it
-has only its `composition-accessors` entry. So does a file in a service marked
+has only its `legacy-registry-accessors` entry. So does a file in a service marked
 `dependencyChecks: deferred` in
 [`legacy-service-inventory.yaml`](../core/server/services/legacy-service-inventory.yaml),
 such as `members/api.js`: boundary lint rejects a `service-dependencies` entry
@@ -224,11 +226,11 @@ should only shrink.
 | Path                                                                       | Status                                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A `defineService` root takes the module from `site`                        | Standard. New code uses it                                                                                                                                                                                                                                                                 |
-| A composition accessor in `core/composition/`                              | Legacy. Only for code that cannot take arguments yet                                                                                                                                                                                                                                       |
+| A legacy registry accessor in `core/legacy-registry/`                      | Legacy. Only for code that cannot take arguments yet                                                                                                                                                                                                                                       |
 | Importing the module at runtime outside bootstrap and other shared modules | [Boundary lint](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments) checks contract source, not contract tests. Review contract tests, `ghost/test/`, `tools/gx` and `ghost/MigratorConfig.mts` by hand; a module's own unit tests may import its implementation |
 | Building the capability from its library in place                          | Not allowed; review rejects it                                                                                                                                                                                                                                                             |
 
 New code takes the module from the site dependencies, and a `defineService`
-root never imports an accessor. The accessors and the bridge stay until the
+root never imports an accessor. The accessors and the registry stay until the
 legacy code that reads them is moved. Existing services keep working as they
 are: nothing here asks anyone to migrate one.

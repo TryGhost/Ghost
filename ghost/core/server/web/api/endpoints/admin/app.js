@@ -28,7 +28,7 @@ module.exports = function setupApiApp() {
   // Before body parsing: Better Auth's routes read the body with their own limit
   if (auth.isBetterAuth) {
     const { betterAuthRouter } = require('./better-auth');
-    const { getBetterAuth } = require('../../../../../composition/better-auth');
+    const { getBetterAuth } = require('../../../../../legacy-registry/better-auth');
     apiApp.use(betterAuthRouter(getBetterAuth()));
   }
 

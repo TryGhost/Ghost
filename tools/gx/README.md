@@ -134,6 +134,9 @@ setup and logging stay separate. See the [shared-tool pattern](../README.md#tool
 
 ## REPL and date shifting
 
+The REPL registers the dependencies its models still read through the legacy registry.
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
+
 Run `pnpm gx repl` for an interactive shell with `models`/`m` and `knex`/`k`.
 Clearing the REPL restores those bindings; exiting closes the connection.
 

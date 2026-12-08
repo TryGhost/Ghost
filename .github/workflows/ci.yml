@@ -295,7 +295,7 @@ jobs:
             e2e-better-auth:
               - *e2e_suite
               - 'ghost/core/server/auth/**'
-              - 'ghost/core/composition/better-auth.ts'
+              - 'ghost/core/legacy-registry/better-auth.ts'
               - 'ghost/bootstrap/better-auth.ts'
               - 'ghost/core/server/web/api/endpoints/admin/better-auth.ts'
               - 'clients/admin/src/auth/**'

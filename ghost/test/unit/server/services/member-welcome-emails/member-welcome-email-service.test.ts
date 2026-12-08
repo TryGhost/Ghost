@@ -15,7 +15,7 @@ const mail = require('../../../../../core/server/lib/mail');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
 const labs = require('../../../../../core/shared/labs');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
-const { getSenderPolicy } = require('../../../../../core/composition/mail');
+const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const {
   MemberWelcomeEmailRenderer,

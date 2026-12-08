@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordMemberDefinitionChanges } from '../../lib/action-log/custom-fields';
-import { getLimitService } from '../../../composition/limits';
+import { getLimitService } from '../../../legacy-registry/limits';
 import type { MetafieldDefinitionsService } from './metafields/definitions-service';
 import { MemberMetafieldActivity } from './member-activity';
 import type { MetafieldValuesService } from './metafields/values-service';

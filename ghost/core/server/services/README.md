@@ -142,6 +142,8 @@ implementation, boot wiring, and tests, not just a documentation change.
 
 ### Standard and legacy services
 
+For legacy roots and their inventory, see [Working in transitional code](../../../../docs/codebase/direction.md#working-in-transitional-code).
+
 Every service check applies to every service, unless the service is listed
 under `services` in the
 [legacy service inventory](legacy-service-inventory.yaml).
@@ -183,7 +185,7 @@ rejects a runtime import of `defineService` from anywhere but a service root.
 
 [Better Auth](../auth/better-auth/index.ts) is not a service root. It is a
 `defineModule` shared module, built only under `auth:engine: better-auth`, that
-bootstrap starts and boot registers with Core's bridge (see
+bootstrap starts and boot registers with the legacy registry (see
 [Better Auth in bootstrap](../../../bootstrap/README.md#better-auth)).
 
 ### Dependency boundaries
@@ -294,8 +296,8 @@ to it with `declare module`; the type check rejects such an augmentation.
 
 To delegate to an imported factory, wrap it in a local `create` with a checked
 `Pick`, such as `({ logging }: Pick<SiteDependencies, 'logging'>) =>
-createExample({ logging })`. A root never imports an accessor in `ghost/core/composition/`;
-those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-composition-bridge).
+createExample({ logging })`. A root never imports an accessor in `ghost/core/legacy-registry/`;
+those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-legacy-registry).
 
 Require models, the database and other services inside the `create` callback
 rather than at module scope, so importing a root doesn't depend on how far boot
