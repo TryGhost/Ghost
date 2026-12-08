@@ -18,20 +18,26 @@ block=$(cat <<'EOF'
   until `curl -sf -o /dev/null localhost:2370/ghost/api/admin/site/` succeeds,
   then run `amp orb service stop ghost`. Stopping it while Ghost is still
   migrating the database leaves the migration lock held, and Ghost will not
-  boot again until the database is reset.
+  boot again until the lock is released.
 - If the check never succeeds, read `amp orb service logs ghost`.
 EOF
 )
 mkdir -p "$(dirname "$guidance")"
 [[ -e "$guidance" ]] || : >"$guidance"
-rest="$(sed "/^${begin}\$/,/^${end}\$/d" "$guidance")"
-next="$(mktemp)"
-printf '%s\n\n%s\n%s\n%s\n' "$rest" "$begin" "$block" "$end" >"$next"
-if cmp -s "$next" "$guidance"; then
-    rm -f "$next"
+begins="$(grep -Fnx "$begin" "$guidance" | cut -d: -f1 || true)"
+ends="$(grep -Fnx "$end" "$guidance" | cut -d: -f1 || true)"
+if [[ -z "$begins$ends" ]] || [[ "$begins" =~ ^[0-9]+$ && "$ends" =~ ^[0-9]+$ && "$begins" -lt "$ends" ]]; then
+    rest="$(sed "/^${begin}\$/,/^${end}\$/d" "$guidance")"
+    next="$(mktemp)"
+    printf '%s\n\n%s\n%s\n%s\n' "$rest" "$begin" "$block" "$end" >"$next"
+    if cmp -s "$next" "$guidance"; then
+        rm -f "$next"
+    else
+        cat "$next" >"$guidance"
+        rm -f "$next"
+    fi
 else
-    cat "$next" >"$guidance"
-    rm -f "$next"
+    echo "Left $guidance unchanged: its Ghost orb guidance markers are not one begin and end pair" >&2
 fi
 
 if ! systemctl is-active --quiet amp-svc-docker.service || ! systemctl is-active --quiet amp-svc-ghost.service; then
