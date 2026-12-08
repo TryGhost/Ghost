@@ -314,7 +314,7 @@ describe('Exporter', function () {
       const filePath = await dbBackup.backup({ filename: 'round-trip' });
       assert.equal(filePath, path.join(contentPath, 'data', 'round-trip.json'));
 
-      const importData = await JSONHandler.loadFile([{ path: filePath }]);
+      const importData = await JSONHandler.loadFile([{ name: 'round-trip.json', path: filePath }]);
       assert.deepEqual(
         sortRowsById(importData),
         sortRowsById(JSON.parse(JSON.stringify(await exporter.doExport()))),
