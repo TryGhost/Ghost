@@ -9,6 +9,9 @@ import { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-sch
 import { GiftEmailService } from './gift-email-service';
 import { GiftController } from './gift-controller';
 import { SendGiftDeliveryEvent } from './events/send-gift-delivery-event';
+import { tracer } from '../../lib/tracing';
+import { trackOutcome } from '../../lib/tracing/outcome';
+import { giftsTracking } from './tracking';
 
 export interface GiftServiceInitOptions {
   apiUrl: string;
@@ -144,6 +147,7 @@ export function init(options: GiftServiceInitOptions): void {
     giftReminderScheduler,
     checkoutAdapter,
     settingsCache,
+    tracking: giftsTracking({ tracer, trackOutcome }),
   });
 
   service = giftService;

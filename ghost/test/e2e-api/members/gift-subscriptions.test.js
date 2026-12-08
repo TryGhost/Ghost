@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const DomainEvents = require('@tryghost/domain-events');
+const sinon = require('sinon');
 const {
   agentProvider,
   mockManager,
@@ -1155,6 +1156,80 @@ describe('Gift Subscriptions', function () {
           .expectStatus(400);
 
         assert.equal(body.errors[0].message, errorMessages.alreadyRedeemed);
+      });
+
+      describe('as recorded for dashboards', function () {
+        let metrics;
+        const redemptions = () =>
+          metrics.tracked('members.gift.redeem').map(({ event, error, labels }) => ({
+            outcome: event.outcome,
+            ...(error ? { error: error.type } : {}),
+            ...labels,
+          }));
+
+        async function redeem(gift, email, status) {
+          const agent = membersAgent.duplicate();
+          await agent.loginAs(email);
+          metrics = mockManager.mockMetrics();
+          await agent
+            .post(`/api/gifts/${gift.get('token')}/redeem/`)
+            .body({})
+            .expectStatus(status);
+        }
+
+        it('records a gift redeemed', async function () {
+          await redeem(await createGift(), `gift-span-${giftSequence + 1}@example.com`, 200);
+
+          assert.deepEqual(redemptions(), [
+            { outcome: 'success', member: 'existing', result: 'handled' },
+          ]);
+        });
+
+        it('records a gift already redeemed as refused', async function () {
+          const gift = await createGift({
+            status: 'redeemed',
+            redeemed_at: new Date('2026-04-08T10:00:00.000Z'),
+          });
+
+          await redeem(gift, `gift-span-${giftSequence + 1}@example.com`, 400);
+
+          assert.deepEqual(redemptions(), [
+            {
+              outcome: 'success',
+              member: 'existing',
+              result: 'refused',
+              reason: 'gift_redeemed',
+              owner: 'buyer',
+            },
+          ]);
+        });
+
+        it('records a gift for a member who already pays as refused', async function () {
+          await redeem(await createGift(), 'paid@test.com', 400);
+
+          assert.deepEqual(redemptions(), [
+            {
+              outcome: 'success',
+              member: 'existing',
+              result: 'refused',
+              reason: 'member_already_paid',
+              owner: 'buyer',
+            },
+          ]);
+        });
+
+        it('records a redemption that failed', async function () {
+          const giftsService = require('../../../core/server/services/gifts');
+          sinon
+            .stub(giftsService.deliveryService, 'cancelPendingForGift')
+            .rejects(new Error('The database went away.'));
+
+          await redeem(await createGift(), `gift-span-${giftSequence + 1}@example.com`, 500);
+
+          assert.deepEqual(redemptions(), [
+            { outcome: 'failure', error: 'Error', member: 'existing' },
+          ]);
+        });
       });
 
       it('only redeems a gift once when two members redeem concurrently', async function () {

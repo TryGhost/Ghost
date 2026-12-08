@@ -14,6 +14,7 @@ import type {
 import type { GiftDeliveryDispatchResult, GiftDeliveryService } from './gift-delivery-service';
 import type { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
 import type { GiftCadence } from './gift-schema';
+import type { GiftsTracking } from './tracking';
 import type { Condition } from '../../lib/filters';
 import tpl from '@tryghost/tpl';
 import {
@@ -187,6 +188,7 @@ interface GiftServiceDeps {
   settingsCache: {
     get(key: string): unknown;
   };
+  tracking: Pick<GiftsTracking, 'redemption'>;
 }
 
 interface ReminderSend {
@@ -778,57 +780,59 @@ export class GiftService {
     transacting?: Knex.Transaction;
     newMember?: boolean;
   }): Promise<GiftRedemption> {
-    const run = async (transacting: Knex.Transaction) => {
-      const { redeemed, member } = await this.redeemGift(input.token, input.memberId, {
-        transacting,
-        newMember: input.newMember,
-      });
-      const redemption = await this.serializeRedemption(redeemed, { transacting });
+    return this.deps.tracking.redemption({ newMember: input.newMember === true }, async () => {
+      const run = async (transacting: Knex.Transaction) => {
+        const { redeemed, member } = await this.redeemGift(input.token, input.memberId, {
+          transacting,
+          newMember: input.newMember,
+        });
+        const redemption = await this.serializeRedemption(redeemed, { transacting });
 
-      return { redeemed, member, redemption };
-    };
+        return { redeemed, member, redemption };
+      };
 
-    const { redeemed, member, redemption } = input.transacting
-      ? await run(input.transacting)
-      : await this.deps.giftRepository.transaction(run);
+      const { redeemed, member, redemption } = input.transacting
+        ? await run(input.transacting)
+        : await this.deps.giftRepository.transaction(run);
 
-    const notify = async () => {
-      try {
-        const tier = await this.deps.tiersService.api.read(redeemed.tierId);
+      const notify = async () => {
+        try {
+          const tier = await this.deps.tiersService.api.read(redeemed.tierId);
 
-        if (!tier) {
-          throw new errors.NotFoundError({ message: `Tier not found: ${redeemed.tierId}` });
+          if (!tier) {
+            throw new errors.NotFoundError({ message: `Tier not found: ${redeemed.tierId}` });
+          }
+
+          await this.deps.staffServiceEmails.notifyGiftSubscriptionStarted({
+            memberId: member.id,
+            memberEmail: member.get('email'),
+            memberName: member.get('name'),
+            tierName: tier.name,
+            cadence: redeemed.cadence,
+            duration: redeemed.duration,
+            buyerEmail: redeemed.buyerEmail!,
+          });
+        } catch (err) {
+          logging.error('Failed to notify staff of gift redemption', err);
         }
 
-        await this.deps.staffServiceEmails.notifyGiftSubscriptionStarted({
-          memberId: member.id,
-          memberEmail: member.get('email'),
-          memberName: member.get('name'),
-          tierName: tier.name,
-          cadence: redeemed.cadence,
-          duration: redeemed.duration,
-          buyerEmail: redeemed.buyerEmail!,
-        });
-      } catch (err) {
-        logging.error('Failed to notify staff of gift redemption', err);
+        const reminderDueAt = redeemed.reminderDueAt();
+        if (reminderDueAt) {
+          await this.deps.giftReminderScheduler.scheduleAt(reminderDueAt.getTime(), {
+            giftToken: redeemed.token,
+          });
+        }
+      };
+
+      if (input.transacting) {
+        // Only notify once the transaction has finished
+        input.transacting.executionPromise.then(notify, () => {});
+      } else {
+        await notify();
       }
 
-      const reminderDueAt = redeemed.reminderDueAt();
-      if (reminderDueAt) {
-        await this.deps.giftReminderScheduler.scheduleAt(reminderDueAt.getTime(), {
-          giftToken: redeemed.token,
-        });
-      }
-    };
-
-    if (input.transacting) {
-      // Only notify once the transaction has finished
-      input.transacting.executionPromise.then(notify, () => {});
-    } else {
-      await notify();
-    }
-
-    return redemption;
+      return redemption;
+    });
   }
 
   private async redeemGift(
