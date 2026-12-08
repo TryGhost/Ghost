@@ -114,9 +114,12 @@ bus.emit(InvoicePaidEvent, { invoiceId, paidAt }, { transacting });
   `transacting` it calls the subscribers before it returns. With
   `transacting` it hands them to the injected `afterCommit`, so they run once
   the transaction commits and not at all if it rolls back. A rollback is not
-  logged, since the emitter already sees it as its transaction's error. Whether a rollback counts is the injected `afterCommit`'s
-  decision: Ghost's treats a Knex `trx.rollback()` without an error as a
-  commit, as the [events guide](../../docs/codebase/events.md#emitting-and-subscribing)
+  logged, since the emitter already sees it as its transaction's error.
+  Whether a rollback counts is the injected `afterCommit`'s decision. By
+  default Ghost's treats a Knex `trx.rollback()` without an error as a commit,
+  because Knex resolves that transaction unless it was opened with
+  `doNotRejectOnRollback: false`, as the
+  [events guide](../../docs/codebase/events.md#emitting-and-subscribing)
   says.
 - Subscribers are started in registration order and not awaited by
   the emitter or by each other. One that throws or rejects is logged with

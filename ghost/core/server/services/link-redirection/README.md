@@ -52,9 +52,9 @@ Then we query for the row we just inserted:
 select `members_click_events`.* from `members_click_events` where `members_click_events`.`id` = ? limit ? undefined
 ```
 
-At this point, we emit `member.link_clicked` on the event bus with the member ID and `lastSeenAt` timestamp. When the click is saved in a transaction, as for an automation email, subscribers hear of it once the transaction commits.
+At this point, we emit `member.link_clicked` on the event bus with the member ID, `memberLastSeenAt` (the member's `last_seen_at` when the click was saved, which is `null` for a member never seen before), the link ID and the click's `timestamp`. When the click is saved in a transaction, as for an automation email, subscribers hear of it once the transaction commits.
 
-Boot registers `LastSeenAtUpdater.handleMemberLinkClick` for that event. It does nothing when config `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`. Otherwise it first checks if the `lastSeenAt` value has already been updated in the current day.
+Boot registers `LastSeenAtUpdater.handleMemberLinkClick` for that event. It does nothing when config `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`. Otherwise it first checks whether `memberLastSeenAt` already falls on the click's day in the site's timezone.
 
 If it has, we stop here.
 

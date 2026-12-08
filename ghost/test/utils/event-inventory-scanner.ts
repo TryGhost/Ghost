@@ -611,8 +611,9 @@ export const INVENTORY_HEADER = [
   '# (scans ghost/core/ server/, shared/, frontend/, and root wiring files).',
   '# Paths are relative to ghost/core/.',
   '# Legacy bus sections (domainEvents, commonEvents, modelEvents, routingEvents)',
-  '# list what is left to port. A test keeps them in step with the code, so a new',
-  '# use of a legacy mechanism shows here as an addition. A section is deleted once empty.',
+  '# list what is left to port, in the call forms the scanner recognizes. A test keeps',
+  '# them in step with the code, so a new use in a recognized form shows here as an',
+  '# addition. A use written another way can escape the scan. A section is deleted once empty.',
   '# opaqueFields tracks opaque<T>() fields on typed event definitions.',
 ].join('\n');
 

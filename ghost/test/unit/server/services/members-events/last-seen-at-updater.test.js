@@ -395,7 +395,7 @@ describe('LastSeenAtUpdater', function () {
     });
 
     describe('Disable via config', function () {
-      it('MemberLinkClickEvent should not be fired when disabled', async function () {
+      it('skips the last-seen update for a link click when disabled', async function () {
         const now = moment.utc('2022-02-28T18:00:00Z');
         const previousLastSeen = moment.utc('2022-02-27T22:59:00Z').toDate();
         const stub = sinon.stub().resolves();
@@ -443,7 +443,7 @@ describe('LastSeenAtUpdater', function () {
         );
       });
 
-      it('MemberLinkClickEvent should be fired when enabled/empty', async function () {
+      it('updates last seen for a link click when enabled or unset', async function () {
         const now = moment.utc('2022-02-28T18:00:00Z');
         const previousLastSeen = moment.utc('2022-02-27T22:59:00Z').toDate();
         const stub = sinon.stub().resolves();

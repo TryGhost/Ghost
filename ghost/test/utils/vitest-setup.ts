@@ -150,7 +150,9 @@ beforeEach(
 );
 
 beforeEach(() => {
-  // A payload that fails its schema throws from the emit, so no test passes with a wrong schema.
+  // A payload that fails its schema throws from `emit` on boot's bus. A legacy subscriber
+  // around the emit, as on the suppression and redirect paths, catches and logs that error,
+  // so a test of a port asserts the port's effect.
   require('./event-bus').getEventBusForTests().setThrowOnValidationError(true);
 });
 

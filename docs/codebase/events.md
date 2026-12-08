@@ -26,10 +26,13 @@ reference, and this guide covers how Ghost uses them.
 Emit with `emit(event, payload, { transacting? })`. Pass `transacting` when
 the emitter is inside a transaction: subscribers then run once the outermost
 transaction commits, and not at all if it rolls back. The bus logs nothing
-for a rollback, since the emitter already sees the transaction fail. The
-exception is `trx.rollback()` called without an error, which Knex resolves as
-if the transaction had committed, so subscribers still hear about the change.
-Roll back by throwing from the transaction, or with `trx.rollback(error)`.
+for a rollback, since the emitter already sees the transaction fail. By
+default there is one exception: Knex resolves a transaction ended with
+`trx.rollback()` and no error as if it had committed, so subscribers still
+hear about the change. A transaction opened with
+`doNotRejectOnRollback: false`, as the member importer's is, rejects instead,
+and the event is dropped. Roll back by throwing from the transaction, or with
+`trx.rollback(error)`.
 
 A subscriber receives `(payload)`. It is not awaited, and a failure is logged
 and affects nothing else. Use the bus for what reacts to a change that has
@@ -69,8 +72,8 @@ Events to read as examples:
 ## Defining an event
 
 - **Where.** A definition lives in
-  [`ghost/core/shared/events/`](../../ghost/core/shared/events/), which every
-  layer can import. It lives in `<service>/events.ts` instead when its schema
+  [`ghost/core/shared/events/`](../../ghost/core/shared/events/), which all
+  of Core can import. It lives in `<service>/events.ts` instead when its schema
   is built from the service's own model, which `shared/` cannot import.
 - **Name.** `noun.past_tense`, such as `member.commented`. Names are unique
   across Core, and the inventory test rejects a duplicate.
@@ -96,9 +99,9 @@ A service exposes a handler method and the type of the handlers it offers. It
 never subscribes itself.
 [`register-event-subscribers.ts`](../../ghost/core/register-event-subscribers.ts)
 connects each event to its handlers in `registerInInitServices`, which boot
-calls once every service in `initServices` has initialized. A subscriber
-registered there misses an event emitted earlier in `initServices`, so check
-whether the event is emitted during boot.
+calls in `initServices` once the subscribers' dependencies have initialized
+and before jobs start. A subscriber registered there misses an event emitted
+earlier in boot, so check whether the event is emitted during boot.
 
 A service root that emits takes the bus as
 `Pick<SiteDependencies, 'eventBus'>` and passes it to the classes that emit,
@@ -114,8 +117,12 @@ no code does today.
 - **An invalid payload throws in tests.** In production a payload that fails
   its schema is logged and still delivered. The shared test setup calls
   `setThrowOnValidationError(true)` on boot's bus before each test, so the
-  emit throws instead. A test that builds its own `EventBus` calls it too, or
-  gives the bus a stubbed logger and asserts `warn` is not called.
+  emit throws instead. A legacy subscriber around the emit, such as the
+  suppression list's bounce listener or link tracking's redirect listener,
+  catches and logs that error, so a test of a port asserts the port's effect
+  and does not rely on the throw. A test that builds its own `EventBus` calls
+  `setThrowOnValidationError(true)` too, or gives the bus a stubbed logger and
+  asserts `warn` is not called.
 - **Get boot's bus from `getEventBus()`.** `provideEventBus()` keeps the bus
   on `globalThis`, so a test reaches the bus boot built whichever copy of the
   module it loads. A unit test of a root builds its own `EventBus` and passes
@@ -147,12 +154,14 @@ time:
   [`routing/events.ts`](../../ghost/core/frontend/services/routing/events.ts).
 
 [`ghost/core/legacy-event-inventory.yaml`](../../ghost/core/legacy-event-inventory.yaml)
-lists every file that still imports, emits to or subscribes to one of them.
-It is the list of what is left.
+lists the files that still import, emit to or subscribe to one of them, in
+the call forms its scanner recognizes. It is the list of what is left.
 [`legacy-event-inventory.test.ts`](../../ghost/test/unit/legacy-event-inventory.test.ts)
 scans Core and fails when the file and the code differ in either direction,
-so a new use of a legacy mechanism has to be added to the file, where a
-reviewer sees it. The list should only get shorter.
+so a new use in a recognized form has to be added to the file, where a
+reviewer sees it. A use written another way, such as the domain events bus
+under a variable name the scanner does not know, can escape it, so the scan
+is a guard and not proof. The list should only get shorter.
 
 To port an event:
 
