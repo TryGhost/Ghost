@@ -27,8 +27,6 @@ function getHeadingTransformers() {
 const KoenigNestedEditor = ({
     initialEditor,
     initialEditorState,
-    initialTheme,
-    markdownTransformers: customMarkdownTransformers = null,
     placeholderText = '',
     textClassName = '',
     placeholderClassName = '',
@@ -48,13 +46,12 @@ const KoenigNestedEditor = ({
     // editable (skipEditableListener).
     const hasLists = initialEditor.hasNodes([ListNode, ListItemNode]);
     const hasHeadings = initialEditor.hasNodes([HeadingNode]);
-    const markdownTransformers = customMarkdownTransformers ?? (hasHeadings ? getHeadingTransformers() : (hasLists ? BASIC_TRANSFORMERS : MINIMAL_TRANSFORMERS));
+    const markdownTransformers = hasHeadings ? getHeadingTransformers() : (hasLists ? BASIC_TRANSFORMERS : MINIMAL_TRANSFORMERS);
 
     return (
         <KoenigNestedComposer
             initialEditor={initialEditor}
             initialEditorState={initialEditorState}
-            initialTheme={initialTheme}
             skipEditableListener={true}
         >
             <KoenigComposableEditor
