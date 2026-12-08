@@ -6,20 +6,21 @@ import ProductPlaceholderIcon from '../../assets/icons/kg-product-placeholder.sv
 import React from 'react';
 import VideoPlaceholderIcon from '../../assets/icons/kg-video-placeholder.svg?react';
 import clsx from 'clsx';
+import type {SvgIcon} from '../../types/SvgIcon';
 
-export const PLACEHOLDER_ICONS: Record<string, React.ComponentType<React.SVGProps<SVGSVGElement>>> = {
+export const PLACEHOLDER_ICONS = {
     image: ImgPlaceholderIcon,
     gallery: GalleryPlaceholderIcon,
     video: VideoPlaceholderIcon,
     audio: AudioPlaceholderIcon,
     file: FilePlaceholderIcon,
     product: ProductPlaceholderIcon
-};
+} satisfies Record<string, SvgIcon>;
 
-export type MediaPlaceholderIcon = 'image' | 'gallery' | 'video' | 'audio' | 'file' | 'product';
+export type MediaPlaceholderIcon = keyof typeof PLACEHOLDER_ICONS;
 export type MediaPlaceholderSize = 'xsmall' | 'small' | 'medium' | 'large';
 
-export const CardText = ({text, type}: {text: string; type?: string}) => (
+export const CardText = ({text, type}: {text: string; type?: 'image' | 'button'}) => (
     <span
         className={clsx(
             'text-center font-sans text-sm font-semibold text-grey-800 transition-all group-hover:text-grey-800',
