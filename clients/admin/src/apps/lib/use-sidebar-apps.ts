@@ -16,8 +16,8 @@ export interface SidebarApp {
 export interface SidebarApps {
   /** False until the installations have loaded, and if they fail to. */
   visible: boolean;
-  /** On the Apps page itself, where the eyebrow is the current page. */
-  onAppsPage: boolean;
+  /** The eyebrow is the current page: on Apps, and on Browse once Browse isn't listed. */
+  appsActive: boolean;
   /**
    * Browse, listed under the eyebrow only until an app is installed. After that, Browse is
    * reached from the Apps page.
@@ -82,13 +82,15 @@ export function useSidebarApps(): SidebarApps {
     : [...pinned, ...unpinned.filter((installation) => installation.id === openId)];
 
   const visible = visibleToUser && pins.isLoaded;
+  const onBrowsePage = isBrowsePage(pathname);
+  const browse =
+    visible && installations.length === 0
+      ? { to: BROWSE_ROUTE, isActive: onBrowsePage }
+      : undefined;
   return {
     visible,
-    onAppsPage,
-    browse:
-      visible && installations.length === 0
-        ? { to: BROWSE_ROUTE, isActive: isBrowsePage(pathname) }
-        : undefined,
+    appsActive: onAppsPage || (onBrowsePage && !browse),
+    browse,
     apps: listed.map((installation) => ({
       installation,
       to: appRoute(installation.id),

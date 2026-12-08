@@ -175,7 +175,7 @@ const TilePattern: React.FC = () => {
 export const BrowseHeader: React.FC = () => (
   <header className="relative isolate py-16 sm:py-20">
     <TilePattern />
-    <Container size="page">
+    <Container className="px-(--page-gutter)" size="page">
       <Stack align="center" className="mx-auto max-w-xl text-center" gap="md">
         {/* The breadcrumb sits close above the title, as its eyebrow */}
         <Stack align="center" gap="sm">
@@ -192,9 +192,10 @@ export const BrowseHeader: React.FC = () => (
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
+          {/* The sizes carry the line height, since tailwind-merge drops `leading` before a size */}
           <Text
             as="h1"
-            className="text-4xl font-title tracking-[-0.03em] text-balance sm:text-5xl"
+            className="text-4xl/none font-title tracking-[-0.03em] text-balance sm:text-5xl/none"
             leading="none"
           >
             Tailor Ghost to your needs with apps

@@ -96,7 +96,7 @@ function NavApp({
  * Browse stands in for them.
  */
 function NavApps(props: React.ComponentProps<typeof SidebarGroup>) {
-  const { visible, onAppsPage, browse, apps, canPinMore, setPinned } = useSidebarApps();
+  const { visible, appsActive, browse, apps, canPinMore, setPinned } = useSidebarApps();
 
   if (!visible) {
     return null;
@@ -104,7 +104,7 @@ function NavApps(props: React.ComponentProps<typeof SidebarGroup>) {
 
   return (
     <NavGroup data-testid="nav-apps" {...props}>
-      <NavGroup.LabelLink isActive={onAppsPage} to="/apps">
+      <NavGroup.LabelLink isActive={appsActive} to="/apps">
         Apps
       </NavGroup.LabelLink>
       {browse && (

@@ -136,6 +136,15 @@ describe('Apps in the sidebar', () => {
     await renderAdminApp('/apps/browse', { labs });
 
     await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarLink()).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks Apps as the current page on Browse once an app is installed', async () => {
+    fakeInstallations([app(1)]);
+    await renderAdminApp('/apps/browse', { labs });
+
+    await expect.element(appsScreen.sidebarLink()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
   });
 
   it('drops Browse from the sidebar once an app is installed', async () => {

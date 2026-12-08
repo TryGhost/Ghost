@@ -12,7 +12,7 @@ import { BrowseHeader } from './components/browse-header';
 export const AppsBrowse: React.FC = () => (
   <Box className="size-full" data-testid="apps-browse-page">
     <BrowseHeader />
-    <Container className="pb-16" size="page">
+    <Container className="px-(--page-gutter) pb-16" size="page">
       <EmptyIndicator
         description="Apps you can install will show up here."
         title="No apps to browse yet"
