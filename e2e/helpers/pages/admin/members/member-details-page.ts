@@ -127,7 +127,8 @@ export class MemberDetailsPage extends AdminPage {
     this.hideCommentsCheckbox = this.disableCommentingModal.getByRole('switch', {
       name: 'Hide all previous comments',
     });
-    this.commentingDisabledIndicator = page.getByText('Comments disabled');
+    // One line of text, or with admin7Design on, a "Comments" label over "Disabled".
+    this.commentingDisabledIndicator = page.getByText(/^Comments\s*disabled$/i);
 
     this.screenTitle = page.getByTestId(memberDetailTitle);
     this.logoutConfirmModal = page.getByRole('alertdialog', {
@@ -216,6 +217,15 @@ export class MemberDetailsPage extends AdminPage {
     await this.subscriptionActionsButton.first().click();
     await this.removeComplimentaryButton.click();
     await this.page.getByRole('button', { name: 'Remove', exact: true }).click();
+  }
+
+  /**
+   * A signup detail in the member's sidebar. Reads "Source — Direct" on one line, or with
+   * admin7Design on, a "Source" label over "Direct".
+   */
+  signupDetail(label: 'Source' | 'Page', value: string): Locator {
+    const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return this.page.getByText(new RegExp(`^${label}\\s*—?\\s*${escaped}$`));
   }
 
   async clickNewsletterSubscriptionToggle(index: number = 0) {
