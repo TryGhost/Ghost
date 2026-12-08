@@ -10,7 +10,6 @@ workflow, architecture, and practice guidance lives in the
 Start with:
 
 - [Development setup](docs/contributing/development-setup.md)
-- [Code style guide](docs/practices/code-style-guide.md)
 - [Contribution workflow](docs/contributing/workflow.md)
 - [Codebase direction](docs/codebase/direction.md)
 - [Monorepo structure](docs/codebase/monorepo-structure.md)
@@ -20,6 +19,8 @@ Start with:
 
 ## Required workflow
 
+- Before writing or reviewing TS/JS, read the
+  [code style guide](docs/practices/code-style-guide.md).
 - Always use `pnpm`, never npm or Yarn. External dependency versions belong in
   the catalogs in `pnpm-workspace.yaml`; workspace dependencies use
   `workspace:` versions.
