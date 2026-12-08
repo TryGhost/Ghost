@@ -93,16 +93,17 @@ To add one: a folder `explorations/exploration-<n>/` and an entry in
 
 Running:
 
-- **Exploration 1**: open layouts on Overview and Web traffic.
-- **Exploration 2**: Exploration 1 on white cards over a warm grey page,
-  with a white left nav.
-- **Exploration 3**: Exploration 1 with Recent posts on Overview, an
-  editorial 50/50 (the latest post as the lead, the next three beside it),
-  in place of the latest post and Top posts. Its post analytics is laid out
-  like member detail: a new header, open Web and Newsletter sections, and a
-  right column with Growth, the gift link and the post's details.
-- **Exploration 4**: Exploration 2, carried forward. Member detail's text
-  styles on Overview, and the latest post as a lavender feature card.
+- **Exploration 3**: open layouts across Analytics in member detail's
+  styles. Overview has the latest post, Top posts as Posts rows and help
+  links; Web traffic, Newsletters and Growth have their own versions. Its
+  post analytics is laid out like member detail: a header with the actions
+  in line with the breadcrumbs that collapses on scroll, open sections, and
+  a right column with the post's details and its gift link.
+
+Explorations 1, 2 and 4 were removed to share Exploration 3 on its own; the
+branch `zach-analytics-proto-all-explorations` keeps all four. The parts of
+Exploration 1 that Exploration 3 was built on live in
+`explorations/exploration-3/base/`.
 
 ## Data scenarios
 

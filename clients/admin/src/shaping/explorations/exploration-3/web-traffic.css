@@ -1,7 +1,7 @@
 /* EXPLORATION ONLY (shaping/explorations): Exploration 3, Web traffic.
    Its labels in member detail's stat-label style (Shade's styles.css): 13px,
    regular, in the secondary text colour, in place of Exploration 1's 14px
-   muted labels (exploration-1/type.ts). */
+   muted labels (base/type.ts). */
 
 /* Each list's title row as a member detail section heading: the title in
    the 21px section-heading (Shade's styles.css), then the hairline 16px
@@ -32,7 +32,7 @@
   font-feature-settings: 'dlig', 'zero', 'ss01', 'ss02', 'cv10', 'cv06';
 }
 
-/* Locations' title is swapped in by its ::before (exploration-1/
+/* Locations' title is swapped in by its ::before (base/
    web-traffic.css), so the element itself stays at 0 */
 .exploration-3-web
   [data-breakdown]
@@ -67,7 +67,7 @@
 }
 
 /* The KPI tabs' labels ("Unique visitors", "Total views"), muted until hover
-   or focus in Exploration 1 (exploration-1/web-traffic.css) */
+   or focus in Exploration 1 (base/web-traffic.css) */
 .exploration-3-web.web-open-layout .web-open-kpis [role='tab'] [data-type='value'] {
   color: var(--text-secondary) !important;
   font-size: 13px;
@@ -82,7 +82,7 @@
 
 /* Newsletters' and Growth's KPI tabs' labels too ("Subscribers", "Free
    members"…),
-   muted until hover or focus in Exploration 1 (exploration-1/
+   muted until hover or focus in Exploration 1 (base/
    exploration.css) */
 .exploration-3-web
   .rounded-card:is([data-testid='newsletters-card'], [data-testid='total-members-card'])
@@ -100,7 +100,7 @@
 }
 
 /* The KPI tabs' trends (Growth, Newsletters) sit on the number's baseline
-   (exploration-1/exploration.css), which leaves them 4px below the number
+   (base/exploration.css), which leaves them 4px below the number
    and the tab row 4px taller than Web traffic's, which has none. Their
    margin takes the overhang back, so the tabs are the number's height and
    the chart and sections below line up on every tab. */
@@ -111,7 +111,7 @@
 }
 
 /* The column labels in each list's title row ("Visitors",
-   exploration-1/visitors-header.tsx, Locations' copy of it, and Emails'
+   base/visitors-header.tsx, Locations' copy of it, and Emails'
    sortable columns) in Shade's column header style (column-label in
    Shade's styles.css): 10px, medium, tracked, uppercase. Post analytics
    Overview's sources list (post-analytics/web-section.tsx) too. */

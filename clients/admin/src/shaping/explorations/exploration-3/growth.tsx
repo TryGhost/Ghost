@@ -1,4 +1,4 @@
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import './web-traffic.css';
 import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import GrowthKPIs from '@/analytics/views/stats/growth/components/growth-kpis';

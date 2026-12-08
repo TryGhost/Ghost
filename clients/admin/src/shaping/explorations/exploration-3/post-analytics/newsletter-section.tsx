@@ -1,4 +1,4 @@
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import React, { useMemo } from 'react';
 import PendingSendEmpty from '@/posts/analytics/email-sending-status/pending-send-empty';
 import {
@@ -18,9 +18,9 @@ import {
 import { LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
 import { type Post } from '@tryghost/admin-x-framework/api/posts';
 import { useNavigate } from '@tryghost/admin-x-framework';
-import { CAPS_LABEL } from '@/shaping/explorations/exploration-1/type';
+import { CAPS_LABEL } from '@/shaping/explorations/exploration-3/base/type';
 import { Section, StatList, StatRow } from './section';
-import { ViewAllButton } from '@/shaping/explorations/exploration-1/visitors-header';
+import { ViewAllButton } from '@/shaping/explorations/exploration-3/base/visitors-header';
 import { cleanTrackedUrl } from '@/posts/analytics/utils/link-helpers';
 import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
 import { usePostTopLinks } from '@/posts/analytics/hooks/use-post-top-links';
@@ -44,7 +44,7 @@ export const TopLinksList: React.FC<{ postId: string; clicked: number }> = ({
 
   return (
     <>
-      {/* Built like Web traffic's Breakdown lists (exploration-1/
+      {/* Built like Web traffic's Breakdown lists (base/
         sources-card.tsx), opened up by web-traffic.css under
         .web-open-layout: a 17px title with the up-right "View all"
         arrow (the Newsletter tab), "Members" at the right, then the

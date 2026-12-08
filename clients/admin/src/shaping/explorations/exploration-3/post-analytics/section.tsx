@@ -9,7 +9,7 @@ import { LucideIcon, cn } from '@tryghost/shade/utils';
 // under a single hairline (Card's `ruled` variant), no box, no padding.
 //
 // A section with somewhere to go (`href`, its tab) works like the Analytics
-// Overview's stat cards (exploration-1/overview-kpis.tsx): the title is the
+// Overview's stat cards (base/overview-kpis.tsx): the title is the
 // link, and hovering the section raises a right arrow after it, through a
 // mask. Sections mark themselves `group/section` for it.
 
@@ -60,7 +60,7 @@ export const Section: React.FC<{
 // A post tab's headline number (Growth, Newsletter), as the Analytics
 // Overview's stat cards: the 13px stat-label over a 32px number. With
 // somewhere to go, the label is the link and a right arrow rises after it on
-// hover (exploration-1/overview-kpis.tsx). `color` leads the label with its
+// hover (base/overview-kpis.tsx). `color` leads the label with its
 // chart colour's square.
 export const LinkedStat: React.FC<{
   label: string;

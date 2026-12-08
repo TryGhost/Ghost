@@ -1,13 +1,13 @@
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import '@/shaping/explorations/exploration-3/web-traffic.css';
 import DateRangeSelect from '@/shared/analytics/date-range-select';
 import LocationsCard from '@/analytics/views/stats/locations/components/locations-card';
 import PostAnalyticsContent from '@/posts/analytics/components/post-analytics-content';
 import PostAnalyticsHeader from '@/posts/analytics/components/post-analytics-header';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
+import SourcesCard from '@/shaping/explorations/exploration-3/base/sources-card';
 import StatsFilter from '@/shared/analytics/stats-filter';
-import WebKPIs from '@/shaping/explorations/exploration-1/web-kpis';
+import WebKPIs from '@/shaping/explorations/exploration-3/base/web-kpis';
 import {
   BarChartLoadingIndicator,
   EmptyIndicator,
@@ -191,7 +191,7 @@ const PostWeb: React.FC = () => {
           <div className="web-open-layout exploration-3-web flex flex-col gap-18 [--text-section-heading:var(--text-section-heading-lg)]">
             <WebKPIs data={kpiData as KpiDataItem[] | null} isLoading={false} range={chartRange} />
             {/* data-breakdown titles Locations "Locations"
-                (exploration-1/web-traffic.css) */}
+                (base/web-traffic.css) */}
             <div className="flex flex-col gap-18" data-breakdown>
               <SourcesCard
                 data={sourcesData}

@@ -6,7 +6,7 @@ import PostAnalyticsContent from '@/posts/analytics/components/post-analytics-co
 import PostAnalyticsHeader from '@/posts/analytics/components/post-analytics-header';
 import WebSection from './web-section';
 import GrowthSection from './growth-section';
-import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
+import SourcesCard from '@/shaping/explorations/exploration-3/base/sources-card';
 import { TopLinksList } from './newsletter-section';
 import { BarChartLoadingIndicator } from '@tryghost/shade/components';
 import { KPI_METRICS } from '@/posts/analytics/web/components/kpi-metrics';

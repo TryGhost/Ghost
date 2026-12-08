@@ -1,8 +1,8 @@
 import './post-analytics.css';
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import '@/shaping/explorations/exploration-3/web-traffic.css';
 import React, { useMemo } from 'react';
-import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
+import SourcesCard from '@/shaping/explorations/exploration-3/base/sources-card';
 import { BarChartLoadingIndicator, Skeleton } from '@tryghost/shade/components';
 import { type BaseSourceData } from '@tryghost/admin-x-framework';
 import { GhAreaChart, type GhAreaChartDataItem } from '@tryghost/shade/patterns';
@@ -84,7 +84,7 @@ const WebSection: React.FC<WebSectionProps> = ({
           )}
         </div>
 
-        {/* Web traffic's Sources list (exploration-1/sources-card.tsx, opened
+        {/* Web traffic's Sources list (base/sources-card.tsx, opened
             up by web-traffic.css under .web-open-layout): a 17px title with
             the up-right "View all" arrow (the full list in a sheet),
             "Visitors" at the right, then the rows, with no bars */}

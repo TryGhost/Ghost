@@ -2,7 +2,7 @@ import './overview.css';
 import HelpBanner from './help-banner';
 import React from 'react';
 import RecentPosts from './recent-posts';
-import { OverviewExploration } from '@/shaping/explorations/exploration-1/overview';
+import { OverviewExploration } from '@/shaping/explorations/exploration-3/base/overview';
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //

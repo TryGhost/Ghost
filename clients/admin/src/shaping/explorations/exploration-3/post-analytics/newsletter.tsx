@@ -1,4 +1,4 @@
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import '@/shaping/explorations/exploration-3/web-traffic.css';
 import Feedback from '@/posts/analytics/newsletter/components/feedback';
 import PendingSendEmpty from '@/posts/analytics/email-sending-status/pending-send-empty';

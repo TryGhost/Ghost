@@ -1,7 +1,7 @@
 /* EXPLORATION ONLY (shaping/explorations): Exploration 3, post analytics.
    The Unique visitors chart in Web traffic's top-chart style
-   (exploration-1/web-traffic.css, and Growth and Newsletters' copy in
-   exploration-1/exploration.css): the plot on the content edge with the
+   (base/web-traffic.css, and Growth and Newsletters' copy in
+   base/exploration.css): the plot on the content edge with the
    y-axis numbers over it, no gridlines, no dates or baseline, and the hover
    popover in one text style. --plot-start (the chart's 4px margin plus its
    y-axis) is set by GhAreaChart on [data-chart]. */

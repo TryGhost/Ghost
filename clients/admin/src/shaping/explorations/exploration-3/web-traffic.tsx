@@ -1,15 +1,15 @@
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import './web-traffic.css';
 import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import LocationsCard from '@/analytics/views/stats/locations/components/locations-card';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
+import SourcesCard from '@/shaping/explorations/exploration-3/base/sources-card';
 import StatsFilter from '@/shared/analytics/stats-filter';
 import StatsHeader from '@/analytics/views/stats/layout/stats-header';
 import StatsLayout from '@/analytics/views/stats/layout/stats-layout';
 import StatsView from '@/analytics/views/stats/layout/stats-view';
-import TopContent from '@/shaping/explorations/exploration-1/top-content';
-import WebKPIs from '@/shaping/explorations/exploration-1/web-kpis';
+import TopContent from '@/shaping/explorations/exploration-3/base/top-content';
+import WebKPIs from '@/shaping/explorations/exploration-3/base/web-kpis';
 import type { KpiDataItem } from '@/analytics/views/stats/web/components/web-kpis';
 import { NavbarActions } from '@tryghost/shade/components';
 import { useTinybirdQuery } from '@tryghost/admin-x-framework';
@@ -24,7 +24,7 @@ import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
-// Exploration 3, Web traffic: Exploration 1's (exploration-1/web-traffic.tsx)
+// Exploration 3, Web traffic: Exploration 1's
 // in member detail's section style (members/detail/member-detail.tsx): each
 // list a section, titled in the 21px section-heading over a hairline, 72px
 // between sections, and labels in stat-label's 13px secondary text
@@ -214,7 +214,7 @@ const WebOpenLayout: React.FC = () => {
               member detail's sidebar (Engagement). A vertical hairline
               between them, 40px either side. Then Locations on its own row,
               its list 320px wide too, the map in the rest. data-breakdown titles Locations "Locations"
-              (exploration-1/web-traffic.css). */}
+              (base/web-traffic.css). */}
           <div className="flex flex-col gap-18" data-breakdown>
             <div className="flex flex-col gap-18 lg:flex-row lg:gap-0">
               <div className="min-w-0 lg:flex-1 lg:border-r lg:border-border lg:pr-10">

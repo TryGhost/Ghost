@@ -1,4 +1,4 @@
-import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/base/web-traffic.css';
 import './web-traffic.css';
 import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import EmailsList from './emails-list';
@@ -22,7 +22,7 @@ import {
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
-// Exploration 3's Newsletters: Exploration 1's (exploration-1/newsletters.tsx)
+// Exploration 3's Newsletters: Exploration 1's
 // in its Web traffic's member detail styles (web-traffic.tsx and .css):
 // Emails a section of its own, titled in the 21px section-heading over a
 // hairline, 72px under the chart, and labels in stat-label's 13px secondary

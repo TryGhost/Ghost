@@ -4,7 +4,7 @@ import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { formatPostTime } from '@/posts/list/post-time';
 import { type LatestPostWithStats } from '@/analytics/hooks/use-latest-post-stats';
 import { type Post, getPostMetricsToDisplay, trackEvent } from '@tryghost/admin-x-framework';
-import { CAPS_LABEL } from '@/shaping/explorations/exploration-1/type';
+import { CAPS_LABEL } from '@/shaping/explorations/exploration-3/base/type';
 import {
   Badge,
   Button,
@@ -26,8 +26,7 @@ import {
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
-// Exploration 3's latest post, in Exploration 4's layout (exploration-4/
-// latest-post-box.tsx): the feature image full bleed with a "Latest" badge
+// Exploration 3's latest post, in the former Exploration 4's layout: the feature image full bleed with a "Latest" badge
 // on it, the title and byline, Edit and Share as round icon buttons under
 // them, a rule, Members and Unique visitors, and "View analytics" pinned to
 // the bottom. Exploration 3's own colours: the grey box (gray-100) with the

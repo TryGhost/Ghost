@@ -42,7 +42,7 @@ import type { TopPostStatItem } from '@tryghost/admin-x-framework/api/stats';
 // web-traffic.css styles it the same way). Its title names what's shown,
 // "Top posts & pages" to start, and the chevron after it switches between
 // posts & pages, posts, pages and sources, as Exploration 1's Top content
-// (exploration-1/top-content.tsx). The title row carries the column labels,
+// (base/top-content.tsx). The title row carries the column labels,
 // Analytics' SortButton, which sort the list. Each row is one line: its
 // type's icon (a source's favicon) and its title, then its numbers.
 

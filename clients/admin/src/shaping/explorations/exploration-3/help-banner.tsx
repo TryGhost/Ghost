@@ -1,11 +1,11 @@
-import BannerGraphic from '@/shaping/explorations/exploration-1/assets/dashboard-graphics.png';
+import BannerGraphic from '@/shaping/explorations/exploration-3/base/assets/dashboard-graphics.png';
 import React from 'react';
 import { LucideIcon } from '@tryghost/shade/utils';
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
 // Exploration 3's help links at the bottom of Overview: Exploration 1's
-// (exploration-1/help-banners.tsx) simplified after Shapeshifter's promo
+// (base/help-banners.tsx) simplified after Shapeshifter's promo
 // blocks (shapeshifter.ghost.org): one block of text, no title or button,
 // and a round white arrow at the far right, over the letterform graphic.
 // The text and arrow in a darker shade of the background (yellow 800 on

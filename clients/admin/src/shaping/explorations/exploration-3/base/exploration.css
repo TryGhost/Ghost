@@ -1,27 +1,28 @@
-/* EXPLORATION ONLY (shaping/explorations): Exploration 1, on every Analytics
-   tab. Applies while the menu's View is Exploration 1 or one built on it
-   (data-shaping-family, set in view.ts).
+/* EXPLORATION ONLY (shaping/explorations): Exploration 3's base, on every
+   Analytics tab: Exploration 1's screen-wide styles, which Exploration 3
+   was built on. Applies while the menu's View is Exploration 3
+   (data-shaping-view, set in view.ts).
 
    Vertical rhythm: 60px between sections (up from 48px, the rough average of the Vision
    prototype's spacing), and between rows of the side-by-side grids. Column
    gaps stay as they are. */
 
-[data-shaping-family~='exploration-1'] [data-stats-content],
-[data-shaping-family~='exploration-1'] [data-stats-content] > .gap-6 {
+[data-shaping-view='exploration-3'] [data-stats-content],
+[data-shaping-view='exploration-3'] [data-stats-content] > .gap-6 {
   row-gap: 6rem;
 }
 
 /* And 60px from the header's tabs down to the first section. The header
    ends 16px under its tabs (the Navbar's pb-4), so the content adds 44px.
    Sections start flush at their top edge, so this is the visible gap. */
-[data-shaping-family~='exploration-1'] [data-stats-content] {
+[data-shaping-view='exploration-3'] [data-stats-content] {
   padding-top: 4.4rem;
 }
 
 /* One caps label style everywhere (type.ts): the metric labels Planned sets
    in 12px mono (Shade's analyticsProtoLabel, on metric cards and KPI tabs)
    are 14px sans regular here instead */
-[data-shaping-family~='exploration-1'] .analytics-proto\:font-mono {
+[data-shaping-view='exploration-3'] .analytics-proto\:font-mono {
   font-family: var(--font-sans);
   font-size: var(--text-md);
   font-weight: 400;
@@ -32,7 +33,7 @@
 /* Every image in Analytics and post analytics has 2px corners: feature
    images, post thumbnails (often background images), their placeholders,
    source favicons and flags */
-[data-shaping-family~='exploration-1']
+[data-shaping-view='exploration-3']
   :is([data-stats-content], [data-post-analytics])
   :is(img, [style*='background-image'], .bg-muted.rounded-sm) {
   border-radius: 2px;
@@ -43,14 +44,14 @@
    text-4xl). Planned sets the 28px with !important, so this sits in the
    same layer, where the more specific selector wins. */
 @layer utilities {
-  [data-shaping-family~='exploration-1'] .analytics-proto\:text-3xl\! {
+  [data-shaping-view='exploration-3'] .analytics-proto\:text-3xl\! {
     font-size: var(--text-4xl) !important;
   }
 }
 
 /* Chart colour indicators are squares, not dots: the dot before each KPI
    tab's label (Growth, Newsletters, post analytics) */
-[data-shaping-family~='exploration-1'] [role='tab'] [data-type='value'] > .rounded-full {
+[data-shaping-view='exploration-3'] [role='tab'] [data-type='value'] > .rounded-full {
   border-radius: 0;
 }
 
@@ -58,7 +59,7 @@
    4px inside each side of its box (its left/right margin), which put 48px
    between the charts against the 40px between the columns (and between the
    latest post and Top posts below). Widened by those 4px each side. */
-[data-shaping-family~='exploration-1'] [data-overview-kpis] [data-chart] {
+[data-shaping-view='exploration-3'] [data-overview-kpis] [data-chart] {
   width: calc(100% + 0.8rem);
   margin-left: -0.4rem;
 }
@@ -67,11 +68,11 @@
    range, which the date filter above already names, and the hover popover
    gives each day's date. Their 30px strip below the plot is pulled out too,
    so the gap to the next section starts at the fill's bottom edge. */
-[data-shaping-family~='exploration-1'] [data-overview-kpis] [data-chart] {
+[data-shaping-view='exploration-3'] [data-overview-kpis] [data-chart] {
   margin-bottom: -3rem;
 }
 
-[data-shaping-family~='exploration-1']
+[data-shaping-view='exploration-3']
   [data-overview-kpis]
   .recharts-xAxis
   .recharts-cartesian-axis-tick {
@@ -82,7 +83,7 @@
    side by side, from lg): on the Overview stat cards and every tab's top
    chart tabs (Growth, Newsletters, post analytics) */
 @media (min-width: 1024px) {
-  [data-shaping-family~='exploration-1']
+  [data-shaping-view='exploration-3']
     :is([data-overview-kpis], [role='tab'])
     div:has(> [data-slot='metric-value-number']) {
     align-items: baseline;
@@ -90,9 +91,7 @@
 
   /* Nudged 2px up off the baseline, to sit optically level (the tabs' own
      2px top margin dropped, so it doesn't shift the baseline) */
-  [data-shaping-family~='exploration-1']
-    :is([data-overview-kpis], [role='tab'])
-    .group\/trend-badge {
+  [data-shaping-view='exploration-3'] :is([data-overview-kpis], [role='tab']) .group\/trend-badge {
     position: relative;
     top: -0.2rem;
     margin-top: 0;
@@ -101,7 +100,7 @@
 
 /* Overview stat card charts: no baseline under the chart, as on Web
    traffic; the fill's edge already marks it */
-[data-shaping-family~='exploration-1']
+[data-shaping-view='exploration-3']
   [data-overview-kpis]
   .recharts-xAxis
   .recharts-cartesian-axis-line {
@@ -113,22 +112,22 @@
    TrendBadge, on the Overview stat cards and every KPI tab. Up is green 600
    (the success colour, green 500, is too light as text alone), down red,
    the same muted grey when flat (and no caret). */
-[data-shaping-family~='exploration-1'] .group\/trend-badge {
+[data-shaping-view='exploration-3'] .group\/trend-badge {
   gap: 0.4rem;
   padding: 0;
   background: transparent;
   font-size: var(--text-sm);
 }
 
-[data-shaping-family~='exploration-1'] .group\/trend-badge.bg-state-success\/10 {
+[data-shaping-view='exploration-3'] .group\/trend-badge.bg-state-success\/10 {
   color: var(--color-green-600);
 }
 
-[data-shaping-family~='exploration-1'] .group\/trend-badge > svg {
+[data-shaping-view='exploration-3'] .group\/trend-badge > svg {
   display: none;
 }
 
-[data-shaping-family~='exploration-1']
+[data-shaping-view='exploration-3']
   .group\/trend-badge:is(.bg-state-success\/10, .bg-state-danger\/10)::before {
   content: '';
   order: -1;
@@ -138,11 +137,11 @@
   background: currentColor;
 }
 
-[data-shaping-family~='exploration-1'] .group\/trend-badge.bg-state-success\/10::before {
+[data-shaping-view='exploration-3'] .group\/trend-badge.bg-state-success\/10::before {
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
-[data-shaping-family~='exploration-1'] .group\/trend-badge.bg-state-danger\/10::before {
+[data-shaping-view='exploration-3'] .group\/trend-badge.bg-state-danger\/10::before {
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
@@ -153,7 +152,7 @@
    on the edge too, with the y-axis numbers over it. The plot's start comes
    from the chart (--plot-start, set by GhAreaChart and Newsletters' bar
    chart). */
-[data-shaping-family~='exploration-1']
+[data-shaping-view='exploration-3']
   :is([data-testid='total-members-card'], [data-testid='newsletters-card']) {
   border: 0;
   border-radius: 0;
@@ -254,7 +253,7 @@
 /* The top charts (Web traffic, Growth, Newsletters): no gridlines
    (Newsletters' bar charts draw them), just the line, fill or bars and the
    y-axis values over the plot. */
-[data-shaping-family~='exploration-1']
+[data-shaping-view='exploration-3']
   :is(.web-open-chart, [data-testid='total-members-card'], [data-testid='newsletters-card'])
   [data-chart] {
   & .recharts-cartesian-grid-horizontal {

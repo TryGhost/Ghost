@@ -31,7 +31,7 @@ import {
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
-// Exploration 3: a copy of Exploration 1's (exploration-1/emails-list.tsx)
+// Exploration 3: a copy of Exploration 1's
 // with the column labels as Analytics' SortButton (Shade's TableHeadButton,
 // as Growth's table): column-label caps, the sorted one in the default
 // colour with the sort icon.
