@@ -87,26 +87,33 @@ function NavMenuCollapsibleItem({ ariaLabel, children }: NavMenuCollapsibleItemP
 
 interface NavMenuCollapsibleMenuProps {
   children: React.ReactNode;
+  className?: string;
+  /** Opens and closes around rows that stay put, for a menu that continues a list on show. */
+  inPlace?: boolean;
 }
 
-function NavMenuCollapsibleMenu({ children }: NavMenuCollapsibleMenuProps) {
+function NavMenuCollapsibleMenu(props: NavMenuCollapsibleMenuProps) {
+  const { children, className, inPlace } = props;
   const { expanded, id } = useNavMenuCollapsibleContext();
   const admin7Design = useFeatureFlag('admin7Design');
 
   if (admin7Design) {
-    return (
-      <AnimatedNavMenuCollapsibleMenu expanded={expanded} id={id}>
-        {children}
-      </AnimatedNavMenuCollapsibleMenu>
-    );
+    return <AnimatedNavMenuCollapsibleMenu {...props} expanded={expanded} id={id} />;
   }
 
   return (
     <div
-      className={`grid transition-all duration-200 ease-out ${expanded ? 'grid-rows-[1fr]' : '-mb-px grid-rows-[0fr]'}`}
+      className={cn(
+        'grid transition-all duration-200 ease-out',
+        expanded ? 'grid-rows-[1fr]' : '-mb-px grid-rows-[0fr]',
+        // Hidden once closed, out of reach of the keyboard and screen readers.
+        inPlace && !expanded && 'invisible',
+      )}
       id={id}
     >
-      <div className="flex flex-col gap-px overflow-hidden">{expanded ? children : null}</div>
+      <div className={cn('flex flex-col gap-px overflow-hidden', className)}>
+        {expanded || inPlace ? children : null}
+      </div>
     </div>
   );
 }
@@ -117,8 +124,10 @@ function NavMenuCollapsibleMenu({ children }: NavMenuCollapsibleMenuProps) {
  */
 function AnimatedNavMenuCollapsibleMenu({
   children,
+  className,
   expanded,
   id,
+  inPlace,
 }: NavMenuCollapsibleMenuProps & { expanded: boolean; id: string }) {
   const menuRef = React.useRef<HTMLDivElement>(null);
   const wasExpanded = React.useRef(expanded);
@@ -132,7 +141,7 @@ function AnimatedNavMenuCollapsibleMenu({
     menu.inert = !expanded;
     const opening = expanded && !wasExpanded.current;
     wasExpanded.current = expanded;
-    if (!opening) {
+    if (!opening || inPlace) {
       return;
     }
 
@@ -143,7 +152,11 @@ function AnimatedNavMenuCollapsibleMenu({
     }
 
     // Match the Settings sidebar's row entrances: 300ms, 18ms apart, from 24px left.
-    menu.querySelectorAll<HTMLElement>('[data-sidebar=menu-item]').forEach((row, index) => {
+    // Rows folded away inside the menu take no turn, or the row after them would come in late.
+    const rows = [...menu.querySelectorAll<HTMLElement>('[data-sidebar=menu-item]')].filter(
+      (row) => !row.closest('[inert]'),
+    );
+    rows.forEach((row, index) => {
       animations.current.push(
         row.animate(
           [
@@ -159,7 +172,7 @@ function AnimatedNavMenuCollapsibleMenu({
         ),
       );
     });
-  }, [expanded]);
+  }, [expanded, inPlace]);
 
   React.useEffect(() => () => animations.current.forEach((animation) => animation.cancel()), []);
 
@@ -178,6 +191,7 @@ function AnimatedNavMenuCollapsibleMenu({
         className={cn(
           'min-h-0 overflow-hidden transition-opacity duration-150 motion-reduce:transition-none',
           expanded ? 'opacity-100' : 'opacity-0',
+          className,
         )}
         gap="none"
       >
@@ -255,30 +269,72 @@ function NavMenuLabel({ children, ...props }: NavMenuLabelProps) {
   );
 }
 
-type NavSubmenuItemProps = NavMenuLinkProps;
-function NavSubmenuItem({ children, className, ...props }: NavSubmenuItemProps) {
+const NavSubmenuRow = React.forwardRef<
+  HTMLLIElement,
+  React.ComponentPropsWithoutRef<typeof SidebarMenuItem>
+>(({ children, className, ...props }, ref) => {
   const admin7Design = useFeatureFlag('admin7Design');
 
   return (
-    <NavMenuItem
+    <SidebarMenuItem
+      ref={ref}
+      {...props}
       className={cn(
         !admin7Design &&
           'before:absolute before:inset-y-0 before:left-5 before:z-10 before:w-px before:bg-sidebar-accent',
+        className,
       )}
     >
-      <div className="min-w-0 pl-7">
-        <NavMenuItem.Link
-          className={cn(
-            'w-full min-w-0 pl-2 focus-visible:ring-inset',
-            admin7Design && 'font-[425]',
-            className,
-          )}
-          {...props}
-        >
-          {children}
-        </NavMenuItem.Link>
-      </div>
-    </NavMenuItem>
+      <div className="min-w-0 pl-7">{children}</div>
+    </SidebarMenuItem>
+  );
+});
+NavSubmenuRow.displayName = 'NavSubmenuRow';
+
+type NavSubmenuItemProps = NavMenuLinkProps & {
+  row?: Omit<React.ComponentProps<typeof NavSubmenuRow>, 'children'> & {
+    'data-dragging'?: boolean;
+  };
+};
+function NavSubmenuItem({ children, className, row, ...props }: NavSubmenuItemProps) {
+  const admin7Design = useFeatureFlag('admin7Design');
+
+  return (
+    <NavSubmenuRow {...row}>
+      <NavMenuItem.Link
+        className={cn(
+          'w-full min-w-0 pl-2 focus-visible:ring-inset',
+          admin7Design && 'font-[425]',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </NavMenuItem.Link>
+    </NavSubmenuRow>
+  );
+}
+
+function NavSubmenuButton({
+  children,
+  className,
+  ...props
+}: React.ComponentProps<typeof SidebarMenuButton>) {
+  const admin7Design = useFeatureFlag('admin7Design');
+
+  return (
+    <NavSubmenuRow>
+      <SidebarMenuButton
+        className={cn(
+          'w-full min-w-0 pl-2 text-muted-foreground focus-visible:ring-inset',
+          admin7Design && 'font-[425]',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </SidebarMenuButton>
+    </NavSubmenuRow>
   );
 }
 
@@ -305,6 +361,7 @@ function NavMenuButton({ onClick, children, ...props }: NavMenuButtonProps) {
 NavMenuItem.Link = NavMenuLink;
 NavMenuItem.Label = NavMenuLabel;
 NavMenuItem.SubmenuItem = NavSubmenuItem;
+NavMenuItem.SubmenuButton = NavSubmenuButton;
 NavMenuItem.Button = NavMenuButton;
 NavMenuItem.Collapsible = NavMenuCollapsible;
 NavMenuItem.CollapsibleItem = NavMenuCollapsibleItem;
@@ -316,5 +373,6 @@ export {
   NavMenuLink,
   NavMenuLabel,
   NavSubmenuItem,
+  NavSubmenuButton,
   NavMenuButton,
 };

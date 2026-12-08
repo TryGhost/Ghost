@@ -7,6 +7,7 @@ const INTERNAL = { kind: 'internal' };
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
+const { builder: f } = require('../../../../lib/filters');
 
 const messages = {
   stripeNotConnected: 'Missing Stripe connection.',
@@ -528,12 +529,38 @@ module.exports = class MemberBREADService {
   }
 
   /**
+   * Trims the email as sending does, rejecting a padded email another member was saved with.
+   * @param {object} data
+   * @param {{memberId?: string, context: string}} options
+   */
+  async trimEmail(data, { memberId, context }) {
+    if (typeof data.email !== 'string') {
+      return;
+    }
+    const email = data.email.trim();
+    if (email !== data.email) {
+      const owner = await this.memberRepository.get({ email: data.email });
+      if (owner && owner.id !== memberId) {
+        throw new errors.ValidationError({
+          message: tpl(messages.memberAlreadyExists),
+          context,
+          property: 'email',
+        });
+      }
+    }
+    data.email = email;
+  }
+
+  /**
    * @param {object} data
    * @param {object} [allOptions]
    * @param {import('../../../members-metafields').Caller | null} [allOptions.metafieldsFor]
    *   Who the member added is read back for, as `read` takes it.
    */
   async add(data, { metafieldsFor = null, ...options } = {}) {
+    await this.trimEmail(data, {
+      context: 'Attempting to add member with existing email address',
+    });
     const metafields = await this.planStaffMetafields(data, options);
 
     if (!this.stripeService.configured && (data.comped || data.stripe_customer_id)) {
@@ -636,6 +663,10 @@ module.exports = class MemberBREADService {
    *   Who the member edited is read back for, as `read` takes it.
    */
   async edit(data, { metafieldsFor = null, ...options } = {}) {
+    await this.trimEmail(data, {
+      memberId: options.id,
+      context: 'Attempting to edit member with existing email address',
+    });
     delete data.last_seen_at;
 
     const metafields = await this.planStaffMetafields(data, options);
@@ -771,7 +802,7 @@ module.exports = class MemberBREADService {
 
     if (hideComments) {
       await this.commentsService.service.api.bulkUpdateStatus(
-        `member_id:'${memberId}'+status:published`,
+        f.and(f.eq('member_id', memberId), f.eq('status', 'published')),
         'hidden',
       );
     }

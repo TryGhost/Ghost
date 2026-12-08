@@ -71,7 +71,7 @@ describe('PaidAccountActions', () => {
             currency: 'USD',
             interval: 'month',
             offer: null,
-            trialEndAt: trialEndAt,
+            trialEndAt,
             nextPayment: getNextPaymentData({
               originalAmount: 500,
               amount: 500,
@@ -112,7 +112,7 @@ describe('PaidAccountActions', () => {
               amount: 7,
               duration: 'trial',
             },
-            trialEndAt: trialEndAt,
+            trialEndAt,
             nextPayment: getNextPaymentData({
               originalAmount: 500,
               amount: 500,

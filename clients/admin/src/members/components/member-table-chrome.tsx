@@ -22,17 +22,30 @@ export const MembersTableColGroup = ({
   return (
     <colgroup>
       <col
-        className="max-sm:!w-full max-sm:!min-w-0 sm:max-lg:!w-auto sm:max-lg:!min-w-0"
+        className="max-sm:!w-full max-sm:!min-w-0 sm:max-[1440px]:!min-w-0 sm:max-lg:!w-auto lg:max-[1440px]:!w-auto lg:max-[1440px]:!min-w-0"
         style={columnStyles.member}
       />
-      <col className="hidden sm:table-column" style={columnStyles.status} />
+      <col
+        className="hidden sm:table-column lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
+        style={columnStyles.status}
+      />
       {showEmailOpenRate && (
-        <col className="hidden lg:table-column" style={columnStyles.openRate} />
+        <col
+          className="hidden min-[1024px]:table-column lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0"
+          style={columnStyles.openRate}
+        />
       )}
-      <col className="hidden lg:table-column" style={columnStyles.location} />
-      <col className="hidden lg:table-column" style={columnStyles.created} />
+      <col
+        className="hidden lg:max-[1440px]:!w-[140px] lg:max-[1440px]:!min-w-0 min-[1200px]:table-column"
+        style={columnStyles.location}
+      />
+      <col className="hidden min-[1440px]:table-column" style={columnStyles.created} />
       {activeColumns.map((col) => (
-        <col key={col.key} className="hidden lg:table-column" style={columnStyles.dynamic} />
+        <col
+          key={col.key}
+          className="hidden min-[1440px]:table-column"
+          style={columnStyles.dynamic}
+        />
       ))}
     </colgroup>
   );
@@ -64,27 +77,40 @@ export const MembersTableHeader = ({
       <TableRow>
         <TableHead
           ref={memberHeaderRef}
-          className="sticky left-0 z-[70] bg-transparent px-4 [--members-sticky-fade-base:var(--background)]"
+          className="sticky left-0 z-[70] bg-transparent px-4 [--members-sticky-fade-base:var(--background)] lg:max-[1440px]:!w-auto lg:max-[1440px]:!min-w-0"
           style={columnStyles.member}
         >
           Member
         </TableHead>
-        <TableHead className="bg-transparent px-4" style={columnStyles.status}>
+        <TableHead
+          className="bg-transparent px-4 lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
+          style={columnStyles.status}
+        >
           Status
         </TableHead>
         {showEmailOpenRate && (
-          <TableHead className="bg-transparent px-4" style={columnStyles.openRate}>
+          <TableHead
+            className="bg-transparent px-4 max-[1024px]:hidden lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0"
+            style={columnStyles.openRate}
+          >
             Open rate
           </TableHead>
         )}
-        <TableHead className="bg-transparent px-4" style={columnStyles.location}>
+        <TableHead
+          className="bg-transparent px-4 max-[1200px]:hidden lg:max-[1440px]:!w-[140px] lg:max-[1440px]:!min-w-0"
+          style={columnStyles.location}
+        >
           Location
         </TableHead>
-        <TableHead className="bg-transparent px-4" style={columnStyles.created}>
+        <TableHead className="bg-transparent px-4 max-[1440px]:hidden" style={columnStyles.created}>
           Created
         </TableHead>
         {activeColumns.map((col) => (
-          <TableHead key={col.key} className="bg-transparent px-4" style={columnStyles.dynamic}>
+          <TableHead
+            key={col.key}
+            className="bg-transparent px-4 max-[1440px]:hidden"
+            style={columnStyles.dynamic}
+          >
             {col.label}
           </TableHead>
         ))}

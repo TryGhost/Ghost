@@ -144,6 +144,20 @@ function transformNavigationIconUrls(value, transformUrl) {
   return typeof value === 'string' ? JSON.stringify(transformed) : transformed;
 }
 
+/** Whether two JSON lists hold the same entries, in whichever order. */
+function isSameListReordered(previous, next) {
+  try {
+    const [before, after] = [previous, next].map((value) =>
+      JSON.parse(value)
+        .map((entry) => JSON.stringify(entry))
+        .sort(),
+    );
+    return _.isEqual(before, after);
+  } catch {
+    return false;
+  }
+}
+
 // Each setting is saved as a separate row in the database,
 // but the overlying API treats them as a single key:value mapping
 const Settings = ghostBookshelf.Model.extend(
@@ -153,6 +167,19 @@ const Settings = ghostBookshelf.Model.extend(
     actionsCollectCRUD: true,
     actionsResourceType: 'setting',
     actionsExtraContext: ['key', 'group'],
+
+    getAction(event) {
+      // The order of the saved views is a visual preference, and dragging them would fill History
+      if (
+        event === 'edited' &&
+        this.get('key') === 'shared_views' &&
+        isSameListReordered(this.previous('value'), this.get('value'))
+      ) {
+        return;
+      }
+
+      return ghostBookshelf.Model.prototype.getAction.apply(this, arguments);
+    },
 
     emitChange: function emitChange(event, options) {
       const eventToTrigger = 'settings' + '.' + event;

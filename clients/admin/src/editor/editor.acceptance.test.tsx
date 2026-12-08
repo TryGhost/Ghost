@@ -277,7 +277,8 @@ describe('Editor list breadcrumb', () => {
       await expect.element(postsListScreen.filterBar()).toHaveTextContent('Engineering');
       expect(
         listApi.requests.some(
-          (request) => request.filter?.includes('tag:engineering') && request.order === 'title asc',
+          (request) =>
+            request.filter?.includes("tag:'engineering'") && request.order === 'title asc',
         ),
       ).toBe(true);
 

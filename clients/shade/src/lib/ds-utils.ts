@@ -232,7 +232,7 @@ const TONAL_AVATAR_CLASSES = [
   'bg-pink-200 text-pink-800 dark:bg-pink-800 dark:text-pink-200',
 ];
 
-/** The admin7Design initials avatar colours: one palette family picked by the string's hash. */
+/** Initials avatar colours: one palette family picked by the string's hash. */
 export const stringToTonalAvatarClasses = (str: string) =>
   TONAL_AVATAR_CLASSES[Math.abs(stringHash(str)) % TONAL_AVATAR_CLASSES.length];
 

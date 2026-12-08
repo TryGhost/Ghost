@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
 import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 
 const DomainEvents = require('@tryghost/domain-events');
@@ -266,26 +267,18 @@ describe('Staff service root', function () {
       const stripe = require('../../../../../core/server/services/stripe');
       const donations = require('../../../../../core/server/services/donations').default;
       // Stripe saves each donation before it tells the site's staff about it.
-      sandbox.stub(donations, 'service').get(() => ({ save: async () => undefined }));
+      sandbox.stub(donations, 'service').get(() => ({
+        existsByCheckoutSessionId: async () => false,
+        save: async () => undefined,
+      }));
       const donation: DonationCheckout = {
+        sessionId: 'cs_1',
         amount: 1000,
         currency: 'usd',
         customerId: null,
         donor: { name: 'A reader', email: 'reader@example.com' },
         message: null,
-        attribution: {
-          attributionId: null,
-          attributionUrl: null,
-          attributionType: null,
-          referrerSource: null,
-          referrerMedium: null,
-          referrerUrl: null,
-          utmSource: null,
-          utmMedium: null,
-          utmCampaign: null,
-          utmTerm: null,
-          utmContent: null,
-        },
+        attribution: Attribution.parse({}),
       };
       const recordDonation = () => stripe.webhookCommands.donation_checkout(donation);
 

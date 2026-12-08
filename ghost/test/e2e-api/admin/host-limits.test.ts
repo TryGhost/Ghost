@@ -23,8 +23,12 @@ const membersService = require('../../../core/server/services/members') as {
   stripeConnect: StripeConnect;
 };
 const {
-  limitService: limits,
-}: typeof import('../../../core/server/services/limits') = require('../../../core/server/services/limits');
+  getLimitService,
+}: typeof import('../../../core/composition/limits') = require('../../../core/composition/limits');
+// Read when a test runs: boot registers the limit service after this file loads.
+const limits = {
+  isLimited: (name: string) => getLimitService().isLimited(name),
+};
 
 /** What an Admin API request answers with, narrowed to the parts these tests read. */
 interface ApiResponse {

@@ -14,6 +14,7 @@ const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
 const tiersService = require('../../../core/server/services/tiers').default;
 const urlUtils = require('../../../core/shared/url-utils').default;
+const { parseCondition } = require('../../../core/server/lib/filters');
 const { anyErrorId } = matchers;
 
 let membersAgent, adminAgent;
@@ -742,7 +743,7 @@ describe('Gift Subscriptions', function () {
 
       // Verify only one gift record exists for this checkout session
       const gifts = await models.Gift.findAll({
-        filter: `id:'${checkoutSession.metadata.ghost_gift_id}'`,
+        filter: parseCondition(`id:'${checkoutSession.metadata.ghost_gift_id}'`),
       });
 
       assert.equal(gifts.length, 1, 'Should have exactly one gift record');
@@ -839,6 +840,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_refund_test',
             payment_intent: paymentIntentId,
             invoice: null,
+            refunded: true,
           },
         },
       });
@@ -884,6 +886,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_non_gift',
             payment_intent: 'pi_non_gift_charge',
             invoice: null,
+            refunded: true,
           },
         },
       });
@@ -923,6 +926,7 @@ describe('Gift Subscriptions', function () {
             id: 'ch_sub_refund',
             payment_intent: 'pi_sub_charge',
             invoice: 'in_123',
+            refunded: true,
           },
         },
       });
@@ -1311,7 +1315,7 @@ describe('Gift Subscriptions', function () {
             // Verify the paid welcome automation enqueued a run for this gift member
             // (and the free welcome automation did NOT — gift redemption is a paid-tier experience)
             const welcomeRuns = await models.WelcomeEmailAutomationRun.findAll({
-              filter: `member_id:'${member.id}'`,
+              filter: parseCondition(`member_id:'${member.id}'`),
             });
             assert.equal(
               welcomeRuns.length,
@@ -1353,7 +1357,7 @@ describe('Gift Subscriptions', function () {
                 continue;
               }
               const runs = await models.WelcomeEmailAutomationRun.findAll({
-                filter: `welcome_email_automation_id:'${automation.id}'`,
+                filter: parseCondition(`welcome_email_automation_id:'${automation.id}'`),
               });
               for (const run of runs.models) {
                 await models.WelcomeEmailAutomationRun.destroy({ id: run.id });
@@ -1434,7 +1438,7 @@ describe('Gift Subscriptions', function () {
 
             // The existing free member shouldn't have any welcome runs yet
             const runsBefore = await models.WelcomeEmailAutomationRun.findAll({
-              filter: `member_id:'${existingMember.id}'`,
+              filter: parseCondition(`member_id:'${existingMember.id}'`),
             });
             assert.equal(
               runsBefore.length,
@@ -1475,7 +1479,7 @@ describe('Gift Subscriptions', function () {
             // and that the free welcome automation did NOT (gift redemption
             // delivers the paid welcome email regardless of pre-redemption status).
             const welcomeRuns = await models.WelcomeEmailAutomationRun.findAll({
-              filter: `member_id:'${member.id}'`,
+              filter: parseCondition(`member_id:'${member.id}'`),
             });
             assert.equal(
               welcomeRuns.length,
@@ -1514,7 +1518,7 @@ describe('Gift Subscriptions', function () {
                 continue;
               }
               const runs = await models.WelcomeEmailAutomationRun.findAll({
-                filter: `welcome_email_automation_id:'${automation.id}'`,
+                filter: parseCondition(`welcome_email_automation_id:'${automation.id}'`),
               });
               for (const run of runs.models) {
                 await models.WelcomeEmailAutomationRun.destroy({ id: run.id });
@@ -1989,7 +1993,7 @@ describe('Gift Subscriptions', function () {
         });
 
         const runsBefore = await models.WelcomeEmailAutomationRun.findAll({
-          filter: `member_id:'${member.id}'`,
+          filter: parseCondition(`member_id:'${member.id}'`),
         });
 
         const customer = stripeMocker.createCustomer({ email: member.get('email') });
@@ -2014,7 +2018,7 @@ describe('Gift Subscriptions', function () {
         // No new paid welcome run should have been enqueued — the gift redemption
         // already onboarded this member with the paid welcome email.
         const runsAfter = await models.WelcomeEmailAutomationRun.findAll({
-          filter: `member_id:'${member.id}'`,
+          filter: parseCondition(`member_id:'${member.id}'`),
         });
         assert.equal(
           runsAfter.length,
@@ -2024,7 +2028,7 @@ describe('Gift Subscriptions', function () {
       } finally {
         if (paidWelcomeAutomation) {
           const runs = await models.WelcomeEmailAutomationRun.findAll({
-            filter: `welcome_email_automation_id:'${paidWelcomeAutomation.id}'`,
+            filter: parseCondition(`welcome_email_automation_id:'${paidWelcomeAutomation.id}'`),
           });
           for (const run of runs.models) {
             await models.WelcomeEmailAutomationRun.destroy({ id: run.id });

@@ -10,10 +10,40 @@ import { AttributionMetadata } from './attribution-metadata';
 import { ExpandableId, StripeName, StripeTimestamp } from './codecs';
 
 /**
- * The code on the error `readResponse` throws, which the webhook classifies as Ghost's failure
- * (see `webhook/failures.ts`).
+ * The code on the error `readResponse` throws, which `classifyFailure` counts as Ghost's failure
+ * (see `failures.ts`).
  */
 export const UNREADABLE_RESPONSE = 'STRIPE_RESPONSE_UNREADABLE';
+
+/**
+ * The error Stripe's client throws when Stripe refuses a request as invalid. Stripe sets a `code`
+ * on some refusals, such as `email_invalid` for an email address it doesn't accept, and names the
+ * parameter it refused, in `param`, on others.
+ */
+export const StripeRefusal = z.object({
+  type: z.literal('StripeInvalidRequestError'),
+  code: z.string().nullish(),
+  param: z.string().nullish(),
+  message: z.string().nullish(),
+});
+
+const EMAIL_ADDRESS = /\S+@\S+/g;
+
+export function removeEmailAddresses(err: unknown): void {
+  if (!(err instanceof Error)) {
+    return;
+  }
+  const original = err.message;
+  const message = original.replace(EMAIL_ADDRESS, '[redacted]');
+  if (message === original) {
+    return;
+  }
+  err.message = message;
+  err.stack = err.stack?.replace(original, () => message);
+  if ('raw' in err && typeof err.raw === 'object' && err.raw !== null) {
+    Object.assign(err.raw, { message });
+  }
+}
 
 /**
  * Reads Stripe's response about `object`, such as `subscription sub_123`, with `schema`. A

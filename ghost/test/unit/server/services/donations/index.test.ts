@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 import type donationsRoot from '../../../../../core/server/services/donations';
 import type { DonationPaymentEvent } from '../../../../../core/server/services/donations/donation-payment-event';
+import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
 import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 
 // Keep the real CommonJS identities used by the factory and Stripe's composition.
@@ -20,24 +21,13 @@ type DonationsRoot = typeof donationsRoot;
 
 function donation(): DonationCheckout {
   return {
+    sessionId: 'cs_donation_root',
     amount: 2500,
     currency: 'gbp',
     customerId: null,
     donor: { name: 'A reader', email: 'reader@example.com' },
     message: 'Keep writing',
-    attribution: {
-      attributionId: null,
-      attributionUrl: null,
-      attributionType: null,
-      referrerSource: null,
-      referrerMedium: null,
-      referrerUrl: null,
-      utmSource: 'newsletter',
-      utmMedium: null,
-      utmCampaign: null,
-      utmTerm: null,
-      utmContent: null,
-    },
+    attribution: Attribution.parse({ utmSource: 'newsletter' }),
   };
 }
 
@@ -56,6 +46,7 @@ describe('donations root with its Stripe consumer', function () {
     previousModule = require.cache[ROOT_PATH];
     delete require.cache[ROOT_PATH];
     add = sandbox.stub(models.DonationPaymentEvent, 'add').resolves({ id: 'saved-donation' });
+    sandbox.stub(models.DonationPaymentEvent, 'findOne').resolves(null);
     notifyDonationReceived = sandbox
       .stub<[{ donationPaymentEvent: DonationPaymentEvent }], Promise<void>>()
       .resolves();
@@ -122,6 +113,7 @@ describe('donations root with its Stripe consumer', function () {
       member_id: null,
       amount: 2500,
       currency: 'gbp',
+      stripe_checkout_session_id: 'cs_donation_root',
       donation_message: 'Keep writing',
       attribution_id: null,
       attribution_url: null,

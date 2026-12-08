@@ -105,8 +105,19 @@ describe('Posts list data', () => {
     await expect.element(postsListScreen.listItems().first()).toBeVisible();
 
     postsApi.requests.forEach((request) => {
-      expect(request.filter).toContain('tag:news');
+      expect(request.filter).toContain("tag:'news'");
       expect(request.filter).toContain('visibility:public');
+    });
+  });
+
+  it('names a tag whose slug reads as a number as text', async () => {
+    const postsApi = fakePosts((query) => byBucket(query.filter));
+    await renderAdminApp('/posts?tag=2024');
+
+    await expect.element(postsListScreen.listItems().first()).toBeVisible();
+
+    postsApi.requests.forEach((request) => {
+      expect(request.filter).toContain("tag:'2024'");
     });
   });
 
@@ -182,7 +193,7 @@ describe('Posts list data', () => {
         await expect.element(postsListScreen.listItems().first()).toBeVisible();
 
         postsApi.requests.forEach((request) => {
-          expect(request.filter).toContain('authors:just-me');
+          expect(request.filter).toContain("authors:'just-me'");
         });
       });
 
@@ -193,7 +204,7 @@ describe('Posts list data', () => {
         await expect.element(postsListScreen.listItems().first()).toBeVisible();
 
         postsApi.requests.forEach((request) => {
-          expect(request.filter).toContain('authors:just-me');
+          expect(request.filter).toContain("authors:'just-me'");
           expect(request.filter).not.toContain('someone-else');
         });
       });
@@ -207,7 +218,7 @@ describe('Posts list data', () => {
     await expect.element(postsListScreen.listItems().first()).toBeVisible();
 
     postsApi.requests.forEach((request) => {
-      expect(request.filter).toContain('authors:someone-else');
+      expect(request.filter).toContain("authors:'someone-else'");
     });
   });
 

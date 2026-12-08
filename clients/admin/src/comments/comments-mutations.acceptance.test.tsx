@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   comment,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeComments,
   member,
   renderAdminApp,
@@ -43,6 +44,10 @@ async function openDisableDialog() {
   await commentsScreen.disableCommentingMenuItem().click();
   return { dialog: commentsScreen.disableCommentsDialog(), row };
 }
+
+beforeEach(() => {
+  fakeAdminStats.comments();
+});
 
 describe('Disable member commenting', () => {
   it('offers the disable action for members who can comment', async () => {

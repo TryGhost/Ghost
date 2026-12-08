@@ -220,7 +220,7 @@ function stackedSectionKeywords(visibility: SettingsSectionVisibility) {
       ...(visibility.giftSubscriptions ? [membershipSearchKeywords.giftSubscriptions] : []),
       ...(visibility.welcomeEmails ? [membershipSearchKeywords.memberEmails] : []),
       ...(visibility.tipsAndDonations ? [membershipSearchKeywords.tips] : []),
-      ...(visibility.customFields ? [membershipSearchKeywords.customFields] : []),
+      membershipSearchKeywords.customFields,
       visibility.emailKeywords,
     ].flat(),
     growth: [
@@ -557,7 +557,7 @@ const Sidebar: React.FC = () => {
             'min-h-0 flex-1 overflow-y-auto pt-4 [&>:last-child]:mb-0',
             grouped ? 'pb-2' : 'pb-5',
             floatingSidebar ? 'px-3' : 'px-5',
-            floatingSidebar && ADMIN7_NAV_ICON_CLASS_NAME,
+            ADMIN7_NAV_ICON_CLASS_NAME,
           )}
           id="settings-sidebar-scroller"
           style={scrollFade}
@@ -729,15 +729,13 @@ const Sidebar: React.FC = () => {
                     onClick={handleSectionClick}
                   />
                 )}
-                {visibility.customFields && (
-                  <NavItem
-                    icon={<LucideIcon.TextCursorInput />}
-                    keywords={membershipSearchKeywords.customFields}
-                    navid="custom-fields"
-                    title="Custom fields"
-                    onClick={handleSectionClick}
-                  />
-                )}
+                <NavItem
+                  icon={<LucideIcon.TextCursorInput />}
+                  keywords={membershipSearchKeywords.customFields}
+                  navid="custom-fields"
+                  title="Custom fields"
+                  onClick={handleSectionClick}
+                />
                 {visibility.hasAutomations ? (
                   <NavItem
                     icon={<LucideIcon.Mail />}

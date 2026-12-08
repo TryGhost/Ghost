@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import ObjectId from 'bson-objectid';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
-import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 import { memberAvatarImage } from '../../../core/server/services/members/member-avatar';
 const models = require('../../../core/server/models');
 
@@ -70,14 +70,6 @@ describe('Comments stats API', function () {
     await insertReport(reported);
     await insertReport(reported);
     await insertReport(deleted);
-  });
-
-  beforeEach(function () {
-    mockManager.mockLabsEnabled('commentsAnalytics');
-  });
-
-  afterEach(function () {
-    mockManager.restore();
   });
 
   afterAll(async function () {
@@ -183,6 +175,14 @@ describe('Comments stats API', function () {
     ]);
   });
 
+  it('counts the comments of other members for a filter that excludes no member and one member', async function () {
+    const filter = encodeURIComponent(`member_id:-null+member_id:-'${members[0].id}'`);
+    const { body } = await agent.get(`stats/comments${range}&filter=${filter}`).expectStatus(200);
+
+    assert.deepEqual(body.stats[0].totals, { comments: 1, commenters: 1, reported: 0 });
+    assert.deepEqual(body.stats[0].previous_totals, { comments: 1, commenters: 1, reported: 0 });
+  });
+
   const paths = ['stats/comments', 'stats/comments/top-posts', 'stats/comments/top-commenters'];
 
   for (const path of paths) {
@@ -191,18 +191,13 @@ describe('Comments stats API', function () {
     });
 
     it(`rejects unsupported filter fields on ${path}`, async function () {
-      await agent.get(`${path}${range}&filter=members.email:secret`).expectStatus(422);
+      await agent.get(`${path}${range}&filter=members.email:secret`).expectStatus(400);
     });
   }
 
   for (const path of paths) {
     it(`rejects ${path} ending after tomorrow`, async function () {
       await agent.get(`${path}?date_to=9999-12-31&timezone=UTC`).expectStatus(422);
-    });
-
-    it(`hides ${path} while the labs flag is off`, async function () {
-      mockManager.mockLabsDisabled('commentsAnalytics');
-      await agent.get(`${path}${range}`).expectStatus(404);
     });
   }
 

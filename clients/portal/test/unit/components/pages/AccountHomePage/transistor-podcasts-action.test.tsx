@@ -7,9 +7,18 @@ describe('TransistorPodcastsAction', () => {
   const setup = ({
     hasPodcasts,
     memberUuid,
-  }: { hasPodcasts?: boolean; memberUuid?: string | null } = {}) => {
+    settings,
+  }: {
+    hasPodcasts?: boolean;
+    memberUuid?: string | null;
+    settings?: { url_template?: string };
+  } = {}) => {
     const { mockDoActionFn, ...utils } = render(
-      <TransistorPodcastsAction hasPodcasts={hasPodcasts} memberUuid={memberUuid} />,
+      <TransistorPodcastsAction
+        hasPodcasts={hasPodcasts}
+        memberUuid={memberUuid}
+        settings={settings}
+      />,
       {
         overrideContext: {},
       },
@@ -45,5 +54,48 @@ describe('TransistorPodcastsAction', () => {
     const link = getByText('Manage');
     expect(link.getAttribute('target')).toBe('_parent');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  test('Manage link uses a custom https URL template', () => {
+    const { getByText } = setup({
+      hasPodcasts: true,
+      memberUuid: TEST_UUID,
+      settings: { url_template: 'https://podcasts.example.com/members/{memberUuid}' },
+    });
+    expect(getByText('Manage').getAttribute('href')).toBe(
+      `https://podcasts.example.com/members/${TEST_UUID}`,
+    );
+  });
+
+  test('Manage link uses a custom http URL template', () => {
+    const { getByText } = setup({
+      hasPodcasts: true,
+      memberUuid: TEST_UUID,
+      settings: { url_template: 'http://podcasts.example.com/{memberUuid}' },
+    });
+    expect(getByText('Manage').getAttribute('href')).toBe(
+      `http://podcasts.example.com/${TEST_UUID}`,
+    );
+  });
+
+  test.each([
+    ['javascript:alert(document.domain)'],
+    ['JaVaScRiPt:alert(1)'],
+    ['  javascript:alert(1)'],
+    ['java\tscript:alert(1)'],
+    ['data:text/html,<script>alert(1)</script>'],
+    ['vbscript:msgbox(1)'],
+    ['//podcasts.example.com/{memberUuid}'],
+    ['/relative/{memberUuid}'],
+    ['not a url'],
+  ])('Manage link falls back to the default URL for the template %j', (urlTemplate) => {
+    const { getByText } = setup({
+      hasPodcasts: true,
+      memberUuid: TEST_UUID,
+      settings: { url_template: urlTemplate },
+    });
+    expect(getByText('Manage').getAttribute('href')).toBe(
+      `https://partner.transistor.fm/ghost/${TEST_UUID}`,
+    );
   });
 });

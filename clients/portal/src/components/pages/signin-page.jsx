@@ -97,18 +97,15 @@ export default class SigninPage extends React.Component {
 
   renderSubmitButton() {
     const { action } = this.context;
-    let retry = false;
     const isRunning = action === 'signin:running';
     let label = isRunning ? t('Sending login link...') : t('Continue');
     const disabled = isRunning ? true : false;
     if (action === 'signin:failed') {
       label = t('Retry');
-      retry = true;
     }
     return (
       <ActionButton
         dataTestId="signin"
-        retry={retry}
         style={{ width: '100%' }}
         onClick={(e) => this.handleSignin(e)}
         disabled={disabled}

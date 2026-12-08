@@ -58,7 +58,7 @@ describe('Update Check', function () {
           siteUrl: 'https://localhost:2368/test',
           ghostVersion: '0.8.0',
         },
-        request: request,
+        request,
       });
 
       await updateCheckService.check();
@@ -128,7 +128,7 @@ describe('Update Check', function () {
           siteUrl: 'https://example.com',
           ghostVersion: '5.3.4',
         },
-        request: request,
+        request,
       });
 
       await updateCheckService.check();
@@ -176,7 +176,7 @@ describe('Update Check', function () {
           siteUrl: 'https://localhost:2368/test',
           ghostVersion: '4.0.0',
         },
-        request: request,
+        request,
       });
 
       await updateCheckService.check();
@@ -219,7 +219,7 @@ describe('Update Check', function () {
           ghostVersion: '4.0.0',
           forceUpdate: true,
         },
-        request: request,
+        request,
       });
 
       await updateCheckService.check();
@@ -322,7 +322,7 @@ describe('Update Check', function () {
           siteUrl: 'https://localhost:2368/test',
           ghostVersion: '0.8.0',
         },
-        request: request,
+        request,
       });
 
       await updateCheckService.check();
@@ -443,7 +443,7 @@ describe('Update Check', function () {
           siteUrl: 'http://127.0.0.1:2369',
           ghostVersion: '0.8.0',
         },
-        request: request,
+        request,
         notificationEmailService: { send: emailSendStub },
       });
 
@@ -511,7 +511,7 @@ describe('Update Check', function () {
           siteUrl: 'https://localhost:2368/test',
           ghostVersion: '0.8.0',
         },
-        request: request,
+        request,
       });
 
       await updateCheckService.check();
@@ -572,7 +572,7 @@ describe('Update Check', function () {
           siteUrl: 'https://localhost:2368/test',
           ghostVersion: '6.44.0',
         },
-        request: request,
+        request,
         notificationEmailService: { send: sinon.stub().resolves() },
       });
     }

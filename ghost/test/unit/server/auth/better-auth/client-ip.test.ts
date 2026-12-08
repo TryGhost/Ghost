@@ -54,6 +54,8 @@ describe('setClientIPHeader', function () {
       secret: 'a'.repeat(64),
       sessionMaxAgeMs: 1000,
       urlUtils: {
+        getSiteUrl: () => 'https://example.com/',
+        getAdminUrl: () => undefined,
         getAdminOrigin: () => 'https://example.com',
         getSubdir: () => '',
         isSSL: () => true,

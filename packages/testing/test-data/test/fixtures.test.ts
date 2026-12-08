@@ -13,9 +13,7 @@ describe('boot fixtures', () => {
   it('defaults labs flags to off, and GA flags to on, in settings and config', () => {
     const expected = {
       selfServeArchives: true,
-      membersCustomFields: true,
-      stripeCheckoutCollection: true,
-      customFieldTypePhone: true,
+      memberSegments: true,
       superEditors: false,
       editorExcerpt: false,
       additionalPaymentMethods: false,

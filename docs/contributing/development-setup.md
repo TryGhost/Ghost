@@ -9,11 +9,11 @@ Mailpit run in Docker.
 Install:
 
 - [Git](https://git-scm.com/)
-- Node.js `22.23.5` (the version in [`.nvmrc`](../../.nvmrc) and
+- Node.js `26.14.0` (the version in [`.nvmrc`](../../.nvmrc) and
   [`.node-version`](../../.node-version))
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
-- [Corepack](https://nodejs.org/api/corepack.html), included with supported
-  Node.js distributions
+- [Corepack](https://github.com/nodejs/corepack). Node.js 25 and later no
+  longer bundle it, so install it with `npm install -g corepack`
 
 For Node.js support in older Ghost releases, see the
 [Node.js compatibility reference](../reference/node-compatibility.md).
@@ -256,7 +256,6 @@ Redis, and Mailpit, keep running after `Ctrl+C` until `pnpm dev:down --all`:
 | `pnpm dev:analytics:local` | Tinybird-backed analytics with your locally running instance of the Traffic Analytics service                   |
 | `pnpm dev:storage`         | S3-compatible storage through VersityGW, with its WebUI on port `9001`                                          |
 | `pnpm dev:stripe`          | Stripe webhooks exactly as production receives them; see [Stripe testing](testing-stripe.md)                    |
-| `pnpm dev:mailgun`         | Mailgun API delivery; see [email testing](testing-email.md)                                                     |
 | `pnpm dev:fake-mailgun`    | Capture newsletters and bulk email in Mailpit through a fake Mailgun API; see [email testing](testing-email.md) |
 | `pnpm dev:fake-upgrades`   | Ghost updates in Settings → About against a fake host; see [testing Ghost updates](testing-ghost-updates.md)    |
 | `pnpm dev:full`            | Public app watchers plus analytics, storage, and Stripe                                                         |
@@ -290,8 +289,10 @@ pnpm migrate:db
 ```
 
 Development email is captured by Mailpit rather than delivered. Open
-[http://localhost:8025](http://localhost:8025) to inspect messages. For Mailgun
-delivery and automated-test workflows, see [Email testing](testing-email.md).
+[http://localhost:8025](http://localhost:8025) to inspect messages. When
+`MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are set, Ghost sends all email through
+Mailgun instead. For Mailgun delivery and automated-test workflows, see
+[Email testing](testing-email.md).
 
 ## Updating and recovering
 

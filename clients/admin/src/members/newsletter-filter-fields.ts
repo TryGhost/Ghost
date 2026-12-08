@@ -1,4 +1,5 @@
-import { domainField, getCompoundChildren, readNegatedString } from '@/shared/filters';
+import { domainField, getCompoundChildren, isAstNode, readText } from '@/shared/filters';
+import { escapeNqlString } from '@tryghost/nql-string';
 import type {
   AstNode,
   CompoundMatch,
@@ -32,14 +33,20 @@ export function newsletterSubscriptionSemantics(slug?: string): ValueSemantics<'
       if (value === 'subscribed') {
         return {
           join: 'and',
-          fragments: [{ expression: writing }, { key: EMAIL_DISABLED, expression: '0' }],
+          fragments: [
+            { expression: escapeNqlString(writing) },
+            { key: EMAIL_DISABLED, expression: '0' },
+          ],
         };
       }
 
       if (value === 'unsubscribed') {
         return {
           join: 'or',
-          fragments: [{ expression: `-${writing}` }, { key: EMAIL_DISABLED, expression: '1' }],
+          fragments: [
+            { expression: `-${escapeNqlString(writing)}` },
+            { key: EMAIL_DISABLED, expression: '1' },
+          ],
         };
       }
 
@@ -77,13 +84,14 @@ export function newsletterAddressing(slug?: string): PlainAddressing {
 
         for (const child of children) {
           const raw = child[SLUG_ATTRIBUTE];
+          const subscribedTo = readText(raw);
 
-          if (typeof raw === 'string') {
-            named = raw;
+          if (subscribedTo !== null) {
+            named = subscribedTo;
             negated = false;
           }
 
-          const denied = readNegatedString(raw);
+          const denied = isAstNode(raw) ? readText(raw.$ne) : null;
 
           if (denied !== null) {
             named = denied;

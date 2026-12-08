@@ -6,6 +6,7 @@ import { isSafeHref } from './is-safe-href';
 import { parseMemberEvent } from './member-event';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useMemberActivityFeed } from '@tryghost/admin-x-framework/api/members';
+import { memberEventColorClassName } from '@/members/member-event-colors';
 import { activityQueryOptions } from '@/members/activity/activity-filters';
 import { useActivitySettings } from '@/members/activity/use-activity-settings';
 import type { MemberActivityEvent } from '@tryghost/admin-x-framework/api/members';
@@ -77,40 +78,6 @@ export const EventIcon: React.FC<{ iconName: string }> = ({ iconName }) => {
   }
 };
 
-// admin7Design: each kind of event gets a color pair from Shade's event tokens.
-// Written out in full so Tailwind can see the classes. Anything not listed, like
-// profile changes and logins, stays neutral.
-const EMAIL_TONE =
-  'in-data-[admin7-design=true]:bg-event-email-surface in-data-[admin7-design=true]:[&_svg]:text-event-email-icon';
-const GAIN_TONE =
-  'in-data-[admin7-design=true]:bg-event-gain-surface in-data-[admin7-design=true]:[&_svg]:text-event-gain-icon';
-const LOSS_TONE =
-  'in-data-[admin7-design=true]:bg-event-loss-surface in-data-[admin7-design=true]:[&_svg]:text-event-loss-icon';
-const WARNING_TONE =
-  'in-data-[admin7-design=true]:bg-event-warning-surface in-data-[admin7-design=true]:[&_svg]:text-event-warning-icon';
-const ENGAGEMENT_TONE =
-  'in-data-[admin7-design=true]:bg-event-engagement-surface in-data-[admin7-design=true]:[&_svg]:text-event-engagement-icon';
-const GIFT_TONE =
-  'in-data-[admin7-design=true]:bg-event-gift-surface in-data-[admin7-design=true]:[&_svg]:text-event-gift-icon';
-
-const EVENT_TONES: Record<string, string> = {
-  'event-received-email': EMAIL_TONE,
-  'event-opened-email': EMAIL_TONE,
-  'event-sent-email': EMAIL_TONE,
-  'event-signed-up': GAIN_TONE,
-  'event-subscribed-to-email': GAIN_TONE,
-  'event-subscriptions': GAIN_TONE,
-  'event-unsubscribed-from-email': LOSS_TONE,
-  'event-canceled-subscription': LOSS_TONE,
-  'event-email-delivery-failed': LOSS_TONE,
-  'event-email-delivery-spam': WARNING_TONE,
-  'event-comment': ENGAGEMENT_TONE,
-  'event-click': ENGAGEMENT_TONE,
-  'event-more-like-this': ENGAGEMENT_TONE,
-  'event-less-like-this': ENGAGEMENT_TONE,
-  'event-gift': GIFT_TONE,
-};
-
 /** "View all member activity →" link to the member's full activity feed. */
 const ViewAllLink: React.FC<{ memberId: string; className?: string }> = ({
   memberId,
@@ -168,7 +135,7 @@ const ActivityRow: React.FC<{ event: ParsedMemberEvent }> = ({ event }) => {
       <div
         className={cn(
           'flex size-8 shrink-0 items-center justify-center rounded-full bg-muted',
-          EVENT_TONES[event.icon],
+          memberEventColorClassName(event.icon),
         )}
       >
         <EventIcon iconName={event.icon} />

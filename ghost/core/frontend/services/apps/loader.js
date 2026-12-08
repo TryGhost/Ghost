@@ -40,7 +40,7 @@ module.exports = {
     if (typeof app.activate !== 'function') {
       return Promise.reject(
         new errors.IncorrectUsageError({
-          message: tpl(messages.noActivateMethodLoadingAppError, { name: name }),
+          message: tpl(messages.noActivateMethodLoadingAppError, { name }),
         }),
       );
     }

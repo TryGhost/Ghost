@@ -9,7 +9,7 @@ const {
   configUtils,
   resetRateLimits,
 } = require('../../utils/e2e-framework');
-const { mockMail, restore } = require('../../utils/e2e-framework-mock-manager');
+const { mockMail, restore, assert: mailAssert } = require('../../utils/e2e-framework-mock-manager');
 const db = require('../../../core/server/data/db');
 const dataImporter = require('../../../core/server/data/importer/importers/data');
 const urlUtils = require('../../../core/shared/url-utils').default;
@@ -116,10 +116,8 @@ async function assertPasswordInCredentialRow(agent: Agent, email: string, passwo
 
 describe.skipIf(isSQLite)('Legacy passwords in user_accounts', function () {
   let agent: Agent;
-  let mail: { getSentEmail(): { text: string } };
-
   beforeEach(async function () {
-    mail = mockMail();
+    mockMail();
     await resetRateLimits();
   });
 
@@ -132,7 +130,9 @@ describe.skipIf(isSQLite)('Legacy passwords in user_accounts', function () {
       .post('authentication/password_reset')
       .body({ password_reset: [{ email }] })
       .expectStatus(200);
-    const link = mail.getSentEmail().text.match(/\/reset\/([^/]+)\//);
+    // The reset email is sent after the response
+    const sentEmail = await mailAssert.sentEmailEventually({ subject: 'Reset Password' });
+    const link = sentEmail.text.match(/\/reset\/([^/]+)\//);
     assert.ok(link, 'the email should contain a password reset link');
     return link[1];
   }

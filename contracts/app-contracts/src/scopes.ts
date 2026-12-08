@@ -1,7 +1,7 @@
 /**
  * The scope registry: every scope an app can ask for, defined once. Manifest validation,
- * Admin's review screen and the bridge's allowlist all read it, so no other copy of the list
- * exists.
+ * Admin's review screen, the bridge's checks and Ghost's server all read it, so no other copy of
+ * the list exists.
  *
  * A scope's permission key is the permission Platform uses in Core, `<resource>:<action>`, and
  * its resource is Platform's object type, exactly. The keys are provisional until Platform agrees
@@ -59,9 +59,11 @@ export const APP_SCOPES = {
       'Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
   },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
+  // A finer scope: Ghost allows it only together with the permission of the routes it is used
+  // on, `post:read`
   'post:read_stats': {
     resource: 'post',
-    wording: 'See how each post performed, by email, in signups and in feedback.',
+    wording: 'See how each post performed, in web visits, by email, in signups and in feedback.',
   },
   'tag:browse': { resource: 'tag', wording: 'List and search tags.' },
   'tag:read': { resource: 'tag', wording: 'Read any tag.' },

@@ -5,13 +5,7 @@ const ghostBookshelf = require('./base');
 const crypto = require('crypto');
 const _ = require('lodash');
 const { mapKeyValues } = require('@tryghost/mongo-utils');
-const {
-  callerTransformerStep,
-  keyWithConditionStep,
-  renameStep,
-  transformerStep,
-} = require('../lib/filters');
-const { resolveFilterWithSteps } = require('./base/plugins/filtered-collection');
+const { alias, aliasWith, builder: f } = require('../lib/filters');
 const { memberAvatarImage } = require('../services/members/member-avatar');
 const { MemberCommentingCodec } = require('../services/members/commenting');
 const { LabelAddedToMembersEvent } = require('../../shared/events/label-added-to-members-event');
@@ -19,7 +13,7 @@ const { METAFIELDS_RELATION } = require('../services/members-metafields/members-
 const {
   createMetafieldsFilterTransformer,
 } = require('../services/members-metafields/metafields/filter');
-const { segmentStep, readSegmentsWith } = require('./member-segments');
+const { segmentStep, readSegmentsWith } = require('../services/segments/expansion');
 
 // `subscribed` isn't a column. `subscribed:true` selects members subscribed to an active
 // newsletter, and `subscribed:false` selects members subscribed to none.
@@ -43,7 +37,7 @@ const mapSubscribedToNewsletterStatus = mapKeyValues({
 // `opened_emails.post_id` names the post of an email a member opened: the email's post, on a
 // recipient row that was opened. mongo-knex can't compare a joined column with null, so the
 // condition is written as `opened_at:>=0`, which selects the same rows as `opened_at:-null`.
-const openedEmailsPost = keyWithConditionStep({
+const openedEmailsPost = aliasWith({
   key: 'opened_emails.post_id',
   replacement: 'emails.post_id',
   condition: 'email_recipients.opened_at:>=0',
@@ -51,7 +45,7 @@ const openedEmailsPost = keyWithConditionStep({
 
 // Members filter keys that stand for a relation's column or an aggregate, as filterRelations()
 // names them.
-const relationKeys = renameStep({
+const relationKeys = alias({
   label: 'labels.slug',
   labels: 'labels.slug',
   product: 'products.slug',
@@ -134,7 +128,10 @@ function applyDeferredJoinForDeepOffset(qb) {
     .innerJoin(idSubquery.as('deep_page'), 'members.id', 'deep_page.deep_page_id');
 }
 
-const FREE_SUBSCRIBER_FILTER = '(subscribed:true+email_disabled:0)+status:free';
+const FREE_SUBSCRIBER_FILTER = f.and(
+  f.and(f.eq('subscribed', true), f.eq('email_disabled', 0)),
+  f.eq('status', 'free'),
+).node;
 const FREE_SUBSCRIBER_SQL =
   'select * from `members` where ((`members`.`email_disabled` = ? and `members`.`id` in (' +
   'select `members_newsletters`.`member_id` from `members_newsletters` ' +
@@ -493,7 +490,7 @@ const Member = ghostBookshelf.Model.extend(
     onDestroying: function onDestroyed(model) {
       ghostBookshelf.Model.prototype.onDestroying.apply(this, arguments);
 
-      this.handleAttachedModels(model);
+      this.handleAttachedModels(model, false);
     },
 
     onSaving: function onSaving(model, attr, options) {
@@ -520,7 +517,8 @@ const Member = ghostBookshelf.Model.extend(
       });
 
       this.set('labels', labelsToSave);
-      this.handleAttachedModels(model);
+      const isImport = Boolean(options.context?.import || options.context?.importer);
+      this.handleAttachedModels(model, isImport);
 
       if (labelsToSave.length === 0) {
         return;
@@ -550,7 +548,7 @@ const Member = ghostBookshelf.Model.extend(
         });
     },
 
-    handleAttachedModels: function handleAttachedModels(model) {
+    handleAttachedModels: function handleAttachedModels(model, isImport) {
       /**
        * @NOTE:
        * Bookshelf only exposes the object that is being detached on `detaching`.
@@ -570,7 +568,11 @@ const Member = ghostBookshelf.Model.extend(
             label.emitChange('attached', options);
             model.emitChange('label.attached', options);
 
-            const event = new LabelAddedToMembersEvent(label.id, [model.id]);
+            const event = new LabelAddedToMembersEvent({
+              labelId: label.id,
+              memberIds: [model.id],
+              isBulk: isImport,
+            });
             afterCommit(
               options.transacting,
               () => DomainEvents.dispatch(event),
@@ -665,43 +667,18 @@ const Member = ghostBookshelf.Model.extend(
       return options;
     },
 
-    /**
-     * Every members query resolves its filter here before building SQL: list, CSV export, bulk
-     * edit and delete, counts and email sends all do, so a filter means the same in all of them
-     * without any call site wiring it. The filter is parsed once and rewritten by these steps, in
-     * this order:
-     *
-     * 1. The segments the filter names, each put in place of its `segment` statement, so every
-     *    later step sees a segment's own conditions.
-     * 2. The caller's own rewrite, such as the Admin API's restricted-field check, which sees those
-     *    conditions and the keys not yet renamed.
-     * 3. `subscribed`, which isn't a column, rewritten as the status of the member's newsletters.
-     * 4. The custom fields rewrite, which turns `metafields` statements into queries on the values
-     *    table.
-     * 5. `opened_emails.post_id`, then the keys that only rename a relation's column, mapped onto
-     *    the relation keys filterRelations() names.
-     *
-     * The resolved filter's queries compile the result with filterRelations().
-     */
-    resolveFilter(options) {
-      return resolveFilterWithSteps(
-        this,
-        [
-          segmentStep,
-          callerTransformerStep(options.mongoTransformer),
-          transformerStep(mapSubscribedToNewsletterStatus),
-          transformerStep(createMetafieldsFilterTransformer()),
-          openedEmailsPost,
-          relationKeys,
-        ],
-        options,
-      );
-    },
+    filterTransforms: [
+      segmentStep,
+      mapSubscribedToNewsletterStatus,
+      createMetafieldsFilterTransformer(),
+      openedEmailsPost,
+      relationKeys,
+    ],
 
     /**
      * Gives members filters the segments they name. Boot calls this once the segments service is
      * ready.
-     * @param {import('./member-segments').FilterSegments} source
+     * @param {import('../services/segments/expansion').FilterSegments} source
      */
     readSegmentsWith(source) {
       readSegmentsWith(source);
@@ -719,7 +696,7 @@ const Member = ghostBookshelf.Model.extend(
 
     async canOptimizeFreeSubscriberFilter(options) {
       if (
-        options.filter !== FREE_SUBSCRIBER_FILTER ||
+        !_.isEqual(options.filter?.node, FREE_SUBSCRIBER_FILTER) ||
         options.search ||
         !['mysql', 'mysql2'].includes(ghostBookshelf.knex.client.config.client)
       ) {

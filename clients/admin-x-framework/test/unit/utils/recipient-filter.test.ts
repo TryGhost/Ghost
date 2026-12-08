@@ -19,9 +19,27 @@ describe('recipient-filter', () => {
     });
 
     it('preserves real filters and normalizes empty values', () => {
-      expect(normalizeRecipientFilter('label:vip')).toBe('label:vip');
+      expect(normalizeRecipientFilter("label:'vip'")).toBe("label:'vip'");
       expect(normalizeRecipientFilter(null)).toBeNull();
       expect(normalizeRecipientFilter(undefined)).toBeNull();
+    });
+
+    it('quotes the slug of a label or tier saved without quotes', () => {
+      expect(normalizeRecipientFilter('label:vip,tier:2024,status:free, tier:true')).toBe(
+        "label:'vip',tier:'2024',status:free,tier:'true'",
+      );
+    });
+
+    it('leaves a label or tier segment that says something other than one slug as it is', () => {
+      for (const filter of [
+        'label:-vip',
+        'tier:[gold,silver]',
+        'label:vip+status:-free',
+        '(label:vip,label:beta)',
+        'label:null',
+      ]) {
+        expect(normalizeRecipientFilter(filter)).toBe(filter);
+      }
     });
 
     it('qualifies bare tier ids as tier_id segments', () => {
@@ -29,10 +47,10 @@ describe('recipient-filter', () => {
         'tier_id:66b68362d3360500077ad2d2',
       );
       expect(normalizeRecipientFilter('66b68362d3360500077ad2d2,label:vip')).toBe(
-        'tier_id:66b68362d3360500077ad2d2,label:vip',
+        "tier_id:66b68362d3360500077ad2d2,label:'vip'",
       );
       expect(normalizeRecipientFilter('label:vip, 66b68362d3360500077ad2d2')).toBe(
-        'label:vip,tier_id:66b68362d3360500077ad2d2',
+        "label:'vip',tier_id:66b68362d3360500077ad2d2",
       );
       expect(normalizeRecipientFilter('tier_id:66b68362d3360500077ad2d2')).toBe(
         'tier_id:66b68362d3360500077ad2d2',
@@ -172,16 +190,16 @@ describe('recipient-filter', () => {
   describe('getNewsletterRecipientFilter', () => {
     it('scopes to newsletter subscribers with email enabled', () => {
       expect(getNewsletterRecipientFilter({ slug: 'weekly' })).toBe(
-        'newsletters.slug:weekly+email_disabled:0',
+        "newsletters.slug:'weekly'+email_disabled:0",
       );
     });
 
     it('adds the paid segment for paid-visibility newsletters', () => {
       expect(getNewsletterRecipientFilter({ slug: 'weekly', visibility: 'paid' })).toBe(
-        'newsletters.slug:weekly+email_disabled:0+status:-free',
+        "newsletters.slug:'weekly'+email_disabled:0+status:-free",
       );
       expect(getNewsletterRecipientFilter({ slug: 'weekly', visibility: 'members' })).toBe(
-        'newsletters.slug:weekly+email_disabled:0',
+        "newsletters.slug:'weekly'+email_disabled:0",
       );
     });
   });

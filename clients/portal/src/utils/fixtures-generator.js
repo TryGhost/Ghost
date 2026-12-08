@@ -416,12 +416,12 @@ export function getProductData({
   trialDays = null,
 }) {
   return {
-    id: id,
-    name: name,
+    id,
+    name,
     description,
     monthlyPrice: type === 'free' ? null : monthlyPrice,
     yearlyPrice: type === 'free' ? null : yearlyPrice,
-    type: type,
+    type,
     benefits: getBenefits({ numOfBenefits }),
     trial_days: trialDays,
   };
@@ -435,7 +435,7 @@ export function getFreeProduct({
 }) {
   return {
     id,
-    name: name,
+    name,
     type: 'free',
     description,
     benefits: getBenefits({ numOfBenefits }),
@@ -472,7 +472,7 @@ export function getPriceData({
   id = `price_${objectId()}`,
 } = {}) {
   return {
-    id: id,
+    id,
     active,
     nickname,
     currency,

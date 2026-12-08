@@ -100,7 +100,7 @@ const MarkdownHandler = {
     });
 
     return Promise.all(ops).then(function () {
-      return { meta: {}, data: { posts: posts } };
+      return { meta: {}, data: { posts } };
     });
   },
 };

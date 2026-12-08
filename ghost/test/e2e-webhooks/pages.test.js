@@ -591,7 +591,7 @@ describe('page.* events', function () {
           {
             title: 'testing page.rescheduled webhook',
             status: 'scheduled',
-            published_at: published_at,
+            published_at,
           },
         ],
       })

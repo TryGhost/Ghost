@@ -39,16 +39,25 @@ function roundTrip(fields: MemberFields, nql: string) {
 describe("a site's own definitions add precision, not correctness", () => {
   it('reads every newsletter as itself, whichever entry is tried first', () => {
     for (const slug of ['weekly', 'daily']) {
-      const nql = `(newsletters.slug:${slug}+email_disabled:0)`;
+      const nql = `(newsletters.slug:'${slug}'+email_disabled:0)`;
 
       expect(roundTrip(resolved, nql)).toBe(nql);
     }
   });
 
   it('reads a newsletter the site no longer has', () => {
-    const nql = '(newsletters.slug:retired+email_disabled:0)';
+    const nql = "(newsletters.slug:'retired'+email_disabled:0)";
 
     expect(roundTrip(resolved, nql)).toBe(nql);
+  });
+
+  it('reads a newsletter saved without quotes, a slug that reads as a number included', () => {
+    expect(roundTrip(resolved, '(newsletters.slug:weekly+email_disabled:0)')).toBe(
+      "(newsletters.slug:'weekly'+email_disabled:0)",
+    );
+    expect(roundTrip(resolved, '(newsletters.slug:-2024,email_disabled:1)')).toBe(
+      "(newsletters.slug:-'2024',email_disabled:1)",
+    );
   });
 
   it('keeps a clause naming a custom field that no longer exists', () => {
@@ -59,7 +68,7 @@ describe("a site's own definitions add precision, not correctness", () => {
 
   it('reads every shape before the definitions arrive, losing nothing', () => {
     for (const nql of [
-      '(newsletters.slug:daily+email_disabled:0)',
+      "(newsletters.slug:'daily'+email_disabled:0)",
       "(metafields.identity:'custom.company'+metafields.value:'Ghost')",
       "metafields.identity:'custom.company'",
     ]) {

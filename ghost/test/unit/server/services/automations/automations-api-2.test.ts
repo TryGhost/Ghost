@@ -1,4 +1,5 @@
 import ObjectId from 'bson-objectid';
+import assert from 'node:assert/strict';
 import { noop } from 'lodash';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
@@ -39,6 +40,54 @@ describe('automations API', function () {
       ...overrides,
     });
 
+  const testRescheduling = (method: 'deferStep' | 'retryStep', expectedAttempts?: number) => {
+    const step = { id: 'step-id', locked_by: 'lock-id', step_attempts: 3 };
+    const readyAt = new Date('2026-01-02T03:04:05Z');
+
+    it.each([true, false])(
+      'handles an active step when the update returns %s',
+      async function (updated) {
+        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const repository = createTestAutomationsRepository2({
+          isAutomationActiveForRunStep: (_, id) => id === step.id,
+          updateLockedRunStep,
+        });
+        const api = createApi({ repository });
+
+        await expect(api[method](step, readyAt)).resolves.toBe(
+          method === 'retryStep' ? updated : undefined,
+        );
+
+        expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+          status: 'pending',
+          started_at: null,
+          finished_at: null,
+          ready_at: readyAt,
+          step_attempts: expectedAttempts,
+          updated_at: expect.any(Date),
+        });
+      },
+    );
+
+    it('ends the step if the automation is inactive', async function () {
+      const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => true);
+      const repository = createTestAutomationsRepository2({
+        isAutomationActiveForRunStep: () => false,
+        updateLockedRunStep,
+      });
+      const api = createApi({ repository });
+
+      await expect(api[method](step, readyAt)).resolves.toBe(
+        method === 'retryStep' ? false : undefined,
+      );
+      expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+        status: 'automation disabled',
+        finished_at: expect.any(Date),
+        updated_at: expect.any(Date),
+      });
+    });
+  };
+
   describe('alphabetical key order', function () {
     it('keeps its keys in alphabetical order for consistency', function () {
       const api = createApi();
@@ -47,6 +96,24 @@ describe('automations API', function () {
       const expected = actual.toSorted();
 
       expect(actual).toEqual(expected);
+    });
+  });
+
+  alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
+
+  alphabeticalDescribe('getMemberEnrollments', function () {
+    it('returns automation IDs from the repository', async function () {
+      const memberId = ObjectId().toHexString();
+      const automationIds = [ObjectId().toHexString(), ObjectId().toHexString()];
+      const repository = createTestAutomationsRepository2({
+        getMemberEnrollments: (_connection, requestedMemberId) => {
+          assert.equal(requestedMemberId, memberId);
+          return automationIds;
+        },
+      });
+      const api = createApi({ repository, labs: createFakeLabs(false, false) });
+
+      assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
     });
   });
 
@@ -59,6 +126,55 @@ describe('automations API', function () {
 
       await expect(api.getNumberOfAutomations()).resolves.toBe(123);
     });
+  });
+
+  alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {
+    it('looks up the requested label', async function () {
+      const hasActiveLabelAddedTrigger = vi.fn().mockResolvedValue(true);
+      const repository = createTestAutomationsRepository2({ hasActiveLabelAddedTrigger });
+      const api = createApi({ repository });
+      expect(await api.hasActiveLabelAddedTrigger('label')).toBe(true);
+      expect(hasActiveLabelAddedTrigger).toHaveBeenCalledExactlyOnceWith(
+        expect.anything(),
+        'label',
+      );
+    });
+  });
+
+  alphabeticalDescribe('markStepTerminal', function () {
+    const now = new Date('2026-01-02T03:04:05Z');
+    const step = { id: 'step-id', locked_by: 'lock-id' };
+
+    beforeEach(function () {
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+    });
+
+    afterEach(function () {
+      vi.useRealTimers();
+    });
+
+    it.each([true, false])(
+      'finishes the locked step with its status and returns %s when the repository does',
+      async function (updated) {
+        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const repository = createTestAutomationsRepository2({ updateLockedRunStep });
+
+        await expect(
+          createApi({ repository }).markStepTerminal(step, 'member unsubscribed'),
+        ).resolves.toBe(updated);
+
+        expect(updateLockedRunStep).toHaveBeenCalledOnce();
+        const [, lockedStep, changes] = updateLockedRunStep.mock.calls[0];
+        expect(lockedStep).toEqual(step);
+        // Completion only: no started_at or ready_at changes.
+        expect(changes).toStrictEqual({
+          status: 'member unsubscribed',
+          finished_at: now,
+          updated_at: now,
+        });
+      },
+    );
   });
 
   alphabeticalDescribe('notify', function () {
@@ -140,6 +256,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: ['member'],
+        isBulk: false,
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
@@ -154,7 +271,12 @@ describe('automations API', function () {
         domainEvents,
       });
 
-      await api.notify({ eventName: 'label_added', labelId: 'label', memberIds: ['member'] });
+      await api.notify({
+        eventName: 'label_added',
+        labelId: 'label',
+        memberIds: ['member'],
+        isBulk: false,
+      });
 
       expect(withTransaction).not.toHaveBeenCalled();
       expect(domainEvents.dispatch).not.toHaveBeenCalled();
@@ -321,6 +443,7 @@ describe('automations API', function () {
           automation_action_revision_id: wait.automation_action_revision_id,
           created_at: now,
           updated_at: now,
+          priority: 10,
           ready_at: new Date('2026-01-02T05:04:05Z'),
         },
         {
@@ -329,6 +452,7 @@ describe('automations API', function () {
           automation_action_revision_id: email.automation_action_revision_id,
           created_at: now,
           updated_at: now,
+          priority: 10,
           ready_at: now,
         },
       ]);
@@ -353,9 +477,12 @@ describe('automations API', function () {
       },
     );
 
-    it.each(['member', 'admin', 'api', 'import', 'system'] as const)(
-      'enrolls labeled members from %s events',
-      async function (source) {
+    it.each([
+      { expectedPriority: 10, isBulk: false },
+      { expectedPriority: 20, isBulk: true },
+    ])(
+      'enrolls labeled members with priority $expectedPriority when isBulk=$isBulk',
+      async function ({ expectedPriority, isBulk }) {
         const members = [
           { id: 'member-1', email: 'first@example.com' },
           { id: 'member-2', email: 'second@example.com' },
@@ -379,6 +506,7 @@ describe('automations API', function () {
           eventName: 'label_added',
           labelId: 'label',
           memberIds: members.map(({ id }) => id),
+          isBulk,
         });
 
         expect(findAutomationMemberEnrollments).toHaveBeenCalledExactlyOnceWith(
@@ -412,6 +540,7 @@ describe('automations API', function () {
                 : email.automation_action_revision_id,
             created_at: now,
             updated_at: now,
+            priority: expectedPriority,
             ready_at:
               run.automation_id === wait.automation_id ? new Date('2026-01-02T05:04:05Z') : now,
           })),
@@ -434,6 +563,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: [],
+        isBulk: false,
       });
 
       expect(withTransaction).not.toHaveBeenCalled();
@@ -453,6 +583,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: ['member'],
+        isBulk: false,
       });
       expect(runs).toEqual([]);
       expect(steps).toEqual([]);
@@ -469,6 +600,7 @@ describe('automations API', function () {
         eventName: 'label_added',
         labelId: 'label',
         memberIds: ['member'],
+        isBulk: false,
       });
       expect(runs).toEqual([]);
       expect(steps).toEqual([]);
@@ -711,6 +843,8 @@ describe('automations API', function () {
       );
     });
   });
+
+  alphabeticalDescribe('retryStep', () => testRescheduling('retryStep'));
 
   alphabeticalDescribe('trackEmailClicked', function () {
     const click = {

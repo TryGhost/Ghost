@@ -24,9 +24,21 @@ describe('Members label filters', () => {
 
     await membersScreen.addMultiselectFilter('Label', ['VIP']);
 
-    await expect(membersApi).toHaveSentFilter('label:[vip]');
+    await expect(membersApi).toHaveSentFilter("label:['vip']");
     await expect(membersScreen.memberRows()).toHaveCount(1);
     await expect.element(membersScreen.link('VIP Member')).toBeVisible();
+  });
+
+  it('selects a label whose slug reads as a number', async () => {
+    const year = label({ name: '2024', slug: '2024' });
+    const membersApi = fakeMembers(member.many(2), {
+      labels: [year, label({ name: '2024 recap', slug: '2024-recap' })],
+    });
+    await renderAdminApp('/members');
+
+    await membersScreen.addMultiselectFilter('Label', ['2024']);
+
+    await expect(membersApi).toHaveSentFilter("label:['2024']");
   });
 
   it('selects multiple labels', async () => {
@@ -40,7 +52,7 @@ describe('Members label filters', () => {
 
     await membersScreen.addMultiselectFilter('Label', ['VIP', 'Premium']);
 
-    await expect(membersApi).toHaveSentFilter('label:[premium,vip]');
+    await expect(membersApi).toHaveSentFilter("label:['premium','vip']");
     await expect(membersScreen.memberRows()).toHaveCount(3);
   });
 
@@ -56,7 +68,7 @@ describe('Members label filters', () => {
 
     await membersScreen.addSearchableFilter('Label', 'Searchable', 'Searchable-Label');
 
-    await expect(membersApi).toHaveSentFilter('label:[searchable-label]');
+    await expect(membersApi).toHaveSentFilter("label:['searchable-label']");
     await expect.element(membersScreen.link('Targeted Member')).toBeVisible();
   });
 
@@ -65,7 +77,7 @@ describe('Members label filters', () => {
     const premium = label({ name: 'Premium', slug: 'premium' });
     const membersApi = fakeMembers(
       ({ filter }) =>
-        filter === 'label:[premium]' ? [member({ name: 'Premium Member' })] : member.many(2),
+        filter === "label:['premium']" ? [member({ name: 'Premium Member' })] : member.many(2),
       { labels: [vip, premium] },
     );
     await renderAdminApp('/members');
@@ -73,7 +85,7 @@ describe('Members label filters', () => {
     await membersScreen.addMultiselectFilter('Label', ['VIP', 'Premium']);
     await membersScreen.multiselectOption('VIP').click();
 
-    await expect(membersApi).toHaveSentFilter('label:[premium]');
+    await expect(membersApi).toHaveSentFilter("label:['premium']");
     await expect.element(membersScreen.link('Premium Member')).toBeVisible();
   });
 

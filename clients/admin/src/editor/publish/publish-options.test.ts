@@ -96,8 +96,8 @@ describe('selectableNewsletters', () => {
 describe('tiersSegment', () => {
   it.each([
     [[], null],
-    [[{ slug: 'gold' }], 'tier:gold'],
-    [[{ slug: 'gold' }, { slug: 'silver' }], 'tier:gold,tier:silver'],
+    [[{ slug: 'gold' }], "tier:'gold'"],
+    [[{ slug: 'gold' }, { slug: 'silver' }], "tier:'gold',tier:'silver'"],
   ])('%j → %j', (tiers, expected) => {
     expect(tiersSegment(tiers)).toBe(expected);
   });
@@ -108,8 +108,8 @@ describe('normalizeRecipientFilter', () => {
     ['all', EVERYONE],
     ['none', null],
     [null, null],
-    ['label:vip', 'label:vip'],
-    ['66b68362d3360500077ad2d2,label:vip', 'tier_id:66b68362d3360500077ad2d2,label:vip'],
+    ['label:vip', "label:'vip'"],
+    ['66b68362d3360500077ad2d2,label:vip', "tier_id:66b68362d3360500077ad2d2,label:'vip'"],
   ])('normalizes %j to %j', (filter, expected) => {
     expect(normalizeRecipientFilter(filter)).toBe(expected);
   });
@@ -657,7 +657,7 @@ describe('getDefaultRecipientFilter', () => {
       'visibility, tiers post',
       { visibility: 'tiers', tiers: [{ slug: 'gold' }, { slug: 'silver' }] },
       {},
-      'tier:gold,tier:silver',
+      "tier:'gold',tier:'silver'",
     ],
     ['visibility, tiers post without tiers', { visibility: 'tiers' }, {}, null],
     ['visibility, unknown visibility', { visibility: 'custom' }, {}, 'custom'],
@@ -674,7 +674,7 @@ describe('getDefaultRecipientFilter', () => {
         editorDefaultEmailRecipients: 'filter' as const,
         editorDefaultEmailRecipientsFilter: 'label:vip',
       },
-      'label:vip',
+      "label:'vip'",
     ],
     [
       'explicit filter with a bare tier id',
@@ -683,7 +683,7 @@ describe('getDefaultRecipientFilter', () => {
         editorDefaultEmailRecipients: 'filter' as const,
         editorDefaultEmailRecipientsFilter: '66b68362d3360500077ad2d2,label:vip',
       },
-      'tier_id:66b68362d3360500077ad2d2,label:vip',
+      "tier_id:66b68362d3360500077ad2d2,label:'vip'",
     ],
     [
       'usually nobody follows visibility',
@@ -723,7 +723,7 @@ describe('recipient filter', () => {
       post: createPost({ newsletter: 'weekly', emailSegment: 'label:vip' }),
     }).getState();
 
-    expect(state.recipientFilter).toBe('label:vip');
+    expect(state.recipientFilter).toBe("label:'vip'");
   });
 
   it.each([
@@ -738,7 +738,7 @@ describe('recipient filter', () => {
     const machine = create();
 
     machine.setRecipientFilter('label:vip');
-    expect(machine.getState().recipientFilter).toBe('label:vip');
+    expect(machine.getState().recipientFilter).toBe("label:'vip'");
 
     machine.setRecipientFilter(null);
     expect(machine.getState().recipientFilter).toBeNull();
@@ -760,19 +760,19 @@ describe('recipient filter', () => {
       'members newsletter with a filter',
       [WEEKLY],
       EVERYONE,
-      'newsletters.slug:weekly+email_disabled:0+(status:free,status:-free)',
+      "newsletters.slug:'weekly'+email_disabled:0+(status:free,status:-free)",
     ],
     [
       'paid newsletter with a filter',
       [PAID_NEWSLETTER],
       EVERYONE,
-      'newsletters.slug:paid-only+email_disabled:0+status:-free+(status:free,status:-free)',
+      "newsletters.slug:'paid-only'+email_disabled:0+status:-free+(status:free,status:-free)",
     ],
     [
       'members newsletter without a filter',
       [WEEKLY],
       null,
-      'newsletters.slug:weekly+email_disabled:0',
+      "newsletters.slug:'weekly'+email_disabled:0",
     ],
   ])('composes the full filter: %s', (_name, newsletters, filter, expected) => {
     const machine = create({ site: createSite({ newsletters }) });
@@ -795,7 +795,7 @@ describe('recipient filter', () => {
 
     expect(machine.getState().newsletter?.slug).toBe('paid-only');
     expect(machine.getState().fullRecipientFilter).toBe(
-      'newsletters.slug:paid-only+email_disabled:0+status:-free+(status:free,status:-free)',
+      "newsletters.slug:'paid-only'+email_disabled:0+status:-free+(status:free,status:-free)",
     );
   });
 });
@@ -871,7 +871,7 @@ describe('toDispatch', () => {
 
     expect(machine.toDispatch()).toEqual({
       kind: 'publish',
-      options: { emailOnly: false, newsletter: 'weekly', emailSegment: 'label:vip' },
+      options: { emailOnly: false, newsletter: 'weekly', emailSegment: "label:'vip'" },
     });
   });
 

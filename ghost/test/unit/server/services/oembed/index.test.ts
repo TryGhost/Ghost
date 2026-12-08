@@ -12,7 +12,6 @@ const WebmentionMetadata = require('../../../../../core/server/services/mentions
 const {
   RecommendationMetadataService,
 }: typeof import('../../../../../core/server/services/recommendations/service/recommendation-metadata-service') = require('../../../../../core/server/services/recommendations/service/recommendation-metadata-service');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
 const config = require('../../../../../core/shared/config');
 const externalRequest = require('../../../../../core/server/lib/request-external');
 const logging = require('@tryghost/logging');
@@ -36,6 +35,7 @@ describe('oEmbed service root', function () {
   describe('composition', function () {
     let savedModule: NodeJS.Module | undefined;
     let getAdapter: sinon.SinonStub;
+    let site: { adapterManager: { getAdapter: sinon.SinonStub } };
     let getConfig: sinon.SinonStub;
     let imageStore: { getSanitizedFileName: sinon.SinonStub; saveRaw: sinon.SinonStub };
 
@@ -45,7 +45,7 @@ describe('oEmbed service root', function () {
 
     async function initRoot() {
       const root = loadRoot();
-      await root.init();
+      await root.init(site);
       return root.service;
     }
 
@@ -58,8 +58,9 @@ describe('oEmbed service root', function () {
         getSanitizedFileName: sandbox.stub().returns('icon'),
         saveRaw: sandbox.stub().resolves('https://storage.example/icon/icon.png'),
       };
-      getAdapter = sandbox.stub(adapterManager, 'getAdapter').callThrough();
+      getAdapter = sandbox.stub();
       getAdapter.withArgs('storage:images').returns(imageStore);
+      site = { adapterManager: { getAdapter } };
       getConfig = sandbox.stub(config, 'get').callThrough();
       getConfig.withArgs('opensea').returns({ privateReadOnlyApiKey: 'opensea-key' });
       getConfig.withArgs('twitter').returns({ privateReadOnlyToken: 'twitter-token' });
@@ -78,7 +79,7 @@ describe('oEmbed service root', function () {
       sinon.assert.notCalled(getAdapter);
       sinon.assert.notCalled(getConfig);
 
-      await initializer.init();
+      await initializer.init(site);
       const root = initializer.service;
 
       // Composition happens while the root initializes, before any operation runs.
@@ -100,7 +101,7 @@ describe('oEmbed service root', function () {
     it('returns the same instance from repeated inits without composing again', async function () {
       const root = await initRoot();
 
-      await loadRoot().init();
+      await loadRoot().init(site);
       assert.equal(loadRoot().service, root);
       sinon.assert.calledOnce(getAdapter);
       assert.equal(root.customProviders.length, 2);
@@ -217,7 +218,7 @@ describe('oEmbed service root', function () {
         const root = loadRoot();
         assert.throws(() => root.service, IncorrectUsageError);
 
-        await root.init();
+        await root.init(site);
         const embed = { version: '1.0', type: 'video' };
         const fetch = sandbox.stub(root.service, 'fetchOembedDataFromUrl').resolves(embed);
 
@@ -239,7 +240,7 @@ describe('oEmbed service root', function () {
     it('rejects init when a provider config subtree is missing, and a later init composes afresh', async function () {
       getConfig.withArgs('opensea').returns(undefined);
 
-      await assert.rejects(loadRoot().init(), TypeError);
+      await assert.rejects(loadRoot().init(site), TypeError);
       assert.throws(() => loadRoot().service, IncorrectUsageError);
 
       getConfig.withArgs('opensea').returns({ privateReadOnlyApiKey: 'opensea-key' });
@@ -254,7 +255,7 @@ describe('oEmbed service root', function () {
       const failure = new Error('Storage adapter unavailable');
       getAdapter.withArgs('storage:images').throws(failure);
 
-      await assert.rejects(loadRoot().init(), (error: unknown) => error === failure);
+      await assert.rejects(loadRoot().init(site), (error: unknown) => error === failure);
       assert.throws(() => loadRoot().service, IncorrectUsageError);
     });
   });
@@ -266,7 +267,9 @@ describe('oEmbed service root', function () {
     let root: any;
 
     beforeAll(async function () {
-      await oembedRoot.init();
+      await oembedRoot.init({
+        adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+      });
       root = oembedRoot.service;
     });
 

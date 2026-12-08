@@ -1,5 +1,5 @@
 const debug = require('@tryghost/debug')('members');
-const bodyParser = require('body-parser');
+const { raw } = require('express');
 const express = require('../../../shared/express');
 const sentry = require('../../../shared/sentry');
 const membersService = require('../../services/members');
@@ -15,6 +15,8 @@ const accountRoutes = require('./account');
 const commentRouter = require('../comments');
 const announcementRouter = require('../announcement');
 const corsMiddleware = require('./middleware/cors');
+
+const parseJson = shared.middleware.parseJsonBody({ limit: '100kb' });
 
 /**
  * @returns {import('express').Application}
@@ -37,12 +39,12 @@ module.exports = function setupMembersApp() {
   // Webhooks
   membersApp.post(
     '/webhooks/stripe',
-    bodyParser.raw({ type: 'application/json' }),
+    raw({ type: 'application/json' }),
     stripeService.webhookController.handle.bind(stripeService.webhookController),
   );
 
   // Initializes members specific routes as well as assigns members specific data to the req/res objects
-  // We don't want to add global bodyParser middleware as that interferes with stripe webhook requests on - `/webhooks`.
+  // We don't want to add global body parsing middleware as that interferes with stripe webhook requests on - `/webhooks`.
 
   // Manage newsletter subscription via unsubscribe link - these should be authenticated by uuid and hashed key
   membersApp.get(
@@ -52,7 +54,7 @@ module.exports = function setupMembersApp() {
   );
   membersApp.put(
     '/api/member/newsletters',
-    bodyParser.json({ limit: '50mb' }),
+    parseJson,
     middleware.authMemberByUuid,
     middleware.updateMemberNewsletters,
   );
@@ -62,32 +64,28 @@ module.exports = function setupMembersApp() {
 
   membersApp.post(
     '/api/member/email',
-    bodyParser.json({ limit: '50mb' }),
+    parseJson,
     middleware.loadIdentityTokenMember,
     shared.middleware.rateLimiting.memberEmailUpdateLimiter,
     (req, res, next) => membersService.api.middleware.updateEmailAddress(req, res, next),
   );
 
   // Member offers (retention etc.)
-  membersApp.post(
-    '/api/member/offers',
-    bodyParser.json(),
-    function lazyGetMemberOffersMw(req, res, next) {
-      return membersService.api.middleware.getMemberOffers(req, res, next);
-    },
-  );
+  membersApp.post('/api/member/offers', parseJson, function lazyGetMemberOffersMw(req, res, next) {
+    return membersService.api.middleware.getMemberOffers(req, res, next);
+  });
 
   // Remove email from suppression list
   // Manage session
   membersApp.get('/api/session', middleware.getIdentityToken);
-  membersApp.delete('/api/session', bodyParser.json({ limit: '5mb' }), middleware.deleteSession);
+  membersApp.delete('/api/session', parseJson, middleware.deleteSession);
 
   membersApp.get('/api/entitlements', middleware.getEntitlementToken);
   membersApp.get('/api/integrity-token', middleware.createIntegrityToken);
 
   membersApp.post(
     '/api/send-magic-link',
-    bodyParser.json(),
+    parseJson,
     middleware.verifyIntegrityToken,
     // Prevent brute forcing email addresses (user enumeration)
     shared.middleware.rateLimiting.membersAuthEnumeration,
@@ -100,7 +98,7 @@ module.exports = function setupMembersApp() {
   );
   membersApp.post(
     '/api/verify-otc',
-    bodyParser.json(),
+    parseJson,
     middleware.verifyIntegrityToken,
     shared.middleware.rateLimiting.otcVerificationEnumeration,
     shared.middleware.rateLimiting.otcVerification,
@@ -111,7 +109,7 @@ module.exports = function setupMembersApp() {
   );
   membersApp.post(
     '/api/create-stripe-checkout-session',
-    bodyParser.json(),
+    parseJson,
     shared.middleware.rateLimiting.checkoutSessionGlobal,
     shared.middleware.rateLimiting.checkoutSessionEmail,
     function lazyCreateCheckoutSessionMw(req, res, next) {
@@ -120,22 +118,32 @@ module.exports = function setupMembersApp() {
   );
   membersApp.post(
     '/api/create-stripe-update-session',
+    parseJson,
     function lazyCreateCheckoutSetupSessionMw(req, res, next) {
       return membersService.api.middleware.createCheckoutSetupSession(req, res, next);
     },
   );
   membersApp.post(
     '/api/create-stripe-billing-portal-session',
+    parseJson,
     function lazyCreateBillingPortalSessionMw(req, res, next) {
       return membersService.api.middleware.createBillingPortalSession(req, res, next);
     },
   );
-  membersApp.put('/api/subscriptions/:id', function lazyUpdateSubscriptionMw(req, res, next) {
-    return membersService.api.middleware.updateSubscription(req, res, next);
-  });
-  membersApp.post('/api/subscriptions/:id/apply-offer', function lazyApplyOfferMw(req, res, next) {
-    return membersService.api.middleware.applyOfferToSubscription(req, res, next);
-  });
+  membersApp.put(
+    '/api/subscriptions/:id',
+    parseJson,
+    function lazyUpdateSubscriptionMw(req, res, next) {
+      return membersService.api.middleware.updateSubscription(req, res, next);
+    },
+  );
+  membersApp.post(
+    '/api/subscriptions/:id/apply-offer',
+    parseJson,
+    function lazyApplyOfferMw(req, res, next) {
+      return membersService.api.middleware.applyOfferToSubscription(req, res, next);
+    },
+  );
 
   // Comments
   membersApp.use('/api/comments', commentRouter());
@@ -143,7 +151,7 @@ module.exports = function setupMembersApp() {
   // Feedback
   membersApp.post(
     '/api/feedback',
-    bodyParser.json({ limit: '50mb' }),
+    parseJson,
     middleware.loadMemberSession,
     middleware.authMemberByUuid,
     http(api.feedbackMembers.add),
@@ -163,7 +171,7 @@ module.exports = function setupMembersApp() {
   );
   membersApp.post(
     '/api/gifts/:token/redeem',
-    bodyParser.json({ limit: '50mb' }),
+    parseJson,
     middleware.loadMemberSession,
     http(api.giftsMembers.redeem),
   );

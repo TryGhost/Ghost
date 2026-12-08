@@ -17,6 +17,7 @@
  */
 
 const DockerDatabaseUtils = require('./docker-database-utils');
+const { randomUUID } = require('node:crypto');
 const { execSync } = require('child_process');
 const { setTimeout: sleep } = require('timers/promises');
 
@@ -274,17 +275,6 @@ class DockerAnalyticsManager {
   }
 
   /**
-   * Generate UUID
-   */
-  generateUuid() {
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
-      const r = (Math.random() * 16) | 0;
-      const v = c === 'x' ? r : (r & 0x3) | 0x8;
-      return v.toString(16);
-    });
-  }
-
-  /**
    * Weighted random selection
    */
   weightedChoice(weights) {
@@ -370,9 +360,9 @@ class DockerAnalyticsManager {
       }
     }
 
-    const sessionId = this.generateUuid();
+    const sessionId = randomUUID();
     userSessionData.push({
-      sessionId: sessionId,
+      sessionId,
       startTime: timestamp,
     });
 
@@ -475,7 +465,7 @@ class DockerAnalyticsManager {
     } else if (this.memberUuids.length > 0 && Math.random() < 0.7) {
       memberUuid = this.randomChoice(this.memberUuids);
     } else {
-      memberUuid = this.generateUuid();
+      memberUuid = randomUUID();
     }
 
     const referrerSource = this.referrerSourceMap[referrer] || referrer;
@@ -502,11 +492,11 @@ class DockerAnalyticsManager {
       'user-agent': this.randomChoice(this.userAgents),
       locale: this.randomChoice(this.locales),
       location: this.weightedChoice(this.locationWeights),
-      referrer: referrer,
+      referrer,
       pathname: content.pathname,
-      href: href,
+      href,
       meta: {
-        referrerSource: referrerSource,
+        referrerSource,
       },
     };
 
@@ -519,7 +509,7 @@ class DockerAnalyticsManager {
       session_id: sessionId,
       action: 'page_hit',
       version: '1',
-      payload: payload,
+      payload,
     };
   }
 
@@ -555,7 +545,7 @@ class DockerAnalyticsManager {
    * Returns an array of events for a single user session
    */
   generateSession() {
-    const sessionId = this.generateUuid();
+    const sessionId = randomUUID();
 
     // Determine number of pages in this session (1-10, weighted toward lower)
     // Distribution: ~40% single page, ~30% 2-3 pages, ~20% 4-6 pages, ~10% 7-10 pages
@@ -583,7 +573,7 @@ class DockerAnalyticsManager {
     } else if (this.memberUuids.length > 0 && Math.random() < 0.7) {
       memberUuid = this.randomChoice(this.memberUuids);
     } else {
-      memberUuid = this.generateUuid();
+      memberUuid = randomUUID();
     }
 
     const userAgent = this.randomChoice(this.userAgents);
@@ -634,11 +624,11 @@ class DockerAnalyticsManager {
         post_uuid: content.post_uuid,
         post_type: content.post_type,
         'user-agent': userAgent,
-        locale: locale,
-        location: location,
+        locale,
+        location,
         referrer: i === 0 ? referrer : '', // Only first page has external referrer
         pathname: content.pathname,
-        href: href,
+        href,
         meta: {
           referrerSource: i === 0 ? referrerSource : '',
         },
@@ -654,7 +644,7 @@ class DockerAnalyticsManager {
         session_id: sessionId,
         action: 'page_hit',
         version: '1',
-        payload: payload,
+        payload,
       });
     }
 

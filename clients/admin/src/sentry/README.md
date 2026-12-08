@@ -12,7 +12,7 @@ response. Without a DSN nothing initialises and nothing is sent.
 - Events carry `ghost@<version>` from `/site/` (major.minor) until a staff user
   signs in; after `/config/` loads they carry the full version.
 - `admin_build` holds the commit sha of the Admin build the tab loaded, read
-  from the `/admin/<sha>/assets/` path Ghost(Pro) serves it from. Admin and Core
+  from the `/admin/<sha>/assets/` path a hosted Admin is served from. Admin and Core
   deploy separately, so it can differ from the release. It is absent when Ghost
   serves Admin itself and in development.
 - Signed-in events carry the user's role as the only user field.
@@ -22,6 +22,15 @@ response. Without a DSN nothing initialises and nothing is sent.
   events already shown to the user (except the publish flow's, which reports
   only unexpected failures) and events about analytics requests, and replaces
   post/page ids in messages so they group together.
+- `beforeBreadcrumb` leaves out request breadcrumbs for analytics requests and
+  presence requests that succeeded, which arrive every few seconds and would
+  push the rest out of the 100-breadcrumb buffer. Failed presence requests are
+  kept.
+- `Dedupe` drops an event identical to the one before it. Events tagged
+  `counted: true` pass it untouched, and are not compared against, because each
+  is one occurrence to count.
+- While the post editor is open, events carry its lease tags and context; see
+  the [editor README](../editor/README.md#what-the-lease-reports).
 - Minified Lexical errors are tagged `lexical: true` with the loaded Koenig
   version, including ones the global error handlers catch. The post editor's
   reports also carry `koenig_instance`: `primary` for the visible instance,

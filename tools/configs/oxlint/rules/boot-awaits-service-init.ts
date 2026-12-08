@@ -5,6 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLegacyServices, servicesRoot } from '../legacy-services.ts';
 
+const ALLOWED_ANCESTOR_TYPES = new Set([
+  'ExpressionStatement',
+  'VariableDeclarator',
+  'VariableDeclaration',
+  'BlockStatement',
+  'TryStatement',
+]);
+
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const bootFile = 'ghost/core/boot.js';
 const entry = 'bootGhost';
@@ -141,15 +149,7 @@ export const bootAwaitsServiceInit: CreateRule = {
         if (node.type === 'FunctionDeclaration') {
           return node.id?.name === entry && node.parent?.type === 'Program';
         }
-        if (
-          ![
-            'ExpressionStatement',
-            'VariableDeclarator',
-            'VariableDeclaration',
-            'BlockStatement',
-            'TryStatement',
-          ].includes(node.type)
-        ) {
+        if (!ALLOWED_ANCESTOR_TYPES.has(node.type)) {
           return false;
         }
       }

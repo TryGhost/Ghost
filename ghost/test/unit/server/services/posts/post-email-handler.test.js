@@ -1,6 +1,7 @@
 const PostEmailHandler = require('../../../../../core/server/services/posts/post-email-handler');
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const { parseCondition } = require('../../../../../core/server/lib/filters');
 
 describe('PostEmailHandler', function () {
   let postEmailHandler;
@@ -234,7 +235,7 @@ describe('PostEmailHandler', function () {
       );
 
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
-        filter: 'status:paid',
+        filter: parseCondition('status:paid'),
         limit: 1,
       });
       sinon.assert.calledOnceWithExactly(
@@ -254,7 +255,7 @@ describe('PostEmailHandler', function () {
       );
 
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
-        filter: 'status:free',
+        filter: parseCondition('status:free'),
         limit: 1,
       });
       sinon.assert.calledOnceWithExactly(
@@ -314,7 +315,7 @@ describe('PostEmailHandler', function () {
       await assert.doesNotReject(postEmailHandler.validateEmailRecipientFilter('status:free'));
 
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
-        filter: 'status:free',
+        filter: parseCondition('status:free'),
         limit: 1,
       });
     });

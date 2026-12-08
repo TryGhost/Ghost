@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && pnpm assemble:assets",
-    "lint": "eslint .",
+    "lint": "NODE_OPTIONS=--max-old-space-size=4096 eslint .",
     "preview": "vite preview",
     "test": "pnpm test:types && pnpm test:unit",
     "test:unit": "vitest run",

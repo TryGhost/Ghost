@@ -1,4 +1,4 @@
-import { type RouteObject, lazyComponent } from '@tryghost/admin-x-framework';
+import { type RouteObject, Navigate, lazyComponent } from '@tryghost/admin-x-framework';
 
 // The child routes under `/members`. The shell (clients/admin/src/routes.tsx)
 // mounts these under the `/members` route node, which carries the access
@@ -11,6 +11,14 @@ export const membersRouteChildren: RouteObject[] = [
   {
     path: 'import',
     lazy: lazyComponent(() => import('./members')),
+  },
+  {
+    path: 'segments',
+    element: <Navigate to="/members" replace />,
+  },
+  {
+    path: 'segments/:slug',
+    lazy: lazyComponent(() => import('./segments/segment-members')),
   },
   {
     // Covers both edit (`:member_id`) and create (the sentinel `new`)

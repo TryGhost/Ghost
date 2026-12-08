@@ -4,13 +4,14 @@ import type {
   AutomationDetail,
   AutomationTriggerRule,
 } from '@tryghost/admin-x-framework/api/automations';
-import { Button, LoadingIndicator } from '@tryghost/shade/components';
+import { LoadingIndicator } from '@tryghost/shade/components';
 import { DirtyConfirmDialog } from '@tryghost/shade/patterns';
-import { Box, Inline, Stack, Text } from '@tryghost/shade/primitives';
+import { Box, Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Background, ReactFlow } from '@xyflow/react';
 import AutomationHeader from './components/automation-header';
+import PickerOption from './components/canvas/picker-option';
 import { AutomationCanvasControls } from './components/canvas/controls';
 import { CANVAS_ZOOM_CONFIG } from './components/canvas/use-canvas-viewport';
 import { canvasBackground } from './components/canvas/canvas-background';
@@ -26,6 +27,7 @@ function getInitialTriggerRules(triggerType: PickedTrigger): AutomationTriggerRu
     case 'paid_subscription_changed':
       return buildTriggerRules({ triggerType, selection: { from: [], to: [] } });
     case 'label_added':
+    case 'segment_entered':
       return [];
     default:
       return buildTriggerRules({ triggerType });
@@ -61,18 +63,27 @@ const LABEL_ADDED_OPTION = [
   'When a label is added to a member',
 ] as const;
 
+const SEGMENT_ENTERED_OPTION = [
+  'segment_entered',
+  LucideIcon.ChartPie,
+  'Member entered segment',
+  'When a member starts matching a segment',
+] as const;
+
 const TriggerPicker: React.FC<{
   automation: AutomationDetail;
   labelTriggerEnabled: boolean;
+  segmentTriggerEnabled: boolean;
   stripeEnabled: boolean;
   // `cardTop`: where the card sits, so the editor can open with the trigger in the same place.
   onPick: (trigger: PickedTrigger, cardTop: number) => void;
-}> = ({ automation, labelTriggerEnabled, stripeEnabled, onPick }) => {
+}> = ({ automation, labelTriggerEnabled, segmentTriggerEnabled, stripeEnabled, onPick }) => {
   const { dialogProps } = useUnsavedChangesGuard({ when: true });
   const options: Array<
     | (typeof TRIGGER_OPTIONS)[number]
     | typeof SUBSCRIPTION_CHANGED_OPTION
     | typeof LABEL_ADDED_OPTION
+    | typeof SEGMENT_ENTERED_OPTION
   > = [TRIGGER_OPTIONS[0]];
   if (stripeEnabled) {
     options.push(TRIGGER_OPTIONS[1]);
@@ -80,6 +91,9 @@ const TriggerPicker: React.FC<{
   }
   if (labelTriggerEnabled) {
     options.push(LABEL_ADDED_OPTION);
+  }
+  if (segmentTriggerEnabled) {
+    options.push(SEGMENT_ENTERED_OPTION);
   }
   const cardRef = React.useRef<HTMLDivElement>(null);
   return (
@@ -117,30 +131,20 @@ const TriggerPicker: React.FC<{
           <Box className="min-h-12 flex-[2]" />
           <Stack
             ref={cardRef}
-            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-6 shadow-sm"
-            gap="xl"
+            className="pointer-events-auto w-[400px] max-w-[calc(100%-32px)] rounded-xl border border-border-default bg-surface-elevated p-2 shadow-sm"
+            gap="none"
           >
-            <Text weight="semibold">Select a trigger</Text>
+            <Text className="px-4 pt-4 pb-2" weight="semibold">
+              Select a trigger
+            </Text>
             {options.map(([trigger, Icon, title, description]) => (
-              <Button
+              <PickerOption
                 key={trigger}
-                className="-mx-2 h-auto justify-start px-2 text-left whitespace-normal"
-                shape="rounded"
-                variant="ghost"
+                description={description}
+                icon={Icon}
+                label={title}
                 onClick={() => onPick(trigger, cardRef.current?.offsetTop ?? 0)}
-              >
-                <Inline gap="md">
-                  <Inline className="size-9 shrink-0 rounded-md bg-muted" justify="center">
-                    <Icon className="size-4" />
-                  </Inline>
-                  <Stack gap="none">
-                    <Text weight="medium">{title}</Text>
-                    <Text size="sm" tone="secondary">
-                      {description}
-                    </Text>
-                  </Stack>
-                </Inline>
-              </Button>
+              />
             ))}
           </Stack>
           <Box className="min-h-12 flex-[3]" />
@@ -177,7 +181,8 @@ const NewAutomationSession: React.FC<
   }
 > = ({ children, automations, stripeEnabled, isStripeReady }) => {
   const isLeadMagnetsEnabled = useFeatureFlag('automationsLeadMagnets');
-  const shouldShowChooser = stripeEnabled || isLeadMagnetsEnabled;
+  const isSegmentsEnabled = useFeatureFlag('automationsSegments');
+  const shouldShowChooser = stripeEnabled || isLeadMagnetsEnabled || isSegmentsEnabled;
   const [initialAutomation, setInitialAutomation] = React.useState<AutomationDetail | null>(null);
   // Where the trigger was picked, once it has been.
   const [triggerTop, setTriggerTop] = React.useState<number | null>(null);
@@ -203,6 +208,7 @@ const NewAutomationSession: React.FC<
       <TriggerPicker
         automation={initialAutomation}
         labelTriggerEnabled={isLeadMagnetsEnabled}
+        segmentTriggerEnabled={isSegmentsEnabled}
         stripeEnabled={stripeEnabled}
         onPick={(trigger, cardTop) => {
           setTriggerTop(cardTop);

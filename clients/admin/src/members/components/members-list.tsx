@@ -144,7 +144,7 @@ function MembersList({
     };
 
     const updateStickyPosition = () => {
-      const isDesktop = window.matchMedia('(min-width: 1024px)').matches;
+      const isDesktop = window.matchMedia('(min-width: 1440px)').matches;
       if (!isDesktop) {
         resetHeaderSpacing();
         setStickyColumnWidth(0);
@@ -231,8 +231,8 @@ function MembersList({
       data-testid="members-list-scroll-root"
     >
       <div
-        className="sticky z-[50] hidden overflow-visible bg-transparent lg:block"
-        style={{ top: stickyTop }}
+        className="sticky z-[50] hidden overflow-visible bg-transparent min-[1440px]:block"
+        style={{ top: `calc(${stickyTop}px + var(--list-page-header-top, 0px))` }}
       >
         <div className="relative">
           <PinnedMemberHeader
@@ -250,7 +250,7 @@ function MembersList({
           >
             <Table
               aria-hidden="true"
-              className="w-full border-collapse lg:w-[var(--members-table-width)] lg:min-w-[var(--members-table-min-width)] lg:table-fixed"
+              className="w-full border-collapse min-[1440px]:w-[var(--members-table-width)] min-[1440px]:min-w-[var(--members-table-min-width)] min-[1440px]:table-fixed"
               style={tableStyle}
             >
               <MembersTableColGroup
@@ -275,7 +275,7 @@ function MembersList({
         className="-mx-4 w-auto overflow-x-auto overflow-y-hidden px-4"
       >
         <Table
-          className="w-full border-collapse max-sm:table-fixed sm:max-lg:table-auto lg:w-[var(--members-table-width)] lg:min-w-[var(--members-table-min-width)] lg:table-fixed"
+          className="w-full border-collapse max-sm:table-fixed sm:max-lg:table-auto lg:max-[1440px]:table-auto min-[1440px]:w-[var(--members-table-width)] min-[1440px]:min-w-[var(--members-table-min-width)] min-[1440px]:table-fixed"
           data-testid="members-list"
           style={tableStyle}
         >
@@ -286,7 +286,7 @@ function MembersList({
           />
           <MembersTableHeader
             activeColumns={activeColumns}
-            className="lg:h-0 lg:overflow-hidden lg:[&_th]:pointer-events-none lg:[&_th]:h-0 lg:[&_th]:border-0 lg:[&_th]:p-0 lg:[&_th]:text-[0px] lg:[&_th]:leading-none lg:[&_th]:opacity-0 lg:[&_tr]:h-0 lg:[&_tr]:border-0"
+            className="min-[1440px]:h-0 min-[1440px]:overflow-hidden min-[1440px]:[&_th]:pointer-events-none min-[1440px]:[&_th]:h-0 min-[1440px]:[&_th]:border-0 min-[1440px]:[&_th]:p-0 min-[1440px]:[&_th]:text-[0px] min-[1440px]:[&_th]:leading-none min-[1440px]:[&_th]:opacity-0 min-[1440px]:[&_tr]:h-0 min-[1440px]:[&_tr]:border-0"
             columnStyles={columnStyles}
             showEmailOpenRate={showEmailOpenRate}
           />

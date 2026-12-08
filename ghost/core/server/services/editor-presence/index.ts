@@ -1,4 +1,5 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { EditorPresenceService, resolveRetentionMs } from './editor-presence-service';
 import { MemoryPresenceStore } from './memory-presence-store';
 import { RedisPresenceStore, type RedisPresenceClient } from './redis-presence-store';
@@ -20,27 +21,31 @@ function isRedisBacked(cache: unknown): cache is RedisBackedCache {
   );
 }
 
-export default defineService('Editor Presence', () => {
-  const adapterManager = require('../adapter-manager').default;
-  const logging = require('@tryghost/logging');
-  const metrics = require('@tryghost/metrics');
+export default defineService(
+  'Editor Presence',
+  ({ adapterManager }: Pick<SiteDependencies, 'adapterManager'>) => {
+    const logging = require('@tryghost/logging');
+    const metrics = require('@tryghost/metrics');
+    const labs = require('../../../shared/labs');
 
-  const cache = adapterManager.getAdapter('cache:presence');
-  // The adapter's `ttl` (seconds) sets how long a site's key may live.
-  const retentionMs = resolveRetentionMs((cache as { ttl?: unknown }).ttl);
-  // An empty prefix would leave bare keys in a shared keyspace, so they get a namespace.
-  const prefix = isRedisBacked(cache) && cache.rawKeyPrefix ? cache.rawKeyPrefix : 'presence:';
-  const key = `${prefix}active`;
-  const store: PresenceStore = isRedisBacked(cache)
-    ? new RedisPresenceStore({ client: cache.redisClient, key, leaseKey: `${prefix}leases` })
-    : new MemoryPresenceStore();
-  logging.info(
-    `Editor presence using ${store.kind} store${store.kind === 'redis' ? ` at ${key}` : ''}, retention ${retentionMs / 1000}s`,
-  );
+    const cache = adapterManager.getAdapter('cache:presence');
+    // The adapter's `ttl` (seconds) sets how long a site's key may live.
+    const retentionMs = resolveRetentionMs((cache as { ttl?: unknown }).ttl);
+    // An empty prefix would leave bare keys in a shared keyspace, so they get a namespace.
+    const prefix = isRedisBacked(cache) && cache.rawKeyPrefix ? cache.rawKeyPrefix : 'presence:';
+    const key = `${prefix}active`;
+    const store: PresenceStore = isRedisBacked(cache)
+      ? new RedisPresenceStore({ client: cache.redisClient, key, leaseKey: `${prefix}leases` })
+      : new MemoryPresenceStore();
+    logging.info(
+      `Editor presence using ${store.kind} store${store.kind === 'redis' ? ` at ${key}` : ''}, retention ${retentionMs / 1000}s`,
+    );
 
-  return new EditorPresenceService({
-    store,
-    metrics,
-    retentionMs,
-  });
-});
+    return new EditorPresenceService({
+      store,
+      metrics,
+      leaseFlag: () => labs.isSet('editorLeaseV2'),
+      retentionMs,
+    });
+  },
+);

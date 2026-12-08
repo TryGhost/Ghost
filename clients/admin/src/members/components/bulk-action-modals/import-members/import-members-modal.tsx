@@ -51,11 +51,16 @@ import {
 import { memberCustomFieldCsvColumns } from '@tryghost/admin-x-framework/api/member-custom-fields';
 import { useCustomFieldDefinitions } from '@/shared/member-custom-fields/use-definitions';
 import { parseCSV } from '@/members/components/bulk-action-modals/import-members/csv';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from 'react';
 import {
-  CUSTOM_FIELDS_FLAG,
-  CUSTOM_FIELDS_LIMIT,
-} from '@/shared/member-custom-fields/availability';
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { CUSTOM_FIELDS_LIMIT } from '@/shared/member-custom-fields/availability';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useFeatureLimit } from '@/shared/gates/use-feature-limit';
 import { useLabelPicker } from '@/members/hooks/use-label-picker';
@@ -74,16 +79,16 @@ export function ImportMembersModal({
   onClose,
 }: ImportMembersModalProps) {
   const [state, dispatch] = useReducer(importReducer, undefined, createInitialImportState);
+  const [isSubmitting, setSubmitting] = useState(false);
+  const submissionInFlight = useRef(false);
   const errorCsvUrlRef = useRef<string | null>(null);
   const { mutateAsync: importMembers } = useImportMembers();
   const importMemberTier = useFeatureFlag('importMemberTier');
 
-  // Making a field from a column changes the site's custom fields, so it needs them released
-  // and not switched off by the host. The fields already defined need neither: while the host
-  // switches custom fields off the server reads them all as archived, and none is offered.
-  const customFieldsReleased = useFeatureFlag(CUSTOM_FIELDS_FLAG);
-  const customFieldsLimit = useFeatureLimit(CUSTOM_FIELDS_LIMIT);
-  const canCreateCustomFields = customFieldsReleased && customFieldsLimit === 'enabled';
+  // Making a field from a column changes the site's custom fields, so it needs them not
+  // switched off by the host. The fields already defined don't: while the host switches
+  // custom fields off the server reads them all as archived, and none is offered.
+  const canCreateCustomFields = useFeatureLimit(CUSTOM_FIELDS_LIMIT) === 'enabled';
   // Asked for only once the dialog is open. It stays mounted behind the members list with
   // `open` toggled, so an unconditional query is a request on every visit to a page that may
   // never open it. Nothing is lost by waiting: a file cannot be chosen before the dialog is
@@ -154,10 +159,7 @@ export function ImportMembersModal({
     };
   }, [revokeErrorCsvUrl]);
 
-  // Escape and a click on the backdrop stay as they are — they are how a dialog is dismissed
-  // and taking them away costs more than it saves. What they must not do is silently discard
-  // a mapped file: which columns are in, what each fills, the labels chosen. So dismissal
-  // asks first, using the same confirmation the settings modals use.
+  // Outside a submission, dismissal asks before discarding edited mappings or labels.
   const { confirm, dialogProps } = useDirtyConfirmation();
   // Tracks mapping changes that would be lost on close. Parsing a file does not count because
   // re-uploading it recreates the detected mapping.
@@ -168,15 +170,32 @@ export function ImportMembersModal({
   // value.
   const hasEditsRef = useRef(false);
 
+  const beginSubmission = () => {
+    if (submissionInFlight.current) {
+      return false;
+    }
+    submissionInFlight.current = true;
+    setSubmitting(true);
+    return true;
+  };
+
+  const endSubmission = () => {
+    submissionInFlight.current = false;
+    setSubmitting(false);
+  };
+
   const handleOpenChange = useCallback(
     (isOpen: boolean) => {
-      if (!isOpen && state.status === 'UPLOADING') {
+      if (!isOpen && (submissionInFlight.current || state.status === 'UPLOADING')) {
         return;
       }
       if (!isOpen) {
         // Only the mapping step holds anything: every other one is either empty or shows a
         // result that closing is the natural end of.
         confirm(state.status === 'MAPPING' && hasEditsRef.current, () => {
+          if (submissionInFlight.current) {
+            return;
+          }
           const importResponse = state.importResponse ?? undefined;
           reset();
           onClose?.(importResponse);
@@ -416,7 +435,9 @@ export function ImportMembersModal({
     ],
   );
 
-  const isWide = state.status === 'MAPPING' || state.status === 'UPLOADING';
+  const isAutomationConfirming = state.isConfirming;
+  const isWide =
+    (state.status === 'MAPPING' || state.status === 'UPLOADING') && !state.isConfirming;
 
   const title = useMemo(() => {
     switch (state.status) {
@@ -446,8 +467,12 @@ export function ImportMembersModal({
         )}
       >
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">Import members from a CSV file.</DialogDescription>
+          <DialogTitle>{isAutomationConfirming ? 'Import members?' : title}</DialogTitle>
+          {!isAutomationConfirming && (
+            <DialogDescription className="sr-only">
+              Import members from a CSV file.
+            </DialogDescription>
+          )}
         </DialogHeader>
 
         {state.status === 'INIT' && (
@@ -477,9 +502,13 @@ export function ImportMembersModal({
         {(state.status === 'MAPPING' || state.status === 'UPLOADING') &&
           state.fileData !== null && (
             <MappingStep
+              beginSubmission={beginSubmission}
               canCreateCustomFields={canCreateCustomFields}
               dataPreviewIndex={state.dataPreviewIndex}
+              endSubmission={endSubmission}
               fileData={state.fileData}
+              isConfirming={state.isConfirming}
+              isSubmitting={isSubmitting}
               labelPicker={labelPicker}
               mapping={state.mapping}
               mappingError={state.mappingError}
@@ -489,6 +518,9 @@ export function ImportMembersModal({
               onColumnsChanged={() => {
                 hasEditsRef.current = true;
               }}
+              onConfirmingChange={(isConfirming) =>
+                dispatch({ type: 'SET_CONFIRMING', isConfirming })
+              }
               onDataPreviewIndexChange={(nextIndex) => {
                 dispatch({
                   type: 'SET_DATA_PREVIEW_INDEX',
@@ -498,7 +530,7 @@ export function ImportMembersModal({
               onFieldCreated={handleFieldCreated}
               onStartOver={reset}
               onUpdateMapping={handleUpdateMapping}
-              onUpload={(importMapping) => void handleUpload(importMapping)}
+              onUpload={handleUpload}
             />
           )}
 
@@ -551,7 +583,7 @@ export function ImportMembersModal({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep mapping</AlertDialogCancel>
-            <Button variant="destructive" onClick={dialogProps.onConfirm}>
+            <Button disabled={isSubmitting} variant="destructive" onClick={dialogProps.onConfirm}>
               Leave
             </Button>
           </AlertDialogFooter>

@@ -1,6 +1,7 @@
 import React from 'react';
 import VisibilityIndicator from '../../assets/icons/kg-indicator-visibility.svg?react';
 import type {CardWidth} from '@tryghost/kg-default-nodes';
+import type {SvgIcon} from '../../types/SvgIcon';
 
 const CARD_WIDTH_CLASSES: Partial<Record<CardWidth, string>> = {
     wide: [
@@ -19,7 +20,7 @@ interface CardWrapperProps extends React.HTMLAttributes<HTMLDivElement> {
     cardType?: string | null;
     cardWidth?: CardWidth;
     feature?: unknown;
-    IndicatorIcon?: React.ComponentType<React.SVGProps<SVGSVGElement>>;
+    IndicatorIcon?: SvgIcon;
     indicatorPosition?: {left?: string; top?: string};
     isDragging?: boolean;
     isEditing?: boolean;

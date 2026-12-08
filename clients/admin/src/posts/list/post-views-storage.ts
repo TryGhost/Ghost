@@ -21,7 +21,8 @@ const UNREADABLE_ERROR = 'Saved views could not be read, so nothing was changed'
 const VIEW_EXISTS_ERROR = 'A view with this name already exists';
 const VIEW_NOT_FOUND_ERROR = 'Saved view could not be found';
 
-type RawEntry = Record<string, unknown>;
+/** An entry as it is stored, which can be anything, `null` included. */
+type RawEntry = Record<string, unknown> | null;
 
 function readRawViews(json: string): RawEntry[] {
   let parsed: unknown;
@@ -40,9 +41,9 @@ function readRawViews(json: string): RawEntry[] {
 }
 
 /** Loose match on the raw shape — the entry may not validate. */
-function isSamePostsView(entry: RawEntry, view: SharedView): boolean {
+function isSamePostsView(entry: RawEntry, view: Pick<SharedView, 'name'>): boolean {
   return (
-    entry.route === 'posts' &&
+    entry?.route === 'posts' &&
     typeof entry.name === 'string' &&
     normalizeSharedViewName(entry.name) === normalizeSharedViewName(view.name)
   );
@@ -54,7 +55,7 @@ function hasNameConflict(entries: RawEntry[], name: string, excludedIndex: numbe
   return entries.some(
     (entry, index) =>
       index !== excludedIndex &&
-      entry.route === 'posts' &&
+      entry?.route === 'posts' &&
       typeof entry.name === 'string' &&
       normalizeSharedViewName(entry.name) === normalized,
   );
@@ -101,4 +102,18 @@ export function applyPostViewDelete(json: string, view: SharedView): string {
   }
 
   return JSON.stringify(entries.filter((_, index) => index !== targetIndex));
+}
+
+/**
+ * Puts the named posts views in the order given, among the places they already have. Any other entry
+ * keeps its place, including a posts view the order leaves out, which was added elsewhere since.
+ */
+export function applyPostViewOrder(json: string, names: string[]): string {
+  const entries = readRawViews(json);
+  const ordered = new Set(
+    names.flatMap((name) => entries.find((entry) => isSamePostsView(entry, { name })) ?? []),
+  );
+  const next = ordered.values();
+
+  return JSON.stringify(entries.map((entry) => (ordered.has(entry) ? next.next().value : entry)));
 }

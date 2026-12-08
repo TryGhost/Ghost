@@ -2,7 +2,8 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const pick = require('lodash/pick');
 const models = require('../../models');
-const { rejectAuthorsContentApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
+const { withoutAuthorsContentApiRestrictedFields } = require('./utils/api-filter-utils');
+const { refine } = require('../../lib/filters');
 
 const ALLOWED_INCLUDES = ['count.posts'];
 const ALLOWED_READ_FIELDS = ['id', 'slug'];
@@ -32,7 +33,7 @@ const controller = {
     query(frame) {
       const options = {
         ...frame.options,
-        mongoTransformer: rejectAuthorsContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutAuthorsContentApiRestrictedFields),
       };
       return models.Author.findPage(options);
     },
@@ -62,7 +63,7 @@ const controller = {
 
       const options = {
         ...frame.options,
-        mongoTransformer: rejectAuthorsContentApiRestrictedFieldsTransformer,
+        filter: refine(frame.options.filter, withoutAuthorsContentApiRestrictedFields),
       };
 
       const model = await models.Author.findOne(data, options);

@@ -185,7 +185,7 @@ export class Queries {
       const updateField = field === 'finished' ? 'finished_at' : 'started_at';
       const status = field === 'finished' ? 'finished' : 'started';
       const result = await this.#knex('jobs')
-        .update({ [updateField]: date, updated_at: new Date(), status: status })
+        .update({ [updateField]: date, updated_at: new Date(), status })
         .where('name', jobName);
       if (result === 0) {
         await this.#knex('jobs').insert({
@@ -194,7 +194,7 @@ export class Queries {
           [updateField]: date.toISOString(), // force to iso string for sqlite
           created_at: date.toISOString(), // force to iso string for sqlite
           updated_at: date.toISOString(), // force to iso string for sqlite
-          status: status,
+          status,
         });
       }
     } catch (err: unknown) {
@@ -260,7 +260,7 @@ export class Queries {
     try {
       const result = await this.#knex('jobs')
         .update({
-          status: status,
+          status,
           updated_at: new Date(),
         })
         .where('name', jobName);
@@ -269,7 +269,7 @@ export class Queries {
         await this.#knex('jobs').insert({
           id: new ObjectID().toHexString(),
           name: jobName,
-          status: status,
+          status,
           created_at: new Date(),
           updated_at: new Date(),
         });

@@ -160,7 +160,10 @@ _Avoid_: resource, model
 
 **Action**:
 What a permission allows on an object type, such as `browse`, `edit` or
-`destroy`.
+`destroy`. An action of more than one word is snake_case, such as
+`export_content`, as object types are. The Admin API's permission stage checks
+the action its method's name gives in snake_case, unless the method names
+another.
 _Avoid_: verb, operation
 
 **Permission key**:

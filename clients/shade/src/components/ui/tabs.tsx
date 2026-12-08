@@ -1,6 +1,7 @@
 import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { DropdownMenuTrigger } from './dropdown-menu';
+import { Box } from '@/components/primitives/box';
 
 import { cn } from '@/lib/utils';
 import { cva } from 'class-variance-authority';
@@ -85,15 +86,75 @@ const tabsListVariants = cva('inline-flex items-center text-muted-foreground', {
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => {
+>(({ className, children, style, ...props }, ref) => {
   const { variant } = React.useContext(TabsContext);
   const { admin7Design } = useShade();
-  return (
+  const listRef = React.useRef<HTMLDivElement | null>(null);
+  const [mask, setMask] = React.useState<string>();
+  const setRef = React.useCallback(
+    (element: HTMLDivElement | null) => {
+      listRef.current = element;
+      if (typeof ref === 'function') {
+        ref(element);
+      } else if (ref) {
+        ref.current = element;
+      }
+    },
+    [ref],
+  );
+
+  React.useEffect(() => {
+    const list = listRef.current;
+    if (!list) {
+      return;
+    }
+    const update = () => {
+      const maxScroll = list.scrollWidth - list.clientWidth;
+      const left =
+        getComputedStyle(list).direction === 'rtl'
+          ? maxScroll - Math.abs(list.scrollLeft)
+          : list.scrollLeft;
+      const fadeLeft = left > 1;
+      const fadeRight = maxScroll - left > 1;
+      setMask(
+        fadeLeft || fadeRight
+          ? `linear-gradient(to right, ${fadeLeft ? 'transparent, black 24px' : 'black'}, ${fadeRight ? 'black calc(100% - 24px), transparent' : 'black'})`
+          : undefined,
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    Array.from(list.children).forEach((child) => observer.observe(child));
+    list.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener('scroll', update);
+    };
+  }, [children]);
+
+  const solidDivider = variant === 'underline';
+  const list = (
     <TabsPrimitive.List
-      ref={ref}
-      className={cn(tabsListVariants({ variant, admin7Design, className }))}
+      ref={setRef}
+      className={cn(
+        tabsListVariants({ variant, admin7Design }),
+        mask && 'max-lg:[mask-image:var(--tabs-overflow-mask)]',
+        solidDivider && 'max-lg:relative max-lg:border-b-transparent max-lg:inset-shadow-none',
+        className,
+      )}
+      style={mask ? ({ ...style, '--tabs-overflow-mask': mask } as React.CSSProperties) : style}
       {...props}
-    />
+    >
+      {children}
+    </TabsPrimitive.List>
+  );
+  return solidDivider ? (
+    <Box className="contents max-lg:relative max-lg:block max-lg:before:pointer-events-none max-lg:before:absolute max-lg:before:inset-x-0 max-lg:before:bottom-0 max-lg:before:border-b max-lg:before:border-border-default">
+      {list}
+    </Box>
+  ) : (
+    list
   );
 });
 TabsList.displayName = TabsPrimitive.List.displayName;
@@ -267,11 +328,15 @@ interface TabsTriggerCountProps {
   className?: string;
 }
 
+/**
+ * A count after a tab's label. It is never narrower than it is tall, so a single digit sits in a
+ * circle, and it widens into a pill to fit a longer count rather than letting it overflow.
+ */
 const TabsTriggerCount: React.FC<TabsTriggerCountProps> = ({ className = '', children }) => {
   return (
     <span
       className={cn(
-        'mt-px ml-1.5 flex h-5 items-center justify-center rounded-full bg-secondary px-1.5 py-0 text-xs leading-[21px] font-semibold text-text-secondary',
+        'mt-px ml-1.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-secondary px-1.5 py-0 text-xs leading-[21px] font-semibold whitespace-nowrap text-text-secondary',
         className,
       )}
     >

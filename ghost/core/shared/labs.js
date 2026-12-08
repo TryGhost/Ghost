@@ -32,10 +32,8 @@ const messages = {
 const GA_FEATURES = [
   'selfServeArchives',
   'admin7EditorImprovements',
-  'membersCustomFields',
-  'stripeCheckoutCollection',
-  'customFieldTypePhone',
   'inAppSupport',
+  'memberSegments',
 ];
 
 // These features are considered publicly available and can be enabled/disabled by users
@@ -51,6 +49,7 @@ const PUBLIC_BETA_FEATURES = [
 const PRIVATE_FEATURES = [
   'automations',
   'automationsLeadMagnets',
+  'automationsSegments',
   'stripeAutomaticTax',
   'importMemberTier',
   'csvContentImporter',
@@ -66,12 +65,14 @@ const PRIVATE_FEATURES = [
   'apps',
   'editorPresencePolling',
   'editorPresence',
-  'editorLease',
-  'commentsAnalytics',
+  'editorLeaseV2',
   'oauthBridge',
-  'memberSegments',
   'settingsGroupedNav',
 ];
+
+// Never served, whatever sets them, and never registered again. Admin builds older than
+// `editorLeaseV2` read `editorLease`; the oldest read it live and run a lease that discards typing.
+const RETIRED_FEATURES = ['editorLease'];
 
 module.exports.GA_KEYS = [...GA_FEATURES];
 module.exports.WRITABLE_KEYS_ALLOWLIST = [...PUBLIC_BETA_FEATURES, ...PRIVATE_FEATURES];
@@ -94,6 +95,10 @@ module.exports.getAll = () => {
   const labsConfig = config.get('labs') || {};
   Object.keys(labsConfig).forEach((key) => {
     labs[key] = labsConfig[key];
+  });
+
+  RETIRED_FEATURES.forEach((key) => {
+    delete labs[key];
   });
 
   labs.members = settingsCache.get('members_signup_access') !== 'none';

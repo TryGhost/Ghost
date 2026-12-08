@@ -43,6 +43,23 @@ function isStrict(env: string): boolean {
 }
 
 /**
+ * Whether `config.set()` and `config.reset()` work.
+ *
+ * They exist for tests, so they only work in the environments this repo runs
+ * itself. Everywhere else they throw. Freezing the tree does not cover them:
+ * `set()` never writes into a built tree, it records an override and builds a
+ * new one. Anything that can reach the config object and call a method - a
+ * theme template that found a path to it, say - could otherwise repoint an
+ * adapter at a file of its choosing.
+ *
+ * Decided by the env the config was built with, not by `process.env.NODE_ENV`
+ * at call time, so a test that switches NODE_ENV after boot keeps its overrides.
+ */
+function allowsOverrides(env: string): boolean {
+  return env === 'development' || env.startsWith('test');
+}
+
+/**
  * Make a validated tree read-only: frozen in production, proxied in the
  * environments this repo runs itself so a write throws rather than being
  * dropped. See ./guard.ts.
@@ -112,6 +129,7 @@ export interface GhostConfig extends BoundHelpers, ConfigHelpers {
    * Override a key path and rebuild.
    *
    * For tests only - nothing in `core/` writes config, and boot does not either.
+   * Throws unless the config was built for `development` or a `test*` env.
    * Each call rebuilds the whole tree from the loaded sources plus every
    * override recorded so far, so config is never briefly half-written.
    *
@@ -124,7 +142,7 @@ export interface GhostConfig extends BoundHelpers, ConfigHelpers {
    * case where the difference shows.
    */
   set(key: string, value: unknown): void;
-  /** Drop every override and rebuild. For tests only. */
+  /** Drop every override and rebuild. For tests only, and throws outside them like `set()`. */
   reset(): void;
 }
 
@@ -204,6 +222,19 @@ export function createConfig(sources: Record<string, unknown>): GhostConfig {
     current = build();
   }
 
+  const overridable = allowsOverrides(String(base.env));
+
+  function assertOverridable(method: string): void {
+    if (!overridable) {
+      // A native TypeError on purpose, as in ./guard.ts: config must not depend
+      // on @tryghost/errors.
+      // oxlint-disable-next-line ghost/ghost-custom/ghost-error-usage
+      throw new TypeError(
+        `config.${method}() is for tests only and is disabled in the "${String(base.env)}" environment.`,
+      );
+    }
+  }
+
   const config = {
     get(key?: string): unknown {
       if (key === undefined) {
@@ -216,6 +247,8 @@ export function createConfig(sources: Record<string, unknown>): GhostConfig {
     },
 
     set(key: string, value: unknown): void {
+      assertOverridable('set');
+
       // Cloned first, before anything is recorded: cloning can throw - on a
       // value with a throwing getter, say - and doing it here means that throw
       // cannot leave `overrides` half-updated. cloneDeep rather than
@@ -251,6 +284,8 @@ export function createConfig(sources: Record<string, unknown>): GhostConfig {
     },
 
     reset(): void {
+      assertOverridable('reset');
+
       overrides.clear();
       rebuild();
     },

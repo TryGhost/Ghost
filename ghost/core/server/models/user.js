@@ -2,7 +2,7 @@ const validator = require('@tryghost/validator');
 const ObjectId = require('bson-objectid').default;
 const ghostBookshelf = require('./base');
 const baseUtils = require('./base/utils');
-const { limitService } = require('../services/limits');
+const { getLimitService } = require('../../composition/limits');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const security = require('@tryghost/security');
@@ -14,9 +14,21 @@ const {
   writePasswordHash,
 } = require('../auth/better-auth/credential-password');
 const urlUtils = require('../../shared/url-utils').default;
+const { ACTIVE_STAFF_STATUSES: activeStates } = require('../../shared/staff-status');
 const { ASSIGNABLE_ROLES, setIsRoles } = require('./role-utils');
-const activeStates = ['active', 'warn-1', 'warn-2', 'warn-3', 'warn-4'];
+const { builder: f } = require('../lib/filters');
 const DEFAULT_ACCESSIBILITY_PREFERENCES = JSON.stringify({ nightShift: 'system' });
+
+const EMAIL_ALERT_NOTIFICATIONS = new Map([
+  ['free-signup', 'free_member_signup_notification'],
+  ['paid-started', 'paid_subscription_started_notification'],
+  ['paid-canceled', 'paid_subscription_canceled_notification'],
+  ['mention-received', 'mention_notifications'],
+  ['milestone-received', 'milestone_notifications'],
+  ['donation', 'donation_notifications'],
+  ['recommendation-received', 'recommendation_notifications'],
+  ['gift-subscriptions', 'gift_subscription_notifications'],
+]);
 
 /**
  * The hash goes to the credential row (written in onSaved) and
@@ -69,8 +81,6 @@ const messages = {
  * a suspension check: isInactive() checks only the literal `inactive` status.
  */
 const inactiveStates = ['inactive', 'locked'];
-
-const allStates = activeStates.concat(inactiveStates);
 
 const User = ghostBookshelf.Model.extend(
   {
@@ -295,7 +305,7 @@ const User = ghostBookshelf.Model.extend(
               transacting: options.transacting,
               shortSlug: !self.get('slug'),
             }).then(function then(slug) {
-              self.set({ slug: slug });
+              self.set({ slug });
             });
           })(),
         );
@@ -410,55 +420,6 @@ const User = ghostBookshelf.Model.extend(
     hasLoggedIn: function hasLoggedIn() {
       return Boolean(this.get('last_seen'));
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public
-        ? 'status:[' + allStates.join(',') + ']'
-        : null;
-    },
-
-    defaultFilters: function defaultFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public
-        ? null
-        : 'status:[' + allStates.join(',') + ']';
-    },
-
-    /**
-     * You can pass an extra `status=VALUES` field.
-     * Long-Term: We should deprecate these short cuts and force users to use the filter param.
-     */
-    extraFilters: function extraFilters(options) {
-      if (!options.status) {
-        return null;
-      }
-
-      let filter = null;
-
-      // CASE: Check if the incoming status value is valid, otherwise fallback to "active"
-      if (options.status !== 'all') {
-        options.status = allStates.indexOf(options.status) > -1 ? options.status : 'active';
-      }
-
-      if (options.status === 'active') {
-        filter = `status:[${activeStates}]`;
-      } else if (options.status === 'all') {
-        filter = `status:[${allStates}]`;
-      } else {
-        filter = `status:${options.status}`;
-      }
-
-      delete options.status;
-
-      return filter;
-    },
   },
   {
     orderDefaultOptions: function orderDefaultOptions() {
@@ -484,7 +445,6 @@ const User = ghostBookshelf.Model.extend(
         setup: ['id'],
         edit: ['withRelated', 'importPersistUser'],
         add: ['importPersistUser'],
-        findPage: ['status'],
         findAll: ['filter'],
       };
 
@@ -572,7 +532,7 @@ const User = ghostBookshelf.Model.extend(
       if (status === 'active') {
         query.query('whereIn', 'status', activeStates);
       } else if (status !== 'all') {
-        query.query('where', { status: status });
+        query.query('where', { status });
       }
 
       return query.fetch(options);
@@ -587,24 +547,10 @@ const User = ghostBookshelf.Model.extend(
     getEmailAlertUsers(type, options) {
       options = options || {};
 
-      let filter = 'status:active';
-      if (type === 'free-signup') {
-        filter += '+free_member_signup_notification:true';
-      } else if (type === 'paid-started') {
-        filter += '+paid_subscription_started_notification:true';
-      } else if (type === 'paid-canceled') {
-        filter += '+paid_subscription_canceled_notification:true';
-      } else if (type === 'mention-received') {
-        filter += '+mention_notifications:true';
-      } else if (type === 'milestone-received') {
-        filter += '+milestone_notifications:true';
-      } else if (type === 'donation') {
-        filter += '+donation_notifications:true';
-      } else if (type === 'recommendation-received') {
-        filter += '+recommendation_notifications:true';
-      } else if (type === 'gift-subscriptions') {
-        filter += '+gift_subscription_notifications:true';
-      }
+      const notification = EMAIL_ALERT_NOTIFICATIONS.get(type);
+      const filter = notification
+        ? f.and(f.eq('status', 'active'), f.eq(notification, true))
+        : f.eq('status', 'active');
       const updatedOptions = Object.assign({}, options, { filter, withRelated: ['roles'] });
       return this.findAll(updatedOptions).then((users) => {
         return users.toJSON().filter((user) => {
@@ -1021,12 +967,12 @@ const User = ghostBookshelf.Model.extend(
 
       // If we have a staff user limit & the staff user is being unsuspended (don't count contributors)
       if (
-        limitService.isLimited('staff') &&
+        getLimitService().isLimited('staff') &&
         action === 'edit' &&
         isUnsuspending &&
         !userModel.hasRole('Contributor')
       ) {
-        await limitService.errorIfWouldGoOverLimit('staff');
+        await getLimitService().errorIfWouldGoOverLimit('staff');
       }
 
       if (action === 'edit') {
@@ -1090,14 +1036,14 @@ const User = ghostBookshelf.Model.extend(
         }
 
         if (
-          limitService.isLimited('staff') &&
+          getLimitService().isLimited('staff') &&
           userModel.hasRole('Contributor') &&
           role.name !== 'Contributor'
         ) {
           // CASE: if your site is limited to a certain number of staff users
           // Trying to change the role of a contributor, who doesn't count towards the limit, to any other role requires a limit check
           // To check if it's OK to add one more staff user
-          await limitService.errorIfWouldGoOverLimit('staff');
+          await getLimitService().errorIfWouldGoOverLimit('staff');
         }
 
         return User.getOwnerUser().then((owner) => {
@@ -1399,8 +1345,8 @@ const User = ghostBookshelf.Model.extend(
           }
         });
     },
-    activeStates: activeStates,
-    inactiveStates: inactiveStates,
+    activeStates,
+    inactiveStates,
   },
 );
 

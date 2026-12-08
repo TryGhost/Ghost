@@ -14,6 +14,9 @@ import {
   topPostViewsStat,
 } from '@tryghost/test-data';
 import type {
+  CommentsOverviewResponseType,
+  CommentsTopCommentersResponseType,
+  CommentsTopPostsResponseType,
   MemberCountHistoryResponseType,
   MrrHistoryResponseType,
   NewsletterBasicStatsResponseType,
@@ -209,5 +212,30 @@ export const fakeAdminStats = {
       meta: {},
     } satisfies NewsletterClickStatsResponseType;
     return fakeAdminEndpoint('GET', endpoint('/stats/newsletter-click-stats/'), response);
+  },
+
+  /** Empty comment analytics, so list-focused specs render the panel without data. */
+  comments(): {
+    overview: EndpointCapture;
+    topPosts: EndpointCapture;
+    topCommenters: EndpointCapture;
+  } {
+    const totals = { comments: 0, commenters: 0, reported: 0 };
+    const meta = { filters: true };
+    const overview = {
+      stats: [{ totals, previous_totals: totals, interval: 'day', series: [] }],
+      meta,
+    } satisfies CommentsOverviewResponseType;
+    const topPosts = { stats: [], meta } satisfies CommentsTopPostsResponseType;
+    const topCommenters = { stats: [], meta } satisfies CommentsTopCommentersResponseType;
+    return {
+      overview: fakeAdminEndpoint('GET', endpoint('/stats/comments/'), overview),
+      topPosts: fakeAdminEndpoint('GET', endpoint('/stats/comments/top-posts/'), topPosts),
+      topCommenters: fakeAdminEndpoint(
+        'GET',
+        endpoint('/stats/comments/top-commenters/'),
+        topCommenters,
+      ),
+    };
   },
 };

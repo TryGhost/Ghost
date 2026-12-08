@@ -23,6 +23,7 @@ const {
   StripeSubscription,
   SubscriptionReference,
   readResponse,
+  removeEmailAddresses,
 } = require('./stripe-api-responses');
 const { loadSubscriptionDescription } = require('./subscription-description');
 
@@ -239,6 +240,7 @@ module.exports = class StripeAPI {
         requestOptions,
       );
     } catch (err) {
+      removeEmailAddresses(err);
       const refusal = refusalOf(err, parts);
       if (!refusal) {
         throw err;
@@ -714,6 +716,8 @@ module.exports = class StripeAPI {
    *
    * @param {object} options
    * @param {Object.<String, any>} options.metadata
+   * @param {Object.<String, string>} [options.subscriptionMetadata] Metadata for the subscription
+   *   the checkout starts
    * @param {string} options.successUrl
    * @param {string} options.cancelUrl
    * @param {string} options.customerEmail
@@ -786,6 +790,7 @@ module.exports = class StripeAPI {
    * @param {ICustomer | null} customer
    * @param {object} options
    * @param {Object.<String, any>} [options.metadata]
+   * @param {Object.<String, string>} [options.subscriptionMetadata]
    * @param {string} [options.successUrl]
    * @param {string} [options.cancelUrl]
    * @param {string} [options.customerEmail]
@@ -809,19 +814,7 @@ module.exports = class StripeAPI {
           plan: priceId,
         },
       ],
-      metadata: {
-        attribution_id: metadata?.attribution_id,
-        attribution_url: metadata?.attribution_url,
-        attribution_type: metadata?.attribution_type,
-        referrer_source: metadata?.referrer_source,
-        referrer_medium: metadata?.referrer_medium,
-        referrer_url: metadata?.referrer_url,
-        utm_source: metadata?.utm_source,
-        utm_medium: metadata?.utm_medium,
-        utm_campaign: metadata?.utm_campaign,
-        utm_term: metadata?.utm_term,
-        utm_content: metadata?.utm_content,
-      },
+      metadata: options.subscriptionMetadata,
     };
 
     /**
@@ -1236,6 +1229,14 @@ module.exports = class StripeAPI {
   /**
    * Remove the coupon from the Stripe Subscription by ID.
    *
+   * Sent as `discounts` rather than `coupon`, as are coupons added to a subscription: Stripe
+   * refuses `coupon` on a subscription in flexible billing mode, which subscriptions created at
+   * Stripe API version 2025-09-30 or later default to, while `discounts` works in either billing
+   * mode. The Stripe SDK's types for Ghost's pinned API version predate `discounts` on
+   * subscriptions and declare only `coupon`, so a type error here isn't fixed by going back to
+   * `coupon`. `discounts` is sent as an empty string, which Stripe reads as removing every
+   * discount: the SDK leaves an empty list out of the request altogether.
+   *
    * @param {string} id - The ID of the subscription to remove coupon from
    *
    * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
@@ -1243,13 +1244,14 @@ module.exports = class StripeAPI {
   async removeCouponFromSubscription(id) {
     await this._rateLimitBucket.throttle();
     const subscription = await this._stripe.subscriptions.update(id, {
-      coupon: '',
+      discounts: '',
     });
     return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**
-   * Add a coupon to the Stripe Subscription by ID.
+   * Add a coupon to the Stripe Subscription by ID, sent as `discounts` for the reason given on
+   * `removeCouponFromSubscription`.
    *
    * @param {string} id - The ID of the subscription to add coupon to
    * @param {string} couponId - The ID of the coupon to apply
@@ -1259,7 +1261,7 @@ module.exports = class StripeAPI {
   async addCouponToSubscription(id, couponId) {
     await this._rateLimitBucket.throttle();
     const subscription = await this._stripe.subscriptions.update(id, {
-      coupon: couponId,
+      discounts: [{ coupon: couponId }],
     });
     return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }

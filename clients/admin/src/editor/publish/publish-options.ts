@@ -4,6 +4,7 @@ import {
   getFullRecipientFilter,
   getNewsletterRecipientFilter,
   normalizeRecipientFilter,
+  slugSegment,
 } from '@tryghost/admin-x-framework/utils/recipient-filter';
 import type { PostStatus } from '@tryghost/admin-x-framework/api/posts';
 import type {
@@ -236,7 +237,7 @@ export function selectableNewsletters(
 
 /** The tier list spelled as a recipient filter; null when the post has no tiers. */
 export function tiersSegment(tiers: ReadonlyArray<{ slug: string }>): string | null {
-  return tiers.map((tier) => `tier:${tier.slug}`).join(',') || null;
+  return tiers.map((tier) => slugSegment('tier', tier.slug)).join(',') || null;
 }
 
 export function getDefaultRecipientFilter(

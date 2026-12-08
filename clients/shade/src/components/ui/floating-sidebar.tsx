@@ -111,6 +111,16 @@ function hasFrameBeside(outer: Element | null | undefined): boolean {
 }
 
 /**
+ * Whether a modal layer covers the sidebar, where the pointer can't press it: a dialog takes the
+ * page's pointer events, and an app's overlay makes the page inert.
+ */
+function isBeneathModal(element: HTMLElement | null): boolean {
+  return Boolean(
+    element && (element.closest('[inert]') || getComputedStyle(element).pointerEvents === 'none'),
+  );
+}
+
+/**
  * Whether a point is in the hot zone: the strip beneath the closed circle, as
  * wide as its footprint, from the screen's left edge down to the bottom. With
  * the circle, it's what opens the panel; nothing beside the circle does.
@@ -315,6 +325,13 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
         setOpen(true);
       }
     }, [cancel, disabled]);
+    const showOnHover = React.useCallback(() => {
+      if (isBeneathModal(wrapperRef.current)) {
+        cancel();
+      } else {
+        show();
+      }
+    }, [cancel, show]);
     const hide = React.useCallback(() => {
       cancel();
       setOpen(false);
@@ -393,12 +410,12 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
         }
         state.any = any;
         if (any) {
-          show();
+          showOnHover();
         } else {
           scheduleClose();
         }
       },
-      [scheduleClose, setFrameGuard, show],
+      [scheduleClose, setFrameGuard, showOnHover],
     );
 
     // The hot zone tracks the pointer rather than covering the page, so the
@@ -443,7 +460,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
             const state = hover.current;
             state.any = state.capsule || state.zone;
             if (state.any) {
-              show();
+              showOnHover();
             }
           }, REST_DELAY);
         }
@@ -461,7 +478,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
         hover.current.zone = false;
         setFrameGuard(false);
       };
-    }, [disabled, hotZone, setFrameGuard, show, updateHover]);
+    }, [disabled, hotZone, setFrameGuard, showOnHover, updateHover]);
 
     // Escape closes the floating panel, returning focus to the circle.
     const restoringFocus = React.useRef(false);

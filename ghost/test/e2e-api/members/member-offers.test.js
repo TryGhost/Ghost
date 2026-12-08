@@ -715,7 +715,10 @@ describe('Members API - Member Offers', function () {
         id: stripeCouponId,
         object: 'coupon',
         percent_off: 20,
+        amount_off: null,
+        currency: null,
         duration: 'once',
+        duration_in_months: null,
       });
 
       const mockPrice = {
@@ -1078,6 +1081,8 @@ describe('Members API - Member Offers', function () {
         id: stripeCouponId,
         object: 'coupon',
         percent_off: 20,
+        amount_off: null,
+        currency: null,
         duration: 'repeating',
         duration_in_months: 3,
       });

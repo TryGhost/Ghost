@@ -1,4 +1,8 @@
-import { applyPostViewDelete, applyPostViewSave } from '@/posts/list/post-views-storage';
+import {
+  applyPostViewDelete,
+  applyPostViewOrder,
+  applyPostViewSave,
+} from '@/posts/list/post-views-storage';
 import {
   getSettingValue,
   useBrowseSettings,
@@ -58,31 +62,43 @@ function useFetchSharedViews() {
   }, [fetchApi]);
 }
 
+/**
+ * The last write to finish or fail. Each write reads the setting and puts all of it back, so one
+ * that started before another had finished would undo it: a view dragged in the sidebar while one is
+ * being saved from the list, or dragged twice in a row.
+ */
+let lastWrite: Promise<unknown> = Promise.resolve();
+
 function useWriteSharedViews() {
   const fetchSharedViews = useFetchSharedViews();
   const { mutateAsync: editSettings } = useEditSettings();
   const handleError = useHandleError();
 
   return useCallback(
-    async (transform: (json: string) => string) => {
-      let json: string;
+    (transform: (json: string) => string): Promise<void> => {
+      const write = lastWrite.then(async () => {
+        let json: string;
 
-      try {
-        json = await fetchSharedViews();
-      } catch (error) {
-        handleError(error, { withToast: false });
-        throw error;
-      }
+        try {
+          json = await fetchSharedViews();
+        } catch (error) {
+          handleError(error, { withToast: false });
+          throw error;
+        }
 
-      // Throws rather than writing if the stored value is unreadable.
-      const updated = transform(json);
+        // Throws rather than writing if the stored value is unreadable.
+        const updated = transform(json);
 
-      try {
-        await editSettings([{ key: 'shared_views', value: updated }]);
-      } catch (error) {
-        handleError(error, { withToast: false });
-        throw error;
-      }
+        try {
+          await editSettings([{ key: 'shared_views', value: updated }]);
+        } catch (error) {
+          handleError(error, { withToast: false });
+          throw error;
+        }
+      });
+
+      lastWrite = write.catch(() => {});
+      return write;
     },
     [fetchSharedViews, editSettings, handleError],
   );
@@ -111,6 +127,16 @@ export function useDeletePostView() {
     async (view: SharedView) => {
       await writeSharedViews((json) => applyPostViewDelete(json, view));
     },
+    [writeSharedViews],
+  );
+}
+
+/** Saves the site's order of the saved post views, given by their names. */
+export function useReorderPostViews() {
+  const writeSharedViews = useWriteSharedViews();
+
+  return useCallback(
+    (names: string[]) => writeSharedViews((json) => applyPostViewOrder(json, names)),
     [writeSharedViews],
   );
 }

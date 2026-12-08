@@ -1,7 +1,8 @@
 import { normalizeMultiValue, serializeScalarValue } from './value';
+import { readText } from '@/shared/filters/filter-ast';
 import type { NqlSymbol } from '@/shared/filters/nql-tokens';
 import type { OperatorId } from '@/shared/filters/filter-operators';
-import type { ValueConfig, ValueSemantics } from './types';
+import type { SemanticValue, ValueConfig, ValueSemantics } from './types';
 
 // How NQL writes each set operator: the symbol before the list, and the character between the
 // list's values. "Is any of" Cat and Dog is `[Cat,Dog]`, "is all of" them is `[Cat+Dog]`, and
@@ -27,6 +28,16 @@ export const SET_VALUE_OPERATORS = [
 ] as const satisfies readonly SetOperator[];
 
 const SET_OPERATORS = ['is-any', 'is-all', 'is-not-any'] as const satisfies readonly SetOperator[];
+
+/**
+ * A set's values read as text, so `label:[2024]` names the label `2024`. A null names nothing a
+ * set holds, so a clause with one isn't read as the set.
+ */
+function readAsText(operator: SetOperator, values: unknown[]): SemanticValue<SetOperator> | null {
+  const text = values.flatMap((value) => readText(value) ?? []);
+
+  return text.length === values.length ? { operator, values: text } : null;
+}
 
 export function setSemantics(config?: ValueConfig): ValueSemantics<SetOperator> {
   return {
@@ -54,23 +65,23 @@ export function setSemantics(config?: ValueConfig): ValueSemantics<SetOperator> 
     },
     parse({ operator, value }) {
       if (operator === '$in' && Array.isArray(value)) {
-        return { operator: 'is-any', values: value };
+        return readAsText('is-any', value);
       }
 
       if (operator === '$nin' && Array.isArray(value)) {
-        return { operator: 'is-not-any', values: value };
+        return readAsText('is-not-any', value);
       }
 
       if (operator === '$all' && Array.isArray(value)) {
-        return { operator: 'is-all', values: value };
+        return readAsText('is-all', value);
       }
 
       if (operator === '$eq') {
-        return { operator: 'is-any', values: [value] };
+        return readAsText('is-any', [value]);
       }
 
       if (operator === '$ne') {
-        return { operator: 'is-not-any', values: [value] };
+        return readAsText('is-not-any', [value]);
       }
 
       return null;

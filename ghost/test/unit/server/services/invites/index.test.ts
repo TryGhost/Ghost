@@ -9,6 +9,7 @@ const settingsCache = require('../../../../../core/shared/settings-cache');
 const settingsHelpers = require('../../../../../core/server/services/settings-helpers');
 const mailService = require('../../../../../core/server/lib/mail');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
+const { getLimitService } = require('../../../../../core/composition/limits');
 
 describe('Invites service root', function () {
   const sandbox = sinon.createSandbox();
@@ -53,7 +54,7 @@ describe('Invites service root', function () {
       .returns('https://example.com/blog/ghost/');
     warn = sandbox.stub(logging, 'warn');
     const invites = require(rootPath).default;
-    await invites.init();
+    await invites.init({ limits: getLimitService() });
     invitesService = invites.service;
     input = {
       api,
@@ -76,6 +77,22 @@ describe('Invites service root', function () {
     assert.equal(require(rootPath).default.service, invitesService);
     sinon.assert.notCalled(render);
     sinon.assert.notCalled(api.mail.send);
+  });
+
+  it('checks staff limits with the limit service boot passes it', async function () {
+    delete require.cache[rootPath];
+    const limits = {
+      isLimited: sinon.stub().returns(false),
+      errorIfWouldGoOverLimit: sinon.stub(),
+    };
+    const root = require(rootPath).default;
+    await root.init({ limits });
+
+    await root.service.add(input);
+
+    sinon.assert.calledWith(limits.isLimited, 'allStaff');
+    sinon.assert.calledWith(limits.isLimited, 'inviteEmails');
+    sinon.assert.calledOnce(api.mail.send);
   });
 
   it('sends the rendered invitation before marking it sent and returns the updated invite', async function () {

@@ -1016,7 +1016,7 @@ describe('Publish flow', () => {
     await expect.element(publishScreen.complete()).toBeVisible();
     expect(dispatch).toHaveBeenCalledWith({
       kind: 'publish',
-      options: { emailOnly: false, newsletter: 'weekly', emailSegment: 'tier:legacy' },
+      options: { emailOnly: false, newsletter: 'weekly', emailSegment: "tier:'legacy'" },
     });
   });
 
@@ -1052,7 +1052,7 @@ describe('Publish flow', () => {
     await expect.element(publishScreen.complete()).toBeInTheDocument();
     expect(dispatch).toHaveBeenCalledWith({
       kind: 'publish',
-      options: { emailOnly: false, newsletter: 'weekly', emailSegment: 'label:vip' },
+      options: { emailOnly: false, newsletter: 'weekly', emailSegment: "label:'vip'" },
     });
   });
 
@@ -1093,7 +1093,7 @@ describe('Publish flow', () => {
     await expect.element(publishScreen.complete()).toBeInTheDocument();
     expect(dispatch).toHaveBeenCalledWith({
       kind: 'publish',
-      options: { emailOnly: false, newsletter: 'weekly', emailSegment: 'label:vip' },
+      options: { emailOnly: false, newsletter: 'weekly', emailSegment: "label:'vip'" },
     });
   });
 
@@ -1145,7 +1145,7 @@ describe('Publish flow', () => {
     await expect.element(publishScreen.complete()).toBeInTheDocument();
     expect(dispatch).toHaveBeenCalledWith({
       kind: 'publish',
-      options: { emailOnly: false, newsletter: 'weekly', emailSegment: 'label:staff' },
+      options: { emailOnly: false, newsletter: 'weekly', emailSegment: "label:'staff'" },
     });
   });
 

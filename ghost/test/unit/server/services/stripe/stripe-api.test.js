@@ -234,44 +234,6 @@ describe('StripeAPI', function () {
         'cust_mock_123456',
       );
     });
-
-    it('passes attribution data to the subscription metadata if provided', async function () {
-      const mockCustomer = {
-        id: mockCustomerId,
-        email: mockCustomerEmail,
-        name: mockCustomerName,
-      };
-
-      await api.createCheckoutSession('priceId', mockCustomer, {
-        metadata: {
-          attribution_id: '123',
-          attribution_url: '/',
-          attribution_type: 'url',
-          referrer_source: 'source',
-          referrer_medium: 'medium',
-          referrer_url: 'https://ghost.org/',
-          utm_source: 'newsletter',
-          utm_medium: 'email',
-          utm_campaign: 'spring_sale',
-          utm_term: 'ghost_pro',
-          utm_content: 'header_link',
-        },
-      });
-
-      assert.deepEqual(mockStripe.checkout.sessions.create.args[0][0].subscription_data.metadata, {
-        attribution_id: '123',
-        attribution_url: '/',
-        attribution_type: 'url',
-        referrer_source: 'source',
-        referrer_medium: 'medium',
-        referrer_url: 'https://ghost.org/',
-        utm_source: 'newsletter',
-        utm_medium: 'email',
-        utm_campaign: 'spring_sale',
-        utm_term: 'ghost_pro',
-        utm_content: 'header_link',
-      });
-    });
   });
 
   describe('createCheckoutSetupSession', function () {
@@ -635,45 +597,6 @@ describe('StripeAPI', function () {
 
       assert.equal(mockStripe.subscriptions.update.args[0][0], mockSubscription.id);
       assert.deepEqual(mockStripe.subscriptions.update.args[0][1], { trial_end: 'now' });
-
-      assert.deepEqual(result, mockSubscription);
-    });
-  });
-
-  describe('addCouponToSubscription', function () {
-    const mockSubscription = {
-      id: 'sub_123',
-      customer: 'cus_123',
-      status: 'active',
-      discount: {
-        coupon: {
-          id: 'coupon_abc',
-        },
-      },
-    };
-
-    beforeEach(function () {
-      mockStripe = {
-        subscriptions: {
-          update: sinon.stub().resolves(mockSubscription),
-        },
-      };
-      sinon.stub(stripe, 'Stripe').returns(mockStripe);
-      api.configure({
-        secretKey: '',
-      });
-    });
-
-    afterEach(function () {
-      sinon.restore();
-    });
-
-    it('adds a coupon to a subscription', async function () {
-      const result = await api.addCouponToSubscription('sub_123', 'coupon_abc');
-
-      sinon.assert.calledOnce(mockStripe.subscriptions.update);
-      assert.equal(mockStripe.subscriptions.update.args[0][0], 'sub_123');
-      assert.deepEqual(mockStripe.subscriptions.update.args[0][1], { coupon: 'coupon_abc' });
 
       assert.deepEqual(result, mockSubscription);
     });

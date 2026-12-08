@@ -18,10 +18,17 @@ describe('humanizeRecipientFilter', () => {
   it('uses the singular for one label', () => {
     expect(humanizeRecipientFilter('labels:[vip]')).toBe('Label: Vip');
     expect(humanizeRecipientFilter('label:vip')).toBe('Label: Vip');
+    expect(humanizeRecipientFilter("label:'vip'")).toBe('Label: Vip');
   });
 
   it('lists products', () => {
     expect(humanizeRecipientFilter('products:[gold,silver]')).toBe('Products: Gold, Silver');
+  });
+
+  it('lists tiers', () => {
+    expect(humanizeRecipientFilter("label:'vip',tier:'gold',tier:silver")).toBe(
+      'Label: Vip & Tiers: Gold, Silver',
+    );
   });
 
   it('joins a status and a label with an ampersand', () => {

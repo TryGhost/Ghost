@@ -72,8 +72,8 @@ export interface CommentsResponseType {
 }
 
 const dataType = 'CommentsResponseType';
-// The analytics queries are only mounted behind commentsAnalytics. Moderation
-// can change their shared Status scope as well as the list's contents.
+// Moderation can change the analytics queries' shared Status scope as well as
+// the list's contents.
 const moderationDataTypes = [dataType, ...commentsStatsDataTypes];
 const commentDislikeIncludes = 'count.dislikes';
 const commentDislikeMemberIncludes = 'count.dislikes,disliked';

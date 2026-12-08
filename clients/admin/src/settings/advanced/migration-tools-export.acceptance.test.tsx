@@ -3,10 +3,12 @@ import { page, userEvent } from 'vitest/browser';
 
 import {
   configResponse,
+  currentUserResponse,
   fakeAdminEndpoint,
   fakeSettingsScreens,
   renderAdminApp,
   settleRequests,
+  staffRole,
 } from '@test-utils/acceptance';
 import { settingsScreen } from '@/settings/settings.screen';
 
@@ -29,13 +31,16 @@ function fakeExportDownload() {
   });
 }
 
-async function renderWithExportHost() {
+/** The boot table signs in the site owner unless a test asks for an administrator. */
+async function renderWithExportHost({ as = 'Owner' }: { as?: 'Owner' | 'Administrator' } = {}) {
   const config = configResponse();
   config.config.hostSettings = {
     export: { webhookUrl: 'https://exports.example.com/generate' },
   };
+  const me = currentUserResponse();
+  me.users[0].roles = [staffRole({ name: as })];
   await renderAdminApp('/settings/advanced', {
-    boot: { browseConfig: { response: config } },
+    boot: { browseConfig: { response: config }, browseMe: { response: me } },
   });
 }
 
@@ -194,11 +199,17 @@ describe('Migration tools export', () => {
     await section.getByRole('button', { name: 'All data' }).click();
 
     const dialog = page.getByRole('dialog');
+    await expect
+      .element(dialog.getByText('emailed to you as a download link', { exact: false }))
+      .toBeVisible();
     await dialog.getByText('Post analytics', { exact: true }).click();
     await dialog.getByText('Media files', { exact: true }).click();
 
     await dialog.getByRole('button', { name: 'Email me the export' }).click();
     await expect.element(dialog.getByText('Exporting data', { exact: false })).toBeVisible();
+    await expect
+      .element(dialog.getByText('will be emailed to you once the export', { exact: false }))
+      .toBeVisible();
 
     await expect
       .poll(() => exportsApi.lastRequest?.body)
@@ -214,6 +225,30 @@ describe('Migration tools export', () => {
       });
     await settleRequests();
     expect(download.lastRequest).toBeUndefined();
+  });
+
+  it('tells an administrator that the export is emailed to them', async () => {
+    fakeSettingsScreens();
+    const exportsApi = fakeAdminEndpoint('POST', '/exports/', {}, { status: 202 });
+    await renderWithExportHost({ as: 'Administrator' });
+
+    const section = await openExportTab();
+    await section.getByRole('button', { name: 'All data' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect
+      .element(dialog.getByText('emailed to you as a download link', { exact: false }))
+      .toBeVisible();
+    await expect.element(dialog.getByText('site owner', { exact: false })).not.toBeInTheDocument();
+
+    await dialog.getByText('Media files', { exact: true }).click();
+    await dialog.getByRole('button', { name: 'Email me the export' }).click();
+
+    await expect
+      .element(dialog.getByText('will be emailed to you once the export', { exact: false }))
+      .toBeVisible();
+    await expect.element(dialog.getByText('site owner', { exact: false })).not.toBeInTheDocument();
+    expect(exportsApi.lastRequest?.body).toMatchObject({ components: { media: true } });
   });
 
   it('stays on the selection and surfaces an error when the export request fails', async () => {

@@ -14,6 +14,7 @@ import type {
 import type { GiftDeliveryDispatchResult, GiftDeliveryService } from './gift-delivery-service';
 import type { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
 import type { GiftCadence } from './gift-schema';
+import type { Condition } from '../../lib/filters';
 import tpl from '@tryghost/tpl';
 import {
   GIFT_MAX_SCHEDULE_DAYS,
@@ -92,7 +93,7 @@ type Tier = Omit<GiftCheckoutTier, 'currency'> & {
 
 interface TiersService {
   api: {
-    read(idString: string): Promise<Tier | null>;
+    read(idString: string, options?: { transacting?: Knex.Transaction }): Promise<Tier | null>;
   };
 }
 
@@ -989,13 +990,16 @@ export class GiftService {
     };
   }
 
-  browsePurchaseEvents(options?: GiftEventBrowseOptions, filter?: unknown): Promise<GiftEventPage> {
+  browsePurchaseEvents(
+    options?: GiftEventBrowseOptions,
+    filter?: Condition,
+  ): Promise<GiftEventPage> {
     return this.deps.giftRepository.browsePurchaseEvents(options, filter);
   }
 
   browseRedemptionEvents(
     options?: GiftEventBrowseOptions,
-    filter?: unknown,
+    filter?: Condition,
   ): Promise<GiftEventPage> {
     return this.deps.giftRepository.browseRedemptionEvents(options, filter);
   }
@@ -1481,7 +1485,10 @@ export class GiftService {
       gift.token,
       options,
     );
-    const tier = await this.deps.tiersService.api.read(gift.tierId);
+    // A first read of the tiers goes through the transaction, as SQLite has one connection.
+    const tier = await this.deps.tiersService.api.read(gift.tierId, {
+      transacting: options.transacting,
+    });
 
     if (!tier) {
       throw new errors.InternalServerError({

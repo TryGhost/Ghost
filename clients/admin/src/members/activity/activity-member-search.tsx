@@ -13,12 +13,28 @@ import {
   PopoverContent,
   PopoverAnchor,
   InputGroup,
+  InputGroupAddon,
 } from '@tryghost/shade/components';
+import { useShade } from '@tryghost/shade/app';
+import { useMobileFilters } from '@tryghost/shade/patterns';
+import { cn, LucideIcon } from '@tryghost/shade/utils';
 import { Box, Inline, Stack } from '@tryghost/shade/primitives';
 import { useBrowseMembers } from '@tryghost/admin-x-framework/api/members';
 import { formatMemberName, memberAvatarProps } from '@/members/member-format';
 
-export default function ActivityMemberSearch({ onSelect }: { onSelect: (id: string) => void }) {
+export default function ActivityMemberSearch({
+  onSelect,
+  autoFocus,
+  className,
+  onEscape,
+}: {
+  onSelect: (id: string) => void;
+  autoFocus?: boolean;
+  className?: string;
+  onEscape?: () => void;
+}) {
+  const mobile = useMobileFilters();
+  const { controlShape } = useShade();
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   const [search, setSearch] = useState('');
@@ -31,20 +47,44 @@ export default function ActivityMemberSearch({ onSelect }: { onSelect: (id: stri
   const loading = isFetching || search !== debouncedSearch;
 
   return (
-    <Command className="h-auto w-60 max-w-full min-w-0 overflow-visible" shouldFilter={false}>
+    <Command
+      className={cn('h-auto w-60 max-w-full min-w-0 overflow-visible', className)}
+      shouldFilter={false}
+    >
       <Popover open={open && !!search.trim()} onOpenChange={setOpen}>
         <PopoverAnchor asChild>
           <Box ref={anchor}>
-            <InputGroup className="[&_[cmdk-input-wrapper]]:w-full [&_[cmdk-input-wrapper]]:border-0">
+            <InputGroup
+              className={cn(
+                '[&_[cmdk-input-wrapper]]:w-full [&_[cmdk-input-wrapper]]:border-0',
+                mobile &&
+                  '[&_[cmdk-input-wrapper]]:min-w-0 [&_[cmdk-input-wrapper]]:px-0 [&_[cmdk-input-wrapper]>svg]:hidden',
+              )}
+              shape={mobile ? controlShape : undefined}
+              variant={mobile ? 'secondary' : 'default'}
+            >
+              {mobile && (
+                <InputGroupAddon>
+                  <LucideIcon.Search className="size-4" strokeWidth={1.75} />
+                </InputGroupAddon>
+              )}
+
               <CommandInput
                 aria-expanded={open && !!search.trim()}
                 aria-label="Search members"
-                className="h-(--control-height) min-w-0 py-0"
+                autoFocus={autoFocus}
+                className={cn('h-(--control-height) min-w-0 py-0', mobile && 'h-[34px]! pr-3 pl-2')}
                 data-slot="input-group-control"
                 placeholder="Search members..."
                 value={search}
                 onClick={() => setOpen(!!search.trim())}
                 onFocus={() => setOpen(!!search.trim())}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !search && onEscape) {
+                    event.preventDefault();
+                    onEscape();
+                  }
+                }}
                 onValueChange={(value) => {
                   setSearch(value);
                   setOpen(!!value.trim());

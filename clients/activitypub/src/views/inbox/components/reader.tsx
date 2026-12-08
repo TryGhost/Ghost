@@ -563,7 +563,10 @@ export const Reader: React.FC<ReaderProps> = ({ postId = null, onClose }) => {
     loadMoreChildReplies,
     hasMoreChildren,
     hasMoreChildReplies,
-  } = useReplyChainData(postId ?? '', { includeAncestors: false });
+  } = useReplyChainData(postId ?? '', {
+    includeAncestors: false,
+    format: 'reader',
+  });
 
   const activityData = currentPost;
   const object = activityData?.object;

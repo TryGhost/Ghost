@@ -5,7 +5,6 @@ const events = require('../../../../../core/server/lib/common/events');
 const config = require('../../../../../core/shared/config');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const models = require('../../../../../core/server/models');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
 
 describe('Link redirection service root', function () {
   const sandbox = sinon.createSandbox();
@@ -15,6 +14,7 @@ describe('Link redirection service root', function () {
   let root;
   let getConfig;
   let getAdapter;
+  let site;
   let cache;
   let findOne;
   let dispatch;
@@ -33,7 +33,8 @@ describe('Link redirection service root', function () {
       set: sandbox.stub().callsFake((key, value) => cachedLinks.set(key, value)),
       reset: sandbox.stub().callsFake(() => cachedLinks.clear()),
     };
-    getAdapter = sandbox.stub(adapterManager, 'getAdapter').returns(cache);
+    getAdapter = sandbox.stub().returns(cache);
+    site = { adapterManager: { getAdapter } };
     sandbox.stub(urlUtils, 'getSiteUrl').returns('https://publication.example/blog/');
     sandbox
       .stub(urlUtils, 'urlFor')
@@ -94,25 +95,25 @@ describe('Link redirection service root', function () {
   });
 
   it('retains the first service and repository across repeated init', async function () {
-    await root.init();
+    await root.init(site);
     const service = root.service;
     const linkRedirectRepository = root.extras.linkRedirectRepository();
 
-    await root.init();
+    await root.init(site);
 
     assert.equal(root.service, service);
     assert.equal(root.extras.linkRedirectRepository(), linkRedirectRepository);
   });
 
   it('does not resolve a cache adapter or listen for site changes when caching is disabled', async function () {
-    await root.init();
+    await root.init(site);
 
     sinon.assert.notCalled(getAdapter);
     assert.equal(ownedListeners().length, 0);
   });
 
   it('redirects a stored link and dispatches its redirect event', async function () {
-    await root.init();
+    await root.init(site);
 
     const { res, next } = await request();
 
@@ -127,7 +128,7 @@ describe('Link redirection service root', function () {
   });
 
   it('builds slug URLs under the configured site URL', async function () {
-    await root.init();
+    await root.init(site);
     findOne.resolves(null);
 
     const url = await root.service.getSlugUrl();
@@ -137,7 +138,7 @@ describe('Link redirection service root', function () {
 
   it('resolves the configured cache adapter once and serves repeated requests from it', async function () {
     getConfig.withArgs('hostSettings:linkRedirectsPublicCache:enabled').returns(true);
-    await root.init();
+    await root.init(site);
 
     const responses = [await request(), await request()];
 
@@ -152,7 +153,7 @@ describe('Link redirection service root', function () {
 
   it('dispatches the same link identifiers from a database miss and a cache hit', async function () {
     getConfig.withArgs('hostSettings:linkRedirectsPublicCache:enabled').returns(true);
-    await root.init();
+    await root.init(site);
 
     await request();
     await request();
@@ -169,7 +170,7 @@ describe('Link redirection service root', function () {
 
   it('resets the cache through one site.changed listener', async function () {
     getConfig.withArgs('hostSettings:linkRedirectsPublicCache:enabled').returns(true);
-    await root.init();
+    await root.init(site);
 
     const owned = ownedListeners();
     assert.equal(owned.length, 1);
@@ -183,21 +184,21 @@ describe('Link redirection service root', function () {
     const failure = new Error('Cache unavailable');
     getAdapter.throws(failure);
 
-    await assert.rejects(root.init(), (error) => error === failure);
+    await assert.rejects(root.init(site), (error) => error === failure);
 
     assert.throws(() => root.service, /Link redirection used before init/);
     assert.throws(() => root.extras.linkRedirectRepository(), /Link redirection used before init/);
     assert.equal(ownedListeners().length, 0);
 
     getAdapter.returns(cache);
-    await root.init();
+    await root.init(site);
     const { res } = await request();
 
     sinon.assert.calledOnceWithExactly(res.redirect, 'https://destination.example/article');
   });
 
   it('passes a lookup failure to next without redirecting or dispatching', async function () {
-    await root.init();
+    await root.init(site);
     const failure = new Error('Redirect lookup failed');
     findOne.rejects(failure);
 

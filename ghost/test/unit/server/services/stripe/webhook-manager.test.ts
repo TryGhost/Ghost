@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import { FAILURE_CODES } from '../../../../../core/server/services/stripe/webhook/failures';
+import { FAILURE_CODES } from '../../../../../core/server/services/stripe/failures';
 
 const WebhookManager = require('../../../../../core/server/services/stripe/webhook-manager');
 

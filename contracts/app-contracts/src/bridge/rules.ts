@@ -9,6 +9,8 @@
  * rather than `undefined` somewhere in the app. Only the schemas check limits.
  */
 
+import type { AppPermissionKey } from '../scopes.ts';
+
 /** Posted by the app's page to `window.parent` once the SDK has loaded. */
 export const HELLO_MESSAGE_TYPE = 'ghost-app:hello';
 
@@ -38,7 +40,7 @@ export type OverlayTint = (typeof OVERLAY_TINTS)[number];
 export const TITLE_MAX_LENGTH = 200;
 
 /**
- * The methods an app may use, in uppercase: the ones the allowlist has routes for. The SDK
+ * The methods an app may use, in uppercase: the ones the Admin API has routes for. The SDK
  * uppercases what apps pass.
  */
 export const FETCH_METHODS = ['GET', 'POST', 'PUT', 'DELETE'] as const;
@@ -104,9 +106,9 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
 /**
  * The codes a refused call carries across the channel. The structured clone that carries an
  * error keeps only its message, so the refusing side puts the code at the start of the
- * message, as in `blocked: Apps can't use GET /db/`, and the other side parses it back out. Codes
- * are only ever added: an SDK that doesn't know a code treats the whole message as a generic
- * refusal.
+ * message, as in `blocked: Apps can't send codeinjection_head to POST /posts/`, and the other
+ * side parses it back out. Codes are only ever added: an SDK that doesn't know a code treats
+ * the whole message as a generic refusal.
  *
  * The host codes, which Admin refuses the page's calls with:
  *
@@ -114,7 +116,8 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
  * - `invalid_argument`: an argument Admin does not take.
  * - `invalid_path`: a path that is not an Admin API path or a route within the app, or one
  *   the Admin API only responds to with a redirect, such as a path without its trailing `/`.
- * - `blocked`: a request the allowlist doesn't allow, or a write it refuses.
+ * - `blocked`: a request a check in `server-gaps.ts` refuses, such as a write that sets code
+ *   injection. A request Ghost's server refuses gets the server's own response, not this code.
  * - `network_error`: Admin could not reach its own API.
  * - `rejected`: anything else; the detail says why.
  */
@@ -224,6 +227,16 @@ export type StartContext = {
   session: {
     revision: number;
   };
+  /**
+   * The permission keys the installation was approved for, exactly as its approved manifest
+   * lists them, such as `post:browse`. Ghost holds every call the app makes to these, so an app
+   * reads them to know what it may call without trying. They stay the same for the session: a
+   * change to them is a new revision, which ends it.
+   *
+   * Typed as the keys this package knows or any other string, as the SDK reads the start
+   * context forward-compatibly: an app granted a key added in a later Ghost still sees it.
+   */
+  scopes: (AppPermissionKey | (string & Record<never, never>))[];
   /**
    * The app's route, taken from Admin's URL, so a reload or a shared link opens the same page:
    * the path, query and fragment of the frame's URL on the app's origin. Admin loads a new
@@ -355,6 +368,8 @@ export function isStartContext(value: unknown): value is StartContext {
     isRecord(value.session) &&
     Number.isSafeInteger(value.session.revision) &&
     (value.session.revision as number) >= 0 &&
+    Array.isArray(value.scopes) &&
+    value.scopes.every((scope) => typeof scope === 'string') &&
     isContainedPath(value.path) &&
     isLayout(value.layout)
   );

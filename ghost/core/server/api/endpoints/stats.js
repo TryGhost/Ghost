@@ -1,9 +1,9 @@
 const omit = require('lodash/omit');
-const nql = require('@tryghost/nql');
-const { getUsedKeys } = require('@tryghost/mongo-utils');
+const { parseCondition, statementsOf } = require('../../lib/filters');
 const statsService = require('../../services/stats').default;
 
-// Every staff user sees the same stats, and permissions run before the cache
+// The caller is left out of the cache key: permissions run before the cache, and these routes
+// answer the same for every caller they let through
 const cacheOptions = (frame) => omit(frame.options, 'context');
 
 // The API pipeline keeps each method's cache by reference when it builds the
@@ -39,7 +39,7 @@ const newsletterBasicCache = {
 // is counted, so only a status filter changes. An invalid filter is left to the query.
 const filtersOnCommentStatus = (filter) => {
   try {
-    return getUsedKeys(nql(filter).parse()).includes('status');
+    return statementsOf(parseCondition(filter)).some(({ key }) => key === 'status');
   } catch {
     return true;
   }
@@ -199,7 +199,6 @@ const controller = {
       'utm_term',
     ],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -250,7 +249,6 @@ const controller = {
     },
     options: ['order', 'limit', 'date_from', 'date_to', 'timezone'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -276,7 +274,6 @@ const controller = {
     },
     options: ['order', 'limit', 'date_from', 'date_to', 'timezone', 'newsletter_id'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -313,7 +310,6 @@ const controller = {
       'newsletter_id',
     ],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: newsletterBasicCache,
@@ -343,7 +339,6 @@ const controller = {
     },
     options: ['newsletter_id', 'post_ids', 'fail_on_error'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -367,7 +362,6 @@ const controller = {
     },
     options: ['date_from', 'date_to', 'newsletter_id'],
     permissions: {
-      docName: 'posts',
       method: 'browse',
     },
     cache: statsCache,
@@ -461,9 +455,12 @@ const controller = {
         },
       },
     },
+    // One post's stats. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
+      identifier: (frame) => frame.data.id,
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -491,9 +488,11 @@ const controller = {
         },
       },
     },
+    // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -528,9 +527,11 @@ const controller = {
         },
       },
     },
+    // Counts for a batch of posts. An app also needs post:read_stats.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {

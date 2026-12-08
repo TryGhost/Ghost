@@ -35,7 +35,6 @@ const GLOBAL_VALIDATORS: Record<string, false | Dictionary> = {
   slug: { isSlug: true },
   name: {},
   email: { isEmail: true },
-  filter: false,
   context: false,
   forUpdate: false,
   transacting: false,
@@ -52,7 +51,7 @@ const validate = (config: ValidationConfiguration = {}, attrs: Dictionary = {}) 
         new ValidationError({
           message: tpl(messages.validationFailed, {
             validationName: 'FieldIsRequired',
-            key: key,
+            key,
           }),
         }),
       );
@@ -98,7 +97,7 @@ const validate = (config: ValidationConfiguration = {}, attrs: Dictionary = {}) 
             new ValidationError({
               message: tpl(messages.validationFailed, {
                 validationName: 'AllowedValues',
-                key: key,
+                key,
               }),
             }),
           );

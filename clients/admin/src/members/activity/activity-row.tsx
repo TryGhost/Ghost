@@ -7,6 +7,7 @@ import { AdminLink } from '@/shared/admin-link';
 import { EventIcon } from '@/members/detail/member-activity-feed';
 import { isSafeHref } from '@/members/detail/is-safe-href';
 import { memberAvatarProps } from '@/members/member-format';
+import { memberEventColorClassName } from '@/members/member-event-colors';
 import type { ParsedMemberEvent } from '@/members/detail/member-event';
 
 function emailLabel(email: unknown): string | undefined {
@@ -40,15 +41,22 @@ export default function ActivityRow({
     <Inline gap="md">
       <Avatar
         {...memberAvatarProps(event.member)}
-        className="[&_span]:text-[13px]"
+        className="[&_span]:text-[13px] max-sm:[&_span]:text-xs"
         src={event.member?.avatar_image}
       />
       <Stack className="min-w-0" gap="none">
-        <span className={cn('truncate font-medium', memberHref && 'group-hover/member:underline')}>
+        <span
+          className={cn(
+            'truncate font-medium max-sm:text-md max-sm:font-semibold',
+            memberHref && 'group-hover/member:underline',
+          )}
+        >
           {subject}
         </span>
         {event.member?.name && (
-          <span className="truncate text-muted-foreground">{event.member.email}</span>
+          <span className="truncate text-muted-foreground max-sm:text-base">
+            {event.member.email}
+          </span>
         )}
       </Stack>
     </Inline>
@@ -66,7 +74,7 @@ export default function ActivityRow({
   const timestamp = event.timestamp ? moment(event.timestamp).local() : undefined;
 
   return (
-    <TableRow>
+    <TableRow className="max-sm:grid max-sm:grid-cols-1 max-sm:gap-2 max-sm:py-4 max-sm:[&>td]:w-auto max-sm:[&>td]:max-w-none max-sm:[&>td]:min-w-0 max-sm:[&>td]:p-0 max-sm:[&>td]:before:[inset-inline:0]!">
       {!hideMember && (
         <TableCell className="group/member w-1/3 max-w-72 min-w-40 py-4">
           {memberHref ? (
@@ -79,12 +87,19 @@ export default function ActivityRow({
         </TableCell>
       )}
       <TableCell className="min-w-48 py-4">
-        <Inline gap="md">
-          <Inline className="size-8 shrink-0 rounded-full bg-muted" gap="none" justify="center">
+        <Inline className={cn(!hideMember && 'max-sm:pl-11')} gap="md">
+          <Inline
+            className={cn(
+              'size-8 shrink-0 rounded-full bg-muted max-sm:hidden',
+              hideMember && memberEventColorClassName(event.icon),
+            )}
+            gap="none"
+            justify="center"
+          >
             <EventIcon iconName={event.icon} />
           </Inline>
           <Stack className="min-w-0" gap="xs">
-            <p className="leading-relaxed">
+            <p className="leading-relaxed max-sm:[overflow-wrap:anywhere]">
               <span title={event.actionTitle}>{action}</span>
               {event.info && <span className="ml-1 text-muted-foreground">({event.info})</span>}
               {hasObject && (
@@ -128,11 +143,13 @@ export default function ActivityRow({
         </Inline>
       </TableCell>
       <TableCell className="w-40 py-4 text-left whitespace-nowrap text-muted-foreground">
-        {timestamp?.isValid() ? (
-          <time dateTime={timestamp.toISOString()}>{timestamp.format('DD MMM YYYY HH:mm')}</time>
-        ) : (
-          '—'
-        )}
+        <span className={cn('max-sm:block', !hideMember && 'max-sm:pl-11')}>
+          {timestamp?.isValid() ? (
+            <time dateTime={timestamp.toISOString()}>{timestamp.format('DD MMM YYYY HH:mm')}</time>
+          ) : (
+            '—'
+          )}
+        </span>
       </TableCell>
     </TableRow>
   );

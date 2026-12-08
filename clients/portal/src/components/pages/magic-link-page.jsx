@@ -308,7 +308,6 @@ export default class MagicLinkPage extends React.Component {
               brandColor={this.context.brandColor}
               label={isRunning ? t('Verifying...') : t('Continue')}
               isRunning={isRunning}
-              retry={isError}
               disabled={isRunning}
             />
           )}

@@ -26,12 +26,15 @@ export function PostsSortMenu({ order, onOrderChange }: PostsSortMenuProps) {
       {/* Include the active order in the accessible name as well as the visible value. */}
       <PageHeader.SelectTrigger
         aria-label={`Sort: ${getOrderLabel(order)}`}
+        className="max-sm:w-(--control-height) max-sm:justify-center max-sm:px-0"
         data-testid="posts-sort"
         label="Sort"
         tooltip
       >
         <LucideIcon.ArrowUpDown className="size-4" />
-        <SelectValue>{getOrderLabel(order)}</SelectValue>
+        <span className="max-sm:hidden!">
+          <SelectValue>{getOrderLabel(order)}</SelectValue>
+        </span>
       </PageHeader.SelectTrigger>
       <SelectContent align="end">
         <SelectItem value="newest">{DEFAULT_ORDER_LABEL}</SelectItem>

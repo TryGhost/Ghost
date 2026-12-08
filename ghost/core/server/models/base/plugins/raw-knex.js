@@ -3,6 +3,7 @@ const debug = require('@tryghost/debug')('models:base:raw-knex');
 const plugins = require('@tryghost/bookshelf-plugins');
 
 const schema = require('../../../data/schema');
+const { Filter } = require('../../../lib/filters');
 
 /**
  * @param {import('bookshelf')} Bookshelf
@@ -89,10 +90,7 @@ module.exports = function (Bookshelf) {
             query.select(toSelect);
           }
 
-          // @NOTE: We can't use the filter plugin, because we are not using bookshelf.
-          // Lazyloaded to keep boot fast
-          const nql = require('@tryghost/nql');
-          nql(filter).querySQL(query);
+          (await Filter.resolve(filter, [], {})).querySQL(query, { relations: {} });
 
           if (shouldHavePosts) {
             plugins.hasPosts.addHasPostsWhere(tableNames[modelName], shouldHavePosts)(query);

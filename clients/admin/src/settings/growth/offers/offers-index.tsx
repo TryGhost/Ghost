@@ -19,10 +19,10 @@ import {
   RowPrimaryAction,
 } from '@tryghost/shade/components';
 import { Inline, Stack } from '@tryghost/shade/primitives';
-import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { type Offer, useBrowseOffers } from '@tryghost/admin-x-framework/api/offers';
 import { type RetentionOffer, getRetentionOffers } from './offers-retention';
-import { SettingsModal } from '@tryghost/shade/patterns';
+import { PageHeader, SettingsModal } from '@tryghost/shade/patterns';
 import {
   type Tier,
   getPaidActiveTiers,
@@ -57,15 +57,9 @@ const OffersFilterMenu: React.FC<{
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          aria-label="Filter options"
-          className="text-muted-foreground hover:text-foreground"
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <LucideIcon.ListFilter size={16} strokeWidth={1.5} />
-        </Button>
+        <PageHeader.Action label="Filter options" iconOnly>
+          <LucideIcon.ListFilter />
+        </PageHeader.Action>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="z-[9999] min-w-[200px] normal-case">
         <DropdownMenuLabel className="text-xs tracking-wide text-muted-foreground uppercase">
@@ -96,6 +90,13 @@ const OffersFilterMenu: React.FC<{
   );
 };
 
+const mobileOfferRowClasses = cn(
+  'max-sm:grid max-sm:grid-cols-[max-content_minmax(0,1fr)_auto] max-sm:gap-1 max-sm:py-4',
+  'max-sm:[&>td]:col-span-3 max-sm:[&>td]:min-w-0 max-sm:[&>td]:[overflow-wrap:anywhere] max-sm:[&>td]:whitespace-normal max-sm:[&>td]:before:[inset-inline:0]!',
+  'max-sm:[&>td:first-child]:static max-sm:[&>td:first-child]:col-span-2 max-sm:[&>td:first-child]:mb-1 max-sm:[&>td:first-child]:pr-3 max-sm:[&>td>a]:p-0 max-sm:[&>td>button]:p-0',
+  'max-sm:[&>td:last-child]:col-span-1 max-sm:[&>td:last-child]:col-start-3 max-sm:[&>td:last-child]:row-start-1 max-sm:[&>td:nth-child(4)]:text-muted-foreground',
+);
+
 const RetentionOfferRow: React.FC<{
   offer: RetentionOffer;
   onClick: () => void;
@@ -106,7 +107,14 @@ const RetentionOfferRow: React.FC<{
       : undefined;
 
   return (
-    <TableRow data-testid="retention-offer-item">
+    <TableRow
+      className={cn(
+        mobileOfferRowClasses,
+        'max-sm:[&>td:nth-child(3)]:hidden',
+        !offer.terms && 'max-sm:[&>td:nth-child(2)]:hidden',
+      )}
+      data-testid="retention-offer-item"
+    >
       <TableCell className="sticky left-0 z-10 bg-background p-0" data-row-pinned>
         <RowPrimaryAction asChild>
           <button
@@ -115,7 +123,7 @@ const RetentionOfferRow: React.FC<{
             onClick={onClick}
           >
             <Stack gap="none">
-              <span className="font-semibold">{offer.name}</span>
+              <span className="font-semibold max-sm:text-md">{offer.name}</span>
               <span className="text-muted-foreground">{offer.description}</span>
             </Stack>
           </button>
@@ -128,9 +136,13 @@ const RetentionOfferRow: React.FC<{
           onClick={onClick}
         >
           {offer.terms ? (
-            <Stack gap="none">
-              <span className="text-sm font-medium uppercase">{offer.terms}</span>
-              <span className="text-muted-foreground">{offer.termsDetail}</span>
+            <Stack className="max-sm:block" gap="none">
+              <span className="text-sm font-medium uppercase max-sm:text-base max-sm:font-normal max-sm:lowercase">
+                {offer.terms}
+              </span>{' '}
+              <span className="text-muted-foreground max-sm:text-foreground max-sm:lowercase">
+                {offer.termsDetail}
+              </span>
             </Stack>
           ) : (
             <span className="text-muted-foreground">&ndash;</span>
@@ -154,6 +166,10 @@ const RetentionOfferRow: React.FC<{
             href={redemptionFilterUrl}
           >
             {formatNumber(offer.redemptions)}
+            <span className="hidden max-sm:inline">
+              {' '}
+              {offer.redemptions === 1 ? 'redemption' : 'redemptions'}
+            </span>
           </a>
         ) : (
           <button
@@ -163,6 +179,10 @@ const RetentionOfferRow: React.FC<{
             onClick={onClick}
           >
             {formatNumber(offer.redemptions)}
+            <span className="hidden max-sm:inline">
+              {' '}
+              {offer.redemptions === 1 ? 'redemption' : 'redemptions'}
+            </span>
           </button>
         )}
       </TableCell>
@@ -202,7 +222,14 @@ const SignupOfferRow: React.FC<{
   );
 
   return (
-    <TableRow className={archived ? 'opacity-60' : undefined} data-testid="offer-item">
+    <TableRow
+      className={cn(
+        mobileOfferRowClasses,
+        'max-sm:[&>td:nth-child(3)]:col-span-1 max-sm:[&>td:nth-child(3)]:row-start-3 max-sm:[&>td:nth-child(4)]:col-span-2 max-sm:[&>td:nth-child(4)]:col-start-2 max-sm:[&>td:nth-child(4)]:row-start-3',
+        archived && 'opacity-60',
+      )}
+      data-testid="offer-item"
+    >
       <TableCell className="sticky left-0 z-10 bg-background p-0" data-row-pinned>
         <RowPrimaryAction asChild>
           <button
@@ -211,7 +238,7 @@ const SignupOfferRow: React.FC<{
             onClick={onClick}
           >
             <Stack gap="none">
-              <span className="font-semibold">{offer.name}</span>
+              <span className="font-semibold max-sm:text-md">{offer.name}</span>
               <span className="text-muted-foreground">
                 {tier.name} {getOfferCadence(offer.cadence)}
               </span>
@@ -225,9 +252,16 @@ const SignupOfferRow: React.FC<{
           type="button"
           onClick={onClick}
         >
-          <Stack gap="none">
-            <span className="text-sm font-medium uppercase">{discountOffer}</span>
-            <span className="text-muted-foreground">
+          <Stack className="max-sm:block" gap="none">
+            <span className="text-sm font-medium uppercase max-sm:text-base max-sm:font-normal max-sm:lowercase">
+              {discountOffer}
+            </span>{' '}
+            <span
+              className={cn(
+                'text-muted-foreground max-sm:text-foreground max-sm:lowercase',
+                offer.type === 'trial' && 'max-sm:hidden',
+              )}
+            >
               {offer.type !== 'trial' ? getOfferDuration(offer.duration) : 'Trial period'}
             </span>
           </Stack>
@@ -253,7 +287,14 @@ const SignupOfferRow: React.FC<{
             className="block cursor-pointer p-5 hover:underline"
             href={createOfferRedemptionFilterUrl(offer.id)}
           >
+            <span aria-hidden="true" className="hidden max-sm:inline">
+              ·{' '}
+            </span>
             {formatNumber(offer.redemption_count)}
+            <span className="hidden max-sm:inline">
+              {' '}
+              {offer.redemption_count === 1 ? 'redemption' : 'redemptions'}
+            </span>
           </a>
         ) : (
           <button
@@ -261,7 +302,14 @@ const SignupOfferRow: React.FC<{
             type="button"
             onClick={onClick}
           >
+            <span aria-hidden="true" className="hidden max-sm:inline">
+              ·{' '}
+            </span>
             {formatNumber(offer.redemption_count)}
+            <span className="hidden max-sm:inline">
+              {' '}
+              {offer.redemption_count === 1 ? 'redemption' : 'redemptions'}
+            </span>
           </button>
         )}
       </TableCell>
@@ -414,11 +462,23 @@ export const OffersIndexModal: React.FC = () => {
     return offer.status === 'archived' || offerTier?.active === false;
   };
 
+  const filterMenu = (
+    <OffersFilterMenu
+      setShowArchived={setShowArchived}
+      showArchived={showArchived}
+      sortDirection={sortDirection}
+      sortOption={sortOption}
+      onDirectionChange={handleDirectionChange}
+      onSortChange={handleSortChange}
+    />
+  );
+
   const actions = (
-    <Inline gap="md">
+    <Inline gap="sm">
+      {filterMenu}
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         onClick={() => {
           updateRoute('offers');
         }}
@@ -426,6 +486,8 @@ export const OffersIndexModal: React.FC = () => {
         Close
       </Button>
       <Button
+        aria-label="New offer"
+        className="max-sm:size-(--control-height) max-sm:p-0"
         disabled={isTiersLoading}
         type="button"
         onClick={() => {
@@ -436,22 +498,23 @@ export const OffersIndexModal: React.FC = () => {
           }
         }}
       >
-        New offer
+        <LucideIcon.Plus className="size-4 sm:hidden" />
+        <span className="max-sm:hidden">New offer</span>
       </Button>
     </Inline>
   );
 
   const listLayoutOutput = (
     <div className="-mx-4 overflow-x-auto px-4">
-      <Table className="m-0 min-w-[900px]">
-        <colgroup>
+      <Table className="m-0 min-w-[900px] max-sm:min-w-0 max-sm:table-fixed">
+        <colgroup className="max-sm:hidden">
           <col className="w-[25%]" />
           <col className="w-[200px]" />
           <col className="w-[200px]" />
           <col className="w-[200px]" />
           <col className="w-[220px]" />
         </colgroup>
-        <TableHeader>
+        <TableHeader className="max-sm:hidden">
           <TableRow>
             <TableHead className="sticky left-0 z-10 h-auto bg-background p-0 pb-2.5 pl-5 uppercase">
               Name
@@ -459,19 +522,7 @@ export const OffersIndexModal: React.FC = () => {
             <TableHead className="h-auto p-0 pb-2.5 pl-5 uppercase">Terms</TableHead>
             <TableHead className="h-auto p-0 pb-2.5 pl-5 uppercase">Price</TableHead>
             <TableHead className="h-auto p-0 pb-2.5 pl-5 uppercase">Redemptions</TableHead>
-            <TableHead className="h-auto p-0 px-5 pb-2.5 uppercase">
-              <Inline align="center" justify="between">
-                Status
-                <OffersFilterMenu
-                  setShowArchived={setShowArchived}
-                  showArchived={showArchived}
-                  sortDirection={sortDirection}
-                  sortOption={sortOption}
-                  onDirectionChange={handleDirectionChange}
-                  onSortChange={handleSortChange}
-                />
-              </Inline>
-            </TableHead>
+            <TableHead className="h-auto p-0 px-5 pb-2.5 uppercase">Status</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody data-testid="offers-table-body">
@@ -520,7 +571,7 @@ export const OffersIndexModal: React.FC = () => {
       size="lg"
       testId="offers-modal"
       title="Offers"
-      topRightContent={actions}
+      topRightContent={<PageHeader.Actions>{actions}</PageHeader.Actions>}
       width={1140}
       onClose={() => {
         updateRoute('offers');

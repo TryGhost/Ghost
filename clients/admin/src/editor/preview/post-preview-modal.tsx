@@ -27,6 +27,7 @@ import {
 import { Inline, Stack } from '@tryghost/shade/primitives';
 import { PageHeader } from '@tryghost/shade/patterns';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
+import { escapeNqlString } from '@tryghost/nql-string';
 import { toast } from 'sonner';
 import { useBrowseNewsletters } from '@tryghost/admin-x-framework/api/newsletters';
 import { useBrowseTiers } from '@tryghost/admin-x-framework/api/tiers';
@@ -200,7 +201,7 @@ export function PostPreviewModal({
     isFetching: postNewsletterFetching,
     refetch: refetchPostNewsletter,
   } = useBrowseNewsletters({
-    searchParams: { filter: `slug:${newsletterSlug ?? ''}`, limit: '1' },
+    searchParams: { filter: `slug:${escapeNqlString(newsletterSlug ?? '')}`, limit: '1' },
     enabled: open && prepareState === 'ready' && emailAvailable && postNewsletterMissing,
     requestOptions: EDITOR_REQUEST_OPTIONS,
     staleTime: 0,

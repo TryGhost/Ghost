@@ -1,4 +1,4 @@
-import { defineService } from '../../../support/define-service';
+import { defineService } from '#support/service';
 import { DonationBookshelfRepository } from './donation-bookshelf-repository';
 
 export default defineService('Donations', () => {

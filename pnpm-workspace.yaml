@@ -6,6 +6,8 @@ packages:
   - 'packages/**'
   - '!packages/_template'
   - 'contracts/*'
+  - '!contracts/_template'
+  - 'framework/*'
   - 'tools/*'
   - 'tools/configs/*'
 
@@ -37,7 +39,9 @@ allowBuilds:
   '@sentry/cli': false
   'esbuild@0.25.12 || 0.28.2': true
   'fsevents@2.3.3': true
-  'nx@24.0.5': true
+  # nx's postinstall only pre-fetches the Nx Cloud client, which nx also fetches
+  # on demand when it runs, so no nx version needs approving.
+  nx: false
   'sharp@0.35.5': true
   # result of build step not used
   msw: false
@@ -51,23 +55,23 @@ catalog:
   '@better-auth/oauth-provider': 1.7.25
   '@better-auth/test-utils': 1.7.25
   '@codemirror/autocomplete': 6.20.4
-  '@codemirror/commands': 6.11.1
+  '@codemirror/commands': 6.11.2
   '@codemirror/lang-css': 6.3.1
   '@codemirror/lang-html': 6.4.12
   '@codemirror/lang-javascript': 6.2.5
   '@codemirror/lang-json': 6.0.2
-  '@codemirror/lang-markdown': 6.5.2
+  '@codemirror/lang-markdown': 6.5.3
   '@codemirror/lang-yaml': 6.1.3
   '@codemirror/language': 6.13.1
-  '@codemirror/search': 6.7.2
+  '@codemirror/search': 6.7.3
   '@codemirror/state': 6.7.6
   '@codemirror/theme-one-dark': 6.1.3
-  '@codemirror/view': 6.43.15
+  '@codemirror/view': 6.44.2
   '@eslint/compat': 2.1.1
   '@eslint/js': 9.39.5
   '@extractus/oembed-extractor': 6.0.1
   '@faker-js/faker': 10.6.0
-  '@playwright/test': 1.65.1
+  '@playwright/test': 1.65.2
   '@radix-ui/react-avatar': 1.2.1
   '@radix-ui/react-checkbox': 1.3.6
   '@radix-ui/react-context-menu': 2.3.2
@@ -83,56 +87,56 @@ catalog:
   '@sentry/bundler-plugin-core': 5.3.0
   '@sentry/react': 7.120.4
   '@sentry/vite-plugin': 5.4.1
-  '@storybook/addon-docs': 10.6.6
-  '@storybook/addon-links': 10.6.6
-  '@storybook/preact-vite': 10.6.6
-  '@storybook/react': 10.6.6
-  '@storybook/react-vite': 10.6.6
-  '@tailwindcss/postcss': 4.3.3
-  '@tailwindcss/vite': 4.3.3
+  '@storybook/addon-docs': 10.6.10
+  '@storybook/addon-links': 10.6.10
+  '@storybook/preact-vite': 10.6.10
+  '@storybook/react': 10.6.10
+  '@storybook/react-vite': 10.6.10
+  '@tailwindcss/postcss': 4.3.5
+  '@tailwindcss/vite': 4.3.5
   '@tanstack/react-query': 5.108.4
-  '@tanstack/react-virtual': 3.14.13
+  '@tanstack/react-virtual': 3.14.32
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 6.9.1
   '@testing-library/preact': 3.2.6
   '@testing-library/react': 16.3.3
-  '@tryghost/color-utils': 0.2.24
-  '@tryghost/custom-fonts': 1.0.15
+  '@tryghost/color-utils': 0.2.25
+  '@tryghost/custom-fonts': 1.0.16
   '@tryghost/debug': 2.3.23
   '@tryghost/errors': 3.4.8
-  '@tryghost/helpers': 1.1.110
+  '@tryghost/helpers': 1.1.111
   '@tryghost/logging': 6.1.0
-  '@tryghost/mg-clean-html': 0.12.7
+  '@tryghost/mg-clean-html': 0.13.8
   '@tryghost/metrics': 3.8.0
-  '@tryghost/mongo-knex': 0.13.0
-  '@tryghost/nql': 0.14.0
-  '@tryghost/nql-lang': 0.8.0
+  '@tryghost/mongo-knex': 0.13.1
+  '@tryghost/nql': 0.14.2
+  '@tryghost/nql-lang': 0.8.2
   '@tryghost/pretty-cli': 3.4.4
   '@tryghost/promise': 2.4.0
   '@tryghost/request': 4.1.0
   '@tryghost/security': 4.0.4
-  '@tryghost/string': 0.3.9
-  '@tryghost/timezone-data': 1.0.4
+  '@tryghost/string': 0.3.10
+  '@tryghost/timezone-data': 1.0.5
   '@tryghost/tpl': 2.3.22
-  '@tryghost/url-utils': 5.5.0
+  '@tryghost/url-utils': 5.5.1
   '@types/csso': 5.0.5
   '@types/express': 4.17.25
-  '@types/lodash': 4.17.27
+  '@types/lodash': 4.17.28
   '@types/luxon': 3.7.6
   '@types/jsdom': 30.0.0
   '@types/nconf': 0.10.7
   '@types/js-yaml': 4.0.9
   '@types/jsonwebtoken': 9.0.10
-  '@types/node': 22.20.5
+  '@types/node': 22.20.7
   '@types/picomatch': 4.0.3
-  '@types/react': 18.3.31
+  '@types/react': 18.3.32
   '@types/react-dom': 18.3.7
   '@types/sanitize-html': 2.16.2
   '@types/semver': 7.8.0
   '@types/sinon': 22.0.2
-  '@types/validator': 13.15.10
-  '@uiw/codemirror-extensions-basic-setup': 4.25.12
-  '@uiw/react-codemirror': 4.25.12
+  '@types/validator': 13.15.11
+  '@uiw/codemirror-extensions-basic-setup': 4.25.14
+  '@uiw/react-codemirror': 4.25.14
   '@vitejs/plugin-react': 6.0.3
   '@vitest/browser-playwright': 4.1.12
   '@vitest/coverage-v8': 4.1.12
@@ -141,7 +145,7 @@ catalog:
   ajv-formats: 3.0.1
   aria-hidden: 1.2.6
   better-auth: 1.7.25
-  better-sqlite3: 13.1.1
+  better-sqlite3: 13.2.0
   body-parser: 1.20.9
   bson-objectid: 2.0.4
   chalk: 4.1.2
@@ -149,14 +153,14 @@ catalog:
   chrono-node: 2.10.3
   cli-progress: 3.12.0
   clsx: 2.1.1
-  commander: 15.0.0
-  concurrently: 10.0.6
+  commander: 15.1.0
+  concurrently: 10.1.0
   country-flag-icons: 1.6.20
   css-tree: 3.2.1
   dependency-cruiser: ^18.1.1
   dequal: 2.0.3
-  dompurify: 3.4.18
-  dotenv: 17.4.2
+  dompurify: 3.5.1
+  dotenv: 18.0.10
   entities: 4.5.0
   esbuild: 0.28.2
   eslint: 9.39.5
@@ -164,66 +168,69 @@ catalog:
   eslint-plugin-react: 7.37.5
   eslint-plugin-react-hooks: 7.1.1
   eslint-plugin-react-refresh: 0.5.8
-  eslint-plugin-storybook: 10.6.6
+  eslint-plugin-storybook: 10.6.10
   eslint-plugin-tailwindcss: 4.4.0
   express: 4.22.3
+  file-type: 21.3.4
   flexsearch: 0.7.43
   fs-extra: 11.4.1
-  glob: 14.0.6
-  globals: 17.14.0
+  glob: 14.0.7
+  globals: 17.15.0
   got: 16.0.0
-  html-minifier-next: 8.11.0
+  html-minifier-next: 9.1.3
   html-to-text: 10.0.1
+  i18next: 26.7.2
   ipaddr.js: 2.5.0
   jiti: 2.7.0
-  jose: 6.2.17
+  jose: 6.2.19
   js-yaml: 4.3.2
   jsdom: 30.0.1
   jsonc-parser: 3.3.1
   jsonrepair: 3.15.0
-  inquirer: 8.2.7
+  inquirer: 14.3.1
   jsonwebtoken: 9.0.3
   juice: 11.1.1
   knex: 3.3.0
-  knex-migrator: 6.4.2
-  libphonenumber-js: 1.13.15
+  knex-migrator: 6.4.3
+  libphonenumber-js: 1.13.18
   lodash: 4.18.1
-  lru-cache: 11.5.3
+  lru-cache: 11.5.4
   luxon: 3.7.2
   lucide-react: 1.23.0
   mingo: 2.5.3
   moment: 2.31.0
   moment-timezone: 0.6.6
-  msw: 2.14.6
+  msw: 2.15.0
   nock: 14.0.17
   node-html-markdown: 2.0.0
+  nx: 24.1.1
   oxfmt: 0.77.0
   '@oxlint/plugins': 1.92.0
   oxlint: 1.92.0
-  postcss: 8.5.32
+  postcss: 8.5.34
   preact: ^10.29.2
-  prettier: 3.9.10
+  prettier: 3.10.2
   qs: 6.16.1
   react: 18.3.1
   react-day-picker: 9.14.0
   react-dom: 18.3.1
-  react-router: 7.18.5
+  react-router: 7.18.7
   rolldown-plugin-dts: 0.27.11
-  semver: 7.8.5
-  sharp: 0.35.5
+  semver: 7.8.6
+  sharp: 0.35.6
   sinon: 22.1.0
   sirv: 3.0.2
   snakecase-keys: 9.0.2
   sonner: 2.0.8
-  storybook: 10.6.6
-  stylelint: 18.0.0
+  storybook: 10.6.10
+  stylelint: 18.2.0
   supertest: 7.3.2
-  tailwindcss: 4.3.3
+  tailwindcss: 4.3.5
   temporal-polyfill: 0.3.2
   tldts: ^7.4.4
   tsx: 4.23.15
   tw-animate-css: 1.4.0
-  type-fest: 5.7.0
+  type-fest: 5.10.0
   # `typescript` resolves to the @typescript/typescript6 shim (the last JS-based
   # compiler, which still exposes the programmatic API + a `tsc6` binary) so that
   # typescript-eslint — which imports the compiler API and has no TS7-compatible
@@ -233,13 +240,13 @@ catalog:
   # `typescript: <7.x>` entry once typescript-eslint supports the TS7.1 API.
   typescript: 'npm:@typescript/typescript6@6.0.2'
   '@typescript/native': 'npm:typescript@7.0.2'
-  typescript-eslint: 8.72.1
+  typescript-eslint: 8.74.0
   undici: 8.12.3
   validator: 13.15.35
   vite: 8.1.6
   vite-plugin-svgr: 5.2.0
   vitest: 4.1.12
-  vitest-browser-react: 2.2.0
+  vitest-browser-react: 2.3.0
   zod: 4.6.7
   '@quilted/threads': 4.1.0
   form-data: 4.0.6
@@ -247,25 +254,23 @@ catalog:
   '@dnd-kit/sortable': 7.0.2
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
-  shell-quote: 1.11.0
+  shell-quote: 1.12.0
   unidecode: 1.1.0
   mppx: 0.17.4
   '@x402/core': 2.29.0
   '@x402/evm': 2.29.0
   '@x402/hono': 2.29.0
-  hono: 4.13.21
+  hono: 4.13.23
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  '@secretlint/secretlint-rule-pattern': 13.1.0
-  '@secretlint/secretlint-rule-preset-recommend': 13.1.0
-  knip: 6.44.2
-  lint-staged: 17.6.1
-  secretlint: 13.1.0
+  knip: 6.51.1
+  lint-staged: 17.6.3
+  secretlint: 14.1.0
   execa: 10.2.1
   remark-cli: 12.0.1
   remark-validate-links: 13.1.0
-  markdownlint-cli2: 0.24.1
+  markdownlint-cli2: 0.24.2
   parse-email-address: 0.0.5
   nodemailer: 10.1.7
   '@types/nodemailer': 8.0.2
@@ -283,7 +288,7 @@ catalogs:
   react17:
     react: 17.0.2
     react-dom: 17.0.2
-    '@types/react': 17.0.93
+    '@types/react': 17.0.94
     '@types/react-dom': 17.0.26
     '@testing-library/react': 12.1.5
   tailwind3:
@@ -314,13 +319,14 @@ overrides:
   # with. The override is global rather than scoped to mg-utils so the component
   # tarball override that pack.mts writes under the same key replaces it.
   '@tryghost/kg-default-cards': 'workspace:*'
-  '@tryghost/mg-utils>fast-xml-parser': '^5.12.0'
+  # GHSA-7cfw-w2rf-f3jc; mg-utils still asks for 5.12.0
+  '@tryghost/mg-utils>fast-xml-parser': '^5.12.1'
   # consolidate 0.15 pulls in a bunch of legacy dependencies that ultimately
   # make their way into the Ghost docker image, forcing a 1.x upgrade trims
   # the final dependency list
   'consolidate@0.15.1': ^1.0.4
   supports-color: '10.2.2'
-  'trim@<0.0.3': ^0.0.3
+  'trim@<0.0.3': ^1.0.0
   # Security patches within the same major for dev, build and test tooling
   # micromark-extension-math asks for ^0.16; markdownlint never loads its katex renderer
   'katex@>=0.11.0 <0.18.2': ^0.18.2
@@ -329,8 +335,18 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 has no 10.x/13.x fix; the remaining consumers are dev
   # tooling that only call glob/globSync with options 14 keeps
   'glob@>=9.0.0 <=14.0.1': ^14.0.2
-  # nx 23.3.1 pins undici before the 7.30.1 security fixes
-  'nx>undici': 7.30.1
+  # GHSA-ghv9-86vm-4v8m; eslint still asks for ^7.0.6
+  'cross-spawn@>=7.0.0 <7.1.0': ^7.1.2
+  # GHSA-6jpm-p5cq-9q44; vite's optional peer had resolved an older 5.x
+  'terser@>=5.0.0 <5.51.3': ^5.51.4
+  # GHSA-g3hv-75wg-m249/GHSA-c859-jr93-m5j4 have no 9.x/10.x fix; typescript-estree,
+  # nodemon, editorconfig and map-workspaces only use APIs that 11 keeps.
+  # GHSA-3924-r96c-gp9w is fixed in 11.0.10
+  'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  # GHSA-37g9-w4hg-h9qr; viem pins ws 8.21.0 exactly
+  'ws@>=8.0.0 <8.23.0': ^8.23.1
+  # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
+  'i18next-parser>i18next': 'catalog:'
   # routing-related dependencies
   body-parser: 'catalog:'
   express: 'catalog:'
@@ -431,7 +447,9 @@ minimumReleaseAgeExclude:
   # nx pins its platform binaries to its own exact version, so the release age
   # of nx itself still gates them
   - '@nx/nx-*'
-  - 'readdir-glob@4.0.0' # audit fix bump
+  - 'minimatch@11.0.10' # audit fix bump
+  # Renovate security update: dompurify@3.5.0
+  - dompurify@3.5.0
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published
@@ -480,6 +498,19 @@ patchedDependencies:
   # and note juice 12+ is ESM, so a major bump also needs the `require('juice')`
   # call sites updated. The malformed CSS email tests cover all three crashes.
   juice@11.1.1: patches/juice@11.1.1.patch
+  # Lexical sets a flag on a mouse press on text and takes the next
+  # selectionchange as that press's, even over a selected card. A press that
+  # leaves the caret where it was fires none, so the flag stayed set, and a
+  # caret no press made then replaced a card's selection: Chromium puts one at
+  # the start of a focused editor that has no DOM selection. The patch clears
+  # the flag when the press is released or cancelled, or a card is pressed, in
+  # both the dev and the minified build. A release over a node selection is
+  # handled as the press's selectionchange, which may still be on its way.
+  # Lexical's main branch ends a press itself, so check whether the patch is
+  # still needed when Lexical is bumped, and re-create it with
+  # `pnpm patch lexical@<version>` if so. Koenig's "after a click that did not
+  # move the cursor" card behaviour tests cover it.
+  lexical@0.13.1: patches/lexical@0.13.1.patch
   # zod ships separate ESM and CJS builds, so Core's require() and the ESM
   # workspace packages' import loaded both (~3.6MB heap). The patch points every
   # export at the ESM build, which require() loads natively. Re-create it with

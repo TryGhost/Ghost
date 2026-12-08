@@ -322,6 +322,10 @@ const requiredFiles = [
   'pnpm-lock.yaml',
   'package.json',
   'index.js',
+  // tsc's output: index.js boots Ghost through it, and the prune drops its source.
+  'bootstrap/index.js',
+  // tsc's output: bootstrap builds Ghost's limits from it, and the prune drops its source.
+  'shared/limits/index.js',
   // tsc's output: the prune drops MigratorConfig.mts, and Ghost-CLI migrates with this.
   'MigratorConfig.mjs',
   'scripts/prune.mts',

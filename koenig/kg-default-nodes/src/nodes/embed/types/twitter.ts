@@ -129,8 +129,8 @@ export default function render(node: TwitterNode, document: Document, options: R
                     data: textToHtml(content.slice(last, entity.start).join(''))
                 });
                 parts.push({
-                    type: type,
-                    data: data
+                    type,
+                    data
                 });
                 last = entity.end + 1;
             }

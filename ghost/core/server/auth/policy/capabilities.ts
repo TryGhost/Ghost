@@ -1,6 +1,7 @@
 import { permissions as permissionData } from '../permissions/permissions-data';
 import * as rolePermissions from '../permissions/role-permissions';
 import type { Principal, RoleView, Scopes } from '../principal';
+import { finerScopesOf } from './scopes';
 
 /** An `object_type:action` key, such as `post:edit`. */
 export type Capability = `${string}:${string}`;
@@ -47,7 +48,7 @@ function staffGrants(roles: readonly string[]): ReadonlySet<Capability> {
   return roles.includes('Owner') ? ALL : roleGrants(roles);
 }
 
-/** Scopes as exact keys; `post:*` expands to every action of that type. */
+/** Scopes as exact keys; `post:*` expands to every action of that type and its finer scopes. */
 function toKeys(scopes: Scopes | null | undefined): ReadonlySet<Capability> {
   // Missing scopes allow nothing, whatever the type promises
   if (!Array.isArray(scopes)) {
@@ -64,7 +65,10 @@ function toKeys(scopes: Scopes | null | undefined): ReadonlySet<Capability> {
       const actions: readonly string[] = Object.hasOwn(permissionData, objectType)
         ? permissionData[objectType as keyof typeof permissionData]
         : [];
-      return actions.map((each) => capabilityKey(objectType, each));
+      return [
+        ...actions.map((each) => capabilityKey(objectType, each)),
+        ...finerScopesOf(objectType),
+      ];
     }),
   );
 }
@@ -87,19 +91,36 @@ function granted(principal: Principal): ReadonlySet<Capability> {
       return principal.actingFor
         ? staffGrants(names(principal.actingFor.roles))
         : toKeys(principal.scopes);
+    // A kind this doesn't know is granted nothing
+    default: {
+      // Fails the type check until a new kind is handled above
+      const unhandled: never = principal;
+      void unhandled;
+      return NONE;
+    }
   }
 }
 
 // Only one scope source exists per principal today; app tokens will intersect theirs here
 function scopeLimit(principal: Principal): Capabilities['scopes'] {
-  if (principal.kind === 'internal' || principal.kind === 'anonymous') {
-    return 'unlimited';
+  switch (principal.kind) {
+    case 'internal':
+    case 'anonymous':
+      return 'unlimited';
+    // An app is always scoped, so missing scopes mean no access rather than none to apply
+    case 'app':
+      return toKeys(principal.scopes);
+    case 'user':
+    case 'integration':
+      return principal.scopes ? toKeys(principal.scopes) : 'unlimited';
+    // A kind this doesn't know is allowed nothing, rather than left unscoped
+    default: {
+      // Fails the type check until a new kind is handled above
+      const unhandled: never = principal;
+      void unhandled;
+      return NONE;
+    }
   }
-  // An app is always scoped, so missing scopes mean no access rather than none to apply
-  if (principal.kind === 'app') {
-    return toKeys(principal.scopes);
-  }
-  return principal.scopes ? toKeys(principal.scopes) : 'unlimited';
 }
 
 // Keyed on the principal object, which is frozen once per request

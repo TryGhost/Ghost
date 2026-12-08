@@ -1,4 +1,5 @@
-const { getUnixTime, moment } = require('../../../../support/clock');
+const { getUnixTime } = require('#support/time');
+const moment = require('moment-timezone');
 
 /**
  * Today's UTC calendar date

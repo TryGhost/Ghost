@@ -379,6 +379,54 @@ describe('MilestonesService', function () {
       assert(domainEventSpyResult.data.meta.reason === 'initial');
     });
 
+    it('Checks for imported members only when an email is possible', async function () {
+      repository = new InMemoryMilestoneRepository({ DomainEvents });
+      await repository.save(await Milestone.create({ type: 'members', value: 0 }));
+
+      const hasImportedMembersInPeriod = sinon.stub().resolves(false);
+      const getMembersCount = sinon.stub().resolves(50);
+      const milestoneEmailService = new MilestonesService({
+        repository,
+        milestonesConfig,
+        queries: { getMembersCount, hasImportedMembersInPeriod },
+      });
+
+      await milestoneEmailService.checkMilestones('members');
+
+      sinon.assert.notCalled(hasImportedMembersInPeriod);
+
+      getMembersCount.resolves(110);
+      const membersResult = await milestoneEmailService.checkMilestones('members');
+
+      sinon.assert.calledOnce(hasImportedMembersInPeriod);
+      assert.equal(membersResult.value, 100);
+      assert.ok(membersResult.emailSentAt);
+    });
+
+    it('Adds a Members milestone once when the config repeats its value', async function () {
+      repository = new InMemoryMilestoneRepository({ DomainEvents });
+
+      const milestoneEmailService = new MilestonesService({
+        repository,
+        milestonesConfig: { ...milestonesConfig, members: [0, 100, 100] },
+        queries: {
+          async getMembersCount() {
+            return 110;
+          },
+          async hasImportedMembersInPeriod() {
+            return false;
+          },
+        },
+      });
+
+      await milestoneEmailService.checkMilestones('members');
+
+      assert.deepEqual(
+        (await repository.getAllByType('members')).map((milestone) => milestone.value),
+        [100, 0],
+      );
+    });
+
     it('Adds first Members milestone but does not send email if no previous milestones', async function () {
       repository = new InMemoryMilestoneRepository({ DomainEvents });
 

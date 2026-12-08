@@ -336,6 +336,32 @@ describe('Unit: utils/serializers/output/mappers', function () {
         assert.equal(result.comments, true);
       });
 
+      it('reports comments on for a preview when the member has access', async function () {
+        const result = await mappers.posts(createPost(), { ...contentFrame(), isPreview: true });
+
+        assert.equal(result.comments, true);
+      });
+
+      it('reports comments off for a post hidden from the member', async function () {
+        const post = createJsonModel(
+          testUtils.DataGenerator.forKnex.createPost({ id: 'id1', visibility: 'paid' }),
+        );
+
+        const result = await mappers.posts(post, contentFrame());
+
+        assert.equal(result.comments, false);
+      });
+
+      it('reports comments off for a sent email-only post', async function () {
+        const post = createJsonModel(
+          testUtils.DataGenerator.forKnex.createPost({ id: 'id1', status: 'sent' }),
+        );
+
+        const result = await mappers.posts(post, contentFrame());
+
+        assert.equal(result.comments, false);
+      });
+
       it('rejects a Content API post before the comments service has initialized', async function () {
         // The unit harness never initialises the comments root, so the real
         // getter is the pre-init shape; the Content API only serves after boot.

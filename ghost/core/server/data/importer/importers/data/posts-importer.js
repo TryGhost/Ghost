@@ -7,6 +7,8 @@ const lexicalLib = require('../../../../lib/lexical');
 const validator = require('@tryghost/validator');
 const postsMetaSchema = require('../../../schema').tables.posts_meta;
 const metaAttrs = Object.keys(_.omit(postsMetaSchema, ['id']));
+const segments = require('../../../../services/segments').default;
+const { segmentSlugsIn } = require('../../../../services/segments/expansion');
 
 class PostsImporter extends BaseImporter {
   constructor(allDataFromFile) {
@@ -21,8 +23,9 @@ class PostsImporter extends BaseImporter {
         'posts_meta',
         'products',
         'posts_products',
+        'segments',
       ],
-      requiredImportedData: ['tags', 'products', 'newsletters'],
+      requiredImportedData: ['tags', 'products', 'newsletters', 'segments'],
       requiredExistingData: ['tags', 'products', 'newsletters'],
     });
   }
@@ -131,7 +134,7 @@ class PostsImporter extends BaseImporter {
   /**
    * Replace all identifier references.
    */
-  replaceIdentifiers() {
+  async replaceIdentifiers(modelOptions) {
     const ownerUserId = _.find(this.requiredExistingData.users, (user) => {
       if (user.roles[0].name === 'Owner') {
         return true;
@@ -241,7 +244,72 @@ class PostsImporter extends BaseImporter {
       delete objectInFile.newsletter_id;
     });
 
+    await this.draftPostsToUnknownSegments(modelOptions);
+
     return super.replaceIdentifiers();
+  }
+
+  async draftPostsToUnknownSegments(modelOptions) {
+    const sends = this.dataToImport
+      .filter((post) => post.status === 'scheduled' && post.newsletter_id)
+      .map((post) => ({ post, slugs: segmentSlugsIn(post.email_recipient_filter ?? '') }))
+      .filter(({ slugs }) => slugs.length > 0);
+    if (sends.length === 0) {
+      return;
+    }
+    const imported = this.requiredImportedData.segments;
+    const renamed = new Map(
+      imported
+        .filter(
+          ({ originalSlug, slug }) =>
+            originalSlug !== undefined && originalSlug.toLowerCase() !== slug,
+        )
+        .map((segment) => [segment.originalSlug.toLowerCase(), segment]),
+    );
+    const importedSlugs = new Set(
+      imported.flatMap(({ originalSlug }) => originalSlug?.toLowerCase() ?? []),
+    );
+    const leftOut = new Set(
+      (this.requiredFromFile.segments ?? [])
+        .flatMap((row) => (typeof row?.slug === 'string' ? [row.slug.toLowerCase()] : []))
+        .filter((slug) => !importedSlugs.has(slug)),
+    );
+    const stored = await segments.service.browse({}, modelOptions.transacting);
+    const known = new Set(stored.map((segment) => segment.slug));
+    for (const { post, slugs } of sends) {
+      const messages = [];
+      for (const slug of slugs) {
+        const segment = renamed.get(slug);
+        if (segment) {
+          messages.push(
+            `Post "${post.title}" was imported as a draft without its email recipients, because the segment it names, ${slug}, was imported as "${segment.name}" under a different slug, ${segment.slug}. Choose its recipients again before scheduling it.`,
+          );
+        } else if (leftOut.has(slug)) {
+          messages.push(
+            `Post "${post.title}" was imported as a draft without its email recipients, because the segment it names, ${slug}, could not be imported from the file. Choose its recipients again before scheduling it.`,
+          );
+        }
+      }
+      const missing = slugs.filter(
+        (slug) => !renamed.has(slug) && !leftOut.has(slug) && !known.has(slug),
+      );
+      if (missing.length > 0) {
+        messages.push(
+          `Post "${post.title}" was imported as a draft without its email recipients, because they name a segment this site does not have: ${missing.join(', ')}.`,
+        );
+      }
+      if (messages.length > 0) {
+        post.status = 'draft';
+        for (const message of messages) {
+          this.problems.push({
+            message,
+            help: this.modelName,
+            context: JSON.stringify(post),
+            needsAttention: true,
+          });
+        }
+      }
+    }
   }
 
   beforeImport() {
@@ -324,7 +392,7 @@ class PostsImporter extends BaseImporter {
           message: 'Entry was not imported and ignored. Detected duplicated entry.',
           help: this.modelName,
           context: JSON.stringify({
-            post: post,
+            post,
           }),
         });
 

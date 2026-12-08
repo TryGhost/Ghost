@@ -314,7 +314,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
     <Box ref={listRef} className="size-full">
       <Container className="relative flex h-full flex-col" size="page">
         <ListPage data-testid={`${resource}-page`}>
-          <ListPage.Header>
+          <ListPage.Header className="max-sm:pt-5!">
             <PageHeader blurredBackground={false} sticky={false}>
               <PageHeader.Left>
                 <PageHeader.Title>{copy.title}</PageHeader.Title>
@@ -357,7 +357,12 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                     />
                   )}
                   <PageHeader.ActionGroup.Primary>
-                    <PageHeader.Action label={copy.newLabel} asChild primary>
+                    <PageHeader.Action
+                      className="max-sm:w-(--control-height) max-sm:px-0"
+                      label={copy.newLabel}
+                      asChild
+                      primary
+                    >
                       <a aria-label={copy.newLabel} className="font-bold" href={copy.newHref}>
                         <LucideIcon.Plus className="size-4" />
                         <span className="hidden sm:inline">{copy.newLabel}</span>
@@ -419,7 +424,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   // Not under a large title, whose header has
                   // its own separator.
                   className={cn(
-                    'in-data-[admin7-mobile=true]:max-lg:border-t-0',
+                    'max-lg:border-t-0',
                     !largeTitles && 'border-t border-border-default',
                     selection.modifierHeld && [
                       'cursor-default',

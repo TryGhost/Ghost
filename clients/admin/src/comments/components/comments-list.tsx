@@ -21,7 +21,6 @@ import {
 } from '@/shared/virtual-list';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Stack } from '@tryghost/shade/primitives';
 
 const SpacerRow = ({ height }: { height: number }) => (
@@ -63,7 +62,6 @@ function CommentsList({
   dislikesEnabled: boolean;
 }) {
   const parentRef = useRef<HTMLDivElement>(null);
-  const compactComments = useFeatureFlag('commentsAnalytics');
   const { visibleItemCount, canLoadMore, loadMore } = useVirtualListWindow(totalItems, {
     resetKey,
   });
@@ -121,7 +119,7 @@ function CommentsList({
 
   return (
     <TooltipProvider>
-      <div ref={parentRef} className={cn('overflow-hidden', !compactComments && 'border-t')}>
+      <div ref={parentRef} className="overflow-hidden">
         <div className="flex flex-col" data-testid="comments-list">
           <div className="flex flex-col">
             <SpacerRow height={spaceBefore} />
@@ -135,12 +133,7 @@ function CommentsList({
               const row = (
                 <div
                   {...props}
-                  className={cn(
-                    'grid w-full grid-cols-1 items-start justify-between gap-4 px-0',
-                    compactComments
-                      ? 'py-4 md:py-6 lg:grid-cols-[minmax(0,1fr)_120px] lg:gap-8'
-                      : 'border-b py-3 md:py-5 lg:grid-cols-[minmax(0,1fr)_144px]',
-                  )}
+                  className="grid w-full grid-cols-1 items-start justify-between gap-4 px-0 py-4 md:py-6 lg:grid-cols-[minmax(0,1fr)_120px] lg:gap-8"
                   data-testid="comment-list-row"
                   onClick={() => {
                     // Close sidebar when clicking on a comment in the main list
@@ -159,8 +152,8 @@ function CommentsList({
                       src={item.member?.avatar_image}
                     />
 
-                    <Stack className="min-w-0" gap={compactComments ? 'sm' : 'md'}>
-                      <Stack gap={compactComments ? 'xs' : 'md'}>
+                    <Stack className="min-w-0" gap="sm">
+                      <Stack gap="xs">
                         <div>
                           <CommentHeader
                             canComment={item.member?.can_comment}
@@ -187,10 +180,7 @@ function CommentsList({
                             >
                               <span className="text-muted-foreground">Replied to:</span>&nbsp;
                               <Link
-                                className={cn(
-                                  'font-normal text-muted-foreground hover:text-foreground',
-                                  compactComments ? 'text-base' : 'text-sm',
-                                )}
+                                className="text-base font-normal text-muted-foreground hover:text-foreground"
                                 data-testid="replied-to-link"
                                 to={
                                   buildThreadLink(
@@ -208,7 +198,7 @@ function CommentsList({
                           )}
                         </div>
 
-                        <CommentContent compact={compactComments} item={item} />
+                        <CommentContent item={item} compact />
                       </Stack>
 
                       <div className="flex flex-row flex-nowrap items-center gap-3">
@@ -249,8 +239,7 @@ function CommentsList({
                       <img
                         alt={item.post.title || 'Post feature image'}
                         className={cn(
-                          'hidden aspect-video rounded object-cover lg:block',
-                          compactComments ? 'w-30' : 'w-36',
+                          'hidden aspect-video w-30 rounded object-cover lg:block',
                           item.status === 'hidden' && 'opacity-50',
                         )}
                         src={item.post.feature_image}

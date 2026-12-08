@@ -25,6 +25,8 @@ const {
 } = matchers;
 const { cacheInvalidateHeaderNotSet } = assertions;
 
+type StaffUser = { id: string; name: string | null };
+
 type Segment = {
   id: string;
   name: string;
@@ -32,6 +34,7 @@ type Segment = {
   filter: string;
   created_at: string;
   updated_at: string;
+  history?: { id: string; event: string; actor: StaffUser; created_at: string }[];
 };
 
 type ApiResponse = {
@@ -39,7 +42,7 @@ type ApiResponse = {
   body: {
     segments: Segment[];
     settings: { key: string; value: string | null }[];
-    users: { id: string }[];
+    users: { id: string; name: string }[];
     actions: {
       event: string;
       actor_type: string;
@@ -71,9 +74,11 @@ type AdminAgent = {
   post(url: string): ApiRequest;
   put(url: string): ApiRequest;
   delete(url: string): ApiRequest;
+  loginAs(email: string, password: string): Promise<void>;
   loginAsOwner(): Promise<void>;
   loginAsAdmin(): Promise<void>;
   loginAsEditor(): Promise<void>;
+  loginAsAuthor(): Promise<void>;
   loginAsContributor(): Promise<void>;
   useZapierAdminAPIKey(): Promise<void>;
   useBackupAdminAPIKey(): Promise<void>;
@@ -193,7 +198,18 @@ describe('Segments Admin API', function () {
     context: 'A segment with this name already exists',
     property: 'name',
   };
-  const NAME_EMPTY = { property: 'body.segments.0.name', message: 'Name cannot be empty' };
+  /** The validation error a segment's own rule rejects a request with. */
+  const ruleError = (context: string, property: string, code: string | null = null) => ({
+    type: 'ValidationError',
+    code,
+    context,
+    property,
+  });
+  const NAME_EMPTY = ruleError('Name cannot be empty', 'name');
+  const ofSegment = (error: ReturnType<typeof ruleError>, slug: string) => ({
+    ...error,
+    context: `${error.context} Segment: ${slug}`,
+  });
   const SLUG_TAKEN = {
     type: 'ValidationError',
     code: 'SEGMENT_SLUG_TAKEN',
@@ -207,14 +223,11 @@ describe('Segments Admin API', function () {
       "A filter can't name a segment by this slug, as it reads the slug as something else, such as a number or a date",
     property: 'slug',
   };
-  const SLUG_FORMAT =
-    'Slug can only contain lowercase letters and digits, in words joined by single hyphens';
-  const FILTER_UNPARSEABLE = {
-    type: 'ValidationError',
-    code: 'SEGMENT_FILTER_UNPARSEABLE',
-    context: "A segment's filter is not valid NQL.",
-    property: 'filter',
-  };
+  const SLUG_MALFORMED = ruleError(
+    'Slug can only contain lowercase letters and digits, in words joined by single hyphens',
+    'slug',
+  );
+  const FILTER_UNPARSEABLE = ruleError("A segment's filter is not valid NQL.", 'filter');
   /** Filters the members filter parser can't read: cut off, unclosed and missing a colon. */
   const UNPARSEABLE_FILTERS = ['status:paid+', 'label:[vip', 'status paid'];
 
@@ -375,10 +388,7 @@ describe('Segments Admin API', function () {
     });
 
     it('rejects an empty name', async function () {
-      assert.deepEqual(
-        await addBodyError({ segments: [{ name: '   ', filter: 'label:vip' }] }),
-        NAME_EMPTY,
-      );
+      assert.deepEqual(await addError({ name: '   ', filter: 'label:vip' }), NAME_EMPTY);
       assert.deepEqual(await browse(), []);
     });
 
@@ -389,17 +399,17 @@ describe('Segments Admin API', function () {
 
     it('rejects a name longer than 191 characters', async function () {
       assert.deepEqual(
-        await addBodyError({ segments: [{ name: 'a'.repeat(192), filter: 'label:a' }] }),
-        { property: 'body.segments.0.name', message: 'Name cannot be longer than 191 characters' },
+        await addError({ name: 'a'.repeat(192), filter: 'label:a' }),
+        ruleError('Name cannot be longer than 191 characters', 'name'),
       );
       assert.deepEqual(await browse(), []);
     });
 
     it('rejects an empty or missing filter', async function () {
-      assert.deepEqual(await addBodyError({ segments: [{ name: 'VIP', filter: '' }] }), {
-        property: 'body.segments.0.filter',
-        message: 'Filter cannot be empty',
-      });
+      assert.deepEqual(
+        await addError({ name: 'VIP', filter: '' }),
+        ruleError('Filter cannot be empty', 'filter'),
+      );
       assert.deepEqual(await addBodyError({ segments: [{ name: 'VIP' }] }), {
         property: 'body.segments.0.filter',
         message: 'Filter must be a string',
@@ -410,11 +420,8 @@ describe('Segments Admin API', function () {
       // The column holds 65535 bytes, and "é" is two bytes.
       assert.equal((await add('Long', `label:${'x'.repeat(65529)}`)).filter.length, 65535);
       assert.deepEqual(
-        await addBodyError({ segments: [{ name: 'Longer', filter: 'é'.repeat(32768) }] }),
-        {
-          property: 'body.segments.0.filter',
-          message: 'Filter cannot be longer than 65535 bytes',
-        },
+        await addError({ name: 'Longer', filter: 'é'.repeat(32768) }),
+        ruleError('Filter cannot be longer than 65535 bytes', 'filter'),
       );
     });
 
@@ -497,18 +504,18 @@ describe('Segments Admin API', function () {
           SLUG_UNUSABLE,
         );
       }
-      const outOfFormat: [unknown, string][] = [
-        ['Not a slug', SLUG_FORMAT],
-        ['VIP', SLUG_FORMAT],
-        ['a'.repeat(192), 'Slug cannot be longer than 191 characters'],
-        [null, 'Slug must be a string'],
+      const outOfFormat: [string, object][] = [
+        ['Not a slug', SLUG_MALFORMED],
+        ['VIP', SLUG_MALFORMED],
+        ['a'.repeat(192), ruleError('Slug cannot be longer than 191 characters', 'slug')],
       ];
-      for (const [slug, message] of outOfFormat) {
-        assert.deepEqual(
-          await addBodyError({ segments: [{ name: 'Gold', filter: 'label:gold', slug }] }),
-          { property: 'body.segments.0.slug', message },
-        );
+      for (const [slug, rejection] of outOfFormat) {
+        assert.deepEqual(await addError({ name: 'Gold', filter: 'label:gold', slug }), rejection);
       }
+      assert.deepEqual(
+        await addBodyError({ segments: [{ name: 'Gold', filter: 'label:gold', slug: null }] }),
+        { property: 'body.segments.0.slug', message: 'Slug must be a string' },
+      );
       assert.deepEqual(await browse(), []);
     });
 
@@ -724,10 +731,85 @@ describe('Segments Admin API', function () {
 
     it('returns a 404 for an id no segment has', async function () {
       await agent
-        .get(`segments/${UNKNOWN_ID}/`)
+        .get(`segments/${UNKNOWN_ID}/?include=history`)
         .expectStatus(404)
         .matchHeaderSnapshot(writeHeaders)
         .matchBodySnapshot(errorBody);
+    });
+  });
+
+  describe('GET /segments/:id/?include=history', function () {
+    async function signedIn(): Promise<StaffUser> {
+      const { body } = await agent.get('users/me/').expectStatus(200);
+      const [{ id, name }] = body.users;
+      return { id, name };
+    }
+
+    /** Each entry of the segment's history as its event and the staff user who made it. */
+    async function history(id: string) {
+      const { body } = await agent.get(`segments/${id}/?include=history`).expectStatus(200);
+      const [{ history: entries }] = body.segments;
+      assert.ok(entries);
+      return entries;
+    }
+
+    const whoDidWhat = (entries: NonNullable<Segment['history']>) =>
+      entries.map(({ event, actor }) => [event, actor]);
+
+    // Each sign-in counts towards the login attempt limit, so clear it before signing the
+    // owner back in.
+    afterEach(async function () {
+      await dbUtils.truncate('rate_limits');
+      await agent.loginAsOwner();
+    });
+
+    it('returns who added the segment and each edit of it by whom, newest first', async function () {
+      const owner = await signedIn();
+      const segment = await add('VIP', 'label:vip');
+      await agent.loginAsAdmin();
+      const admin = await signedIn();
+      await rename(segment.id, 'Gold');
+      await agent.loginAsOwner();
+      await edit(segment.id, { filter: 'label:gold' });
+      // A reorder is not an edit, so the owner stays the last to edit the segment.
+      await agent.loginAsAdmin();
+      await reorder([segment.id]).expectStatus(200);
+
+      const entries = await history(segment.id);
+
+      assert.deepEqual(whoDidWhat(entries), [
+        ['edited', owner],
+        ['edited', admin],
+        ['added', owner],
+      ]);
+      assert.deepEqual(Object.keys(entries[0]).sort(), ['actor', 'created_at', 'event', 'id']);
+      assert.match(entries[0].created_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.000Z$/);
+    });
+
+    it('returns who edited a segment that History has no record of adding', async function () {
+      const owner = await signedIn();
+      const stored = await storeSegment({ name: 'Free', slug: 'free', filter: 'status:free' });
+      assert.deepEqual(await history(stored.id), []);
+
+      await rename(stored.id, 'Free members');
+
+      assert.deepEqual(whoDidWhat(await history(stored.id)), [['edited', owner]]);
+    });
+
+    it('returns the id of a staff user who has since been deleted, without a name', async function () {
+      const email = 'segment-author@example.com';
+      const password = 'Lantern-Orbit-52';
+      const author = await models.User.add(
+        { name: 'Segment author', email, password, roles: ['Administrator'] },
+        { context: { internal: true } },
+      );
+      await agent.loginAs(email, password);
+      const { id } = await add('VIP', 'label:vip');
+      await agent.loginAsOwner();
+
+      await agent.delete(`users/${author.id}/`).expectStatus(204);
+
+      assert.deepEqual(whoDidWhat(await history(id)), [['added', { id: author.id, name: null }]]);
     });
   });
 
@@ -804,7 +886,7 @@ describe('Segments Admin API', function () {
     it('rejects an empty name', async function () {
       const { id } = await add('VIP', 'label:vip');
 
-      assert.deepEqual(await renameBodyError(id, { name: '' }), NAME_EMPTY);
+      assert.deepEqual(await renameError(id, { name: '' }), ofSegment(NAME_EMPTY, 'vip'));
     });
 
     it('accepts the segment as GET returns it', async function () {
@@ -888,29 +970,39 @@ describe('Segments Admin API', function () {
       for (const filter of UNPARSEABLE_FILTERS) {
         assert.deepEqual(
           await renameError(segment.id, { name: 'VIP', filter }),
-          FILTER_UNPARSEABLE,
+          ofSegment(FILTER_UNPARSEABLE, 'vip'),
         );
       }
       assert.deepEqual(await browse(), [segment]);
     });
 
-    it('renames a stored segment whose filter is not valid NQL, given that filter back', async function () {
+    it('rejects an edit that keeps the filter of a stored segment whose filter is not valid NQL', async function () {
       const stored = await storeSegment({ name: 'Broken', slug: 'broken', filter: 'status:paid+' });
-      const renaming = new Date();
 
-      const { body } = await agent
-        .put(`segments/${stored.id}/`)
-        .body({ segments: [{ ...stored, name: 'Still broken' }] })
-        .expectStatus(200);
+      const rejection = ofSegment(FILTER_UNPARSEABLE, 'broken');
+      assert.deepEqual(await renameError(stored.id, { name: 'Still broken' }), rejection);
+      assert.deepEqual(await renameError(stored.id, stored), rejection);
+      assert.deepEqual(
+        await renameError(stored.id, { ...stored, name: 'Still broken' }),
+        rejection,
+      );
+      assert.deepEqual(await browse(), [stored]);
+    });
 
-      const [renamed] = body.segments;
-      assert.deepEqual(renamed, {
-        ...stored,
-        name: 'Still broken',
-        updated_at: renamed.updated_at,
-      });
-      assertTimeSince(renamed.updated_at, renaming);
-      assert.deepEqual(await browse(), body.segments);
+    it('keeps the stored name when an edit does not give one', async function () {
+      const stored = await storeSegment({ name: ' VIP ', slug: 'vip', filter: 'label:vip' });
+
+      assert.deepEqual(await edit(stored.id, {}), stored);
+      assert.equal((await edit(stored.id, { filter: 'label:gold' })).name, ' VIP ');
+    });
+
+    it('accepts an edit that gives a stored segment whose filter is not valid NQL a valid one', async function () {
+      const stored = await storeSegment({ name: 'Broken', slug: 'broken', filter: 'status:paid+' });
+
+      const fixed = await edit(stored.id, { filter: 'status:paid' });
+
+      assert.deepEqual(fixed, { ...stored, filter: 'status:paid', updated_at: fixed.updated_at });
+      assert.deepEqual(await browse(), [fixed]);
     });
 
     it('rejects a different slug, and changes nothing', async function () {
@@ -923,10 +1015,11 @@ describe('Segments Admin API', function () {
         context: "A segment's slug cannot be changed",
         property: 'slug',
       });
-      assert.deepEqual(await renameBodyError(id, { name: 'Very important', slug: 'Gold!' }), {
-        property: 'body.segments.0.slug',
-        message:
-          'Slug can only contain lowercase letters and digits, in words joined by single hyphens',
+      assert.deepEqual(await renameError(id, { name: 'Very important', slug: 'Gold!' }), {
+        type: 'ValidationError',
+        code: 'SEGMENT_SLUG_CHANGED',
+        context: "A segment's slug cannot be changed",
+        property: 'slug',
       });
       for (const slug of [null, 7, ['vip'], { slug: 'vip' }]) {
         assert.deepEqual(await renameBodyError(id, { name: 'Very important', slug }), {
@@ -1159,9 +1252,28 @@ describe('Segments Admin API', function () {
       await agent.delete(`segments/${id}/`).expectStatus(204);
 
       for (const command of ['add', 'edit', 'reorder', 'delete'] as const) {
-        expect(spans(command)).toMatchObject([{ event: { outcome: 'success' }, labels: {} }]);
+        expect(spans(command)).toMatchObject([{ event: { outcome: 'success' } }]);
+      }
+      for (const command of ['add', 'reorder', 'delete'] as const) {
         assert.deepEqual(spans(command)[0].labels, {});
       }
+    });
+
+    it('records what an edit changed', async function () {
+      const { id } = await add('VIP', 'label:vip');
+
+      await rename(id, 'Gold');
+      await edit(id, { filter: 'label:gold' });
+      await edit(id, { name: 'Silver', filter: 'label:silver' });
+
+      assert.deepEqual(
+        spans('edit').map(({ labels }) => labels),
+        [
+          { renamed: true },
+          { conditions_changed: true },
+          { renamed: true, conditions_changed: true },
+        ],
+      );
     });
 
     it('records why a change was rejected', async function () {
@@ -1193,7 +1305,7 @@ describe('Segments Admin API', function () {
       ]);
       expect(failedSpans('edit')).toMatchObject([
         rejected('SEGMENT_NAME_TAKEN', 'name_taken'),
-        rejected('SEGMENT_FILTER_NAMES_SEGMENT', 'filter_names_segment'),
+        rejected('ValidationError', 'invalid'),
         rejected('SEGMENT_SLUG_CHANGED', 'slug_changed'),
         rejected('NotFoundError', 'not_found'),
       ]);
@@ -1220,10 +1332,7 @@ describe('Segments Admin API', function () {
       await renameError(id, { name: 'VIP', filter: 'label:gold+' });
 
       const unparseable = [
-        {
-          error: { type: 'SEGMENT_FILTER_UNPARSEABLE' },
-          labels: { rejection: 'filter_unparseable' },
-        },
+        { error: { type: 'ValidationError' }, labels: { rejection: 'invalid' } },
       ];
       expect(failedSpans('add')).toMatchObject(unparseable);
       expect(failedSpans('edit')).toMatchObject(unparseable);
@@ -1240,7 +1349,7 @@ describe('Segments Admin API', function () {
     });
 
     it('records no span for a request that fails body validation, or for a read', async function () {
-      await addBodyError({ segments: [{ name: '', filter: 'label:vip' }] });
+      await addBodyError({ segments: [{ name: 7, filter: 'label:vip' }] });
       await reorderError({ segments: [{ name: 'VIP' }] });
       await browse();
 
@@ -1364,30 +1473,39 @@ describe('Segments Admin API', function () {
 
     it.each([
       ['an editor', (a: AdminAgent) => a.loginAsEditor()],
-      ['a contributor', (a: AdminAgent) => a.loginAsContributor()],
+      ['an author', (a: AdminAgent) => a.loginAsAuthor()],
       // Integration API keys can read settings but not change them, so the same holds for
       // segments.
       ['an Admin integration', (a: AdminAgent) => a.useZapierAdminAPIKey()],
-    ])('lets %s list segments but not change them', async function (_role, signIn) {
-      const { id } = await add('VIP', 'label:vip');
-      await signIn(agent);
+    ])(
+      'lets %s list segments and who changed them but not change them',
+      async function (_role, signIn) {
+        const { id } = await add('VIP', 'label:vip');
+        await signIn(agent);
 
-      assert.deepEqual(
-        (await browse()).map((segment) => segment.name),
-        ['VIP'],
-      );
-      await agent.get(`segments/${id}/`).expectStatus(200);
-      await agent
-        .post('segments/')
-        .body({ segments: [{ name: 'Gold', filter: 'label:gold' }] })
-        .expectStatus(403);
-      await agent
-        .put(`segments/${id}/`)
-        .body({ segments: [{ name: 'Gold' }] })
-        .expectStatus(403);
-      await reorder([id]).expectStatus(403);
-      await agent.delete(`segments/${id}/`).expectStatus(403);
-    });
+        assert.deepEqual(
+          (await browse()).map((segment) => segment.name),
+          ['VIP'],
+        );
+        // A segment's history is for everyone who can read the segment, not only for those who
+        // can read History.
+        const { body } = await agent.get(`segments/${id}/?include=history`).expectStatus(200);
+        assert.deepEqual(
+          body.segments[0].history?.map(({ event, actor }) => [event, actor.name]),
+          [['added', 'Joe Bloggs']],
+        );
+        await agent
+          .post('segments/')
+          .body({ segments: [{ name: 'Gold', filter: 'label:gold' }] })
+          .expectStatus(403);
+        await agent
+          .put(`segments/${id}/`)
+          .body({ segments: [{ name: 'Gold' }] })
+          .expectStatus(403);
+        await reorder([id]).expectStatus(403);
+        await agent.delete(`segments/${id}/`).expectStatus(403);
+      },
+    );
 
     // The framework validates a request's body before it checks permissions, so a caller who
     // can't change segments learns that an invalid body is invalid before being refused.
@@ -1395,20 +1513,29 @@ describe('Segments Admin API', function () {
       const { id } = await add('VIP', 'label:vip');
       await agent.loginAsEditor();
 
-      assert.deepEqual(await addBodyError({ segments: [{ name: '', filter: 'label:gold' }] }), {
-        property: 'body.segments.0.name',
-        message: 'Name cannot be empty',
-      });
+      const NAME_NOT_TEXT = { property: 'body.segments.0.name', message: 'Name must be a string' };
+      assert.deepEqual(
+        await addBodyError({ segments: [{ name: 7, filter: 'label:gold' }] }),
+        NAME_NOT_TEXT,
+      );
       await agent
         .post('segments/')
         .body({ segments: [{ name: 'Gold', filter: 'label:gold' }] })
         .expectStatus(403);
 
-      assert.deepEqual(await renameBodyError(id, { name: '' }), NAME_EMPTY);
+      assert.deepEqual(await renameBodyError(id, { name: 7 }), NAME_NOT_TEXT);
       await agent
         .put(`segments/${id}/`)
         .body({ segments: [{ name: 'Gold' }] })
         .expectStatus(403);
+    });
+
+    it('keeps out a contributor', async function () {
+      const { id } = await add('VIP', 'label:vip');
+      await agent.loginAsContributor();
+
+      await agent.get('segments/').expectStatus(403);
+      await agent.get(`segments/${id}/`).expectStatus(403);
     });
 
     it('keeps out an integration that cannot read settings', async function () {

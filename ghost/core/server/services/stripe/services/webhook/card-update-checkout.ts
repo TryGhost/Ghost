@@ -1,5 +1,6 @@
 import type { StripeSetupIntent, SubscriptionReference } from '../../stripe-api-responses';
-import type { CheckoutCompletionAttempt, StripeTracking, WebhookOutcome } from '../../tracking';
+import type { CheckoutCompletionAttempt, StripeTracking } from '../../tracking';
+import { completingCheckout, type WebhookOutcome } from '../../webhook/outcome';
 import type { CardUpdateCheckout } from '../../webhook/webhook-event';
 import { linkOrConflict, type SubscriptionLinks } from './link-subscription';
 
@@ -48,7 +49,7 @@ export async function updateCard(
   deps: CardUpdateCheckoutDeps,
   { setupIntentId }: CardUpdateCheckout,
 ): Promise<WebhookOutcome> {
-  return deps.tracking.checkoutCompletion((attempt) => saveNewCard(deps, setupIntentId, attempt));
+  return completingCheckout(deps.tracking, (attempt) => saveNewCard(deps, setupIntentId, attempt));
 }
 
 async function saveNewCard(

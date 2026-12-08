@@ -192,7 +192,7 @@ describe('deriveEditorStatus', () => {
       }),
     ).toMatchObject({
       kind: 'scheduled',
-      recipientFilter: 'newsletters.slug:weekly+email_disabled:0+(status:free)',
+      recipientFilter: "newsletters.slug:'weekly'+email_disabled:0+(status:free)",
       recipientSegment: 'status:free',
     });
   });
@@ -206,7 +206,7 @@ describe('deriveEditorStatus', () => {
         emailSegment: 'all',
       }),
     ).toMatchObject({
-      recipientFilter: 'newsletters.slug:weekly+email_disabled:0+(status:free,status:-free)',
+      recipientFilter: "newsletters.slug:'weekly'+email_disabled:0+(status:free,status:-free)",
       recipientSegment: 'status:free,status:-free',
     });
   });
@@ -230,7 +230,7 @@ describe('deriveEditorStatus', () => {
         newsletter: { slug: 'weekly', visibility: 'paid', name: 'Weekly' },
       }),
     ).toMatchObject({
-      recipientFilter: 'newsletters.slug:weekly+email_disabled:0+status:-free',
+      recipientFilter: "newsletters.slug:'weekly'+email_disabled:0+status:-free",
     });
   });
 

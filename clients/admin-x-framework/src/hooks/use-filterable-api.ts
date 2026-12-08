@@ -67,7 +67,7 @@ const useFilterableApi = <
     if (missingValues.length) {
       const additionalData = await fetchApi<{ meta?: Meta } & { [k in ResponseKey]: Data[] }>(
         apiUrl(path, {
-          filter: `${key}:[${missingValues.join(',')}]`,
+          filter: `${key}:[${missingValues.map(escapeNqlString).join(',')}]`,
           limit: '100',
         }),
       );

@@ -39,7 +39,7 @@ describe('{{date}} helper', function () {
 
     const context = {
       hash: {
-        format: format,
+        format,
       },
       data: {
         site: {

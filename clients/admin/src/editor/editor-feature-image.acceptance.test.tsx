@@ -217,6 +217,69 @@ describe('Post editor feature image', () => {
     await expect.element(editorScreen.featureImageCaption()).toHaveFocus();
   });
 
+  it('selects a body card clicked after a click in the caption that left its cursor in place', async () => {
+    fakeSavablePost({
+      feature_image: UPLOADED,
+      feature_image_caption: 'Feature caption',
+      lexical: JSON.stringify({
+        root: {
+          children: [
+            {
+              type: 'paragraph',
+              version: 1,
+              direction: 'ltr',
+              format: '',
+              indent: 0,
+              children: [
+                {
+                  type: 'text',
+                  version: 1,
+                  text: 'Opening paragraph',
+                  detail: 0,
+                  format: 0,
+                  mode: 'normal',
+                  style: '',
+                },
+              ],
+            },
+            { type: 'gallery', version: 1, images: [], caption: '' },
+          ],
+          direction: 'ltr',
+          format: '',
+          indent: 0,
+          type: 'root',
+          version: 1,
+        },
+      }),
+    });
+    await renderAdminApp(`/editor/post/${POST_ID}`);
+    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Feature caption');
+
+    const selectionChangesSettled = () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      });
+    // The cursor has to settle before a second click can leave it where it is
+    await editorScreen.featureImageCaption().click();
+    await selectionChangesSettled();
+    let selectionChanges = 0;
+    const countSelectionChange = () => {
+      selectionChanges += 1;
+    };
+    document.addEventListener('selectionchange', countSelectionChange);
+    onTestFinished(() => document.removeEventListener('selectionchange', countSelectionChange));
+    await editorScreen.featureImageCaption().click();
+    await selectionChangesSettled();
+    expect(selectionChanges).toBe(0);
+
+    await editorScreen.galleryCard().click({ position: { x: 20, y: 20 } });
+    await userEvent.keyboard('Row of prints');
+
+    await expect.element(editorScreen.galleryCardCaption()).toHaveTextContent(/^Row of prints$/);
+    await expect.element(editorScreen.bodyText('Opening paragraph')).toBeInTheDocument();
+    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent(/^Feature caption$/);
+  });
+
   it('opens a post whose caption carries markup without making it unsaved', async () => {
     const saveApi = fakeSavablePost({
       feature_image: UPLOADED,
