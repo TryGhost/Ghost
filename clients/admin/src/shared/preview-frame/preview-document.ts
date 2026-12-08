@@ -388,13 +388,19 @@ export function preparePreviewDocument(html: string, options: PreviewOptions): s
   return page.slice(0, at) + added + page.slice(at);
 }
 
+// What HTML counts as whitespace, narrower than `\s`: the parser reads a no-break space as text
+const WHITESPACE = '\\t\\n\\f\\r ';
 const DOCTYPE = /<!doctype[^>]*>/iy;
 // A start tag, with its attributes, quoted or not
 const tag = (name: string) =>
   new RegExp(
-    `<${name}(?:\\s+[^\\s"'>/=]+(?:\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s"'=<>\`]+))?)*\\s*/?>`,
+    `<${name}(?:[${WHITESPACE}]+[^${WHITESPACE}"'>/=]+(?:[${WHITESPACE}]*=[${WHITESPACE}]*(?:"[^"]*"|'[^']*'|[^${WHITESPACE}"'=<>\`]+))?)*[${WHITESPACE}]*/?>`,
     'iy',
   );
+const SPACE = new RegExp(`[${WHITESPACE}]`);
+// A comment ends at the first `-->` or `--!>` after its `<!--`, except that `<!-->` and `<!--->`
+// are whole comments
+const COMMENT_END = /--!?>/g;
 const HTML_TAG = tag('html');
 const HEAD_TAG = tag('head');
 
@@ -408,13 +414,18 @@ function insertionPoint(html: string): number {
   let index = 0;
   const skipComments = () => {
     for (;;) {
-      while (index < html.length && /\s/.test(html[index])) {
+      while (index < html.length && SPACE.test(html[index])) {
         index += 1;
       }
       let end = -1;
-      if (html.startsWith('<!--', index)) {
-        end = html.indexOf('-->', index + 2);
-        end = end === -1 ? end : end + 3;
+      if (html.startsWith('<!-->', index)) {
+        end = index + 5;
+      } else if (html.startsWith('<!--->', index)) {
+        end = index + 6;
+      } else if (html.startsWith('<!--', index)) {
+        COMMENT_END.lastIndex = index + 4;
+        const match = COMMENT_END.exec(html);
+        end = match ? match.index + match[0].length : -1;
       } else if (/^<(?:\?|!(?!doctype))/i.test(html.slice(index, index + 9))) {
         // `<?xml …?>` or another `<!…>`, which the parser reads as comments
         end = html.indexOf('>', index + 2);

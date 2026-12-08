@@ -122,6 +122,18 @@ describe('preparePreviewDocument', () => {
     expect(doc.head.firstElementChild?.tagName).toBe('BASE');
   });
 
+  it('keeps a doctype behind empty comments', () => {
+    const doc = parse(
+      preparePreviewDocument('<!--><!---><!DOCTYPE html><html></html>', {
+        pageUrl: SITE_URL,
+        adminOrigin: ADMIN_ORIGIN,
+      }),
+    );
+
+    expect(doc.compatMode).toBe('CSS1Compat');
+    expect(doc.head.firstElementChild?.tagName).toBe('BASE');
+  });
+
   it("keeps the page's own html and head attributes", () => {
     const doc = parse(
       preparePreviewDocument(
@@ -166,6 +178,45 @@ describe('preparePreviewDocument', () => {
     const doc = parse(prepared);
     expect(doc.documentElement.lang).toBe('en');
     expect(doc.head.querySelector('base + script')).not.toBeNull();
+  });
+
+  // Each page has text the parser puts in the body ahead of its head, which the elements go before
+  it.each([
+    [
+      'a no-break space before its html tag',
+      '<!doctype html> <html><head><title>T</title></head></html>',
+      ' ',
+    ],
+    [
+      'a vertical tab before its head tag',
+      '<!doctype html><html>\u000b<head><title>T</title></head></html>',
+      '\u000b',
+    ],
+    [
+      'a comment closed with --!> followed by an element',
+      '<!doctype html><!-- a --!><p>Hi</p><!-- b --><html><head><title>T</title></head></html>',
+      '<p>',
+    ],
+    [
+      'a comment closed with --!> followed by an element, before its doctype',
+      '<!-- a --!><p>Hi</p><!-- b --><!doctype html><html><head><title>T</title></head></html>',
+      '<p>',
+    ],
+  ])('puts its elements first in the head of a page with %s', (_description, page, content) => {
+    const prepared = preparePreviewDocument(page, { pageUrl: SITE_URL, adminOrigin: ADMIN_ORIGIN });
+
+    expect(prepared.indexOf('<base ')).toBeLessThan(prepared.indexOf(content));
+    expect(parse(prepared).head.firstElementChild?.tagName).toBe('BASE');
+  });
+
+  it('keeps the doctype first in a page with a no-break space after it', () => {
+    const prepared = preparePreviewDocument('<!doctype html> <html></html>', {
+      pageUrl: SITE_URL,
+      adminOrigin: ADMIN_ORIGIN,
+    });
+
+    expect(prepared.startsWith('<!doctype html><base ')).toBe(true);
+    expect(parse(prepared).compatMode).toBe('CSS1Compat');
   });
 });
 

@@ -94,6 +94,28 @@ const opened = (frame: HTMLIFrameElement) =>
   (frame.contentWindow as Window & { opened?: string[] }).opened;
 
 describe('the preview helper', () => {
+  it.each([
+    [
+      'a no-break space before its html tag',
+      '<!doctype html> <html><head><script id="page">window.page = true;</script></head><body></body></html>',
+    ],
+    [
+      'a comment closed with --!> followed by a script',
+      '<!doctype html><!-- a --!><script id="page">window.page = true;</script><!-- b --><html><head></head><body></body></html>',
+    ],
+  ])('is first in the head of a page with %s', async (_description, page) => {
+    const { frame, loaded } = load(page);
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    const doc = frame.contentDocument!;
+    const helper = Array.from(doc.scripts).find((script) =>
+      script.textContent?.includes(`var KEY = '${PREVIEW_MESSAGE_KEY}'`),
+    );
+    expect(helper?.parentElement).toBe(doc.head);
+    expect(doc.scripts[0]).toBe(helper);
+    expect(doc.getElementById('page')).not.toBeNull();
+  });
+
   it("counts only the site's own stylesheets and scripts that the browser loads", async () => {
     const { loaded } = load(`<!doctype html><html><head>
       <link rel="stylesheet" href="/assets/screen.css">
