@@ -1,16 +1,14 @@
 #!/usr/bin/env node
-import { createHash } from 'node:crypto';
 import {
+  linkSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  realpathSync,
+  renameSync,
   rmSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -259,10 +257,10 @@ function wire(name: string, read: (file: string) => string) {
 }
 
 // Lets one run at a time change a checkout. Overlapping runs would each write the
-// wired files from what they read before the other wrote, losing a module.
+// wired files from what they read before the other wrote, losing a module. The lock
+// sits in the checkout, which git ignores as *.pid.lock, so every run there shares it.
 export function lock(rootDir: string) {
-  const id = createHash('sha256').update(realpathSync(rootDir)).digest('hex').slice(0, 16);
-  const file = path.join(tmpdir(), `gx-shared-module-${id}.lock`);
+  const file = path.join(rootDir, '.gx-shared-module.pid.lock');
   try {
     writeFileSync(file, String(process.pid), { flag: 'wx' });
   } catch (error) {
@@ -311,6 +309,11 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
       `Invalid shared module name: "${name}" gives ${camel}, which every object inherits.`,
     );
   }
+  // The module's class would shadow a global, such as Error, inside its own files.
+  const { pascal } = names(name);
+  if (pascal in globalThis) {
+    throw new Error(`Invalid shared module name: "${name}" gives ${pascal}, a JavaScript global.`);
+  }
   const unlock = lock(rootDir);
   try {
     return generate(name, rootDir);
@@ -348,8 +351,13 @@ function generate(name: string, rootDir: string) {
       formatSource(rootDir, file, content),
     ]),
   );
+  // Everything this run made, so a failure removes only that. A wired file is replaced by
+  // renaming a finished copy over it, which never truncates it, and its original stays
+  // reachable through a hard link until every replacement has succeeded.
   const dirs: string[] = [];
-  const originals = new Map<string, string>();
+  const staged: string[] = [];
+  const originals: [file: string, link: string][] = [];
+  const replaced: [file: string, link: string][] = [];
   try {
     // Created exclusively, so the rollback removes only folders this run made.
     for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
@@ -360,39 +368,51 @@ function generate(name: string, rootDir: string) {
       writeFileSync(path.join(rootDir, file), content, { flag: 'wx' });
     }
     for (const [file, content] of Object.entries(edited)) {
-      // Recorded before the write, which can fail after truncating the file.
-      originals.set(file, read(file));
-      writeFileSync(path.join(rootDir, file), content);
+      const target = path.join(rootDir, file);
+      // A write that fails, such as at a file size limit, leaves a partial copy to remove,
+      // unless the copy belongs to someone else.
+      staged.push(`${target}.gx-new`);
+      try {
+        writeFileSync(`${target}.gx-new`, content, { flag: 'wx' });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+          staged.pop();
+        }
+        throw error;
+      }
+      linkSync(target, `${target}.gx-original`);
+      originals.push([target, `${target}.gx-original`]);
+    }
+    for (const [target, link] of originals) {
+      renameSync(`${target}.gx-new`, target);
+      replaced.push([target, link]);
     }
   } catch (error) {
-    // Undo every write so a failure leaves the checkout as it was and a retry can run.
-    // A file the failed write never changed, such as a read-only one, is left alone, and
-    // one failed restore does not stop the others or hide the original error.
-    for (const [file, original] of originals) {
+    // Put back every original this run replaced, then remove what it made. An original
+    // it cannot put back stays where it is, and the message says where.
+    const kept = new Set<string>();
+    for (const [target, link] of replaced) {
       try {
-        if (read(file) !== original) {
-          writeFileSync(path.join(rootDir, file), original);
-        }
+        renameSync(link, target);
       } catch {
-        // Keep the original outside the checkout, since this process's copy dies with it.
-        let saved = ' Restore it with git.';
-        try {
-          const copy = path.join(
-            mkdtempSync(path.join(tmpdir(), 'gx-shared-module-')),
-            path.basename(file),
-          );
-          writeFileSync(copy, original);
-          saved = ` Its original is in ${copy}.`;
-        } catch {
-          // Nowhere to keep it; git still has the committed version.
-        }
-        process.stderr.write(`Could not restore ${file}.${saved}\n`);
+        kept.add(link);
+        process.stderr.write(
+          `Could not restore ${path.relative(rootDir, target)}. Its original is in ${link}.\n`,
+        );
+      }
+    }
+    for (const file of [...staged, ...originals.map(([, link]) => link)]) {
+      if (!kept.has(file)) {
+        rmSync(file, { force: true });
       }
     }
     for (const dir of dirs.reverse()) {
       rmSync(path.join(rootDir, dir), { recursive: true, force: true });
     }
     throw error;
+  }
+  for (const [, link] of originals) {
+    unlinkSync(link);
   }
   return { created: Object.keys(created), edited: Object.keys(edited) };
 }

@@ -202,6 +202,12 @@ test('refuses to run while another run holds the checkout, and changes nothing',
 });
 
 // Starts one process per name at the same moment, each generating into root.
+function temporary() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'gx-run-'));
+  roots.push(dir);
+  return dir;
+}
+
 async function overlapping(root: string, moduleNames: string[]) {
   const generator = fileURLToPath(new URL('../create-shared-module.ts', import.meta.url));
   const at = Date.now() + 1000;
@@ -223,7 +229,11 @@ try {
   process.exitCode = 1;
 }`,
             ],
-            { stdio: ['ignore', 'ignore', 'pipe'] },
+            {
+              stdio: ['ignore', 'ignore', 'pipe'],
+              // Each run has its own temp directory, as runs from different shells may.
+              env: { ...process.env, TMPDIR: temporary() },
+            },
           );
           let stderr = '';
           child.stderr.on('data', (chunk) => (stderr += chunk));
@@ -306,6 +316,17 @@ test('the generated root passes the shared-module-shape rule', () => {
   const invalid = run(root, oxlint, ['--deny-warnings', created[0]!]);
   assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
   assert.match(invalid.stdout, /shared-module-shape/);
+  // A module whose class is named after a global such as Error fails the lint, which is
+  // why the generator refuses such names.
+  writeFileSync(
+    path.join(root, created[0]!),
+    read(root, created[0]!)
+      .replace('export const extra = 1;\n', '')
+      .replaceAll('GxFixtureModule', 'Error'),
+  );
+  const native = run(root, oxlint, ['--deny-warnings', created[0]!]);
+  assert.equal(native.status, 1, native.stdout + native.stderr);
+  assert.match(native.stdout, /no-native-error/);
 });
 
 test('rejects invalid and reserved names without changing files', () => {
@@ -330,12 +351,13 @@ test('rejects invalid and reserved names without changing files', () => {
     'await',
     'index',
     'define-module',
+    'error',
     'to-string',
     'has-own-property',
   ]) {
     assert.throws(
       () => createSharedModule({ name: reserved, rootDir: root }),
-      /reserved|every object inherits/,
+      /reserved|every object inherits|JavaScript global/,
     );
   }
   assert.deepEqual(snapshot(root), before);
@@ -408,29 +430,28 @@ test('gx routes shared module generation and prints what it leaves to the author
   assert.match(help.stdout, /Usage: pnpm gx generate shared-module <name>/);
 });
 
-// Makes the generator's writes to one wired file fail, as a full disk or a
-// permission error would, whoever runs the tests.
-function failWrites(
-  target: string,
-  fail: (data: unknown) => 'truncate' | 'refuse' | undefined,
-  generate: () => void,
-) {
+// Files the generator leaves beside a wired file only while it runs.
+function leftovers(root: string) {
+  return wiredFiles
+    .flatMap((file) => ['.gx-new', '.gx-original'].map((suffix) => `${file}${suffix}`))
+    .filter((file) => existsSync(path.join(root, file)));
+}
+
+// Makes the generator's renames fail where fail() says, as a full disk or a permission
+// error would, whoever runs the tests.
+function failRenames(fail: (from: string, to: string) => boolean, generate: () => void) {
   const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
-  const write = fs.writeFileSync;
-  const failing: typeof write = (file, data, options) => {
-    const how = file === target ? fail(data) : undefined;
-    if (how === 'truncate') {
-      write(file, '');
-    }
-    if (how) {
-      throw Object.assign(new errors.InternalServerError({ message: `${how} failed` }), {
-        code: how === 'truncate' ? 'ENOSPC' : 'EACCES',
+  const rename = fs.renameSync;
+  const failing: typeof rename = (from, to) => {
+    if (fail(String(from), String(to))) {
+      throw Object.assign(new errors.InternalServerError({ message: 'rename failed' }), {
+        code: 'EACCES',
       });
     }
-    return write(file, data, options);
+    return rename(from, to);
   };
-  mock.method(fs, 'writeFileSync', failing);
-  // The generator imports writeFileSync by name, which follows fs only once synced.
+  mock.method(fs, 'renameSync', failing);
+  // The generator imports renameSync by name, which follows fs only once synced.
   syncBuiltinESMExports();
   try {
     generate();
@@ -440,51 +461,65 @@ function failWrites(
   }
 }
 
-test('restores every file it wrote when a later wiring write fails', () => {
+test('restores every file it replaced when a later replacement fails', () => {
   const root = fixture();
   const before = snapshot(root);
-  // Fails only the last wired write, after the module files and the earlier wired files.
-  failWrites(
-    path.join(root, wiredFiles.at(-1)!),
-    (data) => (data === before.at(-1) ? undefined : 'refuse'),
-    () => assert.throws(() => createSharedModule({ name, rootDir: root }), /refuse failed/),
+  const last = path.join(root, wiredFiles.at(-1)!);
+  // Fails only the last replacement, after the module files and the earlier wired files.
+  failRenames(
+    (from, to) => to === last && from.endsWith('.gx-new'),
+    () => assert.throws(() => createSharedModule({ name, rootDir: root }), /rename failed/),
   );
   assert.deepEqual(snapshot(root), before);
+  assert.deepEqual(leftovers(root), []);
   assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
   assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
   // The checkout is as it was, so the generator runs again.
   createSharedModule({ name, rootDir: root });
 });
 
-test('restores a wired file that a failed write left partly written', () => {
-  const root = fixture();
-  const before = snapshot(root);
-  failWrites(
-    path.join(root, wiredFiles.at(-1)!),
-    (data) => (data === before.at(-1) ? undefined : 'truncate'),
-    () => assert.throws(() => createSharedModule({ name, rootDir: root }), /truncate failed/),
-  );
-  assert.deepEqual(snapshot(root), before);
-  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
-});
-
 test('keeps the original of a file it cannot restore and says where', () => {
   const root = fixture();
   const before = snapshot(root);
+  const first = path.join(root, wiredFiles[0]!);
+  const last = path.join(root, wiredFiles.at(-1)!);
   const stderr = mock.method(process.stderr, 'write', () => true);
   try {
-    // The write truncates the file and the restore fails too.
-    failWrites(
-      path.join(root, wiredFiles.at(-1)!),
-      (data) => (data === before.at(-1) ? 'refuse' : 'truncate'),
-      () => assert.throws(() => createSharedModule({ name, rootDir: root }), /truncate failed/),
+    // The last replacement fails, and so does putting the first file back.
+    failRenames(
+      (from, to) =>
+        (to === last && from.endsWith('.gx-new')) ||
+        (to === first && from.endsWith('.gx-original')),
+      () => assert.throws(() => createSharedModule({ name, rootDir: root }), /rename failed/),
     );
   } finally {
     stderr.mock.restore();
   }
   const message = String(stderr.mock.calls.at(-1)?.arguments[0]);
   const saved = /Its original is in (\S+)\.\n$/.exec(message)?.[1];
-  assert.ok(saved, message);
-  roots.push(path.dirname(saved));
-  assert.equal(readFileSync(saved, 'utf8'), before.at(-1));
+  assert.equal(saved, `${first}.gx-original`, message);
+  assert.equal(readFileSync(saved, 'utf8'), before[0]);
+  assert.deepEqual(snapshot(root).slice(1), before.slice(1));
+});
+
+test('keeps an uncommitted edit when the file size limit stops every write', () => {
+  const root = fixture();
+  const pack = path.join(root, 'ghost/scripts/pack.mts');
+  // An edit git does not have.
+  writeFileSync(pack, `${read(root, 'ghost/scripts/pack.mts')}// a local note\n`);
+  const before = snapshot(root);
+  const limit = Math.floor(Buffer.byteLength(before[3]!) / 1024) - 1;
+  const generator = fileURLToPath(new URL('../create-shared-module.ts', import.meta.url));
+  const script = `const { createSharedModule } = await import(${JSON.stringify(generator)});
+createSharedModule({ name: ${JSON.stringify(name)}, rootDir: ${JSON.stringify(root)} });`;
+  const result = spawnSync(
+    'bash',
+    ['-c', `ulimit -f ${limit}; exec "$0" --input-type=module -e "$1"`, process.execPath, script],
+    { encoding: 'utf8', timeout: 60_000 },
+  );
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stderr, /EFBIG|file too large/i);
+  assert.deepEqual(snapshot(root), before);
+  assert.deepEqual(leftovers(root), []);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
 });
