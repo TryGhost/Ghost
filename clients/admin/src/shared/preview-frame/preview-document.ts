@@ -34,9 +34,17 @@ export type PreviewOptions = {
 // function, so no bundler helper can end up referenced from it.
 const HELPER_SOURCE = `(function (adminOrigin, options) {
     var KEY = '${PREVIEW_MESSAGE_KEY}';
+    // The page's own scripts run later and can replace any of these globals with their own
+    var parentWindow = window.parent;
+    var URL = window.URL;
+    var open = window.open;
+    var scrollTo = window.scrollTo;
+    var setTimeout = window.setTimeout;
+    var clearTimeout = window.clearTimeout;
+    var requestAnimationFrame = window.requestAnimationFrame;
 
-    // Where the browser blocks a frame's storage or cookies (eg, third-party data turned off),
-    // reading them throws, which stops scripts such as Portal's. Give them storage that lasts as
+    // Where the browser blocks a frame's storage (eg, third-party data turned off), reading it
+    // throws, which stops scripts such as Portal's. Give them storage that lasts as
     // long as the preview.
     ['localStorage', 'sessionStorage'].forEach(function (name) {
         try {
@@ -90,32 +98,12 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             }});
         } catch (e) {}
     });
-    try {
-        void document.cookie;
-    } catch (e) {
-        try {
-            Object.defineProperty(document, 'cookie', {configurable: true, get: function () {
-                return '';
-            }, set: function () {}});
-        } catch (e2) {}
-    }
-
-    function isAncestor(source) {
-        for (var ancestor = window.parent; ; ancestor = ancestor.parent) {
-            if (source === ancestor) {
-                return true;
-            }
-            if (ancestor === ancestor.parent) {
-                return false;
-            }
-        }
-    }
 
     function post(type, data) {
         var message = data || {};
         message[KEY] = 1;
         message.type = type;
-        window.parent.postMessage(message, adminOrigin);
+        parentWindow.postMessage(message, adminOrigin);
     }
 
     var page = new URL(options.pageUrl);
@@ -146,63 +134,81 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         return !element.hasAttribute('nomodule') && (type === '' || /^(?:(?:text|application)\\/(?:x-)?(?:java|ecma)script|text\\/javascript1\\.[0-5]|text\\/(?:jscript|livescript))$/.test(type));
     }
     // Only the elements still in the page at load count, so a file that was removed and tried
-    // again counts once
-    var failed = new WeakSet();
+    // again counts once. An element counts as failed only at the address that failed, not once
+    // it has gone on to another (eg, an onerror fallback), whether that has loaded yet or not.
+    function address(element) {
+        return element.getAttribute(element.localName === 'link' ? 'href' : 'src');
+    }
+    var failed = new WeakMap();
     window.addEventListener('error', function (event) {
         if (event.target && event.target.nodeType === 1) {
-            failed.add(event.target);
+            failed.set(event.target, address(event.target));
+        }
+    }, true);
+    // An element's load event doesn't reach the window
+    document.addEventListener('load', function (event) {
+        if (event.target && event.target.nodeType === 1) {
+            failed.delete(event.target);
         }
     }, true);
     function count(selector, test, onlyFailed) {
         return Array.prototype.filter.call(document.querySelectorAll(selector), function (element) {
-            return test(element) && (!onlyFailed || failed.has(element));
+            return test(element) && (!onlyFailed || failed.get(element) === address(element));
         }).length;
     }
 
     // Firefox can fire load before the frame has its size, when there's nothing to scroll yet.
-    // No resize follows, so try again each frame until it has one.
+    // No resize follows, so try again each frame until it has one, at the position Admin last
+    // asked for.
+    var restoreY = options.scrollY;
     function restoreScroll(framesLeft) {
-        window.scrollTo(0, options.scrollY);
+        scrollTo.call(window, 0, restoreY);
         if (window.innerHeight === 0 && framesLeft > 0) {
-            window.requestAnimationFrame(function () {
+            requestAnimationFrame.call(window, function () {
                 restoreScroll(framesLeft - 1);
             });
         }
     }
 
+    // After the page's own load handlers, which may lay the page out or reveal its content
     window.addEventListener('load', function () {
-        if (options.scrollY) {
-            restoreScroll(60);
-        }
-        post('loaded', {
-            stylesheets: count('link', isStylesheet),
-            failedStylesheets: count('link', isStylesheet, true),
-            scripts: count('script', isScript),
-            failedScripts: count('script', isScript, true)
-        });
+        setTimeout.call(window, function () {
+            try {
+                if (restoreY) {
+                    restoreScroll(60);
+                }
+            } finally {
+                post('loaded', {
+                    stylesheets: count('link', isStylesheet),
+                    failedStylesheets: count('link', isStylesheet, true),
+                    scripts: count('script', isScript),
+                    failedScripts: count('script', isScript, true)
+                });
+            }
+        }, 0);
     });
 
     var scrollTimer = null;
     window.addEventListener('scroll', function () {
-        window.clearTimeout(scrollTimer);
-        scrollTimer = window.setTimeout(function () {
+        clearTimeout.call(window, scrollTimer);
+        scrollTimer = setTimeout.call(window, function () {
             post('scroll', {y: window.scrollY});
         }, 150);
     }, {passive: true});
 
     window.addEventListener('message', function (event) {
         var data = event.data;
-        // Admin is an ancestor, above its host document
-        if (event.origin !== adminOrigin || !isAncestor(event.source) || !data || data[KEY] !== 1) {
+        if (event.origin !== adminOrigin || event.source !== parentWindow || !data || data[KEY] !== 1) {
             return;
         }
         if (data.type === 'scroll-to' && typeof data.y === 'number') {
-            window.scrollTo(0, data.y);
+            restoreY = data.y;
+            scrollTo.call(window, 0, data.y);
         }
     });
 
-    // A preview submits no forms, as they would act on the live site. Ahead of the page's own
-    // handlers, so none of them sees a submission either.
+    // Every form submission is cancelled, as it would act on the live site. Ahead of the page's
+    // own handlers, so none of them sees one either.
     window.addEventListener('submit', function (event) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -294,9 +300,10 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         event.preventDefault();
 
         // A click with a modifier key asks for a tab of its own. Which key does depends on the
-        // platform, and one the browser doesn't act on would take this frame to the link instead.
+        // platform, and one the browser doesn't act on would take this frame to the link, off the
+        // preview.
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || url.origin !== page.origin) {
-            window.open(url.href, '_blank', 'noopener');
+            open.call(window, url.href, '_blank', 'noopener');
             return;
         }
         if (withoutHash(url) === withoutHash(page)) {
@@ -314,7 +321,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     }, true);
 
     // A middle click asks for a tab of its own too. Some browsers would take this frame to the
-    // link instead, which the frame can't do, so the helper opens the tab itself.
+    // link instead, off the preview, so the helper opens the tab itself.
     window.addEventListener('auxclick', function (event) {
         var link = findLink(eventPath(event));
         if (!options.interactive || event.button !== 1 || !link || !opensHere(link)) {
@@ -325,7 +332,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             return;
         }
         event.preventDefault();
-        window.open(url.href, '_blank', 'noopener');
+        open.call(window, url.href, '_blank', 'noopener');
     }, true);
 })`;
 

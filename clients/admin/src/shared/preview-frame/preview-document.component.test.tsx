@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import stylesheetUrl from '@/element-styles.css?url';
 import { PREVIEW_MESSAGE_KEY, preparePreviewDocument, toPreviewCommand } from './preview-document';
 
 // The helper runs in a real browser here, in a frame on the test's own origin, which stands in
@@ -21,15 +22,23 @@ function load(
   html: string,
   options: {
     interactive?: boolean;
+    site?: string;
     pagePath?: string;
     adminOrigin?: string;
+    scrollY?: number;
     sandbox?: string;
+    /** A script run ahead of the helper, standing in for the browser's own globals */
+    before?: string;
+    style?: string;
+    /** Where the frame goes, whose window is then the helper's parent */
+    container?: HTMLElement;
   } = {},
 ) {
   const messages: Message[] = [];
   const frame = document.createElement('iframe');
   frames.push(frame);
-  window.addEventListener(
+  const container = options.container ?? document.body;
+  container.ownerDocument.defaultView!.addEventListener(
     'message',
     (event) => {
       const data = event.data as Message | null;
@@ -42,15 +51,23 @@ function load(
   if (options.sandbox !== undefined) {
     frame.setAttribute('sandbox', options.sandbox);
   }
-  frame.srcdoc = preparePreviewDocument(html, {
-    pageUrl: `${SITE}${options.pagePath ?? '/about/'}`,
+  if (options.style !== undefined) {
+    frame.setAttribute('style', options.style);
+  }
+  const prepared = preparePreviewDocument(html, {
+    pageUrl: `${options.site ?? SITE}${options.pagePath ?? '/about/'}`,
     adminOrigin: options.adminOrigin ?? location.origin,
     interactive: options.interactive,
+    scrollY: options.scrollY,
   });
+  const at = prepared.indexOf('<base ');
+  frame.srcdoc = options.before
+    ? `${prepared.slice(0, at)}<script>${options.before}</script>${prepared.slice(at)}`
+    : prepared;
   const frameLoaded = new Promise((resolve) => {
     frame.addEventListener('load', resolve, { once: true });
   });
-  document.body.append(frame);
+  container.append(frame);
   const loaded = () => messages.find((message) => message.type === 'loaded');
   return { frame, messages, loaded, frameLoaded };
 }
@@ -61,11 +78,20 @@ function wait(ms: number) {
   });
 }
 
-function click(frame: HTMLIFrameElement, id: string) {
-  frame
+function click(frame: HTMLIFrameElement, id: string, init: MouseEventInit = {}) {
+  return frame
     .contentDocument!.getElementById(id)!
-    .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...init }));
 }
+
+const navigations = (messages: Message[]) =>
+  messages.filter((message) => message.type === 'navigate').map((message) => message.url);
+
+// Stands in for the browser's window.open, which the helper takes before the page's scripts run
+const RECORD_OPENED =
+  'window.opened = []; window.open = function (url) { window.opened.push(url); return null; };';
+const opened = (frame: HTMLIFrameElement) =>
+  (frame.contentWindow as Window & { opened?: string[] }).opened;
 
 describe('the preview helper', () => {
   it("counts only the site's own stylesheets and scripts that the browser loads", async () => {
@@ -98,6 +124,102 @@ describe('the preview helper', () => {
 
     await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
     expect(loaded()).toMatchObject({ stylesheets: 1, failedStylesheets: 1 });
+  });
+
+  it('stops counting a stylesheet as failed once it goes on to another address', async () => {
+    const { loaded } = load(
+      `<!doctype html><html><head>
+      <link rel="stylesheet" href="${SITE}/assets/screen.css" onerror="this.onerror = null; this.href = '${stylesheetUrl}'">
+      </head><body></body></html>`,
+      { site: location.origin },
+    );
+
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    expect(loaded()).toMatchObject({ stylesheets: 1, failedStylesheets: 0 });
+  });
+
+  it('follows no links unless the preview is interactive', async () => {
+    const { frame, messages, loaded } = load(
+      '<!doctype html><html><body><a id="next" href="/next/">Next</a></body></html>',
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    expect(click(frame, 'next')).toBe(false);
+    await wait(100);
+
+    expect(navigations(messages)).toEqual([]);
+  });
+
+  it('keeps working when the page replaces the globals it uses', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body>
+        <a id="next" href="/next/">Next</a>
+        <div style="height: 5000px"></div>
+        <script>
+          var parent = null;
+          var URL = null;
+          function open() {}
+          function scrollTo() {}
+        </script>
+      </body></html>`,
+      { interactive: true, before: RECORD_OPENED },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    click(frame, 'next');
+    click(frame, 'next', { ctrlKey: true });
+    frame.contentWindow!.postMessage(toPreviewCommand({ type: 'scroll-to', y: 300 }), '*');
+
+    await expect.poll(() => navigations(messages)).toEqual([`${SITE}/next/`]);
+    expect(opened(frame)).toEqual([`${SITE}/next/`]);
+    await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
+  });
+
+  it("restores the scroll position after the page's own load handlers", async () => {
+    const { frame, loaded } = load(
+      `<!doctype html><html><body>
+        <div id="content" style="height: 10px"></div>
+        <script>
+          window.addEventListener('load', function () {
+            document.getElementById('content').style.height = '5000px';
+          });
+        </script>
+      </body></html>`,
+      { scrollY: 1000 },
+    );
+
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    expect(frame.contentWindow!.scrollY).toBe(1000);
+  });
+
+  it('reports that the page loaded when restoring its scroll position fails', async () => {
+    const { loaded } = load(
+      `<!doctype html><html><body>
+        <div style="height: 5000px"></div>
+        <script>
+          Object.defineProperty(window, 'innerHeight', {get: function () { throw new Error('innerHeight'); }});
+        </script>
+      </body></html>`,
+      { scrollY: 1000 },
+    );
+
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+  });
+
+  it('keeps a position Admin asks for while it waits for the frame to have a size', async () => {
+    const { frame, loaded } = load(
+      '<!doctype html><html><body><div style="height: 5000px"></div></body></html>',
+      { scrollY: 1000, style: 'height: 0' },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    frame.contentWindow!.postMessage(toPreviewCommand({ type: 'scroll-to', y: 300 }), '*');
+    await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
+    frame.style.height = '150px';
+    await wait(100);
+
+    expect(frame.contentWindow!.innerHeight).toBeGreaterThan(0);
+    expect(frame.contentWindow!.scrollY).toBe(300);
   });
 
   it("follows links as the page's own base resolves them, SVG links and links to the top too", async () => {
@@ -204,12 +326,8 @@ describe('the preview helper', () => {
       `<!doctype html><html><body>
         <a id="next" href="/next/">Next</a>
         <a id="blank" href="/blank/" target="_blank">Blank</a>
-        <script>
-          window.opened = [];
-          window.open = function (url) { window.opened.push(url); return null; };
-        </script>
       </body></html>`,
-      { interactive: true },
+      { interactive: true, before: RECORD_OPENED },
     );
     await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
     const middleClick = (id: string) =>
@@ -222,9 +340,7 @@ describe('the preview helper', () => {
     expect(middleClick('blank')).toBe(true);
     await wait(100);
 
-    expect((frame.contentWindow as Window & { opened?: string[] }).opened).toEqual([
-      `${SITE}/next/`,
-    ]);
+    expect(opened(frame)).toEqual([`${SITE}/next/`]);
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
   });
 
@@ -241,11 +357,10 @@ describe('the preview helper', () => {
     await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
     const pageWindow = frame.contentWindow as Window & { submitted?: boolean };
 
-    (frame.contentDocument!.getElementById('form') as HTMLFormElement).requestSubmit();
-    await wait(100);
+    const submit = new SubmitEvent('submit', { bubbles: true, cancelable: true });
 
+    expect(frame.contentDocument!.getElementById('form')!.dispatchEvent(submit)).toBe(false);
     expect(pageWindow.submitted).toBeUndefined();
-    expect(frame.contentDocument!.getElementById('form')).not.toBeNull();
   });
 
   it("keeps Portal's triggers inert, before the page's own handlers", async () => {
@@ -264,15 +379,17 @@ describe('the preview helper', () => {
     );
     await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
 
-    click(frame, 'signup');
-    click(frame, 'signin-label');
-    frame
-      .contentDocument!.getElementById('host')!
-      .shadowRoot!.getElementById('account-label')!
-      .dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }));
-    await wait(100);
+    expect(click(frame, 'signup')).toBe(false);
+    expect(click(frame, 'signin-label')).toBe(false);
+    expect(
+      frame
+        .contentDocument!.getElementById('host')!
+        .shadowRoot!.getElementById('account-label')!
+        .dispatchEvent(
+          new MouseEvent('click', { bubbles: true, cancelable: true, composed: true }),
+        ),
+    ).toBe(false);
 
-    expect(frame.contentWindow!.location.hash).toBe('');
     expect(
       (frame.contentWindow as Window & { portalClicks?: number }).portalClicks,
     ).toBeUndefined();
@@ -323,8 +440,11 @@ describe('the preview helper', () => {
       });
   });
 
-  it("takes commands only from Admin's window, on Admin's origin", async () => {
-    const page = '<!doctype html><html><body><div style="height: 5000px"></div></body></html>';
+  it("takes commands only from its parent, Admin's window, on Admin's origin", async () => {
+    const page = `<!doctype html><html><body>
+      <iframe id="child" srcdoc="<script>window.send = function (target, message) { target.postMessage(message, '*'); };</script>"></iframe>
+      <div style="height: 5000px"></div>
+    </body></html>`;
     const { frame, loaded } = load(page);
     const otherAdmin = load(page, { adminOrigin: 'https://admin.example' });
     const sibling = document.createElement('iframe');
@@ -345,11 +465,44 @@ describe('the preview helper', () => {
       scrollTo(100),
     );
     otherAdmin.frame.contentWindow!.postMessage(scrollTo(200), '*');
+    const child = frame.contentDocument!.getElementById('child') as HTMLIFrameElement;
+    (child.contentWindow as Window & { send: (target: Window, message: unknown) => void }).send(
+      frame.contentWindow!,
+      scrollTo(250),
+    );
     await wait(100);
     expect(frame.contentWindow!.scrollY).toBe(0);
     expect(otherAdmin.frame.contentWindow!.scrollY).toBe(0);
 
     frame.contentWindow!.postMessage(scrollTo(300), '*');
+    await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
+  });
+
+  it('takes no commands from a window above its parent', async () => {
+    const host = document.createElement('iframe');
+    frames.push(host);
+    host.srcdoc =
+      '<script>window.send = function (target, message) { target.postMessage(message, "*"); };</script>';
+    const hostLoaded = new Promise((resolve) => {
+      host.addEventListener('load', resolve, { once: true });
+    });
+    document.body.append(host);
+    await hostLoaded;
+    const { frame, loaded } = load(
+      '<!doctype html><html><body><div style="height: 5000px"></div></body></html>',
+      { container: host.contentDocument!.body },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const scrollTo = (y: number) => toPreviewCommand({ type: 'scroll-to', y });
+
+    frame.contentWindow!.postMessage(scrollTo(100), '*');
+    await wait(100);
+    expect(frame.contentWindow!.scrollY).toBe(0);
+
+    (host.contentWindow as Window & { send: (target: Window, message: unknown) => void }).send(
+      frame.contentWindow!,
+      scrollTo(300),
+    );
     await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
   });
 });

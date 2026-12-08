@@ -87,22 +87,6 @@ describe('preparePreviewDocument', () => {
     expect(doc.querySelector('script')?.textContent).toMatch(/\);$/);
   });
 
-  it('ignores the pointer unless the preview is interactive', () => {
-    const inert = parse(
-      preparePreviewDocument('<html></html>', { pageUrl: SITE_URL, adminOrigin: ADMIN_ORIGIN }),
-    );
-    const interactive = parse(
-      preparePreviewDocument('<html></html>', {
-        pageUrl: SITE_URL,
-        adminOrigin: ADMIN_ORIGIN,
-        interactive: true,
-      }),
-    );
-
-    expect(inert.querySelector('style')?.textContent).toContain('pointer-events: none !important');
-    expect(interactive.querySelector('style')).toBeNull();
-  });
-
   it('keeps the doctype', () => {
     expect(
       preparePreviewDocument('<!DOCTYPE html><html></html>', {
