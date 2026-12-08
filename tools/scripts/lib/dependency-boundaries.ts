@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import path from 'node:path';
 import type { ICruiseResult, IViolation } from 'dependency-cruiser';
@@ -173,6 +173,94 @@ export function committedBuildOutput(repository: string) {
   });
 }
 
+// Every folder in ghost/shared/ is a shared module, and its index.ts is the
+// entry file the shape rule checks. A folder without one, such as one holding
+// only a README, or with a directory of that name, would escape that rule.
+export function sharedModulesWithoutEntry(repository: string) {
+  const shared = path.join(repository, 'ghost/shared');
+  if (!existsSync(shared)) {
+    return [];
+  }
+  // A symlinked folder is not a module: sharedModuleSymlinks rejects it.
+  return readdirSync(shared, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `ghost/shared/${entry.name}`)
+    .filter(
+      (folder) =>
+        !statSync(path.join(repository, folder, 'index.ts'), { throwIfNoEntry: false })?.isFile(),
+    )
+    .sort();
+}
+
+// The scan records a file under its real path, so a file reached through a
+// symlink in ghost/shared/, such as a linked module folder or a linked
+// index.ts, would be checked as code outside it. Nothing there may be a link.
+export function sharedModuleSymlinks(repository: string) {
+  const shared = path.join(repository, 'ghost/shared');
+  if (!existsSync(shared)) {
+    return [];
+  }
+  // A recursive listing does not follow links, so it reports each one.
+  return readdirSync(shared, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isSymbolicLink())
+    .map((entry) =>
+      path.relative(repository, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'),
+    )
+    .sort();
+}
+
+// Runtime imports in ghost/shared/ must not form a cycle; a type-only import,
+// and any import in a declaration file, runs nothing. Each group of files that
+// reach each other through runtime imports is one cycle, found as a strongly
+// connected component (Tarjan).
+const typeOnly = new Set(['type-only', 'type-import']);
+export function sharedRuntimeCycles(graph: ICruiseResult) {
+  const inShared = (file: string) =>
+    file.startsWith('ghost/shared/') && !/\.d\.[cm]?ts$/.test(file);
+  const imports = new Map(
+    graph.modules
+      .filter(({ source }) => inShared(source))
+      .map(({ source, dependencies }) => [
+        source,
+        dependencies
+          .filter(
+            ({ resolved, dependencyTypes }) =>
+              inShared(resolved) && !dependencyTypes.some((type) => typeOnly.has(type)),
+          )
+          .map(({ resolved }) => resolved),
+      ]),
+  );
+  const order = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const cycles: string[][] = [];
+  const visit = (file: string) => {
+    order.set(file, order.size);
+    low.set(file, order.get(file)!);
+    stack.push(file);
+    for (const next of imports.get(file) ?? []) {
+      if (!order.has(next)) {
+        visit(next);
+        low.set(file, Math.min(low.get(file)!, low.get(next)!));
+      } else if (stack.includes(next)) {
+        low.set(file, Math.min(low.get(file)!, order.get(next)!));
+      }
+    }
+    if (low.get(file) === order.get(file)) {
+      const group = stack.splice(stack.indexOf(file));
+      if (group.length > 1 || imports.get(file)!.includes(file)) {
+        cycles.push(group.sort());
+      }
+    }
+  };
+  for (const file of imports.keys()) {
+    if (!order.has(file)) {
+      visit(file);
+    }
+  }
+  return cycles.sort();
+}
+
 // dependency-cruiser loads the `typescript` package only if it can find it, and
 // carries on without it: it then skips TypeScript files or reads their type-only
 // imports as ordinary ones, and reports different violations with no error.
@@ -272,5 +360,8 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     ...comparison,
     stale: files.length ? [] : comparison.stale,
     buildOutput: committedBuildOutput(repository),
+    missingEntries: sharedModulesWithoutEntry(repository),
+    symlinks: sharedModuleSymlinks(repository),
+    cycles: sharedRuntimeCycles(graph),
   };
 }

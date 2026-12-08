@@ -674,6 +674,17 @@ module.exports = {
         pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
     },
+    // Shared modules and bootstrap are Ghost's server. A client gets what it
+    // needs from a shared module over a boundary, whose types belong in a
+    // contract (contracts/README.md), so type-only imports are rejected too.
+    {
+      name: 'clients-not-shared-modules-or-bootstrap',
+      comment:
+        'Code in clients/ must not import ghost/shared/ or ghost/bootstrap/, types included. Define a type a client shares with the server in a contract under contracts/.',
+      severity: 'error',
+      from: { path: '^clients/' },
+      to: { path: '^ghost/(shared|bootstrap)/' },
+    },
     {
       name: 'define-module-in-shared-roots',
       comment:
@@ -941,6 +952,8 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
+        // Tests are not bundled, so they may load the value rules.
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[cm]?[jt]sx?$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
@@ -1070,10 +1083,15 @@ module.exports = {
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency. Framework
-    // tests stay visible too: they must not depend on the application either.
+    // and client tests stay visible too: framework tests must not depend on the
+    // application, and client tests must not import the server.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next)/',
+        // Shared modules and bootstrap are scanned whole: a test/ folder there is
+        // still a file a client or another module could import.
+        '^(?!ghost/core/server/services/|ghost/shared/|ghost/bootstrap/)(ghost|packages)/.*/test/',
+        '^clients/.*/(coverage|coverage-next)/',
         // Contract tests stay visible, so framework-not-application sees an
         // import of one. The contract rules check only contract source.
         '^(framework|contracts)/[^/]+/coverage/',
