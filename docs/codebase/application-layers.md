@@ -146,8 +146,9 @@ module does not import the domain.
 
 Two commands check some of the rules above. `pnpm lint:boundaries` checks
 imports. It scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`,
-`clients`, `framework` and `contracts`, clients' tests and the `test/` folders
-in `ghost/shared` and `ghost/bootstrap` included. The full scan does not start
+`clients`, `framework` and `contracts`, including clients' tests and `test/`
+folders under `ghost/shared/`, `ghost/bootstrap/` and `ghost/core/server/services/`.
+The default scan does not start
 from `ghost/test/`, `tools/gx` or `ghost/MigratorConfig.mts`; review imports there.
 A module's own unit tests may import its implementation. The check also inspects
 the folders of `ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`

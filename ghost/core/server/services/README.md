@@ -334,9 +334,10 @@ available, so workspace contracts are checked without relying on build output.
 
 `pnpm lint:boundaries`, also run by `pnpm check` and CI, checks all service
 implementations in the same dependency-cruiser scan as Core and app boundaries.
-Top-level `index.ts` and legacy `index.js` files are wiring roots and exempt;
-nested indexes and standalone service files are checked. The exemption is the
-same for legacy and standard services.
+`service-dependencies` skips top-level `index.ts` and legacy `index.js` wiring
+roots, but checks nested indexes and standalone service files. Other rules
+still check roots: for example, `legacy-registry-accessors` reports the import
+of `legacy-registry/limits.ts` from `webhooks/index.js`.
 
 Existing violations are recorded in
 [the known-violations file](../../../../.dependency-cruiser-known-violations.json).
@@ -425,8 +426,8 @@ earlier overall migration assessment above:
   assessment and `auditedAt`.
 
 Use the full dependency audit and inspect source, root wiring and consumers.
-The report excludes imports in legacy roots and cannot establish whether a
-captured dependency is ready or a deferred lookup must stay deferred. Keep
+The audit uses the same [dependency boundaries](#dependency-boundaries) as lint.
+It cannot establish whether a captured dependency is ready or a deferred lookup must stay deferred. Keep
 live settings reads and operation-local state intact when introducing injection.
 
 A newer complex dependency assessment supersedes an older straightforward

@@ -73,8 +73,8 @@ returned `limits` and `mail` onto `site`, the `SiteDependencies`, and
 registers both with one call to `registerShared(site)` in the
 [legacy registry](../../bootstrap/README.md#the-legacy-registry).
 
-No entry point that loads models without booting Ghost registers the module:
-no model reads the sender policy. `pnpm gx repl` starts it through
+Neither `pnpm gx repl` nor `ghost/MigratorConfig.mts` registers mail:
+the models they load do not read the sender policy. `pnpm gx repl` starts it through
 `startShared()` but registers only the adapter manager and, with
 `registerLimits()`, the limit service.
 

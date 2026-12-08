@@ -205,7 +205,8 @@ states them and says which rule checks each.
 `pnpm gx services report` groups the remaining service violations by those
 decisions. The service allowlist does not classify every package Core imports.
 Outside services, rules such as `specialist-dependencies` still restrict
-particular imports; apply the stateless rule by review where no check covers it.
+particular imports; apply the [stateless rule](#import-only-what-is-stateless)
+by review where no check covers it.
 
 The [framework guide](../../framework/README.md#checks) describes the rules
 for Support and Foundation and what is left to review.

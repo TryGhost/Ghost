@@ -33,10 +33,9 @@ an argument. It holds only what bootstrap built, one key per framework instance
 or shared module's public interface, and no services or domain APIs. See
 [what boot hands a root](../core/server/services/README.md#what-boot-hands-a-root).
 
-A new boot phase provider needs a member of `BootComposition`. A new
-[shared module](../shared/README.md#add-a-shared-module) normally uses the
-existing `startShared()` provider; it adds a key to `SiteDependencies`, not a
-provider to `BootComposition`.
+A new function in `composition` needs a member of `BootComposition`. A new
+[shared module](../shared/README.md#add-a-shared-module) normally uses
+`startShared()` and adds a key to `SiteDependencies`, leaving `BootComposition` unchanged.
 
 ## The legacy registry
 
@@ -274,10 +273,9 @@ The [legacy logging bridge](#logging) is not an import exception, but it exists
 for the same reason and goes when no code in `ghost/` loads `@tryghost/logging`
 directly.
 
-Code the scan does not cover is not an exception either: Ghost's tests,
-`ghost/MigratorConfig.mts` and `tools/gx` call bootstrap's providers and
-register instances in the registry, as [the legacy registry](#the-legacy-registry)
-describes. Follow the rules there by hand.
+The [default boundary scan](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
+does not start from `ghost/test/`, `ghost/MigratorConfig.mts` or `tools/gx`.
+Review how these entry points [register instances](#the-legacy-registry) by hand.
 
 ## Verify
 
