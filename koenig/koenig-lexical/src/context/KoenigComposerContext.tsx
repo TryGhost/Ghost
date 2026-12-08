@@ -128,7 +128,9 @@ export interface KoenigComposerContextType {
     multiplayerEndpoint?: string;
     multiplayerDocId?: string;
     multiplayerUsername?: string;
-    createWebsocketProvider: (id: string, yjsDocMap: Map<string, Doc>) => unknown;
+    // makes the provider for one collaborative document: a y-websocket one,
+    // or the host's own when it passes `multiplayerProviderFactory`
+    createMultiplayerProvider: (id: string, yjsDocMap: Map<string, Doc>) => unknown;
     onWordCountChangeRef: React.MutableRefObject<((counts: unknown) => void) | null>;
     onSelectionWordCountChangeRef: React.MutableRefObject<((count: number | null) => void) | null>;
     // keyed by editor key; SelectionWordCountPlugin instances share it across nested editors
@@ -163,8 +165,8 @@ export const defaultKoenigComposerContext: KoenigComposerContextType = {
     cardConfig: {},
     darkMode: false,
     enableMultiplayer: false,
-    createWebsocketProvider() {
-        throw new Error('KoenigComposerContext createWebsocketProvider was called outside KoenigComposer');
+    createMultiplayerProvider() {
+        throw new Error('KoenigComposerContext createMultiplayerProvider was called outside KoenigComposer');
     },
     onWordCountChangeRef: {current: null},
     onSelectionWordCountChangeRef: {current: null},

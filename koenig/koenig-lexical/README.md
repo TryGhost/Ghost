@@ -194,11 +194,17 @@ before running tests. For collaboration development, `pnpm dev:multiplayer`
 starts the demo and WebSocket server together; acceptance tests do not start the
 unused WebSocket server.
 
+The demo's `/#/collaboration` page runs two or three editors on one page, joined
+by an in-memory network in place of a WebSocket server, so it needs no server.
+`test/e2e/collaboration.test.ts` drives that page. `?clients=3` sets the number
+of editors and `?content=<document JSON>` the saved post each one is given.
+
 #### Card fields
 
 A card's rich-text fields are kept in nested editors, or in slots of the main
 document when the host passes `cardFieldMode="slots"` to `KoenigComposer`. The
-prop is read once, when the editor is created.
+prop is read once, when the editor is created. Collaboration needs slots:
+`enableMultiplayer` is ignored, with an error in the console, without them.
 
 The acceptance suite passes both ways. `pnpm test:acceptance` runs it with
 nested editors, the default, and `pnpm test:acceptance:slots` with slots, by

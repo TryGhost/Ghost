@@ -182,7 +182,8 @@ function DemoComposer({editorType, isMultiplayer, setWordCount, setSelectionWord
 
     const darkMode = searchParams.get('darkMode') === 'true';
     const contentParam = searchParams.get('content');
-    const cardFieldMode = getDemoCardFieldMode(searchParams);
+    // collaboration needs card fields in the main document
+    const cardFieldMode = isMultiplayer ? 'slots' : getDemoCardFieldMode(searchParams);
 
     const defaultContent = React.useMemo(() => {
         return JSON.stringify(getDefaultContent({editorType}));

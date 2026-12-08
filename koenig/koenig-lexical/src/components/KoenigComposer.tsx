@@ -40,14 +40,25 @@ const KoenigComposer = ({
     // per field, 'slots' for slots in the main document. Read once, when the
     // editor is created.
     cardFieldMode = 'nested',
-    enableMultiplayer = false,
+    enableMultiplayer: isMultiplayerRequested = false,
     isTKEnabled,
     multiplayerEndpoint,
     multiplayerDebug = true,
     multiplayerDocId,
+    multiplayerProviderFactory,
     multiplayerUsername,
     children
 }) => {
+    // Collaboration syncs the main document only, so it needs every card field
+    // to be in it. With nested editors the text in cards would stay on the
+    // client that typed it, so the editor runs without collaboration instead.
+    const enableMultiplayer = isMultiplayerRequested && cardFieldMode === 'slots';
+    React.useEffect(() => {
+        if (isMultiplayerRequested && !enableMultiplayer) {
+            console.error('<KoenigComposer> `enableMultiplayer` needs `cardFieldMode="slots"`; the editor is running without collaboration');
+        }
+    }, [isMultiplayerRequested, enableMultiplayer]);
+
     // Built once, like LexicalComposer's editor, so later prop changes are ignored
     const composerContext = React.useMemo(() => {
         let editorState = initialEditorState;
@@ -142,6 +153,10 @@ const KoenigComposer = ({
         return provider;
     }, [multiplayerEndpoint, multiplayerDocId, multiplayerDebug]);
 
+    // a host that has its own connection to the shared document supplies the
+    // provider; otherwise the editor opens a websocket to `multiplayerEndpoint`
+    const createMultiplayerProvider = multiplayerProviderFactory ?? createWebsocketProvider;
+
     // CollaborationPlugin and useCollaborationContext need this provider around
     // the main editor's composer; card editors share it
     return (
@@ -157,7 +172,7 @@ const KoenigComposer = ({
                     multiplayerEndpoint,
                     multiplayerDocId,
                     multiplayerUsername,
-                    createWebsocketProvider,
+                    createMultiplayerProvider,
                     onWordCountChangeRef,
                     onSelectionWordCountChangeRef,
                     selectionWordCountsRef,
@@ -170,7 +185,7 @@ const KoenigComposer = ({
                                 <CollaborationPlugin
                                     id="main"
                                     initialEditorState={initialEditorState}
-                                    providerFactory={createWebsocketProvider}
+                                    providerFactory={createMultiplayerProvider}
                                     shouldBootstrap={true}
                                     username={multiplayerUsername}
                                 />

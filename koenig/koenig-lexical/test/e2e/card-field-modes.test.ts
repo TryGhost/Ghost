@@ -392,4 +392,49 @@ test.describe('Card field modes', () => {
             expect(await savedDocument(page)).toEqual(savedByNested);
         });
     }
+
+    // Ghost Admin mounts a second, hidden editor beside the one on screen, so
+    // the kind of field can't be something the whole page shares
+    test('two editors on one page keep fields differently, and only the one with slots collaborates', async ({page}) => {
+        const errors: string[] = [];
+        page.on('console', (message) => {
+            if (message.type() === 'error') {
+                errors.push(message.text());
+            }
+        });
+        await page.goto('about:blank');
+        const emptyDocument = {root: {children: [{children: [], direction: null, format: '', indent: 0, type: 'paragraph', version: 1}], direction: null, format: '', indent: 0, type: 'root', version: 1}};
+        await initialize({page, uri: `/#/collaboration?clients=2&nestedClients=B&content=${encodeURIComponent(JSON.stringify(emptyDocument))}`});
+
+        const client = (name: string) => page.locator(`[data-collaboration-client="${name}"]`);
+        const savedCallout = (name: string) => page.evaluate((clientName) => {
+            const editor = window.__collaboration!.clients[clientName].editor!;
+            return editor.getEditorState().toJSON().root.children.find(node => node.type === 'callout') as Record<string, unknown> | undefined;
+        }, name);
+
+        for (const name of ['A', 'B']) {
+            await client(name).locator('[data-kg="editor"] > [data-lexical-editor] > p').first().click();
+            await page.keyboard.type('/callout');
+            await expect(page.locator('[data-kg-card-menu-item="callout" i][data-kg-cardmenu-selected="true"]')).toBeVisible();
+            await page.keyboard.press('Enter');
+            await expect(client(name).locator('[data-kg-card="callout"]')).toHaveAttribute('data-kg-card-editing', 'true');
+            await page.keyboard.type(`Typed in ${name}`);
+            await page.keyboard.press('Escape');
+        }
+
+        await expect(client('A').locator('[data-kg-card="callout"] [data-lexical-slot]')).toHaveText('Typed in A');
+        await expect(client('A').locator('[data-kg-card="callout"] [data-lexical-editor]')).toHaveCount(0);
+        await expect(client('B').locator('[data-kg-card="callout"] [data-lexical-editor]')).toHaveText('Typed in B');
+        await expect(client('B').locator('[data-kg-card="callout"] [data-lexical-slot]')).toHaveCount(0);
+
+        expect((await savedCallout('A'))?.calloutText).toContain('Typed in A');
+        expect((await savedCallout('B'))?.calloutText).toContain('Typed in B');
+
+        // B asked for collaboration with nested editors: it was refused, said
+        // so, and edits a document of its own
+        await expect(client('A').locator('[data-kg-card="callout"]')).toHaveCount(1);
+        await expect(client('B').locator('[data-kg-card="callout"]')).toHaveCount(1);
+        expect(errors.some(error => error.includes('`enableMultiplayer` needs `cardFieldMode="slots"`'))).toBe(true);
+        expect(await page.evaluate(() => window.__collaboration!.clients.B.yjsDocMap?.size ?? 0)).toBe(0);
+    });
 });
