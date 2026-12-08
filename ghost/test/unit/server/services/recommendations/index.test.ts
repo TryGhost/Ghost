@@ -74,7 +74,9 @@ describe('Recommendations service root', function () {
 
   // Boot initializes oEmbed before this root reads it.
   beforeAll(async function () {
-    await oembedRoot.init();
+    await oembedRoot.init({
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
   });
 
   beforeEach(function () {
@@ -211,7 +213,9 @@ describe('Recommendations service root', function () {
       sinon.assert.notCalled(outgoingInit);
       sinon.assert.notCalled(incomingInit);
 
-      await require(OEMBED_PATH).default.init();
+      await require(OEMBED_PATH).default.init({
+        adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+      });
       assert.equal(await root.init(), undefined);
       sinon.assert.calledOnce(addMapper);
     } finally {

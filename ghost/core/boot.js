@@ -220,9 +220,9 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
  * These are services required by Ghost's frontend.
  * @param {object} options
  * @param {BootLogger} options.bootLogger
-
+ * @param {import('./site-dependencies').SiteDependencies} options.site What boot hands every edge.
  */
-async function initServicesForFrontend({ bootLogger }) {
+async function initServicesForFrontend({ bootLogger, site }) {
   debug('Begin: initServicesForFrontend');
 
   debug('Begin: Routing Settings');
@@ -237,7 +237,7 @@ async function initServicesForFrontend({ bootLogger }) {
 
   debug('Begin: Link Redirects');
   const linkRedirects = require('./server/services/link-redirection').default;
-  await linkRedirects.init();
+  await linkRedirects.init(site);
   debug('End: Link Redirects');
 
   debug('Begin: Themes');
@@ -450,11 +450,11 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Members captures the ready Newsletters instance during initialization.
   await newsletters.init(site);
   // Mentions and Recommendations read the ready oEmbed instance during initialization.
-  await oembed.init();
+  await oembed.init(site);
   // Recommendations reads the ready Mentions instance during initialization.
   await mentionsService.init();
   // Explore captures the ready Stats aggregate during initialization.
-  await statsService.init();
+  await statsService.init(site);
 
   const postSegmentBindings = new PostSegmentBindingsService({ knex: db.knex });
   models.Post.bindSegmentsWith(postSegmentBindings);
@@ -464,8 +464,8 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     staffService.init(),
     members.init(),
     tiers.init(),
-    tagsPublic.init(),
-    postsPublic.init(),
+    tagsPublic.init(site),
+    postsPublic.init(site),
     membersEvents.init(),
     indexnow.init(),
     upgrades.init(),
@@ -494,13 +494,13 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     comments.init(),
     linkTracking.init(),
     emailSuppressionList.init(),
-    mediaInliner.init(),
+    mediaInliner.init(site),
     contentImport.init(),
     donationService.init(),
     recommendationsService.init(),
     explorePingService.init(),
     users.init(),
-    editorPresence.init(),
+    editorPresence.init(site),
     machinePaymentsService.init(),
     segments.init(),
   ]);
@@ -824,7 +824,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
       prometheusClient.instrumentKnex(connection);
     }
 
-    await initServicesForFrontend({ bootLogger });
+    await initServicesForFrontend({ bootLogger, site });
 
     if (frontend) {
       initFrontend();

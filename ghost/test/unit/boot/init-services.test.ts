@@ -14,6 +14,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Recommendations initializes synchronously and reads the mentions fields during its call.
   const recommendations = sinon.stub();
   const media = sinon.stub().resolves();
+  const tagsPublic = sinon.stub().resolves();
+  const postsPublic = sinon.stub().resolves();
+  const stats = sinon.stub().resolves();
+  const editorPresence = sinon.stub().resolves();
   const email = sinon.stub().resolves();
   const donations = sinon.stub().resolves();
   const tiers = sinon.stub().resolves();
@@ -84,6 +88,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/indexnow-ping': { default: { init: indexnow, stop: indexnowStop } },
       './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
       './server/services/media-inliner': { default: { init: media, service: {} } },
+      './server/services/tags-public': { default: { init: tagsPublic } },
+      './server/services/posts-public': { default: { init: postsPublic } },
+      './server/services/stats': { default: { init: stats } },
+      './server/services/editor-presence': { default: { init: editorPresence } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
@@ -114,6 +122,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     analytics,
     emailSuppressionList,
     media,
+    tagsPublic,
+    postsPublic,
+    stats,
+    editorPresence,
     email,
     donations,
     tiers,
@@ -155,6 +167,22 @@ it('passes the eager email suppression list to email analytics before calling it
   assert.equal(boot.analytics.firstCall.args[0].emailSuppressionList, boot.emailSuppressionList);
   sinon.assert.calledOnce(boot.emailSuppressionList.init);
   sinon.assert.callOrder(boot.analytics, boot.emailSuppressionList.init);
+});
+
+it('passes the site dependencies to the roots that look up adapters', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  for (const root of [
+    boot.oembed,
+    boot.stats,
+    boot.tagsPublic,
+    boot.postsPublic,
+    boot.media,
+    boot.editorPresence,
+  ]) {
+    sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
+  }
 });
 
 it('passes the ready signing keys service to job registration', async function () {
