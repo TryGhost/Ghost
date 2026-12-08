@@ -2,6 +2,8 @@ import React from 'react';
 
 type PortalContext = {
   site: {
+    title?: string;
+    icon?: string | null;
     portal_button?: boolean;
     portal_button_icon?: string | null;
     portal_button_style?: string;
@@ -13,7 +15,7 @@ type PortalContext = {
   actionErrorMessage: string | null;
   lastPage: string | null;
   brandColor: string;
-  pageData?: object | null;
+  pageData?: (Record<string, unknown> & { direct?: boolean }) | null | undefined;
   doAction: (action: string, data?: unknown) => unknown;
   dir: string;
   showPopup?: boolean;

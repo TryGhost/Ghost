@@ -69,7 +69,9 @@ export default function EmailSuppressedPage() {
             className="gh-portal-btn gh-portal-btn-branded no-margin-right"
             href={supportAddress}
             onClick={() => {
-              supportAddress && window.open(supportAddress);
+              if (supportAddress) {
+                window.open(supportAddress);
+              }
             }}
           >
             {t('Need more help? Contact support')}

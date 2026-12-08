@@ -25,7 +25,11 @@ export const TipsAndDonationsErrorStyle = `
     }
 `;
 
-const SupportError = ({ error }) => {
+type SupportErrorProps = {
+  error?: string;
+};
+
+const SupportError = ({ error }: SupportErrorProps) => {
   const { doAction } = useContext(AppContext);
   const errorTitle = t('Sorry, that didn’t work.');
   const errorMessage = error || t('There was an error processing your payment. Please try again.');
@@ -46,15 +50,15 @@ const SupportError = ({ error }) => {
       <h1 className="gh-portal-main-title">{errorTitle}</h1>
       <p className="gh-portal-text-center">{errorMessage}</p>
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={() => doAction('closePopup')}
-        disabled={false}
         brandColor="#000000"
-        label={buttonLabel}
+        classes={'sticky bottom'}
+        disabled={false}
         isDestructive={true}
         isRunning={false}
+        label={buttonLabel}
+        style={{ width: '100%' }}
         tabIndex={3}
-        classes={'sticky bottom'}
+        onClick={() => doAction('closePopup')}
       />
     </div>
   );
