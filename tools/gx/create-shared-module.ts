@@ -312,14 +312,22 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
       writeFileSync(path.join(rootDir, file), content, { flag: 'wx' });
     }
     for (const [file, content] of Object.entries(edited)) {
-      const original = read(file);
+      // Recorded before the write, which can fail after truncating the file.
+      originals.set(file, read(file));
       writeFileSync(path.join(rootDir, file), content);
-      originals.set(file, original);
     }
   } catch (error) {
     // Undo every write so a failure leaves the checkout as it was and a retry can run.
+    // A file the failed write never changed, such as a read-only one, is left alone, and
+    // one failed restore does not stop the others or hide the original error.
     for (const [file, original] of originals) {
-      writeFileSync(path.join(rootDir, file), original);
+      try {
+        if (read(file) !== original) {
+          writeFileSync(path.join(rootDir, file), original);
+        }
+      } catch {
+        process.stderr.write(`Could not restore ${file}; restore it with git.\n`);
+      }
     }
     for (const dir of dirs.reverse()) {
       rmSync(path.join(rootDir, dir), { recursive: true, force: true });

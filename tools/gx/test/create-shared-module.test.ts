@@ -11,11 +11,12 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, test } from 'node:test';
+import { afterEach, mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import errors from '@tryghost/errors';
 import { createSharedModule, wiredFiles } from '../create-shared-module.ts';
 
 const repo = fileURLToPath(new URL('../../..', import.meta.url));
@@ -291,4 +292,36 @@ test('restores every file it wrote when a later wiring write fails', () => {
   assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
   // The checkout is as it was, so the generator runs again.
   createSharedModule({ name, rootDir: root });
+});
+
+test('restores a wired file that a failed write left partly written', () => {
+  const root = fixture();
+  const before = snapshot(root);
+  const last = wiredFiles.at(-1)!;
+  // A write that truncates the file and then fails, as a full disk would.
+  const fs = createRequire(import.meta.url)('node:fs') as typeof import('node:fs');
+  const write = fs.writeFileSync;
+  const truncating: typeof write = (file, data, options) => {
+    if (file === path.join(root, last) && data !== before.at(-1)) {
+      write(file, '');
+      throw Object.assign(
+        new errors.InternalServerError({ message: 'ENOSPC: no space left on device' }),
+        {
+          code: 'ENOSPC',
+        },
+      );
+    }
+    return write(file, data, options);
+  };
+  mock.method(fs, 'writeFileSync', truncating);
+  // The generator imports writeFileSync by name, which follows fs only once synced.
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => createSharedModule({ name, rootDir: root }), /ENOSPC/);
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(snapshot(root), before);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
 });
