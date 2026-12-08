@@ -4,10 +4,12 @@ declare const opaqueBrand: unique symbol;
 
 /**
  * Marks a payload field as a non-plain/domain object passed through unparsed.
- * The brand is optional so producers can pass a plain `T` and subscribers can
- * read `T` without casts, while type-level checks detect `opaqueBrand` via `keyof`.
+ * It is any value of `T` except `null` or `undefined`, as `opaque()` checks at
+ * runtime. The unbranded member lets producers pass a plain value, even for
+ * `opaque<unknown>()`, and subscribers read it without casts; the branded member
+ * is what type-level checks detect via `keyof`.
  */
-export type Opaque<T> = (T & { readonly [opaqueBrand]?: true }) | (T & (null | undefined));
+export type Opaque<T> = NonNullable<T> | (NonNullable<T> & { readonly [opaqueBrand]?: true });
 
 type HasOpaqueMember<T> = 0 extends 1 & T
   ? false

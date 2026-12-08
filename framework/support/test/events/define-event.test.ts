@@ -108,6 +108,29 @@ describe('defineEvent and opaque', function () {
     assert.equal(explicitOptionalUndefined.success, true);
   });
 
+  it('types an opaque<unknown>() field as accepting what its runtime check accepts', function () {
+    const RawReceived = defineEvent({
+      name: 'raw.received',
+      schema: z.object({ raw: opaque<unknown>() }),
+    });
+    type RawPayload = EventPayload<typeof RawReceived>;
+
+    const valid: RawPayload = { raw: new Date() };
+    assert.equal(RawReceived.schema.safeParse(valid).success, true);
+
+    // @ts-expect-error A null value is rejected, as the runtime check rejects it.
+    const nullValue: RawPayload = { raw: null };
+    assert.equal(RawReceived.schema.safeParse(nullValue).success, false);
+
+    // @ts-expect-error An undefined value is rejected, as the runtime check rejects it.
+    const undefinedValue: RawPayload = { raw: undefined };
+    assert.equal(RawReceived.schema.safeParse(undefinedValue).success, false);
+
+    // @ts-expect-error A missing required key is rejected.
+    const missing: RawPayload = {};
+    assert.equal(RawReceived.schema.safeParse(missing).success, false);
+  });
+
   it('rejects opaque fields on serializable routes at compile time', function () {
     const PlainEvent = defineEvent({
       name: 'plain.event',
