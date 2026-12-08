@@ -151,18 +151,29 @@ describe('InMemoryMilestoneRepository', function () {
     );
 
     let stored;
-    const milestone = await Milestone.create({ type: 'arr', value: 3000, currency: 'gbp' });
 
-    await ownRepository.addMilestones('arr', 'gbp', async (given) => {
+    const decided = await ownRepository.addMilestones('arr', 'gbp', (given) => {
       stored = given;
-      return [milestone];
+      return [{ type: 'arr', value: 3000, currency: 'gbp', meta: { currentValue: 3100 } }];
     });
 
+    assert.equal(decided, true);
     assert.deepEqual(
       stored.milestones.map((item) => item.value),
       [2000, 1000],
     );
     assert.equal(stored.lastEmailSent.value, 2000);
     assert.equal((await ownRepository.getLatestByType('arr', 'gbp')).value, 3000);
+  });
+
+  it('Saves nothing when the decision cannot be made yet', async function () {
+    const dispatch = sinon.spy();
+    const ownRepository = new InMemoryMilestoneRepository({ DomainEvents: { dispatch } });
+
+    const decided = await ownRepository.addMilestones('members', null, () => null);
+
+    assert.equal(decided, false);
+    assert.deepEqual(await ownRepository.getAllByType('members', null), []);
+    sinon.assert.notCalled(dispatch);
   });
 });

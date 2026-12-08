@@ -1,9 +1,11 @@
-const Milestone = require('./milestone');
+/**
+ * @typedef {import('./milestone')} Milestone
+ */
 
 /**
  * @typedef {object} IMilestoneRepository
  * @prop {(milestone: Milestone) => Promise<void>} save
- * @prop {(type: 'arr'|'members', currency: string|null, decide: DecideMilestones) => Promise<void>} addMilestones
+ * @prop {(type: 'arr'|'members', currency: string|null, decide: DecideMilestones) => Promise<boolean>} addMilestones
  * @prop {(type: 'arr'|'members', [currency]: string|null) => Promise<Milestone>} getLatestByType
  * @prop {() => Promise<Milestone>} getLastEmailSent
  * @prop {(type: 'arr'|'members', [currency]: string|null) => Promise<Milestone[]>} getAllByType
@@ -16,7 +18,20 @@ const Milestone = require('./milestone');
  */
 
 /**
- * @typedef {(stored: StoredMilestones) => Promise<Milestone[]>} DecideMilestones
+ * @typedef {object} NewMilestone
+ * @prop {'arr'|'members'} type
+ * @prop {number} value
+ * @prop {string|null} currency
+ * @prop {{currentValue: number, reason?: string}} meta
+ * @prop {Date} [emailSentAt]
+ */
+
+/**
+ * Answers with the milestones to add, or with null when it cannot tell without
+ * knowing more. It must not wait for anything: a repository may call it while it
+ * holds its only database connection.
+ *
+ * @typedef {(stored: StoredMilestones) => NewMilestone[]|null} DecideMilestones
  */
 
 /**
@@ -72,11 +87,12 @@ module.exports = class MilestonesService {
   }
 
   /**
-   * @param {Milestone|null} [lastMilestoneSent]
+   * @param {Milestone|null|undefined} lastMilestoneSent
+   * @param {boolean} hasMembersImported
    *
-   * @returns {Promise<{shouldSendEmail: boolean, reason: string}>}
+   * @returns {{shouldSendEmail: boolean, reason: string}}
    */
-  async #shouldSendEmail(lastMilestoneSent) {
+  #shouldSendEmail(lastMilestoneSent, hasMembersImported) {
     let emailTooSoon = false;
     let reason = null;
     // Two cases in which we don't want to send an email
@@ -90,7 +106,6 @@ module.exports = class MilestonesService {
       emailTooSoon = differenceInDays <= this.#milestonesConfig.minDaysSinceLastEmail;
     }
 
-    const hasMembersImported = await this.#queries.hasImportedMembersInPeriod();
     const shouldSendEmail = !emailTooSoon && !hasMembersImported;
 
     if (!shouldSendEmail) {
@@ -110,10 +125,11 @@ module.exports = class MilestonesService {
    * @param {number[]} achieved.values ascending
    * @param {number} achieved.currentValue
    * @param {StoredMilestones} stored
+   * @param {boolean} [hasMembersImported] left out until an email turns out to be possible
    *
-   * @returns {Promise<Milestone[]>}
+   * @returns {NewMilestone[]|null} null when an email is possible and `hasMembersImported` is not known
    */
-  async #decideMilestones({ type, currency, values, currentValue }, stored) {
+  #decideMilestones({ type, currency, values, currentValue }, stored, hasMembersImported) {
     // We do not send an email when no previous milestones exist
     const isInitialRun = stored.milestones.length === 0;
     const latestMilestone = stored.milestones[0];
@@ -141,7 +157,14 @@ module.exports = class MilestonesService {
         // Do not send an email, but save it.
         meta.reason = 'skipped';
       } else {
-        const { shouldSendEmail, reason } = await this.#shouldSendEmail(stored.lastEmailSent);
+        if (hasMembersImported === undefined) {
+          return null;
+        }
+
+        const { shouldSendEmail, reason } = this.#shouldSendEmail(
+          stored.lastEmailSent,
+          hasMembersImported,
+        );
 
         if (shouldSendEmail) {
           emailSentAt = new Date();
@@ -152,10 +175,36 @@ module.exports = class MilestonesService {
         }
       }
 
-      milestones.push(await Milestone.create({ value, type, currency, meta, emailSentAt }));
+      milestones.push({ value, type, currency, meta, emailSentAt });
     }
 
     return milestones;
+  }
+
+  /**
+   * @param {object} achieved
+   * @param {'arr'|'members'} achieved.type
+   * @param {string|null} achieved.currency
+   * @param {number[]} achieved.values ascending
+   * @param {number} achieved.currentValue
+   *
+   * @returns {Promise<void>}
+   */
+  async #addMilestones(achieved) {
+    const { type, currency } = achieved;
+    const decided = await this.#repository.addMilestones(type, currency, (stored) =>
+      this.#decideMilestones(achieved, stored),
+    );
+
+    if (!decided) {
+      // Only now is an email possible. The import check reads a large table, so it is
+      // left until here, and it runs before the repository is asked again.
+      const hasMembersImported = await this.#queries.hasImportedMembersInPeriod();
+
+      await this.#repository.addMilestones(type, currency, (stored) =>
+        this.#decideMilestones(achieved, stored, hasMembersImported),
+      );
+    }
   }
 
   /**
@@ -186,17 +235,12 @@ module.exports = class MilestonesService {
           currentARRForCurrency.arr,
         );
 
-        await this.#repository.addMilestones('arr', defaultCurrency, (stored) =>
-          this.#decideMilestones(
-            {
-              type: 'arr',
-              currency: defaultCurrency,
-              values: achievedMilestones,
-              currentValue: currentARRForCurrency.arr,
-            },
-            stored,
-          ),
-        );
+        await this.#addMilestones({
+          type: 'arr',
+          currency: defaultCurrency,
+          values: achievedMilestones,
+          currentValue: currentARRForCurrency.arr,
+        });
 
         return await this.#repository.getLatestByType('arr', defaultCurrency);
       }
@@ -216,12 +260,12 @@ module.exports = class MilestonesService {
     // get the closest milestone we're over now
     const achievedMilestones = this.#getMatchedMilestones(membersMilestones, membersCount);
 
-    await this.#repository.addMilestones('members', null, (stored) =>
-      this.#decideMilestones(
-        { type: 'members', currency: null, values: achievedMilestones, currentValue: membersCount },
-        stored,
-      ),
-    );
+    await this.#addMilestones({
+      type: 'members',
+      currency: null,
+      values: achievedMilestones,
+      currentValue: membersCount,
+    });
 
     if (achievedMilestones.length) {
       return await this.#repository.getLatestByType('members', null);

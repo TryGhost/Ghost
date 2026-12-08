@@ -71,15 +71,22 @@ module.exports = class BookshelfMilestoneRepository {
    * @param {string|null} currency
    * @param {import('./milestones-service').DecideMilestones} decide
    *
-   * @returns {Promise<void>}
+   * @returns {Promise<boolean>} false when `decide` could not tell, and nothing was saved
    */
   async addMilestones(type, currency, decide) {
     const milestones = await this.getAllByType(type, currency);
     const lastEmailSent = await this.getLastEmailSent();
+    const decided = decide({ milestones, lastEmailSent });
 
-    for (const milestone of await decide({ milestones, lastEmailSent })) {
-      await this.save(milestone);
+    if (!decided) {
+      return false;
     }
+
+    for (const data of decided) {
+      await this.save(await Milestone.create(data));
+    }
+
+    return true;
   }
 
   /**
