@@ -1053,8 +1053,8 @@ jobs:
       # without workers for every other job in the run.
       NX_CI_EXECUTION_ENV: nx-workers
       NX_CLOUD_ULTRACACHE_MODE: 'on'
-      # Forwarded to the workers. Every attempt reuses the run's seed, so a
-      # retry can't hide an order-dependent test (see job_unit-tests).
+      # Forwarded to the workers so ghost's unit suite runs in the run's
+      # shuffled order (see job_unit-tests).
       GHOST_UNIT_TEST_SEED: ${{ github.run_id }}
       FORCE_COLOR: 0
       NX_SKIP_LOG_GROUPING: true
@@ -1086,8 +1086,11 @@ jobs:
 
       # On the instrumented leg ghost runs test:ci:unit, which writes the
       # coverage report as an Nx output, so it lands here even from a worker.
-      # Both commands are retried up to 3 attempts, for the vitest worker crash
-      # described in job_unit-tests; passed tasks are cache hits on retry.
+      # A failed task is not retried like job_unit-tests: it stops the workers,
+      # and Nx Cloud rejects a rerun in the same execution.
+      # "Unable to complete a run." means Nx Cloud couldn't run the command at
+      # all, such as "no downstream controllers available for resource class":
+      # wait and try the workers again, then run the tasks on this runner.
       # test:fixtures is job_stripe_fixtures' check.
       - name: Lint, typecheck and unit test projects
         env:
@@ -1097,15 +1100,20 @@ jobs:
           PROJECTS=$(printf '%s,%s' "$AFFECTED_PROJECTS" "$UNIT_TEST_PROJECTS" | tr ',' '\n' | awk 'NF && !seen[$0]++' | paste -sd, -)
 
           run_nx() {
-            for attempt in 1 2 3; do
-              timeout 25m pnpm nx run-many "$@" && return 0
-              if [ "${attempt}" -lt 3 ]; then
-                echo "::warning::nx run-many $* attempt ${attempt} failed — retrying"
-              else
-                echo "::error::nx run-many $* failed after ${attempt} attempts — no more retries"
+            local log
+            log=$(mktemp)
+            for wait in 30 90 local; do
+              timeout 25m pnpm nx run-many "$@" 2>&1 | tee "$log"
+              [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
+              grep -q 'Unable to complete a run\.' "$log" || return 1
+              if [ "$wait" = local ]; then
+                echo "::warning::Nx Cloud couldn't run nx run-many $*; running it on this runner"
+                NX_CLOUD_DISTRIBUTED_EXECUTION=false timeout 25m pnpm nx run-many "$@"
+                return
               fi
+              echo "::warning::Nx Cloud couldn't run nx run-many $*; trying again in ${wait}s"
+              sleep "$wait"
             done
-            return 1
           }
 
           # Both commands below start at once; build the project graph first
