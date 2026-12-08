@@ -1,8 +1,6 @@
-import populateEditor from '../../../utils/storybook/populate-storybook-editor';
-import {BASIC_NODES, MINIMAL_NODES} from '../../../index.js';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from './../CardWrapper';
 import {ToggleCard} from './ToggleCard';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -38,27 +36,23 @@ const story = {
 export default story;
 
 const Template = ({display, heading, content, ...args}) => {
-    const headingEditor = createNestedEditor(MINIMAL_NODES);
-    populateEditor({editor: headingEditor, initialHtml: `${heading}`});
-
-    const contentEditor = createNestedEditor(BASIC_NODES);
-    populateEditor({editor: contentEditor, initialHtml: `${content}`});
-
     return (
-        <div className="kg-prose">
-            <div className="not-kg-prose mx-auto my-8 min-w-[initial] max-w-[740px] py-10">
-                <CardWrapper {...display}>
-                    <ToggleCard {...display} {...args} contentEditor={contentEditor} headingEditor={headingEditor} />
-                </CardWrapper>
-            </div>
-            <div className="w-full bg-black py-10">
-                <div className="not-kg-prose dark mx-auto my-8 min-w-[initial] max-w-[740px]">
+        <CardNodeStory node={{type: 'toggle', heading, content}} {...display}>
+            <div className="kg-prose">
+                <div className="not-kg-prose mx-auto my-8 min-w-[initial] max-w-[740px] py-10">
                     <CardWrapper {...display}>
-                        <ToggleCard {...display} {...args} contentEditor={contentEditor} headingEditor={headingEditor} />
+                        <ToggleCard {...display} {...args} />
                     </CardWrapper>
                 </div>
+                <div className="w-full bg-black py-10">
+                    <div className="not-kg-prose dark mx-auto my-8 min-w-[initial] max-w-[740px]">
+                        <CardWrapper {...display}>
+                            <ToggleCard {...display} {...args} />
+                        </CardWrapper>
+                    </div>
+                </div>
             </div>
-        </div>
+        </CardNodeStory>
     );
 };
 

@@ -1,8 +1,10 @@
 import {TextNode} from 'lexical';
 import {useEffect} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {CardFieldBehaviour} from '../utils/card-fields';
+import type {LexicalNode} from 'lexical';
 
-function replacementStringTransform(node) {
+function replacementStringTransform(node: TextNode, $isInField: (node: LexicalNode) => boolean) {
     if (node.hasFormat('code')) { // prevent infinite loop
         return;
     }
@@ -10,7 +12,7 @@ function replacementStringTransform(node) {
     // const replacementString = textContent.match(/{.*?}/)?.[0];
     const replacementString = textContent.match(/\{(\w*?)(?:,? *"(.*?)")?\}/)?.[0];
 
-    if (!replacementString) {
+    if (!replacementString || !$isInField(node)) {
         return;
     }
     // split the text content into an array including the matched string
@@ -28,13 +30,17 @@ function replacementStringTransform(node) {
     node.remove();
 }
 
-function useReplacementStrings(editor) {
-    useEffect(() => {
-        return editor.registerNodeTransform(TextNode, replacementStringTransform);
-    }, [editor]);
-}
+// Text typed as `{first_name}` or `{first_name, "there"}` becomes a
+// replacement string, shown as code. A card field declares this as one of its
+// behaviours; an editor whose whole content has them uses the plugin below.
+export const replacementStrings: CardFieldBehaviour = (editor, $isInField) => {
+    return editor.registerNodeTransform(TextNode, node => replacementStringTransform(node, $isInField));
+};
+
+const $everyNode = () => true;
 
 export default function ReplacementStringsPlugin() {
     const [editor] = useLexicalComposerContext();
-    return useReplacementStrings(editor);
+    useEffect(() => replacementStrings(editor, $everyNode), [editor]);
+    return null;
 }
