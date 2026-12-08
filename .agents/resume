@@ -39,12 +39,12 @@ set +e
             # No block yet: append it after a blank line
             { cat "$guidance"; if [[ -s "$guidance" ]]; then echo; fi; printf '%s\n%s\n%s\n' "$begin" "$block" "$end"; } >"$next"
         else
-            # Replace the block where it is, keeping what comes before and after it
-            BLOCK="$begin"$'\n'"$block"$'\n'"$end" awk -v b="$begin" -v e="$end" '
-                $0 == b { print ENVIRON["BLOCK"]; skip = 1; next }
-                $0 == e { skip = 0; next }
-                !skip
-            ' "$guidance" >"$next"
+            # Replace the block where it is, copying the text before and after it byte for byte
+            {
+                head -n "$((begins - 1))" "$guidance"
+                printf '%s\n%s\n%s\n' "$begin" "$block" "$end"
+                tail -n "+$((ends + 1))" "$guidance"
+            } >"$next"
         fi
         if ! cmp -s "$next" "$guidance"; then
             chmod --reference="$guidance" "$next"
