@@ -187,7 +187,7 @@ catalog:
   jsdom: 30.0.1
   jsonc-parser: 3.3.1
   jsonrepair: 3.15.0
-  inquirer: 14.3.1
+  inquirer: 14.3.2
   jsonwebtoken: 9.0.3
   juice: 11.1.1
   knex: 3.3.0
