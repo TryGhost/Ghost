@@ -35,7 +35,8 @@ function getRedirectUrl(query) {
 }
 
 function authenticatePrivateSession(req, res, next) {
-  if (privateSiteAccess.hasAccess(req)) {
+  // A grant in the header opens this request only, without starting a session
+  if (privateSiteAccess.hasAccess(req) || privateSiteAccess.hasGrantHeader(req)) {
     return next();
   } else {
     let redirectUrl = urlUtils.urlFor({ relativeUrl: privateRoute });
@@ -97,6 +98,23 @@ const privateBlogging = {
 
       next();
     });
+  },
+
+  exchangeGrant: function exchangeGrant(req, res, next) {
+    if (!res.isPrivateBlog || !privateSiteAccess.grantAccessWithGrant(req, req.query.grant)) {
+      return next();
+    }
+
+    if (req.secure) {
+      // Partitioned keeps the session working in a frame on another site
+      req.sessionOptions.partitioned = true;
+    } else {
+      // SameSite=None needs Secure, so a site on http gets Lax
+      req.sessionOptions.sameSite = 'lax';
+    }
+
+    res.set('Cache-Control', 'no-store');
+    return res.redirect(urlUtils.urlFor({ relativeUrl: getRedirectUrl(req.query) }));
   },
 
   // This is here so a call to /private/ after a session is verified will redirect to home;

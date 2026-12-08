@@ -7,6 +7,7 @@ const { assertExists } = require('../../../../utils/assertions');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const config = require('../../../../../core/shared/config');
 const privateBlogging = require('../../../../../core/frontend/apps/private-blogging/lib/middleware');
+const privateSiteAccess = require('../../../../../core/shared/private-site-access');
 
 const SESSION_SECRET = 'test-theme-session-secret';
 
@@ -524,6 +525,134 @@ describe('Private Blogging', function () {
         it('redirectPrivateToHomeIfLoggedIn should redirect to home', function () {
           privateBlogging.redirectPrivateToHomeIfLoggedIn(req, res, next);
           sinon.assert.called(res.redirect);
+        });
+      });
+    });
+
+    describe('With a grant', function () {
+      let grant;
+
+      beforeEach(function () {
+        grant = privateSiteAccess.createGrant().grant;
+        req.headers = {};
+        res.set = sinon.spy();
+      });
+
+      describe('in the request header', function () {
+        it('filterPrivateRoutes lets the request through without a session', function () {
+          req.path = req.url = '/welcome/';
+          req.headers['x-ghost-private-grant'] = grant;
+
+          privateBlogging.filterPrivateRoutes(req, res, next);
+          sinon.assert.calledOnceWithExactly(next);
+          sinon.assert.notCalled(res.redirect);
+          assert.deepEqual(req.session, {});
+        });
+
+        it('handle404 passes the 404 on', function () {
+          const err = new errors.NotFoundError();
+          req.path = req.url = '/missing/';
+          req.headers['x-ghost-private-grant'] = grant;
+
+          privateBlogging.handle404(err, req, res, next);
+          sinon.assert.calledOnceWithExactly(next, err);
+          sinon.assert.notCalled(res.redirect);
+        });
+
+        it('filterPrivateRoutes redirects with a bad grant', function () {
+          const badGrant = `${grant.slice(0, -1)}${grant.endsWith('0') ? '1' : '0'}`;
+          req.path = req.url = '/welcome/';
+          req.headers['x-ghost-private-grant'] = badGrant;
+
+          privateBlogging.filterPrivateRoutes(req, res, next);
+          sinon.assert.notCalled(next);
+          sinon.assert.calledWith(res.redirect, '/private/?r=%2Fwelcome%2F');
+        });
+
+        it('filterPrivateRoutes redirects once the access code changes', function () {
+          settingsStub.withArgs('password').returns('newpassword');
+          req.path = req.url = '/welcome/';
+          req.headers['x-ghost-private-grant'] = grant;
+
+          privateBlogging.filterPrivateRoutes(req, res, next);
+          sinon.assert.notCalled(next);
+          sinon.assert.calledWith(res.redirect, '/private/?r=%2Fwelcome%2F');
+        });
+      });
+
+      describe('exchanged at /private/', function () {
+        beforeEach(function () {
+          req.sessionOptions = {};
+        });
+
+        it('starts a session and redirects to r without caching', function () {
+          req.query = { grant, r: encodeURIComponent('/welcome/?ref=email') };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          sinon.assert.notCalled(next);
+          sinon.assert.calledOnceWithExactly(res.redirect, '/welcome/?ref=email');
+          sinon.assert.calledWith(res.set, 'Cache-Control', 'no-store');
+          assert.equal(req.session.token, hash('rightpassword', req.session.salt));
+          assert.equal(req.sessionOptions.partitioned, undefined);
+          assert.equal(req.sessionOptions.sameSite, 'lax');
+        });
+
+        it('sets a partitioned cookie over https', function () {
+          req.secure = true;
+          req.query = { grant, r: '/' };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          sinon.assert.calledOnceWithExactly(res.redirect, '/');
+          assert.equal(req.sessionOptions.partitioned, true);
+          assert.equal(req.sessionOptions.sameSite, undefined);
+        });
+
+        it('keeps the redirect on the site when r names another site', function () {
+          for (const r of ['https://example.com/welcome/', '//example.com/welcome/']) {
+            res.redirect = sinon.spy();
+            req.query = { grant, r: encodeURIComponent(r) };
+
+            privateBlogging.exchangeGrant(req, res, next);
+            sinon.assert.calledOnceWithExactly(res.redirect, '/welcome/');
+          }
+        });
+
+        it('redirects to / without r', function () {
+          req.query = { grant };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          sinon.assert.calledOnceWithExactly(res.redirect, '/');
+        });
+
+        it('continues to the access code page with a bad grant', function () {
+          req.query = { grant: 'bad-grant', r: '/' };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          sinon.assert.calledOnceWithExactly(next);
+          sinon.assert.notCalled(res.redirect);
+          assert.deepEqual(req.session, {});
+        });
+
+        it('continues to the access code page with an expired grant', function () {
+          const clock = sinon.useFakeTimers(Date.now() + 61 * 1000);
+          req.query = { grant, r: '/' };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          clock.restore();
+          sinon.assert.calledOnceWithExactly(next);
+          assert.deepEqual(req.session, {});
+        });
+
+        it('continues when the grant is repeated in the query', function () {
+          req.query = { grant: [grant, grant], r: '/' };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          sinon.assert.calledOnceWithExactly(next);
+        });
+
+        it('continues without a grant', function () {
+          privateBlogging.exchangeGrant(req, res, next);
+          sinon.assert.calledOnceWithExactly(next);
         });
       });
     });

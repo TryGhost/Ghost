@@ -4,6 +4,7 @@
     { "name": "m", "reason": "Link tracking" },
     { "name": "v", "reason": "Asset invalidation" },
     { "name": "r", "reason": "Password-protected site redirects" },
+    { "name": "grant", "reason": "Password-protected site access from Admin" },
     { "name": "token", "reason": "Members API authentication" },
     { "name": "action", "reason": "Unsubscribe links" },
     { "name": "ssml", "reason": "Ghost SSO" },
