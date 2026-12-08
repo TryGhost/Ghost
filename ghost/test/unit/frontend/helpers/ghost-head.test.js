@@ -1703,6 +1703,47 @@ describe('{{ghost_head}} helper', function () {
       assert.doesNotMatch(rendered, /src="false"/);
       assert.doesNotMatch(rendered, /data-ghost=/);
     });
+
+    it('does not name a telemetry path on the portal script by default', async function () {
+      getStub.withArgs('members_enabled').returns(true);
+
+      const rendered = (
+        await ghost_head(
+          testUtils.createHbsResponse({
+            locals: {
+              relativeUrl: '/',
+              context: ['home', 'index'],
+              safeVersion: '4.3',
+            },
+          }),
+        )
+      ).toString();
+
+      assert.match(rendered, /data-ghost=/);
+      assert.doesNotMatch(rendered, /data-telemetry=/);
+    });
+
+    it('names the configured telemetry path on the portal script', async function () {
+      getStub.withArgs('members_enabled').returns(true);
+      configUtils.set({ 'portal:telemetry': '/.ghost/telemetry/v1/logs' });
+
+      const rendered = (
+        await ghost_head(
+          testUtils.createHbsResponse({
+            locals: {
+              relativeUrl: '/',
+              context: ['home', 'index'],
+              safeVersion: '4.3',
+            },
+          }),
+        )
+      ).toString();
+
+      assert.match(
+        rendered,
+        /<script defer src="[^"]*portal[^"]*"[^>]* data-telemetry="\/\.ghost\/telemetry\/v1\/logs"[^>]*><\/script>/,
+      );
+    });
   });
 
   describe('search scripts', function () {

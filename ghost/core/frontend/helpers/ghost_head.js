@@ -199,6 +199,10 @@ function getMembersHelper(data, frontendKey, excludeList) {
       if (colorString) {
         attributes['accent-color'] = colorString;
       }
+      const telemetry = config.get('portal:telemetry');
+      if (telemetry) {
+        attributes.telemetry = telemetry;
+      }
       const dataAttributes = getDataAttributes(attributes);
       membersHelper += `<script defer src="${scriptUrl}" ${dataAttributes} crossorigin="anonymous"></script>`;
     }
