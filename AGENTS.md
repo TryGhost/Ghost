@@ -30,7 +30,10 @@ Start with:
   servers running. Before you finish, stop a stack you started only to check
   your own work with `pnpm dev:down`; leave running one the user asked for.
   Subagents always stop theirs, which otherwise run until the parent session
-  exits.
+  exits. In an Amp orb, the `ghost` service in `.amp/services.yaml` already
+  runs `pnpm dev` in this checkout and `pnpm dev:up` waits on it until it
+  times out, so run `amp orb service stop ghost` before you switch branches
+  or run `pnpm dev:up`.
 - Use `pnpm check` as the default full validation command. Browser E2E tests
   run separately; follow the testing guide.
 - Run type checks and focused tests through Nx, such as
