@@ -25,6 +25,20 @@ export default defineService('Collaboration', {
           updatedAt: post.get('updated_at'),
         };
       },
+      // Through the model, so the body is rendered and revisions are made by the
+      // model's own rules. `updated_at` in the data is what makes the model's
+      // collision check apply: it refuses the save if the row has moved on.
+      async save({ id, lexical, updatedAt, userId, saveRevision }) {
+        const post = await models.Post.edit(
+          { lexical, updated_at: updatedAt },
+          {
+            id,
+            context: userId ? { user: userId } : { internal: true },
+            save_revision: saveRevision,
+          },
+        );
+        return { updatedAt: post.get('updated_at') };
+      },
     };
 
     return new CollaborationService({
@@ -37,6 +51,7 @@ export default defineService('Collaboration', {
       // fields are kept in it
       isEnabled: () => labs.isSet('editorCollaboration') && labs.isSet('editorCardFields'),
       getAdminOrigin: () => urlUtils.getAdminOrigin(),
+      events: require('../../lib/common/events'),
       logging: require('@tryghost/logging'),
     });
   },

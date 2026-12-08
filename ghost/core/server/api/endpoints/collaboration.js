@@ -8,6 +8,7 @@ const messages = {
   notFound: 'Resource not found',
   staffOnly: 'Editing together requires a staff user',
   postRequired: 'A post id is required',
+  noRoom: 'Nobody is editing this post together.',
 };
 
 /**
@@ -47,6 +48,28 @@ const controller = {
         postId,
         format,
       });
+    },
+  },
+
+  // Saves what the people editing a post have typed, now, and answers with the
+  // post's `updated_at` afterwards. Browsers in a room never send the body
+  // themselves, so this is what an explicit save, a preview and the moment before
+  // publishing call. With `save_revision` the save is also kept in the post's history.
+  save: {
+    headers: { cacheInvalidate: false },
+    statusCode: 200,
+    permissions: requireEditorOfPost,
+    async query(frame) {
+      const { post_id: postId, save_revision: saveRevision } = frame.data.collaboration[0];
+      const saved = await collaboration.service.saveNow({
+        userId: frame.options.context.user,
+        postId,
+        saveRevision: saveRevision === true,
+      });
+      if (!saved) {
+        throw new errors.NotFoundError({ message: tpl(messages.noRoom) });
+      }
+      return saved;
     },
   },
 };

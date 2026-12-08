@@ -18,6 +18,8 @@ const REFUSED_FOR_APPS = [
   'authentication.resetPassword',
   'authentication.setup',
   'authentication.updateSetup',
+  'collaboration.createTicket',
+  'collaboration.save',
   'config.read',
   'featurebase.token',
   'files.upload',

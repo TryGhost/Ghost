@@ -1,11 +1,17 @@
+import { EventEmitter } from 'node:events';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
+import errors from '@tryghost/errors';
 import { JSDOM } from 'jsdom';
-import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import * as codec from '@tryghost/kg-card-fields';
 import { createLoggingFake } from '../../../../utils/logging-utils';
+import {
+  createCollaborationClient,
+  until,
+  type Client,
+} from '../../../../utils/collaboration-client';
 import {
   CollaborationService,
   type CollaborationLimits,
@@ -16,6 +22,9 @@ import {
 export const ADMIN_ORIGIN = 'http://admin.ghost.test';
 
 const { window } = new JSDOM();
+
+export { until };
+export type { Client };
 
 /** A stored post body with one paragraph and one callout. */
 export function storedBody(text = 'Stored paragraph'): string {
@@ -65,23 +74,6 @@ export function firstParagraphText(lexical: unknown): string {
   return (body.root.children[0].children ?? []).map((child) => child.text ?? '').join('');
 }
 
-export interface Client {
-  doc: Y.Doc;
-  provider: HocuspocusProvider;
-  socket: HocuspocusProviderWebsocket;
-  /** What the server said to the room, parsed. */
-  messages: Array<Record<string, unknown>>;
-  /** Why the server turned this client away, if it did. */
-  refusals: string[];
-  /** The close code and reason of each socket this client has had closed. */
-  closes: Array<{ code: number; reason: string }>;
-  syncedCount: number;
-  /** The document as the stored post it would be saved as. */
-  read(): unknown;
-  /** Types at the start of the first paragraph, as an editor would. */
-  type(text: string): void;
-}
-
 /**
  * A collaboration service on a real HTTP server, with posts kept in a map, and
  * clients that connect to it as a browser's provider does.
@@ -97,6 +89,37 @@ export async function createHarness({
     // @ts-expect-error an ES module with no types of its own; YjsLibraries describes it
     '../../../../../core/server/lib/yjs-libraries.mjs'
   );
+
+  const events = new EventEmitter();
+  const saves: Array<{
+    id: string;
+    lexical: string;
+    userId: string | null;
+    saveRevision: boolean;
+  }> = [];
+  let failNextSave: Error | null = null;
+
+  /** A post as the model's events carry it, with what it was before the save. */
+  const modelOf = (post: CollaborationPost, before: Partial<Record<string, unknown>> = {}) => {
+    const now: Record<string, unknown> = {
+      status: post.status,
+      lexical: post.lexical,
+      updated_at: post.updatedAt,
+    };
+    return {
+      id: post.id,
+      get: (field: string) => now[field],
+      previous: (field: string) => (field in before ? before[field] : now[field]),
+    };
+  };
+
+  /** Something other than the room saves the post, as the API or an integration does. */
+  function saveFromOutside(id: string, change: Partial<CollaborationPost>) {
+    const post = posts.get(id)!;
+    const before = { status: post.status, lexical: post.lexical };
+    Object.assign(post, change, { updatedAt: new Date(post.updatedAt.getTime() + 1000) });
+    events.emit('post.edited', modelOf(post, before));
+  }
 
   let seeds = 0;
   const service = new CollaborationService({
@@ -115,7 +138,27 @@ export async function createHarness({
         const post = posts.get(id);
         return post ? { ...post } : null;
       },
+      // The model's rule: a save names the version it was made from, and is
+      // refused when the post has moved on
+      async save({ id, lexical, updatedAt, userId, saveRevision }) {
+        const post = posts.get(id);
+        if (!post || post.updatedAt.getTime() !== updatedAt.getTime()) {
+          throw new errors.UpdateCollisionError({ message: 'Saving failed!' });
+        }
+        if (failNextSave) {
+          const failure = failNextSave;
+          failNextSave = null;
+          throw failure;
+        }
+        const previous = post.lexical;
+        post.lexical = lexical;
+        post.updatedAt = new Date(post.updatedAt.getTime() + 1000);
+        saves.push({ id, lexical, userId, saveRevision: saveRevision === true });
+        events.emit('post.edited', modelOf(post, { lexical: previous }));
+        return { updatedAt: post.updatedAt };
+      },
     },
+    events,
     isEnabled: enabled,
     getAdminOrigin: () => ADMIN_ORIGIN,
     logging,
@@ -158,61 +201,14 @@ export async function createHarness({
 
   /**
    * Connects a client to a room. `getToken` is asked on every connection, as the
-   * browser's provider asks Ghost Admin; by default it gets a new ticket each time.
+   * browser's provider asks Ghost Admin.
    */
-  function connect({
-    room,
-    getToken,
-    origin = ADMIN_ORIGIN,
-  }: {
+  function connect(options: {
     room: string;
     getToken: () => Promise<string>;
     origin?: string | null;
-  }): Client {
-    const doc = new Y.Doc();
-    // a WebSocket that says where it comes from, as a browser's does
-    class BrowserSocket extends WebSocket {
-      constructor(url: string) {
-        super(url, (origin === null ? {} : { headers: { Origin: origin } }) as never);
-      }
-    }
-    const socket = new HocuspocusProviderWebsocket({
-      url: endpoint,
-      preserveTrailingSlash: true,
-      WebSocketPolyfill: BrowserSocket,
-      // reconnect quickly, so tests of reconnection don't wait
-      delay: 50,
-      minDelay: 50,
-      maxDelay: 200,
-    });
-    const client: Client = {
-      doc,
-      socket,
-      messages: [],
-      refusals: [],
-      closes: [],
-      syncedCount: 0,
-      provider: undefined as never,
-      read: () => codec.withDom(window, () => codec.readDocument(doc, Y)),
-      type(text) {
-        const paragraph = doc.get('root', Y.XmlText).toDelta()[0].insert as Y.XmlText;
-        // offset 1: after the paragraph's first text node marker
-        paragraph.insert(1, text);
-      },
-    };
-    client.provider = new HocuspocusProvider({
-      websocketProvider: socket,
-      name: room,
-      document: doc,
-      token: getToken,
-      onSynced: () => {
-        client.syncedCount += 1;
-      },
-      onStateless: ({ payload }) => client.messages.push(JSON.parse(payload)),
-      onAuthenticationFailed: ({ reason }) => client.refusals.push(reason),
-      onClose: ({ event }) => client.closes.push({ code: event.code, reason: event.reason }),
-    });
-    client.provider.attach();
+  }) {
+    const client = createCollaborationClient({ endpoint, origin: ADMIN_ORIGIN, ...options });
     clients.push(client);
     return client;
   }
@@ -265,8 +261,7 @@ export async function createHarness({
 
   async function close() {
     for (const client of clients.splice(0)) {
-      client.provider.destroy();
-      client.socket.destroy();
+      client.leave();
     }
     await service.stop();
     cutSockets();
@@ -282,6 +277,12 @@ export async function createHarness({
     logging,
     endpoint,
     seedCount: () => seeds,
+    saves,
+    events,
+    saveFromOutside,
+    failNextSave(error: Error) {
+      failNextSave = error;
+    },
     addPost,
     ticketFor,
     connect,
@@ -290,19 +291,6 @@ export async function createHarness({
     handshake,
     close,
   };
-}
-
-/** Waits for something another party does over the network. */
-export async function until(condition: () => boolean, timeoutMs = 4000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!condition()) {
-    if (Date.now() > deadline) {
-      throw new Error(`Timed out waiting for: ${condition.toString()}`);
-    }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10);
-    });
-  }
 }
 
 export const wait = (ms: number) =>

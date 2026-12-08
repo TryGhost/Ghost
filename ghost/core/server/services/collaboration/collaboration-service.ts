@@ -29,6 +29,7 @@ import type * as Yjs from 'yjs';
 
 const messages = {
   notDraft: 'Only drafts can be edited together.',
+  roomEnded: 'The post was changed elsewhere. Reload it to keep editing.',
   notFound: 'Post not found.',
   formatMismatch:
     'This editor is a different version from the one others are using. Reload Ghost Admin to keep editing with them.',
@@ -42,10 +43,36 @@ export interface CollaborationPost {
   updatedAt: Date;
 }
 
-/** How the service reads posts. Saving is added with the save path. */
+/** How the service reads and writes posts. */
 export interface CollaborationPosts {
   /** The post with this id, or null when there is none or it is not a post. */
   find(id: string): Promise<CollaborationPost | null>;
+  /**
+   * Saves a post's body if the post is still as it was at `updatedAt`, and answers
+   * with its new `updatedAt`. When the post has changed since, it saves nothing
+   * and rejects with an UpdateCollisionError.
+   */
+  save(change: {
+    id: string;
+    lexical: string;
+    updatedAt: Date;
+    /** Who the save, and any revision it makes, is attributed to. */
+    userId: string | null;
+    saveRevision?: boolean;
+  }): Promise<{ updatedAt: Date }>;
+}
+
+/** A post as Ghost's model events hand it over. */
+export interface ChangedPost {
+  id: string;
+  get(field: string): unknown;
+  previous(field: string): unknown;
+}
+
+/** Ghost's event bus, for the events the service listens to. */
+export interface PostEvents {
+  on(event: string, listener: (post: ChangedPost) => void): unknown;
+  off(event: string, listener: (post: ChangedPost) => void): unknown;
 }
 
 /** The Yjs libraries, which have to be loaded as ES modules; see lib/yjs-libraries.mjs. */
@@ -83,6 +110,10 @@ export interface CollaborationLimits {
   maxSocketsPerUser: number;
   /** The largest WebSocket message accepted, in bytes. */
   maxPayloadBytes: number;
+  /** How long after the last change a room is saved. */
+  saveDebounceMs: number;
+  /** The longest a room that keeps changing goes without a save. */
+  saveMaxWaitMs: number;
 }
 
 export const DEFAULT_LIMITS: CollaborationLimits = {
@@ -92,6 +123,8 @@ export const DEFAULT_LIMITS: CollaborationLimits = {
   maxSocketsPerUser: 8,
   // a whole post pasted at once is one message; images travel as URLs
   maxPayloadBytes: 2 * 1024 * 1024,
+  saveDebounceMs: 2_000,
+  saveMaxWaitMs: 10_000,
 };
 
 export interface CollaborationServiceDeps {
@@ -104,7 +137,8 @@ export interface CollaborationServiceDeps {
   isEnabled: () => boolean;
   /** The origin Ghost Admin is served from. */
   getAdminOrigin: () => string;
-  logging: Pick<GhostLogger, 'info' | 'warn'>;
+  events: PostEvents;
+  logging: Pick<GhostLogger, 'info' | 'warn' | 'error'>;
   limits?: Partial<CollaborationLimits>;
 }
 
@@ -144,6 +178,16 @@ interface Room {
   lingerTimer: NodeJS.Timeout | null;
   /** A room that has ended lets nobody in and may be unloaded. */
   ended: boolean;
+  /** The post's `updated_at` as the room last saw it: what its next save is checked against. */
+  updatedAt: Date | null;
+  /** The body the room last saved, so that it saves only what has changed. */
+  savedLexical: string | null;
+  /** True while a save of the room's own is with the model, to tell it from anyone else's. */
+  isSaving: boolean;
+  /** The last user known to have typed, for saves that no connection asked for. */
+  lastEditor: string | null;
+  /** Saves run one at a time: each is checked against the `updated_at` the one before produced. */
+  saving: Promise<unknown>;
 }
 
 /** What Hocuspocus carries with each connection, as its `context`. */
@@ -197,6 +241,8 @@ export class CollaborationService {
     this.hocuspocus = new HocuspocusClass({
       name: 'ghost-collaboration',
       quiet: true,
+      debounce: this.limits.saveDebounceMs,
+      maxDebounce: this.limits.saveMaxWaitMs,
       onAuthenticate: async ({ token, documentName, context }) =>
         this.admit(token, documentName, context as ConnectionContext),
       connected: async ({ documentName, context }) => {
@@ -207,6 +253,15 @@ export class CollaborationService {
       },
       onLoadDocument: async ({ document, documentName }) => {
         await this.loadRoom(documentName, document);
+      },
+      // Hocuspocus calls this a short while after the document last changed, at
+      // least every ten seconds while it keeps changing, and when the last person
+      // leaves
+      onStoreDocument: async ({ documentName, lastContext }) => {
+        const room = this.roomNamed(documentName);
+        if (room) {
+          await this.saveRoom(room, { userId: (lastContext as ConnectionContext)?.userId });
+        }
       },
       beforeUnloadDocument: async ({ documentName }) => {
         // Hocuspocus unloads a document as soon as its last connection closes. A room
@@ -226,6 +281,9 @@ export class CollaborationService {
     });
 
     const hocuspocus = this.hocuspocus;
+    this.deps.events.on('post.edited', this.postEdited);
+    this.deps.events.on('post.deleted', this.postDeleted);
+
     this.websockets = crossws({
       serverOptions: { maxPayload: this.limits.maxPayloadBytes },
       // The same wiring as Hocuspocus's own server (its Server.ts), on Ghost's
@@ -283,7 +341,11 @@ export class CollaborationService {
   }
 
   async stop() {
+    this.deps.events.off('post.edited', this.postEdited);
+    this.deps.events.off('post.deleted', this.postDeleted);
     this.closeSockets();
+    // what people typed since the last save is only in memory
+    await Promise.all([...this.rooms.values()].map((room) => this.saveRoom(room)));
     for (const room of [...this.rooms.values()]) {
       room.ended = true;
       this.forget(room);
@@ -348,6 +410,34 @@ export class CollaborationService {
     });
   }
 
+  /**
+   * Saves a post's room now, for a request that needs the stored post to be current:
+   * an explicit save, a preview, the moment before publishing. Answers with the
+   * post's `updated_at` afterwards, or null when the post has no room.
+   */
+  async saveNow({
+    postId,
+    userId,
+    saveRevision,
+  }: {
+    postId: string;
+    userId: string;
+    saveRevision?: boolean;
+  }): Promise<{ updated_at: Date } | null> {
+    const room = this.rooms.get(postId);
+    if (!room || !room.loaded) {
+      return null;
+    }
+    await this.saveRoom(room, { userId, saveRevision });
+    if (room.ended || !room.updatedAt) {
+      throw new errors.ConflictError({
+        message: tpl(messages.roomEnded),
+        code: 'COLLABORATION_ROOM_ENDED',
+      });
+    }
+    return { updated_at: room.updatedAt };
+  }
+
   /** The number of rooms held, for tests and metrics. */
   get roomCount(): number {
     return this.rooms.size;
@@ -405,6 +495,11 @@ export class CollaborationService {
       createdAt: Date.now(),
       lingerTimer: null,
       ended: false,
+      updatedAt: null,
+      savedLexical: null,
+      isSaving: false,
+      lastEditor: null,
+      saving: Promise.resolve(),
     };
     this.rooms.set(postId, room);
     return room;
@@ -466,7 +561,7 @@ export class CollaborationService {
     room.sockets.delete(socket);
     if (room.sockets.size === 0) {
       this.clearLinger(room);
-      room.lingerTimer = setTimeout(() => this.lingerExpired(room), this.limits.lingerMs);
+      room.lingerTimer = setTimeout(() => void this.lingerExpired(room), this.limits.lingerMs);
       // a waiting room must not keep Ghost from exiting
       room.lingerTimer.unref();
     }
@@ -480,8 +575,9 @@ export class CollaborationService {
   }
 
   /** Nobody came back: the room is dropped, and the next visit builds a new one. */
-  private lingerExpired(room: Room) {
+  private async lingerExpired(room: Room) {
     room.lingerTimer = null;
+    await this.saveRoom(room);
     if (room.sockets.size > 0 || room.ended) {
       return;
     }
@@ -518,10 +614,128 @@ export class CollaborationService {
       this.forget(room);
       throw refusal(REFUSALS.roomEnded);
     }
-    const { codec, domWindow } = this.deps;
-    codec.withDom(domWindow, () => codec.seedDocument(document, post.lexical as string));
+    const { codec, domWindow, libraries } = this.deps;
+    // The document as it would be saved straight away, before anyone has typed. A
+    // save is only made once the document differs from this, so opening a post
+    // with others doesn't by itself rewrite it.
+    room.savedLexical = codec.withDom(domWindow, () => {
+      codec.seedDocument(document, post.lexical as string);
+      return JSON.stringify(codec.readDocument(document, libraries.Y));
+    });
+    room.updatedAt = post.updatedAt;
     room.loaded = true;
   }
+
+  /**
+   * Saves the room's document as the post's body, if it differs from what the room
+   * last saved.
+   *
+   * The save is checked against the `updated_at` the room last saw, as every other
+   * writer of a post is. If the post has changed underneath, the room no longer
+   * holds the post's content plus people's edits but a fork of it, and writing it
+   * would undo whatever changed the post. The room ends instead and saves nothing.
+   */
+  private saveRoom(
+    room: Room,
+    { userId, saveRevision = false }: { userId?: string; saveRevision?: boolean } = {},
+  ): Promise<void> {
+    if (userId) {
+      room.lastEditor = userId;
+    }
+    const save = async () => {
+      const document = this.hocuspocus?.documents.get(room.name);
+      if (!document || room.ended || !room.loaded || !room.updatedAt) {
+        return;
+      }
+      const { codec, domWindow, libraries, posts } = this.deps;
+      const lexical = JSON.stringify(
+        codec.withDom(domWindow, () => codec.readDocument(document, libraries.Y)),
+      );
+      if (lexical === room.savedLexical && !saveRevision) {
+        return;
+      }
+      try {
+        // the model's event for this save arrives while the save is still awaited
+        room.isSaving = true;
+        const { updatedAt } = await posts
+          .save({
+            id: room.postId,
+            lexical,
+            updatedAt: room.updatedAt,
+            userId: room.lastEditor,
+            saveRevision,
+          })
+          .finally(() => {
+            room.isSaving = false;
+          });
+        room.savedLexical = lexical;
+        room.updatedAt = updatedAt;
+        document.broadcastStateless(
+          JSON.stringify({ type: 'saved', updated_at: updatedAt.toISOString() }),
+        );
+      } catch (error) {
+        if (error instanceof errors.UpdateCollisionError) {
+          this.endRoom(room.postId, 'post-changed-elsewhere');
+          return;
+        }
+        // The error may quote the post, so only its kind is logged. The document
+        // stays in memory and the next change tries again.
+        this.deps.logging.error(
+          new errors.InternalServerError({
+            message: `Collaboration: saving post ${room.postId} failed (${
+              error instanceof Error ? error.name : 'unknown error'
+            })`,
+          }),
+        );
+      }
+    };
+    const next = room.saving.then(save);
+    room.saving = next;
+    return next;
+  }
+
+  /**
+   * A post was saved, by this service or by anything else in this process.
+   *
+   * A save that left the body alone (a title, a setting) moves the post's
+   * `updated_at`, which the room's next save is checked against, so the room takes
+   * the new value and tells its browsers, which fetch the other fields.
+   *
+   * A save that changed the body and wasn't the room's own came from outside: an
+   * integration, a restored revision, an editor that isn't in the room. The room
+   * is now a fork of the post, so it ends. So does the room of a post that has
+   * stopped being a draft.
+   */
+  private postEdited = (post: ChangedPost) => {
+    const room = this.rooms.get(post.id);
+    if (!room || !room.loaded) {
+      return;
+    }
+    if (post.get('status') !== 'draft') {
+      this.endRoom(room.postId, 'post-not-draft');
+      return;
+    }
+    if (room.isSaving) {
+      return;
+    }
+    if (post.get('lexical') !== post.previous('lexical')) {
+      this.endRoom(room.postId, 'post-changed-elsewhere');
+      return;
+    }
+    const updatedAt = post.get('updated_at');
+    if (updatedAt instanceof Date) {
+      room.updatedAt = updatedAt;
+      this.hocuspocus?.documents
+        .get(room.name)
+        ?.broadcastStateless(
+          JSON.stringify({ type: 'post-changed', updated_at: updatedAt.toISOString() }),
+        );
+    }
+  };
+
+  private postDeleted = (post: ChangedPost) => {
+    this.endRoom(post.id, 'post-deleted');
+  };
 }
 
 /** The parts of a crossws peer used here, plus what this service hangs on it. */

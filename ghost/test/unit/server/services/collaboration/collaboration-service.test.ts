@@ -299,6 +299,211 @@ describe('Collaboration service', function () {
     });
   });
 
+  describe('saving', function () {
+    const FAST = { saveDebounceMs: 30, saveMaxWaitMs: 200 };
+
+    it('saves what people type as the post body, in the stored format, shortly after they stop', async function () {
+      const { join, posts, saves } = await start({ limits: FAST });
+      const one = await join('post-1', 'user-1');
+      const two = await join('post-1', 'user-2');
+      one.type('One. ');
+      await until(() => firstParagraphText(two.read()).startsWith('One. '));
+      two.type('Two. ');
+
+      await until(
+        () => firstParagraphText(posts.get('post-1')!.lexical) === 'Two. One. Stored paragraph',
+      );
+      const saved = JSON.parse(posts.get('post-1')!.lexical as string);
+      assert.equal(saved.root.children[1].type, 'callout');
+      assert.match(
+        saved.root.children[1].calloutText,
+        /^<p[^>]*><span[^>]*>Stored callout<\/span><\/p>$/,
+      );
+      assert.doesNotMatch(posts.get('post-1')!.lexical as string, /\$slots/);
+      // what the browsers hold is what was stored
+      assert.deepEqual(one.read(), saved);
+      // attributed to whoever typed last
+      assert.equal(saves.at(-1)!.userId, 'user-2');
+    });
+
+    it('tells the room each time it saves, with the version the post now has', async function () {
+      const { join, posts } = await start({ limits: FAST });
+      const client = await join('post-1');
+      client.type('Typed. ');
+      await until(() => client.messages.some((message) => message.type === 'saved'));
+      assert.deepEqual(client.messages.at(-1), {
+        type: 'saved',
+        updated_at: posts.get('post-1')!.updatedAt.toISOString(),
+      });
+    });
+
+    it('saves nothing when nothing changed', async function () {
+      const { join, saves, service } = await start({ limits: FAST });
+      await join('post-1');
+      await wait(100);
+      assert.equal(saves.length, 0);
+      assert.deepEqual(await service.saveNow({ postId: 'post-1', userId: 'user-1' }), {
+        updated_at: new Date('2026-01-01T00:00:00.000Z'),
+      });
+      assert.equal(saves.length, 0);
+    });
+
+    it('saves at once when asked, and keeps a revision when asked for one', async function () {
+      const { join, saves, posts, service } = await start();
+      const client = await join('post-1', 'user-1');
+      client.type('Now. ');
+      await until(() => firstParagraphText(client.read()).startsWith('Now. '));
+      await wait(30);
+
+      const saved = await service.saveNow({
+        postId: 'post-1',
+        userId: 'user-2',
+        saveRevision: true,
+      });
+      assert.equal(firstParagraphText(posts.get('post-1')!.lexical), 'Now. Stored paragraph');
+      assert.deepEqual(saved, { updated_at: posts.get('post-1')!.updatedAt });
+      assert.deepEqual(
+        saves.map(({ userId, saveRevision }) => ({ userId, saveRevision })),
+        [{ userId: 'user-2', saveRevision: true }],
+      );
+
+      // a post nobody is editing together has nothing to save
+      assert.equal(await service.saveNow({ postId: 'post-9', userId: 'user-1' }), null);
+    });
+
+    it('takes the new version from a save that left the body alone, and tells the room', async function () {
+      const { join, posts, saveFromOutside, service } = await start({ limits: FAST });
+      const client = await join('post-1');
+      const room = service.roomNameFor('post-1');
+
+      // a title or a setting, saved through the API by one of the browsers
+      saveFromOutside('post-1', {});
+      await until(() => client.messages.some((message) => message.type === 'post-changed'));
+      assert.deepEqual(client.messages.at(-1), {
+        type: 'post-changed',
+        updated_at: posts.get('post-1')!.updatedAt.toISOString(),
+      });
+
+      // the room's next save is made from the new version, so it is accepted
+      client.type('After. ');
+      await until(
+        () => firstParagraphText(posts.get('post-1')!.lexical) === 'After. Stored paragraph',
+      );
+      assert.equal(service.roomNameFor('post-1'), room);
+    });
+
+    it('ends when the body is written from outside the room, and does not write over it', async function () {
+      const { join, posts, saveFromOutside, service, saves } = await start({ limits: FAST });
+      const client = await join('post-1');
+      const room = service.roomNameFor('post-1');
+      const outside = JSON.stringify({ root: { children: [], type: 'root', version: 1 } });
+
+      client.type('Lost to the fork. ');
+      saveFromOutside('post-1', { lexical: outside });
+
+      await until(() => client.closes.length > 0);
+      assert.deepEqual(client.messages.at(-1), {
+        type: 'room-ended',
+        reason: 'post-changed-elsewhere',
+      });
+      assert.equal(client.closes[0].code, CLOSE_CODES.roomEnded);
+      await wait(100);
+      assert.equal(posts.get('post-1')!.lexical, outside);
+      assert.equal(saves.length, 0);
+      // the generation is over: whatever room the post has now is another one
+      assert.notEqual(service.roomNameFor('post-1'), room);
+    });
+
+    it('ends when its save is refused because the post moved on, and saves nothing', async function () {
+      const { join, posts, service, saves } = await start({ limits: FAST });
+      const client = await join('post-1');
+      // another process saved the post: no event reaches this one, only the row changed
+      posts.get('post-1')!.updatedAt = new Date('2026-01-01T00:00:05.000Z');
+      const before = posts.get('post-1')!.lexical;
+
+      client.type('Typed. ');
+      await until(() => client.closes.length > 0);
+      assert.deepEqual(client.messages.at(-1), {
+        type: 'room-ended',
+        reason: 'post-changed-elsewhere',
+      });
+      assert.equal(posts.get('post-1')!.lexical, before);
+      assert.equal(saves.length, 0);
+
+      // and an explicit save says so too
+      await assert.rejects(
+        service.saveNow({ postId: 'post-1', userId: 'user-1' }).then((saved) => {
+          assert.equal(saved, null);
+          throw Object.assign(new Error('no room'), { statusCode: 404 });
+        }),
+        { statusCode: 404 },
+      );
+    });
+
+    for (const [reason, change] of [
+      ['post-not-draft', (h: Harness) => h.saveFromOutside('post-1', { status: 'published' })],
+      ['post-deleted', (h: Harness) => h.events.emit('post.deleted', { id: 'post-1' })],
+    ] as const) {
+      it(`ends with ${reason} when that happens to the post`, async function () {
+        const h = await start({ limits: FAST });
+        const client = await h.join('post-1');
+        change(h);
+        await until(() => client.closes.length > 0);
+        assert.deepEqual(client.messages.at(-1), { type: 'room-ended', reason });
+      });
+    }
+
+    it('keeps the room, and logs no content, when a save fails for another reason', async function () {
+      const { join, posts, service, failNextSave, logging } = await start({ limits: FAST });
+      const client = await join('post-1');
+      const room = service.roomNameFor('post-1');
+      failNextSave(new Error('the database went away while saving "Secret. Stored paragraph"'));
+
+      client.type('Secret. ');
+      await until(() => logging.error.called);
+      assert.equal(service.roomNameFor('post-1'), room);
+      assert.doesNotMatch(
+        JSON.stringify(logging.error.args.map(([error]) => String(error))),
+        /Secret|Stored/,
+      );
+
+      // the next change is saved, with the one that failed
+      client.type('Again. ');
+      await until(
+        () =>
+          firstParagraphText(posts.get('post-1')!.lexical) === 'Again. Secret. Stored paragraph',
+      );
+    });
+
+    it('saves what was typed when the last person leaves, and again nothing while the room waits', async function () {
+      const { join, posts, saves } = await start({
+        limits: { saveDebounceMs: 5000, saveMaxWaitMs: 10_000 },
+      });
+      const client = await join('post-1');
+      client.type('Leaving. ');
+      await until(() => firstParagraphText(client.read()).startsWith('Leaving. '));
+      await wait(30);
+      client.leave();
+      await until(
+        () => firstParagraphText(posts.get('post-1')!.lexical) === 'Leaving. Stored paragraph',
+      );
+      await wait(50);
+      assert.equal(saves.length, 1);
+    });
+
+    it('saves what is in memory when Ghost stops', async function () {
+      const { join, posts, service } = await start({
+        limits: { saveDebounceMs: 5000, saveMaxWaitMs: 10_000 },
+      });
+      const client = await join('post-1');
+      client.type('Stopping. ');
+      await until(() => firstParagraphText(client.read()).startsWith('Stopping. '));
+      await wait(30);
+      await service.stop();
+      assert.equal(firstParagraphText(posts.get('post-1')!.lexical), 'Stopping. Stored paragraph');
+    });
+  });
+
   it('shares the document format the editor package names', async function () {
     const { service } = await start();
     assert.equal(service.format, COLLABORATION_FORMAT);
