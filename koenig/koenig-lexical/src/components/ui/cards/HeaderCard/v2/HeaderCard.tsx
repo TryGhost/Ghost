@@ -23,6 +23,7 @@ import {getAccentColor} from '../../../../../utils/getAccentColor';
 import {isEditorEmpty} from '../../../../../utils/isEditorEmpty';
 import type {LexicalEditor} from 'lexical';
 import type {OpenImageEditor} from '../../../../../hooks/usePinturaEditor';
+import type {Swatch} from '../../../ColorPicker';
 
 type Layout = 'regular' | 'wide' | 'full' | 'split';
 type Alignment = 'left' | 'center';
@@ -343,7 +344,7 @@ export function HeaderCard({alignment,
                     {title: 'Black', hex: '#000000'},
                     {title: 'Grey', hex: '#F0F0F0'},
                     {title: 'Brand color', accent: true}
-                ].filter(Boolean) as {hex?: string; accent?: boolean; transparent?: boolean; image?: boolean; title: string; customContent?: React.ReactNode}[]}
+                ].filter(Boolean) as Swatch[]}
                 value={(showBackgroundImage && layout !== 'split') ? 'image' : backgroundColor}
                 onPickerChange={(color: string) => handleBackgroundColor(color, matchingTextColor(color))}
                 onSwatchChange={(color: string) => {

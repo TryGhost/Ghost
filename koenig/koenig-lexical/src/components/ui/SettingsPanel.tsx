@@ -2,8 +2,8 @@ import KoenigComposerContext from '../../context/KoenigComposerContext';
 import React from 'react';
 import clsx from 'clsx';
 import useSettingsPanelReposition from '../../hooks/useSettingsPanelReposition';
-import {ButtonGroup} from './ButtonGroup';
-import {ColorIndicator} from './ColorPicker';
+import {ButtonGroup, type ButtonGroupButton} from './ButtonGroup';
+import {ColorIndicator, type Swatch} from './ColorPicker';
 import {ColorOptionButtons} from './ColorOptionButtons';
 import {Dropdown} from './Dropdown';
 import {Input} from './Input';
@@ -306,7 +306,7 @@ interface ButtonGroupSettingProps {
     label: string;
     onClick: (name: string) => void;
     selectedName: string;
-    buttons: {label?: string; name: string; Icon?: React.ComponentType<React.SVGProps<SVGSVGElement>>; dataTestId?: string; ariaLabel?: string}[];
+    buttons: ButtonGroupButton[];
     hasTooltip?: boolean;
 }
 
@@ -350,7 +350,7 @@ interface ColorPickerSettingProps {
     onPickerChange: (value: string) => void;
     onTogglePicker: (expanded: boolean) => void;
     value?: string;
-    swatches: {hex?: string; accent?: boolean; transparent?: boolean; image?: boolean; title: string; customContent?: React.ReactNode}[];
+    swatches: Swatch[];
     eyedropper?: boolean;
     hasTransparentOption?: boolean;
     dataTestId?: string;
