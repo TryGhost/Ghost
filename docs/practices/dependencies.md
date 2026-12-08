@@ -166,6 +166,7 @@ type is not a runtime dependency:
 - `service-dependencies`, `service-own-root` and `service-unresolved`;
 - `specialist-dependencies`;
 - `service-roots-in-services`;
+- `adapter-manager-re-export`;
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
 - `public-apps-not-field-rules`;
@@ -204,9 +205,10 @@ Shared modules under `ghost/shared/` have their own rules. The
 states them and says which rule checks each.
 
 `pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, composition accessors and shared modules,
-code outside services is not checked by these rules yet. Apply the same rules
-when you change it.
+Apart from specialist dependencies, composition accessors, shared modules and
+imports of `core/server/services/adapter-manager`, which
+`adapter-manager-re-export` checks, code outside services is not checked by
+these rules yet. Apply the same rules when you change it.
 
 Framework code in `framework/` has its own rules: it depends on no Ghost code
 and no contract, Support does not depend on Foundation, and only Ghost's
