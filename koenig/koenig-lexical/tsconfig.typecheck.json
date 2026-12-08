@@ -64,7 +64,7 @@
         "src/utils/analytics.ts",
         "src/utils/audioUploadHandler.ts",
         "src/utils/autoExpandTextArea.ts",
-        "src/utils/createFileInputChangeEvent.ts",
+        "src/utils/createFileInputChange.ts",
         "src/utils/dataSrcToFile.ts",
         "src/utils/draggable/DragDropContainer.ts",
         "src/utils/draggable/DragDropHandler.tsx",

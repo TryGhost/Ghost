@@ -6,9 +6,10 @@ import clsx from 'clsx';
 import {IconButton} from './IconButton';
 import {MediaPlaceholder} from './MediaPlaceholder';
 import {ProgressBar} from './ProgressBar';
-import {createFileInputChangeEventFromBlob} from '../../utils/createFileInputChangeEvent';
+import {createFileInputChangeFromBlob} from '../../utils/createFileInputChange';
 import {openFileSelection} from '../../utils/openFileSelection';
 import {useRef} from 'react';
+import type {FileInputChange} from '../../utils/createFileInputChange';
 import type {MediaPlaceholderIcon, MediaPlaceholderSize} from './MediaPlaceholder';
 import type {OpenImageEditor} from '../../hooks/usePinturaEditor';
 
@@ -24,7 +25,7 @@ interface MediaUploaderProps {
     borderStyle?: 'squared' | 'rounded';
     backgroundSize?: 'cover' | 'contain';
     mimeTypes?: string[];
-    onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange: (e: FileInputChange) => void;
     dragHandler?: {isDraggedOver?: boolean; setRef?: React.Ref<HTMLDivElement>};
     isEditing?: boolean;
     isLoading?: boolean;
@@ -127,7 +128,7 @@ export function MediaUploader({
                     { isPinturaEnabled && <IconButton Icon={WandIcon} label="Edit" onClick={() => openImageEditor?.({
                         image: src || '',
                         handleSave: (editedImage: Blob) => {
-                            onFileChange(createFileInputChangeEventFromBlob(editedImage));
+                            onFileChange(createFileInputChangeFromBlob(editedImage));
                         }
                     })} /> }
                     <IconButton dataTestId="media-upload-remove" Icon={DeleteIcon} label="Delete" onClick={onRemove} />
