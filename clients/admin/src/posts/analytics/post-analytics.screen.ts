@@ -27,6 +27,10 @@ export const postAnalyticsScreen = {
   emailSendingStatusLine: () => page.getByTestId(sel.emailSendingStatusLine),
   growthViewMoreButton: () =>
     page.getByTestId(sel.growth).getByRole('button', { name: 'View more' }),
+  giftLinkCardVisitors: () => page.getByTestId(sel.giftLinkCardVisitors),
+  giftLinkShareButton: () =>
+    page.getByTestId(sel.giftLinkCard).getByRole('button', { name: 'Share' }),
+  giftLinkVisitorsBadge: () => page.getByTestId(sel.giftLinkViews),
 
   // Web — the post view's row testids carry the lowercased country code and
   // the source with non-alphanumerics dashed ("google.com" → "google-com").
@@ -37,6 +41,9 @@ export const postAnalyticsScreen = {
   sourceRow: (source: string) =>
     page.getByTestId(`${sel.sourceRowPrefix}${source.toLowerCase().replace(/[^a-z0-9]/g, '-')}`),
   filterContainer: () => page.getByTestId(sel.statsFilterContainer),
+  filterButton: () =>
+    page.getByTestId(sel.statsFilterContainer).getByRole('button', { name: /Filter|Add filter/ }),
+  filterOption: (name: string) => page.getByRole('option', { name, exact: true }),
 
   // Growth — every KPI in the members card carries its own "View members"
   // button; the free-members KPI renders first.
