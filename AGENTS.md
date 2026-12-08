@@ -32,8 +32,10 @@ Start with:
   Subagents always stop theirs, which otherwise run until the parent session
   exits. In an Amp orb, the `ghost` service in `.amp/services.yaml` already
   runs `pnpm dev` in this checkout, which keeps `pnpm dev:up` from starting
-  Ghost, so run `amp orb service stop ghost` before you switch branches or
-  run `pnpm dev:up`.
+  Ghost. Before you switch branches or run `pnpm dev:up`, wait until
+  `curl -sf -o /dev/null localhost:2370/ghost/api/admin/site/` succeeds,
+  then run `amp orb service stop ghost`; stopping it mid-migration leaves
+  the database locked.
 - Use `pnpm check` as the default full validation command. Browser E2E tests
   run separately; follow the testing guide.
 - Run type checks and focused tests through Nx, such as
