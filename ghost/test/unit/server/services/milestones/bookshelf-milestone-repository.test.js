@@ -16,7 +16,7 @@ describe('BookshelfMilestoneRepository', function () {
     assert.ok(repository.save);
     assert.ok(repository.getLatestByType);
     assert.ok(repository.getLastEmailSent);
-    assert.ok(repository.getByARR);
-    assert.ok(repository.getByCount);
+    assert.ok(repository.getAllByType);
+    assert.ok(repository.addMilestones);
   });
 });

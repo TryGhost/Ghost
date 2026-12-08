@@ -65,6 +65,31 @@ module.exports = class BookshelfMilestoneRepository {
   }
 
   /**
+   * Reads what is stored for a type, and saves the milestones `decide` returns for it.
+   *
+   * @param {'arr'|'members'} type
+   * @param {string|null} currency
+   * @param {import('./milestones-service').DecideMilestones} decide
+   *
+   * @returns {Promise<boolean>} false when `decide` could not tell, and nothing was saved
+   */
+  async addMilestones(type, currency, decide) {
+    const milestones = await this.getAllByType(type, currency);
+    const lastEmailSent = await this.getLastEmailSent();
+    const decided = decide({ milestones, lastEmailSent });
+
+    if (!decided) {
+      return false;
+    }
+
+    for (const data of decided) {
+      await this.save(await Milestone.create(data));
+    }
+
+    return true;
+  }
+
+  /**
    * @param {'arr'|'members'} type
    * @param {string} [currency]
    *
@@ -126,43 +151,6 @@ module.exports = class BookshelfMilestoneRepository {
       milestone = milestone.models?.[0];
     }
 
-    return this.#modelToMilestone(milestone);
-  }
-
-  /**
-   * @param {number} value
-   * @param {string} [currency]
-   *
-   * @returns {Promise<Milestone|null>}
-   */
-  async getByARR(value, currency = 'usd') {
-    // find a milestone of the ARR type by a given value
-    const milestone = await this.#MilestoneModel.findOne(
-      { type: 'arr', currency, value },
-      { require: false },
-    );
-
-    if (!milestone) {
-      return null;
-    }
-    return this.#modelToMilestone(milestone);
-  }
-
-  /**
-   * @param {number} value
-   *
-   * @returns {Promise<Milestone|null>}
-   */
-  async getByCount(value) {
-    // find a milestone of the members type by a given value
-    const milestone = await this.#MilestoneModel.findOne(
-      { type: 'members', value },
-      { require: false },
-    );
-
-    if (!milestone) {
-      return null;
-    }
     return this.#modelToMilestone(milestone);
   }
 };
