@@ -18,6 +18,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   const postsPublic = sinon.stub().resolves();
   const stats = sinon.stub().resolves();
   const editorPresence = sinon.stub().resolves();
+  const newsletters = sinon.stub().resolves();
+  const upgrades = sinon.stub().resolves();
+  const comments = sinon.stub().resolves();
+  const explorePing = sinon.stub().resolves();
   const email = sinon.stub().resolves();
   const donations = sinon.stub().resolves();
   const tiers = sinon.stub().resolves();
@@ -92,6 +96,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/posts-public': { default: { init: postsPublic } },
       './server/services/stats': { default: { init: stats } },
       './server/services/editor-presence': { default: { init: editorPresence } },
+      './server/services/newsletters': { default: { init: newsletters } },
+      './server/services/upgrades': { default: { init: upgrades } },
+      './server/services/comments': { default: { init: comments } },
+      './server/services/explore-ping': { default: { init: explorePing } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
@@ -126,6 +134,10 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     postsPublic,
     stats,
     editorPresence,
+    newsletters,
+    upgrades,
+    comments,
+    explorePing,
     email,
     donations,
     tiers,
@@ -180,6 +192,31 @@ it('passes the site dependencies to the roots that look up adapters', async func
     boot.postsPublic,
     boot.media,
     boot.editorPresence,
+  ]) {
+    sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
+  }
+});
+
+it('passes the site dependencies to the roots that take the logger', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  for (const root of [
+    boot.newsletters,
+    boot.oembed,
+    boot.mentions,
+    boot.stats,
+    boot.staff,
+    boot.tiers,
+    boot.indexnow,
+    boot.upgrades,
+    boot.slack,
+    boot.comments,
+    boot.media,
+    boot.recommendations,
+    boot.explorePing,
+    boot.editorPresence,
+    boot.memberWelcomeEmails,
   ]) {
     sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
   }

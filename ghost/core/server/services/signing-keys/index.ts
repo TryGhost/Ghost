@@ -1,5 +1,5 @@
-import logging from '@tryghost/logging';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import type { JobsService } from '../jobs-service/jobs-service';
 import CheckSigningKeysJob from './check-signing-keys-job';
 import { SigningKeyService } from './signing-key-service';
@@ -8,6 +8,8 @@ export type { SigningKeyProvider, SigningKeyPurpose } from './signing-key-servic
 
 let jobs: JobsService | undefined;
 let scheduled = false;
+// Set by create. schedule() logs only once the service exists, so create has set it by then.
+let logger: SiteDependencies['logging'];
 
 const extras = { scheduleCheckJob };
 
@@ -16,7 +18,8 @@ const extras = { scheduleCheckJob };
 const signingKeys = defineService(
   'Signing keys',
   {
-    create: () => {
+    create: ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+      logger = logging;
       const settingsCache = require('../../../shared/settings-cache');
       const models = require('../../models');
       return new SigningKeyService({
@@ -51,7 +54,7 @@ async function schedule(): Promise<void> {
 
   // Random minute so a fleet of sites doesn't check at once
   const cron = `${Math.floor(Math.random() * 60)} ${Math.floor(Math.random() * 60)} * * * *`;
-  logging.info(`[Background Job] check-signing-keys scheduled at ${cron}`);
+  logger.info(`[Background Job] check-signing-keys scheduled at ${cron}`);
   await jobs.scheduleRecurring(new CheckSigningKeysJob(), { cron });
   scheduled = true;
 }

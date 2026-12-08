@@ -141,7 +141,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // Signing keys come from settings and must be ready before anything signs or serves a JWKS
   debug('Begin: signing keys');
   const signingKeys = require('./server/services/signing-keys').default;
-  await signingKeys.init();
+  await signingKeys.init(site);
   debug('End: signing keys');
 
   debug('Begin: Internal Keys Service');
@@ -177,7 +177,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // App installations service: knex-backed, wired once the DB is ready.
   debug('Begin: App Installations Service');
   const appInstallationsService = require('./server/services/app-installations').default;
-  await appInstallationsService.init();
+  await appInstallationsService.init(site);
   debug('End: App Installations Service');
 
   debug('Begin: Export Requests Service');
@@ -198,7 +198,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // Stripe Checkout config service: knex-backed, wired once the DB is ready.
   debug('Begin: Stripe Checkout Config Service');
   const stripeCheckoutConfig = require('./server/services/stripe-checkout-config').default;
-  await stripeCheckoutConfig.init();
+  await stripeCheckoutConfig.init(site);
   debug('End: Stripe Checkout Config Service');
 
   if (ghostServer) {
@@ -451,7 +451,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Mentions and Recommendations read the ready oEmbed instance during initialization.
   await oembed.init(site);
   // Recommendations reads the ready Mentions instance during initialization.
-  await mentionsService.init();
+  await mentionsService.init(site);
   // Explore captures the ready Stats aggregate during initialization.
   await statsService.init(site);
 
@@ -460,15 +460,15 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
 
   await Promise.all([
     identityTokens.init(),
-    staffService.init(),
+    staffService.init(site),
     members.init(),
-    tiers.init(),
+    tiers.init(site),
     tagsPublic.init(site),
     postsPublic.init(site),
     membersEvents.init(),
-    indexnow.init(),
-    upgrades.init(),
-    slack.init(),
+    indexnow.init(site),
+    upgrades.init(site),
+    slack.init(site),
     emailService.init({
       ghostServer,
       jobsService,
@@ -490,14 +490,14 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       settingsCache,
     }),
     webhooks.listen(),
-    comments.init(),
+    comments.init(site),
     linkTracking.init(),
     emailSuppressionList.init(),
     mediaInliner.init(site),
     contentImport.init(),
     donationService.init(),
-    recommendationsService.init(),
-    explorePingService.init(),
+    recommendationsService.init(site),
+    explorePingService.init(site),
     users.init(),
     editorPresence.init(site),
     machinePaymentsService.init(),

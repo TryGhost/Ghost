@@ -3,6 +3,7 @@ import path from 'node:path';
 import { IncorrectUsageError } from '@tryghost/errors';
 import nock from 'nock';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 // Use the same classes and dependency objects as the root.
 const OEmbedService = require('../../../../../core/server/services/oembed/oembed-service');
@@ -14,7 +15,6 @@ const {
 }: typeof import('../../../../../core/server/services/recommendations/service/recommendation-metadata-service') = require('../../../../../core/server/services/recommendations/service/recommendation-metadata-service');
 const config = require('../../../../../core/shared/config');
 const externalRequest = require('../../../../../core/server/lib/request-external');
-const logging = require('@tryghost/logging');
 const { mockManager } = require('../../../../utils/e2e-framework');
 
 const rootDirectory = path.resolve(__dirname, '../../../../../core/server/services/oembed');
@@ -35,7 +35,11 @@ describe('oEmbed service root', function () {
   describe('composition', function () {
     let savedModule: NodeJS.Module | undefined;
     let getAdapter: sinon.SinonStub;
-    let site: { adapterManager: { getAdapter: sinon.SinonStub } };
+    let logging: ReturnType<typeof createLoggingFake>;
+    let site: {
+      adapterManager: { getAdapter: sinon.SinonStub };
+      logging: ReturnType<typeof createLoggingFake>;
+    };
     let getConfig: sinon.SinonStub;
     let imageStore: { getSanitizedFileName: sinon.SinonStub; saveRaw: sinon.SinonStub };
 
@@ -60,7 +64,8 @@ describe('oEmbed service root', function () {
       };
       getAdapter = sandbox.stub();
       getAdapter.withArgs('storage:images').returns(imageStore);
-      site = { adapterManager: { getAdapter } };
+      logging = createLoggingFake();
+      site = { adapterManager: { getAdapter }, logging };
       getConfig = sandbox.stub(config, 'get').callThrough();
       getConfig.withArgs('opensea').returns({ privateReadOnlyApiKey: 'opensea-key' });
       getConfig.withArgs('twitter').returns({ privateReadOnlyToken: 'twitter-token' });
@@ -88,6 +93,7 @@ describe('oEmbed service root', function () {
       assert.equal(root.config, config);
       assert.equal(root.externalRequest, externalRequest);
       assert.equal(root.imageStore, imageStore);
+      assert.equal(root.logging, logging);
     });
 
     it('registers exactly the NFT provider and then the Twitter provider', async function () {
@@ -187,7 +193,7 @@ describe('oEmbed service root', function () {
 
     it('logs a failed Twitter API request through the application logger and keeps the base embed', async function () {
       const root = await initRoot();
-      const error = sandbox.stub(logging, 'error');
+      const error = logging.error;
       mockManager.disableNetwork();
       const embed = { type: 'rich', version: '1.0', html: '<blockquote>Tweet</blockquote>' };
       nock('https://publish.twitter.com').get('/oembed').query(true).reply(200, embed);
@@ -200,8 +206,12 @@ describe('oEmbed service root', function () {
 
       assert.deepEqual(result, { ...embed, type: 'twitter' });
       sinon.assert.calledOnce(error);
-      assert.equal(error.firstCall.args[0].response.statusCode, 403);
-      assert.deepEqual(error.firstCall.args[0].context, { detail: 'Forbidden' });
+      const logged = error.firstCall.args[0] as {
+        response: { statusCode: number };
+        context: unknown;
+      };
+      assert.equal(logged.response.statusCode, 403);
+      assert.deepEqual(logged.context, { detail: 'Forbidden' });
     });
 
     it('lets the Admin endpoint load before init and read the ready instance per request', async function () {
@@ -265,9 +275,11 @@ describe('oEmbed service root', function () {
     // tests use its instance rather than a fresh one.
     const oembedRoot = require(rootDirectory).default;
     let root: any;
+    let logging: ReturnType<typeof createLoggingFake>;
 
     beforeAll(async function () {
       await oembedRoot.init({
+        logging: createLoggingFake(),
         adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
       });
       root = oembedRoot.service;
@@ -383,7 +395,9 @@ describe('oEmbed service root', function () {
     describe('mention pages', function () {
       beforeEach(function () {
         mockManager.disableNetwork();
-        sandbox.stub(logging, 'error');
+        // The shared instance keeps the logger of whichever file initialized it first, so
+        // each test observes its own.
+        logging = sandbox.replace(root, 'logging', createLoggingFake());
       });
 
       it('returns empty metadata with the body and content type for a JSON page', async function () {
@@ -445,10 +459,10 @@ describe('oEmbed service root', function () {
           context: 'https://source.example/raw',
         });
         sinon.assert.calledOnce(logging.error);
-        const logged = logging.error.firstCall.args[0];
+        const logged = logging.error.firstCall.args[0] as Error;
         assert.equal(logged.message, 'Encountered error when fetching oembed');
         // The wrapped cause is the missing header's contentType.includes call.
-        assert.match(logged.stack, /^TypeError: .*reading 'includes'/);
+        assert.match(logged.stack ?? '', /^TypeError: .*reading 'includes'/);
       });
 
       it('rejects a plain-text page for insufficient metadata', async function () {

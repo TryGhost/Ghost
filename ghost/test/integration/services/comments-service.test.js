@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const models = require('../../../core/server/models');
 const commentsService = require('../../../core/server/services/comments').default;
 const testUtils = require('../../utils');
+const { createLoggingFake } = require('../../utils/logging-utils');
 const { mockSetting, restore: restoreMocks } = require('../../utils/e2e-framework-mock-manager');
 const { parseCondition } = require('../../../core/server/lib/filters');
 
@@ -11,7 +12,7 @@ describe('CommentsService', function () {
   afterEach(testUtils.teardownDb);
 
   beforeEach(async function () {
-    await commentsService.init();
+    await commentsService.init({ logging: createLoggingFake() });
     mockSetting('comments_enabled', 'all');
   });
 
@@ -34,7 +35,7 @@ describe('CommentsService', function () {
 
   describe('root', function () {
     it('init resolves undefined and publishes a controller bound to the api', async function () {
-      const result = await commentsService.init();
+      const result = await commentsService.init({ logging: createLoggingFake() });
 
       // Compare the type: a failure message that inspects the service would
       // serialise the whole model graph.
@@ -45,7 +46,7 @@ describe('CommentsService', function () {
     it('repeated init retains the api and the controller', async function () {
       const { api, controller } = commentsService.service;
 
-      await commentsService.init();
+      await commentsService.init({ logging: createLoggingFake() });
 
       assert.equal(commentsService.service.api, api);
       assert.equal(commentsService.service.controller, controller);

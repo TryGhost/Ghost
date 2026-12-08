@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import nock from 'nock';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import { JobsService } from '../../../../../core/server/services/jobs-service/jobs-service';
 import ExternalMediaInlinerJob from '../../../../../core/server/services/media-inliner/external-media-inliner-job';
 import { PostMediaInliner } from '../../../../../core/server/services/content-import/import/media';
@@ -32,7 +34,10 @@ type MediaInliner = {
   getMediaStorage(extension: string, fileBuffer: Buffer): Promise<unknown>;
 };
 
-type Site = { adapterManager: { getAdapter: sinon.SinonStub } };
+type Site = {
+  adapterManager: { getAdapter: sinon.SinonStub };
+  logging: ReturnType<typeof createLoggingFake>;
+};
 
 type Root = {
   init(site: Site): Promise<void>;
@@ -71,7 +76,7 @@ describe('Media inliner service root', function () {
       'storage:files': { type: 'files' },
     };
     getAdapter = sandbox.stub().callsFake((name: unknown) => storages[name as string]);
-    site = { adapterManager: { getAdapter } };
+    site = { adapterManager: { getAdapter }, logging: createLoggingFake() };
     uploads = {
       images: { extensions: ['.svg'] },
       media: { extensions: ['.mp4'] },
@@ -208,6 +213,18 @@ describe('Media inliner service root', function () {
     await handler(new ExternalMediaInlinerJob({ domains: ['https://cdn.example'] }));
 
     sinon.assert.calledOnceWithExactly(inline, ['https://cdn.example']);
+  });
+
+  it('logs a failed download through the logger boot passes', async function () {
+    await root.init(site);
+    const download = nock('https://cdn.example').get('/missing.png').reply(404);
+
+    assert.equal(await root.service.getRemoteMedia('https://cdn.example/missing.png'), null);
+    download.done();
+    sinon.assert.calledWithExactly(
+      site.logging.error,
+      'Error downloading remote media: https://cdn.example/missing.png',
+    );
   });
 
   it('sniffs and converts downloads through the file type and codec loaders the root supplies', async function () {
