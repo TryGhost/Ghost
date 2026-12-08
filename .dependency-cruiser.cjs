@@ -585,17 +585,22 @@ module.exports = {
       to: { path: '^ghost/core/composition/' },
     },
     // services/adapter-manager re-exports the adapter manager it reads from the
-    // bridge when it loads (PLA-666). service-dependencies already checks the
-    // imports of service implementations. This rule checks the rest of Core:
-    // service roots and every file outside services/. Each of those files that
-    // imports the re-export at runtime is recorded in
-    // .dependency-cruiser-known-violations.json, so a new importer fails unless
-    // an entry is added, and the list should only shrink. Type-only imports are
-    // allowed.
+    // bridge when it loads (PLA-666). service-dependencies already checks service
+    // implementations, though in a service whose checks are deferred it only
+    // reports them. This rule checks the rest of Core: service roots and every
+    // file outside services/. It sees an import, a require() and a dynamic
+    // import() of the re-export by a quoted path. Each file with such a runtime
+    // import is recorded in .dependency-cruiser-known-violations.json, so a new
+    // one fails unless an entry is added, and the list should only shrink.
+    // Type-only imports are allowed. The scan does not see a computed path,
+    // module.require(), a createRequire loader under another name, or the
+    // manager reached through another module. It also labels
+    // `import x, { type default as T }` type-only, although x is a runtime
+    // import.
     {
       name: 'adapter-manager-re-export',
       comment:
-        'Receive the adapter manager from boot instead. A service root or a Core file outside server/services/ imports core/server/services/adapter-manager at runtime only if it is recorded in .dependency-cruiser-known-violations.json.',
+        'Receive the adapter manager from boot, on site, instead. This rejects a runtime import of core/server/services/adapter-manager that the scan recognizes, from a service root or a Core file outside server/services/, unless the file is recorded in .dependency-cruiser-known-violations.json.',
       severity: 'error',
       from: {
         path: '^ghost/core/',

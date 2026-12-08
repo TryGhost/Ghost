@@ -340,7 +340,8 @@ it('records each service root and Core file outside services that imports the ad
   assert.match(added.stderr, new RegExp(`error adapter-manager-re-export: ${root} → ${reExport}`));
 
   // Its type alone is allowed, and a service implementation is left to
-  // service-dependencies, so no file is recorded under both rules.
+  // service-dependencies, so no file is recorded under both rules. The lint
+  // still fails, on service-dependencies alone.
   f.write(root, "import type adapterManager from '../adapter-manager'; export {};");
   f.write(implementation, "import adapterManager from '../adapter-manager'; adapterManager;");
   const allowed = f.lint();
