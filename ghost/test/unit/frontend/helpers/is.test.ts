@@ -15,8 +15,8 @@ describe('{{#is}} helper', function () {
     const inverse = sinon.spy();
 
     is.call({}, 'index', {
-      fn: fn,
-      inverse: inverse,
+      fn,
+      inverse,
       data: { root: { context: ['home', 'index'] } },
     });
 
@@ -29,8 +29,8 @@ describe('{{#is}} helper', function () {
     const inverse = sinon.spy();
 
     is.call({}, 'index, paged', {
-      fn: fn,
-      inverse: inverse,
+      fn,
+      inverse,
       data: { root: { context: ['tag', 'paged'] } },
     });
 
@@ -43,8 +43,8 @@ describe('{{#is}} helper', function () {
     const inverse = sinon.spy();
 
     is.call({}, 'paged', {
-      fn: fn,
-      inverse: inverse,
+      fn,
+      inverse,
       data: { root: { context: ['index', 'home'] } },
     });
 
@@ -58,8 +58,8 @@ describe('{{#is}} helper', function () {
     const logWarn = sinon.stub(logging, 'warn');
 
     is.call({}, undefined, {
-      fn: fn,
-      inverse: inverse,
+      fn,
+      inverse,
       data: { root: { context: ['index', 'home'] } },
     });
 

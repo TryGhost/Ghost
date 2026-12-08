@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 
+import type { Condition } from '../../../lib/filters';
 import { IncludeOption, OrderOption } from './bookshelf-repository';
 import { ClickEvent } from './click-event';
 import { AddRecommendation, Recommendation, RecommendationPlain } from './recommendation';
@@ -174,7 +175,7 @@ export class RecommendationService {
       this.logging.error('[Recommendations] Failed to fetch metadata for url ' + url, e);
 
       return {
-        url: url,
+        url,
         title: undefined,
         excerpt: undefined,
         featuredImage: undefined,
@@ -184,7 +185,7 @@ export class RecommendationService {
     }
 
     return {
-      url: url,
+      url,
       title: metadata.title ?? undefined,
       excerpt: metadata.excerpt ?? undefined,
       featuredImage: metadata.featuredImage ?? undefined,
@@ -259,7 +260,7 @@ export class RecommendationService {
    */
   async #listRecommendations(
     options: {
-      filter?: string;
+      filter?: Condition;
       order?: OrderOption<Recommendation>;
       page?: number;
       limit?: number | 'all';
@@ -280,7 +281,7 @@ export class RecommendationService {
 
   async listRecommendations(
     options: {
-      filter?: string;
+      filter?: Condition;
       order?: OrderOption<Recommendation>;
       page?: number;
       limit?: number | 'all';
@@ -291,11 +292,15 @@ export class RecommendationService {
     return list.map((e) => e.plain);
   }
 
-  async countRecommendations({ filter }: { filter?: string }) {
+  async countRecommendations({ filter }: { filter?: Condition }) {
     return await this.repository.getCount({ filter });
   }
 
   async trackClicked({ id, memberId }: { id: string; memberId?: string }) {
+    // Ensure the recommendation exists before inserting a click event. Otherwise a
+    // non-existent id reaches a foreign-key constraint and surfaces the raw SQL in the
+    // error context to an unauthenticated caller. readRecommendation throws NotFoundError.
+    await this.readRecommendation(id);
     const clickEvent = ClickEvent.create({ recommendationId: id, memberId });
     await this.clickEventRepository.save(clickEvent);
   }

@@ -1,6 +1,7 @@
 import { describe, it, beforeAll, beforeEach, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 
+const { parseCondition } = require('../../../../core/server/lib/filters');
 const testUtils = require('../../../utils');
 const { Member } = require('../../../../core/server/models/member');
 const { Product } = require('../../../../core/server/models/product');
@@ -365,7 +366,9 @@ describe('Subscription resolution priority', function () {
     assert.equal(await resolvedSubscriptionId(compedMember.get('id')), null);
 
     // And they're absent from any subscriptions.* filter result set
-    const activeMembers = await Member.findPage({ filter: 'subscriptions.status:active' });
+    const activeMembers = await Member.findPage({
+      filter: parseCondition('subscriptions.status:active'),
+    });
     assert.equal(
       activeMembers.data.find((m: { id: string }) => m.id === compedMember.get('id')),
       undefined,

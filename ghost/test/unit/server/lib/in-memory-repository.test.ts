@@ -1,4 +1,5 @@
 import assert from 'assert/strict';
+import { parseCondition } from '../../../../core/server/lib/filters';
 import { InMemoryRepository } from '../../../../core/server/lib/in-memory-repository';
 
 type SimpleEntity = {
@@ -178,7 +179,7 @@ describe('InMemoryRepository', function () {
     }
 
     const result = await repository.getPage({
-      filter: 'age:>25',
+      filter: parseCondition('age:>25'),
       page: 1,
       limit: 3,
       order: [
@@ -190,7 +191,7 @@ describe('InMemoryRepository', function () {
     });
 
     const count = await repository.getCount({
-      filter: 'name:John',
+      filter: parseCondition('name:John'),
     });
 
     assert(result);
@@ -198,7 +199,7 @@ describe('InMemoryRepository', function () {
     assert(count === 1);
 
     const resultBirthdayFilter = await repository.getPage({
-      filter: 'birthday:>2005-01-01T00:00:00.000Z',
+      filter: parseCondition('birthday:>2005-01-01T00:00:00.000Z'),
       page: 1,
       limit: 3,
       order: [

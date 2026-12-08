@@ -3,7 +3,6 @@ import chalk from 'chalk';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 import prettyCli from '@tryghost/pretty-cli';
-// @ts-expect-error This module lacks type definitions.
 import inquirer from 'inquirer';
 // @ts-expect-error This module lacks type definitions.
 import progress from 'cli-progress';
@@ -48,9 +47,7 @@ async function main() {
   const { default: db } = await import('../../ghost/core/server/data/db/index.js');
   const knex = db.knex;
   try {
-    const { default: schema } =
-      // @ts-expect-error Core's JavaScript schema has no type declarations.
-      await import('../../ghost/core/server/data/schema/index.js');
+    const schema = await import('../../ghost/core/server/data/schema/index.ts');
     if (!argv.offset) {
       const point = await knex(datum.table)
         .max(datum.column, { as: datum.column })

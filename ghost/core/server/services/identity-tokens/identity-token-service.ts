@@ -12,7 +12,7 @@ export class IdentityTokenService {
     this.issuer = issuer;
   }
 
-  async getTokenForUser(email: string, role?: string) {
+  async getTokenForUser(email: string, role?: string, audience?: string) {
     const claims: Record<string, string> = {
       sub: email,
     };
@@ -21,12 +21,17 @@ export class IdentityTokenService {
       claims.role = role;
     }
 
-    const { privateKey, kid } = await this.signingKeys.getSigningKey();
+    if (typeof audience === 'string') {
+      claims.aud = audience;
+    }
+
+    const { privateKey, kid, legacy } = await this.signingKeys.getSigningKey();
 
     const token = sign(claims, privateKey, {
       issuer: this.issuer,
       expiresIn: '5m',
       algorithm: 'RS256',
+      allowInsecureKeySizes: legacy,
       keyid: kid,
     });
 

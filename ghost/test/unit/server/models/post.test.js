@@ -6,6 +6,7 @@ const sinon = require('sinon');
 const testUtils = require('../../../utils');
 const knex = require('../../../../core/server/data/db').knex;
 const { Post } = require('../../../../core/server/models/post');
+const { Filter, parseCondition } = require('../../../../core/server/lib/filters');
 const security = require('@tryghost/security');
 
 describe('Unit: models/post', function () {
@@ -36,7 +37,7 @@ describe('Unit: models/post', function () {
       });
 
       return Post.findPage({
-        filter: 'tags:[photo, video]+id:-' + testUtils.filterData.data.posts[3].id,
+        filter: parseCondition('tags:[photo, video]+id:-' + testUtils.filterData.data.posts[3].id),
         limit: 3,
         withRelated: ['tags'],
       }).then(() => {
@@ -55,7 +56,7 @@ describe('Unit: models/post', function () {
 
         assert.equal(
           queries[1].sql,
-          "select `posts`.* from `posts` where ((`posts`.`id` != ? and `posts`.`id` in (select `posts_tags`.`post_id` from `posts_tags` inner join `tags` on `tags`.`id` = `posts_tags`.`tag_id` where `tags`.`slug` in (?, ?))) and (`posts`.`type` = ? and `posts`.`status` = ?)) order by (SELECT count(*) FROM posts_tags WHERE post_id = posts.id) DESC, CASE WHEN posts.status = 'scheduled' THEN 1 WHEN posts.status = 'draft' THEN 2 ELSE 3 END ASC,CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC,posts.updated_at DESC,posts.id DESC limit ?",
+          "select `posts`.* from `posts` where ((`posts`.`id` != ? and `posts`.`id` in (select `posts_tags`.`post_id` from `posts_tags` inner join `tags` on `tags`.`id` = `posts_tags`.`tag_id` where `tags`.`slug` in (?, ?))) and (`posts`.`type` = ? and `posts`.`status` = ?)) order by CASE WHEN posts.status = 'scheduled' THEN 1 WHEN posts.status = 'draft' THEN 2 ELSE 3 END ASC,CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC,posts.updated_at DESC,posts.id DESC limit ?",
         );
         assert.deepEqual(queries[1].bindings, [
           testUtils.filterData.data.posts[3].id,
@@ -78,7 +79,7 @@ describe('Unit: models/post', function () {
       });
 
       return Post.findPage({
-        filter: 'authors:[leslie,pat]+(tag:hash-audio,feature_image:-null)',
+        filter: parseCondition('authors:[leslie,pat]+(tag:hash-audio,feature_image:-null)'),
         withRelated: ['authors', 'tags'],
       }).then(() => {
         assert.equal(queries.length, 2);
@@ -90,7 +91,7 @@ describe('Unit: models/post', function () {
 
         assert.equal(
           queries[1].sql,
-          "select `posts`.* from `posts` where (((`posts`.`feature_image` is not null or `posts`.`id` in (select `posts_tags`.`post_id` from `posts_tags` inner join `tags` on `tags`.`id` = `posts_tags`.`tag_id` where `tags`.`slug` = ?)) and `posts`.`id` in (select `posts_authors`.`post_id` from `posts_authors` inner join `users` as `authors` on `authors`.`id` = `posts_authors`.`author_id` where `authors`.`slug` in (?, ?))) and (`posts`.`type` = ? and `posts`.`status` = ?)) order by (SELECT count(*) FROM posts_authors WHERE post_id = posts.id) DESC, CASE WHEN posts.status = 'scheduled' THEN 1 WHEN posts.status = 'draft' THEN 2 ELSE 3 END ASC,CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC,posts.updated_at DESC,posts.id DESC limit ?",
+          "select `posts`.* from `posts` where (((`posts`.`feature_image` is not null or `posts`.`id` in (select `posts_tags`.`post_id` from `posts_tags` inner join `tags` on `tags`.`id` = `posts_tags`.`tag_id` where `tags`.`slug` = ?)) and `posts`.`id` in (select `posts_authors`.`post_id` from `posts_authors` inner join `users` as `authors` on `authors`.`id` = `posts_authors`.`author_id` where `authors`.`slug` in (?, ?))) and (`posts`.`type` = ? and `posts`.`status` = ?)) order by CASE WHEN posts.status = 'scheduled' THEN 1 WHEN posts.status = 'draft' THEN 2 ELSE 3 END ASC,CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC,posts.updated_at DESC,posts.id DESC limit ?",
         );
         assert.deepEqual(queries[1].bindings, [
           'hash-audio',
@@ -100,35 +101,6 @@ describe('Unit: models/post', function () {
           'published',
           15,
         ]);
-      });
-    });
-
-    it("generates correct query for - filter: published_at:>'2015-07-20', limit of: 5, with related: tags", function () {
-      const queries = [];
-      tracker.install();
-
-      tracker.on('query', (query) => {
-        queries.push(query);
-        query.response([]);
-      });
-
-      return Post.findPage({
-        filter: "published_at:>'2015-07-20'",
-        limit: 5,
-        withRelated: ['tags'],
-      }).then(() => {
-        assert.equal(queries.length, 2);
-        assert.equal(
-          queries[0].sql,
-          'select count(*) as aggregate from `posts` where (`posts`.`published_at` > ? and (`posts`.`type` = ? and `posts`.`status` = ?))',
-        );
-        assert.deepEqual(queries[0].bindings, ['2015-07-20', 'post', 'published']);
-
-        assert.equal(
-          queries[1].sql,
-          "select `posts`.* from `posts` where (`posts`.`published_at` > ? and (`posts`.`type` = ? and `posts`.`status` = ?)) order by CASE WHEN posts.status = 'scheduled' THEN 1 WHEN posts.status = 'draft' THEN 2 ELSE 3 END ASC,CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC,posts.updated_at DESC,posts.id DESC limit ?",
-        );
-        assert.deepEqual(queries[1].bindings, ['2015-07-20', 'post', 'published', 5]);
       });
     });
 
@@ -142,7 +114,7 @@ describe('Unit: models/post', function () {
       });
 
       return Post.findPage({
-        filter: "published_at:>'2015-07-20'",
+        filter: parseCondition("published_at:>'2015-07-20'"),
         limit: 1,
         skipPagination: true,
         withRelated: ['tags'],
@@ -167,7 +139,7 @@ describe('Unit: models/post', function () {
       });
 
       return Post.findPage({
-        filter: "published_at:>'2015-07-20'",
+        filter: parseCondition("published_at:>'2015-07-20'"),
         limit: -5,
         page: -2,
         skipPagination: true,
@@ -194,7 +166,7 @@ describe('Unit: models/post', function () {
         });
 
         return Post.findPage({
-          filter: 'primary_tag:photo',
+          filter: parseCondition('primary_tag:photo'),
           withRelated: ['tags'],
         }).then(() => {
           assert.equal(queries.length, 2);
@@ -222,7 +194,7 @@ describe('Unit: models/post', function () {
         });
 
         return Post.findPage({
-          filter: 'primary_author:leslie',
+          filter: parseCondition('primary_author:leslie'),
           withRelated: ['authors'],
         }).then(() => {
           assert.equal(queries.length, 2);
@@ -242,7 +214,7 @@ describe('Unit: models/post', function () {
     });
 
     describe('bad behavior', function () {
-      it('generates correct query for - filter: status:[published,draft], limit of: all', function () {
+      it('generates correct query for - filter: status:[published,draft]+status:published, limit of: all', function () {
         const queries = [];
         tracker.install();
 
@@ -252,9 +224,8 @@ describe('Unit: models/post', function () {
         });
 
         return Post.findPage({
-          filter: 'status:[published,draft]',
+          filter: parseCondition('status:[published,draft]+status:published'),
           limit: 'all',
-          status: 'published',
           where: {
             statements: [
               {
@@ -307,86 +278,64 @@ describe('Unit: models/post', function () {
     });
   });
 
-  describe('extraFilters', function () {
-    it('generates correct where statement when filter contains unpermitted values', function () {
-      const options = {
-        filter: 'status:[published,draft]',
-        limit: 'all',
-        status: 'published',
-      };
+  describe('filter for each audience', function () {
+    async function sqlFor(options) {
+      const filter = await Filter.resolve(undefined, Post.filterTransforms, options);
+      const qb = knex('posts');
+      filter.querySQL(qb, { relations: {} });
+      return qb.toSQL();
+    }
 
-      const filter = new Post().extraFilters(options);
-      assert.equal(filter, 'status:published');
+    it('selects published posts for public context', async function () {
+      const { sql, bindings } = await sqlFor({ context: { public: true } });
+
+      assert.equal(
+        sql,
+        'select * from `posts` where (`posts`.`status` = ? and `posts`.`type` = ?)',
+      );
+      assert.deepEqual(bindings, ['published', 'post']);
+    });
+
+    it('selects every row for internal context', async function () {
+      const { sql, bindings } = await sqlFor({ context: { internal: true } });
+
+      assert.equal(sql, 'select * from `posts`');
+      assert.deepEqual(bindings, []);
+    });
+
+    it('selects published posts for non public context', async function () {
+      const { sql, bindings } = await sqlFor({ context: 'user' });
+
+      assert.equal(
+        sql,
+        'select * from `posts` where (`posts`.`type` = ? and `posts`.`status` = ?)',
+      );
+      assert.deepEqual(bindings, ['post', 'published']);
     });
   });
 
-  describe('enforcedFilters', function () {
-    const enforcedFilters = function enforcedFilters(model, options) {
-      return new Post(model).enforcedFilters(options);
-    };
+  describe('filterData', function () {
+    it('keeps own relationship keys', function () {
+      const data = { title: 'Post', tags: [{ name: 'Tag' }] };
 
-    it('returns published status filter for public context', function () {
-      const options = {
-        context: {
-          public: true,
-        },
-      };
+      const filtered = Post.filterData(data);
 
-      const filter = enforcedFilters({}, options);
-
-      assert.equal(filter, 'status:published');
+      assert.equal(filtered.title, 'Post');
+      assert.deepEqual(filtered.tags, [{ name: 'Tag' }]);
     });
 
-    it('returns no status filter for non public context', function () {
-      const options = {
-        context: {
-          internal: true,
-        },
-      };
+    it('does not take inherited relationship keys', function () {
+      const data = Object.create({
+        tags: [{ name: 'Tag' }],
+        authors: [{ id: 'other-id' }],
+      });
+      data.title = 'Post';
 
-      const filter = enforcedFilters({}, options);
+      const filtered = Post.filterData(data);
 
-      assert.equal(filter, null);
-    });
-  });
-
-  describe('defaultFilters', function () {
-    const defaultFilters = function defaultFilters(model, options) {
-      return new Post(model).defaultFilters(options);
-    };
-
-    it('returns no default filter for internal context', function () {
-      const options = {
-        context: {
-          internal: true,
-        },
-      };
-
-      const filter = defaultFilters({}, options);
-
-      assert.equal(filter, null);
-    });
-
-    it('returns type:post filter for public context', function () {
-      const options = {
-        context: {
-          public: true,
-        },
-      };
-
-      const filter = defaultFilters({}, options);
-
-      assert.equal(filter, 'type:post');
-    });
-
-    it('returns type:post+status:published filter for non public context', function () {
-      const options = {
-        context: 'user',
-      };
-
-      const filter = defaultFilters({}, options);
-
-      assert.equal(filter, 'type:post+status:published');
+      assert.equal(filtered.title, 'Post');
+      assert.equal('tags' in filtered, false);
+      assert.equal('authors' in filtered, false);
     });
   });
 

@@ -1,3 +1,5 @@
+import type { Attribution } from '../../lib/db-types/attribution';
+
 export class DonationPaymentEvent {
   timestamp: Date;
   name: string | null;
@@ -5,19 +7,10 @@ export class DonationPaymentEvent {
   memberId: string | null;
   amount: number;
   currency: string;
+  stripeCheckoutSessionId: string;
   donationMessage: string | null;
 
-  attributionId: string | null;
-  attributionUrl: string | null;
-  attributionType: string | null;
-  referrerSource: string | null;
-  referrerMedium: string | null;
-  referrerUrl: string | null;
-  utmSource: string | null;
-  utmMedium: string | null;
-  utmCampaign: string | null;
-  utmTerm: string | null;
-  utmContent: string | null;
+  attribution: Attribution;
 
   constructor(data: Omit<DonationPaymentEvent, 'timestamp'>, timestamp: Date) {
     this.timestamp = timestamp;
@@ -27,19 +20,10 @@ export class DonationPaymentEvent {
     this.memberId = data.memberId;
     this.amount = data.amount;
     this.currency = data.currency;
+    this.stripeCheckoutSessionId = data.stripeCheckoutSessionId;
     this.donationMessage = data.donationMessage;
 
-    this.attributionId = data.attributionId;
-    this.attributionUrl = data.attributionUrl;
-    this.attributionType = data.attributionType;
-    this.referrerSource = data.referrerSource;
-    this.referrerMedium = data.referrerMedium;
-    this.referrerUrl = data.referrerUrl;
-    this.utmSource = data.utmSource;
-    this.utmMedium = data.utmMedium;
-    this.utmCampaign = data.utmCampaign;
-    this.utmTerm = data.utmTerm;
-    this.utmContent = data.utmContent;
+    this.attribution = data.attribution;
   }
 
   static create(data: Omit<DonationPaymentEvent, 'timestamp'>, timestamp?: Date) {

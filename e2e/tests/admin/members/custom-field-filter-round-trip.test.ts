@@ -11,14 +11,10 @@ import { usePerTestIsolation } from '@/helpers/playwright/isolation';
  * test — a saved segment is only its NQL string, so reopening it and seeing the
  * filter restored (and the same members matched) proves the compound grammar
  * parses back to exactly what produced it.
- *
- * The membersCustomFields flag is what lets the test define a field in Settings.
  */
 usePerTestIsolation();
 
 test.describe('Ghost Admin - Filter members by custom fields', () => {
-  test.use({ labs: { membersCustomFields: true } });
-
   test('a custom field filter can be built, saved as a segment, and reopened intact', async ({
     page,
   }) => {
@@ -59,7 +55,7 @@ test.describe('Ghost Admin - Filter members by custom fields', () => {
     await expect(membersPage.getMemberByName(`Acme Employee ${stamp}`)).toHaveCount(0);
 
     // Save it as a segment; the saved view becomes active
-    await membersPage.saveCurrentView(viewName);
+    await membersPage.saveAsSegment(viewName);
     await expect(sidebar.getNavLink(viewName)).toHaveAttribute('aria-current', 'page');
 
     // Leave the segment
@@ -188,7 +184,7 @@ test.describe('Ghost Admin - Filter members by custom fields', () => {
     await expect(membersPage.getMemberByName(`Boston Buyer ${stamp}`)).toHaveCount(0);
 
     // The list of codes survives a save and a reload of the segment.
-    await membersPage.saveCurrentView(viewName);
+    await membersPage.saveAsSegment(viewName);
     await sidebar.getNavLink('Members').click();
     await sidebar.getNavLink(viewName).click();
 

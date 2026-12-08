@@ -46,6 +46,10 @@ How we write GitHub Actions workflows safely. Follow these when adding or editin
   Fork PRs get no secrets, so this bites on same-repo branches — and there it is damage control rather than a boundary, since anyone who can push a branch can also edit the workflow. What it does buy is that a compromised dependency or third-party action in that job never sees the secret.
 
 - **A secret is exposed to its whole job, not just its step.** Steps share a runner, so PR-authored code running earlier in the job — a repo script, a build, a lifecycle hook — can shadow a binary on `$GITHUB_PATH` or write `$GITHUB_ENV` and capture the secret from a later step. If a job checks out PR code, keep secrets out of it entirely and do the privileged work in a separate job with no checkout.
+- **Nx cache exception:** `NX_CLOUD_ACCESS_TOKEN` may be exposed to push runs and
+  pull requests whose head repository matches the current repository. This
+  deliberately trusts same-repository PR code with cache access; fork PRs receive
+  no token. Keep this exception limited to Nx cache credentials.
 - Prefer OIDC (`id-token: write`) over long-lived stored secrets where the provider supports it.
 
 ## Supply chain
@@ -98,19 +102,76 @@ Ghost-Moya re-reads the PR's state, labels and head before changing anything, so
 delayed or superseded request deploys the current head or nothing at all. GitHub
 deployments record the commit that was actually deployed.
 
+## E2E tests
+
+`e2e-tests.yml` is a reusable workflow that holds the E2E shards, the
+merged Playwright report and the shard timings. The suite has three legs: the
+main shards, the analytics shard and the Better Auth shard.
+
+`ci.yml` calls it with the image that run built. A tag runs every leg and a push
+to a branch runs none. A pull request runs only the legs its changed files call
+for:
+
+| Leg         | Runs when a pull request changes                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------ |
+| Main        | The lockfile, `pnpm-workspace.yaml`, `.npmrc`, `Dockerfile.production`, `.dockerignore` or a `vite.config.*` |
+| Analytics   | The Tinybird data files, the tracker script, the Tinybird and stats services, or the analytics Docker setup  |
+| Better Auth | `ghost/core/server/auth/`, the Better Auth wiring or `clients/admin/src/auth/`                               |
+
+A change to `e2e/` or to `e2e-tests.yml` runs every leg. So does the `e2e-tests`
+label: add it and push, or add it and re-run the workflow. Every pull request
+that changes code still builds the production image and boots it.
+
+`e2e-scheduled.yml` calls it once a day for the newest commit on `main`. It tests
+the `ghost-e2e` image CI published for that commit and builds one when there is
+none. Playwright retries a failing test twice, so a run fails only when a test
+fails on every attempt. A failed scheduled run posts the run link, the failing
+specs and the failed jobs to Slack through `SLACK_WEBHOOK_URL`, and every run
+records shard timings.
+
+Run it by hand for `main`, or for the head of another branch:
+
+```sh
+gh workflow run e2e-scheduled.yml
+gh workflow run e2e-scheduled.yml --ref <branch>
+```
+
+A manual run posts to Slack only with `-f alert=true`, and only a run on `main`
+records shard timings.
+
+While Ghost 7 is in development, the daily run also starts a run on the `seven`
+branch with `alert` on, because a schedule only runs on the default branch. That
+run builds its own image, tests the head of `seven` and posts to Slack when it
+fails. If the run cannot be started, the daily run on `main` fails and posts to
+Slack. This goes when `seven` is merged into `main` for 7.0.
+
 ## Documentation changes
 
-CI treats `ghost/core/server/services/service-inventory.yaml` as documentation
-for runtime checks. Inventory edits still run the required **Validate service
-inventory** job, which runs the existing metadata tests without Ghost runtime
-setup or workspace builds. The same job runs when its test or configuration changes.
+Changes confined to documentation skip the full code and E2E jobs. Mixed runtime
+changes retain their normal checks.
 
-Changes confined to inventory and documentation skip the full code and E2E jobs.
-Validator changes still run code checks, and mixed runtime changes retain their
-normal checks.
+## Legacy service inventory changes
 
-Run the focused validation locally with:
+Boot never reads `ghost/core/server/services/legacy-service-inventory.yaml`, so a
+change confined to it skips the acceptance, legacy and E2E jobs. Lint decides
+which services to check from it, so it still runs lint and the affected unit
+tests and type checks.
+
+It also runs two required jobs:
+
+- **Validate service inventory** runs the metadata tests without Ghost runtime
+  setup or workspace builds. It also runs when its test or configuration changes.
+- **Check legacy services** runs on pull requests. It fails when the branch adds
+  a legacy service, or defers dependency checks for one, compared with the
+  commit it forked from.
+
+Run both locally with:
 
 ```sh
 pnpm --filter ghost exec vitest run --config vitest.config.inventory.ts
+pnpm lint:legacy-services
 ```
+
+`pnpm lint:legacy-services` compares with `origin/main` and fails if that branch
+has not been fetched. `pnpm lint` does not run it, because a checkout does not
+always have its base branch.

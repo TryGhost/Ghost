@@ -87,12 +87,12 @@ describe('SubscriptionStatsService', function () {
         });
         results[tier] = {
           monthly: {
-            tier: tier,
+            tier,
             cadence: 'month',
             mrr: 100 * i,
           },
           yearly: {
-            tier: tier,
+            tier,
             cadence: 'year',
             mrr: 80 * i,
           },

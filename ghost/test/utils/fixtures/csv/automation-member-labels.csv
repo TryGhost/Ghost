@@ -1,0 +1,3 @@
+email,labels
+csv-label-existing@example.com,label
+csv-label-new@example.com,"label, another-label"

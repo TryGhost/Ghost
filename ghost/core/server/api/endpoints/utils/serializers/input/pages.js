@@ -4,6 +4,7 @@ const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const url = require('./utils/url');
 const slugFilterOrder = require('./utils/slug-filter-order');
+const { forceGatingHtmlColumn } = require('./utils/gating');
 const localUtils = require('../../index');
 const postsMetaSchema = require('../../../../../data/schema').tables.posts_meta;
 const postsSchema = require('../../../../../data/schema').tables.posts;
@@ -98,40 +99,14 @@ function defaultFormat(frame) {
 }
 
 function handlePostsMeta(frame) {
-  const metaAttrs = _.keys(_.omit(postsMetaSchema, ['id', 'post_id']));
+  const metaAttrs = Object.keys(_.omit(postsMetaSchema, ['id', 'post_id']));
   const meta = _.pick(frame.data.pages[0], metaAttrs);
   frame.data.pages[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - the content api endpoints for pages forces the model layer to return static pages only
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:page`;
-  } else {
-    frame.options.filter = 'type:page';
-  }
-};
-
-const forceStatusFilter = (frame) => {
-  if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled]`;
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     if (localUtils.isContentAPI(frame)) {
       // CASE: the content api endpoint for posts should not return mobiledoc or lexical
@@ -141,11 +116,11 @@ module.exports = {
       frame.options.order = rejectPagesContentApiRestrictedOrderFields(frame.options.order);
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
+      forceGatingHtmlColumn(frame);
       url.forceUrlRelations(frame, 'pages');
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -154,17 +129,15 @@ module.exports = {
   read(apiConfig, frame) {
     debug('read');
 
-    forcePageFilter(frame);
-
     if (localUtils.isContentAPI(frame)) {
       removeSourceFormats(frame);
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
+      forceGatingHtmlColumn(frame);
       url.forceUrlRelations(frame, 'pages');
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -173,7 +146,7 @@ module.exports = {
   add(apiConfig, frame, options = { add: true }) {
     debug('add');
 
-    if (_.get(frame, 'options.source')) {
+    if (frame.options?.source) {
       const html = frame.data.pages[0].html;
 
       if (frame.options.source === 'html' && !_.isEmpty(html)) {
@@ -196,7 +169,7 @@ module.exports = {
       }
     }
 
-    frame.data.pages[0] = url.forPost(Object.assign({}, frame.data.pages[0]), frame.options);
+    frame.data.pages[0] = url.forPost({ ...frame.data.pages[0] }, frame.options);
 
     // @NOTE: force storing page
     if (options.add) {
@@ -206,7 +179,7 @@ module.exports = {
     // CASE: Transform short to long format
     if (frame.data.pages[0].authors) {
       frame.data.pages[0].authors.forEach((author, index) => {
-        if (_.isString(author)) {
+        if (typeof author === 'string') {
           frame.data.pages[0].authors[index] = {
             email: author,
           };
@@ -216,7 +189,7 @@ module.exports = {
 
     if (frame.data.pages[0].tags) {
       frame.data.pages[0].tags.forEach((tag, index) => {
-        if (_.isString(tag)) {
+        if (typeof tag === 'string') {
           frame.data.pages[0].tags[index] = {
             name: tag,
           };
@@ -233,10 +206,7 @@ module.exports = {
 
   edit(apiConfig, frame) {
     debug('edit');
-    this.add(...arguments, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
+    this.add(apiConfig, frame, { add: false });
   },
 
   destroy(apiConfig, frame) {
@@ -249,14 +219,6 @@ module.exports = {
 
     defaultFormat(frame);
     defaultRelations(frame);
-  },
-
-  bulkEdit(apiConfig, frame) {
-    forcePageFilter(frame);
-  },
-
-  bulkDestroy(apiConfig, frame) {
-    forcePageFilter(frame);
   },
 
   copy(apiConfig, frame) {

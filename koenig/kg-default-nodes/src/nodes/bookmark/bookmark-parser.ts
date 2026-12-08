@@ -16,16 +16,16 @@ export function parseBookmarkNode(BookmarkNode: new (data: Record<string, unknow
                         const thumbnail = domNode?.querySelector('.kg-bookmark-thumbnail img')?.getAttribute('src');
                         const caption = domNode?.querySelector('figure.kg-bookmark-card figcaption')?.textContent;
                         const payload: Record<string, unknown> = {
-                            url: url,
+                            url,
                             metadata: {
-                                icon: icon,
-                                title: title,
-                                description: description,
-                                author: author,
-                                publisher: publisher,
-                                thumbnail: thumbnail
+                                icon,
+                                title,
+                                description,
+                                author,
+                                publisher,
+                                thumbnail
                             },
-                            caption: caption
+                            caption
                         };
                         const node = new BookmarkNode(payload);
                         return {node};

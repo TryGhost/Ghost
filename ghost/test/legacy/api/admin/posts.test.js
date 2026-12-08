@@ -1011,7 +1011,7 @@ describe('Posts API', function () {
             .send({
               posts: [
                 {
-                  slug: slug,
+                  slug,
                   updated_at: res.body.posts[0].updated_at,
                 },
               ],
@@ -1124,9 +1124,10 @@ describe('Posts API', function () {
 
           assertExists(res.body.posts);
           assert.equal(res.body.posts[0].email_only, true);
+          // The email page serves only sent posts, so an unsent one points at its preview
           assert.equal(
             new URL(res.body.posts[0].url).pathname,
-            '/email/d52c42ae-2755-455c-80ec-70b2ec55c903/',
+            '/p/d52c42ae-2755-455c-80ec-70b2ec55c903/',
           );
         });
     });

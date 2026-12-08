@@ -8,7 +8,6 @@ const { checks } = require('../services/data');
 
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
-const get = require('lodash/get');
 const moment = require('moment');
 
 const messages = {
@@ -38,12 +37,12 @@ const buildApiOptions = function buildApiOptions(options, post) {
     context: { member: options.data.member },
   };
 
-  if (get(options, 'hash.in')) {
-    if (options.hash.in === 'primary_tag' && get(post, 'primary_tag.slug')) {
+  if (options.hash?.in) {
+    if (options.hash.in === 'primary_tag' && post.primary_tag?.slug) {
       apiOptions.filter += '+primary_tag:' + post.primary_tag.slug;
-    } else if (options.hash.in === 'primary_author' && get(post, 'primary_author.slug')) {
+    } else if (options.hash.in === 'primary_author' && post.primary_author?.slug) {
       apiOptions.filter += '+primary_author:' + post.primary_author.slug;
-    } else if (options.hash.in === 'author' && get(post, 'author.slug')) {
+    } else if (options.hash.in === 'author' && post.author?.slug) {
       apiOptions.filter += '+author:' + post.author.slug;
     }
   }
@@ -66,14 +65,14 @@ const fetch = async function fetch(options, data) {
     const related = response.posts[0];
 
     if (related) {
-      return options.fn(related, { data: data });
+      return options.fn(related, { data });
     } else {
-      return options.inverse(self, { data: data });
+      return options.inverse(self, { data });
     }
   } catch (error) {
     logging.error(error);
     data.error = error.message;
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   }
 };
 
@@ -98,12 +97,12 @@ module.exports = async function prevNext(options) {
   }
 
   if (context.includes('preview')) {
-    return options.inverse(this, { data: data });
+    return options.inverse(this, { data });
   }
 
   // Guard against trying to execute prev/next on pages, or other resources
   if (!checks.isPost(this) || this.page) {
-    return options.inverse(this, { data: data });
+    return options.inverse(this, { data });
   }
 
   // With the guards out of the way, attempt to build the apiOptions, and then fetch the data

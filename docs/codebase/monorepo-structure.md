@@ -7,10 +7,12 @@ across the workspace dependency graph.
 
 | Directory        | Contains                                                                      |
 | ---------------- | ----------------------------------------------------------------------------- |
-| `apps/`          | Admin applications, public browser apps, and frontend libraries               |
+| `clients/`       | Admin applications, public browser apps, and frontend libraries               |
 | `ghost/`         | The Ghost server, frontend rendering, migrations, and server tests            |
 | `koenig/`        | The Koenig editor and packages for storing, converting, and rendering content |
 | `packages/`      | Shared libraries, schemas, translations, test data, and adapter contracts     |
+| `contracts/`     | Packages that define the shape of data crossing a boundary                    |
+| `framework/`     | Application-independent framework code that Ghost builds on                   |
 | `tools/configs/` | Shared ESLint, TypeScript, Vite, and Vitest configuration                     |
 | `e2e/`           | Playwright tests for complete Admin and public-site journeys                  |
 | `docker/`        | Containers and supporting services for local development and CI               |
@@ -23,7 +25,9 @@ service before changing it.
 
 ## Frontend applications
 
-`apps/` contains several types of frontend project:
+`clients/` contains several types of frontend project. These are Ghost's own
+browser clients, separate from Ghost Apps, the installable extensions Admin
+lists under Apps.
 
 - `admin/` is the React Admin application.
 - `activitypub/` is a React application included in Admin.
@@ -38,31 +42,35 @@ configuration from data attributes. Ghost Core renders these integrations
 through theme helpers such as `{{ghost_head}}` and `{{comments}}`.
 
 Admin is a single React application. See
-[`apps/admin/README.md`](../../apps/admin/README.md) for how it is organized.
+[`clients/admin/README.md`](../../clients/admin/README.md) for how it is organized.
 
 ## Ghost Core
 
 `ghost/` is the main `ghost` package. The most common paths are:
 
-| Path                                                      | Contains                                                        |
-| --------------------------------------------------------- | --------------------------------------------------------------- |
-| [`ghost/core/kernel/`](../../ghost/core/kernel/README.md) | Application-independent framework primitives                    |
-| `ghost/core/server/`                                      | APIs, models, services, data access, and server startup         |
-| `ghost/core/frontend/`                                    | Theme rendering, helpers, middleware, and public assets         |
-| `ghost/core/shared/`                                      | Configuration and code shared across server boundaries          |
-| `ghost/content/`                                          | Default themes, adapters, settings, images, and runtime content |
-| `ghost/test/`                                             | Unit, integration, and server E2E tests                         |
+| Path                                                  | Contains                                                        |
+| ----------------------------------------------------- | --------------------------------------------------------------- |
+| [`ghost/bootstrap/`](../../ghost/bootstrap/README.md) | The application composition root that puts Ghost together       |
+| [`ghost/shared/`](../../ghost/shared/README.md)       | Shared modules, such as limits, which bootstrap starts          |
+| `ghost/core/server/`                                  | APIs, models, services, data access, and server startup         |
+| `ghost/core/frontend/`                                | Theme rendering, helpers, middleware, and public assets         |
+| `ghost/core/shared/`                                  | Configuration and code shared across server boundaries          |
+| `ghost/content/`                                      | Default themes, adapters, settings, images, and runtime content |
+| `ghost/test/`                                         | Unit, integration, and server E2E tests                         |
 
 Built Admin assets are copied into `ghost/core/built/admin/` for the Ghost
 release. Treat `built/`, `build/`, `dist/`, and `umd/` as generated output unless
 a nearby README says otherwise.
 
 For conventions used when adding a Ghost Core service, see the
-[services README](../../ghost/core/server/services/README.md).
+[services README](../../ghost/core/server/services/README.md). The
+[application layers guide](application-layers.md) says which layer code belongs
+in, including when a capability is a shared module rather than a service.
 
 The [authentication subsystem](../../ghost/core/server/auth/README.md) lives in
-`ghost/core/server/auth/`. It keeps the existing authentication middleware and
-account workflows together while their longer-term ownership is settled.
+`ghost/core/server/auth/`. It keeps the existing authentication middleware,
+account workflows and staff permission checks together while their longer-term
+ownership is settled.
 
 ## Koenig
 
@@ -81,9 +89,26 @@ commands.
 base packages define contracts for storage, scheduling, redirects, caching, and
 other replaceable services.
 
+`contracts/` contains packages that define the shape of data crossing a
+boundary, such as member custom field types or the formats Ghost and installed
+apps exchange. Ghost Core may import them anywhere through their public entry
+points. See [`contracts/README.md`](../../contracts/README.md).
+
+[`framework/`](../../framework/README.md) contains framework code that does not
+depend on Ghost application code, with its own package rules.
+[`framework/support/`](../../framework/support/README.md) is code Ghost
+imports and uses directly through its `#support/*` import alias.
+[`framework/foundation/`](../../framework/foundation/README.md) holds mechanisms
+that construct runtime dependencies for injection, such as the logger; Ghost's
+boot composes them through its `#foundation/*` import alias.
+Ghost's own composition, which chooses and configures those mechanisms, lives in
+[`ghost/bootstrap/`](../../ghost/bootstrap/README.md).
+
 Read [`packages/README.md`](../../packages/README.md) before adding or
 modernizing an internal package. New internal packages start from
 `packages/_template/`; the template itself is excluded from the workspace.
+New contracts start from `contracts/_template/` in the same way; see
+[`contracts/README.md`](../../contracts/README.md#create-a-contract).
 
 `tools/configs/` contains shared configuration packages. Workspaces depend on them by
 package name instead of copying configuration into each project.
@@ -106,6 +131,16 @@ separate npm copy.
 External dependency versions are managed in the catalog in
 [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml). Use `catalog:` in workspace
 manifests rather than adding the same version in several packages.
+
+[Knip](https://knip.dev/) checks that each workspace declares the dependencies
+it uses and uses the ones it declares. Run `pnpm lint:dependencies`, which is
+also part of `pnpm lint` and CI. When a dependency is used in a way Knip cannot
+trace, such as a name passed as a string or a file run by path, record it in
+[`knip.json`](../../knip.json) as an `entry` or `ignoreDependencies` item. Knip
+also fails on `knip.json` items it no longer needs.
+
+`pnpm knip` prints the full report, including unused files and exports. CI does
+not enforce those.
 
 ## Nx tasks
 

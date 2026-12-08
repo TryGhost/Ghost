@@ -1,0 +1,51 @@
+# Nx Cloud workers for the "Lint, typecheck and unit tests (Nx Cloud)" job in
+# .github/workflows/ci.yml, which starts them with `nx-cloud start-workers`.
+# Nx Cloud reads this file at the commit being built.
+# The org shares 25 concurrent workers across all runs, so a run starts with
+# one and Nx Cloud adds more only when the work left after cache hits needs them.
+worker-templates:
+  default:
+    small: 1 ghost-linux-large
+    medium: 2 ghost-linux-large
+    large: 4 ghost-linux-large
+
+launch-templates:
+  ghost-linux-large:
+    resource-class: 'docker_linux_amd64/large'
+    image: 'ubuntu24.04-node24.22-v2'
+    # Ghost's cold unit run is quiet for long stretches.
+    no-output-timeout: '20m'
+    env:
+      # Matches the timezone the GitHub-hosted unit-test job sets.
+      TZ: 'America/New_York'
+      FORCE_COLOR: '0'
+      logging__level: 'fatal'
+      DISABLE_V8_COMPILE_CACHE: '1'
+      GHOST_UNIT_TEST_SEED: '${{ vars.GHOST_UNIT_TEST_SEED }}'
+      pnpm_config_enable_global_virtual_store: 'false'
+    init-steps:
+      - name: Checkout
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/checkout/main.yaml' # v6.1.1
+      - name: Restore pnpm store
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/cache/main.yaml' # v6.1.1
+        inputs:
+          key: '"pnpm-store" | pnpm-lock.yaml'
+          paths: '../.pnpm-store'
+          base-branch: 'main'
+      # Installs the version in .nvmrc.
+      - name: Install Node
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/install-node/main.yaml' # v6.1.1
+      # pnpm 12 ships as a platform binary in optional dependencies, which
+      # Corepack does not install.
+      - name: Install pnpm
+        script: |
+          corepack disable pnpm
+          PNPM=$(node -p "require('./package.json').packageManager.split('+')[0]")
+          (cd .. && npm install -g "$PNPM")
+          pnpm --version
+      # --no-runtime: Node is already on PATH, so skip the devEngines.runtime download.
+      # --trust-lockfile: the Setup job verified this lockfile.
+      - name: Install dependencies
+        script: |
+          export pnpm_config_store_dir="$(cd .. && pwd)/.pnpm-store"
+          pnpm install --frozen-lockfile --no-runtime --trust-lockfile

@@ -64,6 +64,7 @@ describe('Posts Content API', function () {
       'api_keys',
       'newsletters',
       'members:newsletters',
+      'feedback',
     );
     await agent.authenticate();
 
@@ -290,6 +291,18 @@ describe('Posts Content API', function () {
     }
   });
 
+  it('Ignores filters on staff data that is not exposed inside a negated group', async function () {
+    // Every author's email has an @, so each filter would match no post if it were applied
+    for (const filter of ["-(authors.email:~'@')", "-(primary_author.email:~'@')"]) {
+      await agent
+        .get(`posts/?limit=all&filter=${encodeURIComponent(filter)}`)
+        .expectStatus(200)
+        .expect(({ body }) => {
+          assert.equal(body.posts.length, 13, `filter "${filter}" should be ignored`);
+        });
+    }
+  });
+
   it('Ignores ordering by fields that are not exposed', async function () {
     const { body: defaultBody } = await agent.get('posts/?limit=all').expectStatus(200);
     const defaultIds = defaultBody.posts.map((post) => post.id);
@@ -397,6 +410,20 @@ describe('Posts Content API', function () {
       .matchBodySnapshot({
         posts: new Array(13).fill(postMatcherShallowIncludes),
       });
+  });
+
+  it('Can include sentiment', async function () {
+    // The feedback fixture gives this post a single positive score
+    const post = fixtureManager.get('posts', 1);
+
+    const readRes = await agent.get(`posts/${post.id}/?include=sentiment`).expectStatus(200);
+    assert.equal(readRes.body.posts[0].sentiment, 100);
+
+    const slugRes = await agent.get(`posts/slug/${post.slug}/?include=sentiment`).expectStatus(200);
+    assert.equal(slugRes.body.posts[0].sentiment, 100);
+
+    const browseRes = await agent.get('posts/?include=sentiment').expectStatus(200);
+    assert.equal(browseRes.body.posts.find(({ id }) => id === post.id).sentiment, 100);
   });
 
   it('Can request posts from different origin', async function () {
@@ -519,6 +546,118 @@ describe('Posts Content API', function () {
     const paidPostRes = await agent.get(`posts/${paidPost.id}/?include=tiers`).expectStatus(200);
     const paidPostData = paidPostRes.body.posts[0];
     assert.equal(paidPostData.tiers.length, 1);
+  });
+
+  it('Hides paid text when requesting html and plaintext with a leading paywall', async function () {
+    const secret = 'Secret body behind the leading paywall';
+    const lexical = JSON.parse(testUtils.DataGenerator.markdownToLexical(secret));
+    lexical.root.children.unshift({ type: 'paywall', version: 1 });
+
+    const post = await models.Post.add(
+      {
+        title: 'Leading paywall',
+        slug: 'content-api-leading-paywall',
+        status: 'published',
+        visibility: 'paid',
+        custom_excerpt: null,
+        lexical: JSON.stringify(lexical),
+      },
+      { context: { internal: true } },
+    );
+
+    try {
+      assert.ok(post.get('html').startsWith('<!--members-only-->'));
+      assert.match(post.get('plaintext'), /Secret body behind the leading paywall/);
+
+      const { body } = await agent
+        .get(`posts/slug/${post.get('slug')}/?formats=html,plaintext`)
+        .expectStatus(200);
+
+      assert.equal(body.posts.length, 1);
+      assert.equal(body.posts[0].access, false);
+      assert.equal(body.posts[0].html, '');
+      assert.equal(body.posts[0].plaintext, '');
+      assert.equal(body.posts[0].excerpt, '');
+    } finally {
+      await models.Post.destroy({ id: post.id }, { context: { internal: true } });
+    }
+  });
+
+  describe('gated blocks in public posts', function () {
+    const secret = 'Paid-member gated block secret';
+    let post;
+
+    beforeAll(async function () {
+      post = await models.Post.add(
+        {
+          title: 'Public post with a paid gated block',
+          slug: 'content-api-public-gated-block',
+          status: 'published',
+          visibility: 'public',
+          custom_excerpt: null,
+          lexical: testUtils.DataGenerator.markdownToLexical(
+            'Public lead content\n\n' +
+              `<!--kg-gated-block:begin nonMember:false memberSegment:"status:-free" -->\n\n${secret}\n\n<!--kg-gated-block:end-->`,
+          ),
+        },
+        { context: { internal: true } },
+      );
+
+      assert.match(post.get('html'), /kg-gated-block:begin/);
+      assert.match(post.get('plaintext'), new RegExp(secret));
+    });
+
+    afterAll(async function () {
+      await models.Post.destroy({ id: post.id }, { context: { internal: true } });
+    });
+
+    const cases = [
+      ['formats=plaintext', ['plaintext', 'excerpt']],
+      ['formats=html,plaintext', ['html', 'plaintext', 'excerpt']],
+      ['fields=plaintext', ['plaintext']],
+      ['fields=excerpt', ['excerpt']],
+      ['fields=title,plaintext,excerpt', ['plaintext', 'excerpt']],
+    ];
+
+    for (const [query, expectedFields] of cases) {
+      it(`Strips paid gated block text from a read with ?${query}`, async function () {
+        const { body } = await agent
+          .get(`posts/slug/${post.get('slug')}/?${query}`)
+          .expectStatus(200);
+
+        const [result] = body.posts;
+        for (const field of expectedFields) {
+          assert.equal(typeof result[field], 'string', `${field} should be returned`);
+          assert.match(result[field], /Public lead content/, `${field} should keep public text`);
+          assert.doesNotMatch(result[field], new RegExp(secret), `${field} leaked gated text`);
+        }
+      });
+
+      it(`Strips paid gated block text from a browse with ?${query}`, async function () {
+        const { body } = await agent
+          .get(`posts/?filter=slug:${post.get('slug')}&${query}`)
+          .expectStatus(200);
+
+        const [result] = body.posts;
+        for (const field of expectedFields) {
+          assert.equal(typeof result[field], 'string', `${field} should be returned`);
+          assert.doesNotMatch(result[field], new RegExp(secret), `${field} leaked gated text`);
+        }
+      });
+    }
+
+    it('Does not return html that was only fetched for gating', async function () {
+      const { body: fieldsBody } = await agent
+        .get(`posts/slug/${post.get('slug')}/?fields=title,plaintext`)
+        .expectStatus(200);
+      assert.equal(Object.hasOwn(fieldsBody.posts[0], 'html'), false);
+      assert.equal(typeof fieldsBody.posts[0].plaintext, 'string');
+
+      const { body: formatsBody } = await agent
+        .get(`posts/slug/${post.get('slug')}/?formats=plaintext`)
+        .expectStatus(200);
+      assert.equal(formatsBody.posts[0].html, undefined);
+    });
   });
 
   it('ignores Payment Authorization on gated Content API reads', async function () {

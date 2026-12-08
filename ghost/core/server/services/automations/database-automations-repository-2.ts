@@ -1,9 +1,14 @@
 import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
+import { toDatabaseDate } from '../../lib/db-types/date';
 import type { AutomationsRepository2 } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
+
+const emailRecipientIdRowSchema = z.object({
+  id: z.string(),
+});
 
 const emailRecipientClickRowSchema = z.object({
   id: z.string(),
@@ -11,7 +16,6 @@ const emailRecipientClickRowSchema = z.object({
 });
 
 const nextActionRevisionRowBaseSchema = z.object({
-  automation_id: z.string(),
   action_id: z.string(),
   automation_action_revision_id: z.string(),
 });
@@ -25,6 +29,10 @@ const nextActionRevisionRowSchema = z.discriminatedUnion('type', [
     wait_hours: z.null(),
   }),
 ]);
+
+const firstActionRevisionRowSchema = nextActionRevisionRowSchema.and(
+  z.object({ automation_id: z.string() }),
+);
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -46,7 +54,7 @@ const applyMembershipStartedFilters = (
 ): void => {
   query.whereExists(
     connection('automation_trigger_rules as rule')
-      .select('rule.id')
+      .select(1)
       .where('rule.automation_id', connection.ref('automation.id'))
       .where((builder) => {
         switch (memberStatus) {
@@ -100,7 +108,7 @@ const applyPaidSubscriptionChangedFilters = (
   // Is there a matching "from" rule?
   query.whereExists(
     connection('automation_trigger_rules as rule')
-      .select('rule.id')
+      .select(1)
       .where('rule.automation_id', connection.ref('automation.id'))
       .where('rule.trigger_type', 'paid_subscription_changed')
       .where('rule.direction', 'from')
@@ -112,7 +120,7 @@ const applyPaidSubscriptionChangedFilters = (
             // Don't include "from" rules if they overlap with "to" rules.
             .whereNotExists(
               connection('automation_trigger_rules as previous_destination')
-                .select('previous_destination.id')
+                .select(1)
                 .where('previous_destination.automation_id', connection.ref('automation.id'))
                 .where('previous_destination.trigger_type', 'paid_subscription_changed')
                 .where('previous_destination.direction', 'to')
@@ -125,7 +133,7 @@ const applyPaidSubscriptionChangedFilters = (
   // Is there a matching "to" rule?
   query.whereExists(
     connection('automation_trigger_rules as destination')
-      .select('destination.id')
+      .select(1)
       .where('destination.automation_id', connection.ref('automation.id'))
       .where('destination.trigger_type', 'paid_subscription_changed')
       .where('destination.direction', 'to')
@@ -135,6 +143,30 @@ const applyPaidSubscriptionChangedFilters = (
           to.orWhere('destination.scope', 'free');
         }
       }),
+  );
+};
+
+const labelAddedRules = (connection: Connection, labelId: string) =>
+  connection('automation_trigger_rules as rule')
+    .select(1)
+    .where('rule.trigger_type', 'label_added')
+    .where('rule.label_id', labelId);
+
+const applyLabelAddedFilters = (
+  query: Knex.QueryBuilder,
+  connection: Connection,
+  {
+    labelId,
+  }: Extract<
+    Parameters<AutomationsRepository2<Connection>['findFirstActionRevisions']>[1],
+    { eventName: 'label_added' }
+  >,
+): void => {
+  query.whereExists(
+    labelAddedRules(connection, labelId).where(
+      'rule.automation_id',
+      connection.ref('automation.id'),
+    ),
   );
 };
 
@@ -150,8 +182,38 @@ export const createDatabaseAutomationsRepository2 = ({
   knex: Knex;
 }>) => {
   return {
+    async clearLabelReferences(connection, labelId) {
+      await connection('automation_trigger_rules')
+        .where('label_id', labelId)
+        .update({ label_id: null });
+    },
+
     async deleteTriggerRules(connection, automationId) {
       await connection('automation_trigger_rules').where('automation_id', automationId).delete();
+    },
+
+    async fetchAndLockMembers(connection, memberIds) {
+      const ids = [...new Set(memberIds)];
+      if (ids.length === 0) {
+        return [];
+      }
+      const rows = await connection('members')
+        .select('id', 'email')
+        .whereIn('id', ids)
+        .orderBy('id')
+        .forUpdate();
+      return z.array(z.object({ id: z.string(), email: z.string() })).parse(rows);
+    },
+
+    async findAutomationMemberEnrollments(connection, automationIds, memberIds) {
+      if (automationIds.length === 0 || memberIds.length === 0) {
+        return [];
+      }
+      const rows = await connection('automation_runs')
+        .distinct('automation_id', 'member_id')
+        .whereIn('automation_id', automationIds)
+        .whereIn('member_id', memberIds);
+      return z.array(z.object({ automation_id: z.string(), member_id: z.string() })).parse(rows);
     },
 
     async findEmailRecipientForClick(
@@ -190,6 +252,9 @@ export const createDatabaseAutomationsRepository2 = ({
             case 'paid_subscription_changed':
               applyPaidSubscriptionChangedFilters(query, connection, options);
               break;
+            case 'label_added':
+              applyLabelAddedFilters(query, connection, options);
+              break;
             default: {
               const _exhaustive: never = options;
               throw new errors.InternalServerError({
@@ -218,7 +283,15 @@ export const createDatabaseAutomationsRepository2 = ({
             .where('action_id', connection.ref('actions.id')),
         )
         .orderBy(['actions.created_at', 'actions.id']);
-      return rows.map((row) => nextActionRevisionRowSchema.parse(row));
+      return rows.map((row) => firstActionRevisionRowSchema.parse(row));
+    },
+
+    async getMemberEnrollments(connection, memberId) {
+      const ids = await connection('automation_runs')
+        .distinct()
+        .where('member_id', memberId)
+        .pluck('automation_id');
+      return z.array(z.string()).parse(ids);
     },
 
     async getNumberOfAutomations(connection) {
@@ -226,11 +299,25 @@ export const createDatabaseAutomationsRepository2 = ({
       return Number(result?.count ?? 0);
     },
 
-    async hasMemberEnteredAutomation(connection, automationId, memberId) {
-      const query = connection('automation_runs')
-        .select(connection.raw('1'))
-        .where({ automation_id: automationId, member_id: memberId });
-      return await selectExists(connection, query);
+    async hasActiveLabelAddedTrigger(connection, labelId) {
+      return await selectExists(
+        connection,
+        labelAddedRules(connection, labelId)
+          .join('automations as automation', 'automation.id', 'rule.automation_id')
+          .where('automation.status', 'active'),
+      );
+    },
+
+    async hasActiveLabelAutomation(connection, labelId) {
+      const active = await connection('automations')
+        .join('automation_trigger_rules as rules', 'rules.automation_id', 'automations.id')
+        .where('rules.label_id', labelId)
+        .where('automations.status', 'active')
+        .select('automations.id')
+        .orderBy('automations.id')
+        .forUpdate()
+        .first();
+      return Boolean(active);
     },
 
     async incrementEmailClickedCount(connection, revisionId) {
@@ -239,10 +326,33 @@ export const createDatabaseAutomationsRepository2 = ({
         .update({ email_clicked_count: connection.raw('COALESCE(email_clicked_count, 0) + 1') });
     },
 
+    async incrementEmailOpenedCount(connection, actionRevisionId, count) {
+      await connection('automation_action_revisions')
+        .where('id', actionRevisionId)
+        .update(
+          'email_opened_count',
+          connection.raw('COALESCE(email_opened_count, 0) + ?', [count]),
+        );
+    },
+
+    async incrementEmailSentCount(connection, revisionId) {
+      await connection('automation_action_revisions')
+        .where('id', revisionId)
+        .update({ email_sent_count: connection.raw('COALESCE(email_sent_count, 0) + 1') });
+    },
+
     async insertActions(connection, toInsert) {
       if (toInsert.length > 0) {
         await connection('automation_actions').insert(toInsert);
       }
+    },
+
+    async insertEmailRecipient(connection, toInsert) {
+      await connection('automated_email_recipients').insert({
+        ...toInsert,
+        created_at: toDatabaseDate(toInsert.created_at),
+        updated_at: toDatabaseDate(toInsert.updated_at),
+      });
     },
 
     async insertRunSteps(connection, toInsert) {
@@ -274,15 +384,6 @@ export const createDatabaseAutomationsRepository2 = ({
       if (toInsert.length > 0) {
         await connection('automation_trigger_rules').insert(toInsert);
       }
-    },
-
-    async isAutomationActiveForRun(connection, automationRunId) {
-      const query = connection('automation_runs as run')
-        .select(connection.raw('1'))
-        .innerJoin('automations as automation', 'automation.id', 'run.automation_id')
-        .where('run.id', automationRunId)
-        .where('automation.status', 'active');
-      return await selectExists(connection, query);
     },
 
     async isAutomationActiveForRunStep(connection, runStepId) {
@@ -323,8 +424,32 @@ export const createDatabaseAutomationsRepository2 = ({
         .forUpdate();
     },
 
-    async lockMember(connection, memberId) {
-      await connection('members').where('id', memberId).forUpdate().first('id');
+    async lockAutomationChanges(connection) {
+      // The existing site_uuid row gives automation edits and label deletion one
+      // shared lock, preventing publication while a trigger label is being deleted.
+      // Enrollment and email execution do not take this lock.
+      const site = await connection('settings')
+        .select('id')
+        .where('key', 'site_uuid')
+        .forUpdate()
+        .first();
+      if (!site) {
+        throw new errors.InternalServerError({
+          message: 'Cannot lock automation changes: site UUID setting is missing.',
+        });
+      }
+    },
+
+    async lockNotYetOpenedEmailRecipients(connection, automatedEmailRecipientIds) {
+      if (automatedEmailRecipientIds.length === 0) {
+        return new Set<string>();
+      }
+      const rows: unknown[] = await connection('automated_email_recipients')
+        .select('id')
+        .whereIn('id', automatedEmailRecipientIds)
+        .whereNull('opened_at')
+        .forUpdate();
+      return new Set(rows.map((row) => emailRecipientIdRowSchema.parse(row).id));
     },
 
     async setEmailRecipientClickedAt(connection, recipientId, clickedAt) {
@@ -332,6 +457,61 @@ export const createDatabaseAutomationsRepository2 = ({
         .where({ id: recipientId })
         .whereNull('clicked_at')
         .update({ clicked_at: clickedAt });
+      return updated > 0;
+    },
+
+    async setEmailRecipientDeliveredAndOpenedAt(
+      connection,
+      automatedEmailRecipientId,
+      { deliveredAt, openedAt },
+    ) {
+      if (!deliveredAt && !openedAt) {
+        return;
+      }
+      const updates: { delivered_at?: Knex.Raw; opened_at?: Knex.Raw } = {};
+      if (deliveredAt) {
+        updates.delivered_at = connection.raw(
+          'CASE WHEN delivered_at IS NULL OR delivered_at > ? THEN ? ELSE delivered_at END',
+          [deliveredAt, deliveredAt],
+        );
+      }
+      if (openedAt) {
+        updates.opened_at = connection.raw(
+          'CASE WHEN opened_at IS NULL OR opened_at > ? THEN ? ELSE opened_at END',
+          [openedAt, openedAt],
+        );
+      }
+      await connection('automated_email_recipients')
+        .where('id', automatedEmailRecipientId)
+        .update(updates);
+    },
+
+    async updateLockedRunStep(connection, step, changes) {
+      const statusChanges =
+        changes.status === 'pending'
+          ? {
+              status: changes.status,
+              started_at: changes.started_at,
+              finished_at: changes.finished_at,
+              ready_at: toDatabaseDate(changes.ready_at),
+              ...(changes.step_attempts === undefined
+                ? {}
+                : { step_attempts: changes.step_attempts }),
+            }
+          : {
+              status: changes.status,
+              finished_at: toDatabaseDate(changes.finished_at),
+            };
+      const updated = await connection('automation_run_steps')
+        .update({
+          ...statusChanges,
+          updated_at: toDatabaseDate(changes.updated_at),
+          locked_by: null,
+          locked_at: null,
+        })
+        .where('id', step.id)
+        .where('status', 'pending')
+        .where('locked_by', step.locked_by);
       return updated > 0;
     },
 

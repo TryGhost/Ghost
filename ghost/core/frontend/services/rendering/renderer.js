@@ -6,7 +6,39 @@ const templates = require('./templates');
 const tpl = require('@tryghost/tpl');
 const messages = {
   couldNotReadFile: 'Could not read file {file}',
+  layoutCycle: {
+    message: 'Theme template error: recursive layout inheritance: {layouts}.',
+    context: 'The {{!< layout}} declarations form a loop: {layouts}.',
+    help: 'Change the {{!< …}} declarations in these templates so the layout chain ends at a layout without one.',
+  },
 };
+
+/**
+ * Maps express-hbs render failures to theme errors. Messages are shown to visitors,
+ * so they must not contain absolute server paths.
+ */
+function themeRenderError(err) {
+  if (err.code === 'ENOENT') {
+    return new IncorrectUsageError({
+      message: tpl(messages.couldNotReadFile, { file: path.basename(err.path) }),
+    });
+  }
+
+  if (err.code === 'LAYOUT_CYCLE') {
+    // express-hbs names the layouts relative to the theme; err.layouts holds absolute paths
+    const layouts = err.message.replace(/^Recursive layout inheritance:\s*/, '');
+    return new IncorrectUsageError({
+      statusCode: 500,
+      code: err.code,
+      message: tpl(messages.layoutCycle.message, { layouts }),
+      context: tpl(messages.layoutCycle.context, { layouts }),
+      help: tpl(messages.layoutCycle.help),
+      err,
+    });
+  }
+
+  return err;
+}
 
 /**
  * @description Helper function to finally render the data.
@@ -44,14 +76,7 @@ module.exports = function renderer(req, res, data) {
   // Render Call
   res.render(res._template, data, function (err, html) {
     if (err) {
-      if (err.code === 'ENOENT') {
-        return req.next(
-          new IncorrectUsageError({
-            message: tpl(messages.couldNotReadFile, { file: path.basename(err.path) }),
-          }),
-        );
-      }
-      return req.next(err);
+      return req.next(themeRenderError(err));
     }
 
     // The render itself can take seconds; the client may have gone in the meantime.

@@ -1,6 +1,7 @@
 const PostEmailHandler = require('../../../../../core/server/services/posts/post-email-handler');
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const { parseCondition } = require('../../../../../core/server/lib/filters');
 
 describe('PostEmailHandler', function () {
   let postEmailHandler;
@@ -11,6 +12,7 @@ describe('PostEmailHandler', function () {
     mockModels = {
       Post: {
         findOne: sinon.stub(),
+        rejectSegmentRecipients: sinon.stub(),
       },
       Member: {
         findPage: sinon.stub(),
@@ -233,7 +235,7 @@ describe('PostEmailHandler', function () {
       );
 
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
-        filter: 'status:paid',
+        filter: parseCondition('status:paid'),
         limit: 1,
       });
       sinon.assert.calledOnceWithExactly(
@@ -253,7 +255,7 @@ describe('PostEmailHandler', function () {
       );
 
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
-        filter: 'status:free',
+        filter: parseCondition('status:free'),
         limit: 1,
       });
       sinon.assert.calledOnceWithExactly(
@@ -313,7 +315,7 @@ describe('PostEmailHandler', function () {
       await assert.doesNotReject(postEmailHandler.validateEmailRecipientFilter('status:free'));
 
       sinon.assert.calledOnceWithExactly(mockModels.Member.findPage, {
-        filter: 'status:free',
+        filter: parseCondition('status:free'),
         limit: 1,
       });
     });
@@ -523,7 +525,7 @@ describe('PostEmailHandler', function () {
         sinon.assert.notCalled(mockEmailService.retryEmail);
 
         if (status === 'failed') {
-          await assert.rejects(sendEmail(), error);
+          await assert.rejects(sendEmail(), (thrown) => thrown === error);
           sinon.assert.notCalled(model.set);
         } else {
           await sendEmail();
@@ -563,7 +565,7 @@ describe('PostEmailHandler', function () {
       mockEmailService.retryEmail.rejects(error);
       const sendEmail = await postEmailHandler.createOrRetryEmail(model);
       sinon.assert.notCalled(mockEmailService.retryEmail);
-      await assert.rejects(sendEmail(), error);
+      await assert.rejects(sendEmail(), (thrown) => thrown === error);
       sinon.assert.notCalled(model.set);
     });
 

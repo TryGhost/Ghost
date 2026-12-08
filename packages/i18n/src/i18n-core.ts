@@ -131,7 +131,7 @@ export function createI18n({
         default: ['en'],
       },
 
-      ns: ns,
+      ns,
       defaultNS: ns,
 
       // separators

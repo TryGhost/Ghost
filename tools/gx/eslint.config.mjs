@@ -6,6 +6,8 @@ const cliRules = {
 };
 
 export default [
+  // gx tests create and remove fixture roots here while lint may be walking the folder
+  { ignores: ['.gx-*/'] },
   ...nodeLibConfig({
     srcGlobs: ['dev-*.ts', 'lib/**/*.ts'],
     testGlobs: ['test/dev*.test.ts'],
@@ -13,11 +15,16 @@ export default [
     extraTestRules: { ...cliRules, 'no-console': 'off' },
   }),
   ...nodeLibConfig({
-    srcGlobs: ['cli.ts', 'run-ghost-command.ts', 'services.ts'],
+    srcGlobs: ['cli.ts', 'run-ghost-command.ts', 'services.ts', 'services-verify.ts'],
     extraSrcRules: cliRules,
   }),
   ...nodeLibConfig({
-    srcGlobs: ['create-package.ts'],
+    srcGlobs: [
+      'create-package.ts',
+      'create-service.ts',
+      'create-contract.ts',
+      'promote-contract.ts',
+    ],
     extraSrcRules: cliRules,
   }),
   ...nodeLibConfig({

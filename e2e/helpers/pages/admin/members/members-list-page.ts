@@ -13,6 +13,8 @@ const OPEN_MEMBER_TIMEOUT_MS = 5_000;
 
 export class MembersListPage extends AdminPage {
   readonly memberRows: Locator;
+  /** The name link of every listed member, one per row, in the order the list shows them. */
+  readonly memberNames: Locator;
   readonly searchInput: Locator;
   readonly actionsButton: Locator;
   readonly newMemberButton: Locator;
@@ -25,6 +27,10 @@ export class MembersListPage extends AdminPage {
   readonly showAllButton: Locator;
   readonly loadMoreButton: Locator;
   readonly membersListScrollRoot: Locator;
+  // One trigger beside Clear, named "Edit view" when the current filter exactly
+  // matches a saved view and "Save view" otherwise.
+  readonly saveSegmentButton: Locator;
+  readonly segmentNameInput: Locator;
   // Not part of this screen: openMemberByName reads it to tell a row click that landed
   // on the detail route from one the list navigated back out of.
   readonly memberDetailScreen: Locator;
@@ -34,6 +40,7 @@ export class MembersListPage extends AdminPage {
     this.pageUrl = '/ghost/#/members';
 
     this.memberRows = page.getByTestId(membersSel.membersListItem);
+    this.memberNames = this.memberRows.getByRole('link');
     this.searchInput = page.getByTestId(membersSel.membersSearchInput);
     this.actionsButton = page.getByTestId(membersSel.membersActions);
     this.newMemberButton = page.getByRole('link', { name: membersSel.newMemberLink });
@@ -48,6 +55,8 @@ export class MembersListPage extends AdminPage {
     this.showAllButton = page.getByRole('button', { name: membersSel.showAllButton });
     this.loadMoreButton = page.getByRole('button', { name: membersSel.loadMoreButton });
     this.membersListScrollRoot = page.getByTestId(membersSel.membersListScrollRoot);
+    this.saveSegmentButton = page.getByRole('button', { name: 'Save segment', exact: true });
+    this.segmentNameInput = page.getByRole('textbox', { name: 'Segment name' });
     this.memberDetailScreen = page.getByTestId(membersSel.memberDetail);
   }
 
@@ -255,13 +264,14 @@ export class MembersListPage extends AdminPage {
     return maxRenderedIndex;
   }
 
-  async saveCurrentView(name: string): Promise<void> {
-    await this.page.getByRole('button', { name: 'Save view' }).click();
-    const dialog = this.page.getByRole('dialog');
-    await dialog.waitFor({ state: 'visible' });
-    await dialog.getByRole('textbox', { name: 'View name' }).fill(name);
-    await dialog.getByRole('button', { name: 'Save' }).click();
-    await dialog.waitFor({ state: 'hidden' });
+  async saveAsSegment(name: string): Promise<void> {
+    await this.saveSegmentButton.click();
+    await this.nameSegment(name);
+  }
+
+  async nameSegment(name: string): Promise<void> {
+    await this.segmentNameInput.fill(name);
+    await this.page.getByRole('button', { name: 'Save', exact: true }).click();
   }
 
   getMenuItem(name: string | RegExp): Locator {
@@ -337,8 +347,17 @@ export class MembersListPage extends AdminPage {
     return this.page.locator('[data-edit-row] input');
   }
 
+  /** Every filter pill in the filter bar, one per filter applied to the list. */
+  get filterItems(): Locator {
+    return this.page.locator('[data-slot="filter-item"]');
+  }
+
   getFilterItem(fieldName: string): Locator {
-    return this.page.locator('[data-slot="filter-item"]').filter({ hasText: fieldName });
+    return this.filterItems.filter({ hasText: fieldName });
+  }
+
+  async removeFilter(fieldName: string): Promise<void> {
+    await this.getFilterItem(fieldName).getByRole('button', { name: 'Remove filter' }).click();
   }
 
   async openFilterValue(fieldName: string): Promise<void> {

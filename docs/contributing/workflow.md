@@ -39,6 +39,13 @@ Run `pnpm gx generate package <name>` to scaffold a private TypeScript package
 from the repository template. `pnpm gx --help` lists developer commands; the
 [Ghost Dev Tools README](../../tools/gx/README.md) explains options and verification.
 
+## Generate a Ghost Core service
+
+Run `pnpm gx generate service <name>` to scaffold a boot-owned TypeScript
+service and its starter test. The command prints the remaining steps; the
+[services guide](../../ghost/core/server/services/README.md#creating-a-service)
+explains them.
+
 ## Make and validate the change
 
 Add or update automated tests when behavior changes. Run the most focused checks
@@ -53,8 +60,11 @@ pnpm check
 `pnpm check` runs `pnpm format:check`, `pnpm lint`, and then `pnpm test`. It does
 not include app acceptance suites or the browser E2E suite, so run them separately
 when the affected area requires it. CI uses the Nx affected graph and path
-filters to select the relevant lint, unit, integration, acceptance, build, and
-browser-test jobs for a pull request.
+filters to select the relevant lint, unit, integration, acceptance and build
+jobs for a pull request. The browser E2E suite runs daily against `main`, and
+on a pull request only for the changes listed in the
+[workflows README](../../.github/workflows/README.md#e2e-tests) or with the
+`e2e-tests` label.
 
 ## Formatting
 
@@ -82,8 +92,8 @@ git config --local blame.ignoreRevsFile .git-blame-ignore-revs
 
 ## Record package release intent
 
-Changes that affect a publishable `@tryghost/*` package under `koenig/` or
-`packages/`, including changes to catalog entries consumed by that package, need
+Changes that affect a publishable `@tryghost/*` package under `koenig/`,
+`packages/` or `contracts/`, including changes to catalog entries consumed by that package, need
 a changeset so the package receives an appropriate version and changelog entry:
 
 ```bash
@@ -154,6 +164,50 @@ request should explain:
 - any compatibility, release, migration, or rollout considerations.
 
 Link the issue when one exists and include screenshots for visible UI changes.
-Keep the branch current if requested and respond to review feedback with new
-commits. CI must pass before merge; skipped jobs are expected when they are not
-relevant to the changed paths.
+
+The description describes the change as it is now, not how it got there. When
+later commits change the approach, rewrite the description rather than
+appending to it. Keep it proportionate to the change: for testing, give each
+command with its decisive result in a line or two, not full logs. Cite only
+files in the repository.
+
+A draft pull request is fine for unfinished or experimental work, but it cannot
+be verified: CodeRabbit, the automated reviewer, does not review drafts
+automatically, and a draft is never verified even if you ask it for a review.
+Mark it ready for review when you want it verified.
+
+## Get the pull request verified
+
+A pull request is verified, and ready for a maintainer to review, when:
+
+- it is marked ready for review. A draft is never verified;
+- CodeRabbit has reviewed the latest commit and has no unresolved comments;
+- CodeRabbit's pre-merge checks, listed in its summary comment, show no
+  failures. A failed check is not a review thread, so it does not appear among
+  unresolved comments;
+- CI passes on the latest commit. Skipped jobs are expected when they are not
+  relevant to the changed paths;
+- the description matches the latest commit and says how the change was
+  tested.
+
+Address every CodeRabbit comment. Either fix it with a new commit, or reply
+explaining why you are not changing the code. Then resolve the conversation.
+
+Fix every failed pre-merge check with a new commit. A reply does not change a
+check's result: it stays failed until the checks run again, after a new commit
+or a `@coderabbitai run pre-merge checks` comment, and that run finds it
+resolved. If you think a check is wrong, explain why in a pull request comment
+and ask a maintainer. Only a maintainer may ignore a failed check, using the
+Ignore checkbox in CodeRabbit's summary comment; ignored checks are tagged
+**[IGNORED]** and no longer count as failures.
+
+CodeRabbit usually reviews new pushes itself, but it can pause automatic
+reviews on a pull request after several reviewed commits. If no review starts
+after a push, comment `@coderabbitai review`.
+
+Coding agents follow the same steps. They may open drafts, but they report a
+pull request as verified only when it meets every condition above, and they
+never merge.
+
+Keep the branch current if requested and respond to maintainer review with new
+commits. CI must pass before merge.

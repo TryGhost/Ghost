@@ -63,7 +63,7 @@ describe('Unit - services/routing/controllers/channel', function () {
     fetchDataStub
       .withArgs({ page: 1, slug: undefined, limit: postsPerPage }, res.routerOptions)
       .resolves({
-        posts: posts,
+        posts,
         meta: {
           pagination: {
             pages: 5,
@@ -85,7 +85,7 @@ describe('Unit - services/routing/controllers/channel', function () {
     fetchDataStub
       .withArgs({ page: 2, slug: undefined, limit: postsPerPage }, res.routerOptions)
       .resolves({
-        posts: posts,
+        posts,
         meta: {
           pagination: {
             pages: 5,
@@ -106,7 +106,7 @@ describe('Unit - services/routing/controllers/channel', function () {
     req.params.page = 2;
 
     fetchDataStub.withArgs({ page: 2, slug: undefined, limit: 3 }, res.routerOptions).resolves({
-      posts: posts,
+      posts,
       meta: {
         pagination: {
           pages: 3,
@@ -133,7 +133,7 @@ describe('Unit - services/routing/controllers/channel', function () {
     fetchDataStub
       .withArgs({ page: 6, slug: undefined, limit: postsPerPage }, res.routerOptions)
       .resolves({
-        posts: posts,
+        posts,
         meta: {
           pagination: {
             pages: 5,
@@ -155,7 +155,7 @@ describe('Unit - services/routing/controllers/channel', function () {
     fetchDataStub
       .withArgs({ page: 1, slug: 'safe', limit: postsPerPage }, res.routerOptions)
       .resolves({
-        posts: posts,
+        posts,
         meta: {
           pagination: {
             pages: 5,
@@ -175,7 +175,7 @@ describe('Unit - services/routing/controllers/channel', function () {
     postsPerPage = -1;
 
     fetchDataStub.withArgs({ page: 1, slug: undefined }, res.routerOptions).resolves({
-      posts: posts,
+      posts,
       meta: {
         pagination: {
           pages: 5,

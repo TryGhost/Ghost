@@ -12,12 +12,17 @@
 export { connect } from './connect.ts';
 export { GhostAppError, type GhostAppErrorCode } from './errors.ts';
 export type {
+  AppPermissionKey,
   ConnectOptions,
   Ghost,
   GhostFetchInit,
+  GhostOverlay,
   GhostPath,
   JsonBody,
+  OverlayHold,
+  OverlayTint,
   Place,
+  Scopes,
   Session,
   Site,
   StartContext,

@@ -6,6 +6,10 @@ and keep the resulting package aligned with these rules throughout its lifetime.
 Generate a package with `pnpm gx generate package <name>`; see
 [Ghost Dev Tools](../tools/gx/README.md) for options.
 
+[`contracts/`](../contracts/README.md#package-rules) and
+[`framework/`](../framework/README.md#package-rules) are separate areas with
+their own package rules. They build on this document and say where they differ.
+
 These defaults do not automatically apply to browser applications, test-only
 source helpers, or packages that Ghost intentionally publishes for third-party
 consumers. Record and justify exceptions in the package README and configuration.

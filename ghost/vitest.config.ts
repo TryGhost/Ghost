@@ -28,6 +28,22 @@ const resolveSnapshotPath = (testPath: string, snapExtension: string) =>
     path.basename(testPath) + snapExtension,
   );
 
+// CI sets GHOST_UNIT_TEST_SEED to run the unit suite in a shuffled order, files
+// and the tests inside them, so a test that only passes after another one fails
+// in the PR that introduces it. One seed covers a whole CI run, retries
+// included, so a retry can't pass by drawing a luckier order. Vitest prints it
+// as `Running tests with seed "<seed>"`; docs/contributing/testing.md covers
+// rerunning that order locally.
+const shuffleSeed = Number(process.env.GHOST_UNIT_TEST_SEED) || undefined;
+const sequence = shuffleSeed ? { shuffle: true, seed: shuffleSeed } : {};
+
+// The first text render through sharp makes fontconfig index every font
+// installed on the machine, which takes seconds on macOS. Tests only need the
+// fonts they load from a file, so point fontconfig at a config with no font
+// directories. sharp reads this from the OS environment, which only the main
+// process can set: `test.env` only changes each worker thread's copy.
+process.env.FONTCONFIG_FILE = path.join(__dirname, 'test/utils/fixtures/fontconfig/fonts.conf');
+
 const unitConfig = {
   globals: true,
   environment: 'node' as const,
@@ -52,6 +68,9 @@ const unitConfig = {
 export default defineConfig({
   test: {
     resolveSnapshotPath,
+    // Set here as well as on the project: the reporter that prints the seed
+    // reads the root config, and the project's own run order reads its own.
+    sequence,
     // Local runs use the compact `dot` reporter. CI uses `default`
     // (names each file) plus `github-actions` for inline annotations.
     reporters: process.env.GITHUB_ACTIONS ? ['default', 'github-actions'] : ['dot'],
@@ -74,10 +93,20 @@ export default defineConfig({
         // need `ssr.resolve.conditions` to resolve to src/*.ts. Matches
         // the runtime backend's `--conditions=source` (nodemon.json).
         ssr: { resolve: { conditions: ['source', 'node'] } },
+        // See test/utils/domain-events-bridge.ts for why this one is aliased.
+        resolve: {
+          alias: {
+            '@tryghost/domain-events': path.resolve(
+              __dirname,
+              'test/utils/domain-events-bridge.ts',
+            ),
+          },
+        },
         test: {
           ...unitConfig,
           name: 'unit',
           isolate: false,
+          sequence,
           include: ['test/unit/**/*.test.{js,ts}'],
           exclude: ['**/node_modules/**'],
         },

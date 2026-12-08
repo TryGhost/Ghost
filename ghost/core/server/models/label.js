@@ -2,6 +2,9 @@ const ghostBookshelf = require('./base');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const DatabaseInfo = require('@tryghost/database-info');
+const {
+  createDatabaseAutomationsRepository2,
+} = require('../services/automations/database-automations-repository-2');
 
 const messages = {
   labelNotFound: 'Label not found.',
@@ -55,7 +58,7 @@ const Label = ghostBookshelf.Model.extend(
         return ghostBookshelf.Model.generateSlug(Label, this.get('slug') || this.get('name'), {
           transacting: options.transacting,
         }).then(function then(slug) {
-          self.set({ slug: slug });
+          self.set({ slug });
         });
       }
     },
@@ -147,24 +150,43 @@ const Label = ghostBookshelf.Model.extend(
       });
       options.withRelated = ['members'];
 
-      return this.forge({ id: options.id })
-        .fetch(options)
-        .then(function destroyLabelsAndMember(label) {
-          if (!label) {
-            return Promise.reject(
-              new errors.NotFoundError({
-                message: tpl(messages.labelNotFound),
-              }),
-            );
-          }
+      const automations = createDatabaseAutomationsRepository2({ knex: ghostBookshelf.knex });
+      const destroyLabel = async (transacting) => {
+        // Prevent an automation from being published while its trigger label is being deleted.
+        // Take the shared lock before touching labels or members.
+        await automations.lockAutomationChanges(transacting);
+        if (await automations.hasActiveLabelAutomation(transacting, options.id)) {
+          throw new errors.ValidationError({
+            message: 'Cannot delete a label used by an active automation.',
+            code: 'LABEL_IN_ACTIVE_AUTOMATION',
+          });
+        }
+        await automations.clearLabelReferences(transacting, options.id);
 
-          return label
-            .related('members')
-            .detach(null, options)
-            .then(function destroyLabels() {
-              return label.destroy(options);
-            });
-        });
+        // Detaching changes the relations of the members, so lock them as an edit would
+        await ghostBookshelf
+          .model('Member')
+          .lockLinkedForUpdate(
+            'members_labels',
+            'member_id',
+            { label_id: options.id },
+            { transacting },
+          );
+
+        const label = await this.forge({ id: options.id }).fetch({ ...options, transacting });
+        if (!label) {
+          throw new errors.NotFoundError({
+            message: tpl(messages.labelNotFound),
+          });
+        }
+
+        await label.related('members').detach(null, { ...options, transacting });
+        return label.destroy({ ...options, transacting });
+      };
+
+      return options.transacting
+        ? destroyLabel(options.transacting)
+        : this.transactionLockingLinked(destroyLabel);
     },
   },
 );

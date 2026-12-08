@@ -138,7 +138,7 @@ export const tsReactAppRules = {
   ...reactDefaultsOff,
   ...reactStrictRules,
   // Apply react-hooks rules at the rule-set level so they cover BOTH src and
-  // test blocks. The src block ALSO extends reactHooks.configs.recommended-latest
+  // test blocks. The React config's src block lists the same rule again,
   // which is fine — these match. exhaustive-deps stays off everywhere; the
   // workspace-specific overrides for src already handle TODO counts.
   'react-hooks/rules-of-hooks': 'error',
@@ -384,4 +384,35 @@ export function nodeLibConfig(options = {}) {
     ...extraBlocks,
     ...(testBlock ? [testBlock] : []),
   );
+}
+
+/**
+ * Build the flat ESLint config for a framework package under `framework/`:
+ * `nodeLibConfig()` with no default exports in source, because each category
+ * is one export of named functions and types. See framework/README.md.
+ *
+ * @returns {import('eslint').Linter.Config[]}
+ *
+ * @example
+ * // framework/support/eslint.config.mjs
+ * import {frameworkConfig} from '@internal/cfg-eslint';
+ * export default frameworkConfig();
+ */
+export function frameworkConfig() {
+  return nodeLibConfig({
+    extraSrcRules: {
+      'no-restricted-exports': [
+        'error',
+        {
+          restrictDefaultExports: {
+            direct: true,
+            named: true,
+            defaultFrom: true,
+            namedFrom: true,
+            namespaceFrom: true,
+          },
+        },
+      ],
+    },
+  });
 }

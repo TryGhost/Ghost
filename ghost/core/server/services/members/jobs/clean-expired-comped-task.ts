@@ -47,7 +47,9 @@ export interface CleanExpiredCompedResult {
 // affected members from comped to free and records a comped->free status
 // event for each of them. The three writes commit or roll back together, so a
 // failed run leaves the source rows in place and a repeat run redoes the whole
-// unit of work instead of finishing a half-applied one.
+// unit of work instead of finishing a half-applied one. Expired entries of
+// paid and free members are removed without a status change. Those of gift
+// members are left for clean-gifts.
 async function cleanExpiredComped({
   db,
   models,
@@ -76,22 +78,35 @@ async function cleanExpiredComped({
         };
       }
 
-      const rowIds = expiredCompedRows.map((d) => d.id);
       const memberIds = expiredCompedRows.map((d) => d.member_id);
 
-      // Only members still in the comped status change; anyone already paid,
-      // free or deleted is left untouched. The rows are locked for the rest
-      // of the transaction so a concurrent status change cannot slip between
-      // this read and the update below (forUpdate is a no-op on SQLite,
-      // where the single-writer transaction already guarantees this). The
-      // members rows are locked BEFORE the members_products delete so this
-      // transaction acquires locks in the same members -> members_products
-      // order as the member-edit flows (Bookshelf edit, linkSubscription);
-      // the reverse order could deadlock against them.
-      const compedMembers: MemberRow[] = await trx('members')
+      // Every member with an expired tier is locked, in id order, before the
+      // members_products delete: an edit of the member locks its row but not
+      // its tiers, and this transaction must take locks in the same
+      // members -> members_products order as the member-edit flows (Bookshelf
+      // edit, linkSubscription) to not deadlock against them. The locks also
+      // stop a concurrent status change slipping between this read and the
+      // update below (forUpdate is a no-op on SQLite, where the single-writer
+      // transaction already guarantees this).
+      const lockedMembers: MemberRow[] = await trx('members')
         .whereIn('id', memberIds)
-        .andWhere('status', 'comped')
+        .orderBy('id')
         .forUpdate();
+
+      // A gift member's tier expires when their gift ends, and clean-gifts
+      // ends the gift by removing that tier, which is what moves the member
+      // to free. Removing it here would leave clean-gifts no tier change to
+      // derive the status from, and the member would keep the gift status.
+      const giftMemberIds = new Set(
+        lockedMembers.filter((member) => member.status === 'gift').map((member) => member.id),
+      );
+      const rowIds = expiredCompedRows
+        .filter((row) => !giftMemberIds.has(row.member_id))
+        .map((row) => row.id);
+
+      // Only members still in the comped status change; anyone already paid
+      // or free loses the expired tier and keeps their status
+      const compedMembers = lockedMembers.filter((member) => member.status === 'comped');
 
       const deletedCount = await trx('members_products').whereIn('id', rowIds).del();
 

@@ -36,7 +36,7 @@ class IntegrationsService {
         );
       } catch (err) {
         throw new InternalServerError({
-          err: err,
+          err,
         });
       }
     }

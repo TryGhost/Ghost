@@ -1,5 +1,6 @@
 const postScheduling = require('../../services/posts/post-scheduling');
-const permissions = require('../../services/permissions');
+const permissions = require('../../auth/permissions');
+const models = require('../../models');
 const errors = require('@tryghost/errors');
 
 function setCacheInvalidateHeader(frame, cacheInvalidation) {
@@ -59,11 +60,13 @@ const controller = {
         },
       };
 
-      const { scheduledResource, preScheduledResource } = await postScheduling.publish(
-        resourceType,
-        frame.options.id,
-        frame.data.force,
-        options,
+      const { scheduledResource, preScheduledResource } = await models.Base.transaction(
+        (transacting) =>
+          postScheduling.publish(resourceType, frame.options.id, frame.data.force, {
+            ...options,
+            transacting,
+            forUpdate: true,
+          }),
       );
 
       const response = {};

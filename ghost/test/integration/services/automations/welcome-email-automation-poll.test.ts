@@ -55,6 +55,7 @@ type PollOptions = {
 
 describe('welcome email automations poll', function () {
   let options: PollOptions;
+  let clock: sinon.SinonFakeTimers;
 
   beforeAll(async function () {
     // Files share a database within a worker; start from the default fixtures.
@@ -65,7 +66,7 @@ describe('welcome email automations poll', function () {
   beforeEach(async function () {
     await cleanupTables();
 
-    mockSystemTime(new Date('2026-04-12T12:00:00.000Z'));
+    clock = mockSystemTime(new Date('2026-04-12T12:00:00.000Z'));
 
     options = {
       memberWelcomeEmailService: {
@@ -660,5 +661,146 @@ describe('welcome email automations poll', function () {
       options.enqueueAnotherPollAt,
       sinon.match((date) => date instanceof Date && date <= new Date() && date >= beforePoll),
     );
+  });
+
+  it('takes a run again when it was started longer ago than the lock timeout', async function () {
+    const automation = await createAutomation();
+    const automatedEmail = await createAutomatedEmail({
+      welcome_email_automation_id: automation.id,
+    });
+    const member = await createMember();
+    const run = await createRun({
+      welcome_email_automation_id: automation.id,
+      member_id: member.id,
+      next_welcome_email_automated_email_id: automatedEmail.id,
+      ready_at: new Date(Date.now() - LOCK_TIMEOUT_MS - 120 * 1000),
+      step_started_at: new Date(Date.now() - LOCK_TIMEOUT_MS - 60 * 1000),
+      step_attempts: 1,
+    });
+
+    await welcomeEmailAutomationPoll(options);
+
+    sinon.assert.calledOnce(options.memberWelcomeEmailService.send);
+    assert.equal((await readRun(run.id)).exit_reason, 'finished');
+  });
+
+  const waitForDueRunReads = async (count: number, startPolls: () => void): Promise<void> => {
+    const allReadsFinished = Promise.withResolvers<void>();
+    const timeout = setTimeout(
+      () => allReadsFinished.reject(new Error('Polls did not read the due runs')),
+      10_000,
+    );
+    let readCount = 0;
+    const onKnexQueryResponse = (_response: unknown, query: { sql: string }) => {
+      if (!query.sql.includes('from `welcome_email_automation_runs` as `r`')) {
+        return;
+      }
+      readCount += 1;
+      if (readCount === count) {
+        allReadsFinished.resolve();
+      }
+    };
+    testUtils.knex.on('query-response', onKnexQueryResponse);
+
+    try {
+      startPolls();
+      await allReadsFinished.promise;
+    } finally {
+      clearTimeout(timeout);
+      testUtils.knex.removeListener('query-response', onKnexQueryResponse);
+    }
+  };
+
+  it('sends each due email once when two polls run at the same moment', async function () {
+    const automation = await createAutomation();
+    const automatedEmail = await createAutomatedEmail({
+      welcome_email_automation_id: automation.id,
+    });
+    const runs = [];
+    for (let i = 0; i < 3; i += 1) {
+      const member = await createMember();
+      runs.push(
+        await createRun({
+          welcome_email_automation_id: automation.id,
+          member_id: member.id,
+          next_welcome_email_automated_email_id: automatedEmail.id,
+          ready_at: new Date(Date.now() - 1000),
+        }),
+      );
+    }
+
+    // Holding the runs until both polls have read them makes the overlap certain.
+    const holder = await testUtils.knex.transaction();
+    await holder('welcome_email_automation_runs').select('id').forUpdate();
+    let polls: Promise<unknown> = Promise.resolve();
+    try {
+      await waitForDueRunReads(2, () => {
+        polls = Promise.all([
+          welcomeEmailAutomationPoll(options),
+          welcomeEmailAutomationPoll(options),
+        ]);
+      });
+    } finally {
+      await holder.commit();
+    }
+    await polls;
+
+    sinon.assert.callCount(options.memberWelcomeEmailService.send, runs.length);
+    assert.equal((await readTrackedRecipients()).length, runs.length);
+    for (const run of runs) {
+      assert.equal((await readRun(run.id)).exit_reason, 'finished');
+    }
+  });
+
+  it('polls again when a full batch is partly taken by another poll', async function () {
+    const automation = await createAutomation();
+    const automatedEmail = await createAutomatedEmail({
+      welcome_email_automation_id: automation.id,
+    });
+    const member = await createMember();
+    const createRunReadyAt = async (readyAt: Date) =>
+      await createRun({
+        welcome_email_automation_id: automation.id,
+        member_id: member.id,
+        next_welcome_email_automated_email_id: automatedEmail.id,
+        ready_at: readyAt,
+      });
+    const claimedIds: string[] = [];
+    for (let i = 0; i < MAX_RUNS_PER_BATCH - 1; i += 1) {
+      const run = await createRunReadyAt(new Date(Date.now() - 1000));
+      claimedIds.push(run.id);
+    }
+    await createRunReadyAt(new Date(Date.now() - 1000));
+    const remainingRun = await createRunReadyAt(new Date(Date.now() + 60 * 1000));
+
+    const holder = await testUtils.knex.transaction();
+    let poll = Promise.resolve();
+    try {
+      // Hold the competing claim open so the poll first reads a full batch.
+      await holder('welcome_email_automation_runs')
+        .whereIn('id', claimedIds)
+        .update({ step_started_at: new Date(), step_attempts: 1 });
+      await waitForDueRunReads(1, () => {
+        poll = welcomeEmailAutomationPoll(options);
+        // Observe any early rejection until the transaction releases its locks.
+        void poll.catch(() => {});
+      });
+      clock.tick(2 * 60 * 1000);
+      await holder.commit();
+    } finally {
+      if (!holder.isCompleted()) {
+        await holder.rollback();
+      }
+      await poll;
+    }
+
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, new Date());
+    sinon.assert.calledOnce(options.memberWelcomeEmailService.send);
+    assert.equal((await readRun(remainingRun.id)).exit_reason, null);
+
+    await welcomeEmailAutomationPoll(options);
+
+    sinon.assert.calledTwice(options.memberWelcomeEmailService.send);
+    assert.equal((await readRun(remainingRun.id)).exit_reason, 'finished');
   });
 });

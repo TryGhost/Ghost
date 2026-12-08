@@ -1,4 +1,3 @@
-// @ts-expect-error This module lacks type definitions.
 import domainEvents from '@tryghost/domain-events';
 import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
@@ -122,7 +121,11 @@ export async function browse() {
   };
 }
 
+export const getMemberEnrollments = automationsApi2.getMemberEnrollments.bind(automationsApi2);
+
 export const getNumberOfAutomations = automationsApi2.getNumberOfAutomations.bind(automationsApi2);
+
+export const hasActiveLabelAddedTrigger = automationsApi2.hasActiveLabelAddedTrigger;
 
 export async function read(automationId: string) {
   const automation = await repository.getById(automationId);
@@ -323,12 +326,8 @@ async function validateEmailLexical(actions: Automation['actions']) {
 
       // Empty editor documents are valid draft state and are classified by
       // active-body validation below. Invalid JSON is not skipped here.
-      if (isValidEmptyLexical(lexical)) {
+      if (isEmptyLexical(lexical)) {
         return;
-      }
-
-      if (isMalformedEmptyLexical(lexical)) {
-        throwValidationError(messages.invalidEmailLexical, 'actions');
       }
 
       if (!(await lexicalLib.validate(lexical))) {
@@ -362,39 +361,13 @@ function validateActiveEmailSteps(status: Automation['status'], actions: Automat
 }
 
 function isEmptyLexical(lexical: string): boolean {
+  let parsed;
   try {
-    const parsed = JSON.parse(lexical);
-    return isEmptyParsedLexical(parsed);
-  } catch {
-    return true;
-  }
-}
-
-function isValidEmptyLexical(lexical: string): boolean {
-  try {
-    return isEmptyParsedLexical(JSON.parse(lexical));
+    parsed = JSON.parse(lexical);
   } catch {
     return false;
   }
-}
 
-function isMalformedEmptyLexical(lexical: string): boolean {
-  try {
-    const children = JSON.parse(lexical)?.root?.children;
-
-    if (!Array.isArray(children) || children.length !== 1 || children[0].type !== 'paragraph') {
-      return false;
-    }
-
-    return !Array.isArray(children[0].children);
-  } catch {
-    return false;
-  }
-}
-
-function isEmptyParsedLexical(parsed: {
-  root?: { children?: Array<{ type?: string; children?: unknown }> };
-}): boolean {
   const children = parsed?.root?.children;
 
   if (!Array.isArray(children)) {
@@ -405,11 +378,17 @@ function isEmptyParsedLexical(parsed: {
     return true;
   }
 
-  if (children.length !== 1 || children[0].type !== 'paragraph') {
+  if (children.length !== 1 || children[0]?.type !== 'paragraph') {
     return false;
   }
 
-  return Array.isArray(children[0].children) && children[0].children.length === 0;
+  // Lexical's renderer accepts paragraphs without children, but these are
+  // malformed documents rather than valid empty drafts.
+  if (!Array.isArray(children[0].children)) {
+    throwValidationError(messages.invalidEmailLexical, 'actions');
+  }
+
+  return children[0].children.length === 0;
 }
 
 function validateGraph(actions: Automation['actions'], edges: Automation['edges']) {
@@ -529,21 +508,13 @@ export async function finishStepAndEnqueueNext(
   return await repository.finishStepAndEnqueueNext(...args);
 }
 
-export async function markStepTerminal(
-  ...args: Parameters<AutomationsRepository['markStepTerminal']>
-) {
-  return await repository.markStepTerminal(...args);
-}
+export const markStepTerminal = automationsApi2.markStepTerminal.bind(automationsApi2);
 
-export async function retryStep(...args: Parameters<AutomationsRepository['retryStep']>) {
-  return await repository.retryStep(...args);
-}
+export const deferStep = automationsApi2.deferStep.bind(automationsApi2);
 
-export async function recordEmailSent(
-  ...args: Parameters<AutomationsRepository['recordEmailSent']>
-) {
-  return await repository.recordEmailSent(...args);
-}
+export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
+
+export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
 
 export async function getAutomatedEmailRecipientsByMailgunIds(
   ...args: Parameters<AutomationsRepository['getAutomatedEmailRecipientsByMailgunIds']>
@@ -551,11 +522,8 @@ export async function getAutomatedEmailRecipientsByMailgunIds(
   return await repository.getAutomatedEmailRecipientsByMailgunIds(...args);
 }
 
-export async function trackEmailDeliveredAndOpened(
-  ...args: Parameters<AutomationsRepository['trackEmailDeliveredAndOpened']>
-) {
-  return await repository.trackEmailDeliveredAndOpened(...args);
-}
+export const trackEmailDeliveredAndOpened =
+  automationsApi2.trackEmailDeliveredAndOpened.bind(automationsApi2);
 
 export const trackEmailClicked = async (
   options: TrackEmailClickedOptions,

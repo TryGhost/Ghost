@@ -23,6 +23,7 @@ const {
   setupEmailVerificationUtils,
   restoreEmailVerificationUtils,
 } = require('../../../utils/email-verification-utils');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 const mobileDocExample =
   '{"version":"0.3.1","atoms":[],"cards":[],"markups":[],"sections":[[1,"p",[[0,[],0,"Hello world"]]]],"ghostVersion":"4.0"}';
@@ -77,7 +78,9 @@ async function testEmailBatches(settings, email_recipient_filter, expectedBatche
   );
 
   // Did we create batches?
-  const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+  const batches = await models.EmailBatch.findAll({
+    filter: parseCondition(`email_id:'${emailModel.id}'`),
+  });
   assert.equal(batches.models.length, expectedBatches.length);
   const remainingBatches = batches.models.slice();
   const emailRecipients = [];
@@ -100,7 +103,7 @@ async function testEmailBatches(settings, email_recipient_filter, expectedBatche
 
     // Did we create recipients?
     const emailRecipientsFirstBatch = await models.EmailRecipient.findAll({
-      filter: `email_id:'${emailModel.id}'+batch_id:'${firstBatch.id}'`,
+      filter: parseCondition(`email_id:'${emailModel.id}'+batch_id:'${firstBatch.id}'`),
     });
     assert.equal(emailRecipientsFirstBatch.models.length, expectedBatch.recipients);
 
@@ -191,7 +194,9 @@ describe('Batch sending tests', function () {
     assert.equal(emailModel.get('email_count'), 4);
 
     // Did we create batches?
-    const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+    const batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
+    });
     assert.equal(batches.models.length, 1);
 
     // Check all batches are in send state
@@ -207,7 +212,7 @@ describe('Batch sending tests', function () {
 
     // Did we create recipients?
     const emailRecipients = await models.EmailRecipient.findAll({
-      filter: `email_id:'${emailModel.id}'`,
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
     });
     assert.equal(emailRecipients.models.length, 4);
 
@@ -242,7 +247,9 @@ describe('Batch sending tests', function () {
     await emailModel.refresh();
     assert.equal(emailModel.get('status'), 'submitted');
     assert.equal(emailModel.get('email_count'), 4);
-    const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+    const batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
+    });
     assert.equal(batches.models.length, 1);
   });
 
@@ -278,12 +285,14 @@ describe('Batch sending tests', function () {
     assert.equal(emailModel.get('email_count'), 4);
 
     // Did we create batches?
-    const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+    const batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
+    });
     assert.equal(batches.models.length, 1);
 
     // Did we create recipients?
     const emailRecipients = await models.EmailRecipient.findAll({
-      filter: `email_id:'${emailModel.id}'`,
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
     });
     assert.equal(emailRecipients.models.length, 4);
 
@@ -296,7 +305,7 @@ describe('Batch sending tests', function () {
     const { emailModel: emailModel2 } = await sendEmail(agent);
     assert.equal(emailModel2.get('email_count'), 5);
     const emailRecipients2 = await models.EmailRecipient.findAll({
-      filter: `email_id:'${emailModel2.id}'`,
+      filter: parseCondition(`email_id:'${emailModel2.id}'`),
     });
     assert.equal(emailRecipients2.models.length, emailRecipients.models.length + 1);
 
@@ -394,6 +403,22 @@ describe('Batch sending tests', function () {
     );
   });
 
+  it('Only sends to paid members through a newsletter for paid members', async function () {
+    const { id } = fixtureManager.get('newsletters', 0);
+    await models.Newsletter.edit({ visibility: 'paid' }, { id });
+    try {
+      await testEmailBatches(
+        {
+          mobiledoc: mobileDocExample, // = same content for free and paid, no need to split batches
+        },
+        null,
+        [{ segment: null, recipients: 2 }],
+      );
+    } finally {
+      await models.Newsletter.edit({ visibility: 'members' }, { id });
+    }
+  });
+
   it('Only sends to members with a specific label', async function () {
     await testEmailBatches(
       {
@@ -402,6 +427,18 @@ describe('Batch sending tests', function () {
       'label:label-1',
       [
         { segment: null, recipients: 1 }, // 1 member was subscribed, one member is not subscribed
+      ],
+    );
+  });
+
+  it('Only sends to the members a recipient filter in brackets matches', async function () {
+    await testEmailBatches(
+      {
+        mobiledoc: mobileDocExample, // = same content for free and paid, no need to split batches
+      },
+      '(label:label-1)',
+      [
+        { segment: null, recipients: 1 }, // one subscribed member has the label
       ],
     );
   });
@@ -530,7 +567,9 @@ describe('Batch sending tests', function () {
     assert.equal(emailModel.get('email_count'), 4);
 
     // Did we create batches?
-    let batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+    let batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
+    });
     assert.equal(batches.models.length, 4);
 
     // sort batches by id because findAll doesn't have order option
@@ -563,7 +602,7 @@ describe('Batch sending tests', function () {
 
       // Did we create recipients?
       const batchRecipients = await models.EmailRecipient.findAll({
-        filter: `email_id:'${emailModel.id}'+batch_id:'${batch.id}'`,
+        filter: parseCondition(`email_id:'${emailModel.id}'+batch_id:'${batch.id}'`),
       });
       assert.equal(batchRecipients.models.length, 1);
 
@@ -597,7 +636,9 @@ describe('Batch sending tests', function () {
     );
 
     await emailModel.refresh();
-    batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+    batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
+    });
 
     // sort batches by mailgun_message_id (nullable) because findAll doesn't have order option
     batches.models.sort(sortBatches);
@@ -606,7 +647,9 @@ describe('Batch sending tests', function () {
     assert.equal(emailModel.get('email_count'), 4);
 
     // Did we keep the batches?
-    batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+    batches = await models.EmailBatch.findAll({
+      filter: parseCondition(`email_id:'${emailModel.id}'`),
+    });
 
     // sort batches by mailgun_message_id (nullable) because findAll doesn't have order option
     batches.models.sort(sortBatches);
@@ -626,7 +669,7 @@ describe('Batch sending tests', function () {
 
       // Did we create recipients?
       const batchRecipients = await models.EmailRecipient.findAll({
-        filter: `email_id:'${emailModel.id}'+batch_id:'${batch.id}'`,
+        filter: parseCondition(`email_id:'${emailModel.id}'+batch_id:'${batch.id}'`),
       });
       assert.equal(batchRecipients.models.length, 1);
 
@@ -710,7 +753,9 @@ describe('Batch sending tests', function () {
       assert.equal(emailModel.get('email_count'), 4);
 
       // Did we create batches?
-      const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+      const batches = await models.EmailBatch.findAll({
+        filter: parseCondition(`email_id:'${emailModel.id}'`),
+      });
       assert.equal(batches.models.length, 4);
 
       // Check all batches are in send state
@@ -726,7 +771,7 @@ describe('Batch sending tests', function () {
 
       // Did we create recipients?
       const emailRecipients = await models.EmailRecipient.findAll({
-        filter: `email_id:'${emailModel.id}'`,
+        filter: parseCondition(`email_id:'${emailModel.id}'`),
       });
       assert.equal(emailRecipients.models.length, 4);
 
@@ -794,7 +839,9 @@ describe('Batch sending tests', function () {
       const { emailModel } = await sendEmail(agent);
 
       assert.equal(emailModel.get('status'), 'submitted');
-      const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailModel.id}'` });
+      const batches = await models.EmailBatch.findAll({
+        filter: parseCondition(`email_id:'${emailModel.id}'`),
+      });
       assert.equal(batches.models.length, 1);
       for (const batch of batches.models) {
         assert.equal(batch.get('status'), 'submitted');
@@ -813,7 +860,7 @@ describe('Batch sending tests', function () {
       const cheerio = require('cheerio');
       const $ = cheerio.load(html);
       const links = await linkRedirectRepository.getAll({
-        filter: "post_id:'" + emailModel.get('post_id') + "'",
+        filter: parseCondition("post_id:'" + emailModel.get('post_id') + "'"),
       });
 
       for (const el of $('a').toArray()) {
@@ -872,7 +919,7 @@ describe('Batch sending tests', function () {
       const { emailModel, html } = await sendEmail(agent);
       assert.match(html, /\m=/);
       const links = await linkRedirectRepository.getAll({
-        filter: "post_id:'" + emailModel.get('post_id') + "'",
+        filter: parseCondition("post_id:'" + emailModel.get('post_id') + "'"),
       });
 
       for (const link of links) {
@@ -887,7 +934,7 @@ describe('Batch sending tests', function () {
       const { emailModel, html } = await sendEmail(agent);
       assert.doesNotMatch(html, /\m=/);
       const links = await linkRedirectRepository.getAll({
-        filter: "post_id:'" + emailModel.get('post_id') + "'",
+        filter: parseCondition("post_id:'" + emailModel.get('post_id') + "'"),
       });
       assert.equal(links.length, 0);
     });

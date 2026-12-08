@@ -2,6 +2,7 @@ const ghostBookshelf = require('./base');
 const ObjectID = require('bson-objectid').default;
 const crypto = require('crypto');
 const urlUtils = require('../../shared/url-utils').default;
+const { builder: f, enforce } = require('../lib/filters');
 
 const Newsletter = ghostBookshelf.Model.extend(
   {
@@ -59,11 +60,6 @@ const Newsletter = ghostBookshelf.Model.extend(
       return this.hasMany('Post');
     },
 
-    // Force active newsletters for content API
-    enforcedFilters: function enforcedFilters(options) {
-      return options.context && options.context.public ? 'status:active' : null;
-    },
-
     async onSaving(model, _attr, options) {
       ghostBookshelf.Model.prototype.onSaving.apply(this, arguments);
 
@@ -84,6 +80,10 @@ const Newsletter = ghostBookshelf.Model.extend(
       }
     },
 
+    // Doesn't lock the members first, as `lockForUpdate` asks of relation
+    // writers: this only runs for a newsletter created in the same transaction,
+    // which no member edit can see yet, and locking every subscribed member
+    // would block member writes for the whole insert
     subscribeMembersById(memberIds, unfilteredOptions = {}) {
       const pivotRows = [];
       for (const memberId of memberIds) {
@@ -126,6 +126,10 @@ const Newsletter = ghostBookshelf.Model.extend(
     },
   },
   {
+    filterTransforms: enforce(({ context }) =>
+      context?.public ? f.eq('status', 'active') : undefined,
+    ),
+
     /**
      * Returns an array of keys permitted in a method's `options` hash, depending on the current method.
      * @param {string} methodName The name of the method to check valid options for.
@@ -193,7 +197,7 @@ const Newsletter = ghostBookshelf.Model.extend(
 
     getDefaultNewsletter: async function getDefaultNewsletter(unfilteredOptions = {}) {
       const options = {
-        filter: 'status:active',
+        filter: f.eq('status', 'active'),
         order: this.orderDefaultRaw(),
         limit: 1,
       };
@@ -212,7 +216,7 @@ const Newsletter = ghostBookshelf.Model.extend(
 
     getNextAvailableSortOrder: async function getNextAvailableSortOrder(unfilteredOptions = {}) {
       const options = {
-        filter: 'status:active',
+        filter: f.eq('status', 'active'),
         order: 'sort_order DESC', // there's no NQL syntax available here
         limit: 1,
         columns: ['sort_order'],

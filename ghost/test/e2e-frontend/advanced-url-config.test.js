@@ -84,8 +84,16 @@ describe('Advanced URL Configurations', function () {
 
       it('should not cache preview routes', async function () {
         await request
-          .get('/blog/p/d52c42ae-2755-455c-80ec-70b2ec55c903/')
+          .get('/blog/p/d52c42ae-2755-455c-80ec-70b2ec55c903/?member_status=free')
           .expect(200)
+          .expect('Cache-Control', testUtils.cacheRules.noCache);
+      });
+
+      it('should redirect a preview without member_status within the subdirectory', async function () {
+        await request
+          .get('/blog/p/d52c42ae-2755-455c-80ec-70b2ec55c903/')
+          .expect(302)
+          .expect('Location', /^\/blog\/p\/d52c42ae-2755-455c-80ec-70b2ec55c903\/\?member_status=/)
           .expect('Cache-Control', testUtils.cacheRules.noCache);
       });
     });

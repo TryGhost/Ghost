@@ -28,6 +28,7 @@ const DomainEvents = require('@tryghost/domain-events');
 const TestAgent = require('../../utils/agents/test-agent');
 const membersService = require('../../../core/server/services/members');
 const privateSiteAccess = require('../../../core/shared/private-site-access');
+const { parseCondition } = require('../../../core/server/lib/filters');
 
 let membersAgent, membersAgent2, postId, postAuthorEmail, postTitle;
 let emailMockReceiver;
@@ -486,6 +487,50 @@ describe('Comments API', function () {
         ]);
       });
 
+      it('lists the comments of a post whose id is all digits', async function () {
+        const post = await models.Post.add(
+          { id: '692912345678901234567890', title: 'All-digit id', status: 'published' },
+          { context: { internal: true } },
+        );
+        const comment = await dbFns.addComment({
+          post_id: post.id,
+          member_id: fixtureManager.get('members', 0).id,
+        });
+        await dbFns.addComment({ member_id: fixtureManager.get('members', 0).id });
+
+        const { body } = await membersAgent.get(`/api/comments/post/${post.id}/`).expectStatus(200);
+
+        assert.deepEqual(
+          body.comments.map((c) => c.id),
+          [comment.id],
+        );
+        assert.equal(body.meta.pagination.total, 1);
+      });
+
+      for (const filter of ['count.reports:>0', 'report_count:>0']) {
+        it(`refuses to filter by whether a comment was reported: ${filter}`, async function () {
+          const { parent, replies } = await dbFns.addCommentWithReplies({
+            member_id: fixtureManager.get('members', 0).id,
+            replies: [{ member_id: fixtureManager.get('members', 1).id }],
+          });
+          for (const comment of [parent, replies[0]]) {
+            await dbFns.addReport({
+              comment_id: comment.id,
+              member_id: fixtureManager.get('members', 1).id,
+            });
+          }
+          const query = `?filter=${encodeURIComponent(filter)}`;
+
+          for (const path of [
+            `/api/comments/post/${postId}/${query}`,
+            `/api/comments/${parent.id}/replies/${query}`,
+          ]) {
+            const { body } = await membersAgent.get(path).expectStatus(400);
+            assert.equal(body.comments, undefined);
+          }
+        });
+      }
+
       it('excludes hidden comments', async function () {
         const hiddenComment = await dbFns.addComment({
           post_id: postId,
@@ -570,6 +615,116 @@ describe('Comments API', function () {
             assert.equal(comment.replies.length, 1);
             assert.equal(comment.replies[0].html, 'This is a reply to a deleted comment');
           }
+        });
+      });
+
+      describe('withheld content of hidden and deleted comments', function () {
+        const commentIds = (response) => response.body.comments.map((c) => c.id).sort();
+        const withFilter = (path, filter) =>
+          membersAgent.get(`${path}?filter=${encodeURIComponent(filter)}`).expectStatus(200);
+
+        async function setupPlaceholderComments() {
+          const hiddenComment = await dbFns.addComment({
+            post_id: postId,
+            member_id: fixtureManager.get('members', 2).id,
+            html: '<p>hidden placeholder secret</p>',
+            status: 'hidden',
+          });
+
+          const deletedComment = await dbFns.addComment({
+            post_id: postId,
+            member_id: fixtureManager.get('members', 2).id,
+            html: '<p>deleted placeholder secret</p>',
+            status: 'deleted',
+          });
+
+          await dbFns.addComment({
+            post_id: postId,
+            member_id: fixtureManager.get('members', 1).id,
+            parent_id: hiddenComment.get('id'),
+            html: '<p>Reply to hidden</p>',
+          });
+
+          await dbFns.addComment({
+            post_id: postId,
+            member_id: fixtureManager.get('members', 1).id,
+            parent_id: deletedComment.get('id'),
+            html: '<p>Reply to deleted</p>',
+          });
+
+          return { hiddenComment, deletedComment };
+        }
+
+        it('ignores filters on the content of placeholders when browsing by post', async function () {
+          const { hiddenComment, deletedComment } = await setupPlaceholderComments();
+          const path = `/api/comments/post/${postId}/`;
+
+          const matching = await withFilter(path, "html:~'placeholder secret'");
+          const notMatching = await withFilter(path, "html:~'no such text'");
+
+          assert.deepEqual(commentIds(matching), commentIds(notMatching));
+          assert.deepEqual(
+            commentIds(matching),
+            [hiddenComment.get('id'), deletedComment.get('id')].sort(),
+          );
+          matching.body.comments.forEach((comment) => assert.equal(comment.html, null));
+        });
+
+        it('ignores filters on the content of placeholders when browsing all comments', async function () {
+          await setupPlaceholderComments();
+
+          const matching = await withFilter(
+            '/api/comments/',
+            `post_id:'${postId}'+html:~'placeholder secret'`,
+          );
+          const notMatching = await withFilter(
+            '/api/comments/',
+            `post_id:'${postId}'+html:~'no such text'`,
+          );
+
+          assert.deepEqual(commentIds(matching), commentIds(notMatching));
+          assert.equal(matching.body.meta.pagination.total, notMatching.body.meta.pagination.total);
+        });
+
+        it('ignores ordering by the content of placeholders', async function () {
+          await setupPlaceholderComments();
+          const path = `/api/comments/post/${postId}/`;
+          const orderedIds = (response) => response.body.comments.map((c) => c.id);
+
+          const defaultOrder = await membersAgent.get(path).expectStatus(200);
+          const ascending = await membersAgent.get(`${path}?order=html%20asc`).expectStatus(200);
+          const descending = await membersAgent.get(`${path}?order=html%20desc`).expectStatus(200);
+
+          assert.deepEqual(orderedIds(ascending), orderedIds(defaultOrder));
+          assert.deepEqual(orderedIds(descending), orderedIds(defaultOrder));
+        });
+
+        it('ignores filters on the content of reply placeholders', async function () {
+          const root = await dbFns.addComment({
+            member_id: fixtureManager.get('members', 0).id,
+            html: '<p>Root</p>',
+          });
+
+          const deletedReply = await dbFns.addComment({
+            member_id: fixtureManager.get('members', 1).id,
+            parent_id: root.get('id'),
+            status: 'deleted',
+            html: '<p>deleted reply secret</p>',
+          });
+
+          await dbFns.addComment({
+            member_id: fixtureManager.get('members', 1).id,
+            parent_id: root.get('id'),
+            in_reply_to_id: deletedReply.get('id'),
+            html: '<p>Published reply</p>',
+          });
+
+          const path = `/api/comments/${root.get('id')}/replies/`;
+          const matching = await withFilter(path, "html:~'reply secret'");
+          const notMatching = await withFilter(path, "html:~'no such text'");
+
+          assert.deepEqual(commentIds(matching), commentIds(notMatching));
+          assert(commentIds(matching).includes(deletedReply.get('id')));
         });
       });
 
@@ -1910,7 +2065,7 @@ describe('Comments API', function () {
 
         // Check report
         const reports = await models.CommentReport.findAll({
-          filter: "comment_id:'" + comment.get('id') + "'",
+          filter: parseCondition("comment_id:'" + comment.get('id') + "'"),
         });
         assert.equal(reports.models.length, 1);
 
@@ -1938,7 +2093,7 @@ describe('Comments API', function () {
 
         // Check report should be the same (no extra created)
         const reports = await models.CommentReport.findAll({
-          filter: "comment_id:'" + comment.get('id') + "'",
+          filter: parseCondition("comment_id:'" + comment.get('id') + "'"),
         });
         assert.equal(reports.models.length, 1);
 

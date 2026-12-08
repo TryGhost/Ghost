@@ -2,12 +2,16 @@ name: ghost-dev
 
 services:
   mysql:
-    image: mysql:8.4.11@sha256:0f51e63e537a1f176423fa03ef559aabe6fa4372a53160a44bc7e75da7d15364
+    image: mysql:8.4.13@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
     container_name: ghost-dev-mysql
-    # Shared by every checkout's Ghost and DB test runs, which outgrow MySQL's default 151 connections
-    command: --innodb-buffer-pool-size=1G --innodb-log-buffer-size=500M --innodb-change-buffer-max-size=50 --innodb-flush-log-at-trx_commit=0 --innodb-flush-method=O_DIRECT --log-error-verbosity=1 --max-connections=1000
+    # Shared by every checkout's Ghost and DB test runs: they outgrow MySQL's default 151 connections,
+    # and their binary logs, read only by replication and point-in-time recovery, would fill the volume.
+    # Kept small because mysqld never returns memory: with a 1G buffer pool and 500M log buffer the DB
+    # suites left it at 2.7 GB, which an 8 GB machine running checks could not spare. The performance
+    # schema stays on because tests read its lock tables; a smaller table cache shrinks its handles
+    command: --innodb-buffer-pool-size=256M --innodb-log-buffer-size=32M --innodb-change-buffer-max-size=50 --innodb-flush-log-at-trx_commit=0 --innodb-flush-method=O_DIRECT --log-error-verbosity=1 --max-connections=1000 --disable-log-bin --table-open-cache=400
     ports:
-      - '3306:3306'
+      - '127.0.0.1:3306:3306'
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-ghost_dev}
@@ -34,11 +38,11 @@ services:
       start_interval: 1s
 
   redis:
-    image: redis:7.4@sha256:b6b6e3dc0c0952737748e55d5d885272840c7e42ba41ab1d5489f693419882f5
+    image: redis:7.4@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
     container_name: ghost-dev-redis
     command: ['redis-server', '--loglevel', 'warning']
     ports:
-      - '6379:6379'
+      - '127.0.0.1:6379:6379'
     volumes:
       - redis-data:/data
     healthcheck:
@@ -52,14 +56,14 @@ services:
       retries: 120
 
   mailpit:
-    image: axllent/mailpit@sha256:9b3a463be15354c0f0eba91697d80e3e0d8a5623ef0e627cacc836bc17fd5231
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     container_name: ghost-dev-mailpit
     # Tags each message with the SMTP username, which `pnpm dev` sets to the checkout's name
     command: ['--quiet', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--tags-username']
     ports:
-      - '1025:1025' # SMTP server
-      - '8025:8025' # Web interface
-      - '8026:8025' # Web interface (for e2e tests)
+      - '127.0.0.1:1025:1025' # SMTP server
+      - '127.0.0.1:8025:8025' # Web interface
+      - '127.0.0.1:8026:8025' # Web interface (for e2e tests)
     healthcheck:
       interval: 1s
       retries: 30
@@ -95,6 +99,8 @@ services:
       - ./koenig:/home/ghost/koenig
       - ./configs:/home/ghost/configs
       - ./packages:/home/ghost/packages
+      - ./contracts:/home/ghost/contracts
+      - ./framework:/home/ghost/framework
       # Mount specific content subdirectories to preserve themes/adapters from source
       - ghost-dev-data:/home/ghost/ghost/content/data
       - ghost-dev-images:/home/ghost/ghost/content/images
@@ -171,17 +177,17 @@ services:
     volumes:
       # Mount Caddyfile for live config changes without rebuilding
       - ./docker/dev-gateway/Caddyfile:/etc/caddy/Caddyfile:ro
-      # All workspace apps mounted read-only. Caddy file_server resolves
-      # /srv/apps/<name>/umd dynamically for the public-app routes (see
+      # All workspace clients mounted read-only. Caddy file_server resolves
+      # /srv/clients/<name>/umd dynamically for the public-app routes (see
       # the Caddyfile @public_app block). Replaces the per-app `vite preview`
       # sirv layer + avoids per-app bind mounts.
-      - ./apps:/srv/apps:ro
+      - ./clients:/srv/clients:ro
     depends_on:
       ghost-dev:
         condition: service_healthy
 
   stripe:
-    image: stripe/stripe-cli:latest@sha256:16a5c75bd681b756fdd174e54840623170f811efe9d49522d401013d97ade7bd
+    image: stripe/stripe-cli:latest@sha256:099112e9c983d83b493e3fae60aa344e3a52e711df0a5ee963d714f77a375a28
     container_name: ghost-dev-stripe
     entrypoint: ['/entrypoint.sh']
     profiles: ['stripe']

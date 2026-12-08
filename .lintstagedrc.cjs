@@ -15,7 +15,7 @@ function normalize(p) {
 }
 
 // Parse the `packages:` list from pnpm-workspace.yaml. We only need the simple
-// glob shapes pnpm allows here (`apps/*`, `ghost`, `e2e`); anything fancier
+// glob shapes pnpm allows here (`clients/*`, `ghost`, `e2e`); anything fancier
 // would warrant a real YAML parser.
 function loadWorkspacePatterns() {
   const yaml = fs.readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
@@ -67,7 +67,16 @@ function expandPattern(pattern) {
   return candidates;
 }
 
-const WORKSPACES = new Set(loadWorkspacePatterns().flatMap(expandPattern));
+const WORKSPACE_PATTERNS = loadWorkspacePatterns();
+// `!` patterns exclude a directory, such as a template, from the workspace.
+const EXCLUDED = new Set(
+  WORKSPACE_PATTERNS.filter((p) => p.startsWith('!')).map((p) => p.slice(1)),
+);
+const WORKSPACES = new Set(
+  WORKSPACE_PATTERNS.filter((p) => !p.startsWith('!'))
+    .flatMap(expandPattern)
+    .filter((workspace) => !EXCLUDED.has(workspace)),
+);
 
 function findWorkspace(file) {
   let dir = path.dirname(path.resolve(file));
@@ -95,9 +104,17 @@ function buildOxfmtCommand(files) {
   return `node tools/scripts/format.ts --no-error-on-unmatched-pattern -- ${shellQuote(relativeFiles)}`;
 }
 
+function buildOxlintCommand(files) {
+  const relativeFiles = files.map((file) => normalize(path.relative(ROOT, file)));
+  return `pnpm lint:oxlint --no-error-on-unmatched-pattern -- ${shellQuote(relativeFiles)}`;
+}
+
 function buildBoundaryCommand(files) {
   const relativeFiles = files.map((file) => normalize(path.relative(ROOT, file)));
-  return `pnpm exec depcruise --config .dependency-cruiser.cjs -- ${shellQuote(relativeFiles)}`;
+  // Not depcruise directly: the checker applies the known violations, so a
+  // file in a legacy service can be committed without adding a new one. Run it
+  // through pnpm, as CI does, so the scan reads TypeScript the same way.
+  return `pnpm lint:boundaries -- ${shellQuote(relativeFiles)}`;
 }
 
 function buildMarkdownCommands(files) {
@@ -130,19 +147,30 @@ module.exports = {
     }
     return [
       buildOxfmtCommand(files),
+      buildOxlintCommand(files),
       ...[...groups.entries()].map(([workspace, wsFiles]) =>
         buildCommand(workspace || null, wsFiles),
       ),
     ];
   },
-  'ghost/core/{server,kernel,shared,frontend}/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
-  'apps/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
+  'ghost/core/{server,shared,frontend}/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
+  'ghost/{bootstrap,bin}/**/*.ts': (files) => buildBoundaryCommand(files),
+  'ghost/shared/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
+  'framework/**/*.{js,ts}': (files) => buildBoundaryCommand(files),
+  'contracts/*/{src,test}/**/*.ts': (files) => buildBoundaryCommand(files),
+  'clients/{admin,shade,admin-x-framework,activitypub,portal,comments-ui,signup-form,sodo-search,announcement-bar,admin-toolbar}/src/**/*.{js,ts,tsx,jsx}':
     (files) => buildBoundaryCommand(files),
-  '*.{mjs,mts,cts,json,jsonc,json5,yml,yaml,css,mdx}': (files) => buildOxfmtCommand(files),
+  '*.{mjs,mts,cts}': (files) => [buildOxfmtCommand(files), buildOxlintCommand(files)],
+  '*.{json,jsonc,json5,yml,yaml,css,mdx}': (files) => buildOxfmtCommand(files),
   '**/*.md': (files) => [buildOxfmtCommand(files), ...buildMarkdownCommands(files)],
   '{**/AGENTS.md,tools/scripts/ci/check-agent-guidance.ts}': () => 'pnpm lint:agent-guidance',
   '{.agents/skills/**,.claude/skills/**,tools/scripts/ci/check-agent-skill-links.ts}': () =>
     'pnpm lint:agent-skills',
+  '{framework/**,ghost/package.json,tools/scripts/ci/check-framework.ts}': () =>
+    'pnpm lint:framework',
   '{package.json,pnpm-workspace.yaml,packages/**/package.json,packages/_template/**,tools/scripts/ci/check-internal-packages.ts,tools/gx/**,tools/scripts/lib/constants.ts}':
     () => 'pnpm lint:packages',
+  // The same paths as the contract-standards filter in CI.
+  '{contracts/**,package.json,pnpm-workspace.yaml,tools/scripts/lib/**,tools/scripts/ci/check-contracts.ts,tools/scripts/ci/check-versioning-ignore.ts,tools/scripts/test/check-contracts.test.ts}':
+    () => 'pnpm lint:contracts',
 };

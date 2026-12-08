@@ -9,8 +9,9 @@ const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const ghostBookshelf = require('./base');
 const config = require('../../shared/config');
 const settingsCache = require('../../shared/settings-cache');
-const { limitService } = require('../services/limits');
-const mobiledocLib = require('../lib/mobiledoc');
+const labs = require('../../shared/labs');
+const { getLimitService } = require('../../composition/limits');
+const { mobiledoc: mobiledocLib } = require('../lib/mobiledoc');
 const lexicalLib = require('../lib/lexical');
 const relations = require('./relations');
 const urlUtils = require('../../shared/url-utils').default;
@@ -19,9 +20,17 @@ const { Newsletter } = require('./newsletter');
 const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
+const { filterNamesSegment } = require('../services/segments/models');
+const { segmentSlugsIn } = require('../services/segments/expansion');
+const { PostsMeta } = require('./posts-meta');
+const { alias, aliasWith, builder: f, defaultTo, enforce } = require('../lib/filters');
+
+let segmentBindings;
 
 const messages = {
   isAlreadyPublished: 'Your post is already published, please reload your page.',
+  visibilityNamesSegment: 'Visibility cannot name a segment.',
+  emailToSegment: 'Emails cannot be sent to a segment yet.',
   valueCannotBeBlank: 'Value in {key} cannot be blank.',
   expectedPublishedAtInFuture:
     'Date must be at least {cannotScheduleAPostBeforeInMinutes} minutes in the future.',
@@ -37,7 +46,47 @@ const messages = {
 
 const POST_REVISIONS_COUNT = 25;
 const POST_REVISIONS_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
-const ALL_STATUSES = ['published', 'draft', 'scheduled', 'sent'];
+
+// `primary_tag` and `primary_author` name the slug of a post's first tag or author, when that tag
+// or author is public.
+const primaryTag = aliasWith({
+  key: 'primary_tag',
+  replacement: 'tags.slug',
+  condition: 'posts_tags.sort_order:0+tags.visibility:public',
+});
+const primaryAuthor = aliasWith({
+  key: 'primary_author',
+  replacement: 'authors.slug',
+  condition: 'posts_authors.sort_order:0+authors.visibility:public',
+});
+
+// Posts filter keys that stand for a relation's column, as filterRelations() names them, including
+// each posts_meta column, such as `meta_title`.
+const relationKeys = alias({
+  tag: 'tags.slug',
+  tags: 'tags.slug',
+  author: 'authors.slug',
+  authors: 'authors.slug',
+  ...Object.fromEntries(
+    PostsMeta.prototype
+      .orderAttributes()
+      .filter((key) => key !== 'posts_meta.id' && key !== 'posts_meta.post_id')
+      .map((key) => [key.split('.')[1], key]),
+  ),
+});
+
+const publishedForPublic = enforce(({ context }) =>
+  context?.public ? f.eq('status', 'published') : undefined,
+);
+
+const postsByDefault = defaultTo(({ context }) => {
+  if (context?.internal) {
+    return undefined;
+  }
+  return context?.public
+    ? f.eq('type', 'post')
+    : f.and(f.eq('type', 'post'), f.eq('status', 'published'));
+});
 
 let Post;
 
@@ -92,7 +141,7 @@ Post = ghostBookshelf.Model.extend(
         featured: false,
         type: 'post',
         tiers,
-        visibility: visibility,
+        visibility,
         email_recipient_filter: 'all',
         show_title_and_feature_image: true,
       };
@@ -268,11 +317,10 @@ Post = ghostBookshelf.Model.extend(
       const keys = ghostBookshelf.Model.prototype.orderAttributes.apply(this, arguments);
 
       // extend ordered keys with post_meta keys
-      const postsMetaKeys = _.without(
-        ghostBookshelf.model('PostsMeta').prototype.orderAttributes(),
-        'posts_meta.id',
-        'posts_meta.post_id',
-      );
+      const postsMetaKeys = ghostBookshelf
+        .model('PostsMeta')
+        .prototype.orderAttributes()
+        .filter((key) => key !== 'posts_meta.id' && key !== 'posts_meta.post_id');
 
       return [...keys, ...postsMetaKeys];
     },
@@ -302,52 +350,6 @@ Post = ghostBookshelf.Model.extend(
           eagerLoad: 'email.open_rate',
         };
       }
-    },
-
-    filterExpansions: function filterExpansions() {
-      const postsMetaKeys = _.without(
-        ghostBookshelf.model('PostsMeta').prototype.orderAttributes(),
-        'posts_meta.id',
-        'posts_meta.post_id',
-      );
-
-      const expansions = [
-        {
-          key: 'primary_tag',
-          replacement: 'tags.slug',
-          expansion: 'posts_tags.sort_order:0+tags.visibility:public',
-        },
-        {
-          key: 'primary_author',
-          replacement: 'authors.slug',
-          expansion: 'posts_authors.sort_order:0+authors.visibility:public',
-        },
-        {
-          key: 'authors',
-          replacement: 'authors.slug',
-        },
-        {
-          key: 'author',
-          replacement: 'authors.slug',
-        },
-        {
-          key: 'tag',
-          replacement: 'tags.slug',
-        },
-        {
-          key: 'tags',
-          replacement: 'tags.slug',
-        },
-      ];
-
-      const postMetaKeyExpansions = postsMetaKeys.map((pmk) => {
-        return {
-          key: pmk.split('.')[1],
-          replacement: pmk,
-        };
-      });
-
-      return expansions.concat(postMetaKeyExpansions);
     },
 
     filterRelations: function filterRelations() {
@@ -401,8 +403,10 @@ Post = ghostBookshelf.Model.extend(
      * bookshelf-relations listens on `created` + `updated`.
      * We ensure that we are catching the event after bookshelf relations.
      */
-    onSaved: function onSaved(model, options) {
+    onSaved: async function onSaved(model, options) {
       ghostBookshelf.Model.prototype.onSaved.apply(this, arguments);
+
+      await model.bindPendingSendSegments(options);
 
       if (options.method !== 'insert') {
         return;
@@ -415,6 +419,39 @@ Post = ghostBookshelf.Model.extend(
       if (['published', 'scheduled'].indexOf(status) !== -1) {
         model.emitChange(status, options);
       }
+    },
+
+    async hasPendingSend(options) {
+      if (!this.get('newsletter_id')) {
+        return false;
+      }
+      const email = await this.getLazyRelation('email', { transacting: options.transacting });
+      if (email?.id) {
+        return !email.get('prepared_at');
+      }
+      if (this.get('status') === 'scheduled') {
+        return true;
+      }
+      if (this.get('status') === 'draft' || options.method === 'insert') {
+        return false;
+      }
+      return ['draft', 'scheduled'].includes(this.previous('status'));
+    },
+
+    async bindPendingSendSegments(options) {
+      const inserted = options.method === 'insert';
+      const changed = ['status', 'newsletter_id', 'email_recipient_filter'].some(
+        (attribute) => this.get(attribute) !== this.previous(attribute),
+      );
+      if (!inserted && !changed) {
+        return;
+      }
+      const pending = await this.hasPendingSend(options);
+      if (inserted && !pending) {
+        return;
+      }
+      const slugs = pending ? segmentSlugsIn(this.get('email_recipient_filter')) : [];
+      await segmentBindings.edit(this.id, slugs, options.transacting);
     },
 
     onUpdated: function onUpdated(model, options) {
@@ -599,6 +636,18 @@ Post = ghostBookshelf.Model.extend(
         );
       }
 
+      // A members filter that names a segment only works where the segments are read when the
+      // query runs. Post access is checked in memory against one member, without reading
+      // segments, so visibility rejects a filter that names a segment.
+      if (this.hasChanged('visibility') && filterNamesSegment(this.get('visibility'))) {
+        return Promise.reject(
+          new errors.ValidationError({
+            message: tpl(messages.visibilityNamesSegment),
+            property: 'visibility',
+          }),
+        );
+      }
+
       if (options.method === 'insert') {
         if (!this.get('comment_id')) {
           this.set('comment_id', this.id);
@@ -662,7 +711,7 @@ Post = ghostBookshelf.Model.extend(
       }
 
       // CASE: detect lowercase/uppercase tag slugs
-      if (!_.isUndefined(this.get('tags')) && !_.isNull(this.get('tags'))) {
+      if (this.get('tags') !== undefined && this.get('tags') !== null) {
         tagsToSave = [];
 
         //  and deduplicate upper/lowercase tags
@@ -694,10 +743,10 @@ Post = ghostBookshelf.Model.extend(
        * CASE: Attach id to update existing posts_meta entry for a post
        * CASE: Don't create new posts_meta entry if post meta is empty
        */
-      if (!_.isUndefined(this.get('posts_meta')) && !_.isNull(this.get('posts_meta'))) {
+      if (this.get('posts_meta') !== undefined && this.get('posts_meta') !== null) {
         const postsMetaData = this.get('posts_meta');
         const relatedModelId = model.related('posts_meta').get('id');
-        const hasNoData = !_.values(postsMetaData).some((x) => !!x);
+        const hasNoData = !Object.values(postsMetaData).some((x) => !!x);
         if (relatedModelId && !_.isEmpty(postsMetaData)) {
           postsMetaData.id = relatedModelId;
           this.set('posts_meta', postsMetaData);
@@ -815,7 +864,7 @@ Post = ghostBookshelf.Model.extend(
       // disabling sanitization until we can implement a better version
       if (!options.importing) {
         title = this.get('title') || tpl(messages.untitled);
-        this.set('title', _.toString(title).trim());
+        this.set('title', String(title).trim());
       }
 
       // ### Business logic for published_at and published_by
@@ -852,7 +901,7 @@ Post = ghostBookshelf.Model.extend(
         ops.push(async () => {
           const newsletter = await Newsletter.findOne(
             { slug: options.newsletter },
-            { transacting: options.transacting, filter: 'status:active' },
+            { transacting: options.transacting, filter: f.eq('status', 'active') },
           );
           if (!newsletter) {
             throw new BadRequestError({
@@ -889,7 +938,7 @@ Post = ghostBookshelf.Model.extend(
       // NOTE: this is a stopgap solution for email-only posts where their status is unchanged after publish
       //       but the usual publis/send newsletter flow continues
       const hasEmailOnlyFlag =
-        _.get(attrs, 'posts_meta.email_only') || model.related('posts_meta').get('email_only');
+        attrs?.posts_meta?.email_only || model.related('posts_meta').get('email_only');
 
       // Require newsletter reference for scheduled email-only posts
       if (
@@ -936,7 +985,7 @@ Post = ghostBookshelf.Model.extend(
               // If the old slug is the same as the slug that was generated from the old title
               // then set a new slug. If it is not the same, means was set by the user
               if (prevTitleSlug === prevSlug) {
-                self.set({ slug: slug });
+                self.set({ slug });
               }
             });
           });
@@ -951,7 +1000,7 @@ Post = ghostBookshelf.Model.extend(
               transacting: options.transacting,
               importing: options.importing,
             }).then(function then(slug) {
-              self.set({ slug: slug });
+              self.set({ slug });
             });
           }
 
@@ -985,7 +1034,7 @@ Post = ghostBookshelf.Model.extend(
           const revisionModels = await ghostBookshelf.model('PostRevision').findAll(
             Object.assign(
               {
-                filter: `post_id:'${model.id}'`,
+                filter: f.eq('post_id', model.id),
                 columns: [
                   'id',
                   'lexical',
@@ -1160,7 +1209,7 @@ Post = ghostBookshelf.Model.extend(
       const formatsToKeep = options.formats || defaultFormats;
 
       // Iterate over all known formats, and if they are not in the keep list, remove them
-      _.each(Post.allowedFormats, function (format) {
+      Post.allowedFormats.forEach(function (format) {
         if (formatsToKeep.indexOf(format) === -1) {
           delete attrs[format];
         }
@@ -1206,62 +1255,10 @@ Post = ghostBookshelf.Model.extend(
 
       return true;
     },
-
-    enforcedFilters: function enforcedFilters(options) {
-      return options.context && options.context.public ? 'status:published' : null;
-    },
-
-    defaultFilters: function defaultFilters(options) {
-      if (options.context && options.context.internal) {
-        return null;
-      }
-
-      return options.context && options.context.public ? 'type:post' : 'type:post+status:published';
-    },
-
-    /**
-     * You can pass an extra `status=VALUES` field.
-     * Long-Term: We should deprecate these short cuts and force users to use the filter param.
-     */
-    extraFilters: function extraFilters(options) {
-      if (!options.status) {
-        return null;
-      }
-
-      let filter = null;
-
-      // CASE: "status" is passed, combine filters
-      if (options.status && options.status !== 'all') {
-        options.status = _.includes(ALL_STATUSES, options.status) ? options.status : 'published';
-
-        if (!filter) {
-          filter = `status:${options.status}`;
-        } else {
-          filter = `${filter}+status:${options.status}`;
-        }
-      } else if (options.status === 'all') {
-        if (!filter) {
-          filter = `status:[${ALL_STATUSES}]`;
-        } else {
-          filter = `${filter}+status:[${ALL_STATUSES}]`;
-        }
-      }
-
-      delete options.status;
-      return filter;
-    },
   },
   {
-    getBulkActionExtraContext: function (options) {
-      if (options && options.filter && options.filter.includes('type:page')) {
-        return {
-          type: 'page',
-        };
-      }
-      return {
-        type: 'post',
-      };
-    },
+    filterTransforms: [primaryTag, primaryAuthor, relationKeys, publishedForPublic, postsByDefault],
+
     allowedFormats: ['mobiledoc', 'lexical', 'html', 'plaintext'],
 
     orderDefaultOptions: function orderDefaultOptions() {
@@ -1273,27 +1270,36 @@ Post = ghostBookshelf.Model.extend(
       };
     },
 
-    orderDefaultRaw: function (options) {
-      let order =
-        '' +
+    orderDefaultRaw: function () {
+      return (
         "CASE WHEN posts.status = 'scheduled' THEN 1 " +
         "WHEN posts.status = 'draft' THEN 2 " +
         'ELSE 3 END ASC,' +
         "CASE WHEN posts.status != 'draft' THEN posts.published_at END DESC," +
         'posts.updated_at DESC,' +
-        'posts.id DESC';
+        'posts.id DESC'
+      );
+    },
 
-      // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both tags
-      if (options.filter && options.filter.match(/(tags|tag):\s?\[.*\]/)) {
-        order = `(SELECT count(*) FROM posts_tags WHERE post_id = posts.id) DESC, ${order}`;
+    /**
+     * Throws a BadRequestError for an email recipient filter that names a segment while the
+     * memberSegments flag is off. The posts service calls this before it saves a post that is
+     * given recipients other than the ones it has.
+     *
+     * @param {string} emailRecipientFilter
+     */
+    rejectSegmentRecipients(emailRecipientFilter) {
+      if (!labs.isSet('memberSegments') && filterNamesSegment(emailRecipientFilter)) {
+        throw new BadRequestError({ message: tpl(messages.emailToSegment) });
       }
+    },
 
-      // CASE: if the filter contains an `IN` operator, we should return the posts first, which match both authors
-      if (options.filter && options.filter.match(/(authors|author):\s?\[.*\]/)) {
-        order = `(SELECT count(*) FROM posts_authors WHERE post_id = posts.id) DESC, ${order}`;
-      }
+    bindSegmentsWith(service) {
+      segmentBindings = service;
+    },
 
-      return order;
+    releaseSegments(postId, transacting) {
+      return segmentBindings.destroy(postId, transacting);
     },
 
     /**
@@ -1308,7 +1314,7 @@ Post = ghostBookshelf.Model.extend(
       // these are the only options that can be passed to Bookshelf / Knex.
       const validOptions = {
         findOne: ['columns', 'importing', 'withRelated', 'require', 'filter'],
-        findPage: ['status', 'selectRaw'],
+        findPage: ['selectRaw'],
 
         findAll: ['columns', 'filter'],
         destroy: ['destroyAll', 'destroyBy'],
@@ -1354,11 +1360,10 @@ Post = ghostBookshelf.Model.extend(
         !options.columns ||
         (options.columns &&
           _.intersection(
-            _.without(
-              ghostBookshelf.model('PostsMeta').prototype.permittedAttributes(),
-              'id',
-              'post_id',
-            ),
+            ghostBookshelf
+              .model('PostsMeta')
+              .prototype.permittedAttributes()
+              .filter((key) => key !== 'id' && key !== 'post_id'),
             options.columns,
           ).length)
       ) {
@@ -1376,7 +1381,10 @@ Post = ghostBookshelf.Model.extend(
      */
     filterData: function filterData(data) {
       const filteredData = ghostBookshelf.Model.filterData.apply(this, arguments);
-      const extraData = _.pick(data, this.prototype.relationships);
+      const extraData = _.pick(
+        data,
+        this.prototype.relationships.filter((key) => Object.hasOwn(data ?? {}, key)),
+      );
 
       _.merge(filteredData, extraData);
       return filteredData;
@@ -1558,10 +1566,10 @@ Post = ghostBookshelf.Model.extend(
       const isAdd = action === 'add';
       const isDestroy = action === 'destroy';
 
-      if (limitService.isLimited('members')) {
+      if (getLimitService().isLimited('members')) {
         // You can't publish a post if you're over your member limit
         if ((isEdit && isChanging('status') && isDraft()) || (isAdd && isPublished())) {
-          await limitService.errorIfIsOverLimit('members');
+          await getLimitService().errorIfIsOverLimit('members');
         }
       }
 

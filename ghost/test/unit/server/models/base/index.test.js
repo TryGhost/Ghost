@@ -148,6 +148,34 @@ describe('Models: base', function () {
     });
   });
 
+  describe('filterData', function () {
+    const filterData = Base.Model.filterData.bind({
+      prototype: {
+        tableName: 'users',
+        permittedAttributes: () => ['id', 'name', 'email', 'password', 'last_seen'],
+      },
+      sanitizeData: Base.Model.sanitizeData,
+    });
+
+    it('keeps permitted own attributes and drops the rest', function () {
+      assert.deepEqual(filterData({ name: 'Joe', email: 'joe@example.com', unknown: true }), {
+        name: 'Joe',
+        email: 'joe@example.com',
+      });
+    });
+
+    it('does not take inherited attributes', function () {
+      const data = Object.create({ id: 'other-id', password: 'Sl1m3rson99!', last_seen: null });
+      data.name = 'Joe';
+
+      assert.deepEqual(filterData(data), { name: 'Joe' });
+    });
+
+    it('handles missing data', function () {
+      assert.deepEqual(filterData(undefined), {});
+    });
+  });
+
   describe('sanitizeData', function () {
     it('date is invalid', function () {
       const data = testUtils.DataGenerator.forKnex.createPost({

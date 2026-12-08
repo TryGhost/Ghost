@@ -57,6 +57,9 @@ Node.js or Ghost-CLI cell means that value did not change in that release.
 | 2026-06-19   | >= 6.46.0     | `^22.18.0`                             |                   | Bumped Node.js 22 minimum                      |
 | 2026-07-17   | >= 6.53.0     | `^22.23.1`                             |                   | Bumped Node.js 22 minimum                      |
 | 2026-09-02   | >= 6.63.0     | `^22.23.1 \|\| ^24.20.0`               |                   | Added Node.js 24                               |
+| 2026-11-06   | >= 6.76.0     | `^22.23.4 \|\| ^24.22.1`               |                   | Bumped Node.js minimums to security releases   |
+| 2026-11-11   | >= 6.77.0     | `^22.23.5 \|\| ^24.22.3`               |                   | Bumped Node.js minimums to security releases   |
+| 2026-12-08   | >= 6.81.0     | `^22.23.5 \|\| ^24.22.3 \|\| ^26.13.1` |                   | Added Node.js 26                               |
 
 ## Ghost-CLI Node.js compatibility
 
@@ -80,3 +83,4 @@ separate from the minimum Ghost-CLI version accepted by Ghost above.
 | 2025-02-13   | 1.27.0            | `^12.22.1 \|\| ^14.17.0 \|\| ^16.13.0 \|\| ^18.0.0 \|\| ^20.11.1 \|\| ^22.11.0` | Added Node.js 22                                              |
 | 2026-03-23   | 1.28.6            | `^20.11.1 \|\| ^22.11.0 \|\| ^24.0.0`                                           | Added Node.js 24; removed Node.js 12, 14, 16, and 18          |
 | 2026-07-09   | 1.30.0            | `^22.13.0 \|\| ^24.0.0`                                                         | Removed Node.js 20; bumped Node.js 22 minimum                 |
+| 2026-12-01   | 1.35.0            | `^22.13.0 \|\| ^24.0.0 \|\| ^26.0.0`                                            | Added Node.js 26                                              |

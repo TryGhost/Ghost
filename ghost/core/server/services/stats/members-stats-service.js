@@ -1,4 +1,4 @@
-const { moment } = require('../../../kernel/clock');
+const moment = require('moment-timezone');
 const { startOfUtcDayAgo, utcToday } = require('./utils/date-utils');
 
 class MembersStatsService {

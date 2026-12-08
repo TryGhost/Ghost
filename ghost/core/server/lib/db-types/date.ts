@@ -44,6 +44,12 @@ export const toDatabaseDate = (date: DatabaseDate): string =>
 
 export const fromDatabaseDate = (date: DatabaseDate): Date => parseDatabaseDate(date).toJSDate();
 
+/**
+ * The time now as a datetime column holds it: to the second. A write that stores it can return it
+ * as a later read of the row will.
+ */
+export const databaseNow = (): Date => new Date(Math.floor(Date.now() / 1000) * 1000);
+
 // A zod codec for datetime columns: MySQL returns a Date, SQLite a string/number;
 // normalise to a Date on read and pass a Date through on write.
 // On SQLite, Knex binds the Date that DbDate passes through as epoch milliseconds (stored as
@@ -52,4 +58,14 @@ export const fromDatabaseDate = (date: DatabaseDate): Date => parseDatabaseDate(
 export const DbDate = z.codec(databaseDateInput, z.date(), {
   decode: fromDatabaseDate,
   encode: (date) => date,
+});
+
+/**
+ * A datetime as text in the database's format, where no driver turns it into a Date, as inside
+ * JSON a query builds: MySQL writes `2026-11-30 10:00:00.000000`, SQLite the text it stores. Read
+ * as UTC, and written back as `toDatabaseDate` writes it.
+ */
+export const DbDateText = z.codec(z.string(), z.date(), {
+  decode: fromDatabaseDate,
+  encode: toDatabaseDate,
 });

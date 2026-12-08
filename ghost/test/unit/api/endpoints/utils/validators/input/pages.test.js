@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const validators = require('../../../../../../../core/server/api/endpoints/utils/validators');
 const { Member } = require('../../../../../../../core/server/models/member');
+const { parseCondition } = require('../../../../../../../core/server/lib/filters');
 
 describe('Unit: endpoints/utils/validators/input/pages', function () {
   beforeEach(function () {
     const memberFindPageStub = sinon.stub(Member, 'findPage').rejects();
-    memberFindPageStub.withArgs({ filter: 'label:vip', limit: 1 }).resolves();
+    memberFindPageStub.withArgs({ filter: parseCondition('label:vip'), limit: 1 }).resolves();
   });
 
   afterEach(function () {

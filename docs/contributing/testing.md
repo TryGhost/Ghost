@@ -25,7 +25,7 @@ Put tests as close as possible to the code and behavior under test:
 
 - **Unit tests** cover a function, component, or package in isolation. Most
   workspaces use Vitest and expose a `test` or `test:unit` target. App tests
-  under `apps/` assert with Vitest's `expect`; Ghost Core, the packages and
+  under `clients/` assert with Vitest's `expect`; Ghost Core, the packages and
   Koenig assert with `node:assert/strict`.
 - **Ghost Core integration tests** cover interactions between server modules
   and live against a test database. They live in `ghost/test/integration/`.
@@ -138,15 +138,48 @@ pnpm nx run ghost:test:e2e
 pnpm nx run ghost:test:unit test/unit/path/to/test.test.js
 pnpm nx run ghost:test:integration test/integration/path/to/test.test.js
 pnpm nx run ghost:test:e2e test/e2e-api/admin/integrations.test.js --maxWorkers=1
+pnpm nx run ghost:test:types
 ```
 
 `pnpm bootstrap` installs dependencies but does not build workspace packages or
 Core's card assets. Direct Vitest and `pnpm test:single` commands from `ghost/`
-bypass Nx's prerequisites; use them once those outputs are prepared. Missing
-package `build/` files or `cards.manifest.json` indicate incomplete setup.
+load workspace packages from their `src/` through the `source` export
+condition, so they need only the card assets (`pnpm build:assets`). TypeScript
+reads packages' `build/` declarations, so run the type check through Nx, which
+rebuilds them; a direct `tsc` after switching branches can report errors from
+another branch's `build/`. The same applies to a package whose tests build it,
+such as `@tryghost/app-sdk`: run them with `pnpm nx run <project>:test:unit`.
 Compiling Core with `build:tsc` is unnecessary for source tests and leaves
 adjacent JavaScript files that can shadow later TypeScript edits in CommonJS
 imports.
+
+### Unit test order
+
+Ghost Core's unit files share one module registry per worker, so state a file
+leaves behind, such as a stub, a config override, a registered Handlebars helper
+or an initialized service root, is still there for whichever file runs next. A
+test must also not rely on another test in its file having run first. CI runs
+the unit suite in a shuffled order, files and the tests inside them, to catch
+both.
+
+The shuffle uses one seed per CI run, which Vitest prints near the top of the
+unit test output:
+
+```text
+Running tests with seed "19283746501"
+```
+
+To rerun that order locally, pass the same seed. The seed isn't part of Nx's
+cache key, so skip the cache or Nx replays an earlier result:
+
+```bash
+GHOST_UNIT_TEST_SEED=19283746501 pnpm nx run ghost:test:unit --skip-nx-cache
+```
+
+Re-running the CI job keeps the seed, so it fails the same way until the order
+dependency is fixed. Fix it in the test that leaks or relies on state: restore
+what it changes in `afterEach` or `afterAll`, and set up what it needs in its
+own `beforeEach`.
 
 From `ghost/`, `pnpm test:all` runs Ghost Core's unit, integration, server E2E,
 type and lint commands after its prerequisites have been prepared.
@@ -209,6 +242,12 @@ pnpm test:e2e tests/admin/signin.test.ts
 pnpm test:e2e --grep "publish a post"
 ```
 
+CI runs this suite once a day against `main`, and on a pull request only
+when its changes call for it or it carries the `e2e-tests` label. See the
+[workflows README](../../.github/workflows/README.md#e2e-tests) for the rules.
+Most pull requests merge without it, so run the tests your change touches
+locally, and keep adding and updating them as journeys change.
+
 Use `pnpm test:e2e:debug` for Ghost E2E debug logs. See the
 [E2E workspace README](../../e2e/README.md) for infrastructure modes, test
 isolation, fixtures, and debugging, and
@@ -230,7 +269,10 @@ Common causes include:
   reached an observable state;
 - uncontrolled time, randomness, timezone, network access, or external
   services;
-- parallel tests competing for the same resource; and
+- parallel tests competing for the same resource;
+- a large module graph first loaded inside a test or hook, where the load counts
+  against its timeout, rather than as the file is imported, where none applies;
+  and
 - a race or other nondeterminism in the application code itself.
 
 1. Re-run the smallest affected file or test, then run its containing group to
@@ -255,15 +297,17 @@ changes before committing.
 ## Run Editor Acceptance Tests
 
 The editor's acceptance specs live in
-`apps/admin/src/editor/*.acceptance.test.tsx` and run in Vitest Browser Mode
+`clients/admin/src/editor/*.acceptance.test.tsx` and run in Vitest Browser Mode
 through `pnpm nx test:acceptance @tryghost/admin`. See
-[the editor's README](../../apps/admin/src/editor/README.md) for the harness
+[the editor's README](../../clients/admin/src/editor/README.md) for the harness
 helpers and conventions they use.
 
 ## Before Opening a Pull Request
 
 Run `pnpm check` to ensure everything works. Also run the relevant browser E2E
-or app acceptance suite when your change affects those areas.
+or app acceptance suite when your change affects those areas. CI does not run
+the browser E2E suite on most pull requests, so for those tests your local run
+is the check before merge.
 
 If a full suite is impractical locally, run the most relevant focused tests and
 state exactly what you ran in the pull request.

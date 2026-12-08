@@ -1,5 +1,5 @@
 import logging from '@tryghost/logging';
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '#support/service';
 import type { JobsService } from '../jobs-service/jobs-service';
 import CheckSigningKeysJob from './check-signing-keys-job';
 import { SigningKeyService } from './signing-key-service';
@@ -11,22 +11,23 @@ let scheduled = false;
 
 const extras = { scheduleCheckJob };
 
-// Runs after settings init so the key rows exist; advances any rotation that's due before
-// anything signs or publishes a key.
+// Runs after settings init so the key rows exist. Building the service reads nothing; `start`
+// advances any rotation that's due, and boot awaits it before anything signs or publishes a key.
 const signingKeys = defineService(
   'Signing keys',
-  async () => {
-    const settingsCache = require('../../../shared/settings-cache');
-    const models = require('../../models');
-    const instance = new SigningKeyService({
-      settingsCache,
-      Settings: models.Settings,
-      transaction: (fn) => models.Base.transaction(fn),
-      logging,
-      onRotationStarted: schedule,
-    });
-    await instance.check();
-    return instance;
+  {
+    create: () => {
+      const settingsCache = require('../../../shared/settings-cache');
+      const models = require('../../models');
+      return new SigningKeyService({
+        settingsCache,
+        Settings: models.Settings,
+        transaction: (fn) => models.Base.transaction(fn),
+        logging,
+        onRotationStarted: schedule,
+      });
+    },
+    start: (service) => service.check(),
   },
   extras,
 );
@@ -44,7 +45,7 @@ async function scheduleCheckJob(jobsService: JobsService): Promise<void> {
 
 // Before background services start there's no jobs service yet; scheduleCheckJob covers boot
 async function schedule(): Promise<void> {
-  if (scheduled || !jobs || process.env.NODE_ENV?.startsWith('test')) {
+  if (scheduled || !jobs) {
     return;
   }
 

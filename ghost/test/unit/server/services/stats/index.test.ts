@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { IncorrectUsageError } from '@tryghost/errors';
 import { pipeline } from '@tryghost/api-framework';
+import type { SiteDependencies } from '../../../../../core/site-dependencies';
 
 const config = require('../../../../../core/shared/config');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const db = require('../../../../../core/server/data/db');
 const urlService = require('../../../../../core/server/services/url');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
 const TinybirdServiceWrapper = require('../../../../../core/server/services/tinybird');
 const requestExternal = require('../../../../../core/server/lib/request-external');
 // Use the same CommonJS class object the root constructs with.
@@ -36,6 +36,7 @@ describe('Stats service root', function () {
   let getConfig: sinon.SinonStub;
   let getSetting: sinon.SinonStub;
   let getAdapter: sinon.SinonStub;
+  let site: Pick<SiteDependencies, 'adapterManager'>;
   let tinybirdInit: sinon.SinonStub;
   let cache: object;
   let tinybirdInstance: { getToken: sinon.SinonStub };
@@ -83,7 +84,9 @@ describe('Stats service root', function () {
     getSetting.withArgs('web_analytics_enabled').returns(false);
     getSetting.withArgs('site_uuid').returns('site-a');
     cache = { get: sandbox.stub(), set: sandbox.stub() };
-    getAdapter = sandbox.stub(adapterManager, 'getAdapter').returns(cache);
+    getAdapter = sandbox.stub().returns(cache);
+    // Only getAdapter is used, so the fake manager has only that method.
+    site = { adapterManager: { getAdapter } as unknown as SiteDependencies['adapterManager'] };
     tinybirdInstance = { getToken: sandbox.stub().returns({ token: 'token-a' }) };
     tinybirdInit = sandbox.stub(TinybirdServiceWrapper, 'init').callsFake(() => {
       TinybirdServiceWrapper.instance = tinybirdInstance;
@@ -105,7 +108,7 @@ describe('Stats service root', function () {
     const root = loadRoot();
     assert.throws(() => root.service, IncorrectUsageError);
 
-    const pending = root.init();
+    const pending = root.init(site);
 
     // Nothing is published while init is in flight, unlike the former wrapper.
     assert.throws(() => root.service, IncorrectUsageError);
@@ -116,7 +119,7 @@ describe('Stats service root', function () {
   it('publishes one Stats API over the shared database and URL service', async function () {
     const root = loadRoot();
 
-    await root.init();
+    await root.init(site);
 
     const { api, cache: published } = root.service;
     assert.ok(api instanceof StatsService);
@@ -133,7 +136,7 @@ describe('Stats service root', function () {
   it('leaves the cache unset when the host stats cache is disabled', async function () {
     const root = loadRoot();
 
-    await root.init();
+    await root.init(site);
 
     sinon.assert.notCalled(getAdapter);
     assert.equal(root.service.cache, null);
@@ -143,7 +146,7 @@ describe('Stats service root', function () {
     getConfig.withArgs('hostSettings:statsCache:enabled').returns(true);
     const root = loadRoot();
 
-    await root.init();
+    await root.init(site);
 
     sinon.assert.calledOnceWithExactly(getAdapter, 'cache:stats');
     assert.equal(root.service.cache, cache);
@@ -152,11 +155,11 @@ describe('Stats service root', function () {
 
   it('retains the first aggregate on repeated init, even once the cache is enabled', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init(site);
     const aggregate = root.service;
     getConfig.withArgs('hostSettings:statsCache:enabled').returns(true);
 
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init(site), undefined);
 
     assert.equal(root.service, aggregate);
     assert.equal(root.service.cache, null);
@@ -177,13 +180,13 @@ describe('Stats service root', function () {
     });
 
     try {
-      await assert.rejects(root.init(), (error: unknown) => error === failure);
+      await assert.rejects(root.init(site), (error: unknown) => error === failure);
       assert.throws(() => root.service, IncorrectUsageError);
     } finally {
       Object.defineProperty(db, 'knex', connection);
     }
 
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init(site), undefined);
     assert.ok(root.service.api instanceof StatsService);
     assert.equal(root.service.api.mrr.knex, db.knex);
   });
@@ -194,13 +197,13 @@ describe('Stats service root', function () {
     getAdapter.onFirstCall().throws(failure);
     const root = loadRoot();
 
-    await assert.rejects(root.init(), (error: unknown) => error === failure);
+    await assert.rejects(root.init(site), (error: unknown) => error === failure);
 
     // The former wrapper kept a cacheless API after this failure; the
     // aggregate is now published atomically or not at all.
     assert.throws(() => root.service, IncorrectUsageError);
 
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init(site), undefined);
     assert.ok(root.service.api instanceof StatsService);
     assert.equal(root.service.cache, cache);
     sinon.assert.calledTwice(getAdapter);
@@ -217,13 +220,15 @@ describe('Stats service root', function () {
     const statsCache = endpoint.subscriptions.cache;
     assert.ok(statsCache);
     for (const name of names) {
-      if (name !== 'newsletterBasicStats') {
+      if (name.startsWith('comments')) {
+        assert.ok(endpoint[name].cache, `${name} uses a stats cache`);
+      } else if (name !== 'newsletterBasicStats') {
         assert.equal(endpoint[name].cache, statsCache, `${name} uses the shared stats cache`);
       }
     }
     await assert.rejects(endpoint.subscriptions.query(), IncorrectUsageError);
 
-    await root.init();
+    await root.init(site);
     const history = { data: [] };
     const fetchData = sandbox.stub().resolves(history);
     const adapter = root.service.cache as { get: sinon.SinonStub; set: sinon.SinonStub };
@@ -263,7 +268,7 @@ describe('Stats service root', function () {
     const root = loadRoot();
     // The pipeline builds the method from the controller before boot initializes Stats.
     const api = buildAdminMethods();
-    await root.init();
+    await root.init(site);
     const history = { data: ['subscriptions'] };
     const query = sandbox.stub(root.service.api, 'getSubscriptionCountHistory').resolves(history);
     const adapter = root.service.cache as { get: sinon.SinonStub; set: sinon.SinonStub };
@@ -279,10 +284,75 @@ describe('Stats service root', function () {
     sinon.assert.calledOnce(query);
   });
 
+  const commentsStatsMethods = [
+    ['commentsOverview', 'getCommentsOverview'],
+    ['commentsTopPosts', 'getCommentsTopPosts'],
+    ['commentsTopCommenters', 'getCommentsTopCommenters'],
+  ] as const;
+
+  async function cachedCommentsStatsApi() {
+    getConfig.withArgs('hostSettings:statsCache:enabled').returns(true);
+    const root = loadRoot();
+    const api = buildAdminMethods();
+    await root.init(site);
+    const adapter = root.service.cache as { get: sinon.SinonStub; set: sinon.SinonStub };
+    const entries = new Map<string, unknown>();
+    adapter.get.callsFake(async (key: string) => entries.get(key));
+    adapter.set.callsFake(async (key: string, response: unknown) => entries.set(key, response));
+    return { root, api, entries };
+  }
+
+  const commentsStatsRange = { date_from: '2026-11-01', date_to: '2026-11-03', timezone: 'UTC' };
+
+  it('caches comment stats per filter when host caching is enabled', async function () {
+    const { root, api, entries } = await cachedCommentsStatsApi();
+
+    for (const [name, method] of commentsStatsMethods) {
+      const query = sandbox.stub(root.service.api, method).callsFake(async (options: unknown) => ({
+        data: [{ filter: (options as { filter?: string }).filter }],
+      }));
+      const expected = (filter?: string) => ({ data: [{ filter }], meta: { filters: true } });
+
+      for (const filter of [undefined, 'post_id:post_a', 'post_id:post_b', 'count.reports:0']) {
+        const options = filter ? { ...commentsStatsRange, filter } : commentsStatsRange;
+        assert.deepEqual(await api[name](options), expected(filter));
+        assert.deepEqual(await api[name](options), expected(filter));
+      }
+
+      assert.equal(query.callCount, 4, `${name} runs each filter once`);
+    }
+
+    assert.equal(entries.size, 12);
+  });
+
+  it('bypasses the host cache for comment stats filtered on status', async function () {
+    const { root, api, entries } = await cachedCommentsStatsApi();
+
+    for (const [name, method] of commentsStatsMethods) {
+      let published = 1;
+      const query = sandbox.stub(root.service.api, method).callsFake(async () => ({
+        data: [{ comments: published }],
+      }));
+      const expected = (comments: number) => ({ data: [{ comments }], meta: { filters: true } });
+
+      for (const filter of ['status:published', `post_id:post_a+(status:hidden,member_id:m)`]) {
+        const filtered = { ...commentsStatsRange, filter };
+        published = 1;
+        assert.deepEqual(await api[name](filtered), expected(1));
+        published = 0; // Hide
+        assert.deepEqual(await api[name](filtered), expected(0));
+      }
+
+      assert.equal(query.callCount, 4);
+    }
+
+    assert.equal(entries.size, 0, 'status-filtered responses never reach the host cache');
+  });
+
   it('runs a stats request built by the API pipeline once per call without a stats cache', async function () {
     const root = loadRoot();
     const api = buildAdminMethods();
-    await root.init();
+    await root.init(site);
     assert.equal(root.service.cache, null);
     const history = { data: ['subscriptions'] };
     const query = sandbox.stub(root.service.api, 'getSubscriptionCountHistory').resolves(history);
@@ -302,7 +372,7 @@ describe('Stats service root', function () {
   it('caches unpaginated newsletter stats but bypasses the cache for period pages', async function () {
     getConfig.withArgs('hostSettings:statsCache:enabled').returns(true);
     const root = loadRoot();
-    await root.init();
+    await root.init(site);
     const endpoint = loadEndpoint().newsletterBasicStats;
     const basicCache = endpoint.cache as {
       get(key: string, getResponse: () => unknown): unknown;
@@ -334,7 +404,7 @@ describe('Stats service root', function () {
 
   it('separates strict click requests from legacy requests in the API and cache', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init(site);
     const clicks = sandbox
       .stub(root.service.api.posts, 'getNewsletterClickStats')
       .resolves({ data: [] });
@@ -370,7 +440,7 @@ describe('Stats service root', function () {
         .returns(configured ? { endpoint: 'https://stats.example' } : null);
       const root = loadRoot();
 
-      await root.init();
+      await root.init(site);
 
       sinon.assert.callCount(tinybirdInit, initialized ? 1 : 0);
       assert.equal(Boolean(root.service.api.posts.tinybirdClient), webAnalytics);
@@ -383,7 +453,7 @@ describe('Stats service root', function () {
     getConfig.withArgs('tinybird:stats').returns({ endpoint: 'https://stats-a.example' });
     const root = loadRoot();
 
-    await root.init();
+    await root.init(site);
 
     sinon.assert.calledOnce(tinybirdInit);
     const client: TinybirdClient = root.service.api.posts.tinybirdClient;
@@ -414,7 +484,7 @@ describe('Stats service root', function () {
     const get = sandbox.stub(requestExternal, 'get').resolves({ body: { data: [{ visits: 3 }] } });
     const root = loadRoot();
 
-    await root.init();
+    await root.init(site);
 
     const client: TinybirdClient = root.service.api.posts.tinybirdClient;
     assert.deepEqual(await client.fetch('api_kpis'), [{ visits: 3 }]);

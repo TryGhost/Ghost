@@ -63,7 +63,7 @@ describe('Unit - services/routing/controllers/rss', function () {
   it('should fetch data and attempt to send XML', function () {
     const { promise, resolve, reject } = Promise.withResolvers();
     fetchDataStub.withArgs({ page: 1, slug: undefined }).resolves({
-      posts: posts,
+      posts,
     });
 
     rssServiceRenderStub.callsFake(function (_res, baseUrl, data) {

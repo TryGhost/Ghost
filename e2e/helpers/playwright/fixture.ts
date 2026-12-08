@@ -21,7 +21,7 @@ import { FakeStripeServer, StripeTestService, WebhookClient } from '@/helpers/se
 import { FakeUpgradeHost } from '@/helpers/services/upgrade';
 import { FixtureApp } from '@/helpers/services/apps';
 import { GHOST_OWNER } from '@/helpers/environment/constants';
-import { GhostInstance, getEnvironmentManager, isAllowedHost } from '@/helpers/environment';
+import { GhostInstance, getEnvironmentManager, isAllowedBrowserUrl } from '@/helpers/environment';
 import { SettingsService } from '@/helpers/services/settings/settings-service';
 import { extractInviteLink } from '@/helpers/services/email/utils';
 import { revealHiddenEditorChromeIn } from './editor-writing-focus';
@@ -71,7 +71,6 @@ interface InternalFixtures {
 }
 
 interface WorkerFixtures {
-  _cleanupPerFileInstance: void;
   _egressSummary: void;
 }
 
@@ -80,8 +79,10 @@ let cachedPerFileAuthenticatedSession: PerFileAuthenticatedSessionCache | null =
 
 // External hosts requested by the browser, accumulated across a worker so the
 // worker teardown can print them (the server-side equivalent comes from the DNS
-// sidecar). Worker-scoped, like the caches above.
-const workerBrowserEgressHosts = new Set<string>();
+// sidecar). Worker-scoped, like the caches above. Each host keeps the first few
+// requests (URL and test) so a CI failure names its source.
+const workerBrowserEgressHosts = new Map<string, Set<string>>();
+const EGRESS_REQUESTS_PER_HOST = 5;
 
 export interface User {
   name: string;
@@ -95,6 +96,9 @@ export interface GhostConfig {
   // limit is just configuration and a test wanting a new one should not also need a new
   // field here.
   [key: `hostSettings__${string}`]: string | undefined;
+  // A labs flag that has to be on when Ghost boots, as the `apps` flag does for its OAuth
+  // provider. `labs` sets flags after boot.
+  [key: `labs__${string}`]: string | undefined;
 }
 
 export interface GhostInstanceFixture {
@@ -162,6 +166,15 @@ function getResolvedIsolation(testInfo: TestInfo, isolation?: 'per-test'): Resol
   return 'per-file';
 }
 
+// Service worker requests have no frame, and frame() throws for them.
+function frameUrl(request: Request): string {
+  try {
+    return request.frame().url();
+  } catch {
+    return 'no frame';
+  }
+}
+
 async function setupNewAuthenticatedPage(
   browser: Browser,
   baseURL: string,
@@ -171,7 +184,7 @@ async function setupNewAuthenticatedPage(
 
   // Create browser context with correct baseURL and extra HTTP headers
   const context = await browser.newContext({
-    baseURL: baseURL,
+    baseURL,
     extraHTTPHeaders: {
       Origin: baseURL,
     },
@@ -216,7 +229,7 @@ async function setupAuthenticatedPageFromStorageState(
   debug('Reusing authenticated storage state for Ghost instance:', baseURL);
 
   const context = await browser.newContext({
-    baseURL: baseURL,
+    baseURL,
     extraHTTPHeaders: {
       Origin: baseURL,
     },
@@ -285,25 +298,6 @@ async function createStaffAccount(
  * and Stripe connection via test.use({stripeEnabled: true})
  */
 export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerFixtures>({
-  _cleanupPerFileInstance: [
-    async ({}, use) => {
-      await use();
-
-      if (!cachedPerFileInstance) {
-        return;
-      }
-
-      const environmentManager = await getEnvironmentManager();
-      await environmentManager.perTestTeardown(cachedPerFileInstance.instance);
-      cachedPerFileInstance = null;
-      cachedPerFileAuthenticatedSession = null;
-    },
-    {
-      scope: 'worker',
-      auto: true,
-    },
-  ],
-
   // At the end of each worker, sweep the external hosts the suite reached and —
   // when E2E_EGRESS_ENFORCE=1 — fail the worker if any were off the allowlist.
   //
@@ -322,14 +316,19 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
         return;
       }
 
-      const print = (label: string, hosts: string[]) => {
+      const print = (label: string, hosts: string[], details?: Map<string, Set<string>>) => {
         if (hosts.length === 0) {
           return;
         }
         // eslint-disable-next-line no-console
         console.log(
           `\n[egress] external hosts ${label} (worker ${workerInfo.workerIndex}):\n` +
-            hosts.map((host) => `  - ${host}`).join('\n') +
+            hosts
+              .flatMap((host) => [
+                `  - ${host}`,
+                ...[...(details?.get(host) ?? [])].map((request) => `      ${request}`),
+              ])
+              .join('\n') +
             '\n',
         );
       };
@@ -343,10 +342,10 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
       } catch {
         // Best-effort: never fail teardown over a monitor read error.
       }
-      const browserHosts = [...workerBrowserEgressHosts].sort();
+      const browserHosts = [...workerBrowserEgressHosts.keys()].sort();
 
       print('resolved by Ghost', serverHosts);
-      print('requested by the browser', browserHosts);
+      print('requested by the browser', browserHosts, workerBrowserEgressHosts);
 
       const unexpected = [...new Set([...serverHosts, ...browserHosts])].sort();
       if (EGRESS_ENFORCE && unexpected.length > 0) {
@@ -433,13 +432,8 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
         config: mergedConfig,
         stripe,
       });
-      const previousPerFileInstance = cachedPerFileInstance?.instance;
       cachedPerFileInstance = null;
       cachedPerFileAuthenticatedSession = null;
-
-      if (previousPerFileInstance) {
-        await environmentManager.perTestTeardown(previousPerFileInstance);
-      }
 
       await use({
         holder: perTestInstance,
@@ -452,8 +446,6 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
           resetEnvironmentGuard.blocker ??= fixtureName;
         },
       });
-
-      await environmentManager.perTestTeardown(perTestInstance);
       return;
     }
 
@@ -463,7 +455,6 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
       cachedPerFileInstance.environmentSignature !== environmentSignature;
 
     if (mustRecyclePerFileInstance) {
-      const previousPerFileInstance = cachedPerFileInstance?.instance;
       const nextPerFileInstance = await environmentManager.perTestSetup({
         config: mergedConfig,
         stripe,
@@ -474,10 +465,6 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
         instance: nextPerFileInstance,
       };
       cachedPerFileAuthenticatedSession = null;
-
-      if (previousPerFileInstance) {
-        await environmentManager.perTestTeardown(previousPerFileInstance);
-      }
     }
 
     const activePerFileInstance = cachedPerFileInstance;
@@ -487,15 +474,10 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
 
     const holder = { ...activePerFileInstance.instance };
     const cycle = async () => {
-      const previousInstance = cachedPerFileInstance?.instance;
       const nextInstance = await environmentManager.perTestSetup({
         config: mergedConfig,
         stripe,
       });
-
-      if (previousInstance) {
-        await environmentManager.perTestTeardown(previousInstance);
-      }
 
       cachedPerFileInstance = {
         suiteKey,
@@ -721,7 +703,7 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
   },
 
   // Extract the page from pageWithAuthenticatedUser and apply labs/stripe settings
-  page: async ({ pageWithAuthenticatedUser, labs, _testEnvironmentContext }, use) => {
+  page: async ({ pageWithAuthenticatedUser, labs, _testEnvironmentContext }, use, testInfo) => {
     _testEnvironmentContext.markResetEnvironmentBlocker('page');
 
     const page = pageWithAuthenticatedUser.page;
@@ -730,20 +712,22 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
     // the Ghost container's resolver can't see requests the browser makes itself
     // (changelog.json, embeds, avatar services, …), so we watch them here and
     // hand off-allowlist hosts to the worker-level sweep (_egressSummary).
-    const browserEgressRequests = new Map<Request, string>();
+    const browserEgressRequests = new Map<Request, { host: string; detail: string }>();
     const onRequest = (request: Request) => {
-      let host: string;
+      let url: URL;
       try {
-        const url = new URL(request.url());
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          return;
-        }
-        host = url.hostname;
+        url = new URL(request.url());
       } catch {
         return;
       }
-      if (!isAllowedHost(host)) {
-        browserEgressRequests.set(request, host);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        return;
+      }
+      if (!isAllowedBrowserUrl(url)) {
+        browserEgressRequests.set(request, {
+          host: url.hostname,
+          detail: `${request.url()} (from ${frameUrl(request)}, in "${testInfo.titlePath.join(' > ')}")`,
+        });
       }
     };
     const onResponse = (response: Response) => {
@@ -774,8 +758,12 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
     if (EGRESS_MONITOR_ENABLED) {
       page.off('request', onRequest);
       page.off('response', onResponse);
-      for (const host of browserEgressRequests.values()) {
-        workerBrowserEgressHosts.add(host);
+      for (const { host, detail } of browserEgressRequests.values()) {
+        const requests = workerBrowserEgressHosts.get(host) ?? new Set<string>();
+        if (requests.size < EGRESS_REQUESTS_PER_HOST) {
+          requests.add(detail);
+        }
+        workerBrowserEgressHosts.set(host, requests);
       }
     }
   },

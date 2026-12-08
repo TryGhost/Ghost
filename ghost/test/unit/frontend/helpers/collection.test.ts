@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import type { SinonSpy, SinonStub } from 'sinon';
+import type { GhostLogger } from '@tryghost/logging';
+import type { SinonSpy, SinonStubbedInstance } from 'sinon';
 import configUtils from '../../../utils/config-utils';
 import loggingLib from '@tryghost/logging';
 
@@ -14,7 +15,7 @@ describe('{{#collection}} helper', function () {
   let fn: SinonSpy;
   let inverse: SinonSpy;
   let locals: { root: { _locals?: { degradedRender?: boolean } } } = { root: {} };
-  let logging: { error: SinonStub; warn: SinonStub };
+  let logging: Pick<SinonStubbedInstance<GhostLogger>, 'error' | 'warn'>;
 
   beforeEach(function () {
     fn = sinon.spy();
@@ -56,8 +57,8 @@ describe('{{#collection}} helper', function () {
         const resultPromise = collection.call({}, 'featured', {
           hash: {},
           data: locals,
-          fn: fn,
-          inverse: inverse,
+          fn,
+          inverse,
         });
         // 2 > threshold (1), < stub's 5 — fires only the helper's timer.
         await clock.tickAsync(2);
@@ -84,8 +85,8 @@ describe('{{#collection}} helper', function () {
         const resultPromise = collection.call({}, 'featured', {
           hash: {},
           data: locals,
-          fn: fn,
-          inverse: inverse,
+          fn,
+          inverse,
         });
         await clock.tickAsync(2);
         await resultPromise;

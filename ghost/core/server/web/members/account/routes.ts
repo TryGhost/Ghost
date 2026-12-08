@@ -1,6 +1,6 @@
 const express = require('../../../../shared/express');
-const bodyParser = require('body-parser');
 const config = require('../../../../shared/config');
+const shared = require('../../shared');
 const { http } = require('@tryghost/api-framework');
 const api = require('../../../api').endpoints;
 const middleware = require('../../../services/members/middleware');
@@ -43,15 +43,17 @@ module.exports = function accountRoutes() {
 
   router.put(
     '/',
-    bodyParser.json({ limit: '50mb' }),
+    shared.middleware.parseJsonBody({ limit: '100kb' }),
     middleware.rejectWhenAnonymous,
     http(api.membersAccount.update),
   );
 
   // The fields a publisher has defined, which a member's client renders inputs
   // from. Under the account because a member reads them to fill in their own, and
-  // refused to an unknown caller because what a publisher collects is their
-  // configuration rather than something the site announces.
+  // refused to an unknown caller because how a publisher asks for each, its name,
+  // type and options, is their configuration rather than something the site
+  // announces. Tiers name a field members can read when a checkout saves into it,
+  // but only by its key.
   router.get(
     '/metafields/:namespace',
     middleware.rejectWhenAnonymous,

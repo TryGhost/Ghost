@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type { Knex } from 'knex';
+import { parseCondition, parseFilter } from '../../../../../core/server/lib/filters';
 import { GiftBookshelfRepository } from '../../../../../core/server/services/gifts/gift-bookshelf-repository';
 import { Gift } from '../../../../../core/server/services/gifts/gift';
+import { buildGift } from './utils';
 
 type GiftBookshelfModel = ConstructorParameters<typeof GiftBookshelfRepository>[0]['GiftModel'];
 type TestGiftBookshelfModel = Omit<GiftBookshelfModel, 'findPage'> &
@@ -188,20 +190,7 @@ describe('GiftBookshelfRepository', function () {
       findAll: sinon.stub(),
     };
     const repository = createRepository(GiftModel);
-    const gift = Gift.fromPurchase({
-      token: 'gift-token',
-      buyerEmail: 'buyer@example.com',
-      buyerMemberId: null,
-      tierId: 'tier_1',
-      cadence: 'year',
-      duration: 1,
-      currency: 'usd',
-      amount: 5000,
-      stripeCheckoutSessionId: 'cs_123',
-      stripePaymentIntentId: 'pi_456',
-      purchasedAt: new Date('2026-08-18T23:30:00.000Z'),
-      expiryTimeZone: 'America/Los_Angeles',
-    });
+    const gift = buildGift();
 
     const id = await repository.create(gift, { transacting });
 
@@ -220,20 +209,7 @@ describe('GiftBookshelfRepository', function () {
       findAll: sinon.stub(),
     };
     const repository = createRepository(GiftModel);
-    const gift = Gift.fromPurchase({
-      token: 'gift-token',
-      buyerEmail: 'buyer@example.com',
-      buyerMemberId: null,
-      tierId: 'tier_1',
-      cadence: 'year',
-      duration: 1,
-      currency: 'usd',
-      amount: 5000,
-      stripeCheckoutSessionId: 'cs_123',
-      stripePaymentIntentId: 'pi_456',
-      purchasedAt: new Date('2026-08-18T23:30:00.000Z'),
-      expiryTimeZone: 'America/Los_Angeles',
-    });
+    const gift = buildGift();
 
     await assert.rejects(() => repository.create(gift), {
       message: 'Created gift is missing an id',
@@ -408,14 +384,16 @@ describe('GiftBookshelfRepository', function () {
       {
         order: 'created_at desc, id desc',
       },
-      { type: 'unused' },
+      undefined,
     );
 
     sinon.assert.calledOnceWithMatch(GiftModel.findPage, {
       withRelated: ['buyer', 'tier'],
-      filter: 'buyer_member_id:-null+purchased_at:-null+custom:true',
       order: 'purchased_at desc, id desc',
       useBasicCount: true,
+    });
+    assert.deepEqual(GiftModel.findPage.firstCall.args[0].filter.node, {
+      $and: [{ buyer_member_id: { $ne: null } }, { purchased_at: { $ne: null } }],
     });
     assert.deepEqual(result.data, [
       {
@@ -467,14 +445,19 @@ describe('GiftBookshelfRepository', function () {
       {
         order: 'created_at asc',
       },
-      {},
+      parseCondition("data.member_id:'member_2'"),
     );
 
     sinon.assert.calledOnceWithMatch(GiftModel.findPage, {
       withRelated: ['redeemer', 'tier'],
-      filter: 'redeemer_member_id:-null+redeemed_at:-null+custom:true',
       order: 'redeemed_at asc',
       useBasicCount: true,
+    });
+    assert.deepEqual(GiftModel.findPage.firstCall.args[0].filter.node, {
+      $and: [
+        { redeemer_member_id: 'member_2' },
+        { $and: [{ redeemer_member_id: { $ne: null } }, { redeemed_at: { $ne: null } }] },
+      ],
     });
     assert.deepEqual(result.data[0], {
       type: 'gift_redemption_event',
@@ -541,10 +524,10 @@ describe('GiftBookshelfRepository', function () {
 
     sinon.assert.calledOnce(GiftModel.findAll);
 
-    const filterArg = GiftModel.findAll.getCall(0).args[0].filter;
-    assert.ok(filterArg.startsWith("status:redeemed+consumes_at:<'"));
+    const filter = GiftModel.findAll.getCall(0).args[0].filter;
+    const dateStr = filter.node.$and[1].consumes_at.$lt;
+    assert.deepEqual(filter.node, parseFilter(`status:redeemed+consumes_at:<'${dateStr}'`));
 
-    const dateStr = filterArg.match(/consumes_at:<'(.+)'/)[1];
     const filterDate = new Date(dateStr);
 
     assert.ok(filterDate >= before);
@@ -607,15 +590,16 @@ describe('GiftBookshelfRepository', function () {
     sinon.assert.calledOnce(GiftModel.findAll);
 
     const callArgs = GiftModel.findAll.getCall(0).args[0];
-    const filterArg: string = callArgs.filter;
     const upperIso = new Date(now.getTime() + reminderLeadMs).toISOString();
     const lowerIso = new Date(now.getTime() + reminderFloorMs).toISOString();
 
     assert.equal(callArgs.transacting, 'trx');
-    assert.ok(filterArg.startsWith('status:redeemed'));
-    assert.ok(filterArg.includes(`consumes_at:<='${upperIso}'`));
-    assert.ok(filterArg.includes(`consumes_at:>'${lowerIso}'`));
-    assert.ok(filterArg.includes('consumes_soon_reminder_sent_at:null'));
+    assert.deepEqual(
+      callArgs.filter.node,
+      parseFilter(
+        `status:redeemed+consumes_at:<='${upperIso}'+consumes_at:>'${lowerIso}'+consumes_soon_reminder_sent_at:null`,
+      ),
+    );
   });
 
   it('reads consumes_soon_reminder_sent_at into the domain gift', async function () {
@@ -780,10 +764,10 @@ describe('GiftBookshelfRepository', function () {
 
     sinon.assert.calledOnce(GiftModel.findAll);
 
-    const filterArg = GiftModel.findAll.getCall(0).args[0].filter;
-    assert.ok(filterArg.startsWith("status:purchased+expires_at:<'"));
+    const filter = GiftModel.findAll.getCall(0).args[0].filter;
+    const dateStr = filter.node.$and[1].expires_at.$lt;
+    assert.deepEqual(filter.node, parseFilter(`status:purchased+expires_at:<'${dateStr}'`));
 
-    const dateStr = filterArg.match(/expires_at:<'(.+)'/)[1];
     const filterDate = new Date(dateStr);
 
     assert.ok(filterDate >= before);
@@ -952,7 +936,10 @@ describe('GiftBookshelfRepository', function () {
 
       sinon.assert.calledOnce(GiftModel.findAll);
       const callArg = GiftModel.findAll.firstCall.args[0];
-      assert.equal(callArg.filter, `redeemer_member_id:['member_1','member_2']+status:redeemed`);
+      assert.deepEqual(
+        callArg.filter.node,
+        parseFilter(`redeemer_member_id:['member_1','member_2']+status:redeemed`),
+      );
     });
 
     it('keys returned gifts by their redeemer_member_id', async function () {

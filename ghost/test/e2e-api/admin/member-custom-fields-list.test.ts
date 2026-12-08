@@ -67,10 +67,6 @@ describe('List custom fields', function () {
     await agent.loginAsOwner();
   });
 
-  beforeEach(function () {
-    mockManager.mockLabsEnabled('membersCustomFields');
-  });
-
   afterEach(async function () {
     mockManager.restore();
     await models.Base.knex('members_metafield_values').del();
@@ -112,7 +108,16 @@ describe('List custom fields', function () {
         'Give the list at least 2 options.',
         'settings.options',
       ],
-      [{ options: ['Dog', 'Dog '], multiple: true }, 'Give each option once.', 'settings.options'],
+      [
+        { options: ['Dog', 'Dog '], multiple: true },
+        'This option already exists.',
+        'settings.options.1',
+      ],
+      [
+        { options: ['Dog', 'dog'], multiple: true },
+        'This option already exists.',
+        'settings.options.1',
+      ],
       [
         { options: ['Dog', ''], multiple: true },
         'Enter text for each option.',
@@ -163,6 +168,13 @@ describe('List custom fields', function () {
       });
 
       assert.deepEqual(edited.settings, { options: ['Cat', 'Dog', 'Fish'], multiple: false });
+
+      // Read back in the order the edit gave, not the order the options were first saved in.
+      const { body } = await agent.get(`members/metafields/custom/${field.key}/`).expectStatus(200);
+      assert.deepEqual(body.members_metafields[0].settings, {
+        options: ['Cat', 'Dog', 'Fish'],
+        multiple: false,
+      });
     });
 
     it('refuses an edit whose settings are wrong, changing nothing it asked for', async function () {
@@ -466,15 +478,6 @@ describe('List custom fields', function () {
       } finally {
         await agent.loginAsOwner();
       }
-    });
-
-    // A site that defined fields with the flag on can still filter by them with it off.
-    it('is read while the flag is off', async function () {
-      const field = await createList(ANIMALS);
-      await setValues(await createMember(), { [field.key]: ['Cat'] });
-      mockManager.mockLabsDisabled('membersCustomFields');
-
-      assert.deepEqual(await heldValues(field.key), ['Cat']);
     });
 
     it('is not found for an archived field, or for any field while the host switches custom fields off', async function () {

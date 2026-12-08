@@ -20,6 +20,12 @@ const WORKTREE_KEY = statSync(path.join(REPO_ROOT, '.git'), { throwIfNoEntry: fa
 export const E2E_CONTAINER_PREFIX = WORKTREE_KEY ? `ghost-e2e-${WORKTREE_KEY}` : 'ghost-e2e';
 export const E2E_DATABASE_PREFIX = WORKTREE_KEY ? `ghost_e2e_${WORKTREE_KEY}_` : 'ghost_e2e_';
 export const E2E_BASE_DATABASE = `${E2E_DATABASE_PREFIX}base`;
+export const E2E_TEMPLATE_DATABASE = `${E2E_DATABASE_PREFIX}template`;
+
+/** The database a worker's Ghost uses, reset to the template for each environment. */
+export function workerDatabase(workerIndex: number): string {
+  return `${E2E_DATABASE_PREFIX}worker_${workerIndex}`;
+}
 
 /** A worker's gateway host port. Empty lets Docker pick a free one. */
 export function gatewayHostPort(workerIndex: number): string {
@@ -49,7 +55,7 @@ export const CADDYFILE_PATHS = {
  * - GHOST_E2E_IMAGE: Image name (default: ghost-e2e:local)
  *
  * Examples:
- * - Local: ghost-e2e:local (built from e2e/Dockerfile.e2e)
+ * - Local: ghost-e2e:local (the e2e target of Dockerfile.production)
  * - Registry: ghcr.io/tryghost/ghost:latest (as E2E base image)
  * - Community: ghost
  */
@@ -122,11 +128,14 @@ export const BASE_GHOST_ENV = [
   // Ghost runs in a container, where localhost is the container itself, so it fetches localhost
   // app manifests (the fixture app's) from the host, as compose.dev.yaml sets up.
   'apps__localhostAlias=host.docker.internal',
+
+  // GHOST_E2E_AUTH_ENGINE=better-auth runs the suite on the Better Auth engine
+  ...(process.env.GHOST_E2E_AUTH_ENGINE === 'better-auth' ? ['auth__engine=better-auth'] : []),
 ] as const;
 
 /**
  * Owner account set up once in the base database before it is snapshotted.
- * Each test database gets its own owner email (see MySQLManager.setupTestDatabase).
+ * Each environment gets its own owner email (see MySQLManager.resetDatabase).
  */
 export const GHOST_OWNER = {
   name: 'Test User',
@@ -210,4 +219,14 @@ export const EGRESS_ALLOWLIST: readonly string[] = [
   'bunny.net', // web fonts (fonts.bunny.net)
   'transistor.fm', // podcast embeds (partner.transistor.fm)
   'geojs.io', // member signup + staff sign-in geolocation (get.geojs.io)
+];
+
+/**
+ * URL prefixes the browser may request on hosts that are NOT allowlisted as a
+ * whole. Narrower than a host entry, so other files on the same host still fail.
+ */
+export const EGRESS_BROWSER_URL_ALLOWLIST: readonly string[] = [
+  // Bunny Fonts serves part of its catalogue from fontsource on jsDelivr: its
+  // stylesheets point some families (and multi-family requests) there.
+  'https://cdn.jsdelivr.net/fontsource/',
 ];

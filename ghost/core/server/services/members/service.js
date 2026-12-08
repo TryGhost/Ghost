@@ -1,4 +1,3 @@
-const _ = require('lodash');
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const MembersSSR = require('./members-ssr');
@@ -7,9 +6,9 @@ const MembersConfigProvider = require('./members-config-provider');
 const { makeImporter, makeExporter } = require('./import-export');
 const { resolveInlineThreshold } = require('./import-export/config');
 const MembersStats = require('./stats/members-stats');
-const logging = require('@tryghost/logging');
 const urlUtils = require('../../../shared/url-utils').default;
 const settingsCache = require('../../../shared/settings-cache');
+const { builder: f } = require('../../lib/filters');
 const config = require('../../../shared/config');
 const models = require('../../models');
 const { GhostMailer } = require('../../lib/mail');
@@ -40,8 +39,8 @@ const membersConfig = new MembersConfigProvider({
 });
 
 const membersStats = new MembersStats({
-  db: db,
-  settingsCache: settingsCache,
+  db,
+  settingsCache,
   isSQLite: DatabaseInfo.isSQLite(db.knex),
 });
 
@@ -66,11 +65,7 @@ const buildImporterDeps = ({ stripeAPIService }) => {
       return tiersService.service.api.readDefaultTier();
     },
     getTierByName: async (name) => {
-      const tiers = await tiersService.service.api.browse({
-        filter: {
-          name,
-        },
-      });
+      const tiers = await tiersService.service.api.browse({ filter: f.eq('name', name) });
 
       if (tiers.data.length > 0) {
         // It is possible that there are multiple tiers with the same name so return the last one in the array -
@@ -124,14 +119,11 @@ const countRemovedEmailRecipients = async (since, limit) => {
 
 const initVerificationTrigger = () => {
   return new VerificationTrigger({
-    getApiTriggerThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.apiThreshold'),
-    getAdminTriggerThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.adminThreshold'),
-    getImportTriggerThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.importThreshold'),
+    getApiTriggerThreshold: () => config.get('hostSettings')?.emailVerification?.apiThreshold,
+    getAdminTriggerThreshold: () => config.get('hostSettings')?.emailVerification?.adminThreshold,
+    getImportTriggerThreshold: () => config.get('hostSettings')?.emailVerification?.importThreshold,
     getRemovedRecipientsThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.removedRecipientsThreshold'),
+      config.get('hostSettings')?.emailVerification?.removedRecipientsThreshold,
     isVerified: () => config.get('hostSettings:emailVerification:verified') === true,
     isVerificationRequired: () => settingsCache.get('email_verification_required') === true,
     setVerificationRequired: (value) => settingsCache.set('email_verification_required', { value }),
@@ -170,10 +162,6 @@ module.exports = {
 
     if (!membersApi) {
       membersApi = createMembersApiInstance(membersConfig);
-
-      membersApi.bus.on('error', function (err) {
-        logging.error(err);
-      });
     }
 
     module.exports.requestIntegrityTokenProvider = new RequestIntegrityTokenProvider({

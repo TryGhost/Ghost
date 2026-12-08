@@ -4,12 +4,10 @@ import sinon from 'sinon';
 import serializers from '../../../../../../../core/server/api/endpoints/utils/serializers';
 // @ts-expect-error This module lacks type definitions.
 import urlService from '../../../../../../../core/server/services/url';
-// @ts-expect-error This module lacks type definitions.
-import schema from '../../../../../../../core/server/data/schema';
-const postsSchema = schema.tables.posts;
+import { tables } from '../../../../../../../core/server/data/schema';
+const postsSchema = tables.posts;
 
 type FrameOutput = {
-  filter?: string;
   order?: string;
   selectRaw?: string;
   formats?: string | string[];
@@ -74,47 +72,6 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
         'count.paid_conversions',
       ]);
       assert.equal(frame.forcedUrlRelations, undefined);
-    });
-
-    it('default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {},
-        },
-      });
-
-      serializers.input.pages.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:page');
-    });
-
-    it('combine status+tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          filter: 'status:published+tag:eins',
-          context: {},
-        },
-      });
-
-      serializers.input.pages.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:published+tag:eins)+type:page');
-    });
-
-    it('only tag filters', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          filter: 'tag:eins',
-          context: {},
-        },
-      });
-
-      serializers.input.pages.browse(apiConfig, frame);
-      assert.equal(frame.options.filter, '(tag:eins)+type:page');
     });
 
     it('remove mobiledoc and lexical option from formats', function () {
@@ -200,81 +157,6 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
   });
 
   describe('read', function () {
-    it('content api default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {},
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:page');
-    });
-
-    it('content api default (with context)', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'content',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'content',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, 'type:page');
-    });
-
-    it('admin api default', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(type:page)+status:[draft,published,scheduled]');
-    });
-
-    it('custom status filter', function () {
-      const apiConfig = {};
-      const frame = testFrame({
-        apiType: 'admin',
-        options: {
-          filter: 'status:draft',
-          context: {
-            user: 0,
-            api_key: {
-              id: 1,
-              type: 'admin',
-            },
-          },
-        },
-        data: {},
-      });
-
-      serializers.input.pages.read(apiConfig, frame);
-      assert.equal(frame.options.filter, '(status:draft)+type:page');
-    });
-
     it('remove mobiledoc option from formats', function () {
       const apiConfig = {};
       const frame = testFrame({
@@ -389,6 +271,27 @@ describe('Unit: endpoints/utils/serializers/input/pages', function () {
 
       assert.deepEqual(frame.data.pages[0].authors, [{ email: 'email1' }, { email: 'email2' }]);
       assert.deepEqual(frame.data.pages[0].tags, [{ name: 'name1' }, { name: 'name2' }]);
+    });
+  });
+
+  describe('edit', function () {
+    it('keeps a __proto__ key in the body as a plain own property', function () {
+      // JSON.parse creates `__proto__` as an own data property, as the
+      // request body parser does
+      const frame = testFrame({
+        options: {},
+        data: JSON.parse(
+          '{"pages":[{"title":"Page","__proto__":{"id":"other-id","status":"published"}}]}',
+        ),
+      });
+
+      serializers.input.pages.edit({}, frame);
+
+      const pageData = frame.data.pages[0];
+      assert.equal(Object.getPrototypeOf(pageData), Object.prototype);
+      assert.equal('id' in pageData, false);
+      assert.equal('status' in pageData, false);
+      assert.equal(pageData.title, 'Page');
     });
   });
 

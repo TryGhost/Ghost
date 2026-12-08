@@ -126,7 +126,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       newsletter = createModel({
         uuid: 'newsletteruuid',
@@ -511,7 +511,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       newsletter = createModel({
         uuid: 'newsletteruuid',
@@ -589,7 +589,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       const html = '%%{created_at}%%';
       const replacements = emailRenderer.buildReplacementDefinitions({
@@ -621,7 +621,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
       const html = '%%{created_at}%%';
       const replacements = emailRenderer.buildReplacementDefinitions({
@@ -653,7 +653,7 @@ describe('Email renderer', function () {
           },
         },
         settingsHelpers: { getMembersValidationKey, createUnsubscribeUrl },
-        t: t,
+        t,
       });
 
       const html = '%%{created_at}%%';
@@ -686,7 +686,7 @@ describe('Email renderer', function () {
             }
           },
         },
-        t: t,
+        t,
       });
     });
 
@@ -790,7 +790,7 @@ describe('Email renderer', function () {
             }
           },
         },
-        t: t,
+        t,
       });
     });
 
@@ -1058,7 +1058,11 @@ describe('Email renderer', function () {
   });
 
   describe('getFromAddress', function () {
-    let siteTitle = 'Test Blog';
+    let siteTitle;
+    beforeEach(function () {
+      siteTitle = 'Test Blog';
+    });
+
     const emailRenderer = new EmailRenderer({
       settingsCache: {
         get: (key) => {
@@ -1075,7 +1079,7 @@ describe('Email renderer', function () {
       labs: {
         isSet: () => false,
       },
-      emailAddressService: {
+      senderPolicy: {
         getAddress(addresses) {
           return addresses;
         },
@@ -1121,32 +1125,38 @@ describe('Email renderer', function () {
   });
 
   describe('getReplyToAddress', function () {
-    const emailAddressService = {
-      getAddress(addresses) {
-        return addresses;
-      },
-      managedEmailEnabled: true,
-    };
-    const emailRenderer = new EmailRenderer({
-      settingsCache: {
-        get: (key) => {
-          if (key === 'title') {
-            return 'Test Blog';
-          }
+    // Tests reconfigure the address service, so each one starts from a fresh one
+    let senderPolicy;
+    let emailRenderer;
+
+    beforeEach(function () {
+      senderPolicy = {
+        getAddress(addresses) {
+          return addresses;
         },
-      },
-      settingsHelpers: {
-        getMembersSupportAddress: () => {
-          return 'support@example.com';
+        managedEmailEnabled: true,
+      };
+      emailRenderer = new EmailRenderer({
+        settingsCache: {
+          get: (key) => {
+            if (key === 'title') {
+              return 'Test Blog';
+            }
+          },
         },
-        getNoReplyAddress: () => {
-          return 'reply@example.com';
+        settingsHelpers: {
+          getMembersSupportAddress: () => {
+            return 'support@example.com';
+          },
+          getNoReplyAddress: () => {
+            return 'reply@example.com';
+          },
         },
-      },
-      labs: {
-        isSet: () => false,
-      },
-      emailAddressService,
+        labs: {
+          isSet: () => false,
+        },
+        senderPolicy,
+      });
     });
 
     it('returns support address', function () {
@@ -1160,7 +1170,7 @@ describe('Email renderer', function () {
     });
 
     it('[legacy] returns correct reply to address for newsletter', function () {
-      emailAddressService.managedEmailEnabled = false;
+      senderPolicy.managedEmailEnabled = false;
       const newsletter = createModel({
         sender_email: 'ghost@example.com',
         sender_name: 'Ghost',
@@ -1168,11 +1178,11 @@ describe('Email renderer', function () {
       });
       const response = emailRenderer.getReplyToAddress({}, newsletter);
       assert.equal(response, `"Ghost" <ghost@example.com>`);
-      emailAddressService.managedEmailEnabled = true;
+      senderPolicy.managedEmailEnabled = true;
     });
 
     it('returns null when set to newsletter', function () {
-      emailAddressService.managedEmailEnabled = true;
+      senderPolicy.managedEmailEnabled = true;
       const newsletter = createModel({
         sender_email: 'ghost@example.com',
         sender_name: 'Ghost',
@@ -1198,7 +1208,7 @@ describe('Email renderer', function () {
         sender_name: 'Ghost',
         sender_reply_to: 'anything@iwant.com',
       });
-      emailAddressService.getAddress = ({ from }) => {
+      senderPolicy.getAddress = ({ from }) => {
         return {
           from,
         };
@@ -1214,7 +1224,7 @@ describe('Email renderer', function () {
         sender_reply_to: 'newsletter',
       });
       let capturedOptions;
-      emailAddressService.getAddress = (addresses, options) => {
+      senderPolicy.getAddress = (addresses, options) => {
         capturedOptions = options;
         return {
           from: addresses.from,
@@ -1233,7 +1243,7 @@ describe('Email renderer', function () {
         sender_reply_to: 'custom@example.com',
       });
       let capturedOptions;
-      emailAddressService.getAddress = (addresses, options) => {
+      senderPolicy.getAddress = (addresses, options) => {
         capturedOptions = options;
         return {
           from: addresses.from,
@@ -1246,25 +1256,29 @@ describe('Email renderer', function () {
   });
 
   describe('getSegments', function () {
-    let emailRenderer = new EmailRenderer({
-      renderers: {
-        lexical: {
-          render: () => {
-            return '<p> Lexical Test</p>';
+    // Tests swap in their own renderer, so each one starts from the default
+    let emailRenderer;
+    beforeEach(function () {
+      emailRenderer = new EmailRenderer({
+        renderers: {
+          lexical: {
+            render: () => {
+              return '<p> Lexical Test</p>';
+            },
+          },
+          mobiledoc: {
+            render: () => {
+              return '<p> Mobiledoc Test</p>';
+            },
           },
         },
-        mobiledoc: {
-          render: () => {
-            return '<p> Mobiledoc Test</p>';
-          },
+        getPostUrl: () => {
+          return 'http://example.com/post-id';
         },
-      },
-      getPostUrl: () => {
-        return 'http://example.com/post-id';
-      },
-      labs: {
-        isSet: () => false,
-      },
+        labs: {
+          isSet: () => false,
+        },
+      });
     });
 
     it('returns correct empty segment for post', async function () {
@@ -2096,6 +2110,89 @@ describe('Email renderer', function () {
 
       const $ = cheerio.load(response.html);
       assert.equal($('.preheader').text(), 'Lexical Test some text for both');
+    });
+
+    describe('preheader for posts with card visibility', function () {
+      const ALL = 'status:free,status:-free';
+
+      function postWithCard({ emailSegment, plaintext }) {
+        return createModel({
+          ...basePost,
+          plaintext,
+          lexical: JSON.stringify({
+            root: {
+              children: [
+                {
+                  type: 'html',
+                  html: '<p>card text</p>',
+                  visibility: {
+                    web: { nonMember: true, memberSegment: ALL },
+                    email: { memberSegment: emailSegment },
+                  },
+                },
+              ],
+            },
+          }),
+        });
+      }
+
+      it('leaves free-only card text out of the preheader for paid members', async function () {
+        renderedPost =
+          '<p>Lexical Test</p><div data-gh-segment="status:free"><p>free only section</p></div><p>some text for both</p>';
+        // The stored plaintext is built from the web render, which keeps every card
+        const post = postWithCard({
+          emailSegment: 'status:free',
+          plaintext: 'Lexical Test free only section some text for both',
+        });
+
+        const response = await emailRenderer.renderBody(
+          post,
+          createModel(baseNewsletter),
+          'status:-free',
+          {},
+        );
+
+        const preheader = cheerio.load(response.html)('.preheader').text();
+        assert(!preheader.includes('free only section'), preheader);
+        assert(preheader.includes('some text for both'), preheader);
+      });
+
+      it('leaves web-only card text out of the preheader when every member gets the same email', async function () {
+        // The email render drops cards hidden from email, so there is no wrapper to filter
+        renderedPost = '<p>Lexical Test</p><p>some text for both</p>';
+        const post = postWithCard({
+          emailSegment: '',
+          plaintext: 'Lexical Test web only section some text for both',
+        });
+
+        const response = await emailRenderer.renderBody(
+          post,
+          createModel(baseNewsletter),
+          null,
+          {},
+        );
+
+        const preheader = cheerio.load(response.html)('.preheader').text();
+        assert(!preheader.includes('web only section'), preheader);
+        assert(preheader.includes('some text for both'), preheader);
+      });
+
+      it('keeps the stored plaintext preheader for paid members when no card is restricted', async function () {
+        renderedPost = '<p>Lexical Test</p><blockquote>A quote</blockquote>';
+        const post = postWithCard({
+          emailSegment: ALL,
+          plaintext: 'Stored plaintext for post',
+        });
+
+        const response = await emailRenderer.renderBody(
+          post,
+          createModel(baseNewsletter),
+          'status:-free',
+          {},
+        );
+
+        assert.equal(cheerio.load(response.html)('.preheader').text(), 'Stored plaintext for post');
+      });
     });
 
     it('excludes preheader spacing characters from plaintext', async function () {
@@ -3264,7 +3361,7 @@ describe('Email renderer', function () {
             ],
           }),
         },
-        t: t,
+        t,
         dir: i18n.dir.bind(i18n),
       });
     });

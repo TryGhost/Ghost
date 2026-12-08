@@ -1,5 +1,7 @@
 import React from 'react';
 import type {Doc} from 'yjs';
+import type {DragDropHandler} from '../utils/draggable/DragDropHandler';
+import type {VisibilitySetting} from '../utils/visibility';
 
 export interface FileTypeConfig {
     mimeTypes: string[];
@@ -74,6 +76,20 @@ export interface CardConfigFeature {
     paywallImprovements?: boolean;
 }
 
+export interface LinkSearchItem {
+    title: string;
+    url: string;
+    Icon?: React.ComponentType;
+    metaText?: string;
+    MetaIcon?: React.ComponentType;
+    metaIconTitle?: string;
+}
+
+export interface LinkSearchGroup {
+    label: string;
+    items: LinkSearchItem[];
+}
+
 export interface CardConfig {
     createSnippet?: (snippet: Snippet) => void;
     deleteSnippet?: (snippet: {name: string}) => void;
@@ -82,7 +98,8 @@ export interface CardConfig {
     fetchEmbed?: (url: string, options: FetchEmbedOptions) => Promise<EmbedResponse>;
     fetchLabels?: () => Promise<string[]>;
     fetchAutocompleteLinks?: () => Promise<{value: string; label: string}[]>;
-    searchLinks?: (term?: string) => Promise<unknown>;
+    // resolves to undefined when the search was cancelled
+    searchLinks?: (term?: string) => Promise<LinkSearchGroup[] | undefined>;
     siteUrl?: string;
     klipy?: {apiKey: string; contentFilter?: string} | null;
     unsplash?: unknown;
@@ -92,6 +109,11 @@ export interface CardConfig {
     feature?: CardConfigFeature;
     post?: CardConfigPost;
     snippets?: Snippet[];
+    stripeEnabled?: boolean;
+    // 'none' hides card visibility settings
+    visibilitySettings?: VisibilitySetting;
+    // card types whose visibility the backend can honour; every card when unset
+    visibilityCardTypes?: string[];
     [key: string]: unknown;
 }
 
@@ -113,7 +135,7 @@ export interface KoenigComposerContextType {
     selectionWordCountsRef: React.MutableRefObject<Map<string, number | null>>;
     lastEmittedSelectionWordCountRef: React.MutableRefObject<number | null | undefined>;
     onError?: (error: Error) => void;
-    dragDropHandler?: unknown;
+    dragDropHandler?: DragDropHandler;
     [key: string]: unknown;
 }
 
