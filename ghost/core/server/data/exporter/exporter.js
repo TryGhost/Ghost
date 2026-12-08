@@ -157,11 +157,18 @@ const doExport = async function doExport(options) {
  * @returns {AsyncGenerator<string>}
  */
 const streamExport = async function* streamExport(options = {}) {
-  const batchSize = options.batchSize || DEFAULT_BATCH_SIZE;
+  const batchSize = options.batchSize ?? DEFAULT_BATCH_SIZE;
 
   try {
     const tables = await commands.getTables(options.transacting);
     const exportedTables = tables.filter((tableName) => isTableExported(tableName, options));
+
+    // Settings can be written before the segments table, so read the segments first to add them
+    // to the saved views setting as doExport does
+    const segments =
+      exportedTables.includes('settings') && exportedTables.includes('segments')
+        ? await (options.transacting ?? db.knex)('segments').select()
+        : null;
 
     yield `{"meta":${JSON.stringify(getExportMeta())},"data":{`;
 
@@ -170,7 +177,13 @@ const streamExport = async function* streamExport(options = {}) {
 
       let isFirstRow = true;
       for await (const batch of readTableInBatches(tableName, options, batchSize)) {
-        const rows = tableName === 'settings' ? getSettingsTableData(batch) : batch;
+        let rows = batch;
+        if (tableName === 'settings') {
+          rows = getSettingsTableData(batch);
+          if (segments) {
+            rows = withSegmentsAsSavedViews(rows, segments);
+          }
+        }
         if (rows.length === 0) {
           continue;
         }
@@ -186,7 +199,7 @@ const streamExport = async function* streamExport(options = {}) {
     yield '}}';
   } catch (err) {
     throw new errors.DataExportError({
-      err: err,
+      err,
       context: tpl(messages.errorExportingData),
     });
   }

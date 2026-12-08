@@ -153,7 +153,7 @@ describe('Exporter', function () {
 
     // In-memory stand-in for knex that supports the calls both export paths make
     const createFakeKnex = function () {
-      return function fakeKnex(tableName) {
+      const fakeKnex = function (tableName) {
         const query = { tableName, orderBy: null, limit: null, after: null };
         queries.push(query);
 
@@ -196,6 +196,10 @@ describe('Exporter', function () {
 
         return builder;
       };
+      fakeKnex.client = { config: { client: 'better-sqlite3' } };
+      fakeKnex.raw = async () => schemaTables.map((tbl_name) => ({ tbl_name }));
+
+      return fakeKnex;
     };
 
     const collect = async function (iterable) {
@@ -226,13 +230,16 @@ describe('Exporter', function () {
           { id: 'set2', group: 'members', key: 'stripe_secret_key', value: 'sk_test' },
           { id: 'set3', group: 'site', key: 'title', value: 'My site' },
           { id: 'set4', group: 'site', key: 'description', value: null },
+          { id: 'set5', group: 'views', key: 'shared_views', value: '[]' },
+        ],
+        segments: [
+          { id: 'seg1', name: 'Paid', filter: 'status:paid', slug: 'paid', sort_order: 0 },
         ],
         members: [{ id: 'member1', email: 'member@example.com' }],
         mobiledoc_revisions: [{ id: 'rev1', post_id: 'post0001' }],
         automation_action_edges: [{ source_action_id: 'a1', target_action_id: 'a2' }],
       };
 
-      sinon.stub(schema.commands, 'getTables').resolves(schemaTables);
       const fakeKnex = createFakeKnex();
       sinon.stub(db, 'knex').get(() => fakeKnex);
     });
@@ -244,6 +251,12 @@ describe('Exporter', function () {
       const expected = JSON.stringify(await exporter.doExport());
 
       assert.equal(streamed, expected);
+      const sharedViews = JSON.parse(streamed).data.settings.find(
+        (setting) => setting.key === 'shared_views',
+      );
+      assert.deepEqual(JSON.parse(sharedViews.value), [
+        { name: 'Paid', route: 'members', filter: { filter: 'status:paid' } },
+      ]);
     });
 
     it('writes meta first, then each allowlisted table', async function () {
@@ -274,7 +287,7 @@ describe('Exporter', function () {
 
       assert.deepEqual(
         exportData.data.settings.map((setting) => setting.key),
-        ['title', 'description'],
+        ['title', 'description', 'shared_views'],
       );
     });
 
@@ -339,7 +352,6 @@ describe('Exporter', function () {
       const chunks = await collect(exporter.streamExport({ batchSize: 2 }));
 
       for (const call of stringifyStub.getCalls()) {
-        assert.equal(Array.isArray(call.args[0]), false);
         assert.equal(Object.hasOwn(call.args[0] ?? {}, 'data'), false);
       }
       for (const chunk of chunks) {
