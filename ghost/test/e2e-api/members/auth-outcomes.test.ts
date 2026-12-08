@@ -1,6 +1,7 @@
 import type * as Framework from '../../utils/e2e-framework';
 import type { RefusalOwner } from '../../../core/server/lib/tracing/outcome';
 import type {
+  AuthCompleteReason,
   AuthStartReason,
   IntegrityRefusalReason,
   OtcVerificationReason,
@@ -13,7 +14,10 @@ const {
   mockManager,
   resetRateLimits,
 } = require('../../utils/e2e-framework');
+const { mockSystemTime } = require('../../utils/clock-utils');
+const models = require('../../../core/server/models');
 const mailService = require('../../../core/server/lib/mail');
+const membersService = require('../../../core/server/services/members');
 const SingleUseTokenProvider = require('../../../core/server/services/members/single-use-token-provider');
 const logging = require('@tryghost/logging');
 const sinon = require('sinon');
@@ -33,6 +37,7 @@ describe('Member sign-in and sign-up outcomes', function () {
 
   const starts = () => metrics.tracked('members.auth.start');
   const verifications = () => metrics.tracked('members.auth.verify_otc');
+  const completions = () => metrics.tracked('members.auth.complete');
   const integrityRefusals = () => metrics.tracked('members.auth.integrity_refused');
 
   const handled = (labels: Record<string, string>) => ({
@@ -40,7 +45,7 @@ describe('Member sign-in and sign-up outcomes', function () {
     labels: { result: 'handled', ...labels },
   });
   const refused = (
-    reason: AuthStartReason,
+    reason: AuthStartReason | AuthCompleteReason,
     owner: RefusalOwner,
     labels: Record<string, string> = {},
   ) => ({
@@ -73,9 +78,25 @@ describe('Member sign-in and sign-up outcomes', function () {
     return mockManager.assert.sentEmail({ to: email });
   }
 
+  function linkIn(text: string) {
+    const [link] = text.match(/\S+[?&]token=\S+/) ?? [];
+    return `/${new URL(link ?? '').search}`;
+  }
+
   function codeIn(text: string) {
     const [code] = text.match(/\d{6}/) ?? [];
     return code;
+  }
+
+  async function linkFor(email: string, type: string) {
+    return linkIn(await membersService.api.getMagicLink(email, type));
+  }
+
+  function follow(link: string, success = true) {
+    return membersAgent
+      .get(link)
+      .expectStatus(302)
+      .expectHeader('Location', success ? /success=true/ : /success=false/);
   }
 
   async function requestCode() {
@@ -102,21 +123,30 @@ describe('Member sign-in and sign-up outcomes', function () {
     mockManager.restore();
   });
 
-  it('records each email a reader requests by its type', async function () {
-    await requestEmail({ email: 'new-reader@example.com', emailType: 'signup' });
-    await requestEmail({ email: MEMBER, emailType: 'signin' });
+  it('records a sign-up from the email request to the session', async function () {
+    const email = 'new-reader@example.com';
+    await requestEmail({ email, emailType: 'signup' });
+    await follow(linkIn(emailedTo(email).text));
 
-    expect(starts()).toMatchObject([
-      handled({ type: 'signup', otc: 'none' }),
-      handled({ type: 'signin', otc: 'none' }),
-    ]);
+    expect(starts()).toMatchObject([handled({ type: 'signup', otc: 'none' })]);
+    expect(completions()).toMatchObject([handled({ type: 'signup', method: 'magic_link' })]);
   });
 
-  it('records a one-time code offered and counts it verified', async function () {
-    await verifyCode(await requestCode());
+  it('records a sign-in by magic link', async function () {
+    await requestEmail({ email: MEMBER, emailType: 'signin' });
+    await follow(linkIn(emailedTo(MEMBER).text));
+
+    expect(starts()).toMatchObject([handled({ type: 'signin', otc: 'none' })]);
+    expect(completions()).toMatchObject([handled({ type: 'signin', method: 'magic_link' })]);
+  });
+
+  it('records a sign-in by one-time code', async function () {
+    const { body } = await verifyCode(await requestCode());
+    await follow(linkIn(body.redirectUrl));
 
     expect(starts()).toMatchObject([handled({ type: 'signin', otc: 'offered' })]);
     expect(verifications()).toMatchObject([verified]);
+    expect(completions()).toMatchObject([handled({ type: 'signin', method: 'otc' })]);
   });
 
   it('records a request without an email type as a subscription', async function () {
@@ -297,6 +327,81 @@ describe('Member sign-in and sign-up outcomes', function () {
       await requestEmail({ email: MEMBER, emailType: 'signin' });
 
       expect(integrityRefusals()).toEqual([]);
+    });
+  });
+
+  describe('sessions Ghost turns down', function () {
+    beforeEach(function () {
+      sinon.stub(logging, 'warn');
+    });
+
+    it('records a link with a token Ghost never issued as refused', async function () {
+      await follow('/?token=never-issued', false);
+
+      expect(completions()).toMatchObject([
+        refused('token_invalid', 'buyer', { method: 'magic_link' }),
+      ]);
+    });
+
+    it('records a link followed after it expired as refused', async function () {
+      await requestEmail({ email: MEMBER, emailType: 'signin' });
+      const link = linkIn(emailedTo(MEMBER).text);
+      const clock = mockSystemTime(Date.now() + 25 * 60 * 60 * 1000);
+      try {
+        await follow(link, false);
+      } finally {
+        clock.restore();
+      }
+
+      expect(completions()).toMatchObject([refused('token_expired', 'buyer')]);
+    });
+
+    it('records a sign-in link for a member who no longer exists as refused', async function () {
+      await follow(await linkFor('former-member@example.com', 'signin'), false);
+
+      expect(completions()).toMatchObject([
+        refused('member_not_found', 'buyer', { type: 'signin' }),
+      ]);
+    });
+
+    it('records a sign-up link for an address the database reads as a member as refused', async function () {
+      await follow(await linkFor('mémber1@test.com', 'signup'), false);
+
+      expect(completions()).toMatchObject([refused('email_taken', 'buyer', { type: 'signup' })]);
+    });
+
+    it('records a code followed twice as refused the second time', async function () {
+      const { body } = await verifyCode(await requestCode());
+      await follow(linkIn(body.redirectUrl));
+      await follow(linkIn(body.redirectUrl), false);
+
+      expect(completions()).toMatchObject([
+        handled({ method: 'otc' }),
+        refused('otc_expired', 'buyer', { method: 'otc' }),
+      ]);
+    });
+
+    it('records a link with a forged code verification as refused', async function () {
+      const link = await linkFor(MEMBER, 'signin');
+      await follow(`${link}&otc_verification=1:forged`, false);
+
+      expect(completions()).toMatchObject([
+        refused('otc_verification_invalid', 'buyer', { method: 'otc' }),
+      ]);
+    });
+
+    it('records a session Ghost fails to create as a failure', async function () {
+      sinon.stub(models.MemberLoginEvent, 'add').rejects(new Error('Database unavailable'));
+
+      await follow(await linkFor(MEMBER, 'signin'), false);
+
+      expect(completions()).toMatchObject([
+        {
+          event: { outcome: 'failure' },
+          error: { type: 'Error' },
+          labels: { type: 'signin', method: 'magic_link' },
+        },
+      ]);
     });
   });
 });

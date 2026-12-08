@@ -158,6 +158,32 @@ export interface OtcVerificationAttempt {
 
 export type IntegrityRefusalReason = 'missing' | 'invalid';
 
+type TokenRefusal = 'token_invalid' | 'token_expired' | 'otc_expired' | 'otc_verification_invalid';
+
+const TOKEN_REFUSAL_OF = {
+  INVALID_TOKEN: 'token_invalid',
+  TOKEN_EXPIRED: 'token_expired',
+  OTC_EXPIRED: 'otc_expired',
+  INVALID_OTC_VERIFICATION_HASH: 'otc_verification_invalid',
+} satisfies Record<string, TokenRefusal>;
+
+const isTokenRefusalCode = (code: string | null): code is keyof typeof TOKEN_REFUSAL_OF =>
+  code !== null && Object.hasOwn(TOKEN_REFUSAL_OF, code);
+
+type AuthCompleteRefusal = 'token_without_email' | 'member_not_found' | 'email_taken';
+
+export type AuthCompleteReason = AuthCompleteRefusal | TokenRefusal | 'other';
+
+export interface AuthCompleteAttempt {
+  completing(type: string | undefined): void;
+  refusing(reason: AuthCompleteRefusal): void;
+}
+
+const authCompleteRefusalOf = (err: unknown): Refusal<AuthCompleteReason> | undefined =>
+  err instanceof ValidationError && isTokenRefusalCode(err.code)
+    ? { result: 'refused', reason: TOKEN_REFUSAL_OF[err.code], owner: 'buyer' }
+    : otherRefusalOf(err);
+
 export type MembersTracking = ReturnType<typeof membersTracking>;
 
 export function membersTracking({
@@ -288,6 +314,24 @@ export function membersTracking({
 
     integrityRefused(reason: IntegrityRefusalReason): void {
       integrityRefusals.add(1, { reason });
+    },
+
+    authComplete<Result>(
+      { otcVerified }: { otcVerified: boolean },
+      complete: (attempt: AuthCompleteAttempt) => Promise<Result>,
+    ): Promise<Result> {
+      return trackReported<AuthCompleteReason, Result>(
+        tracer,
+        'members.auth.complete',
+        authCompleteRefusalOf,
+        (span, report) => {
+          span.setAttribute('method', otcVerified ? 'otc' : 'magic_link');
+          return complete({
+            completing: (type) => span.setAttribute('type', type ?? 'unknown'),
+            refusing: (reason) => report({ result: 'refused', reason, owner: 'buyer' }),
+          });
+        },
+      );
     },
   };
 }

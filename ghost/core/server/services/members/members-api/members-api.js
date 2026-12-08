@@ -300,105 +300,118 @@ module.exports = function MembersAPI({
   }
 
   async function getMemberDataFromMagicLinkToken(token, otcVerification) {
-    const {
-      email: tokenEmail,
-      labels = [],
-      name = '',
-      oldEmail,
-      newsletters,
-      attribution,
-      reqIp,
-      type,
-      giftToken,
-    } = await getTokenDataFromMagicLinkToken(token, otcVerification);
-    // Members are saved with trimmed emails, which a token made before trimming can lack.
-    const email = typeof tokenEmail === 'string' ? tokenEmail.trim() : tokenEmail;
-    if (!email) {
-      return null;
-    }
+    return membersTracking.authComplete(
+      { otcVerified: Boolean(otcVerification) },
+      async (attempt) => {
+        const {
+          email: tokenEmail,
+          labels = [],
+          name = '',
+          oldEmail,
+          newsletters,
+          attribution,
+          reqIp,
+          type,
+          giftToken,
+        } = await getTokenDataFromMagicLinkToken(token, otcVerification);
+        attempt.completing(type);
+        // Members are saved with trimmed emails, which a token made before trimming can lack.
+        const email = typeof tokenEmail === 'string' ? tokenEmail.trim() : tokenEmail;
+        if (!email) {
+          attempt.refusing('token_without_email');
+          return null;
+        }
 
-    // A member saved with a padded email before trimming is found by the token's email first.
-    let member = !oldEmail && email !== tokenEmail ? await getMemberIdentityData(tokenEmail) : null;
-    // The lookup also matches addresses that differ in accents or `ß`; only the member stored
-    // under this address (ignoring case) is its member. The row is kept to check signups below.
-    const lookupEmail = oldEmail || email;
-    const found = await memberBREADService.read({ email: lookupEmail }, { metafieldsFor: null });
-    member ??= found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
-
-    if (member) {
-      if (oldEmail && (!type || type === 'updateEmail')) {
-        // user exists but wants to change their email address
-        await users.update({ email }, { id: member.id });
-        await MemberLoginEvent.add({ member_id: member.id });
-        return getMemberIdentityData(email);
-      }
-
-      if (giftToken) {
-        await giftService.service.redeem({
-          token: giftToken,
-          memberId: member.id,
-        });
-      }
-
-      await MemberLoginEvent.add({ member_id: member.id });
-      return getMemberIdentityData(member.email);
-    }
-
-    // Note: old tokens can still have a missing type (we can remove this after a couple of weeks)
-    if (type && !['signup', 'subscribe'].includes(type)) {
-      // Don't allow sign up
-      // Note that we use the type from inside the magic token so this behaviour can't be changed
-      return null;
-    }
-
-    // Another member's address is equal to this one under the database collation (it differs
-    // only in accents or `ß`), so this address can't be stored as a new member. The link was
-    // sent to this address, not to that member's, so it doesn't sign in as them either.
-    // Without an old email the lookup above already searched this address.
-    if (oldEmail ? await users.get({ email }) : found) {
-      return null;
-    }
-
-    let geolocation;
-    if (reqIp) {
-      try {
-        geolocation = JSON.stringify(await getGeolocationFromIP(reqIp));
-      } catch (err) {
-        logging.warn(err);
-        // no-op, we don't want to stop anything working due to
-        // geolocation lookup failing
-      }
-    }
-
-    let newMember;
-
-    if (giftToken) {
-      newMember = await Member.transaction(async (transacting) => {
-        const created = await users.create(
-          { name, email, labels, newsletters, attribution, geolocation, status: 'gift' },
-          { transacting },
+        // A member saved with a padded email before trimming is found by the token's email first.
+        let member =
+          !oldEmail && email !== tokenEmail ? await getMemberIdentityData(tokenEmail) : null;
+        // The lookup also matches addresses that differ in accents or `ß`; only the member stored
+        // under this address (ignoring case) is its member. The row is kept to check signups below.
+        const lookupEmail = oldEmail || email;
+        const found = await memberBREADService.read(
+          { email: lookupEmail },
+          { metafieldsFor: null },
         );
-        await giftService.service.redeem({
-          token: giftToken,
-          memberId: created.id,
-          transacting,
-          newMember: true,
-        });
-        return created;
-      });
-    } else {
-      newMember = await users.create({
-        name,
-        email,
-        labels,
-        newsletters,
-        attribution,
-        geolocation,
-      });
-    }
+        member ??= found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
 
-    await MemberLoginEvent.add({ member_id: newMember.id });
-    return getMemberIdentityData(email);
+        if (member) {
+          if (oldEmail && (!type || type === 'updateEmail')) {
+            // user exists but wants to change their email address
+            await users.update({ email }, { id: member.id });
+            await MemberLoginEvent.add({ member_id: member.id });
+            return getMemberIdentityData(email);
+          }
+
+          if (giftToken) {
+            await giftService.service.redeem({
+              token: giftToken,
+              memberId: member.id,
+            });
+          }
+
+          await MemberLoginEvent.add({ member_id: member.id });
+          return getMemberIdentityData(member.email);
+        }
+
+        // Note: old tokens can still have a missing type (we can remove this after a couple of weeks)
+        if (type && !['signup', 'subscribe'].includes(type)) {
+          // Don't allow sign up
+          // Note that we use the type from inside the magic token so this behaviour can't be changed
+          attempt.refusing('member_not_found');
+          return null;
+        }
+
+        // Another member's address is equal to this one under the database collation (it differs
+        // only in accents or `ß`), so this address can't be stored as a new member. The link was
+        // sent to this address, not to that member's, so it doesn't sign in as them either.
+        // Without an old email the lookup above already searched this address.
+        if (oldEmail ? await users.get({ email }) : found) {
+          attempt.refusing('email_taken');
+          return null;
+        }
+
+        let geolocation;
+        if (reqIp) {
+          try {
+            geolocation = JSON.stringify(await getGeolocationFromIP(reqIp));
+          } catch (err) {
+            logging.warn(err);
+            // no-op, we don't want to stop anything working due to
+            // geolocation lookup failing
+          }
+        }
+
+        let newMember;
+
+        if (giftToken) {
+          newMember = await Member.transaction(async (transacting) => {
+            const created = await users.create(
+              { name, email, labels, newsletters, attribution, geolocation, status: 'gift' },
+              { transacting },
+            );
+            await giftService.service.redeem({
+              token: giftToken,
+              memberId: created.id,
+              transacting,
+              newMember: true,
+            });
+            return created;
+          });
+        } else {
+          newMember = await users.create({
+            name,
+            email,
+            labels,
+            newsletters,
+            attribution,
+            geolocation,
+          });
+        }
+
+        await MemberLoginEvent.add({ member_id: newMember.id });
+        return getMemberIdentityData(email);
+      },
+    );
   }
 
   async function getMemberIdentityData(email) {
