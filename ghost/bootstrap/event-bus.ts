@@ -13,7 +13,8 @@ type BusSlot = { [busKey]?: GhostEventBus };
 /**
  * Returns Ghost's typed event bus: Foundation's `EventBus`, composed with
  * Ghost's logger and `afterCommit`, so an event emitted inside a transaction
- * reaches subscribers only once the outermost transaction commits. Built the
+ * waits for the outermost transaction and is dropped if it rolls back, apart
+ * from the Knex exception `docs/codebase/events.md` describes. Built the
  * first time it is called and the same bus on every later call.
  *
  * Under a test `NODE_ENV` the bus has its test helpers, such as `allSettled()`.

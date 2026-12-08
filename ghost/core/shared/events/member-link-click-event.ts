@@ -6,7 +6,7 @@ export const MemberLinkClickEvent = defineEvent({
   name: 'member.link_clicked',
   schema: z.object({
     memberId: z.string(),
-    /** The member's `last_seen_at` when the click was saved. */
+    /** `last_seen_at` on the member looked up for the click, which may be a memoized lookup. */
     memberLastSeenAt: z.date().nullable(),
     linkId: z.string(),
     timestamp: z.date(),

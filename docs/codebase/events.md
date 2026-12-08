@@ -58,7 +58,7 @@ Events to read as examples:
 
 - [`email.suppressed`](../../ghost/core/shared/events/email-suppressed-event.ts)
   is emitted with `emit` by the email suppression list once it has stored a
-  bounce or a spam complaint. The members API disables email for the member
+  bounce or a spam complaint, or found one already stored. The members API disables email for the member
   from it.
 - [`member.commented`](../../ghost/core/shared/events/member-comment-event.ts)
   is emitted with `emit` by the comments service, which does not know that
@@ -83,15 +83,18 @@ Events to read as examples:
   Use `opaque<T>()` only for a live object that an existing subscriber needs,
   such as a model.
 - **Synchronous schema.** Every check in the schema is synchronous. The bus
-  validates with `safeParse`, which cannot wait for an async refinement, and
-  a rejection from one is unhandled.
+  validates with `safeParse`, which throws on an async refinement, so every
+  emit of the event logs a failed validation, or throws in tests, and a
+  rejection from the refinement is unhandled.
 - **Payload type.** Export `EventPayload<typeof TheEvent>` beside the
   definition. Subscribers import that type and never the definition.
-- **Allowlist.** A service implementation may import only the files in
-  `shared/events/` that `serviceDependencyAllowlist` in
-  [`.dependency-cruiser.cjs`](../../.dependency-cruiser.cjs) names. Add the
-  new definition there, with its reason, or `pnpm lint:boundaries` rejects the
-  import.
+- **Allowlist.** A service implementation may import at runtime only the
+  files in `shared/events/` that `serviceDependencyAllowlist` in
+  [`.dependency-cruiser.cjs`](../../.dependency-cruiser.cjs) names. A new
+  runtime import of a definition needs an entry there, with its reason, or
+  `pnpm lint:boundaries` rejects it in a service whose dependency checks are
+  enforced; a service with `dependencyChecks: deferred` only reports it. A
+  type-only import of a payload type needs no entry.
 
 ## Subscribing a service
 
@@ -108,9 +111,9 @@ A service root that emits takes the bus as
 as the [services guide](../../ghost/core/server/services/README.md#what-boot-hands-a-root)
 describes. A service that is built when its module loads, before boot has the
 bus, is given it by boot in `init` instead. Code that cannot take arguments
-yet, such as a model plugin, would read it through the
+yet, such as a model plugin, would need an accessor for the bus on the
 [composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge);
-no code does today.
+there is none, because no code needs one today.
 
 ## Testing
 

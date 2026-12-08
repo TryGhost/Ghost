@@ -148,8 +148,9 @@ their adapters from boot (PLA-666). Do not add imports of it.
 [`event-bus.ts`](event-bus.ts) composes Ghost's typed event bus.
 `provideEventBus()` builds Foundation's `EventBus` the first time it is
 called, with the logger from `provideLogger()` and Core's `afterCommit`, so an
-event emitted inside a transaction reaches subscribers only once the outermost
-transaction commits. It returns the same bus on every later call, kept on
+event emitted inside a transaction waits for the outermost transaction and is
+dropped if it rolls back, apart from the Knex exception the events guide
+describes. It returns the same bus on every later call, kept on
 `globalThis` under a `Symbol.for` key like the adapter manager. Under a test
 `NODE_ENV` the bus has its test helpers.
 

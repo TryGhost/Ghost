@@ -52,13 +52,13 @@ Then we query for the row we just inserted:
 select `members_click_events`.* from `members_click_events` where `members_click_events`.`id` = ? limit ? undefined
 ```
 
-At this point, we emit `member.link_clicked` on the event bus with the member ID, `memberLastSeenAt` (the member's `last_seen_at` when the click was saved, which is `null` for a member never seen before), the link ID and the click's `timestamp`. When the click is saved in a transaction, as for an automation email, subscribers hear of it once the transaction commits.
+At this point, we emit `member.link_clicked` on the event bus with the member ID, `memberLastSeenAt` (`last_seen_at` on the member looked up before the click row was inserted, which is memoized by UUID when config `linkClickTrackingCacheMemberUuid` is set, and `null` for a member never seen), the link ID and the click's `timestamp`. When the click is saved in a transaction, as for an automation email, subscribers hear of it once the transaction commits.
 
-Boot registers `LastSeenAtUpdater.handleMemberLinkClick` for that event. It does nothing when config `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`. Otherwise it first checks whether `memberLastSeenAt` already falls on the click's day in the site's timezone.
+Boot registers `LastSeenAtUpdater.handleMemberLinkClick` for that event. It does nothing when config `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`. Otherwise it first checks its in-memory cache of members it has already tried to update today, in the site's timezone, and stops if the member is there. Then it checks whether `memberLastSeenAt` is `null` or before the start of the click's day in the site's timezone.
 
-If it has, we stop here.
+If it is neither, we stop here.
 
-If it hasn't, we continue to update the member. First, we select the member by ID:
+If it is, we continue to update the member. First, we select the member by ID:
 
 ```
 select `members`.* from `members` where `members`.`id` = ? limit ? undefined

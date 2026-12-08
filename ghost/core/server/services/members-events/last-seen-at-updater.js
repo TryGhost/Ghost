@@ -65,8 +65,9 @@ class LastSeenAtUpdater {
   }
 
   /**
-   * Handles `member.link_clicked` events by updating `last_seen_at`, unless config
-   * `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`.
+   * Handles `member.link_clicked` events by updating `last_seen_at` when the member was not
+   * seen on the click's day, unless config `backgroundJobs:clickTrackingLastSeenAtUpdater`
+   * is `false`.
    * @param {import('../../../shared/events/member-link-click-event').MemberLinkClickEventPayload} event
    */
   async handleMemberLinkClick(event) {
@@ -84,7 +85,8 @@ class LastSeenAtUpdater {
   }
 
   /**
-   * Handles `member.commented` events by updating `last_seen_at` and `last_commented_at`.
+   * Handles `member.commented` events by updating `last_seen_at` and `last_commented_at` when
+   * either is empty or before the comment's day.
    * @param {import('../../../shared/events/member-comment-event').MemberCommentEventPayload} event
    */
   async handleMemberComment(event) {

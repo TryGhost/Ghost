@@ -67,8 +67,8 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 /**
  * Typed in-process event bus.
  *
- * Subscribers run after the emitter's transaction commits, or at once when
- * there is none. They are started in registration order without being awaited
+ * Subscribers run once the injected `afterCommit` runs them for the emitter's
+ * transaction, or at once when there is none. They are started in registration order without being awaited
  * by the emitter or each other, and handler errors are caught and logged.
  */
 export class EventBus {
@@ -103,8 +103,8 @@ export class EventBus {
 
   /**
    * Validates `payload` against `event.schema` via `safeParse` and delivers the
-   * original payload object to subscribers, either synchronously or after the
-   * supplied transaction commits.
+   * original payload object to subscribers, either synchronously or through
+   * `afterCommit` for the supplied transaction.
    */
   emit<E extends EventDefinition>(event: E, payload: EventPayload<E>, options?: EmitOptions): void {
     this.#validatePayload(event, payload);
