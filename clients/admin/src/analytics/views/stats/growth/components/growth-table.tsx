@@ -26,8 +26,8 @@ export function GrowthSortControl({
   return (
     <SortMenu
       options={options}
-      selectTriggerClassName="@max-[400px]/growth:hidden @[800px]/growth:hidden"
-      sheetTriggerClassName="@[400px]/growth:hidden"
+      selectTriggerClassName="lg:hidden max-lg:@max-[400px]/growth:hidden @[800px]/growth:hidden"
+      sheetTriggerClassName="lg:hidden @[400px]/growth:hidden"
       title="Sort growth"
       value={sortBy}
       onValueChange={setSortBy}

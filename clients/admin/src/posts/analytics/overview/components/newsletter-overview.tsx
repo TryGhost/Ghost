@@ -1,6 +1,5 @@
 import {
   AnalyticsDataList as DataList,
-  AnalyticsDataListBody as DataListBody,
   AnalyticsDataListBar as DataListBar,
   AnalyticsDataListRow as DataListRow,
   AnalyticsDataListItemContent as DataListItemContent,
@@ -19,6 +18,7 @@ import {
   DataListItemValueAbs,
   DataListItemValuePerc,
   Separator,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
 import { KpiCardHeader, KpiCardHeaderLabel, KpiCardHeaderValue } from '@tryghost/shade/patterns';

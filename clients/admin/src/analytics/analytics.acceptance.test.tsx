@@ -143,6 +143,47 @@ describe('Analytics overview', () => {
     await expect.element(analyticsScreen.mrrValue()).toHaveTextContent(/^\$0$/);
   });
 
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [390, false],
+    [1440, true],
+    [1440, false],
+  ] as const)(
+    'keeps Top posts spacing consistent at %spx (mobile flag: %s)',
+    async (width, mobile) => {
+      await page.viewport(width, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedAnalyticsWorld();
+      seedTopPostsViews();
+      await renderAdminApp('/analytics', {
+        labs: { admin7Mobile: mobile, admin7Design: false },
+        boot: webAnalyticsBootOverrides(),
+      });
+      const card = analyticsScreen.topPostsCard();
+      await expect.element(card).toHaveTextContent('A Popular Post');
+      const action = card.getByRole('button', { name: /^A Popular Post/ }).element();
+      const row = action.closest('.group')!;
+      const header = card.element().firstElementChild!;
+      const metric = card
+        .getByRole('link', { name: 'Web traffic', exact: true })
+        .element()
+        .querySelector('[id$="-web-value"]')!;
+      const compact = mobile && width < 640;
+      expect(getComputedStyle(header).paddingLeft).toBe(compact ? '16px' : '24px');
+      expect(getComputedStyle(row).paddingTop).toBe(compact ? '8px' : '16px');
+      expect(getComputedStyle(row).paddingBottom).toBe(compact ? '0px' : '16px');
+      expect(getComputedStyle(metric).paddingRight).toBe(compact ? '0px' : '8px');
+      if (compact) {
+        expect(
+          Math.abs(metric.getBoundingClientRect().right - row.getBoundingClientRect().right),
+        ).toBeLessThan(1);
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+      }
+    },
+  );
+
   it.each([false, true])(
     'renders the seeded KPIs and top posts with admin7Design %s',
     async (admin7Design) => {
@@ -434,7 +475,6 @@ describe('Analytics growth', () => {
     [1440, true],
     [320, false],
     [1440, false],
-    [1440, true],
     [390, false],
   ] as const)(
     'keeps Growth metrics and sorting accessible at %spx (mobile flag: %s)',
@@ -521,7 +561,18 @@ describe('Analytics growth', () => {
       await card.getByRole('button', { name: 'View all' }).click();
       const dialog = page.getByRole('dialog', { name: 'Top sources' });
       await expect.element(dialog).toHaveTextContent('Source 21');
-      if (mobile) {
+      if (width >= 1024) {
+        expect(getComputedStyle(dialog.element().querySelector('thead')!).display).toBe(
+          'table-header-group',
+        );
+        expect(getComputedStyle(dialog.element().querySelector('tbody tr')!).display).toBe(
+          'table-row',
+        );
+        expect(
+          dialog.getByRole('button', { name: 'Sort growth', exact: true }),
+        ).not.toBeInTheDocument();
+      }
+      if (mobile && width < 1024) {
         await dialog.getByRole('button', { name: 'Sort growth' }).click();
         const sortSheet = page.getByRole('dialog', { name: 'Sort growth' });
         await sortSheet.getByRole('button', { name: 'Most free members' }).click();
@@ -536,7 +587,7 @@ describe('Analytics growth', () => {
           .toBe(true);
       }
 
-      if (mobile) {
+      if (mobile && width < 1024) {
         expect(dialog.element().scrollWidth).toBeLessThanOrEqual(dialog.element().clientWidth);
       }
     },

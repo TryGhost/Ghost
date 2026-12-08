@@ -2,7 +2,6 @@ import { cn } from '@tryghost/shade/utils';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import {
   AnalyticsDataList as DataList,
-  AnalyticsDataListBody as DataListBody,
   AnalyticsDataListBar as DataListBar,
   AnalyticsDataListRow as DataListRow,
   AnalyticsDataListItemContent as DataListItemContent,
@@ -37,6 +36,7 @@ import {
   SimplePaginationNextButton,
   SimplePaginationPreviousButton,
   SkeletonTable,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
 import {

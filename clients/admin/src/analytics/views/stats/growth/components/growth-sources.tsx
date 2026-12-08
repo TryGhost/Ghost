@@ -81,7 +81,7 @@ const GrowthSourcesTableBody: React.FC<GrowthSourcesTableProps> = ({
             className={cn(
               'font-medium',
               mobile &&
-                '@max-[800px]/growth:col-span-full @max-[800px]/growth:min-w-0 @max-[800px]/growth:p-0 @max-[800px]/growth:font-semibold @max-[800px]/growth:[overflow-wrap:anywhere] @max-[800px]/growth:whitespace-normal',
+                'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:[overflow-wrap:anywhere] max-lg:@max-[800px]/growth:whitespace-normal',
             )}
           >
             <Inline align="center" className={mobile ? compactGrowthSource : undefined} gap="sm">
@@ -283,7 +283,7 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
                   </SheetHeader>
                   <div className={cn('group/datalist', mobile && '@container/growth')}>
                     {mobile && (
-                      <Inline className="mb-4" justify="end">
+                      <Inline className="mb-4 lg:hidden" justify="end">
                         <GrowthSortControl
                           paidMembersEnabled={paidMembersEnabled}
                           setSortBy={setSortBy}
@@ -292,7 +292,9 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
                       </Inline>
                     )}
                     <Table className={mobile ? compactGrowthTable : undefined}>
-                      <TableHeader className={mobile ? '@max-[800px]/growth:hidden' : undefined}>
+                      <TableHeader
+                        className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}
+                      >
                         <TableRow>
                           <TableHead>Source</TableHead>
                           <TableHead className="w-[110px] text-right">

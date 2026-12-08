@@ -980,7 +980,7 @@ describe('Post analytics growth', () => {
         expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
       }
       const tableHeader = card.element().querySelector('thead')!;
-      const compact = mobile && card.element().clientWidth < 800;
+      const compact = mobile && width < 1024 && card.element().clientWidth < 800;
       expect(getComputedStyle(tableHeader).display === 'none').toBe(compact);
       if (!paid) {
         await expect.element(card).not.toHaveTextContent('Paid members');
@@ -989,7 +989,15 @@ describe('Post analytics growth', () => {
       await card.getByRole('button', { name: 'View all' }).click();
       const sheet = page.getByRole('dialog', { name: 'Sources', exact: true });
       await expect.element(sheet).toHaveTextContent('Source 11');
-      if (mobile) {
+      if (width >= 1024) {
+        expect(getComputedStyle(sheet.element().querySelector('thead')!).display).toBe(
+          'table-header-group',
+        );
+        expect(getComputedStyle(sheet.element().querySelector('tbody tr')!).display).toBe(
+          'table-row',
+        );
+      }
+      if (mobile && width < 1024) {
         expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
       }
     },

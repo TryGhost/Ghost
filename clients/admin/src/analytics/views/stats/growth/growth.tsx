@@ -254,15 +254,18 @@ const Growth: React.FC = () => {
           </div>
         )}
         <Card
-          className={cn('w-full overflow-x-auto', mobile && '@container/growth overflow-x-visible')}
+          className={cn(
+            'w-full overflow-x-auto',
+            mobile && '@container/growth max-lg:overflow-x-visible',
+          )}
           data-testid="top-content-card"
         >
-          <CardHeader className={mobile ? '@max-[400px]/growth:p-4' : undefined}>
+          <CardHeader className={mobile ? 'max-lg:@max-[400px]/growth:p-4' : undefined}>
             {mobile ? (
               <Inline align="start" gap="sm" justify="between">
                 <Stack className="min-w-0 space-y-1.5" gap="none">
                   <CardTitle>{getContentTitle(selectedContentType)}</CardTitle>
-                  <CardDescription className="@max-[800px]/growth:text-pretty">
+                  <CardDescription className="max-lg:@max-[800px]/growth:text-pretty">
                     {getGrowthContentDescription(selectedContentType, range, getPeriodText)}
                   </CardDescription>
                 </Stack>
@@ -282,13 +285,17 @@ const Growth: React.FC = () => {
             )}
           </CardHeader>
           <CardContent
-            className={mobile ? '@max-[400px]/growth:px-4 @max-[400px]/growth:pb-4' : undefined}
+            className={
+              mobile ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4' : undefined
+            }
           >
             {mobile && (
-              <div className="mb-4 overflow-x-auto @[800px]/growth:hidden">{contentTabs}</div>
+              <div className="mb-4 overflow-x-auto lg:hidden @[800px]/growth:hidden">
+                {contentTabs}
+              </div>
             )}
             <Table className={mobile ? compactGrowthTable : undefined}>
-              <TableHeader className={mobile ? '@max-[800px]/growth:hidden' : undefined}>
+              <TableHeader className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}>
                 <TableRow className="[&>th]:h-auto [&>th]:pt-0 [&>th]:pb-2">
                   <TableHead className="min-w-[320px] pl-0">{contentTabs}</TableHead>
                   <TableHead className="w-[140px] text-right">
@@ -363,7 +370,7 @@ const Growth: React.FC = () => {
                         <TableCell
                           className={
                             mobile
-                              ? '@max-[800px]/growth:col-span-full @max-[800px]/growth:min-w-0 @max-[800px]/growth:p-0 @max-[800px]/growth:whitespace-normal'
+                              ? 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:whitespace-normal'
                               : undefined
                           }
                         >
@@ -371,7 +378,7 @@ const Growth: React.FC = () => {
                             className={cn(
                               'group/link inline-flex flex-col items-start gap-px',
                               mobile &&
-                                '@max-[800px]/growth:grid @max-[800px]/growth:w-full @max-[800px]/growth:min-w-0 @max-[800px]/growth:grid-cols-[minmax(0,1fr)_auto] @max-[800px]/growth:gap-x-3',
+                                'max-lg:@max-[800px]/growth:grid max-lg:@max-[800px]/growth:w-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:grid-cols-[minmax(0,1fr)_auto] max-lg:@max-[800px]/growth:gap-x-3',
                             )}
                           >
                             {post.post_id && post.attribution_type === 'post' ? (
@@ -380,7 +387,7 @@ const Growth: React.FC = () => {
                                   className={cn(
                                     'h-auto p-0 text-left leading-tight font-medium whitespace-normal hover:underline!',
                                     mobile &&
-                                      '@max-[800px]/growth:block @max-[800px]/growth:min-w-0 @max-[800px]/growth:leading-normal @max-[800px]/growth:font-semibold @max-[800px]/growth:wrap-anywhere @max-[800px]/growth:hover:no-underline!',
+                                      'max-lg:@max-[800px]/growth:block max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:leading-normal max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:wrap-anywhere max-lg:@max-[800px]/growth:hover:no-underline!',
                                   )}
                                   title="View post analytics"
                                   variant="link"
@@ -394,7 +401,7 @@ const Growth: React.FC = () => {
                                 >
                                   <span
                                     className={
-                                      mobile ? '@max-[800px]/growth:line-clamp-2' : undefined
+                                      mobile ? 'max-lg:@max-[800px]/growth:line-clamp-2' : undefined
                                     }
                                   >
                                     {post.title}
@@ -406,7 +413,7 @@ const Growth: React.FC = () => {
                                 className={cn(
                                   'font-medium',
                                   mobile &&
-                                    '@max-[800px]/growth:line-clamp-2 @max-[800px]/growth:min-w-0 @max-[800px]/growth:font-semibold @max-[800px]/growth:wrap-anywhere',
+                                    'max-lg:@max-[800px]/growth:line-clamp-2 max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:wrap-anywhere',
                                 )}
                               >
                                 {post.title}
@@ -419,11 +426,13 @@ const Growth: React.FC = () => {
                                   className={cn(
                                     'text-muted-foreground',
                                     mobile &&
-                                      '@max-[800px]/growth:text-right @max-[800px]/growth:text-sm @max-[800px]/growth:font-normal @max-[800px]/growth:whitespace-nowrap',
+                                      'max-lg:@max-[800px]/growth:text-right max-lg:@max-[800px]/growth:text-sm max-lg:@max-[800px]/growth:font-normal max-lg:@max-[800px]/growth:whitespace-nowrap',
                                   )}
                                 >
                                   <span
-                                    className={mobile ? '@max-[800px]/growth:hidden' : undefined}
+                                    className={
+                                      mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined
+                                    }
                                   >
                                     Published on{' '}
                                   </span>

@@ -3,7 +3,6 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
 import {
   AnalyticsDataList as DataList,
-  AnalyticsDataListBody as DataListBody,
   AnalyticsDataListBar as DataListBar,
   AnalyticsDataListRow as DataListRow,
   AnalyticsDataListItemContent as DataListItemContent,
@@ -38,6 +37,7 @@ import {
   SheetTitle,
   SheetTrigger,
   SkeletonTable,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
 import { getPeriodText } from '@/shared/analytics/chart-helpers';

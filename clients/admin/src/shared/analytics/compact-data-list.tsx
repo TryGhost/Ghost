@@ -2,7 +2,6 @@ import React from 'react';
 import {
   DataList,
   DataListBar,
-  DataListBody,
   DataListItemContent,
   DataListItemValue,
   DataListRow,
@@ -27,8 +26,6 @@ export function AnalyticsDataList(props: React.ComponentProps<typeof DataList>) 
     />
   );
 }
-
-export const AnalyticsDataListBody = DataListBody;
 
 export function AnalyticsDataListRow(props: React.ComponentProps<typeof DataListRow>) {
   const mobile = useFeatureFlag('admin7Mobile');

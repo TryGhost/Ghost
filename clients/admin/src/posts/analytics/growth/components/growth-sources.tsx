@@ -72,7 +72,7 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
   if (mode === 'growth') {
     return (
       <Table className={mobile ? compactGrowthTable : undefined}>
-        <TableHeader className={mobile ? '@max-[800px]/growth:hidden' : undefined}>
+        <TableHeader className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}>
           <TableRow>
             <TableHead
               className="min-w-[320px]"
@@ -99,7 +99,7 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
                 <TableCell
                   className={
                     mobile
-                      ? '@max-[800px]/growth:col-span-full @max-[800px]/growth:min-w-0 @max-[800px]/growth:p-0 @max-[800px]/growth:font-semibold @max-[800px]/growth:[overflow-wrap:anywhere] @max-[800px]/growth:whitespace-normal'
+                      ? 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:[overflow-wrap:anywhere] max-lg:@max-[800px]/growth:whitespace-normal'
                       : undefined
                   }
                 >
@@ -218,7 +218,7 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
     <Card
       className={cn(
         'group/datalist w-full max-w-[calc(100vw-64px)] overflow-x-auto sidebar:max-w-[calc(100vw-64px-280px)]',
-        mobile && '@container/growth overflow-x-visible max-lg:max-w-full',
+        mobile && '@container/growth max-lg:max-w-full max-lg:overflow-x-visible',
         className,
       )}
       data-testid="top-sources-card"
@@ -226,18 +226,22 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
       {(topSources.length <= 0 || mobile) && (
         <CardHeader
           className={cn(
-            mobile && '@max-[400px]/growth:p-4',
-            mobile && topSources.length > 0 && '@[800px]/growth:hidden',
+            mobile && 'max-lg:@max-[400px]/growth:p-4',
+            mobile && topSources.length > 0 && 'lg:hidden @[800px]/growth:hidden',
           )}
         >
           <CardTitle>{title}</CardTitle>
-          <CardDescription className={mobile ? '@max-[800px]/growth:text-pretty' : undefined}>
+          <CardDescription
+            className={mobile ? 'max-lg:@max-[800px]/growth:text-pretty' : undefined}
+          >
             {cardDescription}
           </CardDescription>
         </CardHeader>
       )}
       <CardContent
-        className={mobile ? '@max-[400px]/growth:px-4 @max-[400px]/growth:pb-4' : undefined}
+        className={
+          mobile ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4' : undefined
+        }
       >
         {mode === 'growth' && !membersTrackSources ? (
           <DisabledSourcesIndicator className="py-10" />
@@ -271,7 +275,9 @@ const GrowthSources: React.FC<SourcesCardProps> = ({
       </CardContent>
       {extendedData.length > 10 && (
         <CardFooter
-          className={mobile ? '@max-[400px]/growth:px-4 @max-[400px]/growth:pb-4' : undefined}
+          className={
+            mobile ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4' : undefined
+          }
         >
           <Sheet>
             <SheetTrigger asChild>
