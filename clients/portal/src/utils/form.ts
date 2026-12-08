@@ -1,4 +1,4 @@
-import * as Validator from './validator';
+import * as validator from './validator';
 import { t } from './i18n';
 
 type FormField = {
@@ -8,7 +8,7 @@ type FormField = {
   value?: unknown;
 };
 
-export const FormInputError = ({ field }: { field: FormField }) => {
+export const formInputError = ({ field }: { field: FormField }) => {
   if (field.required && !field.value) {
     switch (field.name) {
       case 'name':
@@ -23,17 +23,17 @@ export const FormInputError = ({ field }: { field: FormField }) => {
     }
   }
 
-  if (field.type === 'email' && !Validator.isValidEmail(field.value)) {
+  if (field.type === 'email' && !validator.isValidEmail(field.value)) {
     return t(`Invalid email address`);
   }
   return null;
 };
 
-export const ValidateInputForm = ({ fields }: { fields: readonly FormField[] }) => {
+export const validateInputForm = ({ fields }: { fields: readonly FormField[] }) => {
   const errors: Record<string, string | null> = {};
   fields.forEach((field) => {
     const name = field.name;
-    const fieldError = FormInputError({ field });
+    const fieldError = formInputError({ field });
     errors[name] = fieldError;
   });
   return errors;
