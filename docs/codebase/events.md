@@ -83,9 +83,9 @@ Events to read as examples:
   Use `opaque<T>()` only for a live object that an existing subscriber needs,
   such as a model.
 - **Synchronous schema.** Every check in the schema is synchronous. The bus
-  validates with `safeParse`, which throws on an async refinement, so every
-  emit of the event logs a failed validation, or throws in tests, and a
-  rejection from the refinement is unhandled.
+  validates with `safeParse`, which throws when validation reaches an async
+  refinement. The bus logs that as a failed validation, or throws in tests,
+  and a rejection from the refinement is unhandled.
 - **Payload type.** Export `EventPayload<typeof TheEvent>` beside the
   definition. Subscribers import that type and never the definition.
 - **Allowlist.** A service implementation may import at runtime only the

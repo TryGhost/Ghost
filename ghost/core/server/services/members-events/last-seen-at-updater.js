@@ -65,9 +65,9 @@ class LastSeenAtUpdater {
   }
 
   /**
-   * Handles `member.link_clicked` events by updating `last_seen_at` when the member was not
-   * seen on the click's day, unless config `backgroundJobs:clickTrackingLastSeenAtUpdater`
-   * is `false`.
+   * Handles `member.link_clicked` events by updating `last_seen_at` when the member is not
+   * in today's cache and was not seen on the click's day, unless config
+   * `backgroundJobs:clickTrackingLastSeenAtUpdater` is `false`.
    * @param {import('../../../shared/events/member-link-click-event').MemberLinkClickEventPayload} event
    */
   async handleMemberLinkClick(event) {
