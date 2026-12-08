@@ -3,7 +3,6 @@ import React from 'react';
 interface AudioUploadFormProps {
     onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     fileInputRef: React.Ref<HTMLInputElement>;
-    filePicker?: () => void;
     mimeTypes?: string[];
 }
 

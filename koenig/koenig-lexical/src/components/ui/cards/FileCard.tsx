@@ -140,7 +140,6 @@ export function FileCard(
             />
             <FileUploadForm
                 fileInputRef={onFileInputRef}
-                setFileInputRef={setFileInputRef}
                 onFileChange={onFileChange}
             />
         </>

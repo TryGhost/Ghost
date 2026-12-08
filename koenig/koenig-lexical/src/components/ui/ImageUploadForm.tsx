@@ -3,7 +3,6 @@ import React from 'react';
 interface ImageUploadFormProps {
     onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
     fileInputRef: React.Ref<HTMLInputElement>;
-    filePicker?: () => void;
     mimeTypes?: string[];
     multiple?: boolean;
     disabled?: boolean;
