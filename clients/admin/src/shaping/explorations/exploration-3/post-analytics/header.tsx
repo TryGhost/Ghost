@@ -1,4 +1,3 @@
-import { PageHeader } from '@tryghost/shade/patterns';
 import GiftLinkModal from '@/posts/analytics/modals/gift-link-modal';
 import PostShareModal from '@/shared/analytics/post-share-modal';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -17,6 +16,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
@@ -29,12 +29,11 @@ import {
   PageMenuItem,
 } from '@tryghost/shade/components';
 import { H1 } from '@tryghost/shade/primitives';
-import { LucideIcon, cn, formatDisplayDate, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { usePageChrome } from '@tryghost/shade/page-templates';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 import { editorReturnState } from '@/editor/api';
 import { usePostAnalytics } from '@/posts/analytics/providers/post-analytics-context';
-import { getSiteTimezone } from '@tryghost/admin-x-framework/utils/get-site-timezone';
 import { giftAccessLabel } from '@/posts/analytics/utils/gift-link';
 import {
   isPublishedOnly,
@@ -50,8 +49,8 @@ import {
 import { useCanManageGiftLink } from '@/posts/analytics/hooks/use-can-manage-gift-link';
 import { postsDataType, useDeletePost } from '@tryghost/admin-x-framework/api/posts';
 import { useHandleError } from '@tryghost/admin-x-framework/hooks';
-import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
 import { useQueryClient } from '@tanstack/react-query';
+import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
 
 // EXPLORATION ONLY — never merge (see src/shaping/README.md).
 //
@@ -59,12 +58,11 @@ import { useQueryClient } from '@tanstack/react-query';
 // posts/analytics/components/post-analytics-header.tsx, swapped in on every
 // post analytics tab (post-analytics-header.tsx picks it). What's different:
 //
-// - Under the title, Recent posts' byline ("By Aron Lemke · 9 Nov") instead
-//   of the full publish line and the sending status, which move to
+// - Nothing under the title; the author, dates and sending status are in
 //   Overview's right column (sidebar.tsx)
-// - The actions move down from the breadcrumb row to the post's row,
-//   centred on its image and title
-// - Share is an icon button, like the ⋯ menu beside it
+// - The reading count and actions stay in line with the breadcrumbs, as
+//   member detail's actions: the count, the subtle ⋯ menu (Edit post, View in browser, Delete post), then a Share
+//   button
 // - "Reading now" is a book icon with the count beside it, and Shade's
 //   Indicator over the icon's top right, pulsing green while anyone is reading
 
@@ -79,7 +77,7 @@ const ReadingNow: React.FC<{ count: number; isLoading: boolean }> = ({ count, is
   return (
     <div
       aria-label={isLoading ? 'Readers right now' : `${formatNumber(count)} reading now`}
-      className="flex items-center gap-1.5 text-muted-foreground"
+      className="flex items-center gap-1.5 text-foreground"
       role="img"
       title="Active readers in the last 5 minutes · Updates every 60 seconds"
     >
@@ -104,23 +102,98 @@ const ReadingNow: React.FC<{ count: number; isLoading: boolean }> = ({ count, is
 
 /**
  * Holds the header and its tabs together, sticky as a whole, where `sticky`;
- * otherwise only the tabs stick. It scrolls up until its first row (the
- * breadcrumb) sits where a list page's collapsed header row does, 24px from
+ * otherwise only the tabs stick. The breadcrumb and action row scrolls away,
+ * and it sticks with the post's row where a list page's collapsed header row sits, 24px from
  * the top, level with the sidebar's menu. It stays below overlays (z-50) and
  * above the content, which keeps its own raised layers, like the newsletter
  * charts' hover cards (z-50), to itself (PostAnalyticsContent).
  */
-const HeaderChrome: React.FC<{ sticky: boolean; children: React.ReactNode }> = ({
-  sticky,
-  children,
-}) =>
+const HeaderChrome = React.forwardRef<
+  HTMLDivElement,
+  { sticky: boolean; children: React.ReactNode }
+>(({ sticky, children }, ref) =>
   sticky ? (
-    <div className="sticky top-[calc(24px-var(--large-title-space))] z-40 -mx-(--page-gutter) bg-background px-(--page-gutter)">
+    <div
+      ref={ref}
+      className="sticky top-[calc(24px-var(--large-title-space)-var(--control-height)-16px)] z-40 -mx-(--page-gutter) bg-background px-(--page-gutter)"
+    >
       {children}
     </div>
   ) : (
     <>{children}</>
-  );
+  ),
+);
+HeaderChrome.displayName = 'HeaderChrome';
+
+// How far back up the page scrolls before a collapsed header expands again:
+// more than collapsing takes out of the page, so the change in height can't
+// flip it straight back
+const EXPAND_MARGIN = 160;
+
+/**
+ * True once the page scrolls past the point where the sticky header sticks,
+ * measured once, and false again only well above it (EXPAND_MARGIN), so the
+ * header changes once per crossing rather than on every scroll step. Scroll
+ * anchoring is off on the scrolling container meanwhile, so the browser
+ * doesn't shift the scroll as the header changes height.
+ */
+const useStuck = (ref: React.RefObject<HTMLDivElement | null>, enabled: boolean) => {
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) {
+      setStuck(false);
+      return;
+    }
+    let scroller = el.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {
+      scroller = scroller.parentElement;
+    }
+    const scrollTop = () => (scroller ? scroller.scrollTop : window.scrollY);
+    const containerTop = () => (scroller ? scroller.getBoundingClientRect().top : 0);
+
+    // The scroll position where the header sticks: its place in the page,
+    // less its sticky `top`
+    const stickPoint =
+      el.getBoundingClientRect().top -
+      containerTop() +
+      scrollTop() -
+      (parseFloat(getComputedStyle(el).top) || 0);
+
+    const previousAnchor = scroller?.style.overflowAnchor ?? '';
+    if (scroller) {
+      scroller.style.overflowAnchor = 'none';
+    }
+
+    let current = false;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const top = scrollTop();
+      const next = current ? top > Math.max(stickPoint - EXPAND_MARGIN, 1) : top > stickPoint;
+      if (next !== current) {
+        current = next;
+        setStuck(next);
+      }
+    };
+    const schedule = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(check);
+      }
+    };
+    check();
+    const target: HTMLElement | Window = scroller ?? window;
+    target.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      target.removeEventListener('scroll', schedule);
+      cancelAnimationFrame(frame);
+      if (scroller) {
+        scroller.style.overflowAnchor = previousAnchor;
+      }
+    };
+  }, [ref, enabled]);
+  return stuck;
+};
 
 export interface PostAnalyticsHeaderProps {
   currentTab?: string;
@@ -134,6 +207,10 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
   // Where list pages show their titles large (admin7Design), the post's title
   // goes large too, a step down as it can run long, under the same space.
   const { largeTitles } = usePageChrome();
+  // Once the header sticks, the image and title shrink and the title runs
+  // to one truncated line
+  const chromeRef = useRef<HTMLDivElement>(null);
+  const condensed = useStuck(chromeRef, largeTitles);
   const navigate = useNavigate();
   const location = useLocation();
   const webAnalyticsEnabled = useWebAnalyticsEnabled();
@@ -144,21 +221,11 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isGiftLinkOpen, setIsGiftLinkOpen] = useState(false);
-  const { settings, site, statsConfig } = useAnalyticsData();
+  const { site, statsConfig } = useAnalyticsData();
   const { post, isPostLoading, postId } = usePostAnalytics();
   const { hasNewsletterAnalytics } = useEmailSendingStatusContext();
   const canManageGiftLink = useCanManageGiftLink(post);
   const editorPath = `/editor/post/${postId}`;
-
-  // Under the title, Recent posts' byline: "By Aron Lemke · 9 Nov" ("Sent
-  // 9 Nov" for an email-only post). The full publish and send details, and
-  // a send in progress, are in Overview's right column.
-  const bylineAuthors = (post?.authors ?? [])
-    .map((author) => author.name)
-    .filter(Boolean)
-    .join(', ');
-  const bylineDate =
-    post?.published_at && formatDisplayDate(post.published_at, getSiteTimezone(settings));
 
   // Track once per open — canManageGiftLink can flip while the modal is open
   // (current-user query resolving), which must not re-fire the event.
@@ -211,29 +278,6 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
     return tabs;
   }, [post, webAnalyticsEnabled, membersTrackSources, hasNewsletterAnalytics]);
 
-  const handleDeletePost = () => {
-    if (!post) {
-      return;
-    }
-    setShowDeleteDialog(true);
-  };
-
-  const performDelete = async () => {
-    if (!post) {
-      return;
-    }
-    try {
-      await deletePost({ id: postId });
-      // `refetchType: 'none'`: this screen's own read of the post is still mounted.
-      void queryClient.invalidateQueries({ queryKey: [postsDataType], refetchType: 'none' });
-      setShowDeleteDialog(false);
-      // Navigate back to posts list
-      navigate('/posts/');
-    } catch (e) {
-      handleError(e);
-    }
-  };
-
   const shareAction = !post?.email_only && (
     <PostShareModal
       author={post?.authors?.[0]?.name || ''}
@@ -254,57 +298,78 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
         setIsGiftLinkOpen(true);
       }}
     >
-      <PageHeader.Action label="Share" iconOnly onClick={() => setIsShareOpen(true)}>
+      <Button variant="outline" onClick={() => setIsShareOpen(true)}>
         <LucideIcon.Share />
-      </PageHeader.Action>
+        Share
+      </Button>
     </PostShareModal>
   );
 
+  const performDelete = async () => {
+    if (!post) {
+      return;
+    }
+    try {
+      await deletePost({ id: postId });
+      // `refetchType: 'none'`: this screen's own read of the post is still mounted.
+      void queryClient.invalidateQueries({ queryKey: [postsDataType], refetchType: 'none' });
+      setShowDeleteDialog(false);
+      navigate('/posts/');
+    } catch (e) {
+      handleError(e);
+    }
+  };
+
+  // Member detail's actions menu (member-actions-menu.tsx): the same
+  // subtle ⋯ button, before the main action
   const moreActions = (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <PageHeader.Action label="More post actions" iconOnly>
-            <LucideIcon.Ellipsis />
-          </PageHeader.Action>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuGroup>
-            <DropdownMenuItem asChild>
-              <a href={post?.url} rel="noopener noreferrer" target="_blank">
-                <LucideIcon.ExternalLink />
-                View in browser
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => {
-                navigate(editorPath, {
-                  state: editorReturnState(`${location.pathname}${location.search}`),
-                });
-              }}
-            >
-              <LucideIcon.Pen />
-              Edit post
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onClick={handleDeletePost}
-            >
-              <LucideIcon.Trash />
-              Delete post
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          aria-label="Post actions"
+          className="size-(--control-height)"
+          size="icon"
+          variant="subtle"
+        >
+          <LucideIcon.Ellipsis size={16} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            onClick={() => {
+              navigate(editorPath, {
+                state: editorReturnState(`${location.pathname}${location.search}`),
+              });
+            }}
+          >
+            <LucideIcon.Pen />
+            Edit post
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <a href={post?.url} rel="noopener noreferrer" target="_blank">
+              <LucideIcon.ExternalLink />
+              View in browser
+            </a>
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            className="text-destructive focus:text-destructive"
+            onClick={() => setShowDeleteDialog(true)}
+          >
+            <LucideIcon.Trash />
+            Delete post
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
   return (
     <>
-      <HeaderChrome sticky={largeTitles}>
+      <HeaderChrome ref={chromeRef} sticky={largeTitles}>
         <header
           className={cn(
             'z-50 -mx-(--page-gutter)',
@@ -318,7 +383,8 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
             )}
             data-header="header"
           >
-            <div className={cn('flex w-full flex-col', largeTitles ? 'gap-1' : 'gap-6')}>
+            {/* 16px between the breadcrumbs and the post's row */}
+            <div className="flex w-full flex-col gap-4">
               <div className="flex w-full flex-col flex-wrap justify-between md:flex-row md:items-center">
                 <Breadcrumb>
                   <BreadcrumbList>
@@ -339,14 +405,36 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
                     </BreadcrumbItem>
                   </BreadcrumbList>
                 </Breadcrumb>
+                {/* Readers right now, then the actions, in line with the
+                    breadcrumbs as member detail's */}
+                {post && (
+                  <div className="flex items-center gap-2">
+                    {webAnalyticsEnabled && !post.email_only && (
+                      <div className="mr-3">
+                        <ReadingNow count={activeVisitors} isLoading={isActiveVisitorsLoading} />
+                      </div>
+                    )}
+                    {moreActions}
+                    {shareAction}
+                  </div>
+                )}
               </div>
               {!isPostLoading && (
-                // The post's row: its image and title, with the reading count and
-                // actions at the right, centred on them
-                <div className="flex items-start gap-6 md:items-center">
+                // The post's row: its image and title. The tabs 24px under it
+                // (8px here, 16px above the tabs). The image 173px wide, 108px
+                // tall, 64px wide and the title one line once the header sticks.
+                <div
+                  className={cn(
+                    'flex items-start gap-6 transition-[padding] duration-200 ease-out motion-reduce:transition-none md:items-center',
+                    !condensed && 'pb-2',
+                  )}
+                >
                   {post?.feature_image && (
                     <div
-                      className="aspect-[16/10] w-full max-w-[100px] rounded-md bg-cover bg-center md:max-w-[132px]"
+                      className={cn(
+                        'aspect-[16/10] w-full shrink-0 rounded-sm bg-cover bg-center transition-[max-width] duration-200 ease-out motion-reduce:transition-none',
+                        condensed ? 'max-w-[64px]' : 'max-w-[160px] md:max-w-[173px]',
+                      )}
                       style={{
                         backgroundImage: `url(${post.feature_image})`,
                       }}
@@ -355,31 +443,20 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
                   <div className="min-w-0 flex-1">
                     <H1
                       className={cn(
-                        '-ml-px max-w-[920px] indent-0',
+                        '-ml-px indent-0 transition-[font-size] duration-200 ease-out motion-reduce:transition-none',
+                        condensed ? 'truncate' : 'max-w-[720px] text-balance',
                         largeTitles
-                          ? 'text-[length:var(--large-title-size-sm)]! leading-[1.15]! font-title! tracking-[-0.025em]!'
+                          ? condensed
+                            ? // The collapsed title of list pages' headers, as
+                              // Analytics' (Shade's PageHeader.Title)
+                              'text-lg! leading-[1.15]! font-semibold! tracking-[0.1px]!'
+                            : 'text-[length:var(--large-title-size-sm)]! leading-[1.15]! font-title! tracking-[-0.025em]!'
                           : '!text-xl md:leading-[1.2em]',
                       )}
                       data-header="header-title"
                     >
                       {post?.title}
                     </H1>
-                    {(bylineAuthors || bylineDate) && (
-                      <p className="py-1 text-base text-muted-foreground">
-                        {bylineAuthors && <>By {bylineAuthors}</>}
-                        {bylineAuthors && bylineDate && <> &middot; </>}
-                        {bylineDate && (post?.email_only ? `Sent ${bylineDate}` : bylineDate)}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-4">
-                    {webAnalyticsEnabled && !post?.email_only && (
-                      <ReadingNow count={activeVisitors} isLoading={isActiveVisitorsLoading} />
-                    )}
-                    <PageHeader.ActionGroup>
-                      {moreActions}
-                      {shareAction}
-                    </PageHeader.ActionGroup>
                   </div>
                 </div>
               )}
@@ -388,7 +465,9 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
         </header>
         <Navbar
           className={cn(
-            '-mb-8 transform-gpu flex-col items-start gap-y-0 border-none py-8 lg:flex-row lg:items-center',
+            'transform-gpu flex-col items-start gap-y-0 border-none pb-4 transition-[padding] duration-200 ease-out motion-reduce:transition-none lg:flex-row lg:items-center',
+            // Collapsed, closer to the one-line title
+            condensed ? 'pt-2' : 'pt-4',
             largeTitles
               ? 'bg-background'
               : 'sticky top-0 z-50 bg-white/70 backdrop-blur-md dark:bg-background',

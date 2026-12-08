@@ -2,7 +2,7 @@ import '@/shaping/explorations/exploration-1/web-traffic.css';
 import './web-traffic.css';
 import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import LocationsCard from '@/analytics/views/stats/locations/components/locations-card';
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
 import StatsFilter from '@/shared/analytics/stats-filter';
 import StatsHeader from '@/analytics/views/stats/layout/stats-header';
@@ -16,7 +16,6 @@ import { useTinybirdQuery } from '@tryghost/admin-x-framework';
 import { STATS_DEFAULT_SOURCE_ICON_URL } from '@/shared/analytics/constants';
 import { CONTENT_TYPES } from '@/analytics/utils/content-helpers';
 import { createFilter } from '@tryghost/shade/patterns';
-import { getScrollParent } from '@tryghost/shade/utils';
 import { formatQueryDate, getRangeDates } from '@/shared/analytics/chart-helpers';
 import { getAudienceFromFilterValues, getAudienceQueryParam } from '@/shared/analytics/audience';
 import { ANALYTICS_FILTER_FIELDS, useFilterParams } from '@/shared/analytics/use-filter-params';
@@ -31,11 +30,36 @@ import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 // between sections, and labels in stat-label's 13px secondary text
 // (web-traffic.css).
 
+// The nearest ancestor that scrolls (Admin's main column)
+const getScrollParent = (element: Element | null): HTMLElement | null => {
+  let node = element?.parentElement ?? null;
+  while (node) {
+    const { overflowY } = getComputedStyle(node);
+    if (/auto|scroll/.test(overflowY) && node.scrollHeight > node.clientHeight) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+};
+
+// The last data loaded, kept up while the next loads: a new filter is a new
+// query with nothing in it yet, and its skeletons would shorten the page,
+// pull the scroll position up and move what was clicked
+const useLastLoaded = <T,>(data: T | null): T | null => {
+  // Kept in state, set while rendering (React's way of storing a value
+  // from a previous render), not a ref, which rendering can't read
+  const [last, setLast] = useState(data);
+  if (data && data !== last) {
+    setLast(data);
+  }
+  return data ?? last;
+};
+
 const WebOpenLayout: React.FC = () => {
   const { range } = useAnalytics();
   const { statsConfig, isLoading: isConfigLoading, site } = useAnalyticsData();
   const { startDate, endDate, timezone } = getRangeDates(range);
-  const containerRef = useRef<HTMLDivElement>(null);
 
   const { filters: analyticsFilters, setFilters: setAnalyticsFilters } = useFilterParams({
     supportedFields: ANALYTICS_FILTER_FIELDS,
@@ -46,13 +70,6 @@ const WebOpenLayout: React.FC = () => {
     const audienceFilter = analyticsFilters.find((f) => f.field === 'audience');
     return getAudienceFromFilterValues(audienceFilter?.values as string[] | undefined);
   }, [analyticsFilters]);
-
-  const scrollToTop = useCallback(() => {
-    const scrollContainer = getScrollParent(containerRef.current);
-    if (scrollContainer) {
-      scrollContainer.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  }, []);
 
   // As web.tsx: filters to Tinybird params
   const filterParams = useMemo(() => {
@@ -81,8 +98,40 @@ const WebOpenLayout: React.FC = () => {
     return params;
   }, [analyticsFilters]);
 
+  // Applies the clicked source's or country's filter and leaves the page
+  // where it is (today's Web traffic scrolls to the top). The header is
+  // sticky, not fixed, so it keeps its place in the page: the filter row it
+  // gains pushes everything under it down. Chrome sometimes scrolls to make
+  // up for it, Safari never does, so the page scrolls by the header's growth
+  // itself (with the browser's own make-up turned off, so it isn't doubled)
+  const headerHeightBeforeFilter = useRef<number | null>(null);
+
+  useEffect(() => {
+    const scroller = getScrollParent(document.querySelector('[data-analytics-header]'));
+    if (!scroller) {
+      return;
+    }
+    scroller.style.overflowAnchor = 'none';
+    return () => {
+      scroller.style.overflowAnchor = '';
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const before = headerHeightBeforeFilter.current;
+    headerHeightBeforeFilter.current = null;
+    const header = document.querySelector('[data-analytics-header]');
+    const scroller = getScrollParent(header);
+    if (before === null || !header || !scroller) {
+      return;
+    }
+    scroller.scrollTop += header.getBoundingClientRect().height - before;
+  }, [analyticsFilters]);
+
   const handleFilterClick = useCallback(
     (field: string, value: string) => {
+      const header = document.querySelector('[data-analytics-header]');
+      headerHeightBeforeFilter.current = header ? header.getBoundingClientRect().height : null;
       setAnalyticsFilters((prevFilters) => {
         const existingFilter = prevFilters.find((f) => f.field === field);
         if (existingFilter) {
@@ -90,9 +139,8 @@ const WebOpenLayout: React.FC = () => {
         }
         return [...prevFilters, createFilter(field, 'is', [value])];
       });
-      scrollToTop();
     },
-    [setAnalyticsFilters, scrollToTop],
+    [setAnalyticsFilters],
   );
 
   const params = useMemo(
@@ -107,21 +155,27 @@ const WebOpenLayout: React.FC = () => {
     [statsConfig?.id, startDate, endDate, timezone, audience, filterParams],
   );
 
-  const { data: kpiData, loading: kpiLoading } = useTinybirdQuery({
+  const kpiQuery = useTinybirdQuery({
     endpoint: 'api_kpis',
     statsConfig,
     params,
   });
-  const { data: sourcesData, loading: isSourcesLoading } = useTinybirdQuery({
+  const sourcesQuery = useTinybirdQuery({
     endpoint: 'api_top_sources',
     statsConfig,
     params,
   });
-  const { data: locationsData, loading: isLocationsLoading } = useTinybirdQuery({
+  const locationsQuery = useTinybirdQuery({
     endpoint: 'api_top_locations',
     statsConfig,
     params,
   });
+  const kpiData = useLastLoaded(kpiQuery.data);
+  const sourcesData = useLastLoaded(sourcesQuery.data);
+  const locationsData = useLastLoaded(locationsQuery.data);
+  const kpiLoading = kpiQuery.loading && !kpiData;
+  const isSourcesLoading = sourcesQuery.loading && !sourcesData;
+  const isLocationsLoading = locationsQuery.loading && !locationsData;
 
   const totalVisitors = kpiData?.length
     ? kpiData.reduce((sum, item) => sum + Number(item.visits), 0)
@@ -129,7 +183,7 @@ const WebOpenLayout: React.FC = () => {
   const hasFilters = analyticsFilters.length > 0;
 
   return (
-    <StatsLayout ref={containerRef}>
+    <StatsLayout>
       <StatsHeader>
         {hasFilters && (
           <NavbarActions>
@@ -155,7 +209,7 @@ const WebOpenLayout: React.FC = () => {
               title in the 21px section-heading over a hairline
               (web-traffic.css), 72px between sections, no rules between
               them. Member detail's columns: Posts fills the space, down the
-              height of the other two, with room for its long titles; Pages
+              height of the other two, its titles on one line, truncated; Pages
               and Sources stacked in a 320px column on the right, as wide as
               member detail's sidebar (Engagement). A vertical hairline
               between them, 40px either side. Then Locations on its own row,
@@ -172,7 +226,7 @@ const WebOpenLayout: React.FC = () => {
                   range={range}
                   title="Posts"
                   totalVisitors={totalVisitors}
-                  wrapTitles
+                  bars
                 />
               </div>
               {/* 360px: the 320px column plus its 40px left of the hairline */}
@@ -185,6 +239,7 @@ const WebOpenLayout: React.FC = () => {
                   range={range}
                   title="Pages"
                   totalVisitors={totalVisitors}
+                  bars
                 />
                 <SourcesCard
                   data={sourcesData}
@@ -195,6 +250,7 @@ const WebOpenLayout: React.FC = () => {
                   siteIcon={site.icon}
                   siteUrl={site.url}
                   totalVisitors={totalVisitors}
+                  bars
                   onSourceClick={(source) => handleFilterClick('source', source)}
                 />
               </div>

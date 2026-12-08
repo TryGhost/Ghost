@@ -1,0 +1,16 @@
+/* EXPLORATION ONLY (shaping/explorations): Exploration 3, Overview.
+   Exploration 1's Overview (exploration-1/overview.tsx) in its Web traffic's
+   member detail styles (web-traffic.css). */
+
+/* The stat cards' labels in member detail's 13px stat-label, as Web
+   traffic's, in place of Exploration 1's 14px (exploration-1/exploration.css).
+   Their colour already matches, and still darkens on hover. */
+[data-shaping-view='exploration-3'] [data-overview-kpis] .analytics-proto\:font-mono {
+  font-size: 13px;
+}
+
+/* 72px between sections, as member detail and the other tabs (gap-18), in
+   place of Exploration 1's 60px */
+[data-shaping-view='exploration-3'] [data-stats-content]:has([data-overview-kpis]) {
+  row-gap: 7.2rem;
+}

@@ -82,11 +82,12 @@ const LatestAndTopPosts: React.FC = () => {
   );
 };
 
-// The screen, with the section between the stat cards and the help links
-// swappable: Exploration 3 passes its Recent posts instead
-export const OverviewExploration: React.FC<{ postsSection?: React.ReactNode }> = ({
-  postsSection = <LatestAndTopPosts />,
-}) => {
+// The screen, with the section between the stat cards and the help links,
+// and the help links, swappable: Exploration 3 passes its own
+export const OverviewExploration: React.FC<{
+  postsSection?: React.ReactNode;
+  helpSection?: React.ReactNode;
+}> = ({ postsSection = <LatestAndTopPosts />, helpSection = <HelpBanners /> }) => {
   const paidMembersEnabled = usePaidMembersEnabled();
   const { range } = useAnalytics();
   const { statsConfig, isLoading: isConfigLoading } = useAnalyticsData();
@@ -261,7 +262,7 @@ export const OverviewExploration: React.FC<{ postsSection?: React.ReactNode }> =
         {postsSection}
         {/* EXPLORATION: the help links as a banner and a card, on the same
             thirds (help-banners.tsx). No "Grow your audience" title for now. */}
-        <HelpBanners />
+        {helpSection}
       </StatsView>
     </StatsLayout>
   );

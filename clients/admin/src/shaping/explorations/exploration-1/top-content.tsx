@@ -5,6 +5,7 @@ import {
   CardHeader,
   CardTitle,
   DataList,
+  DataListBar,
   DataListBody,
   DataListHead,
   DataListHeader,
@@ -72,6 +73,9 @@ interface TopContentTableProps {
   // EXPLORATION: titles wrap to two lines before cutting off (long post
   // titles), instead of one
   wrapTitles?: boolean;
+  // EXPLORATION: today's bar behind each row, its share of the visitors
+  // (Exploration 3); off, no bar
+  bars?: boolean;
 }
 
 const TopContentTable: React.FC<TopContentTableProps> = ({
@@ -79,6 +83,7 @@ const TopContentTable: React.FC<TopContentTableProps> = ({
   data,
   contentType,
   wrapTitles = false,
+  bars = false,
 }) => {
   const navigate = useNavigate();
   const { site } = useAnalyticsData();
@@ -116,6 +121,13 @@ const TopContentTable: React.FC<TopContentTableProps> = ({
               className={`group/row ${isClickable && 'hover:cursor-pointer'}`}
               onClick={clickHandler}
             >
+              {bars && (
+                <DataListBar
+                  style={{
+                    width: `${row.percentage ? Math.round(row.percentage * 100) : 0}%`,
+                  }}
+                />
+              )}
               <DataListItemContent className="group-hover/datalist:max-w-[calc(100%-140px)]">
                 <div className="flex items-center space-x-2 overflow-hidden">
                   {/* EXPLORATION: each row's type, with the left nav's icons
@@ -147,8 +159,8 @@ const TopContentTable: React.FC<TopContentTableProps> = ({
                   </div>
                 </div>
               </DataListItemContent>
-              {/* EXPLORATION: no bar behind the row; the percentage slides in
-                  on hover, as today */}
+              {/* EXPLORATION: no bar behind the row unless `bars`; the
+                  percentage slides in on hover, as today */}
               <DataListItemValue>
                 <DataListItemValueAbs>{formatNumber(Number(row.visits))}</DataListItemValueAbs>
                 <DataListItemValuePerc>
@@ -176,6 +188,7 @@ interface TopContentProps {
   // wrapping to two lines
   limit?: number;
   wrapTitles?: boolean;
+  bars?: boolean;
 }
 
 const TopContent: React.FC<TopContentProps> = ({
@@ -187,6 +200,7 @@ const TopContent: React.FC<TopContentProps> = ({
   title,
   limit = 6,
   wrapTitles = false,
+  bars = false,
 }) => {
   const { startDate, endDate, timezone } = getRangeDates(range);
   const [pickedContentType, setSelectedContentType] = useState<ContentType>(
@@ -219,9 +233,19 @@ const TopContent: React.FC<TopContentProps> = ({
   }, [startDate, endDate, timezone, audience, selectedContentType, filterParams]);
 
   // Get filtered content data
-  const { data: topContentData, isLoading: isLoading } = useTopContent({
+  const { data: freshTopContentData, isLoading: isFetching } = useTopContent({
     searchParams: queryParams,
   });
+
+  // EXPLORATION: keeps the last list up while a new filter loads, as Sources
+  // and Locations do, rather than a skeleton of another height that moves
+  // the page under the reader
+  const [lastTopContentData, setLastTopContentData] = useState(freshTopContentData);
+  if (freshTopContentData && freshTopContentData !== lastTopContentData) {
+    setLastTopContentData(freshTopContentData);
+  }
+  const topContentData = freshTopContentData ?? lastTopContentData;
+  const isLoading = isFetching && !topContentData;
 
   // Transform data for display
   const transformedData = useMemo((): UnifiedContentData[] | null => {
@@ -301,6 +325,7 @@ const TopContent: React.FC<TopContentProps> = ({
           <SkeletonTable className="mt-3" />
         ) : topContent.length > 0 ? (
           <TopContentTable
+            bars={bars}
             contentType={selectedContentType}
             data={topContent}
             range={range}
@@ -324,6 +349,7 @@ const TopContent: React.FC<TopContentProps> = ({
           </SheetHeader>
           <div className="group/datalist">
             <TopContentTable
+              bars={bars}
               contentType={selectedContentType}
               data={transformedData}
               range={range}

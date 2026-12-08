@@ -1,10 +1,13 @@
+import { cn } from '@tryghost/shade/utils';
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
-import GiftLinkModal from '@/posts/analytics/modals/gift-link-modal';
 import Sidebar from './sidebar';
 import NewsletterSection from './newsletter-section';
 import PostAnalyticsContent from '@/posts/analytics/components/post-analytics-content';
 import PostAnalyticsHeader from '@/posts/analytics/components/post-analytics-header';
 import WebSection from './web-section';
+import GrowthSection from './growth-section';
+import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
+import { TopLinksList } from './newsletter-section';
 import { BarChartLoadingIndicator } from '@tryghost/shade/components';
 import { KPI_METRICS } from '@/posts/analytics/web/components/kpi-metrics';
 import { type KpiDataItem } from '@/posts/analytics/utils/kpi-helpers';
@@ -28,7 +31,7 @@ import {
   useWebAnalyticsEnabled,
 } from '@tryghost/admin-x-framework/api/settings';
 import { useCanManageGiftLink } from '@/posts/analytics/hooks/use-can-manage-gift-link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useGiftLinkUsage } from '@/posts/analytics/hooks/use-gift-link-usage';
 import { usePostReferrers } from '@/posts/analytics/hooks/use-post-referrers';
 import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
@@ -44,7 +47,7 @@ import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-st
 
 const PostAnalyticsOverview: React.FC = () => {
   const navigate = useNavigate();
-  const { statsConfig, isLoading: isConfigLoading } = useAnalyticsData();
+  const { statsConfig, isLoading: isConfigLoading, site } = useAnalyticsData();
   const { post, isPostLoading, postId } = usePostAnalytics();
   const { totals, isLoading: isTotalsLoading, currencySymbol } = usePostReferrers(postId);
   const emailTrackClicksEnabled = useEmailTrackClicks();
@@ -52,7 +55,8 @@ const PostAnalyticsOverview: React.FC = () => {
   const membersTrackSources = useMembersTrackSources();
   const paidMembersEnabled = usePaidMembersEnabled();
   const webAnalyticsEnabled = useWebAnalyticsEnabled();
-  const { hasNewsletterAnalytics, isStatusLoading } = useEmailSendingStatusContext();
+  const { hasNewsletterAnalytics, isStatusLoading, isNewsletterDataHidden } =
+    useEmailSendingStatusContext();
 
   const canManageGiftLink = useCanManageGiftLink(post);
   const {
@@ -67,7 +71,6 @@ const PostAnalyticsOverview: React.FC = () => {
     tokenError: giftTokenError,
     enabled: canManageGiftLink,
   });
-  const [isGiftLinkOpen, setIsGiftLinkOpen] = useState(false);
 
   // The date read out first, so the memo depends on it alone (the React
   // Compiler lint)
@@ -140,6 +143,13 @@ const PostAnalyticsOverview: React.FC = () => {
     hasNewsletterAnalytics && emailTrackOpensEnabled && emailTrackClicksEnabled;
   const showWebSection = !post?.email_only && webAnalyticsEnabled;
   const showGrowthSection = membersTrackSources;
+  // Sources and the top clicked links sit side by side when the post has
+  // both; once the email's numbers can show (not mid-send)
+  const listsSideBySide = showWebSection && showNewsletterSection && !isNewsletterDataHidden;
+  const totalSourcesVisits = useMemo(
+    () => (sourcesData ?? []).reduce((sum, source) => sum + Number(source.visits || 0), 0),
+    [sourcesData],
+  );
   const showGiftLinkCard = Boolean(canManageGiftLink && post && webAnalyticsEnabled);
 
   // As the real Overview: a published-only post without web analytics goes
@@ -163,14 +173,14 @@ const PostAnalyticsOverview: React.FC = () => {
   return (
     <>
       <PostAnalyticsHeader currentTab="Overview" />
-      <PostAnalyticsContent>
+      <PostAnalyticsContent className="pt-11">
         {/* Member detail's two columns: the main one fills the space, 80px
             from a 320px column on the right (stacked below lg). The right
             column always shows, with at least the post's details. */}
-        <div className="flex flex-1 flex-col gap-8 lg:flex-row lg:items-start lg:gap-20">
+        <div className="flex flex-1 flex-col gap-8 [--text-section-heading:var(--text-section-heading-lg)] lg:flex-row lg:items-start lg:gap-20">
           {/* 72px between sections; section titles 21px, as in member
               detail's main column */}
-          <div className="flex min-w-0 flex-1 flex-col gap-18 [--text-section-heading:var(--text-section-heading-lg)]">
+          <div className="flex min-w-0 flex-1 flex-col gap-18">
             {!showWebSection && !showNewsletterSection && (
               <DisabledSourcesIndicator className="py-20" />
             )}
@@ -180,44 +190,85 @@ const PostAnalyticsOverview: React.FC = () => {
                 isLoading={kpiIsLoading || isSourcesLoading}
                 postId={postId}
                 range={displayChartRange}
+                showSources={!listsSideBySide}
                 sourcesData={sourcesData}
                 visitors={totalVisitors}
               />
             )}
-            {showNewsletterSection && (
-              <NewsletterSection
-                isLoading={isPostLoading || isStatusLoading}
-                post={post as Post}
-                postId={postId}
-              />
+            {/* Newsletter performance and Growth side by side, with a
+                hairline between them as the lists below (stacked below
+                lg) */}
+            {(showNewsletterSection || showGrowthSection) && (
+              <div
+                className={cn(
+                  'grid grid-cols-1 gap-18',
+                  showNewsletterSection && showGrowthSection && 'lg:grid-cols-2 lg:gap-0',
+                )}
+              >
+                {showNewsletterSection && (
+                  <div
+                    className={cn(
+                      'min-w-0',
+                      showGrowthSection && 'lg:border-r lg:border-border lg:pr-10',
+                    )}
+                  >
+                    <NewsletterSection
+                      isLoading={isPostLoading || isStatusLoading}
+                      post={post as Post}
+                      postId={postId}
+                      showLinks={!listsSideBySide}
+                    />
+                  </div>
+                )}
+                {showGrowthSection && (
+                  <div className={cn('min-w-0', showNewsletterSection && 'lg:pl-10')}>
+                    <GrowthSection
+                      currencySymbol={currencySymbol}
+                      isLoading={kpiIsLoading}
+                      paidMembersEnabled={Boolean(paidMembersEnabled)}
+                      postId={postId}
+                      totals={totals}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+            {/* With both, how readers found the post and what they clicked
+                in the email side by side, under both sections (stacked below
+                lg) */}
+            {listsSideBySide && (
+              <div className="exploration-3-web web-open-layout grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-0">
+                {/* A hairline between the two, 40px from each */}
+                <div className="min-w-0 lg:border-r lg:border-border lg:pr-10">
+                  <SourcesCard
+                    data={sourcesData}
+                    isLoading={kpiIsLoading || isSourcesLoading}
+                    limit={5}
+                    range={displayChartRange}
+                    siteIcon={site.icon}
+                    siteUrl={site.url}
+                    title="Sources"
+                    totalVisitors={totalSourcesVisits}
+                  />
+                </div>
+                <div className="min-w-0 lg:pl-10">
+                  <TopLinksList clicked={post?.count?.clicks || 0} postId={postId} />
+                </div>
+              </div>
             )}
           </div>
           {post && (
             <Sidebar
-              currencySymbol={currencySymbol}
               giftLinkVisits={giftLinkUsage?.visits}
+              giftToken={giftToken}
               isGiftLinkLoading={giftLinkUsageLoading}
-              isLoading={kpiIsLoading}
-              paidMembersEnabled={Boolean(paidMembersEnabled)}
               post={post}
               postId={postId}
               showGiftLink={showGiftLinkCard}
-              showGrowth={Boolean(showGrowthSection)}
-              totals={totals}
-              onShareGiftLink={() => setIsGiftLinkOpen(true)}
             />
           )}
         </div>
       </PostAnalyticsContent>
-      {showGiftLinkCard && (
-        <GiftLinkModal
-          key={postId}
-          open={isGiftLinkOpen}
-          postId={postId}
-          source="gift-link-card"
-          onOpenChange={setIsGiftLinkOpen}
-        />
-      )}
     </>
   );
 };

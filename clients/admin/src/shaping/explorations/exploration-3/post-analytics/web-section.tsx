@@ -1,5 +1,6 @@
 import './post-analytics.css';
 import '@/shaping/explorations/exploration-1/web-traffic.css';
+import '@/shaping/explorations/exploration-3/web-traffic.css';
 import React, { useMemo } from 'react';
 import SourcesCard from '@/shaping/explorations/exploration-1/sources-card';
 import { BarChartLoadingIndicator, Skeleton } from '@tryghost/shade/components';
@@ -22,6 +23,8 @@ interface WebSectionProps {
   range: number;
   isLoading: boolean;
   visitors: number;
+  // Off when Overview shows Sources beside the top clicked links instead
+  showSources?: boolean;
 }
 
 const WebSection: React.FC<WebSectionProps> = ({
@@ -31,6 +34,7 @@ const WebSection: React.FC<WebSectionProps> = ({
   isLoading,
   visitors,
   sourcesData,
+  showSources = true,
 }) => {
   const { site } = useAnalyticsData();
 
@@ -44,7 +48,7 @@ const WebSection: React.FC<WebSectionProps> = ({
       href={`#/posts/analytics/${postId}/web`}
       id="post-web-heading"
       testId="web-performance"
-      title="Web performance"
+      title="Web traffic"
     >
       <div className="flex flex-col gap-8">
         {/* The number, then the chart right under it: the chart's own 32px
@@ -84,18 +88,20 @@ const WebSection: React.FC<WebSectionProps> = ({
             up by web-traffic.css under .web-open-layout): a 17px title with
             the up-right "View all" arrow (the full list in a sheet),
             "Visitors" at the right, then the rows, with no bars */}
-        <div className="web-open-layout">
-          <SourcesCard
-            data={sourcesData}
-            isLoading={isLoading}
-            limit={5}
-            range={range}
-            siteIcon={site.icon}
-            siteUrl={site.url}
-            title="How readers found this post"
-            totalVisitors={totalSourcesVisits}
-          />
-        </div>
+        {showSources && (
+          <div className="web-open-layout">
+            <SourcesCard
+              data={sourcesData}
+              isLoading={isLoading}
+              limit={5}
+              range={range}
+              siteIcon={site.icon}
+              siteUrl={site.url}
+              title="How readers found this post"
+              totalVisitors={totalSourcesVisits}
+            />
+          </div>
+        )}
       </div>
     </Section>
   );

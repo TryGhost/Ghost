@@ -26,13 +26,28 @@ export const lazyPostAnalyticsRoot = async () => {
 };
 
 export const postAnalyticsRouteChildren: RouteObject[] = [
-  // SHAPING PROTOTYPE ONLY: was import('./overview/overview'); swaps in an
-  // exploration's Overview (see src/shaping/README.md)
+  // SHAPING PROTOTYPE ONLY: each was its screen's own import (./overview/
+  // overview, ./web/web, ./growth/growth, ./newsletter/newsletter); swaps in
+  // an exploration's version (see src/shaping/README.md)
   { path: '', lazy: lazyComponent(() => import('@/shaping/patterns/post-analytics-swap')) },
-  { path: 'web', lazy: lazyComponent(() => import('./web/web')) },
-  { path: 'growth', lazy: lazyComponent(() => import('./growth/growth')) },
+  {
+    path: 'web',
+    lazy: lazyComponent(() =>
+      import('@/shaping/patterns/post-analytics-swap').then((m) => ({ default: m.PostWebSwap })),
+    ),
+  },
+  {
+    path: 'growth',
+    lazy: lazyComponent(() =>
+      import('@/shaping/patterns/post-analytics-swap').then((m) => ({ default: m.PostGrowthSwap })),
+    ),
+  },
   {
     path: 'newsletter',
-    lazy: lazyComponent(() => import('./newsletter/newsletter')),
+    lazy: lazyComponent(() =>
+      import('@/shaping/patterns/post-analytics-swap').then((m) => ({
+        default: m.PostNewsletterSwap,
+      })),
+    ),
   },
 ];

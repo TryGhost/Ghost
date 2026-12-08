@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   DataList,
+  DataListBar,
   DataListBody,
   DataListHead,
   DataListHeader,
@@ -48,6 +49,9 @@ interface SourcesTableProps {
   defaultSourceIconUrl?: string;
   tableHeader: boolean;
   onSourceClick?: (source: string) => void;
+  // EXPLORATION: today's bar behind each row, its share of the visitors
+  // (Exploration 3's Web traffic); off, no bar
+  bars?: boolean;
 }
 
 const SourcesTable: React.FC<SourcesTableProps> = ({
@@ -55,6 +59,7 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
   data,
   defaultSourceIconUrl = DEFAULT_SOURCE_ICON_URL,
   onSourceClick,
+  bars = false,
 }) => {
   const handleRowClick = (row: ProcessedSourceData) => {
     if (onSourceClick) {
@@ -84,6 +89,13 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
               data-testid={`source-row-${row.isDirectTraffic ? 'direct' : row.source}`}
               onClick={onSourceClick ? () => handleRowClick(row) : undefined}
             >
+              {bars && (
+                <DataListBar
+                  style={{
+                    width: `${row.percentage ? Math.round(row.percentage * 100) : 0}%`,
+                  }}
+                />
+              )}
               <DataListItemContent className="group-hover/datalist:max-w-[calc(100%-140px)]">
                 <div className="flex items-center space-x-4 overflow-hidden">
                   <div className="truncate font-medium">
@@ -145,6 +157,7 @@ interface SourcesCardProps {
   // The list's title ("Sources" on Web traffic; Exploration 3's post
   // analytics names it for the post)
   title?: string;
+  bars?: boolean;
 }
 
 export const SourcesCard: React.FC<SourcesCardProps> = ({
@@ -158,6 +171,7 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
   onSourceClick,
   limit = 6,
   title = 'Sources',
+  bars = false,
 }) => {
   // Process and group sources data with pre-computed icons and display values
   const processedData = React.useMemo(() => {
@@ -204,6 +218,7 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
           <SkeletonTable className="mt-3" />
         ) : topSources.length > 0 ? (
           <SourcesTable
+            bars={bars}
             data={topSources}
             defaultSourceIconUrl={defaultSourceIconUrl}
             range={range}
@@ -225,6 +240,7 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
           </SheetHeader>
           <div className="group/datalist">
             <SourcesTable
+              bars={bars}
               data={extendedData}
               defaultSourceIconUrl={defaultSourceIconUrl}
               range={range}

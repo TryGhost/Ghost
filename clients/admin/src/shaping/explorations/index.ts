@@ -16,6 +16,9 @@ import './exploration-4/exploration.css';
 // When a direction gets the go-ahead, it's rebuilt in release shape
 // (Planned) and its folder and entry are deleted.
 
+// A post's analytics tabs, past its Overview
+export type PostAnalyticsTab = 'web' | 'growth' | 'newsletter';
+
 export interface Exploration {
   id: string;
   label: string;
@@ -26,6 +29,8 @@ export interface Exploration {
   // sits outside /analytics, so it has its own swap point
   // (patterns/post-analytics-swap.tsx)
   postAnalyticsOverview?: React.LazyExoticComponent<React.FC>;
+  // Its versions of a post's other analytics tabs, swapped the same way
+  postAnalyticsScreens?: Partial<Record<PostAnalyticsTab, React.LazyExoticComponent<React.FC>>>;
   // Its version of the post analytics header, on every post analytics tab
   // (posts/analytics/components/post-analytics-header.tsx picks it)
   postAnalyticsHeader?: React.LazyExoticComponent<
@@ -66,8 +71,15 @@ export const EXPLORATIONS: Exploration[] = [
       ...exploration1.screens,
       '/analytics': lazy(() => import('./exploration-3/overview')),
       '/analytics/web': lazy(() => import('./exploration-3/web-traffic')),
+      '/analytics/newsletters': lazy(() => import('./exploration-3/newsletters')),
+      '/analytics/growth': lazy(() => import('./exploration-3/growth')),
     },
     postAnalyticsOverview: lazy(() => import('./exploration-3/post-analytics/overview')),
+    postAnalyticsScreens: {
+      web: lazy(() => import('./exploration-3/post-analytics/web')),
+      growth: lazy(() => import('./exploration-3/post-analytics/growth')),
+      newsletter: lazy(() => import('./exploration-3/post-analytics/newsletter')),
+    },
     postAnalyticsHeader: lazy(() => import('./exploration-3/post-analytics/header')),
     extends: 'exploration-1',
   },

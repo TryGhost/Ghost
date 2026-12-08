@@ -202,6 +202,12 @@ const createWorld = (scenario: FakeScenarioId) => {
       .filter((row) => row.views > 0)
       .sort((a, b) => b.views - a.views);
 
+  // The second post is members-only and the third paid-only, so their
+  // analytics show a gift link (gift links are for non-public posts); every
+  // other post is public
+  const visibilityOf = (index: number) =>
+    index === 1 ? 'members' : index === 2 ? 'paid' : 'public';
+
   const toPost = (post: FakePost) => {
     const index = posts.indexOf(post);
     const views = postViews(
@@ -226,7 +232,7 @@ const createWorld = (scenario: FakeScenarioId) => {
       created_at: timestamp(post.publishedOffset),
       updated_at: timestamp(post.publishedOffset),
       status: 'published',
-      visibility: 'public',
+      visibility: visibilityOf(index),
       email_only: false,
       authors: [{ id: 'proto-author', name: post.author, slug: 'proto-author' }],
       tags: [],
@@ -311,6 +317,10 @@ const tinybird = (world: World, pipe: string, params: URLSearchParams) => {
         };
       });
     }
+    case 'api_gift_link_visits':
+      return [
+        { gift_link: params.get('gift_link'), visits: total, views: Math.round(total * 1.2) },
+      ];
     case 'api_active_visitors':
       return [
         {
@@ -603,11 +613,11 @@ const ghostStats = async (world: World, path: string, params: URLSearchParams) =
     });
     const pageRows = [
       { pathname: '/', title: 'Homepage', visits: Math.round(visits * 0.18) },
-      page('/about/', 'About', 0.04),
-      page('/start/', 'Start here', 0.032),
-      page('/newsletter/', 'Newsletter', 0.027),
-      page('/membership/', 'Membership', 0.02),
-      page('/contact/', 'Contact', 0.01),
+      page('/about/', 'About', 0.06),
+      page('/start/', 'Start here', 0.017),
+      page('/newsletter/', 'Newsletter', 0.011),
+      page('/membership/', 'Membership', 0.007),
+      page('/contact/', 'Contact', 0.003),
     ].map((row) => ({ url_exists: true, ...row }));
     const stats = [
       ...(type === 'page' ? [] : postRows),
@@ -803,6 +813,8 @@ const posts = (world: World, params: URLSearchParams) => {
 
 export const fakeResponseFor = (scenario: FakeScenarioId) => {
   const world = createWorld(scenario);
+  // Each made-up post's gift link resets, for this page load
+  const giftLinkResets = new Map<string, number>();
 
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
@@ -835,6 +847,24 @@ export const fakeResponseFor = (scenario: FakeScenarioId) => {
         return withForcedSettings(await fetchReal(request));
       }
       return undefined;
+    }
+
+    const giftLinkMatch = path.match(/^posts\/(proto-post-\d+)\/gift_links$/);
+    if (giftLinkMatch && world.postById(giftLinkMatch[1])) {
+      // Read and ensure return the current link; POST (Reset) mints a new one
+      const postId = giftLinkMatch[1];
+      if (request.method === 'POST') {
+        giftLinkResets.set(postId, (giftLinkResets.get(postId) ?? 0) + 1);
+      }
+      const resets = giftLinkResets.get(postId) ?? 0;
+      return json({
+        gift_links: [
+          {
+            token: `proto-gift-${postId}${resets ? `-${resets}` : ''}`,
+            created_at: timestamp(resets ? 0 : 3),
+          },
+        ],
+      });
     }
 
     if (request.method !== 'GET') {

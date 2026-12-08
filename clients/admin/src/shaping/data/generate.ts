@@ -195,13 +195,16 @@ export const postsOf = (profile: Profile): FakePost[] => {
 };
 
 // A post's share of the site's traffic: recent posts and the first few
-// ranks take most of it.
-const postShare = (index: number) => 0.2 * Math.pow(0.68, index) + 0.004;
+// ranks take most of it, and a few break out well beyond the rest (picked
+// up somewhere), so every list has clear winners at the top, as real ones do.
+const BREAKOUTS: Record<number, number> = { 1: 4.5, 4: 2.2, 9: 1.6 };
+const postShare = (index: number) =>
+  (0.2 * Math.pow(0.68, index) + 0.004) * (BREAKOUTS[index] ?? 1);
 
 export const postViews = (profile: Profile, post: FakePost, index: number, offsets: number[]) => {
   const live = offsets.filter((offset) => offset <= post.publishedOffset);
   const visits = totalVisits(profile, live);
-  return Math.round(visits * postShare(index) * (1 + wobble(`post-views:${post.id}`) * 0.2));
+  return Math.round(visits * postShare(index) * (1 + wobble(`post-views:${post.id}`) * 0.35));
 };
 
 export const postMembers = (profile: Profile, views: number, post: FakePost) => {
@@ -251,16 +254,16 @@ export const sendsOf = (profile: Profile): FakeSend[] =>
  * ------------------------------------------------------------------------ */
 
 export const SOURCES: Array<[string, number]> = [
-  ['google.com', 0.3],
-  ['', 0.22], // Direct
-  ['bsky.app', 0.09],
-  ['x.com', 0.06],
-  ['reddit.com', 0.06],
-  ['news.ycombinator.com', 0.04],
-  ['facebook.com', 0.04],
-  ['linkedin.com', 0.03],
-  ['duckduckgo.com', 0.03],
-  ['flipboard.com', 0.02],
+  ['google.com', 0.42],
+  ['', 0.19], // Direct
+  ['bsky.app', 0.06],
+  ['reddit.com', 0.035],
+  ['x.com', 0.025],
+  ['news.ycombinator.com', 0.02],
+  ['facebook.com', 0.014],
+  ['linkedin.com', 0.01],
+  ['duckduckgo.com', 0.008],
+  ['flipboard.com', 0.005],
 ];
 
 export const LOCATIONS: Array<[string, number]> = [
