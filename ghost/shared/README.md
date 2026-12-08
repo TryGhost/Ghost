@@ -24,7 +24,8 @@ Then generate it from the repository root, with a lowercase kebab-case name:
 pnpm gx generate shared-module sign-in-policy
 ```
 
-The generator refuses a name whose folder or test folder exists, or that
+The generator refuses a name if Git ignores any generated file, if the module
+or test folder already exists, or if the name
 clashes with a name bootstrap's `shared.ts`, the site dependencies or the
 composition bridge already uses. If a file it edits no longer has the shape it
 expects, it names the file and changes nothing; make the changes in both tables
@@ -220,12 +221,12 @@ should only shrink.
 
 ## Standard and legacy paths
 
-| Path                                                                       | Status                                                                                                                                                                                           |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A `defineService` root takes the module from `site`                        | Standard. New code uses it                                                                                                                                                                       |
-| A composition accessor in `core/composition/`                              | Legacy. Only for code that cannot take arguments yet                                                                                                                                             |
-| Importing the module at runtime outside bootstrap and other shared modules | Rejected by `pnpm lint:boundaries` in the code it scans. `ghost/test/`, `tools/gx` and `ghost/MigratorConfig.mts` are not scanned: follow the rule there by hand, except in a module's own tests |
-| Building the capability from its library in place                          | Not allowed; review rejects it                                                                                                                                                                   |
+| Path                                                                       | Status                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A `defineService` root takes the module from `site`                        | Standard. New code uses it                                                                                                                                                                                                                                                                 |
+| A composition accessor in `core/composition/`                              | Legacy. Only for code that cannot take arguments yet                                                                                                                                                                                                                                       |
+| Importing the module at runtime outside bootstrap and other shared modules | [Boundary lint](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments) checks contract source, not contract tests. Review contract tests, `ghost/test/`, `tools/gx` and `ghost/MigratorConfig.mts` by hand; a module's own unit tests may import its implementation |
+| Building the capability from its library in place                          | Not allowed; review rejects it                                                                                                                                                                                                                                                             |
 
 New code takes the module from the site dependencies, and a `defineService`
 root never imports an accessor. The accessors and the bridge stay until the

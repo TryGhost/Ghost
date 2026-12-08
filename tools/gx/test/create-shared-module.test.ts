@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   cpSync,
@@ -54,7 +54,8 @@ function copy(root: string, file: string) {
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), 'gx-shared-module-'));
   roots.push(root);
-  for (const file of [...wiredFiles, '.oxfmtrc.json']) {
+  execFileSync('git', ['init', '--quiet'], { cwd: root });
+  for (const file of [...wiredFiles, '.oxfmtrc.json', '.gitignore']) {
     copy(root, file);
   }
   mkdirSync(path.join(root, 'ghost/test/unit/shared'), { recursive: true });
@@ -97,6 +98,28 @@ test('creates the module, its test and its README', () => {
   assert.ok(entry.includes(`export const ${camel} = defineModule<`));
   assert.ok(entry.includes(`new ${pascal}(dependencies)`));
   assert.match(read(root, created[1]!), /logging: Logger;/);
+  execFileSync('git', ['add', '-A'], { cwd: root });
+  execFileSync('git', ['ls-files', '--error-unmatch', '--', ...created], { cwd: root });
+});
+
+test('refuses ignored output or an unreadable Git checkout without writing', () => {
+  const root = fixture();
+  const before = snapshot(root);
+  function refuses(candidate: string, diagnostic: string) {
+    assert.throws(
+      () => createSharedModule({ name: candidate, rootDir: root }),
+      (error: Error) => error.message.includes(diagnostic),
+    );
+    assert.deepEqual(snapshot(root), before);
+    assert.equal(existsSync(path.join(root, `ghost/shared/${candidate}`)), false);
+    assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${candidate}`)), false);
+  }
+  refuses('coverage-policy', 'ghost/shared/coverage-policy/index.ts');
+  const readme = `ghost/shared/${name}/README.md`;
+  writeFileSync(path.join(root, '.git/info/exclude'), `/${readme}\n`);
+  refuses(name, readme);
+  writeFileSync(path.join(root, '.git/config'), '[invalid config\n');
+  refuses(name, 'git check-ignore');
 });
 
 test('starts the module in startShared() and returns its interface', () => {

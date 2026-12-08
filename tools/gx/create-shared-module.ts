@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
   linkSync,
@@ -536,11 +537,22 @@ function generate(name: string, rootDir: string) {
     }
   }
   // Work out and format every file before writing, so a failure leaves the checkout untouched.
+  const files = templates(name);
+  const ignored = spawnSync('git', ['check-ignore', '--', ...Object.keys(files)], {
+    cwd: rootDir,
+    encoding: 'utf8',
+  });
+  if (ignored.status === 0) {
+    throw new Error(`Git ignores these generated files:\n${ignored.stdout.trimEnd()}`);
+  }
+  // Only status 1 means Git checked every path and none was ignored.
+  if (ignored.status !== 1) {
+    throw new Error(
+      `Cannot run git check-ignore: ${ignored.error?.message || ignored.stderr?.trim() || ignored.signal}`,
+    );
+  }
   const created = Object.fromEntries(
-    Object.entries(templates(name)).map(([file, content]) => [
-      file,
-      formatSource(rootDir, file, content),
-    ]),
+    Object.entries(files).map(([file, content]) => [file, formatSource(rootDir, file, content)]),
   );
   const edited = Object.fromEntries(
     Object.entries(wire(name, read)).map(([file, content]) => [
