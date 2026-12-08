@@ -284,6 +284,8 @@ knowledge_base:
         applyTo: 'ghost/core/server/api/**,packages/admin-api-schema/**'
       - files: 'docs/practices/database-migrations.md'
         applyTo: 'ghost/core/server/data/migrations/**,ghost/core/server/data/schema/**'
+      - files: 'docs/practices/code-style-guide.md'
+        applyTo: '**/*.{ts,tsx,js}'
       - files: 'docs/practices/error-handling.md'
         applyTo: 'ghost/core/server/**,clients/**/*.{js,jsx,ts,tsx}'
       - files: 'docs/practices/internationalization.md'
