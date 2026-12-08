@@ -5,6 +5,7 @@ const logging = require('@tryghost/logging');
 const PaymentsService = require('./services/payments-service');
 const TokenService = require('./services/token-service');
 const { lookupGeolocation } = require('../../../lib/geolocation');
+const { activeTraceparent } = require('../../../lib/tracing/trace-context');
 const MemberBREADService = require('./services/member-bread-service');
 const { MemberAccountService } = require('../account-service');
 const MemberRepository = require('./repositories/member-repository');
@@ -274,7 +275,7 @@ module.exports = function MembersAPI({
     return magicLinkService.sendMagicLink({
       email,
       type,
-      tokenData: Object.assign({ email, type }, tokenData),
+      tokenData: Object.assign({ email, type, traceparent: activeTraceparent() }, tokenData),
       referrer,
       includeOTC,
     });

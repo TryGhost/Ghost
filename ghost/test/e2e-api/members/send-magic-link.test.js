@@ -200,6 +200,29 @@ describe('sendMagicLink', function () {
     assert.equal(data.attribution.type, null);
   });
 
+  it('Carries the trace a request names in its traceparent in the magic link’s token, and none for a request that names none', async function () {
+    const traceparent = '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01';
+    const tokenDataFor = async (email, request) => {
+      await request.body({ email, emailType: 'signup' }).expectStatus(201);
+      const mail = mockManager.assert.sentEmail({ to: email });
+      const [url] = mail.text.match(/https?:\/\/[^\s]+/);
+      const token = new URL(url).searchParams.get('token');
+      return membersService.api.getTokenDataFromMagicLinkToken(token);
+    };
+
+    const traced = await tokenDataFor(
+      'traced-magic-link@test.com',
+      postWithIntegrityToken('/api/send-magic-link').header('traceparent', traceparent),
+    );
+    const untraced = await tokenDataFor(
+      'untraced-magic-link@test.com',
+      postWithIntegrityToken('/api/send-magic-link'),
+    );
+
+    assert.equal(traced.traceparent, traceparent);
+    assert.equal(Object.hasOwn(untraced, 'traceparent'), false);
+  });
+
   it('Creates a valid magic link with inbox links for Gmail', async function () {
     const email = 'test@gmail.com';
     const res = await postWithIntegrityToken('/api/send-magic-link')
