@@ -1,7 +1,22 @@
 import { t } from './i18n';
 
+type HumanReadableErrorDetail = {
+  property: string;
+  message: string;
+};
+
+type HumanReadableErrorOptions = {
+  code?: string | null | undefined;
+  property?: string | null | undefined;
+  details?: unknown;
+};
+
 export class HumanReadableError extends Error {
-  constructor(message, { code, property, details } = {}) {
+  declare code: string | null;
+  declare property: string | null;
+  declare details: HumanReadableErrorDetail[] | null;
+
+  constructor(message: string, { code, property, details }: HumanReadableErrorOptions = {}) {
     super(message);
     this.code = code ?? null;
     // Which part of the request the server refused, when it says (e.g. a custom field).
@@ -27,7 +42,7 @@ export class HumanReadableError extends Error {
    * @param {Response} res
    * @returns {HumanReadableError|undefined}
    */
-  static async fromApiResponse(res) {
+  static async fromApiResponse(res: Response) {
     // Bad request + Unprocessable + Too many requests
     if (res.status === 400 || res.status === 422 || res.status === 429) {
       try {
@@ -59,7 +74,7 @@ export class HumanReadableError extends Error {
   }
 }
 
-function fromErrorsJSON(json) {
+function fromErrorsJSON(json: { errors?: unknown }) {
   const error = Array.isArray(json.errors) ? json.errors[0] : null;
   if (!error?.message) {
     return undefined;
@@ -72,7 +87,23 @@ function fromErrorsJSON(json) {
   });
 }
 
-export const specialMessages = [];
+export const specialMessages: string[] = [];
+
+function hasErrorMessage(value: unknown): value is { message: string } {
+  if (
+    value === null ||
+    (typeof value !== 'object' && typeof value !== 'function') ||
+    !('message' in value) ||
+    !value.message
+  ) {
+    return false;
+  }
+  if (typeof value.message !== 'string') {
+    // The existing message formatter requires a string to look up its translation.
+    throw new TypeError('message.match is not a function');
+  }
+  return true;
+}
 
 /**
  * Attempt to return the best available message to the user, after translating it.
@@ -80,8 +111,11 @@ export const specialMessages = [];
  * Many "alreadyTranslatedDefaultMessages" are pretty vague, so we want to replace them with a more specific message
  * whenever one is available.
  */
-export function chooseBestErrorMessage(error, alreadyTranslatedDefaultMessage) {
-  const translateMessage = (message, number = null) => {
+export function chooseBestErrorMessage(
+  error: unknown,
+  alreadyTranslatedDefaultMessage?: string | null | undefined,
+) {
+  const translateMessage = (message: string, number: string | null = null) => {
     if (number) {
       return t(message, { number });
     } else {
@@ -91,7 +125,7 @@ export function chooseBestErrorMessage(error, alreadyTranslatedDefaultMessage) {
 
   const setupSpecialMessages = () => {
     // eslint-disable-next-line no-shadow
-    const t = (message) => specialMessages.push(message);
+    const t = (message: string) => specialMessages.push(message);
     if (specialMessages.length === 0) {
       // This formatting is intentionally weird. It causes the i18n-parser to pick these strings up.
       // Do not redefine this t. It's a local function and needs to stay that way.
@@ -115,7 +149,7 @@ export function chooseBestErrorMessage(error, alreadyTranslatedDefaultMessage) {
     }
   };
 
-  const isSpecialMessage = (message) => {
+  const isSpecialMessage = (message: string) => {
     if (specialMessages.length === 0) {
       setupSpecialMessages();
     }
@@ -125,7 +159,7 @@ export function chooseBestErrorMessage(error, alreadyTranslatedDefaultMessage) {
     return false;
   };
 
-  const prepareErrorMessage = (message = null) => {
+  const prepareErrorMessage = (message: string | null | undefined = null) => {
     // Check for a number in message, if found, replace the number with {number} and return the number.
     // Assumes there's only one number in the message.
     if (!message) {
@@ -142,12 +176,16 @@ export function chooseBestErrorMessage(error, alreadyTranslatedDefaultMessage) {
     return t('An error occurred');
   }
 
-  if (error instanceof HumanReadableError || error.message) {
+  if (error === null || error === undefined) {
+    throw new TypeError(`Cannot read properties of ${error} (reading 'message')`);
+  }
+
+  if (error instanceof HumanReadableError || hasErrorMessage(error)) {
     const { preparedMessage, number } = prepareErrorMessage(error.message);
     if (isSpecialMessage(preparedMessage)) {
       return translateMessage(preparedMessage, number);
     } else {
-      return alreadyTranslatedDefaultMessage || translateMessage(error?.message);
+      return alreadyTranslatedDefaultMessage || translateMessage(error.message);
     }
   } else {
     // use the default message if there's no error message

@@ -21,6 +21,21 @@ describe('error messages are set correctly', () => {
     vi.clearAllMocks();
   });
 
+  test('keeps the default and generic fallbacks for thrown values without a message', () => {
+    expect(chooseBestErrorMessage('network error', 'Try again')).toBe('Try again');
+    expect(chooseBestErrorMessage('network error')).toBe(
+      'translated An error occurred: network error',
+    );
+    expect(chooseBestErrorMessage(null)).toBe('translated An error occurred');
+    expect(() => chooseBestErrorMessage(null, 'Try again')).toThrow(TypeError);
+  });
+
+  test('handles thrown callables with messages and rejects malformed message values', () => {
+    const error = Object.assign(() => {}, { message: 'Invalid verification code' });
+    expect(chooseBestErrorMessage(error)).toBe('translated Invalid verification code');
+    expect(() => chooseBestErrorMessage({ message: 42 })).toThrow(TypeError);
+  });
+
   test('handles 400 error without defaultMessage', async () => {
     const error = new Response('{"errors":[{"message":"This is a 400 error"}]}', { status: 400 });
     const humanReadableError = await HumanReadableError.fromApiResponse(error);
