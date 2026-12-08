@@ -130,15 +130,30 @@ HeaderChrome.displayName = 'HeaderChrome';
 // flip it straight back
 const EXPAND_MARGIN = 160;
 
+// Each tab renders its own header, so whether it was collapsed, and where it
+// sticks, are kept here across tab switches for the post they belong to
+const collapseMemory: { postId?: string; collapsed: boolean; stickPoint?: number } = {
+  collapsed: false,
+};
+
 /**
  * True once the page scrolls past the point where the sticky header sticks,
  * measured once, and false again only well above it (EXPAND_MARGIN), so the
  * header changes once per crossing rather than on every scroll step. Scroll
  * anchoring is off on the scrolling container meanwhile, so the browser
  * doesn't shift the scroll as the header changes height.
+ *
+ * Switching tabs keeps it as it was: a collapsed header starts collapsed,
+ * with the page scrolled to where it sticks, and stays so until the next
+ * scroll.
  */
-const useStuck = (ref: React.RefObject<HTMLDivElement | null>, enabled: boolean) => {
-  const [stuck, setStuck] = useState(false);
+const useStuck = (
+  ref: React.RefObject<HTMLDivElement | null>,
+  enabled: boolean,
+  postId: string | undefined,
+) => {
+  const remembered = enabled && collapseMemory.postId === postId && collapseMemory.collapsed;
+  const [stuck, setStuck] = useState(remembered);
   useEffect(() => {
     const el = ref.current;
     if (!enabled || !el) {
@@ -153,19 +168,49 @@ const useStuck = (ref: React.RefObject<HTMLDivElement | null>, enabled: boolean)
     const containerTop = () => (scroller ? scroller.getBoundingClientRect().top : 0);
 
     // The scroll position where the header sticks: its place in the page,
-    // less its sticky `top`
+    // less its sticky `top`. Measured while it isn't stuck; once it is, its
+    // place is the sticky one, so the last measurement stands in
+    const stickyTop = parseFloat(getComputedStyle(el).top) || 0;
+    const offset = el.getBoundingClientRect().top - containerTop();
+    const isStuckNow = scrollTop() > 0 && offset <= stickyTop + 0.5;
     const stickPoint =
-      el.getBoundingClientRect().top -
-      containerTop() +
-      scrollTop() -
-      (parseFloat(getComputedStyle(el).top) || 0);
+      isStuckNow && collapseMemory.stickPoint !== undefined
+        ? collapseMemory.stickPoint
+        : offset + scrollTop() - stickyTop;
+    collapseMemory.stickPoint = stickPoint;
+    collapseMemory.postId = postId;
 
     const previousAnchor = scroller?.style.overflowAnchor ?? '';
     if (scroller) {
       scroller.style.overflowAnchor = 'none';
     }
 
-    let current = false;
+    // The page is always tall enough to scroll to where the header sticks,
+    // so every tab can collapse it, even a short one (Growth) or one whose
+    // content is still loading, and a collapsed header stays tight at the top
+    const page = el.parentElement;
+    const previousMinHeight = page?.style.minHeight ?? '';
+    const keepRoom = (on: boolean) => {
+      if (!page) {
+        return;
+      }
+      if (!on) {
+        page.style.minHeight = previousMinHeight;
+        return;
+      }
+      const viewport = scroller ? scroller.clientHeight : window.innerHeight;
+      const pageTop = page.getBoundingClientRect().top - containerTop() + scrollTop();
+      page.style.minHeight = `${Math.ceil(stickPoint + 1 + viewport - pageTop)}px`;
+    };
+
+    keepRoom(true);
+
+    let current = remembered;
+    // Arriving collapsed: scroll to where it sticks, if the page is above it
+    if (current && scrollTop() < stickPoint + 1) {
+      (scroller ?? window).scrollTo({ top: stickPoint + 1 });
+    }
+
     let frame = 0;
     const check = () => {
       frame = 0;
@@ -173,6 +218,7 @@ const useStuck = (ref: React.RefObject<HTMLDivElement | null>, enabled: boolean)
       const next = current ? top > Math.max(stickPoint - EXPAND_MARGIN, 1) : top > stickPoint;
       if (next !== current) {
         current = next;
+        collapseMemory.collapsed = next;
         setStuck(next);
       }
     };
@@ -181,17 +227,20 @@ const useStuck = (ref: React.RefObject<HTMLDivElement | null>, enabled: boolean)
         frame = requestAnimationFrame(check);
       }
     };
-    check();
+    if (!remembered) {
+      check();
+    }
     const target: HTMLElement | Window = scroller ?? window;
     target.addEventListener('scroll', schedule, { passive: true });
     return () => {
       target.removeEventListener('scroll', schedule);
       cancelAnimationFrame(frame);
+      keepRoom(false);
       if (scroller) {
         scroller.style.overflowAnchor = previousAnchor;
       }
     };
-  }, [ref, enabled]);
+  }, [ref, enabled, postId]);
   return stuck;
 };
 
@@ -210,7 +259,6 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
   // Once the header sticks, the image and title shrink and the title runs
   // to one truncated line
   const chromeRef = useRef<HTMLDivElement>(null);
-  const condensed = useStuck(chromeRef, largeTitles);
   const navigate = useNavigate();
   const location = useLocation();
   const webAnalyticsEnabled = useWebAnalyticsEnabled();
@@ -223,6 +271,7 @@ const Exploration3PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({
   const [isGiftLinkOpen, setIsGiftLinkOpen] = useState(false);
   const { site, statsConfig } = useAnalyticsData();
   const { post, isPostLoading, postId } = usePostAnalytics();
+  const condensed = useStuck(chromeRef, largeTitles, postId);
   const { hasNewsletterAnalytics } = useEmailSendingStatusContext();
   const canManageGiftLink = useCanManageGiftLink(post);
   const editorPath = `/editor/post/${postId}`;
