@@ -6,7 +6,6 @@ import MinimalLayoutIcon from '../../../assets/icons/kg-layout-minimal.svg?react
 import PropTypes from 'prop-types';
 import ReplacementStringsPlugin from '../../../plugins/ReplacementStringsPlugin.jsx';
 import clsx from 'clsx';
-import defaultTheme from '../../../themes/default.js';
 import {BASIC_TRANSFORMERS} from '../../../plugins/MarkdownShortcutPlugin';
 import {Button} from '../Button.jsx';
 import {ButtonGroupSetting, ColorOptionSetting, ColorPickerSetting, InputSetting, InputUrlSetting, MediaUploadSetting, SettingsPanel, ToggleSetting} from '../SettingsPanel.jsx';
@@ -20,11 +19,6 @@ import {useState} from 'react';
 
 // Typing "## " or "### " at the start of a line turns it into a heading, as in the post body
 const CTA_TEXT_TRANSFORMERS = [HEADING, ...BASIC_TRANSFORMERS];
-
-const getTheme = () => ({
-    ...defaultTheme,
-    link: 'cta-link-color'
-});
 
 export const callToActionColorPicker = [
     {
@@ -168,7 +162,6 @@ export function CallToActionCard({
         return bgColor === 'transparent' ? '' : textColorForBackgroundColor(bgColor === 'accent' ? getAccentColor() : bgColor).hex();
     };
 
-    const theme = getTheme();
 
     const contentSettings = (
         <>
@@ -326,7 +319,6 @@ export function CallToActionCard({
                             hasSettingsPanel={true}
                             initialEditor={sponsorLabelHtmlEditor}
                             initialEditorState={sponsorLabelHtmlEditorInitialState}
-                            initialTheme={theme}
                             textClassName={clsx(
                                 'koenig-lexical-cta-label not-kg-prose w-full whitespace-normal font-sans !text-xs font-semibold uppercase leading-8 tracking-normal text-grey-900/50 dark:text-grey-200/40'
                             )}
@@ -372,7 +364,6 @@ export function CallToActionCard({
                             hasSettingsPanel={true}
                             initialEditor={htmlEditor}
                             initialEditorState={htmlEditorInitialState}
-                            initialTheme={theme}
                             markdownTransformers={CTA_TEXT_TRANSFORMERS}
                             placeholderClassName={`bg-transparent whitespace-normal font-body text-body text-grey-500 dark:text-grey-800`}
                             placeholderText="Write something worth clicking..."
