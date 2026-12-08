@@ -62,19 +62,24 @@ Then, by hand:
    dependency, such as config, the database or a getter, to its dependencies
    type and to the module's `start()` call in `startShared()`. Limits gets
    config, the database and `provideLogger()`; mail gets the getters
-   `mailDependencies()` builds. The generator starts the module last; move the
+   `mailDependencies()` builds. `shared.ts` loads Core's config and database
+   with `require()` inside the function that needs them. Pass a getter, as mail
+   does, when the module must see a value change after boot, or when it is
+   used before settings load, since the shared phase runs before them. The generator starts the module last; move the
    call if it depends on another module. The generated `create` builds the
    interface from the dependencies, as mail's does. A module that loads state
    on each start, as limits does, uses `start` instead; see the
    [`defineModule` contract](../../framework/support/README.md#module).
 2. **Test it.** Extend the generated test with the module's behavior, using
-   fakes, as [`limits.test.ts`](../test/unit/shared/limits/limits.test.ts) and
+   fakes, and pass it each dependency you added, or it stops compiling, as [`limits.test.ts`](../test/unit/shared/limits/limits.test.ts) and
    [`sender-policy.test.ts`](../test/unit/shared/mail/sender-policy.test.ts)
    do. Test the dependencies bootstrap builds for it in
    `ghost/test/unit/bootstrap/<name>.test.ts`, as
    [`mail.test.ts`](../test/unit/bootstrap/mail.test.ts) does.
 3. **Document it.** Say what it provides in its row in the index, and replace
-   the placeholder at the top of its README.
+   the placeholder at the top of its README. Its Construction section names
+   only the logger, and its Consumption section only a `defineService` root:
+   update them for each dependency you add and for any accessor reader.
 4. **Record its owner.** When its owner is not the owner of `/ghost/shared/`,
    add a `/ghost/shared/<name>/` entry below that one in
    [`.github/CODEOWNERS`](../../.github/CODEOWNERS). The generator leaves this
@@ -92,7 +97,8 @@ the module; see
 
 Check the module with the commands below, then start Ghost with `pnpm dev:up`
 and use what the module provides. `pnpm lint:docs` reads only files git
-tracks, so `git add` the new README first.
+tracks, so `git add` the new README first; `git add -N` is enough if you are
+not ready to stage it.
 
 ```bash
 pnpm lint:boundaries
@@ -114,9 +120,12 @@ first.
 A [`defineService`](../core/server/services/README.md#what-boot-hands-a-root)
 root names the module in the `Pick` of `SiteDependencies` its `create` takes,
 and hands its components the values they use. Boot must pass the root `site`:
-`await <root>.init(site)` in `core/boot.js`. A root's unit tests that call
-`init()` with their own dependencies must pass the new key too; run them, since
-the commands above do not. The
+`await <root>.init(site)` in `core/boot.js`. A root's unit tests, in
+`ghost/test/unit/server/services/<root>/`, that call `init()` with their own
+dependencies must pass the new key too, usually as a fake of the module's
+interface. Run them with
+`pnpm nx run ghost:test:unit test/unit/server/services/<root>`, since the
+commands above do not. The
 [newsletters root](../core/server/services/newsletters/index.ts) takes
 `limits` and `mail`:
 
@@ -142,7 +151,10 @@ time a module has such a reader:
    [`limits.ts`](../core/composition/limits.ts) exports `getLimitService()` and
    [`mail.ts`](../core/composition/mail.ts) exports `getSenderPolicy()`. The
    generator has already registered the module in `registerShared()`, which
-   boot and both test setups call.
+   boot and both test setups call, so a unit test can call the accessor and
+   check it returns what `startShared()` returned, as
+   [`bootstrap/shared.test.ts`](../test/unit/bootstrap/shared.test.ts) does
+   for `getLimitService()`.
 2. **Register it outside boot only if needed.** `tools/gx/repl.ts` and
    `ghost/MigratorConfig.mts` load models without booting Ghost and do not call
    `registerShared()`. Register the module there only when the models they load

@@ -317,17 +317,28 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
 
 export function nextSteps(name: string) {
   const { camel } = names(name);
-  return `Next steps, as ghost/shared/README.md describes:
-  1. Build the capability in ghost/shared/${name}/${name}.ts, add each runtime
-     dependency to its dependencies type, and pass it in startShared() in
-     ghost/bootstrap/shared.ts.
-  2. Say what it provides in its row in ghost/shared/README.md, and fill in
-     ghost/shared/${name}/README.md.
-  3. If its owner is not the owner of /ghost/shared/, add a /ghost/shared/${name}/
+  return `Next steps, as "Add a shared module" in ghost/shared/README.md describes:
+  1. Build the capability in ghost/shared/${name}/${name}.ts. Add each runtime
+     dependency to its dependencies type and pass it in the module's start() call
+     in startShared() in ghost/bootstrap/shared.ts.
+  2. Extend ghost/test/unit/shared/${name}/${name}.test.ts, passing the new
+     dependencies, and test what bootstrap builds for the module in
+     ghost/test/unit/bootstrap/${name}.test.ts.
+  3. Say what it provides in its row in ghost/shared/README.md, and fill in
+     ghost/shared/${name}/README.md, including its Construction and Consumption.
+  4. If its owner is not the owner of /ghost/shared/, add a /ghost/shared/${name}/
      entry to .github/CODEOWNERS. The generator does not edit CODEOWNERS.
-  4. A defineService root takes it as ${camel} in its Pick of SiteDependencies.
-  5. Run pnpm lint:boundaries, pnpm lint:oxlint, pnpm nx run ghost:test:types and
-     pnpm nx run ghost:test:unit test/unit/shared/${name} test/unit/bootstrap test/unit/boot.
+  5. A defineService root takes it as ${camel} in its Pick of SiteDependencies.
+     Code that cannot take arguments reads it through an accessor; see
+     "Use a shared module" in ghost/shared/README.md.
+  6. git add the new files, then run:
+       pnpm lint:boundaries
+       pnpm lint:oxlint
+       pnpm format:check
+       pnpm lint:docs
+       pnpm nx run ghost:test:types
+       pnpm nx run ghost:test:unit test/unit/shared test/unit/bootstrap test/unit/boot
+       pnpm nx run @internal/gx:test:unit
 `;
 }
 
