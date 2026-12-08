@@ -402,6 +402,11 @@ describe('MailgunEmailSuppressionList', function () {
       assert.equal(list.eventBus, eventBus);
     });
 
+    it('fails to initialize without the event bus, before it subscribes', async function () {
+      await assert.rejects(list.init({} as { eventBus: typeof eventBus }), /needs the event bus/);
+      sinon.assert.notCalled(subscribe);
+    });
+
     it('subscribes once to bounces and once to spam complaints', async function () {
       await list.init({ eventBus });
 

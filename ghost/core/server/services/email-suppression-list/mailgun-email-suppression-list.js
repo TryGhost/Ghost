@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const { EmailSuppressionData } = require('./email-suppression-list');
 const { EmailSuppressedEvent } = require('../../../shared/events/email-suppressed-event');
 const { SpamComplaintEvent } = require('../email-service/events/spam-complaint-event');
@@ -42,12 +43,10 @@ class MailgunEmailSuppressionList {
    * @param {object} deps
    * @param {import('bookshelf').Model} deps.Suppression
    * @param {IMailgunAPIClient} deps.apiClient
-   * @param {{emit: Function}} [deps.eventBus]
    */
   constructor(deps) {
     this.Suppression = deps.Suppression;
     this.apiClient = deps.apiClient;
-    this.eventBus = deps.eventBus;
   }
 
   async removeEmail(email) {
@@ -145,11 +144,17 @@ class MailgunEmailSuppressionList {
     }
   }
 
-  async init({ eventBus } = {}) {
+  /**
+   * The list is built when its module loads, before boot has the bus, so boot
+   * hands the bus over here.
+   *
+   * @param {object} deps
+   * @param {Pick<import('../../../site-dependencies').GhostEventBus, 'emit'>} deps.eventBus
+   */
+  async init({ eventBus }) {
+    assert(eventBus, 'MailgunEmailSuppressionList.init() needs the event bus');
     this.Suppression = models.Suppression;
-    if (eventBus) {
-      this.eventBus = eventBus;
-    }
+    this.eventBus = eventBus;
     const handleEvent = (reason) => async (event) => {
       if (reason === 'bounce') {
         if (!Number.isInteger(event.error?.code)) {
