@@ -61,6 +61,38 @@ describe('a session whose body is shared', () => {
     expect(state.updates[0].payload.updated_at).toBe(LOADED_AT);
   });
 
+  it('takes a title someone else saved, and does not save its old one back', async () => {
+    const { session, state } = sharing();
+
+    // the room reports the other person's save, and the post is read again
+    session.adoptVersion('2026-01-01T00:00:30.000Z');
+    const accepted = session.recordRefetched(
+      record({ title: 'Titled by someone else', updated_at: '2026-01-01T00:00:30.000Z' }),
+    );
+
+    expect(accepted).toBe(true);
+    expect(session.getLiveTitle()).toBe('Titled by someone else');
+    expect(session.getSaveSnapshot().isDirty).toBe(false);
+    // whatever this tab saves next carries their title, not the one it opened with
+    await session.dispatchExplicit();
+    expect(state.updates.at(-1)?.payload.title ?? 'Titled by someone else').toBe(
+      'Titled by someone else',
+    );
+  });
+
+  it('keeps a title this writer is in the middle of changing', () => {
+    const { session } = sharing();
+    session.patchTitle('Half typed');
+
+    session.adoptVersion('2026-01-01T00:00:30.000Z');
+    session.recordRefetched(
+      record({ title: 'Titled by someone else', updated_at: '2026-01-01T00:00:30.000Z' }),
+    );
+
+    expect(session.getLiveTitle()).toBe('Half typed');
+    expect(session.getSaveSnapshot().isDirty).toBe(true);
+  });
+
   it('goes back to saving the body once the post is no longer shared', async () => {
     let isShared = true;
     const { session, state } = sharing(() => isShared);

@@ -229,6 +229,8 @@ export interface EditorSession {
   dispatchRevert: () => Promise<SaveCompletion>;
   getLiveLexical: () => string | null;
   recordRefetched: (record: EditorRecord) => boolean;
+  /** The title as this session holds it, which a refetch can change while the body is shared. */
+  getLiveTitle: () => string;
   /**
    * Takes a later version of the post as the one this session's next save is made
    * from. Only for a version whose changes this document already has: the server's
@@ -1242,6 +1244,7 @@ export function createEditorSession({
     dispatchSchedule: (options) => engine.dispatch('schedule', options),
     dispatchRevert: () => engine.dispatch('revert'),
     getLiveLexical: () => live.lexical,
+    getLiveTitle: () => live.title,
 
     adoptVersion: (updatedAt) => {
       if (disposed || identity.id === null || !isLaterToken(updatedAt, identity.updatedAt)) {
@@ -1268,9 +1271,18 @@ export function createEditorSession({
       }
       // Decide against the old saved copy before the refetch replaces it.
       const adoptable = new Set(ADOPTED_KEYS.filter(isAdoptable));
+      // People sharing a body save the title one after another, each through the
+      // posts API. A title this writer has not changed takes the one the others
+      // saved; left as it was it would count as this writer's edit and be saved
+      // back over theirs.
+      const takesTitle = sharedBody() && !tracker.isFieldDirty('title');
       const projection = projectionOf(next);
       tracker.setSaved(next.id, projection);
       adoptFields(projection, (key) => adoptable.has(key));
+      if (takesTitle && live.title !== projection.title) {
+        live = { ...live, title: projection.title };
+        tracker.setLive(identity.id, { title: projection.title });
+      }
       status = next.status ?? status;
       publishedAt = next.published_at ?? null;
       releaseSavedPublishTime();

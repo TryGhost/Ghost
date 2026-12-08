@@ -530,6 +530,11 @@ export function useEditorSession({
     if (session.recordRefetched(saved)) {
       acceptedRead.current = saved;
       setLoadedRecord(saved);
+      // someone else in the room saved a title this writer hadn't changed
+      if (shared.current.sharedBody) {
+        const liveTitle = session.getLiveTitle();
+        setTitle(liveTitle === DEFAULT_TITLE ? '' : liveTitle);
+      }
     }
   }, [saved, session, state]);
 

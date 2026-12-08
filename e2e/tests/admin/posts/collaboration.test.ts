@@ -429,6 +429,77 @@ test.describe('Ghost Admin - Editing a draft together', () => {
     );
   });
 
+  test('a title one person saves reaches the other, who can then save theirs without a conflict', async ({
+    page,
+    browser,
+    baseURL,
+    ghostAccountEditor,
+  }) => {
+    const draft = await createDraft(page, 'Titled together');
+
+    await withTwoPeople(
+      { page, browser, baseURL, ghostAccountEditor },
+      async ({ owner, editor }) => {
+        await Promise.all([owner.open(draft.id), editor.open(draft.id)]);
+        await owner.typeAtEndOf(owner.firstParagraph, ' Typed first.');
+        await expect(editor.firstParagraph).toContainText('Typed first.');
+
+        // the title is not part of the shared document: it is saved through the posts API
+        await owner.editor.titleInput.fill('Titled by the owner');
+        await owner.firstParagraph.click();
+        await expect(editor.editor.titleInput).toHaveValue('Titled by the owner', {
+          timeout: 30_000,
+        });
+
+        // the editor's tab now holds the version that save made, so its own save lands
+        await editor.editor.titleInput.fill('Titled by the editor');
+        await editor.firstParagraph.click();
+        await expect(owner.editor.titleInput).toHaveValue('Titled by the editor', {
+          timeout: 30_000,
+        });
+        for (const person of [owner, editor]) {
+          await expect(person.editor.conflictBanner).toBeHidden();
+          await expect(person.firstParagraph).toContainText('Stored paragraph. Typed first.');
+        }
+      },
+    );
+  });
+
+  test('publishing ends the room: the stored post has what was typed, and the other tab becomes the ordinary editor', async ({
+    page,
+    browser,
+    baseURL,
+    ghostAccountEditor,
+  }) => {
+    const draft = await createDraft(page, 'Published together');
+
+    await withTwoPeople(
+      { page, browser, baseURL, ghostAccountEditor },
+      async ({ owner, editor }) => {
+        await Promise.all([owner.open(draft.id), editor.open(draft.id)]);
+        await editor.typeAtEndOf(editor.firstParagraph, ' Typed just before publishing.');
+        await expect(owner.firstParagraph).toContainText('Typed just before publishing.');
+
+        await owner.editor.publishFlow.open();
+        await owner.editor.publishFlow.confirm();
+
+        await expect
+          .poll(async () => (await readPost(page, draft.id)).status, { timeout: 30_000 })
+          .toBe('published');
+        const published = await readPost(page, draft.id);
+        expect(published.lexical).toContain('Typed just before publishing.');
+
+        // The other tab loads the published post and edits it as a published post
+        // always was: by one tab, with a baseline to compare its body with.
+        // the owner's tab has moved on to the posts list
+        await expect(editor.page.getByTestId(editorSecondaryInstance)).toHaveCount(1, {
+          timeout: 30_000,
+        });
+        await expect(editor.firstParagraph).toContainText('Typed just before publishing.');
+      },
+    );
+  });
+
   test('a published post opens as it always has', async ({ page }) => {
     const published = await createPostFactory(page.request).create({
       title: 'Already published',
