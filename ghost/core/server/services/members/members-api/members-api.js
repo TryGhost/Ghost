@@ -246,6 +246,7 @@ module.exports = function MembersAPI({
     checkouts,
     pendingCheckouts,
     tracking,
+    membersTracking,
   });
 
   const wellKnownController = new WellKnownController({

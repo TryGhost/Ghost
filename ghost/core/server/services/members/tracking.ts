@@ -129,6 +129,21 @@ export interface SubscriptionCancellationAttempt {
   immediately(): void;
 }
 
+export type StripeSessionStartRefusalReason =
+  | 'identity_missing'
+  | 'identity_invalid'
+  | 'member_not_found'
+  | 'subscription_not_found'
+  | 'stripe_access_revoked';
+
+const STRIPE_SESSION_START_OWNERS: Record<StripeSessionStartRefusalReason, RefusalOwner> = {
+  identity_missing: 'buyer',
+  identity_invalid: 'buyer',
+  member_not_found: 'buyer',
+  subscription_not_found: 'buyer',
+  stripe_access_revoked: 'site',
+};
+
 export type TierChangeRefusalReason =
   | 'answers_invalid'
   | 'stripe_access_revoked'
@@ -205,6 +220,30 @@ export function membersTracking({
             immediately: () => span.setAttribute('takes_effect', 'immediately'),
           });
         },
+      );
+    },
+
+    billingPortalStart(
+      start: (attempt: CommandAttempt<StripeSessionStartRefusalReason>) => Promise<unknown>,
+    ): Promise<void> {
+      return trackCommand(
+        tracer,
+        'members.billing_portal.start',
+        STRIPE_SESSION_START_OWNERS,
+        stripeAccessRevoked,
+        start,
+      );
+    },
+
+    paymentMethodStart(
+      start: (attempt: CommandAttempt<StripeSessionStartRefusalReason>) => Promise<unknown>,
+    ): Promise<void> {
+      return trackCommand(
+        tracer,
+        'members.payment_method.start',
+        STRIPE_SESSION_START_OWNERS,
+        stripeAccessRevoked,
+        start,
       );
     },
 

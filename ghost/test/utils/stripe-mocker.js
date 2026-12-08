@@ -896,6 +896,19 @@ class StripeMocker {
       return this.#postWebhookEndpoint(id, require('qs').parse(body));
     }
 
+    if (resource === 'billing_portal' && id === 'sessions') {
+      return [
+        200,
+        {
+          id: `bps_${this.#generateRandomId()}`,
+          object: 'billing_portal.session',
+          customer: params.customer,
+          return_url: params.return_url,
+          url: 'https://billing.stripe.com/p/session/test',
+        },
+      ];
+    }
+
     return [500];
   }
 

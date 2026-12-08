@@ -158,4 +158,68 @@ describe('Member commands as recorded for dashboards', function () {
       assert.deepEqual(cancels(), []);
     });
   });
+
+  describe.each([
+    [
+      'the billing portal',
+      '/api/create-stripe-billing-portal-session/',
+      'members.billing_portal.start',
+    ],
+    [
+      'a payment method update',
+      '/api/create-stripe-update-session/',
+      'members.payment_method.start',
+    ],
+  ])('starting %s', function (_name, url, span) {
+    const starts = () => metrics.tracked(span);
+
+    it('records a session started', async function () {
+      await membersAgent
+        .post(url)
+        .body({ identity: await identityOf() })
+        .expectStatus(200);
+
+      expect(starts()).toMatchObject([
+        { event: { outcome: 'success' }, labels: { result: 'handled' } },
+      ]);
+    });
+
+    it('records a request without an identity as refused', async function () {
+      await membersAgent.post(url).body({}).expectStatus(400);
+
+      expect(starts()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { result: 'refused', reason: 'identity_missing', owner: 'buyer' },
+        },
+      ]);
+    });
+
+    it('records a request for a subscription the member does not have as refused', async function () {
+      await membersAgent
+        .post(url)
+        .body({ identity: await identityOf(), subscription_id: 'sub_not_theirs' })
+        .expectStatus(404);
+
+      expect(starts()).toMatchObject([
+        {
+          event: { outcome: 'success' },
+          labels: { result: 'refused', reason: 'subscription_not_found', owner: 'buyer' },
+        },
+      ]);
+    });
+
+    it('records a start that failed as Stripe was unavailable', async function () {
+      stripeMocker.failures.push({ reply: STRIPE_DOWN });
+
+      await membersAgent
+        .post(url)
+        .body({ identity: await identityOf() })
+        .expectStatus(500);
+
+      expect(starts()).toMatchObject([
+        { event: { outcome: 'failure' }, error: { type: 'StripeAPIError' } },
+      ]);
+    });
+  });
 });
