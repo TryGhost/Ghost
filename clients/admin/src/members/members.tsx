@@ -5,8 +5,6 @@ import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage } from '@tryghost/shade/page-templates';
 import { cn } from '@tryghost/shade/utils';
 import { useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
-import ManageViewPopover from './components/manage-view-popover';
 import { ClearFiltersButton } from './components/members-filters';
 import MembersEmptyState from './components/members-empty-state';
 import MembersHelpCards from './components/members-help-cards';
@@ -23,11 +21,7 @@ import {
   type MembersPageSettings,
   useMembersPageSettings,
 } from './hooks/use-members-page-settings';
-import {
-  useActiveMemberView,
-  useCanChangeMemberViews,
-  useMemberViews,
-} from './hooks/use-member-views';
+import { useCanChangeMemberViews } from './hooks/use-member-views';
 import { SaveSegmentPopover } from './segments/save-segment-popover';
 import { segmentPath } from './segments/segment-path';
 import {
@@ -68,35 +62,16 @@ export function MembersLoading({ children }: { children: React.ReactNode }) {
 
 function AllMembersFilterActions() {
   const { filters } = useMembersScreen();
-  const segmentsEnabled = useFeatureFlag('memberSegments');
   const canChangeSegments = useCanChangeMemberViews();
   const navigate = useNavigate();
-  const savedViews = useMemberViews();
-  const activeView = useActiveMemberView(savedViews, filters.nql);
-
-  if (segmentsEnabled) {
-    return (
-      <>
-        <ClearFiltersButton />
-        {filters.nql && canChangeSegments && (
-          <SaveSegmentPopover
-            filter={filters.nql}
-            onCreated={(segment) => navigate(segmentPath(segment.slug))}
-          />
-        )}
-      </>
-    );
-  }
 
   return (
     <>
       <ClearFiltersButton />
-      {filters.nql && (
-        <ManageViewPopover
-          activeView={activeView}
-          existingViews={savedViews}
+      {filters.nql && canChangeSegments && (
+        <SaveSegmentPopover
           filter={filters.nql}
-          onDeleted={() => filters.setFilters([])}
+          onCreated={(segment) => navigate(segmentPath(segment.slug))}
         />
       )}
     </>

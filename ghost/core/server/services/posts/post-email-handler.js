@@ -32,10 +32,8 @@ class PostEmailHandler {
    */
   async validateBeforeSave(frame) {
     const newStatus = frame.data.posts[0].status;
-    const requestedRecipients = frame.options.email_segment;
-    const sendingStatus = EMAIL_SENDING_STATUSES.includes(newStatus);
 
-    if (!requestedRecipients && !sendingStatus) {
+    if (!EMAIL_SENDING_STATUSES.includes(newStatus)) {
       return null;
     }
 
@@ -46,17 +44,6 @@ class PostEmailHandler {
         transacting: frame.options.transacting,
       },
     );
-
-    if (
-      requestedRecipients &&
-      requestedRecipients !== existingPost?.get('email_recipient_filter')
-    ) {
-      this.models.Post.rejectSegmentRecipients(requestedRecipients);
-    }
-
-    if (!sendingStatus) {
-      return null;
-    }
 
     const previousStatus = existingPost?.get('status');
     const existingNewsletterId = existingPost?.get('newsletter_id');

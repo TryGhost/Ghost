@@ -7,7 +7,6 @@
  */
 export const labsDefaults: Record<string, boolean> = {
   selfServeArchives: true,
-  memberSegments: true,
   superEditors: false,
   editorExcerpt: false,
   additionalPaymentMethods: false,
