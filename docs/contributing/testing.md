@@ -242,6 +242,10 @@ pnpm test:e2e tests/admin/signin.test.ts
 pnpm test:e2e --grep "publish a post"
 ```
 
+CI runs this suite once a day against `main`, and on a pull request only
+when its changes call for it or it carries the `e2e-tests` label. See the
+[workflows README](../../.github/workflows/README.md#e2e-tests) for the rules.
+
 Use `pnpm test:e2e:debug` for Ghost E2E debug logs. See the
 [E2E workspace README](../../e2e/README.md) for infrastructure modes, test
 isolation, fixtures, and debugging, and

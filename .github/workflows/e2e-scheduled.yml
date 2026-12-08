@@ -1,6 +1,6 @@
 name: Scheduled E2E
 
-# Runs the browser E2E suite once a day against the newest commit on main, so a
+# Runs the E2E suite once a day against the newest commit on main, so a
 # regression is caught without the suite running on every change. Tests the
 # ghost-e2e image CI published for that commit, or builds one if CI published
 # none. A failed run posts the failing specs to Slack; Playwright retries each
