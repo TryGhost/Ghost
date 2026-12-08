@@ -24,6 +24,21 @@
         }
     }
 
+    # Telemetry - proxy to a local ingest service, only when
+    # TELEMETRY_PROXY_TARGET names one. The gateway names the site itself.
+    # Handles paths like /.ghost/telemetry/* or /blog/.ghost/telemetry/*
+    @telemetry_paths {
+        path_regexp telemetry_match ^(.*)/\.ghost/telemetry(/.*)$
+        expression `{env.TELEMETRY_PROXY_TARGET} != ""`
+    }
+    handle @telemetry_paths {
+        rewrite * {re.telemetry_match.2}
+        reverse_proxy {env.TELEMETRY_PROXY_TARGET} {
+            header_up X-Ghost-Site-Id ghost-dev
+            header_up -X-Forwarded-For
+        }
+    }
+
     # Everything else to Ghost
     handle {
         reverse_proxy {env.GHOST_BACKEND} {

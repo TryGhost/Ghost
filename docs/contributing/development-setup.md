@@ -267,6 +267,24 @@ To open Ghost on a phone or another computer, or to exercise HTTPS,
 subdirectory, and separate-Admin URL behaviour, see
 [Testing development URLs and devices](testing-development-urls.md).
 
+### Telemetry route
+
+Where a host collects telemetry, a gateway in front of Ghost sends
+`/.ghost/telemetry/` to a separate ingest service, so telemetry from the
+public apps never reaches Ghost. To have the development site do the same for
+an ingest service running on your machine, name it in `TELEMETRY_PROXY_TARGET`
+with any variant:
+
+```bash
+TELEMETRY_PROXY_TARGET=127.0.0.1:4318 pnpm dev
+```
+
+Requests to `/.ghost/telemetry/*`, also under a subdirectory, then go to that
+address with the prefix removed and the header `X-Ghost-Site-Id` set to
+`ghost-dev`, replacing any value the browser sent. Without the variable
+there's no such route. Under `pnpm dev:docker` the target has to be reachable
+from the gateway container, such as `host.docker.internal:4318`.
+
 ## Data and email
 
 After creating the local owner account, populate a development site with stable
