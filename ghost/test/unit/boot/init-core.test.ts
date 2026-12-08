@@ -24,15 +24,14 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const limits = { name: 'limit service' };
   const mail = { senderPolicy: { name: 'sender policy' } };
   const startShared = sinon.stub().resolves({ limits, mail });
-  const registerLimits = sinon.stub();
-  const registerMail = sinon.stub();
+  const registerShared = sinon.stub();
   const invites = { init: sinon.stub().resolves() };
   const applyImageUploadConfig = sinon.stub();
   const uploads = {};
   const initCore = loadBootFunction('initCore', {
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
-    './composition': { registerLimits, registerMail, registerBetterAuth },
+    './composition': { registerShared, registerBetterAuth },
     './server/services/settings/settings-service': settings,
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
@@ -71,8 +70,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     limits,
     mail,
     startShared,
-    registerLimits,
-    registerMail,
+    registerShared,
     invites,
   };
 }
@@ -275,12 +273,13 @@ it('starts the shared modules before settings and hands limits and mail to Core'
   await boot.init();
 
   sinon.assert.calledOnceWithExactly(boot.startShared);
-  sinon.assert.callOrder(boot.startShared, boot.registerLimits, boot.settings.init);
-  sinon.assert.callOrder(boot.startShared, boot.registerMail, boot.settings.init);
+  sinon.assert.callOrder(boot.startShared, boot.registerShared, boot.settings.init);
   // The bridge and the site dependencies hold the one limit service and mail interface.
-  sinon.assert.calledOnceWithExactly(boot.registerLimits, sinon.match.same(boot.limits));
+  sinon.assert.calledOnceWithExactly(
+    boot.registerShared,
+    sinon.match({ limits: sinon.match.same(boot.limits), mail: sinon.match.same(boot.mail) }),
+  );
   assert.equal(boot.site.limits, boot.limits);
-  sinon.assert.calledOnceWithExactly(boot.registerMail, sinon.match.same(boot.mail));
   assert.equal(boot.site.mail, boot.mail);
   sinon.assert.calledOnceWithExactly(boot.invites.init, sinon.match.same(boot.site));
 });

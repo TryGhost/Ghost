@@ -8,10 +8,11 @@
  * setup in `ghost/test/utils/`, and `ghost/MigratorConfig.mts` and
  * `tools/gx/repl.ts`, which load models without booting Ghost and so register
  * the instances those models use. Boot registers every instance, Better Auth's
- * only under `auth:engine: better-auth`. The test setup registers the adapter
- * manager, the limit service and the mail policy, `gx repl` the adapter
- * manager and the limit service, and `MigratorConfig.mts` only the adapter
- * manager.
+ * only under `auth:engine: better-auth`, and the modules `startShared()` starts
+ * with one call to `registerShared()`, as the test setup does. The test setup
+ * also registers the adapter manager, `gx repl` the adapter manager and, with
+ * `registerLimits()`, the limit service, and `MigratorConfig.mts` only the
+ * adapter manager.
  * Code that can take arguments receives the instance from boot instead, and
  * the list of files that import an accessor should only shrink: a new one
  * fails `composition-accessors` in `.dependency-cruiser.cjs` unless a
@@ -22,15 +23,16 @@
  */
 import errors from '@tryghost/errors';
 import type { GhostAuth } from '../server/auth/better-auth';
-import type { GhostAdapterManager, SiteDependencies } from '../site-dependencies';
+import type {
+  GhostAdapterManager,
+  SharedDependencies,
+  SiteDependencies,
+} from '../site-dependencies';
 
-/** The instances the bridge holds, by name. Each has one register function and one accessor file. */
-interface Registered {
-  adapterManager: GhostAdapterManager;
-  limits: SiteDependencies['limits'];
-  mail: SiteDependencies['mail'];
+/** The instances the bridge holds, by name. Each has one accessor file. */
+type Registered = Pick<SiteDependencies, 'adapterManager' | 'limits' | 'mail'> & {
   betterAuth: GhostAuth;
-}
+};
 
 // The registered instances live on globalThis, which each worker thread has
 // its own of, under a Symbol.for key, so that a source and a compiled copy of
@@ -75,21 +77,25 @@ export function registerAdapterManager(adapterManager: GhostAdapterManager): voi
 }
 
 /**
- * Registers Ghost's limit service. Boot calls it in the shared phase, before
- * settings; `gx repl` calls it too, because the models it loads check limits.
- * `MigratorConfig.mts` does not, because nothing knex-migrator runs checks one.
+ * Registers Ghost's limit service alone. Only `gx repl` calls it, because the
+ * models it loads check limits and none reads the sender policy. Boot and the
+ * test setup call `registerShared()` instead. `MigratorConfig.mts` registers
+ * no limit service, because nothing knex-migrator runs checks one.
  */
 export function registerLimits(limits: SiteDependencies['limits']): void {
   register('limits', limits);
 }
 
 /**
- * Registers Ghost's mail policy. Boot calls it in the shared phase, before
- * settings; the policy reads settings only when an email is sent or a sender
- * address is validated.
+ * Registers the modules `startShared()` starts: the limit service and the mail
+ * policy. Boot calls it in the shared phase, before settings, with `site`, once
+ * it has copied the `limits` and `mail` that `startShared()` returned onto it;
+ * the test setup passes what `startShared()` returned. Registering reads no
+ * settings.
  */
-export function registerMail(mail: SiteDependencies['mail']): void {
-  register('mail', mail);
+export function registerShared(shared: SharedDependencies): void {
+  register('limits', shared.limits);
+  register('mail', shared.mail);
 }
 
 /** Registers Better Auth's instance. Boot calls it in initCore, after settings, only under `auth:engine: better-auth`. */
