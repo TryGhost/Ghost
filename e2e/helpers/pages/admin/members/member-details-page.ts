@@ -127,7 +127,8 @@ export class MemberDetailsPage extends AdminPage {
     this.hideCommentsCheckbox = this.disableCommentingModal.getByRole('switch', {
       name: 'Hide all previous comments',
     });
-    this.commentingDisabledIndicator = page.getByText('Comments disabled');
+    // One line of text, or with admin7Design on, a "Comments" label over "Disabled".
+    this.commentingDisabledIndicator = page.getByText(/^Comments\s*disabled$/i);
 
     this.screenTitle = page.getByTestId(memberDetailTitle);
     this.logoutConfirmModal = page.getByRole('alertdialog', {
