@@ -558,6 +558,7 @@ module.exports = function MembersAPI({
     memberBREADService,
     events: eventRepository,
     productRepository,
+    tracking: membersTracking,
 
     // Test helpers
     getTokenDataFromMagicLinkToken,

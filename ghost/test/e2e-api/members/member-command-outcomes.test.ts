@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-framework');
 const { stripeMocker } = require('../../utils/e2e-framework-mock-manager');
 const DomainEvents = require('@tryghost/domain-events');
 const sinon = require('sinon');
 const settingsCache = require('../../../core/shared/settings-cache');
+const settingsHelpers = require('../../../core/server/services/settings-helpers');
 const { GhostMailer } = require('../../../core/server/lib/mail');
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
@@ -286,6 +288,53 @@ describe('Member commands as recorded for dashboards', function () {
         .expectStatus(500);
 
       expect(starts()).toMatchObject([{ event: { outcome: 'failure' } }]);
+    });
+  });
+
+  describe('changing newsletter preferences from an unsubscribe link', function () {
+    const updates = () => metrics.tracked('members.newsletters.update');
+
+    async function updateNewsletters(body: Record<string, unknown>, status: number) {
+      const member = await models.Member.findOne({ email }, { require: true });
+      const key = crypto
+        .createHmac('sha256', settingsHelpers.getMembersValidationKey())
+        .update(member.get('uuid'))
+        .digest('hex');
+      return membersAgent
+        .put(`/api/member/newsletters/?uuid=${member.get('uuid')}&key=${key}`)
+        .body(body)
+        .expectStatus(status);
+    }
+
+    it('records preferences saved', async function () {
+      await updateNewsletters({ newsletters: [] }, 200);
+
+      expect(updates()).toMatchObject([
+        { event: { outcome: 'success' }, labels: { result: 'handled' } },
+      ]);
+    });
+
+    it('records nothing for a link with a key that is not the member’s', async function () {
+      const member = await models.Member.findOne({ email }, { require: true });
+
+      await membersAgent
+        .put(`/api/member/newsletters/?uuid=${member.get('uuid')}&key=forged`)
+        .body({ newsletters: [] })
+        .expectStatus(401);
+
+      assert.deepEqual(updates(), []);
+    });
+
+    it('records preferences that failed to save', async function () {
+      sinon
+        .stub(membersService.api.members, 'update')
+        .rejects(new Error('The database went away.'));
+
+      await updateNewsletters({ newsletters: [] }, 400);
+
+      expect(updates()).toMatchObject([
+        { event: { outcome: 'failure' }, error: { type: 'Error' } },
+      ]);
     });
   });
 });

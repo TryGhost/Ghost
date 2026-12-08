@@ -157,6 +157,12 @@ const EMAIL_CHANGE_START_OWNERS: Record<EmailChangeStartRefusalReason, RefusalOw
   email_taken: 'buyer',
 };
 
+export type NewslettersUpdateRefusalReason = 'member_not_found';
+
+const NEWSLETTERS_UPDATE_OWNERS: Record<NewslettersUpdateRefusalReason, RefusalOwner> = {
+  member_not_found: 'buyer',
+};
+
 export type TierChangeRefusalReason =
   | 'answers_invalid'
   | 'stripe_access_revoked'
@@ -269,6 +275,18 @@ export function membersTracking({
         EMAIL_CHANGE_START_OWNERS,
         () => undefined,
         start,
+      );
+    },
+
+    newslettersUpdate(
+      update: (attempt: CommandAttempt<NewslettersUpdateRefusalReason>) => Promise<unknown>,
+    ): Promise<void> {
+      return trackCommand(
+        tracer,
+        'members.newsletters.update',
+        NEWSLETTERS_UPDATE_OWNERS,
+        () => undefined,
+        update,
       );
     },
 
