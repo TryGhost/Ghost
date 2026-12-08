@@ -2,7 +2,7 @@ import React from 'react';
 import LoaderIcon from '../../images/icons/loader.svg?react';
 
 export default class LoadingPage extends React.Component {
-  render() {
+  override render() {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', color: '#313131' }}>
         <div

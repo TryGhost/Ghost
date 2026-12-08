@@ -2,30 +2,37 @@ import React from 'react';
 import AppContext from '../../app-context';
 import CloseIcon from '../../images/icons/close.svg?react';
 
-export default class CloseButton extends React.Component {
-  static contextType = AppContext;
+type CloseButtonProps = {
+  brandColor?: string | undefined;
+  onClick?: (() => void) | undefined;
+};
+
+export default class CloseButton extends React.Component<CloseButtonProps> {
+  declare context: React.ContextType<typeof AppContext>;
+
+  static override contextType = AppContext;
 
   closePopup = () => {
     this.context.doAction('closePopup');
   };
 
-  render() {
+  override render() {
     const { brandColor, onClick } = this.props;
     const closeIconColor = brandColor || this.context.brandColor;
 
     return (
       <button
-        type="button"
-        className="gh-portal-closeicon-container"
         aria-label="Close popup"
-        data-testid="close-popup"
+        className="gh-portal-closeicon-container"
         data-test-button="close-popup"
+        data-testid="close-popup"
+        type="button"
         onClick={onClick || this.closePopup}
       >
         <CloseIcon
+          aria-hidden="true"
           className="gh-portal-closeicon"
           style={closeIconColor ? { color: closeIconColor } : undefined}
-          aria-hidden="true"
         />
       </button>
     );
