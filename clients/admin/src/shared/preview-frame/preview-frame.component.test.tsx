@@ -55,6 +55,10 @@ const probeScript = (extra = '') => `<script>
 const page = (body = '', extra = '') =>
   `<!doctype html><html><head><title>Post</title></head><body>${body}${probeScript(extra)}</body></html>`;
 
+// An address in the page, which its script reads with `ADDRESS`
+const addressHolder = (url: string) => `<div id="address" data-url="${url}"></div>`;
+const ADDRESS = "document.getElementById('address').dataset.url";
+
 function probes(): Probe[] {
   const received: Probe[] = [];
   const listener = (event: MessageEvent<{ probe?: Probe } | null>) => {
@@ -304,17 +308,17 @@ describe('PreviewFrame', () => {
     const fromOther = `
       for (var i = 0; i < 10; i++) { parent.postMessage({type: 'kg-embed-ready', version: 2, token: 'x' + i}, '*'); }
       parent.postMessage({ghostPreview: 1, type: 'scroll', y: 100}, '*');
-      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${JSON.stringify(`${SITE_URL}about/`)}}, '*');`;
-    await fakeFrameOrigin(otherOrigin, page('', fromOther));
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');`;
+    await fakeFrameOrigin(otherOrigin, page(addressHolder(`${SITE_URL}about/`), fromOther));
     const received = probes();
     const onLoad = vi.fn();
     const onScroll = vi.fn();
     const onNavigate = vi.fn();
     const onFail = vi.fn();
-    const frameWith = (name: string, extra = '') => (
+    const frameWith = (name: string, body = '', extra = '') => (
       <PreviewFrame
         key={name}
-        document={{ html: page(`<p>${name}</p>`, extra), pageUrl: SITE_URL }}
+        document={{ html: page(`<p>${name}</p>${body}`, extra), pageUrl: SITE_URL }}
         interactive={true}
         siteUrl={SITE_URL}
         onFail={onFail}
@@ -326,7 +330,8 @@ describe('PreviewFrame', () => {
     const screen = await renderInApp(
       frameWith(
         'first',
-        `setTimeout(function () { location.href = ${JSON.stringify(`${otherOrigin}/next/`)}; }, 100);`,
+        addressHolder(`${otherOrigin}/next/`),
+        `setTimeout(function () { location.href = ${ADDRESS}; }, 100);`,
       ),
     );
 
@@ -425,12 +430,13 @@ describe('PreviewFrame', () => {
       <a id="elsewhere" href="https://elsewhere.example/">Elsewhere</a>
       <a id="modified" href="/modified/">Modified</a>
       <a id="modified-ctrl" href="/modified-ctrl/">Modified with Ctrl</a>
-      <form id="form" action="/subscribe/"><button>Subscribe</button></form>`;
+      <form id="form" action="/subscribe/"><button>Subscribe</button></form>
+      ${addressHolder(badUrl)}`;
     const actions = `
       document.getElementById('handled').addEventListener('click', function (event) { event.preventDefault(); });
       probe.pageSawSubmit = false;
       document.getElementById('form').addEventListener('submit', function () { probe.pageSawSubmit = true; });
-      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${JSON.stringify(badUrl)}}, '*');
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');
       document.getElementById('portal').click();
       document.getElementById('portal-absolute').click();
       document.getElementById('anchor').click();
@@ -473,12 +479,12 @@ describe('PreviewFrame', () => {
       <PreviewFrame
         document={{
           html: page(
-            '<a id="about" href="/about/">About</a>',
+            `<a id="about" href="/about/">About</a>${addressHolder(`${SITE_URL}about/`)}`,
             // A script's click, or the keyboard's, isn't followed either. A refused popup is null,
             // or in Firefox an error.
             `probe.followed = document.getElementById('about').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
             try { probe.popup = window.open('about:blank') !== null; } catch (e) { probe.popup = false; }
-            parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${JSON.stringify(`${SITE_URL}about/`)}}, '*');`,
+            parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');`,
           ),
           pageUrl: SITE_URL,
         }}
@@ -501,11 +507,14 @@ describe('PreviewFrame', () => {
     const received = probes();
     const onNavigate = vi.fn();
     const navigateLater = `setInterval(function () {
-      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${JSON.stringify(`${SITE_URL}about/`)}}, '*');
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');
     }, 100);`;
     const frameWith = (interactive: boolean) => (
       <PreviewFrame
-        document={{ html: page('', navigateLater), pageUrl: SITE_URL }}
+        document={{
+          html: page(addressHolder(`${SITE_URL}about/`), navigateLater),
+          pageUrl: SITE_URL,
+        }}
         interactive={interactive}
         siteUrl={SITE_URL}
         onNavigate={onNavigate}

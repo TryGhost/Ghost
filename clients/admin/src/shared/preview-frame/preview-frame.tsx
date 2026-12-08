@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { z } from 'zod';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { Button } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
@@ -25,6 +26,12 @@ import {
   readPreviewMessage,
   toPreviewCommand,
 } from './preview-document';
+
+const rendererReadySchema = z.object({
+  type: z.literal(RENDERER_READY_MESSAGE),
+  version: z.literal(RENDERER_VERSION),
+  token: z.string(),
+});
 
 // A page that reloads itself is rendered again, up to this many times in all, and then fails: the
 // page can send ready messages of its own, as often as it likes
@@ -183,13 +190,9 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
       }
 
       // Each time the renderer loads, including when the page reloads itself, it's sent the page
-      const data = event.data as { type?: unknown; version?: unknown; token?: unknown } | null;
-      if (
-        event.origin === rendererOrigin &&
-        data?.type === RENDERER_READY_MESSAGE &&
-        data.version === RENDERER_VERSION &&
-        typeof data.token === 'string'
-      ) {
+      const ready =
+        event.origin === rendererOrigin ? rendererReadySchema.safeParse(event.data) : null;
+      if (ready?.success) {
         if (renders >= MAX_RENDERS) {
           // Fails once; the page can keep asking
           if (renders === MAX_RENDERS) {
@@ -199,7 +202,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
           return;
         }
         renders += 1;
-        const { token } = data;
+        const { token } = ready.data;
         rendered = true;
         window.clearTimeout(timeout);
         html ??= preparePreviewDocument(previewDocument.html, {
