@@ -22,6 +22,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetTitle,
+  SheetClose,
   Table,
   TableBody,
   TableCell,
@@ -37,7 +42,7 @@ import {
   formatNumber,
   formatPercentage,
 } from '@tryghost/shade/utils';
-import { Inline } from '@tryghost/shade/primitives';
+import { Inline, Stack } from '@tryghost/shade/primitives';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Navigate, useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
 import {
@@ -135,13 +140,14 @@ const NewsletterTableRows: React.FC<{
             className={cn(
               'last:border-none [&>td]:py-2.5',
               mobile &&
-                '@max-[680px]/newsletters:hover:bg-transparent @max-[400px]/newsletters:grid @max-[400px]/newsletters:grid-cols-2 @max-[400px]/newsletters:gap-x-4 @max-[400px]/newsletters:py-4 @max-[400px]/newsletters:[&>td]:p-0',
+                '@max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-3 @max-[680px]/newsletters:gap-x-4 @max-[680px]/newsletters:py-4 @max-[680px]/newsletters:first:pt-2 @max-[680px]/newsletters:last:pb-0 @max-[680px]/newsletters:hover:bg-transparent @max-[680px]/newsletters:[&>td]:p-0',
             )}
           >
             <TableCell
               className={cn(
                 'font-medium',
-                mobile && 'min-w-0 pl-0 @max-[400px]/newsletters:col-span-2',
+                mobile &&
+                  'min-w-0 pl-0 @max-[680px]/newsletters:col-span-full @max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-[minmax(0,1fr)_auto] @max-[680px]/newsletters:items-start @max-[680px]/newsletters:gap-x-3',
               )}
             >
               <div
@@ -176,25 +182,15 @@ const NewsletterTableRows: React.FC<{
                 )}
               </div>
               {mobile && (
-                <Inline
-                  className="mt-1 text-sm font-normal text-muted-foreground @[680px]/newsletters:hidden"
-                  gap="xs"
-                  wrap
-                >
-                  <span className="@[560px]/newsletters:hidden">
-                    {formatDisplayDate(post.send_date, siteTimezone)}
-                  </span>
-                  <span aria-hidden="true" className="@[560px]/newsletters:hidden">
-                    ·
-                  </span>
-                  <span>Sent to {formatNumber(post.sent_to)}</span>
-                </Inline>
+                <span className="text-right text-sm font-normal whitespace-nowrap text-muted-foreground @[680px]/newsletters:hidden">
+                  {formatDisplayDate(post.send_date, siteTimezone)}
+                </span>
               )}
             </TableCell>
             <TableCell
               className={cn(
                 'text-sm whitespace-nowrap',
-                mobile && 'hidden @[560px]/newsletters:table-cell',
+                mobile && 'hidden @[680px]/newsletters:table-cell',
               )}
             >
               {formatDisplayDate(post.send_date, siteTimezone)}
@@ -202,20 +198,25 @@ const NewsletterTableRows: React.FC<{
             <TableCell
               className={cn(
                 'text-right font-mono text-sm',
-                mobile && 'hidden @[680px]/newsletters:table-cell',
+                mobile && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
               )}
             >
+              {mobile && (
+                <span className="mb-0.5 block font-sans text-muted-foreground @[680px]/newsletters:hidden">
+                  Sent
+                </span>
+              )}
               {formatNumber(post.sent_to)}
             </TableCell>
             {emailTrackOpensEnabled && (
               <TableCell
                 className={cn(
                   'text-right font-mono text-sm',
-                  mobile && '@max-[400px]/newsletters:mt-3 @max-[400px]/newsletters:text-left',
+                  mobile && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
                 )}
               >
                 {mobile && (
-                  <span className="mr-2 font-sans text-muted-foreground @[400px]/newsletters:hidden">
+                  <span className="mb-0.5 block font-sans text-muted-foreground @[680px]/newsletters:hidden">
                     Opens
                   </span>
                 )}
@@ -242,7 +243,7 @@ const NewsletterTableRows: React.FC<{
               <TableCell
                 className={cn(
                   'text-right font-mono text-sm',
-                  mobile && '@max-[400px]/newsletters:mt-3 @max-[400px]/newsletters:text-left',
+                  mobile && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
                 )}
               >
                 {isClicksLoading ? (
@@ -250,7 +251,7 @@ const NewsletterTableRows: React.FC<{
                 ) : (
                   <>
                     {mobile && (
-                      <span className="mr-2 font-sans text-muted-foreground @[400px]/newsletters:hidden">
+                      <span className="mb-0.5 block font-sans text-muted-foreground @[680px]/newsletters:hidden">
                         Clicks
                       </span>
                     )}
@@ -331,7 +332,7 @@ const NewsletterTableHeader: React.FC<{
   const emailTrackOpensEnabled = useEmailTrackOpens();
 
   return (
-    <TableHeader className={mobile ? '@max-[400px]/newsletters:hidden' : undefined}>
+    <TableHeader className={mobile ? '@max-[680px]/newsletters:hidden' : undefined}>
       <TableRow>
         <TableHead
           className={mobile ? 'pl-0' : 'min-w-[320px]'}
@@ -339,19 +340,12 @@ const NewsletterTableHeader: React.FC<{
         >
           {mobile ? 'Newsletter' : cardHeaderContent}
         </TableHead>
-        <TableHead
-          className={cn('w-[65px]', mobile && 'hidden w-[100px] @[560px]/newsletters:table-cell')}
-        >
+        <TableHead className={cn('w-[65px]', mobile && 'w-[100px]')}>
           <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="date desc">
             Date
           </SortButton>
         </TableHead>
-        <TableHead
-          className={cn(
-            'w-[90px] text-right',
-            mobile && 'hidden w-[65px] @[680px]/newsletters:table-cell',
-          )}
-        >
+        <TableHead className={cn('w-[90px] text-right', mobile && 'w-[65px]')}>
           <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="sent_to desc">
             Sent
           </SortButton>
@@ -387,6 +381,12 @@ const TopNewslettersTable: React.FC<{
   const mobile = useFeatureFlag('admin7Mobile');
   const opensEnabled = useEmailTrackOpens();
   const clicksEnabled = useEmailTrackClicks();
+  const sortOptions: { value: TopNewslettersOrder; label: string }[] = [
+    { value: 'date desc', label: 'Newest first' },
+    { value: 'sent_to desc', label: 'Most sent' },
+    ...(opensEnabled ? [{ value: 'open_rate desc' as const, label: 'Highest open rate' }] : []),
+    ...(clicksEnabled ? [{ value: 'click_rate desc' as const, label: 'Highest click rate' }] : []),
+  ];
 
   return (
     <Card
@@ -398,30 +398,75 @@ const TopNewslettersTable: React.FC<{
     >
       {mobile && (
         <CardHeader className="@max-[400px]/newsletters:p-4">
-          <CardTitle>Top newsletters</CardTitle>
-          <CardDescription>Your best performing newsletters {getPeriodText(range)}</CardDescription>
-          <Select value={sortBy} onValueChange={(value) => setSortBy(value as TopNewslettersOrder)}>
-            <SelectTrigger
-              aria-label="Sort newsletters"
-              className="mt-2 w-fit @[680px]/newsletters:hidden"
-              variant="secondary"
+          <Inline align="start" gap="sm" justify="between">
+            <div className="min-w-0 space-y-1.5">
+              <CardTitle>Top newsletters</CardTitle>
+              <CardDescription>
+                Your best performing newsletters {getPeriodText(range)}
+              </CardDescription>
+            </div>
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button
+                  aria-label="Sort newsletters"
+                  className="shrink-0 items-start justify-end hover:bg-transparent @[400px]/newsletters:hidden"
+                  size="icon"
+                  variant="ghost"
+                >
+                  <LucideIcon.ArrowUpDown className="size-4" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent aria-describedby={undefined} side="bottom">
+                <SheetTitle className="pr-6">Sort newsletters</SheetTitle>
+                <Stack gap="none">
+                  {sortOptions.map((option) => (
+                    <SheetClose key={option.value} asChild>
+                      <Button
+                        aria-pressed={sortBy === option.value}
+                        className="h-auto justify-between py-3"
+                        variant="ghost"
+                        onClick={() => setSortBy(option.value)}
+                      >
+                        {option.label}
+                        {sortBy === option.value && <LucideIcon.Check className="size-4" />}
+                      </Button>
+                    </SheetClose>
+                  ))}
+                </Stack>
+              </SheetContent>
+            </Sheet>
+            <Select
+              value={sortBy}
+              onValueChange={(value) => setSortBy(value as TopNewslettersOrder)}
             >
-              <LucideIcon.ArrowUpDown className="size-4" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="date desc">Newest first</SelectItem>
-              <SelectItem value="sent_to desc">Most sent</SelectItem>
-              {opensEnabled && <SelectItem value="open_rate desc">Highest open rate</SelectItem>}
-              {clicksEnabled && <SelectItem value="click_rate desc">Highest click rate</SelectItem>}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                aria-label="Sort newsletters"
+                className="h-auto w-fit shrink-0 gap-1.5 p-0 hover:bg-transparent @max-[400px]/newsletters:hidden @[680px]/newsletters:hidden"
+                showChevron={false}
+                variant="ghost"
+              >
+                <LucideIcon.ArrowUpDown className="size-4" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {sortOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Inline>
         </CardHeader>
       )}
-      <CardContent className={mobile ? '@max-[400px]/newsletters:px-4' : undefined}>
-        <Table className={mobile ? 'table-fixed @max-[400px]/newsletters:block' : undefined}>
+      <CardContent
+        className={
+          mobile ? '@max-[400px]/newsletters:px-4 @max-[400px]/newsletters:pb-4' : undefined
+        }
+      >
+        <Table className={mobile ? 'table-fixed @max-[680px]/newsletters:block' : undefined}>
           <NewsletterTableHeader range={range} setSortBy={setSortBy} sortBy={sortBy} />
-          <TableBody className={mobile ? '@max-[400px]/newsletters:block' : undefined}>
+          <TableBody className={mobile ? '@max-[680px]/newsletters:block' : undefined}>
             <NewsletterTableRows
               range={range}
               selectedNewsletterId={selectedNewsletterId}

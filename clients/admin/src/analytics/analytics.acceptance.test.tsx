@@ -420,6 +420,77 @@ describe('Analytics growth', () => {
 });
 
 describe('Analytics newsletters', () => {
+  it.each([320, 820, 1440])('sorts top newsletters at %spx with the mobile flag', async (width) => {
+    await page.viewport(width, 1000);
+    seedAnalyticsWorld();
+    fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
+    fakeAdminStats.newsletterSubscribers();
+    const sends = [
+      {
+        post_id: '000000000000000000000001',
+        post_title: 'Newest newsletter',
+        send_date: localDaysAgo(1) + 'T10:00:00.000Z',
+        sent_to: 1200,
+        total_opens: 600,
+        open_rate: 0.5,
+      },
+      {
+        post_id: '000000000000000000000002',
+        post_title: 'Most opened newsletter',
+        send_date: localDaysAgo(2) + 'T10:00:00.000Z',
+        sent_to: 1000,
+        total_opens: 800,
+        open_rate: 0.8,
+      },
+    ];
+    fakeAdminEndpoint('GET', /^\/stats\/newsletter-basic-stats\//, ({ url }) => ({
+      stats:
+        new URL(url).searchParams.get('order') === 'open_rate desc' ? [...sends].reverse() : sends,
+      meta: {},
+    }));
+    fakeAdminStats.newsletterClicks(
+      sends.map((send) => ({
+        post_id: send.post_id,
+        total_clicks: 100,
+        click_rate: 0.1,
+        email_count: send.sent_to,
+      })),
+    );
+    await renderAdminApp('/analytics/newsletters', {
+      labs: { admin7Mobile: true, admin7Design: false },
+      boot: webAnalyticsBootOverrides(),
+    });
+    const card = analyticsScreen.topNewslettersCard();
+    const titles = card.getByRole('button', { name: /Newest newsletter|Most opened newsletter/ });
+    await expect.element(titles.first()).toHaveTextContent('Most opened newsletter');
+    if (width < 1440) {
+      await expect
+        .element(card.getByRole('button', { name: 'Date', exact: true }))
+        .not.toBeInTheDocument();
+    }
+    if (width === 320) {
+      await card.getByRole('button', { name: 'Sort newsletters' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Sort newsletters' });
+      await expect
+        .element(sheet.getByRole('button', { name: 'Highest open rate' }))
+        .toHaveAttribute('aria-pressed', 'true');
+      await sheet.getByRole('button', { name: 'Newest first' }).click();
+      await expect.element(sheet).not.toBeInTheDocument();
+    } else if (width === 820) {
+      await card.getByRole('combobox', { name: 'Sort newsletters' }).click();
+      await page.getByRole('option', { name: 'Newest first' }).click();
+    } else {
+      await expect
+        .element(card.getByRole('combobox', { name: 'Sort newsletters' }))
+        .not.toBeInTheDocument();
+      await expect
+        .element(card.getByRole('button', { name: 'Sort newsletters', exact: true }))
+        .not.toBeInTheDocument();
+      await card.getByRole('button', { name: 'Date', exact: true }).click();
+    }
+    await expect.element(titles.first()).toHaveTextContent('Newest newsletter');
+  });
+
   it('keeps subscriber and open statistics visible and retries failed click statistics', async () => {
     seedAnalyticsWorld();
     const newsletterId = '64d623b64676110001e897d2';
