@@ -43,6 +43,8 @@ import {
 } from './utils/helpers';
 import { validateHexColor } from './utils/sanitize-html';
 import { handleDataAttributes } from './data-attributes';
+import { closeTelemetry, configureTelemetry, journey } from './telemetry';
+import { readerReturned, readerSees } from './telemetry/reader';
 
 const safeDecodeURIComponent = (value) => {
   try {
@@ -140,6 +142,7 @@ export default class App extends React.Component {
     const scrollbarWidth = this.getScrollbarWidth();
     this.setState({ scrollbarWidth });
 
+    configureTelemetry({ path: this.props.telemetry, siteUrl: this.props.siteUrl });
     this.initSetup();
   }
 
@@ -175,6 +178,12 @@ export default class App extends React.Component {
       }
     }
 
+    const pageShown = (state) =>
+      state.initStatus === 'success' && state.showPopup ? this.getContextPage(state) : null;
+    if (pageShown(prevState) !== pageShown(this.state)) {
+      readerSees({ page: pageShown(this.state), signedIn: Boolean(this.state.member) });
+    }
+
     if (this.state.initStatus === 'success' && prevState.initStatus !== this.state.initStatus) {
       const { siteUrl } = this.props;
       const contextState = this.getContextFromState();
@@ -198,6 +207,7 @@ export default class App extends React.Component {
         customTriggerButton.removeEventListener('click', this.clickHandler);
       });
     window.removeEventListener('hashchange', this.hashHandler, false);
+    closeTelemetry();
   }
 
   sendPortalReadyEvent() {
@@ -246,6 +256,7 @@ export default class App extends React.Component {
       }
       const { page, pageQuery, pageData } = linkData;
       if (this.state.initStatus === 'success') {
+        journey.arrivingBy('theme_button');
         if (page === 'gift' && !arePaidMembersEnabled({ site: this.state.site })) {
           this.invalidateGiftRedemptionRequest();
           removePortalLinkFromUrl();
@@ -334,6 +345,7 @@ export default class App extends React.Component {
         pageQuery,
         pageData,
       } = await this.fetchData();
+      readerReturned();
       const i18nLanguage = this.props.siteI18nEnabled
         ? this.props.locale || site.locale || 'en'
         : 'en';
@@ -841,6 +853,7 @@ export default class App extends React.Component {
     }
 
     if (path && linkRegex.test(path)) {
+      journey.arrivingBy('link');
       const [, pagePath] = path.match(linkRegex);
 
       const { page, pageQuery, pageData } = this.getPageFromLinkPath(pagePath, site) || {};

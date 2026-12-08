@@ -18,6 +18,7 @@ import { refusedAnswer } from './utils/tier-requirements';
 import { t } from './utils/i18n';
 import { clearGiftFormState } from './components/pages/gift/form-state';
 import { restoreGiftEntryRoute } from './components/pages/gift/navigation';
+import { journey } from './telemetry';
 
 const CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION = 'CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION';
 
@@ -145,6 +146,7 @@ async function signout({ api, state }) {
 }
 
 async function signin({ data, api, state }) {
+  journey.submit('sign_in');
   try {
     const integrityToken = await api.member.getIntegrityToken();
     const payload = {
@@ -154,6 +156,7 @@ async function signin({ data, api, state }) {
       includeOTC: true,
     };
     const { otc_ref: otcRef, inboxLinks } = await api.member.sendMagicLink(payload);
+    journey.handOff('sign_in', 'email');
     return {
       page: 'magiclink',
       lastPage: 'signin',
@@ -165,6 +168,7 @@ async function signin({ data, api, state }) {
       },
     };
   } catch (e) {
+    journey.fail('sign_in', e);
     return {
       action: 'signin:failed',
       popupNotification: createPopupNotification({
@@ -210,7 +214,7 @@ async function verifyOTC({ data, api }) {
     const response = await api.member.verifyOTC({ ...data, integrityToken });
 
     if (response.redirectUrl) {
-      return window.location.assign(response.redirectUrl);
+      return window.location.assign(journey.returnUrl(response.redirectUrl));
     } else {
       return {
         action: 'verifyOTC:failed',
@@ -232,6 +236,7 @@ async function signup({ data, state, api }) {
 
     let inboxLinks;
     if (plan.toLowerCase() === 'free') {
+      journey.submit('sign_up_free');
       const integrityToken = await api.member.getIntegrityToken();
       ({ inboxLinks } = await api.member.sendMagicLink({
         emailType: 'signup',
@@ -239,6 +244,7 @@ async function signup({ data, state, api }) {
         ...data,
         name,
       }));
+      journey.handOff('sign_up_free', 'email');
     } else {
       // An existing (logged-in) member starting a paid checkout is upgrading, not signing up,
       // so flag it as an upgrade to suppress the signup email.
@@ -296,6 +302,7 @@ async function signup({ data, state, api }) {
       };
     }
 
+    journey.fail('sign_up_free', e);
     const message = chooseBestErrorMessage(e, t('Failed to sign up, please try again'));
     return {
       action: 'signup:failed',

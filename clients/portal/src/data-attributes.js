@@ -3,6 +3,7 @@ import { getCheckoutSessionDataFromPlanAttribute, getUrlHistory } from './utils/
 import { HumanReadableError, chooseBestErrorMessage } from './utils/errors';
 import { t } from './utils/i18n';
 import { fetchWithEdgeChallenge } from './utils/edge-challenge';
+import { journey } from './telemetry';
 
 function displayErrorIfElementExists(errorEl, message) {
   if (errorEl) {
@@ -75,7 +76,9 @@ export async function formSubmitHandler({
   }
 
   const wantsOTC = emailType === 'signin' && form?.dataset?.membersOtc === 'true';
+  const journeyName = emailType === 'signin' ? 'sign_in' : 'sign_up_free';
 
+  journey.submit(journeyName, 'theme_form');
   form.classList.add('loading');
   const urlHistory = getUrlHistory();
   const reqBody = {
@@ -120,6 +123,7 @@ export async function formSubmitHandler({
     });
 
     if (magicLinkRes.ok) {
+      journey.handOff(journeyName, 'email');
       form.classList.add('success');
 
       let responseBody;
@@ -146,11 +150,13 @@ export async function formSubmitHandler({
       }
     } else {
       const e = await HumanReadableError.fromApiResponse(magicLinkRes);
+      journey.fail(journeyName, e);
       const errorMessage = chooseBestErrorMessage(e, t('Failed to send magic link email'));
       displayErrorIfElementExists(errorEl, errorMessage);
       form.classList.add('error'); // Ensure error state is set here
     }
   } catch (err) {
+    journey.fail(journeyName, err);
     handleError(err, form, errorEl);
   } finally {
     // Always let the visitor submit again, including after a network error or a blocked or
