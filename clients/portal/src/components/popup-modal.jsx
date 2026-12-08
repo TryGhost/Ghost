@@ -121,7 +121,7 @@ export class PopupContent extends React.Component {
       return;
     }
     // Hard-to-trigger flows: require explicit dismissal via the X button
-    if (page === 'giftRedemption' || page === 'giftSuccess') {
+    if (page === 'giftRedemption' || page === 'giftSuccess' || page === 'giftManage') {
       return;
     }
     if (e.target === e.currentTarget) {
@@ -204,7 +204,12 @@ export class PopupContent extends React.Component {
 
     // sites without gifts get the small invite-only popup instead of the gift checkout
     const isGiftCheckout = page === 'gift' && signupAccessAllowsGifts({ site });
-    if (isGiftCheckout || page === 'giftSuccess' || page === 'giftRedemption') {
+    if (
+      isGiftCheckout ||
+      page === 'giftSuccess' ||
+      page === 'giftRedemption' ||
+      page === 'giftManage'
+    ) {
       pageClass += ' full-size';
       popupSize = 'full';
     }
@@ -249,6 +254,7 @@ export class PopupContent extends React.Component {
       isGiftCheckout ||
       page === 'giftSuccess' ||
       page === 'giftRedemption' ||
+      page === 'giftManage' ||
       (page === 'magiclink' && lastPage === 'gift');
     this.sendPortalPreviewReadyEvent();
     return (
@@ -318,7 +324,7 @@ export default class PopupModal extends React.Component {
     e.preventDefault();
     const { page } = this.context;
     // Hard-to-trigger flows: require explicit dismissal via the X button
-    if (page === 'giftRedemption' || page === 'giftSuccess') {
+    if (page === 'giftRedemption' || page === 'giftSuccess' || page === 'giftManage') {
       return;
     }
     if (e.target === e.currentTarget) {

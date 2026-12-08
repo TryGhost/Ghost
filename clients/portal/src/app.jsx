@@ -686,6 +686,77 @@ export default class App extends React.Component {
     }
   }
 
+  /** The buyer's delivery details page, from the private link in their receipt */
+  async fetchGiftManageData({ id, key }) {
+    try {
+      const response = await this.GhostApi.gift.fetchManageData({ id, key });
+      const gift = response?.gifts?.[0] || null;
+
+      // A gift with nothing left to change (redeemed, expired, refunded)
+      // opens no page: the site shows the same notice a used gift link does.
+      if (gift && (gift.state === 'closed' || gift.state === 'with_buyer')) {
+        removePortalLinkFromUrl();
+        const code = {
+          redeemed: 'GIFT_REDEEMED',
+          consumed: 'GIFT_CONSUMED',
+          expired: 'GIFT_EXPIRED',
+          refunded: 'GIFT_REFUNDED',
+        }[gift.status];
+        const notification = createNotification({
+          type: 'giftManage:finished',
+          status: 'error',
+          autoHide: false,
+          closeable: true,
+          state: this.state,
+          message: code
+            ? getGiftRedemptionErrorMessage({ code }).subtitle
+            : t('This link is no longer valid.'),
+        });
+
+        return {
+          showPopup: false,
+          pageData: null,
+          notification,
+          notificationSequence: notification.count,
+        };
+      }
+
+      return {
+        showPopup: true,
+        notification: null,
+        page: 'giftManage',
+        pageData: {
+          id,
+          key,
+          gift,
+        },
+      };
+    } catch (error) {
+      removePortalLinkFromUrl();
+
+      // Only Ghost can say the link is wrong. A dropped connection or a server
+      // error says nothing about it.
+      const notification = createNotification({
+        type: 'giftManage:failed',
+        status: 'error',
+        autoHide: false,
+        closeable: true,
+        state: this.state,
+        message:
+          error?.code === 'GIFT_NOT_FOUND'
+            ? t('This link is no longer valid.')
+            : t('Something went wrong, please try again later.'),
+      });
+
+      return {
+        showPopup: false,
+        pageData: null,
+        notification,
+        notificationSequence: notification.count,
+      };
+    }
+  }
+
   async fetchLinkData(site, member) {
     this.invalidateGiftRedemptionRequest();
 
@@ -783,6 +854,7 @@ export default class App extends React.Component {
     const productYearlyPriceQueryRegex = /^(?:(\w+?))?\/yearly$/;
     const offersRegex = /^offers\/(\w+?)\/?$/;
     const giftRedemptionRegex = /^\/portal\/gift\/redeem\/([^/?#]+)\/?$/;
+    const giftManageRegex = /^\/portal\/gift\/manage\/([^/?#]+)\/([^/?#]+)\/?$/;
     const linkRegex = /^\/portal\/?(?:\/(\w+(?:\/\w+)*))?\/?$/;
     const shareRegex = /^\/share\/?$/;
     const feedbackRegex = /^\/feedback\/(\w+?)\/(\w+?)\/?$/;
@@ -813,6 +885,11 @@ export default class App extends React.Component {
           };
         }
       }
+    }
+    if (path && giftManageRegex.test(path)) {
+      const [, id, key] = path.match(giftManageRegex);
+      preloadGiftCardTextures(site.url);
+      return this.fetchGiftManageData({ id, key });
     }
     if (path && giftRedemptionRegex.test(path)) {
       const [, token] = path.match(giftRedemptionRegex);

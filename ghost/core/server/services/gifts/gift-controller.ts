@@ -1,5 +1,7 @@
 import errors from '@tryghost/errors';
 import { GiftService } from './gift-service';
+import type { GiftBuyerService } from './gift-buyer-service';
+import { isValidGiftManageKey } from './gift-manage-link';
 
 type Frame = {
   data: {
@@ -15,11 +17,52 @@ type Frame = {
   };
 };
 
+/** The buyer's private delivery details link, from their receipt. */
+type ManageFrame = {
+  data?: { gifts?: Array<{ recipient_email?: string; delivery_date?: string }> };
+  options: { gift_id: string; key: string };
+};
+
 export class GiftController {
   private readonly service: GiftService;
+  private readonly buyerService: GiftBuyerService | null;
+  private readonly getManageSecret: () => string | null;
 
-  constructor({ service }: { service: GiftService }) {
+  constructor({
+    service,
+    buyerService = null,
+    getManageSecret = () => null,
+  }: {
+    service: GiftService;
+    buyerService?: GiftBuyerService | null;
+    getManageSecret?: () => string | null;
+  }) {
     this.service = service;
+    this.buyerService = buyerService;
+    this.getManageSecret = getManageSecret;
+  }
+
+  private assertManageKey({ gift_id: id, key }: ManageFrame['options']): GiftBuyerService {
+    // A wrong key reads as a missing gift, so links can't be probed.
+    if (!this.buyerService || !isValidGiftManageKey(id, key, this.getManageSecret())) {
+      throw new errors.NotFoundError({
+        message: 'Gift not found.',
+        code: 'GIFT_NOT_FOUND',
+      });
+    }
+    return this.buyerService;
+  }
+
+  async getDelivery(frame: ManageFrame) {
+    return this.assertManageKey(frame.options).read(frame.options.gift_id);
+  }
+
+  async editDelivery(frame: ManageFrame) {
+    const changes = frame.data?.gifts?.[0] ?? {};
+    return this.assertManageKey(frame.options).editDelivery(frame.options.gift_id, {
+      recipient_email: changes.recipient_email,
+      delivery_date: changes.delivery_date,
+    });
   }
 
   async getRedeemable(frame: Frame) {

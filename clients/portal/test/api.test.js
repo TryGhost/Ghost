@@ -191,6 +191,46 @@ describe('Portal API gift redemption', () => {
   });
 });
 
+describe('Portal API gift delivery details', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test.each([
+    {
+      name: 'the code of a gift that can no longer be changed',
+      apiError: { message: 'This gift can no longer be changed.', code: 'GIFT_NOT_CHANGEABLE' },
+      status: 400,
+      expected: { code: 'GIFT_NOT_CHANGEABLE', property: null },
+    },
+    {
+      name: 'the field a validation error belongs to',
+      apiError: { message: 'Validation error', property: 'delivery_date', code: null },
+      status: 422,
+      expected: { code: null, property: 'delivery_date' },
+    },
+  ])('keeps $name on the error', async ({ apiError, status, expected }) => {
+    const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+
+    vi.spyOn(window, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ errors: [apiError] }), {
+        status,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      }),
+    );
+
+    await expect(
+      ghostApi.gift.updateDelivery({
+        id: 'gift_1',
+        key: 'signed-key',
+        changes: { delivery_date: '2026-12-26' },
+      }),
+    ).rejects.toMatchObject({ message: apiError.message, ...expected });
+  });
+});
+
 describe('Portal API gift checkout', () => {
   let originalLocation;
 

@@ -107,6 +107,7 @@ interface GiftEmailService {
     expiresAt: Date;
     scheduledAt: Date | null;
     recipientEmail?: string | null;
+    giftId?: string | null;
   }): Promise<void>;
   sendReminder(data: {
     memberEmail: string;
@@ -634,7 +635,7 @@ export class GiftService {
         'Failed to dispatch purchased gift delivery',
       );
     }
-    await this.sendPurchaseNotifications(completed, member, delivery);
+    await this.sendPurchaseNotifications(completed, member, delivery, data.giftId);
     return true;
   }
 
@@ -642,6 +643,7 @@ export class GiftService {
     gift: Gift,
     member: MemberModel | null,
     delivery: GiftDeliveryDispatchResult | null,
+    giftId: string | null = null,
   ): Promise<void> {
     let tier: Tier | null;
     try {
@@ -700,6 +702,7 @@ export class GiftService {
         expiresAt: gift.expiresAt!,
         scheduledAt: delivery?.scheduledAt ?? null,
         recipientEmail: delivery?.recipientEmail ?? null,
+        giftId,
       });
     } catch (err) {
       logging.error('Failed to send gift purchase confirmation email', err);

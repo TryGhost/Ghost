@@ -720,6 +720,123 @@ describe('Portal Data links:', () => {
     });
   });
 
+  describe('#/portal/gift/manage/<id>/<key>', () => {
+    const giftId = '6b167c116e2a8031d7e12d84';
+    const key = 'a1b2c3d4'.repeat(8);
+    const scheduledGift = {
+      id: giftId,
+      state: 'scheduled',
+      tier_name: 'Bronze',
+      cadence: 'year',
+      duration: 1,
+      buyer_name: 'Buyer',
+      recipient_name: 'Recipient',
+      recipient_email: 'recipient@example.com',
+      delivery_date: '2026-12-24',
+      today: '2026-12-07',
+      max_delivery_date: '2027-12-01',
+      status: 'purchased',
+      sent_at: null,
+      link: null,
+      expires_at: '2027-12-24T23:59:59.000Z',
+    };
+    const json = (status, body) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+
+    // Answers at the network, so the real API helper reads the response.
+    const openManageLink = async ({ id = giftId, respond }) => {
+      const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
+      const otherRequests = window.fetch.getMockImplementation();
+      window.fetch.mockImplementation((url, options) =>
+        url.includes('/gifts/manage/') ? respond() : otherRequests(url, options),
+      );
+      window.location.pathname = '/';
+      window.location.search = '';
+      window.location.hash = `#/portal/gift/manage/${id}/${key}`;
+
+      const utils = await setup({ site: FixtureSite.singleTier.basic, showPopup: false });
+      expect(window.fetch).toHaveBeenCalledWith(
+        `https://example.com/members/api/gifts/manage/${id}/${key}/`,
+        expect.objectContaining({ method: 'GET' }),
+      );
+
+      return { ...utils, pushState };
+    };
+
+    const expectOnlyNotice = async ({ utils, message }) => {
+      const notificationFrame = await utils.findByTitle(/portal-notification/i);
+      const notice = within(notificationFrame.contentDocument);
+
+      expect(await notice.findByText(message)).toBeInTheDocument();
+      expect(utils.queryByTitle(/portal-popup/i)).not.toBeInTheDocument();
+      expect(utils.pushState).toHaveBeenCalledWith('', document.title, '/');
+    };
+
+    test.each([
+      {
+        name: 'the connection drops',
+        respond: () => Promise.reject(new TypeError('Failed to fetch')),
+      },
+      {
+        name: 'the server fails',
+        respond: () =>
+          Promise.resolve(json(500, { errors: [{ message: 'An unexpected error occurred.' }] })),
+      },
+      {
+        name: 'the server is unavailable',
+        respond: () => Promise.resolve(new Response('Service Unavailable', { status: 503 })),
+      },
+      {
+        name: 'there are too many requests',
+        respond: () =>
+          Promise.resolve(json(429, { errors: [{ message: 'Too many requests.', code: null }] })),
+      },
+    ])('asks to try again later when $name', async ({ respond }) => {
+      const utils = await openManageLink({ respond });
+
+      await expectOnlyNotice({ utils, message: 'Something went wrong, please try again later.' });
+    });
+
+    test.each([
+      { name: 'a link that does not match a gift', id: giftId },
+      { name: 'a link with a malformed id', id: 'not-an-id' },
+    ])('says $name is no longer valid', async ({ id }) => {
+      const utils = await openManageLink({
+        id,
+        respond: () =>
+          Promise.resolve(
+            json(404, { errors: [{ message: 'Gift not found.', code: 'GIFT_NOT_FOUND' }] }),
+          ),
+      });
+
+      await expectOnlyNotice({ utils, message: 'This link is no longer valid.' });
+    });
+
+    test('says a redeemed gift has been redeemed, without opening the page', async () => {
+      const utils = await openManageLink({
+        respond: () =>
+          Promise.resolve(json(200, { gifts: [{ state: 'closed', status: 'redeemed' }] })),
+      });
+
+      await expectOnlyNotice({ utils, message: 'This gift has already been redeemed.' });
+    });
+
+    test('opens the page for a scheduled gift', async () => {
+      const utils = await openManageLink({
+        respond: () => Promise.resolve(json(200, { gifts: [scheduledGift] })),
+      });
+
+      const popupFrame = await utils.findByTitle(/portal-popup/i);
+      const page = within(popupFrame.contentDocument);
+      expect(await page.findByText('Gift delivery details')).toBeInTheDocument();
+      expect(page.getByLabelText("Recipient's email")).toHaveValue('recipient@example.com');
+      expect(utils.queryByTitle(/portal-notification/i)).not.toBeInTheDocument();
+    });
+  });
+
   describe('?stripe=gift-purchase-success', () => {
     test('opens gift success page for immediate email delivery', async () => {
       const site = {

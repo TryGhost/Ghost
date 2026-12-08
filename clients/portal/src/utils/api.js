@@ -230,6 +230,51 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
 
       return handleGiftResponse(res, 'Failed to redeem gift');
     },
+
+    // The buyer's private delivery details link, from a scheduled gift's receipt
+    async fetchManageData({ id, key }) {
+      const url = endpointFor({
+        type: 'members',
+        resource: `gifts/manage/${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
+      });
+      const res = await makeRequest({
+        url,
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+      });
+
+      return handleGiftResponse(res, 'Failed to load gift data');
+    },
+
+    // Field errors keep the field they belong to, so the page can show them there,
+    // and the code tells a gift that can't be changed from a save to try again.
+    async updateDelivery({ id, key, changes }) {
+      const url = endpointFor({
+        type: 'members',
+        resource: `gifts/manage/${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
+      });
+      const res = await makeRequest({
+        url,
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ gifts: [changes] }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const apiError = json?.errors?.[0];
+        const error = new Error(apiError?.context || apiError?.message || 'Failed to update gift');
+        error.property = apiError?.property || null;
+        error.code = apiError?.code || null;
+        throw error;
+      }
+      return json;
+    },
   };
 
   api.recommendations = {
