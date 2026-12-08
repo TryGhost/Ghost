@@ -125,6 +125,12 @@ gh workflow run e2e-scheduled.yml --ref <branch>
 A manual run posts to Slack only with `-f alert=true`, and only a run on `main`
 records shard timings.
 
+While Ghost 7 is in development, the daily run also starts a run on the `seven`
+branch with `alert` on, because a schedule only runs on the default branch. That
+run builds its own image, tests the head of `seven` and posts to Slack when it
+fails. If the run cannot be started, the daily run on `main` fails and posts to
+Slack. This goes when `seven` is merged into `main` for 7.0.
+
 ## Documentation changes
 
 Changes confined to documentation skip the full code and E2E jobs. Mixed runtime
