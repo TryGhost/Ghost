@@ -15,6 +15,10 @@ import {setFloatingElemPosition} from '../../utils/setFloatingElemPosition';
 // avoids accidental toolbar display when clicking buttons that select content
 const MOUSE_MOVE_THRESHOLD = 5;
 
+// how long after a touch ends a new selection still counts as made by that touch;
+// iOS creates a double-tap word selection only after the touchend has fired
+const TOUCH_SELECTION_WINDOW = 1000;
+
 export const toolbarItemTypes = {
     snippet: 'snippet',
     link: 'link',
@@ -50,6 +54,19 @@ export function FloatingFormatToolbar({
         }
     }, [anchorElem, editor, toolbarItemType]);
 
+    const lastTouchEndRef = React.useRef(0);
+
+    // (call inside an editor read)
+    const showToolbarIfTouchSelection = React.useCallback(() => {
+        if (Date.now() - lastTouchEndRef.current > TOUCH_SELECTION_WINDOW) {
+            return;
+        }
+        const selection = $getSelection();
+        if ($isRangeSelection(selection) && !selection.isCollapsed()) {
+            showToolbarIfHidden();
+        }
+    }, [showToolbarIfHidden]);
+
     React.useEffect(() => {
         const toggle = (e) => {
             editor.getEditorState().read(() => {
@@ -67,14 +84,34 @@ export function FloatingFormatToolbar({
             });
         };
 
+        const onTouchEnd = (e) => {
+            lastTouchEndRef.current = Date.now();
+            toggle(e);
+        };
+
         document.addEventListener('mouseup', toggle); // desktop
-        document.addEventListener('touchend', toggle); // mobile
+        document.addEventListener('touchend', onTouchEnd); // mobile
 
         return () => {
             document.removeEventListener('mouseup', toggle); // desktop
-            document.removeEventListener('touchend', toggle); // mobile
+            document.removeEventListener('touchend', onTouchEnd); // mobile
         };
     }, [editor, showToolbarIfHidden]);
+
+    // On touch devices the selection can arrive after the touchend that made it
+    // (iOS double-tap selects the word only once the touch has ended), so the
+    // touchend check above finds no selection and the toolbar would stay hidden
+    // (yet still clickable) over the text. Reveal it when a selection
+    // follows a touch: on later selection updates, and when the toolbar mounts.
+    React.useEffect(() => {
+        return editor.registerUpdateListener(({editorState}) => {
+            editorState.read(showToolbarIfTouchSelection);
+        });
+    }, [editor, showToolbarIfTouchSelection]);
+
+    React.useEffect(() => {
+        editor.getEditorState().read(showToolbarIfTouchSelection);
+    }, [editor, showToolbarIfTouchSelection]);
 
     // clear out toolbar when use removes selected content
     React.useEffect(() => {

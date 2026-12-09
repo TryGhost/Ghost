@@ -137,6 +137,36 @@ test.describe('Floating format toolbar', async () => {
         });
     });
 
+    test.describe('touch selection', function () {
+        const TEXT = 'one two three four five';
+
+        async function touchEnd() {
+            await page.evaluate(() => {
+                document.querySelector('.koenig-lexical [data-lexical-text]')
+                    .dispatchEvent(new Event('touchend', {bubbles: true}));
+            });
+        }
+
+        test('stays hidden after a keyboard selection', async function () {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+            await selectBackwards(page, 'five'.length);
+
+            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '0');
+        });
+
+        test('appears when the selection arrives after touchend', async function () {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+
+            // iOS double-tap: the touch ends first, the word selection follows
+            await touchEnd();
+            await selectBackwards(page, 'five'.length);
+
+            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+        });
+    });
+
     test.describe('buttons', function () {
         const BASIC_TOGGLES = [{
             button: 'bold',
