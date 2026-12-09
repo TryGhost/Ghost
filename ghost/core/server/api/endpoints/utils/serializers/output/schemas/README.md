@@ -123,6 +123,9 @@ Content API are as before. What the groups give so far:
 | Newsletter | its fields                | member counts with `post:read_stats`                                    |
 | Email      | `id`, `post_id`, `status` | counts and timestamps with `post:read_stats`, content with `email:read` |
 
+An email's counts come with `track_opens`, `track_clicks` and
+`feedback_enabled`, which say whether a count of zero was measured at all.
+
 An email's status comes with the email because it says whether the post went
 out as an email; `failed` means sending stopped before every batch went out.
 

@@ -13,21 +13,27 @@ export const emailStatus = z.strictObject({
   status: z.enum(['pending', 'submitting', 'submitted', 'failed']),
 });
 
-/** How an email's sending went: its counts and timestamps. */
+/**
+ * How an email's sending went: its counts and timestamps, and whether opens, clicks and feedback
+ * were tracked, without which a count of zero can't be told from one never taken.
+ */
 export const emailDelivery = z.strictObject({
   email_count: count,
   csd_email_count: count.nullable(),
   delivered_count: count,
   opened_count: count,
   failed_count: count,
+  track_opens: z.boolean(),
+  track_clicks: z.boolean(),
+  feedback_enabled: z.boolean(),
   submitted_at: datetime,
   created_at: datetime,
   updated_at: datetime.nullable(),
 });
 
 /**
- * What an email said and who it went to: its sender, subject, content, recipient filter and
- * settings. Its error fields are here too, as `error` is free text from the email provider.
+ * What an email said and who it went to: its sender, subject, content and recipient filter. Its
+ * error fields are here too, as `error` is free text from the email provider.
  */
 export const emailContent = z.strictObject({
   uuid: z.string(),
@@ -41,9 +47,6 @@ export const emailContent = z.strictObject({
   plaintext: z.string().nullable(),
   source: z.string().nullable(),
   source_type: z.enum(['html', 'lexical', 'mobiledoc']),
-  track_opens: z.boolean(),
-  track_clicks: z.boolean(),
-  feedback_enabled: z.boolean(),
   newsletter_id: id.nullable(),
 });
 
