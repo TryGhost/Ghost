@@ -521,11 +521,14 @@ export function preparePreviewDocument(html: string, options: PreviewOptions): s
     scrollY: scrollSchema.parse(options.scrollY ?? 0),
   };
   // A policy applies to what comes after it, so it goes ahead of everything of the page's. A new
-  // nonce each time lets only this render's helper run.
+  // nonce each time lets only this render's helper run. The policy doesn't stop a frame written
+  // into the page (`srcdoc`), so frames are hidden too, in the first layer, whose important rules
+  // come before any of the page's stylesheets.
   const nonce = options.withoutScripts ? createNonce() : null;
   const added =
     (nonce
-      ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; object-src 'none'; frame-src 'none'">`
+      ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; object-src 'none'; frame-src 'none'">` +
+        '<style>@layer { iframe, object, embed { display: none !important; } }</style>'
       : '') +
     `<base href="${escapeAttribute(baseUrl)}">` +
     `<script${nonce ? ` nonce="${nonce}"` : ''}>${HELPER_SOURCE}(${toScriptValue(options.adminOrigin)}, ${toScriptValue(helperOptions)});</script>` +

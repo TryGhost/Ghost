@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { page as browserPage } from 'vitest/browser';
+import { page as browserPage, server } from 'vitest/browser';
 import { fakeFrameOrigin, tabCount, watchConsole } from '@test-utils/acceptance';
 import stylesheetUrl from '@/element-styles.css?url';
 import { PREVIEW_MESSAGE_KEY, preparePreviewDocument, toPreviewCommand } from './preview-document';
@@ -660,17 +660,31 @@ describe('the preview helper', () => {
       },
       { signal: listeners.signal },
     );
+    // Firefox loads no plugin from a faked address, even in a page that runs its scripts
+    const plugin = server.browser !== 'firefox';
+    // The page's own styles can't show them again
     const page = (path: string) =>
-      `<!doctype html><html><body><iframe src="https://frame.example${path}"></iframe></body></html>`;
+      `<!doctype html><html><head><style>
+        iframe, object { display: block !important; width: 200px; height: 50px; }
+      </style></head><body>
+        <iframe src="https://frame.example${path}"></iframe>
+        ${plugin ? `<object data="https://frame.example${path}/object" type="text/html"></object>` : ''}
+        <iframe id="written" srcdoc="<p>Framed</p>"></iframe>
+      </body></html>`;
+    const writtenFrame = ({ frame }: { frame: HTMLIFrameElement }) =>
+      frame.contentDocument!.getElementById('written')!;
 
     const withScripts = load(page('/with-scripts'));
     const without = load(page('/without-scripts'), { withoutScripts: true });
     await expect.poll(withScripts.loaded, { timeout: 10000 }).toBeTruthy();
     await expect.poll(without.loaded, { timeout: 10000 }).toBeTruthy();
-    await expect.poll(() => framed).toEqual(['/with-scripts']);
+    const shown = plugin ? ['/with-scripts', '/with-scripts/object'] : ['/with-scripts'];
+    await expect.poll(() => framed.concat().sort()).toEqual(shown);
     await wait(500);
 
-    expect(framed).toEqual(['/with-scripts']);
+    expect(framed.concat().sort()).toEqual(shown);
+    expect(writtenFrame(withScripts).getClientRects()).toHaveLength(1);
+    expect(writtenFrame(without).getClientRects()).toHaveLength(0);
   });
 
   it('reports the height again as the page grows', async () => {
