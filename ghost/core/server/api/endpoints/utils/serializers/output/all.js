@@ -30,6 +30,25 @@ const INTERNAL = Object.freeze({ kind: 'internal' });
 // has one, because the app token gate authenticates it before any Admin route runs.
 const principalOf = (context) => context?.principal ?? (context?.internal ? INTERNAL : ANONYMOUS);
 
+// A reader's schema follows from its API and its scopes alone, so each is built once
+const MAX_SCHEMAS = 200;
+const schemas = new Map();
+const schemaFor = (reader) => {
+  const scopes = reader.scopes === 'unlimited' ? '*' : [...reader.scopes].sort().join(',');
+  const key = `${reader.api}:${scopes}`;
+
+  let schema = schemas.get(key);
+  if (!schema) {
+    if (schemas.size >= MAX_SCHEMAS) {
+      schemas.clear();
+    }
+    schema = responseSchema(reader);
+    schemas.set(key, schema);
+  }
+
+  return schema;
+};
+
 module.exports = {
   after(apiConfig, frame) {
     debug('all after');
@@ -52,8 +71,6 @@ module.exports = {
       principalOf(frame.options.context),
     );
 
-    return stripToSchema(response, responseSchema(reader), (path) =>
-      reportUndeclaredKey(reader, path),
-    );
+    return stripToSchema(response, schemaFor(reader), (path) => reportUndeclaredKey(reader, path));
   },
 };
