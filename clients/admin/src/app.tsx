@@ -12,6 +12,7 @@ import {
   useUpgradeStatusAlerts,
 } from './alerts';
 import { ClientExtensionScript } from './client-extension-script';
+import { SegmentVersionMenu } from './members/api';
 import { usePreloadEditor } from './use-preload-editor';
 import { preloadSettings } from './settings/api';
 import { useIdlePreload } from './shared/use-idle-preload';
@@ -53,6 +54,8 @@ function App() {
           <Outlet />
           <BillingFrame alerts={alerts} />
           <ClientExtensionScript />
+          {/* Prototype only: the segments beaker, on every screen. */}
+          <SegmentVersionMenu />
         </AdminLayout>
       ) : bootError ? (
         <BootError error={bootError} />

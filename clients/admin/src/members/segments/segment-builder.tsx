@@ -2,6 +2,7 @@ import MembersFilters from '@/members/components/members-filters';
 import { MEMBER_VIEW_NAME_MAX_LENGTH } from '@/members/hooks/use-member-views';
 import type { Segment } from '@tryghost/admin-x-framework/api/segments';
 import {
+  Avatar,
   Button,
   Dialog,
   DialogContent,
@@ -13,6 +14,9 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
   Input,
   Skeleton,
   Table,
@@ -23,16 +27,58 @@ import {
   TableRow,
 } from '@tryghost/shade/components';
 import { type Filter, FilterBar } from '@tryghost/shade/patterns';
-import { Inline, Text } from '@tryghost/shade/primitives';
+import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { type RefObject, useId, useMemo, useState } from 'react';
 import type { MemberColumnCustomField } from '@/members/member-query-params';
 import { getPreviewColumns } from './preview-columns';
-import { formatMemberName } from '@/members/member-format';
+import { formatMemberName, memberAvatarProps } from '@/members/member-format';
 import { type SegmentSuggestion, useNewSuggestions } from './segment-suggestions';
 import { SuggestionChips } from './suggestion-chips';
 import { useMatchingMembers } from './prototype/fake-results';
 import { type SegmentBuilder, useSegmentBuilder } from './use-segment-builder';
+
+type PreviewMember = ReturnType<typeof useMatchingMembers>['members'][number];
+
+/** A member's avatar and name, with their email on hover so the row stays one line. */
+function PreviewMemberName({ member }: { member: PreviewMember }) {
+  const name = (
+    <Inline className="min-w-0" gap="md">
+      <Avatar className="size-8 min-w-8" {...memberAvatarProps(member)} src={member.avatar_image} />
+      <span className="truncate">{formatMemberName(member)}</span>
+    </Inline>
+  );
+
+  // Without a name, the row already shows the email.
+  if (!member.name || !member.email) {
+    return name;
+  }
+
+  return (
+    <HoverCard closeDelay={100} openDelay={300}>
+      <HoverCardTrigger asChild>
+        <span className="flex max-w-max min-w-0 cursor-default">{name}</span>
+      </HoverCardTrigger>
+      <HoverCardContent align="start" className="w-auto max-w-80 p-3" side="top">
+        <Inline gap="md">
+          <Avatar
+            className="size-10 min-w-10"
+            {...memberAvatarProps(member)}
+            src={member.avatar_image}
+          />
+          <Stack className="min-w-0" gap="none">
+            <Text as="span" className="truncate" size="sm" weight="semibold">
+              {member.name}
+            </Text>
+            <Text as="span" className="truncate" size="sm" tone="secondary">
+              {member.email}
+            </Text>
+          </Stack>
+        </Inline>
+      </HoverCardContent>
+    </HoverCard>
+  );
+}
 
 interface MembersPreviewProps {
   filter?: string;
@@ -87,7 +133,10 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
             Array.from({ length: 8 }, (_, row) => (
               <TableRow key={row} className="border-b-0" interactive={false}>
                 <TableCell className="py-2 pl-0">
-                  <Skeleton className="h-3 w-40 max-w-full" />
+                  <Inline gap="md">
+                    <Skeleton className="size-8 shrink-0 rounded-full" />
+                    <Skeleton className="h-3 w-32 max-w-full" />
+                  </Inline>
                 </TableCell>
                 {columns.map((column, index) => (
                   <TableCell
@@ -102,7 +151,7 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
           {members.map((member) => (
             <TableRow key={member.id} className="border-b-0" interactive={false}>
               <TableCell className="py-2 pl-0">
-                <span className="block truncate">{formatMemberName(member)}</span>
+                <PreviewMemberName member={member} />
               </TableCell>
               {columns.map((column, index) => {
                 const value = column.getValue(member, timezone);

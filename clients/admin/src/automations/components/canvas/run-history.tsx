@@ -10,6 +10,7 @@ import { HistoryBackground } from './history-background';
 type RunHistoryProps = {
   automationId: string;
   automationSlug: string | null | undefined;
+  triggerType?: string;
   runId: string;
   memberName?: string;
   isAutomationSidebarOpen: boolean;
@@ -45,6 +46,7 @@ export const RunHistory: React.FC<RunHistoryProps> = (props) => (
 const RunHistoryContent: React.FC<RunHistoryProps> = ({
   automationId,
   automationSlug,
+  triggerType,
   runId,
   memberName,
   isAutomationSidebarOpen,
@@ -129,7 +131,14 @@ const RunHistoryContent: React.FC<RunHistoryProps> = ({
             </Stack>
           )}
         </Stack>
-        {history && <HistoryFlow automationSlug={automationSlug} history={history} plan={plan} />}
+        {history && (
+          <HistoryFlow
+            automationSlug={automationSlug}
+            history={history}
+            plan={plan}
+            triggerType={triggerType}
+          />
+        )}
       </Stack>
     </Box>
   );

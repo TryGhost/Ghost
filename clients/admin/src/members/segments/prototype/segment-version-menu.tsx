@@ -16,6 +16,7 @@ import {
 import { Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 import { Link } from '@tryghost/admin-x-framework';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useEffect, useState } from 'react';
 import {
   type FakeLoading,
@@ -38,8 +39,9 @@ import {
   useSegmentVersion,
 } from './version';
 
-/** Prototype only: the beaker in the canvas's bottom-right corner, shown on hover or focus. */
+/** Prototype only: the beaker in the window's bottom-right corner, shown on hover or focus. */
 export function SegmentVersionMenu() {
+  const enabled = useFeatureFlag('automationsSegments');
   const [open, setOpen] = useState(false);
   const version = useSegmentVersion();
   const fakeResults = useFakeResults();
@@ -62,9 +64,13 @@ export function SegmentVersionMenu() {
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, [open]);
 
+  if (!enabled) {
+    return null;
+  }
+
   return (
     <div
-      className="group/prototype absolute right-0 bottom-0 z-20 flex size-16 items-end justify-end p-4"
+      className="group/prototype fixed right-0 bottom-0 z-40 flex size-16 items-end justify-end p-4"
       data-testid="prototype-menu"
     >
       <Popover open={open} onOpenChange={setOpen}>

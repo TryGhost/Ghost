@@ -9,7 +9,6 @@ import {
   CommandList,
   CommandSeparator,
 } from '@tryghost/shade/components';
-import { Text } from '@tryghost/shade/primitives';
 import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 
 /** How many members a segment has. Nothing while it isn't known. */
@@ -65,22 +64,24 @@ export function SegmentList({
           </CommandGroup>
         )}
         {isLoading && (
-          <Text as="p" className="p-2" size="sm" tone="secondary">
-            Loading segments...
-          </Text>
+          <p className="px-2 py-1.5 text-(length:--text-control) text-muted-foreground">
+            Loading...
+          </p>
         )}
         {isEmpty && (
           <p className="px-2 py-1.5 text-(length:--text-control) text-muted-foreground">
             No segments yet
           </p>
         )}
-        {(isEmpty || segments.length > 0) && <CommandSeparator className="-mx-1 my-1" />}
-        <CommandGroup className="p-0" forceMount>
-          {onRetry && (
+        {onRetry && (
+          <CommandGroup className="p-0" forceMount>
             <CommandItem value="__retry-segments__" forceMount onSelect={onRetry}>
               Retry loading segments
             </CommandItem>
-          )}
+          </CommandGroup>
+        )}
+        <CommandSeparator className="-mx-1 my-1" />
+        <CommandGroup className="p-0" forceMount>
           <CommandItem value="__new-segment__" forceMount onSelect={onNewSegment}>
             <LucideIcon.Plus className="size-4 shrink-0" />
             New segment

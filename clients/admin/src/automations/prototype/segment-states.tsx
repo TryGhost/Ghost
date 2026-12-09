@@ -18,7 +18,7 @@ import {
   TabsTrigger,
 } from '@tryghost/shade/components';
 import { Box, Inline, Stack, Text } from '@tryghost/shade/primitives';
-import { LucideIcon, cn } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { Link, useParams } from '@tryghost/admin-x-framework';
 import type { AutomationRunHistory } from '@tryghost/admin-x-framework/api/automation-run-history';
 import type { Segment } from '@tryghost/admin-x-framework/api/segments';
@@ -120,7 +120,7 @@ function CaseSwitcher<C extends Case>({
           {cases.map(({ name }) => (
             <TabsTrigger
               key={name}
-              className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:hover:bg-primary/90"
+              className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:hover:bg-primary data-[state=active]:hover:text-primary-foreground"
               value={name}
             >
               {name}
@@ -175,7 +175,8 @@ const SegmentTriggerExample: React.FC<{
   locked?: boolean;
   deleted?: boolean;
   error?: string;
-}> = ({ segmentId: initialId, locked = false, deleted: initiallyDeleted = false, error }) => {
+  hint?: string;
+}> = ({ segmentId: initialId, locked = false, deleted: initiallyDeleted = false, error, hint }) => {
   const [segmentId, setSegmentId] = useState(initialId);
   const [deleted, setDeleted] = useState(initiallyDeleted);
   const [errorMessage, setErrorMessage] = useState(error);
@@ -185,6 +186,7 @@ const SegmentTriggerExample: React.FC<{
         deleted={deleted}
         disabled={locked}
         errorMessage={errorMessage}
+        hint={hint}
         segmentId={segmentId}
         onChange={(next) => {
           setSegmentId(next);
@@ -241,26 +243,38 @@ const TRIGGER_CASES: (Case & { render: () => React.ReactNode })[] = [
     hint: 'Open the dropdown to pick a segment or make a new one',
     render: () => <SegmentTriggerExample />,
   },
-  { name: 'Selected', render: () => <SegmentTriggerExample segmentId={kit.VIPS.id} /> },
   { name: 'Locked', render: () => <SegmentTriggerExample segmentId={kit.VIPS.id} locked /> },
   {
-    name: 'Segment missing',
-    hint: 'Pick a segment to clear the error',
-    render: () => <SegmentTriggerExample error="Select a segment" />,
+    name: 'Refresh hint',
+    hint: 'Evan’s spike says when members are added. Do we say it, and where?',
+    render: () => (
+      <SegmentTriggerExample
+        hint="Segment membership is checked every 24 hours."
+        segmentId={kit.VIPS.id}
+      />
+    ),
   },
   {
-    name: 'Segment deleted',
-    hint: 'Pick a different segment to clear the error',
-    render: () => <SegmentTriggerExample error="Select a different segment" deleted />,
+    name: 'Errors',
+    hint: 'Pick a segment to clear an error',
+    render: () => (
+      <Inline align="start" className="flex-wrap gap-x-10 gap-y-8">
+        <Column description="Publishing or saving without one picked." name="Segment missing">
+          <SegmentTriggerExample error="Select a segment" />
+        </Column>
+        <Column
+          description="The segment was deleted after the automation was set up."
+          name="Segment deleted"
+        >
+          <SegmentTriggerExample error="Select a different segment" deleted />
+        </Column>
+      </Inline>
+    ),
   },
 ];
 
 const TriggerState: React.FC = () => (
-  <State
-    location="Automation editor"
-    openQuestion="Evan’s spike adds “Segment membership is checked every 24 hours.” under the dropdown. Do we say when members are added, and where?"
-    title="Trigger"
-  >
+  <State location="Automation editor" title="Trigger">
     <CaseSwitcher cases={TRIGGER_CASES}>
       {({ render }) => <kit.StatesData>{render()}</kit.StatesData>}
     </CaseSwitcher>
@@ -303,11 +317,7 @@ const DROPDOWN_CASES: (Case & { render: () => React.ReactNode })[] = [
 ];
 
 const DropdownState: React.FC = () => (
-  <State
-    location="Automation editor, Trigger"
-    title="Segment dropdown"
-    useCase="Counts are members in each segment, in monospace as figures are across Ghost."
-  >
+  <State location="Automation editor, Trigger" title="Segment dropdown">
     <CaseSwitcher cases={DROPDOWN_CASES}>
       {({ render }) => <kit.StatesData>{render()}</kit.StatesData>}
     </CaseSwitcher>
@@ -319,12 +329,12 @@ const DropdownState: React.FC = () => (
 const BUILDER_CASES: (Case & {
   start?: (typeof kit.ALL_SEGMENT_SUGGESTIONS)[number];
   options?: StatesApiOptions;
+  submit?: boolean;
 })[] = [
   { name: 'Empty', hint: 'Pick a suggestion or add a filter to bring in the members' },
   { name: 'Loading', start: NEW_MEMBERS, options: { members: 'loading' } },
-  { name: 'Results', start: NEW_MEMBERS, hint: 'Clear the filters to hide the members again' },
   {
-    name: 'Filtered columns',
+    name: 'Results',
     start: ENGAGED_FREE,
     hint: 'Columns follow the filters, as on the members list. A member without opens shows N/A',
   },
@@ -339,20 +349,21 @@ const BUILDER_CASES: (Case & {
     name: 'Name taken',
     start: NEW_MEMBERS,
     options: { create: 'name-taken' },
-    hint: 'Click Create to see the error',
+    submit: true,
+    hint: 'Change the name to clear the error',
   },
 ];
 
 const CreateSegmentState: React.FC = () => (
-  <State
-    location="Automation editor, Trigger, + New segment"
-    title="Create segment"
-    useCase="V2, the current direction. Creating chooses the new segment as the trigger."
-  >
+  <State location="Automation editor, Trigger, + New segment" title="Create segment">
     <CaseSwitcher cases={BUILDER_CASES}>
-      {({ start, options }) => (
+      {({ start, options, submit }) => (
         <kit.StatesData options={options}>
-          <kit.SegmentBuilderInline start={start} suggestions={kit.ALL_SEGMENT_SUGGESTIONS} />
+          <kit.SegmentBuilderInline
+            start={start}
+            submit={submit}
+            suggestions={kit.ALL_SEGMENT_SUGGESTIONS}
+          />
         </kit.StatesData>
       )}
     </CaseSwitcher>
@@ -361,11 +372,8 @@ const CreateSegmentState: React.FC = () => (
 
 // --- Start automation ---
 
-const PublishExample: React.FC<{ segment?: Segment; includeExisting?: boolean }> = ({
-  segment,
-  includeExisting: initiallyIncluded = false,
-}) => {
-  const [includeExisting, setIncludeExisting] = useState(initiallyIncluded);
+const PublishExample: React.FC<{ segment?: Segment }> = ({ segment }) => {
+  const [includeExisting, setIncludeExisting] = useState(false);
   return (
     <InlineAlertDialog label="Start your automation?">
       <AlertDialogHeader>
@@ -411,10 +419,6 @@ const PUBLISH_CASES: (Case & { render: () => React.ReactNode })[] = [
   },
   { name: 'Segment with members', render: () => <PublishExample segment={kit.VIPS} /> },
   {
-    name: 'Existing members included',
-    render: () => <PublishExample segment={kit.VIPS} includeExisting />,
-  },
-  {
     name: 'Empty segment',
     hint: 'No one to include, so no checkbox',
     render: () => <PublishExample segment={kit.EMPTY_SEGMENT} />,
@@ -422,11 +426,7 @@ const PUBLISH_CASES: (Case & { render: () => React.ReactNode })[] = [
 ];
 
 const StartAutomationState: React.FC = () => (
-  <State
-    location="Automation editor, Publish"
-    openQuestion="Should members already in the segment be enrolled at all, and should the box start checked? Core can’t act on the choice yet, and Evan’s spike enrolls them all at the first check."
-    title="Start automation"
-  >
+  <State location="Automation editor, Publish" title="Start automation">
     <CaseSwitcher cases={PUBLISH_CASES}>
       {({ render }) => <kit.StatesData>{render()}</kit.StatesData>}
     </CaseSwitcher>
@@ -494,7 +494,7 @@ const COMPLETED_RUN = run('completed', [
 
 const RunHistoryExample: React.FC<{ history: AutomationRunHistory }> = ({ history }) => (
   <Stack className="w-[400px]" gap="md">
-    {mapRunHistory(history).map((card) => (
+    {mapRunHistory(history, null, 'segment_entered').map((card) => (
       <HistoryCard key={card.id} card={card} />
     ))}
   </Stack>
@@ -510,25 +510,106 @@ const RUN_CASES: (Case & { history: AutomationRunHistory })[] = [
 ];
 
 const RunHistoryState: React.FC = () => (
-  <State
-    location="Automation editor, Performance, a member’s run"
-    openQuestion="The first card says “Signed up” for every trigger. Should it say “Entered segment” here?"
-    title="Run history"
-  >
+  <State location="Automation editor, Performance, a member’s run" title="Run history">
     <CaseSwitcher cases={RUN_CASES}>
       {({ history }) => <RunHistoryExample history={history} />}
     </CaseSwitcher>
-    <Column description="In the automation’s sidebar, Settings tab." name="Stop conditions">
-      <Box className="w-[320px]">
-        <Field>
-          <FieldLabel>Stop conditions</FieldLabel>
-          {/* As getStopConditionDescription in automation-sidebar.tsx writes it. */}
-          <FieldDescription>
-            Members stop early if they unsubscribe or leave the {kit.VIPS.name} segment.
-          </FieldDescription>
-        </Field>
-      </Box>
-    </Column>
+    {/* The automation sidebar's Settings tab. */}
+    <Box className="w-[320px]">
+      <Field>
+        <FieldLabel>Stop conditions</FieldLabel>
+        {/* As getStopConditionDescription in automation-sidebar.tsx writes it. */}
+        <FieldDescription>
+          Members stop early if they unsubscribe or leave the {kit.VIPS.name} segment.
+        </FieldDescription>
+      </Field>
+    </Box>
+  </State>
+);
+
+// --- Edit segment ---
+
+// Widening VIPs from 248 to 3,048 members: 2,840 start matching and 40 stop.
+const EDIT = { before: 248, after: 3_048, entering: 2_840, leaving: 40 };
+
+const UpdateSegmentExample: React.FC<React.PropsWithChildren> = ({ children }) => (
+  <InlineAlertDialog label="Update segment">
+    <AlertDialogHeader>
+      <AlertDialogTitle>Update “{kit.VIPS.name}”?</AlertDialogTitle>
+      <AlertDialogDescription asChild>
+        <Stack gap="md">
+          <p>
+            This changes the segment from <strong>{formatNumber(EDIT.before)}</strong> to{' '}
+            <strong>{formatNumber(EDIT.after)}</strong> members.
+          </p>
+          {children}
+        </Stack>
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <Button variant="outline" onClick={() => notRun('the dialog closes')}>
+        Cancel
+      </Button>
+      <Button onClick={() => notRun('the segment is updated')}>Update segment</Button>
+    </AlertDialogFooter>
+  </InlineAlertDialog>
+);
+
+const EditInAutomationExample: React.FC = () => {
+  const [automation] = kit.useStandInAutomations(1);
+  return (
+    <UpdateSegmentExample>
+      <p>
+        <strong>{kit.VIPS.name}</strong> is the trigger for the active automation{' '}
+        <strong>{automation?.name}</strong>. About <strong>{formatNumber(EDIT.entering)}</strong>{' '}
+        members who start matching will be enrolled, and{' '}
+        <strong>{formatNumber(EDIT.leaving)}</strong> who stop matching will leave it early.
+      </p>
+    </UpdateSegmentExample>
+  );
+};
+
+// The first two as update-segment-dialog.tsx writes them, which isn't changed here.
+const EDIT_CASES: (Case & { render: () => React.ReactNode })[] = [
+  { name: 'Not in use', render: () => <UpdateSegmentExample /> },
+  {
+    name: 'Used by a scheduled post',
+    hint: 'Already on main, for comparison',
+    render: () => (
+      <UpdateSegmentExample>
+        <p>
+          It’s used in{' '}
+          <kit.UsedIn
+            posts={[
+              {
+                id: 'post',
+                title: 'Spring perks for VIPs',
+                status: 'scheduled',
+                published_at: at(-3),
+              },
+            ]}
+          />
+          , which will follow the change.
+        </p>
+      </UpdateSegmentExample>
+    ),
+  },
+  {
+    name: 'In use by an automation',
+    hint: 'Made-up numbers. Today we only know the totals before and after',
+    render: () => <EditInAutomationExample />,
+  },
+];
+
+const EditSegmentState: React.FC = () => (
+  <State
+    location="Members, segment with changed filters, Update segment"
+    openQuestion="Does Core treat members who match because the filter changed as entering the segment? If not, this warning isn’t needed. If so, can we count who starts and stops matching, and should there be a choice not to enroll them?"
+    title="Edit segment"
+  >
+    <CaseSwitcher cases={EDIT_CASES}>
+      {({ render }) => <kit.StatesData>{render()}</kit.StatesData>}
+    </CaseSwitcher>
   </State>
 );
 
@@ -623,11 +704,7 @@ const DELETE_CASES: (Case & { render: () => React.ReactNode })[] = [
 ];
 
 const DeleteSegmentState: React.FC = () => (
-  <State
-    location="Members, segment page, Delete"
-    title="Delete segment"
-    useCase="A segment can’t be deleted while an active automation uses it, as with labels."
-  >
+  <State location="Members, segment page, Delete" title="Delete segment">
     <CaseSwitcher cases={DELETE_CASES}>
       {({ render }) => <kit.StatesData>{render()}</kit.StatesData>}
     </CaseSwitcher>
@@ -674,6 +751,7 @@ const PATTERNS: { slug: string; name: string; Pattern: React.FC }[] = [
   { slug: 'create', name: 'Create segment', Pattern: CreateSegmentState },
   { slug: 'start-automation', name: 'Start automation', Pattern: StartAutomationState },
   { slug: 'run-history', name: 'Run history', Pattern: RunHistoryState },
+  { slug: 'edit', name: 'Edit segment', Pattern: EditSegmentState },
   { slug: 'delete', name: 'Delete segment', Pattern: DeleteSegmentState },
 ];
 const ARCHIVED = { slug: 'archived', name: 'Archived', Pattern: ArchivedState };

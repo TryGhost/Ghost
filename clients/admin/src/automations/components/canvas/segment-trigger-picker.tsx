@@ -12,6 +12,8 @@ type SegmentTriggerPickerProps = {
   deleted: boolean;
   disabled: boolean;
   errorMessage?: string;
+  /** Prototype: a note under the dropdown, for the UI states page. */
+  hint?: string;
   segmentId?: string;
   onChange: (segmentId: string) => void;
 };
@@ -20,6 +22,7 @@ export function SegmentTriggerPicker({
   deleted,
   disabled,
   errorMessage,
+  hint,
   segmentId,
   onChange,
 }: SegmentTriggerPickerProps) {
@@ -43,8 +46,9 @@ export function SegmentTriggerPicker({
       </Label>
       <SegmentPicker
         aria-describedby={
-          [disabled && `${id}-locked`, errorMessage && `${id}-error`].filter(Boolean).join(' ') ||
-          undefined
+          [disabled && `${id}-locked`, hint && `${id}-hint`, errorMessage && `${id}-error`]
+            .filter(Boolean)
+            .join(' ') || undefined
         }
         aria-invalid={Boolean(errorMessage) || undefined}
         aria-labelledby={`${id}-label`}
@@ -62,6 +66,11 @@ export function SegmentTriggerPicker({
       {disabled && (
         <Text as="p" id={`${id}-locked`} size="sm" tone="secondary">
           Turn off automation to edit trigger
+        </Text>
+      )}
+      {hint && (
+        <Text as="p" id={`${id}-hint`} size="sm" tone="secondary">
+          {hint}
         </Text>
       )}
       {errorMessage && <FieldError id={`${id}-error`}>{errorMessage}</FieldError>}

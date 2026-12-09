@@ -30,13 +30,18 @@ export function StatesData({
 const INLINE_DIALOG_CLASS =
   'grid w-full max-w-[600px] gap-6 rounded-lg bg-surface-elevated-2 p-6 shadow-lg';
 
-/** The create segment dialog in place, started from a suggestion if there is one. */
+/**
+ * The create segment dialog in place, started from a suggestion if there is one, and with
+ * `submit`, already sent once so it opens on the result.
+ */
 export function SegmentBuilderInline({
   suggestions,
   start,
+  submit = false,
 }: {
   suggestions?: SegmentSuggestion[];
   start?: SegmentSuggestion;
+  submit?: boolean;
 }) {
   const builder = useSegmentBuilder({
     onDone: () => toast('Prototype: the segment is created and chosen as the trigger'),
@@ -48,6 +53,15 @@ export function SegmentBuilderInline({
       builder.pick(start);
     }
   }, [builder, start]);
+  // Once the suggestion's filter is in, Create is pressed for you.
+  const submitted = useRef(false);
+  const filter = builder.conditions.filter;
+  useEffect(() => {
+    if (submit && filter && !submitted.current) {
+      submitted.current = true;
+      void builder.save();
+    }
+  }, [builder, filter, submit]);
 
   return (
     // The dialog's context without its overlay, so its title and description work in place.

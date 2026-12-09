@@ -13,14 +13,15 @@ import { HistoryEmailContent } from './history-email-content';
 export const HistoryFlow: React.FC<{
   history: AutomationRunHistory;
   automationSlug: string | null | undefined;
+  triggerType?: string;
   plan?: AutomationRunPlan;
-}> = ({ history, plan, automationSlug }) => {
+}> = ({ history, plan, automationSlug, triggerType }) => {
   const cards = useMemo(
     () => [
-      ...mapRunHistory(history, automationSlug),
+      ...mapRunHistory(history, automationSlug, triggerType),
       ...(plan ? mapUpcomingRunSteps(history, plan) : []),
     ],
-    [history, plan, automationSlug],
+    [history, plan, automationSlug, triggerType],
   );
   return (
     <Stack

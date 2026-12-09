@@ -187,11 +187,12 @@ const mapEnd = (
 export const mapRunHistory = (
   history: AutomationRunHistory,
   automationSlug?: string | null,
+  triggerType?: string,
 ): HistoryCardData[] => [
   {
     id: `entry:${history.id}`,
     kind: 'trigger',
-    title: 'Signed up',
+    title: triggerType === 'segment_entered' ? 'Entered segment' : 'Signed up',
     state: 'occurred',
     statusLabel: 'Entered',
     timestamp: { label: 'Entered', value: history.created_at },
