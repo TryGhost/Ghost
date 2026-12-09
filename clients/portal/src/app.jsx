@@ -66,6 +66,8 @@ const staleGiftRedemptionRequestResult = {
   staleGiftRedemptionRequest: true,
 };
 
+const staleGiftManageRequestResult = { staleGiftManageRequest: true };
+
 const DEV_MODE_DATA = {
   showPopup: true,
   site: Fixtures.site,
@@ -405,9 +407,8 @@ export default class App extends React.Component {
       this.fetchLinkData(apiSiteData, member),
       fetchMemberCustomFields({ api: this.GhostApi, member }),
     ]);
-    const { site: linkSiteData, ...restLinkData } = linkData?.staleGiftRedemptionRequest
-      ? {}
-      : linkData;
+    const { site: linkSiteData, ...restLinkData } =
+      linkData?.staleGiftRedemptionRequest || linkData?.staleGiftManageRequest ? {} : linkData;
     const { site: previewSiteData, ...restPreviewData } = this.fetchPreviewData();
     const { site: notificationSiteData, ...restNotificationData } = this.fetchNotificationData();
     const page = '';
@@ -688,8 +689,15 @@ export default class App extends React.Component {
 
   /** The buyer's delivery details page, from the private link in their receipt */
   async fetchGiftManageData({ id, key }) {
+    const request = Symbol();
+    const hash = window.location.hash;
+    this.giftManageRequest = request;
+    const isCurrent = () => this.giftManageRequest === request && window.location.hash === hash;
     try {
       const response = await this.GhostApi.gift.fetchManageData({ id, key });
+      if (!isCurrent()) {
+        return staleGiftManageRequestResult;
+      }
       const gift = response?.gifts?.[0] || null;
 
       // A gift with nothing left to change (redeemed, expired, refunded)
@@ -732,6 +740,9 @@ export default class App extends React.Component {
         },
       };
     } catch (error) {
+      if (!isCurrent()) {
+        return staleGiftManageRequestResult;
+      }
       removePortalLinkFromUrl();
 
       // Only Ghost can say the link is wrong. A dropped connection or a server
@@ -759,6 +770,7 @@ export default class App extends React.Component {
 
   async fetchLinkData(site, member) {
     this.invalidateGiftRedemptionRequest();
+    this.giftManageRequest = null;
 
     const qParams = new URLSearchParams(window.location.search);
 
@@ -1164,7 +1176,7 @@ export default class App extends React.Component {
   async updateStateForPreviewLinks() {
     const { site: previewSite, ...restPreviewData } = this.fetchPreviewData();
     const linkData = await this.fetchLinkData(this.state.site, this.state.member);
-    if (linkData?.staleGiftRedemptionRequest) {
+    if (linkData?.staleGiftRedemptionRequest || linkData?.staleGiftManageRequest) {
       return;
     }
 

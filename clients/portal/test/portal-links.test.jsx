@@ -4,6 +4,7 @@ import {
   site as FixtureSite,
   member as FixtureMember,
 } from './utils/test-fixtures';
+import { act } from '@testing-library/react';
 import { appRender, fireEvent, waitFor, within } from './utils/test-utils';
 import setupGhostApi from '../src/utils/api';
 import { toDateValue } from '../src/utils/date-time';
@@ -823,6 +824,68 @@ describe('Portal Data links:', () => {
 
       await expectOnlyNotice({ utils, message: 'This gift has already been redeemed.' });
     });
+
+    test.each([200, 404])(
+      'ignores a stale management response (%s) after a new link opens',
+      async (status) => {
+        let completeOldRequest;
+        const oldResponse = new Promise((resolve) => {
+          completeOldRequest = resolve;
+        });
+        const utils = await openManageLink({
+          respond: () => Promise.resolve(json(200, { gifts: [scheduledGift] })),
+        });
+        const pendingId = '6b167c116e2a8031d7e12d85';
+        const latestId = '6b167c116e2a8031d7e12d86';
+        const otherRequests = window.fetch.getMockImplementation();
+        window.fetch.mockImplementation((url, options) => {
+          if (url.includes(`/gifts/manage/${pendingId}/`)) {
+            return oldResponse;
+          }
+          if (url.includes(`/gifts/manage/${latestId}/`)) {
+            return Promise.resolve(
+              json(200, {
+                gifts: [{ ...scheduledGift, id: latestId, recipient_email: 'latest@example.com' }],
+              }),
+            );
+          }
+          return otherRequests(url, options);
+        });
+        const navigate = (id) => {
+          window.location.hash = `#/portal/gift/manage/${id}/${key}`;
+          window.dispatchEvent(new Event('hashchange'));
+        };
+        await act(async () => navigate(pendingId));
+        expect(window.fetch).toHaveBeenCalledWith(
+          expect.stringContaining(pendingId),
+          expect.anything(),
+        );
+        await act(async () => navigate(latestId));
+        const page = within((await utils.findByTitle(/portal-popup/i)).contentDocument);
+        await waitFor(() =>
+          expect(page.getByLabelText("Recipient's email")).toHaveValue('latest@example.com'),
+        );
+
+        await act(async () =>
+          completeOldRequest(
+            json(
+              status,
+              status === 200
+                ? {
+                    gifts: [
+                      { ...scheduledGift, id: pendingId, recipient_email: 'old@example.com' },
+                    ],
+                  }
+                : { errors: [{ code: 'GIFT_NOT_FOUND' }] },
+            ),
+          ),
+        );
+
+        expect(page.getByLabelText("Recipient's email")).toHaveValue('latest@example.com');
+        expect(utils.pushState).not.toHaveBeenCalled();
+        expect(utils.queryByTitle(/portal-notification/i)).not.toBeInTheDocument();
+      },
+    );
 
     test('opens the page for a scheduled gift', async () => {
       const utils = await openManageLink({
