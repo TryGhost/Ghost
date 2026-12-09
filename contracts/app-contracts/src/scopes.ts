@@ -60,10 +60,11 @@ export const APP_SCOPES = {
   },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
   // A finer scope: Ghost allows it only together with the permission of the routes it is used
-  // on, `post:read`
+  // on, `post:read`. It also opens a newsletter's member counts on the newsletter routes
   'post:read_stats': {
     resource: 'post',
-    wording: 'See how each post performed, in web visits, by email, in signups and in feedback.',
+    wording:
+      'See how each post performed, in web visits, by email, in signups and in feedback, and how many members each newsletter has.',
   },
   'tag:browse': { resource: 'tag', wording: 'List and search tags.' },
   'tag:read': { resource: 'tag', wording: 'Read any tag.' },

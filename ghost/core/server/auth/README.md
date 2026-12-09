@@ -57,13 +57,15 @@ each post performed, and its feedback), `post:export` (the posts CSV export),
 `user:read_private` (a staff user's private details). A finer scope has no
 base of its own. Each route that performs the extra capability names its
 permission and the finer scope, as `finerScope` beside `method` in its
-`permissions`, so reading the route gives both keys. `user:read_private` is
-the one checked by the response schemas instead, wherever a user appears:
+`permissions`, so reading the route gives both keys. The response schemas
+check `user:read_private` instead, wherever a user appears, and
+`post:read_stats` for a newsletter's member counts:
 
 | Route                           | Permission                 | Finer scope         |
 | ------------------------------- | -------------------------- | ------------------- |
 | One post's stats or feedback    | `post:read`, for that post | `post:read_stats`   |
 | The counts for a batch of posts | `post:read`                | `post:read_stats`   |
+| A newsletter's member counts    | The route's own            | `post:read_stats`   |
 | The posts CSV export            | `post:browse`              | `post:export`       |
 | Bulk delete of posts or pages   | `post:destroy`             | `post:bulk_destroy` |
 | A user on the users endpoints   | The route's own            | `user:read_private` |
