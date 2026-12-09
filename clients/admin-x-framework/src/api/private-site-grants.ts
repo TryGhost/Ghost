@@ -1,6 +1,7 @@
-import { useQueryClient, type Query } from '@tanstack/react-query';
+import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { apiUrl, useFetchApi } from '../utils/api/fetch-api';
+import { APIError } from '../utils/errors';
 
 export interface PrivateSiteGrant {
   grant: string;
@@ -34,25 +35,40 @@ function reuseFor(query: Query<PrivateSiteGrantsResponseType>): number {
   );
 }
 
+// The 404 from a Ghost version without grants, kept for the rest of the session
+const withoutGrants = new WeakMap<QueryClient, APIError>();
+
 /**
  * Returns a function that resolves a grant opening the private site's pages: the last one while
  * it is still good, otherwise a new one. It resolves null when the site gives none (it isn't
- * private), and rejects when the request fails, for example with a 404 from a Ghost version
- * without grants.
+ * private), and rejects when the request fails. After a 404 from a Ghost version without grants,
+ * it rejects with that error from then on, without asking again.
  */
 export const useGetPrivateSiteGrant = () => {
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
 
   return useCallback(async (): Promise<string | null> => {
-    const data = await queryClient.fetchQuery<PrivateSiteGrantsResponseType>({
-      queryKey: [dataType],
-      queryFn: () =>
-        fetchApi<PrivateSiteGrantsResponseType>(apiUrl('/settings/private_site_grants/')),
-      staleTime: reuseFor,
-      retry: false,
-    });
+    const notFound = withoutGrants.get(queryClient);
+    if (notFound) {
+      throw notFound;
+    }
 
-    return data.private_site_grants[0]?.grant ?? null;
+    try {
+      const data = await queryClient.fetchQuery<PrivateSiteGrantsResponseType>({
+        queryKey: [dataType],
+        queryFn: () =>
+          fetchApi<PrivateSiteGrantsResponseType>(apiUrl('/settings/private_site_grants/')),
+        staleTime: reuseFor,
+        retry: false,
+      });
+
+      return data.private_site_grants[0]?.grant ?? null;
+    } catch (error) {
+      if (error instanceof APIError && error.response?.status === 404) {
+        withoutGrants.set(queryClient, error);
+      }
+      throw error;
+    }
   }, [fetchApi, queryClient]);
 };
