@@ -11,8 +11,6 @@ const LLMS_FULL_TXT_POST_LIMIT = 500;
 const BROWSE_PAGE_SIZE = 100;
 const PAGES_LIMIT = 20;
 
-const LLMS_TXT_INTRO =
-  'Public Ghost content for AI and LLM tooling. Use `/llms-full.txt` for consolidated page and post context.';
 const LLMS_FULL_TXT_INTRO =
   'Public Ghost content for AI and LLM tooling. This file includes a bounded export of public pages first, then recent public posts.';
 const MARKDOWN_DISCOVERABILITY =
@@ -71,7 +69,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
 
     const scaffold = (postsSection) => [
       buildHeader(),
-      LLMS_TXT_INTRO,
+      buildLlmsTxtIntro(),
       MARKDOWN_DISCOVERABILITY,
       '',
       '## Pages',
@@ -251,6 +249,12 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
     }
 
     return lines.length ? lines.join('\n') : EMPTY_SECTION;
+  }
+
+  function buildLlmsTxtIntro() {
+    // Sites installed in a subdirectory serve llms-full.txt under it, not at the domain root
+    const llmsFullPath = urlUtils.urlFor({ relativeUrl: '/llms-full.txt' });
+    return `Public Ghost content for AI and LLM tooling. Use \`${llmsFullPath}\` for consolidated page and post context.`;
   }
 
   function buildOptionalSection() {

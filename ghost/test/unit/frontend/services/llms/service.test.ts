@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import UrlUtils from '@tryghost/url-utils';
 import {
   createLlmsService,
   // @ts-expect-error This module lacks type definitions.
@@ -553,6 +554,20 @@ describe('Unit: frontend/services/llms/service', function () {
       llmsTxt,
       /## Optional[\s\S]*\[Full content of pages and posts\]\(http:\/\/127\.0\.0\.1:\d+\/llms-full\.txt\)/m,
     );
+  });
+
+  it('points the llms.txt intro at llms-full.txt under the subdirectory', async function () {
+    const service = createService({
+      urlUtils: new UrlUtils({
+        getSubdir: () => '/blog',
+        getSiteUrl: () => 'https://example.com/blog/',
+        getAdminUrl: () => 'https://example.com',
+      }),
+    });
+
+    const llmsTxt = await service.getLlmsTxt();
+
+    assert.match(llmsTxt, /Use `\/blog\/llms-full\.txt` for consolidated page and post context\./);
   });
 
   it('includes the .md discoverability line in llms-full.txt', async function () {
