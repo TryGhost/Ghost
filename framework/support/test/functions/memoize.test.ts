@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { expectTypeOf } from 'vitest';
-import { memoize } from '../../../core/shared/memoize';
+import { describe, expectTypeOf, it } from 'vitest';
+import { memoize } from '../../src/functions/index.ts';
 
 describe('memoize', function () {
   it('memoizes per key', function () {

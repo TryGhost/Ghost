@@ -1,5 +1,5 @@
 import mingo from 'mingo';
-import type { Condition } from './filters';
+import type { Condition } from '../../core/server/lib/filters';
 
 type Entity<T> = {
   id: T;

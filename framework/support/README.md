@@ -26,13 +26,17 @@ import `@tryghost/support` by name. `ghost/package.json` maps the alias to this
 package, so Node resolves it at runtime and TypeScript resolves it through the
 same package exports.
 
-| Category      | Exports                                                                                                  |
-| ------------- | -------------------------------------------------------------------------------------------------------- |
-| `async`       | `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                              |
-| `collections` | `AutoFillingMap`                                                                                         |
-| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                   |
-| `service`     | `defineService()`; type `ServiceLifecycle`                                                               |
-| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()` |
+| Category      | Exports                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`               |
+| `collections` | `AutoFillingMap`                                                                                             |
+| `errors`      | `errify()`, `unreachable()`                                                                                  |
+| `functions`   | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
+| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                       |
+| `objects`     | `camelKeys()`, `snakeKeys()`, `deepFreeze()`; types `CamelKeys`, `SnakeKeys`, `CamelToSnake`, `SnakeToCamel` |
+| `security`    | `timingSafeStringEqual()`                                                                                    |
+| `service`     | `defineService()`; type `ServiceLifecycle`                                                                   |
+| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()`     |
 
 ### Async
 
@@ -54,6 +58,9 @@ own. Errors from `fn` are swallowed.
 chains timers for dates beyond `setTimeout`'s limit of about 24.8 days. The
 caller builds the timer and owns it, so each timer's schedule is its own.
 
+`fireAndForget(fn)` calls `fn` and ignores what happens: it returns nothing,
+and discards a returned value, a thrown error and a rejected promise alike.
+
 ### Collections
 
 `new AutoFillingMap(compute)` is a `Map` whose `get(key)` computes and stores a
@@ -61,6 +68,50 @@ missing value with `compute(key)` on first use, like the
 `Map.prototype.getOrInsertComputed` proposal. It is otherwise a plain `Map`
 that its creator owns: `delete()` and `clear()` invalidate entries, and
 consumers can be typed as `ReadonlyMap`.
+
+### Errors
+
+`errify(value)` returns `value` when it is an `Error` and otherwise wraps it in
+one: `null` and `undefined` give an empty message, an object with a `message`
+property gives that property as a string, and anything else gives its string
+form, or `[object Object]` when it cannot be converted.
+
+`unreachable(value, what)` throws an `InternalServerError` naming `what` and
+the value. Call it where the types rule a value out, such as the `default` of
+a `switch` over every member of a union. It only compiles while `value` is
+`never`, so a new member of the union becomes a type error in each `switch`
+that does not handle it. At runtime only a JavaScript caller or data that does
+not match its type reaches it.
+
+### Functions
+
+`memoize(compute, key, { max })` memoizes a pure function of immutable
+arguments against the string `key(...args)` returns. It keeps at most `max`
+entries, a positive integer, and evicts the least recently used. Entries never
+expire, a throwing `compute` is not stored, and an `undefined` result is
+recomputed on each call. `reset()` on the result empties it. It is not a cache
+for values derived from state that changes: it has no invalidation.
+
+### Objects
+
+`camelKeys(row)` and `snakeKeys(model)` map an object's top-level keys between
+`snake_case` and `camelCase`. Values are copied by reference and keep their
+types; the `CamelKeys<T>` and `SnakeKeys<T>` types, built on `SnakeToCamel` and
+`CamelToSnake`, describe the result. Staying flat keeps branded primitives and
+nested shapes as they are.
+
+`deepFreeze(value)` freezes a plain-data tree in place and returns it typed
+read-only. It leaves an already-frozen subtree alone, so use it only on a
+structure nothing else holds.
+
+### Security
+
+`timingSafeStringEqual(expected, provided)` compares a value the caller
+computed, such as an HMAC digest, with one from a request, without the time it
+takes revealing how much of it matched. A `provided` value that is not a
+string, such as a repeated query parameter that arrives as an array, never
+matches. Strings of different lengths return `false` at once: the values it
+is meant for have a fixed, public length.
 
 ### Time
 

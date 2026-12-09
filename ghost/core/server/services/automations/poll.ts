@@ -8,7 +8,7 @@ import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import { AutoFillingMap } from '#support/collections';
-import { fireAndForget } from '../../../shared/fire-and-forget';
+import { fireAndForget } from '#support/async';
 import {
   DRAIN_WAKE_UP_DELAY_MS,
   MAX_ATTEMPTS,

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import tables from '../../data/schema/schema';
-import { snakeKeys } from '../case-keys';
+import { snakeKeys } from '#support/objects';
 import { fitted } from './text';
 
 // Members, subscriptions and donations record attribution in columns of the same lengths.

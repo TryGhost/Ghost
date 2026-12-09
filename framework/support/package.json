@@ -25,10 +25,30 @@
       "types": "./build/collections/index.d.ts",
       "default": "./build/collections/index.js"
     },
+    "./errors": {
+      "source": "./src/errors/index.ts",
+      "types": "./build/errors/index.d.ts",
+      "default": "./build/errors/index.js"
+    },
+    "./functions": {
+      "source": "./src/functions/index.ts",
+      "types": "./build/functions/index.d.ts",
+      "default": "./build/functions/index.js"
+    },
     "./module": {
       "source": "./src/module/index.ts",
       "types": "./build/module/index.d.ts",
       "default": "./build/module/index.js"
+    },
+    "./objects": {
+      "source": "./src/objects/index.ts",
+      "types": "./build/objects/index.d.ts",
+      "default": "./build/objects/index.js"
+    },
+    "./security": {
+      "source": "./src/security/index.ts",
+      "types": "./build/security/index.d.ts",
+      "default": "./build/security/index.js"
     },
     "./service": {
       "source": "./src/service/index.ts",
@@ -52,6 +72,7 @@
   },
   "dependencies": {
     "@tryghost/errors": "catalog:",
+    "lru-cache": "catalog:",
     "temporal-polyfill": "catalog:"
   },
   "devDependencies": {
