@@ -35,6 +35,10 @@
   // the runner's memory.
   toolSettings: {
     nodeMaxMemory: 8192,
+    // Renovate 45 stopped adding security updates to pnpm-workspace.yaml's
+    // minimumReleaseAgeExclude by default. Keep the pre-45 behaviour so a
+    // security PR's frozen install isn't held back by pnpm's release-age gate.
+    pnpmMinimumReleaseAgeExcludeSecurityUpdates: true,
   },
   // `pnpmDedupe` intentionally NOT in postUpdateOptions — Renovate dedupes
   // on its Linux runner, but `pnpm install` on macOS produces a different
@@ -246,6 +250,16 @@
       matchDatasources: ['docker'],
       matchPackageNames: ['mysql'],
       allowedVersions: '<9',
+    },
+
+    // mysql2 3.26 changed connection defaults for caching_sha2_password, which
+    // breaks some non-TLS MySQL setups and isn't covered by CI. Lift once
+    // Ghost's connection config is updated for the new defaults.
+    {
+      description: 'Hold mysql2 below 3.26 (connection default changes)',
+      matchDatasources: ['npm'],
+      matchPackageNames: ['mysql2'],
+      allowedVersions: '<3.26',
     },
 
     // Admin's Cmd-K search is tuned for FlexSearch 0.7; 0.8 changes how

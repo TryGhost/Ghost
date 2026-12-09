@@ -31,6 +31,8 @@ export const ghostProLink = 'Ghost(Pro)';
 export const upgradeNowLink = 'Upgrade now';
 /** admin7Design moves Help from the sidebar to the user menu. */
 export const helpMenuItem = 'Help';
+/** The admin7Design frame's top bar navigation, which holds View site in place of the sidebar. */
+export const placesNavigation = 'Places';
 /** The admin7Design floating sidebar's pin button, by state. */
 export const pinSidebarButton = 'Pin sidebar';
 export const unpinSidebarButton = 'Unpin sidebar';

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import nock from 'nock';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import { JobsService } from '../../../../../core/server/services/jobs-service/jobs-service';
 import ExternalMediaInlinerJob from '../../../../../core/server/services/media-inliner/external-media-inliner-job';
 import { PostMediaInliner } from '../../../../../core/server/services/content-import/import/media';
@@ -11,7 +13,6 @@ import type { OriginSchemes } from '../../../../../core/server/services/media-in
 
 // Required rather than imported so the stubs land on the module instances the
 // root requires at init.
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
 const config = require('../../../../../core/shared/config');
 const registerJobHandlers: typeof import('../../../../../core/server/services/jobs-service/register-job-handlers').default =
   require('../../../../../core/server/services/jobs-service/register-job-handlers').default;
@@ -33,8 +34,13 @@ type MediaInliner = {
   getMediaStorage(extension: string, fileBuffer: Buffer): Promise<unknown>;
 };
 
+type Site = {
+  adapterManager: { getAdapter: sinon.SinonStub };
+  logging: ReturnType<typeof createLoggingFake>;
+};
+
 type Root = {
-  init(): Promise<void>;
+  init(site: Site): Promise<void>;
   readonly service: MediaInliner;
 };
 
@@ -51,6 +57,7 @@ describe('Media inliner service root', function () {
   let savedModules: Array<NodeJS.Module | undefined>;
   let root: Root;
   let getAdapter: sinon.SinonStub;
+  let site: Site;
   let storages: Record<string, object>;
   let uploads: {
     images: { extensions: string[] };
@@ -68,9 +75,8 @@ describe('Media inliner service root', function () {
       'storage:media': { type: 'media' },
       'storage:files': { type: 'files' },
     };
-    getAdapter = sandbox
-      .stub(adapterManager, 'getAdapter')
-      .callsFake((name: unknown) => storages[name as string]);
+    getAdapter = sandbox.stub().callsFake((name: unknown) => storages[name as string]);
+    site = { adapterManager: { getAdapter }, logging: createLoggingFake() };
     uploads = {
       images: { extensions: ['.svg'] },
       media: { extensions: ['.mp4'] },
@@ -103,7 +109,7 @@ describe('Media inliner service root', function () {
   });
 
   it('publishes one ready inliner once init resolves and returns it synchronously afterwards', async function () {
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init(site), undefined);
 
     const inliner = root.service;
     assert.equal(typeof inliner.inline, 'function');
@@ -120,11 +126,11 @@ describe('Media inliner service root', function () {
     const failure = new Error('File storage unavailable');
     getAdapter.withArgs('storage:files').throws(failure);
 
-    await assert.rejects(root.init(), (error) => error === failure);
+    await assert.rejects(root.init(site), (error) => error === failure);
     assert.throws(() => root.service, { errorType: 'IncorrectUsageError' });
 
     getAdapter.withArgs('storage:files').returns(storages['storage:files']);
-    await root.init();
+    await root.init(site);
 
     assert.equal(
       await root.service.getMediaStorage('.pdf', Buffer.alloc(0)),
@@ -133,21 +139,21 @@ describe('Media inliner service root', function () {
   });
 
   it('keeps the published inliner and does not resolve storage again on a later init', async function () {
-    await root.init();
+    await root.init(site);
     const published = root.service;
     const lookupsAtInit = getAdapter.callCount;
     getAdapter.withArgs('storage:media').throws(new Error('Media storage unavailable'));
 
     // Whether the second call rejects or shares the first attempt, the inliner
     // handed to consumers must still be the published one.
-    await root.init().catch(() => undefined);
+    await root.init(site).catch(() => undefined);
 
     assert.equal(root.service, published);
     assert.equal(getAdapter.callCount, lookupsAtInit);
   });
 
   it('reads the upload extension policy and the active storage adapter on each storage selection', async function () {
-    await root.init();
+    await root.init(site);
     const retained = root.service;
     const mediaStorage = storages['storage:media'];
     const imageStorage = storages['storage:images'];
@@ -171,7 +177,7 @@ describe('Media inliner service root', function () {
   });
 
   it('retains the published inliner on repeated init, so the registered job handler keeps using it', async function () {
-    await root.init();
+    await root.init(site);
     const first = root.service;
     const jobsService = sinon.createStubInstance(JobsService);
     registerJobHandlers({
@@ -200,7 +206,7 @@ describe('Media inliner service root', function () {
     assert.ok(registration, 'boot registers the external media inliner job handler');
     const handler = registration!.args[1] as (job: ExternalMediaInlinerJob) => Promise<void>;
 
-    await root.init();
+    await root.init(site);
     assert.equal(root.service, first);
 
     const inline = sandbox.stub(first, 'inline').resolves();
@@ -209,8 +215,20 @@ describe('Media inliner service root', function () {
     sinon.assert.calledOnceWithExactly(inline, ['https://cdn.example']);
   });
 
+  it('logs a failed download through the logger boot passes', async function () {
+    await root.init(site);
+    const download = nock('https://cdn.example').get('/missing.png').reply(404);
+
+    assert.equal(await root.service.getRemoteMedia('https://cdn.example/missing.png'), null);
+    download.done();
+    sinon.assert.calledWithExactly(
+      site.logging.error,
+      'Error downloading remote media: https://cdn.example/missing.png',
+    );
+  });
+
   it('sniffs and converts downloads through the file type and codec loaders the root supplies', async function () {
-    await root.init();
+    await root.init(site);
 
     // No extension in the URL and no Content-Type, so only file-type can name it.
     const sniffed = await root.service.extractFileDataFromResponse('https://cdn.example/logo', {
@@ -237,7 +255,7 @@ describe('Media inliner service root', function () {
     delete require.cache[codecPath];
 
     try {
-      await root.init();
+      await root.init(site);
       await root.service.extractFileDataFromResponse('https://cdn.example/logo.png', pngResponse());
 
       assert.equal(require.cache[codecPath], undefined);
@@ -265,7 +283,7 @@ describe('Media inliner service root', function () {
       getUniqueFileName: async () => '/content/images/local.jpg',
       saveRaw: async () => '/content/images/local.jpg',
     };
-    await root.init();
+    await root.init(site);
     const first = root.service;
     const firstImport = sandbox.stub(first, 'getRemoteMedia').callsFake(async () => pngResponse());
     const sourceUrl = 'https://cdn.example/photo.png';
@@ -288,7 +306,7 @@ describe('Media inliner service root', function () {
       sinon.match({ originSchemes: sinon.match.has('get').and(sinon.match.has('set')) }),
     );
 
-    await root.init();
+    await root.init(site);
 
     // The run keeps its own cache after a re-init, and that cache does not
     // carry over to the next run: the same URL downloads again.

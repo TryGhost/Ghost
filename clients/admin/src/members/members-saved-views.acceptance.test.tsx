@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 import {
-  currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
   fakeEditSettings,
@@ -11,17 +10,13 @@ import {
   fakePostsListScreen,
   fakeSegmentWrites,
   fakeTags,
-  holdSegmentsList,
   label,
   member,
   renderAdminApp,
-  replaceSavedViewsElsewhere,
   segmentFixture,
-  segmentsBodyError,
   settleRequests,
   staffRole,
   withSavedViews,
-  type SegmentWritesCapture,
   type StoredView,
 } from '@test-utils/acceptance';
 import { sidebarScreen } from '@/layout/sidebar.screen';
@@ -33,20 +28,7 @@ const vip = label({ name: 'VIP' });
 const vipFilter = "label:['VIP']";
 const vipRoute = `/members?filter=${encodeURIComponent(vipFilter)}`;
 const vips: StoredView = { name: 'VIPs', route: 'members', filter: { filter: vipFilter } };
-const gold: StoredView = { name: 'Gold', route: 'members', filter: { filter: "label:['Gold']" } };
 const goldRoute = `/members?filter=${encodeURIComponent("label:['Gold']")}`;
-
-/** Ghost's answer to a request for an endpoint it doesn't have. */
-const notFound = { errors: [{ type: 'NotFoundError', message: 'Resource not found' }] };
-
-/** The segment writes sent, with each segment's opaque id in the path shown as `:id`. */
-function sentWrites({ requests }: SegmentWritesCapture) {
-  return requests.map(({ method, path, body }) => ({
-    method,
-    path: path.replace(/^\/segments\/[^/]+\/$/, '/segments/:id/'),
-    body,
-  }));
-}
 
 function vipMembers() {
   return fakeMembers(({ filter }) =>
@@ -57,56 +39,7 @@ function vipMembers() {
 }
 
 describe('Members saved views', () => {
-  it('lists the views the segments API returns', async () => {
-    vipMembers();
-    await renderAdminApp(vipRoute, {
-      boot: {
-        browseSegments: {
-          response: { segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: vipFilter })] },
-        },
-      },
-    });
-
-    await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-  });
-
-  it.each(['label:[VIP]', 'label:[2024]'])(
-    'shows a view saved as %s as the one applied',
-    async (savedFilter) => {
-      vipMembers();
-      await renderAdminApp(`/members?filter=${encodeURIComponent(savedFilter)}`, {
-        boot: {
-          browseSegments: {
-            response: {
-              segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: savedFilter })],
-            },
-          },
-        },
-      });
-
-      await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
-      await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-    },
-  );
-
-  it('shows the views once the segments list has loaded', async () => {
-    vipMembers();
-    const releaseSegments = holdSegmentsList();
-    await renderAdminApp(vipRoute, withSavedViews(vips));
-
-    try {
-      await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-      await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
-    } finally {
-      releaseSegments();
-    }
-
-    await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-  });
-
-  it('shows no views and no error toast when the segments list fails, and asks again on the next visit', async () => {
+  it('shows no segments and no error toast when the segments list fails, and asks again on the next visit', async () => {
     vipMembers();
     fakeTags([]);
     fakeAdminEndpoint(
@@ -117,7 +50,7 @@ describe('Members saved views', () => {
     );
     await renderAdminApp(vipRoute, withSavedViews(vips));
 
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
+    await expect.element(membersScreen.saveSegmentButton()).toBeVisible();
     await settleRequests();
     await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
     await expect(sidebarScreen.errorToast()).toHaveCount(0);
@@ -127,87 +60,11 @@ describe('Members saved views', () => {
       segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: vipFilter })],
     });
     await sidebarScreen.navLink('Tags').click();
-    await expect.element(membersScreen.manageViewButton()).not.toBeInTheDocument();
+    await expect.element(membersScreen.saveSegmentButton()).not.toBeInTheDocument();
     window.history.back();
 
-    await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-  });
-
-  it('shows no views and fails a save on a server without the segments API', async () => {
-    vipMembers();
-    fakeAdminEndpoint('GET', '/segments/', notFound, { status: 404 });
-    fakeAdminEndpoint('POST', '/segments/', notFound, { status: 404 });
-    await renderAdminApp(vipRoute, withSavedViews(vips));
-
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-    await settleRequests();
-    await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
-    await expect(sidebarScreen.errorToast()).toHaveCount(0);
-
-    await membersScreen.saveView('VIPs');
-    await expect.element(membersScreen.dialog()).toHaveTextContent('Failed to save view');
-    await expect.element(membersScreen.dialog()).not.toHaveTextContent('no longer exists');
-  });
-
-  it('saves a new view, not a rename, when the list arrives while the popover is open', async () => {
-    vipMembers();
-    const segmentsApi = fakeSegmentWrites();
-    const releaseSegments = holdSegmentsList();
-    await renderAdminApp(vipRoute, withSavedViews(vips));
-
-    try {
-      await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-      await membersScreen.manageViewButton().click();
-      await membersScreen.viewNameInput().fill('Gold');
-    } finally {
-      releaseSegments();
-    }
     await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
-
-    await membersScreen.viewPopoverButton('Save').click();
-
-    // Two views can have one filter, so the new view is saved beside the one that arrived.
-    await expect.element(sidebarScreen.navLink('Gold')).toBeVisible();
-    expect(sentWrites(segmentsApi)).toEqual([
-      {
-        method: 'POST',
-        path: '/segments/',
-        body: { segments: [{ name: 'Gold', filter: vipFilter }] },
-      },
-    ]);
-    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
-  });
-
-  it('shows the rejection of a server that lets no two views share a filter', async () => {
-    vipMembers();
-    // A version of Ghost from before segments had ids of their own.
-    const segmentsApi = fakeSegmentWrites({ filtersAreUnique: true });
-    const releaseSegments = holdSegmentsList();
-    await renderAdminApp(vipRoute, withSavedViews(vips));
-
-    try {
-      await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-      await membersScreen.manageViewButton().click();
-      await membersScreen.viewNameInput().fill('Gold');
-    } finally {
-      releaseSegments();
-    }
-    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
-
-    await membersScreen.viewPopoverButton('Save').click();
-
-    await expect
-      .element(membersScreen.dialog())
-      .toHaveTextContent('A view with this filter already exists');
-    expect(sentWrites(segmentsApi)).toEqual([
-      {
-        method: 'POST',
-        path: '/segments/',
-        body: { segments: [{ name: 'Gold', filter: vipFilter }] },
-      },
-    ]);
-    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
+    await expect.element(membersScreen.saveSegmentButton()).toBeVisible();
   });
 
   it('asks for segments only for staff who are shown member views', async () => {
@@ -223,26 +80,7 @@ describe('Members saved views', () => {
     expect(segmentsApi.requests).toHaveLength(0);
   });
 
-  it('saves the filters as a new view through the segments API', async () => {
-    vipMembers();
-    const segmentsApi = fakeSegmentWrites();
-    await renderAdminApp(vipRoute);
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-
-    await membersScreen.saveView('VIPs');
-
-    await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-    expect(segmentsApi.requests).toEqual([
-      {
-        method: 'POST',
-        path: '/segments/',
-        body: { segments: [{ name: 'VIPs', filter: vipFilter }] },
-      },
-    ]);
-  });
-
-  it('saves a new view once when Enter is pressed again while it saves', async () => {
+  it('saves a new segment once when Enter is pressed again while it saves', async () => {
     vipMembers();
     let release = () => {};
     const saveHeld = new Promise<void>((resolve) => {
@@ -255,8 +93,8 @@ describe('Members saved views', () => {
     // waits for requests to finish in its `afterEach`, which runs before `onTestFinished`, so
     // a save still held there would time out and then be answered after the fake server reset.
     try {
-      await membersScreen.manageViewButton().click();
-      await membersScreen.viewNameInput().fill('VIPs');
+      await membersScreen.saveSegmentButton().click();
+      await membersScreen.segmentNameInput().fill('VIPs');
       await userEvent.keyboard('{Enter}');
       await expect.poll(() => segmentsApi.requests).toHaveLength(1);
 
@@ -274,73 +112,17 @@ describe('Members saved views', () => {
     expect(segmentsApi.requests).toHaveLength(1);
   });
 
-  it('renames the active view in place', async () => {
-    vipMembers();
-    const segmentsApi = fakeSegmentWrites();
-    await renderAdminApp(vipRoute, withSavedViews(vips, gold));
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-
-    await membersScreen.saveView('Very important');
-
-    await expect
-      .element(sidebarScreen.navLink('Very important'))
-      .toHaveAttribute('aria-current', 'page');
-    await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
-    expect(sentWrites(segmentsApi)).toEqual([
-      { method: 'PUT', path: '/segments/:id/', body: { segments: [{ name: 'Very important' }] } },
-    ]);
-  });
-
-  it("shows the server's reason for refusing a name and keeps the popover open", async () => {
-    vipMembers();
-    fakeSegmentWrites();
-    await renderAdminApp(vipRoute, withSavedViews(vips, gold));
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-
-    await membersScreen.saveView('GOLD');
-
-    await expect
-      .element(membersScreen.dialog())
-      .toHaveTextContent('A view with this name already exists');
-    await expect.element(membersScreen.viewNameInput()).toBeVisible();
-    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
-  });
-
-  it("shows a failed save, not the server's text, when the request body is refused", async () => {
-    vipMembers();
-    fakeSegmentWrites();
-    fakeAdminEndpoint(
-      'PUT',
-      /^\/segments\/[^/]+\/$/,
-      segmentsBodyError('edit', {
-        code: 'custom',
-        message: 'Name cannot be longer than 191 characters',
-        path: ['body', 'segments', 0, 'name'],
-      }),
-      { status: 422 },
-    );
-    await renderAdminApp(vipRoute, withSavedViews(vips, gold));
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-
-    await membersScreen.saveView('Very important');
-
-    await expect.element(membersScreen.dialog()).toHaveTextContent('Failed to save view');
-    await expect.element(membersScreen.dialog()).not.toHaveTextContent('Validation');
-    await expect.element(membersScreen.dialog()).not.toHaveTextContent('191');
-    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
-  });
-
-  it('stops a view name at the longest the server accepts', async () => {
+  it('stops a segment name at the longest the server accepts', async () => {
     vipMembers();
     const segmentsApi = fakeSegmentWrites();
     const longestName = 'a'.repeat(191);
     await renderAdminApp(vipRoute);
 
-    await membersScreen.manageViewButton().click();
-    await membersScreen.viewNameInput().click();
+    await membersScreen.saveSegmentButton().click();
+    await membersScreen.segmentNameInput().click();
     await userEvent.keyboard('a'.repeat(200));
-    await expect.element(membersScreen.viewNameInput()).toHaveValue(longestName);
-    await membersScreen.viewPopoverButton('Save').click();
+    await expect.element(membersScreen.segmentNameInput()).toHaveValue(longestName);
+    await membersScreen.segmentPopoverButton('Save').click();
 
     await expect(membersScreen.dialog()).toHaveCount(0);
     expect(segmentsApi.requests).toEqual([
@@ -352,42 +134,18 @@ describe('Members saved views', () => {
     ]);
   });
 
-  it('says a view another session deleted no longer exists and refreshes the views', async () => {
-    vipMembers();
-    fakeSegmentWrites();
-    await renderAdminApp(vipRoute, withSavedViews(vips, gold));
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-    replaceSavedViewsElsewhere(gold);
-
-    await membersScreen.saveView('Very important');
-
-    await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
-    await expect.element(sidebarScreen.navLink('Gold')).toBeVisible();
-    // The filters no longer match a saved view, so the popover offers to save them as one. It
-    // keeps the reason the save was refused and the name that was typed.
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-    await expect.element(membersScreen.dialog()).toHaveTextContent('This view no longer exists');
-    await expect.element(membersScreen.viewNameInput()).toHaveValue('Very important');
-  });
-
   it('starts the name afresh when other filters are opened while the popover is open', async () => {
     vipMembers();
-    await renderAdminApp(goldRoute, withSavedViews(vips));
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-    await sidebarScreen.navLink('VIPs').click();
-    await membersScreen.manageViewButton().click();
-    await expect.element(membersScreen.viewNameInput()).toHaveValue('VIPs');
+    await renderAdminApp(goldRoute);
+    await membersScreen.saveSegmentButton().click();
+    await membersScreen.segmentNameInput().fill('Gold');
 
-    // Back to the filters that aren't a saved view, without closing the popover.
-    window.history.back();
+    window.location.hash = `#${vipRoute}`;
 
-    await expect
-      .element(membersScreen.dialog().getByRole('heading', { name: 'Save view' }))
-      .toBeVisible();
-    await expect.element(membersScreen.viewNameInput()).toHaveValue('');
+    await expect.element(membersScreen.segmentNameInput()).toHaveValue('');
   });
 
-  it('shows a Super Editor the saved views without the button that changes them', async () => {
+  it('shows a Super Editor the segments without the button that saves one', async () => {
     vipMembers();
     const superEditor = currentUserResponse();
     superEditor.users[0].roles = [staffRole({ name: 'Super Editor' })];
@@ -396,9 +154,9 @@ describe('Members saved views', () => {
       boot: { ...savedViews.boot, browseMe: { response: superEditor } },
     });
 
-    await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');
+    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
     await expect.element(membersScreen.memberRow('Vip One')).toBeVisible();
-    await expect.element(membersScreen.manageViewButton()).not.toBeInTheDocument();
+    await expect.element(membersScreen.saveSegmentButton()).not.toBeInTheDocument();
   });
 
   it('says so when the server refuses a save for lack of permission', async () => {
@@ -412,28 +170,11 @@ describe('Members saved views', () => {
     );
     await renderAdminApp(vipRoute);
 
-    await membersScreen.saveView('VIPs');
+    await membersScreen.saveSegment('VIPs');
 
     await expect
       .element(membersScreen.dialog())
-      .toHaveTextContent('You do not have permission to save views');
-    await expect.element(membersScreen.dialog()).not.toHaveTextContent('segment');
-  });
-
-  it('deletes the active view and returns to all members', async () => {
-    vipMembers();
-    const segmentsApi = fakeSegmentWrites();
-    await renderAdminApp(vipRoute, withSavedViews(vips, gold));
-    await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Edit view');
-
-    await membersScreen.deleteView();
-
-    await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
-    await expect.element(sidebarScreen.navLink('Gold')).toBeVisible();
-    await expect.poll(currentRoute).toBe('/members');
-    expect(sentWrites(segmentsApi)).toEqual([
-      { method: 'DELETE', path: '/segments/:id/', body: undefined },
-    ]);
+      .toHaveTextContent('You do not have permission to change segments');
   });
 
   // Posts views are saved by rewriting the whole shared_views setting, and that setting holds the
@@ -449,11 +190,11 @@ describe('Members saved views', () => {
       clearStickyPostFilters();
     });
 
-    it('keeps a member view saved earlier in the session when a posts view is saved', async () => {
+    it('keeps a segment saved earlier in the session when a posts view is saved', async () => {
       fakeSegmentWrites();
       const settingsApi = fakeEditSettings();
       await renderAdminApp(vipRoute);
-      await membersScreen.saveView('VIPs');
+      await membersScreen.saveSegment('VIPs');
       await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
 
       await sidebarScreen.navLink('Posts').click();
@@ -477,7 +218,7 @@ describe('Members saved views', () => {
       await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
     });
 
-    it('saves a member view through the segments API after a posts view, keeping both', async () => {
+    it('saves a segment after a posts view, keeping both', async () => {
       fakeSegmentWrites();
       const settingsApi = fakeEditSettings();
       await renderAdminApp('/posts?visibility=members');
@@ -485,8 +226,8 @@ describe('Members saved views', () => {
       await expect.element(sidebarScreen.navLink('Members only')).toBeVisible();
 
       window.location.hash = `#${vipRoute}`;
-      await expect.element(membersScreen.manageViewButton()).toHaveTextContent('Save view');
-      await membersScreen.saveView('VIPs');
+      await expect.element(membersScreen.saveSegmentButton()).toBeVisible();
+      await membersScreen.saveSegment('VIPs');
       await settleRequests();
 
       await expect.element(sidebarScreen.navLink('VIPs')).toHaveAttribute('aria-current', 'page');

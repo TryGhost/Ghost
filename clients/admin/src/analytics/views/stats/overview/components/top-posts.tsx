@@ -1,3 +1,4 @@
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import FeatureImagePlaceholder from '@/shared/feature-image-placeholder';
 import React from 'react';
 import {
@@ -13,6 +14,7 @@ import {
 } from '@tryghost/shade/components';
 import {
   LucideIcon,
+  cn,
   abbreviateNumber,
   formatDisplayDate,
   formatNumber,
@@ -79,6 +81,7 @@ interface TopPostsProps {
 }
 
 const TopPosts: React.FC<TopPostsProps> = ({ topPostsData, isLoading }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const navigate = useNavigate();
   const location = useLocation();
   const { range } = useAnalytics();
@@ -93,25 +96,33 @@ const TopPosts: React.FC<TopPostsProps> = ({ topPostsData, isLoading }) => {
   const showClickTracking = useEmailTrackClicks() ?? false;
   const showOpenTracking = useEmailTrackOpens() ?? false;
 
-  const metricClass =
-    'flex items-center justify-end gap-1 rounded-md px-2 py-1 font-mono text-gray-800 hover:bg-muted-foreground/10 group-hover:text-foreground';
+  const metricClass = cn(
+    'flex items-center justify-end gap-1 rounded-md px-2 py-1 font-mono text-gray-800 group-hover:text-foreground hover:bg-muted-foreground/10',
+    mobile && 'max-sm:pr-0 max-sm:hover:bg-transparent',
+  );
 
   return (
     <Card className="group/card w-full lg:col-span-2" data-testid="top-posts-card">
-      <CardHeader>
+      <CardHeader className={mobile ? 'max-sm:p-4' : undefined}>
         <CardTitle className="flex items-baseline justify-between leading-snug  font-medium text-muted-foreground">
           Top posts {getPeriodText(range)}
         </CardTitle>
         <CardDescription className="hidden">Most viewed posts in this period</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
         {isLoading ? (
           <SkeletonTable className="mt-6" />
         ) : (
           <>
             {topPostsData?.stats?.map((post: TopPostViewsStats) => {
               const row = (
-                <div className="group flex w-full items-start justify-between gap-5 border-t border-border/50 py-4 first:border-border md:items-center">
+                <div
+                  className={cn(
+                    'group flex w-full items-start justify-between gap-5 border-t border-border/50 py-4 first:border-border md:items-center',
+                    mobile &&
+                      'max-sm:gap-3 max-sm:first:border-t-0 max-sm:first:pt-2 max-sm:last:pb-0',
+                  )}
+                >
                   <RowPrimaryAction asChild>
                     <div
                       className="z-10 flex min-w-[160px] grow items-start gap-4 md:items-center lg:min-w-[320px]"
@@ -164,7 +175,10 @@ const TopPosts: React.FC<TopPostsProps> = ({ topPostsData, isLoading }) => {
                       <Link
                         aria-describedby={`top-post-${post.post_id}-web-value`}
                         aria-label="Web traffic"
-                        className="group/tooltip relative z-10 flex w-[66px] rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring lg:w-[92px]"
+                        className={cn(
+                          'group/tooltip relative z-10 flex w-[66px] rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring lg:w-[92px]',
+                          mobile && 'max-sm:justify-end',
+                        )}
                         data-testid="statistics-visitors"
                         to={`/posts/analytics/${post.post_id}/web`}
                       >
@@ -198,7 +212,10 @@ const TopPosts: React.FC<TopPostsProps> = ({ topPostsData, isLoading }) => {
                       <Link
                         aria-describedby={`top-post-${post.post_id}-newsletter-value`}
                         aria-label="Newsletter performance"
-                        className="group/tooltip relative z-10 flex w-[66px] rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring lg:w-[92px]"
+                        className={cn(
+                          'group/tooltip relative z-10 flex w-[66px] rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring lg:w-[92px]',
+                          mobile && 'max-sm:justify-end',
+                        )}
                         to={`/posts/analytics/${post.post_id}/newsletter`}
                       >
                         <PostListTooltip
@@ -301,7 +318,10 @@ const TopPosts: React.FC<TopPostsProps> = ({ topPostsData, isLoading }) => {
                       <Link
                         aria-describedby={`top-post-${post.post_id}-growth-value`}
                         aria-label="New members"
-                        className="group/tooltip relative z-10 flex w-[66px] rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring lg:w-[92px]"
+                        className={cn(
+                          'group/tooltip relative z-10 flex w-[66px] rounded-sm focus-visible:ring-1 focus-visible:ring-focus-ring lg:w-[92px]',
+                          mobile && 'max-sm:justify-end',
+                        )}
                         data-testid="statistics-members"
                         to={`/posts/analytics/${post.post_id}/growth`}
                       >

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import type { SlackPingService as SlackPingServiceType } from '../../../../../core/server/services/slack-ping/slack-ping-service';
 
 const ROOT_PATH = require.resolve('../../../../../core/server/services/slack-ping/index.ts');
@@ -9,7 +10,6 @@ const {
 }: typeof import('../../../../../core/server/services/slack-ping/slack-ping-service') = require('../../../../../core/server/services/slack-ping/slack-ping-service');
 const events: EventEmitter = require('../../../../../core/server/lib/common/events');
 const settingsCache = require('../../../../../core/shared/settings-cache');
-const logging = require('@tryghost/logging');
 const { blogIcon } = require('../../../../../core/server/lib/image');
 const urlService = require('../../../../../core/server/services/url');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
@@ -26,9 +26,11 @@ describe('Slack ping root', function () {
   let originalRoot: NodeJS.Module | undefined;
   let originalListeners: Map<string, ReturnType<EventEmitter['rawListeners']>>;
   let sandbox: sinon.SinonSandbox;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(function () {
     sandbox = sinon.createSandbox();
+    logging = createLoggingFake();
     originalRoot = require.cache[ROOT_PATH];
     originalListeners = new Map(
       ['post.published', 'slack.test'].map((name) => [name, events.rawListeners(name)]),
@@ -60,8 +62,8 @@ describe('Slack ping root', function () {
     assert.deepEqual(events.listeners('post.published'), []);
     assert.deepEqual(events.listeners('slack.test'), []);
 
-    const initializing = root.init();
-    assert.equal(root.init(), initializing);
+    const initializing = root.init({ logging });
+    assert.equal(root.init({ logging }), initializing);
     assert.throws(() => root.service, IncorrectUsageError);
     await initializing;
     const service = root.service;
@@ -81,14 +83,14 @@ describe('Slack ping root', function () {
     assert.deepEqual(events.listeners('post.published'), [service.postListener]);
     assert.deepEqual(events.listeners('slack.test'), [service.testListener]);
 
-    await root.init();
+    await root.init({ logging });
     assert.equal(root.service, service);
     assert.deepEqual(events.listeners('post.published'), [service.postListener]);
     assert.deepEqual(events.listeners('slack.test'), [service.testListener]);
   });
 
   it('dispatches each real event once without waiting for transport and reads changed settings on the retained instance', async function () {
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     const settings: Record<string, string> = {
       slack_url: 'https://hooks.slack.com/services/first',
@@ -125,7 +127,7 @@ describe('Slack ping root', function () {
 
       settings.slack_url = 'https://hooks.slack.com/services/second';
       settings.slack_username = 'Second sender';
-      await root.init();
+      await root.init({ logging });
       assert.equal(root.service, service);
       assert.equal(events.emit('slack.test'), true);
       sinon.assert.calledTwice(request);
@@ -156,7 +158,7 @@ describe('Slack ping root', function () {
 
   for (const eventName of ['post.published', 'slack.test']) {
     it(`propagates a synchronous transport throw through ${eventName} dispatch`, async function () {
-      await root.init();
+      await root.init({ logging });
       const service = root.service;
       sandbox
         .stub(settingsCache, 'get')
@@ -167,7 +169,7 @@ describe('Slack ping root', function () {
       sandbox.stub(urlUtils, 'urlFor').returns(null);
       const failure = new Error('Transport threw synchronously');
       const request = sandbox.stub(service, 'request').throws(failure);
-      const log = sandbox.stub(logging, 'error');
+      const log = logging.error;
       const ping = sandbox.spy(service, 'ping');
 
       try {
@@ -184,7 +186,7 @@ describe('Slack ping root', function () {
   }
 
   it('logs a wrapped asynchronous request failure and fulfills both event pings', async function () {
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     sandbox
       .stub(settingsCache, 'get')
@@ -195,7 +197,7 @@ describe('Slack ping root', function () {
     sandbox.stub(urlUtils, 'urlFor').returns(null);
     const failure = Object.assign(new Error('Slack unavailable'), { code: 'ECONNRESET' });
     const request = sandbox.stub(service, 'request').rejects(failure);
-    const log = sandbox.stub(logging, 'error');
+    const log = logging.error;
     const ping = sandbox.spy(service, 'ping');
 
     try {
@@ -205,7 +207,7 @@ describe('Slack ping root', function () {
       sinon.assert.calledTwice(request);
       sinon.assert.calledTwice(log);
       for (const call of log.getCalls()) {
-        const [error] = call.args;
+        const error = call.args[0] as Error & { context: string; help: string; code: string };
         assert.ok(error instanceof InternalServerError);
         assert.equal(
           error.context,
@@ -216,7 +218,7 @@ describe('Slack ping root', function () {
           'If you get this error repeatedly, please seek help on https://docs.ghost.org/.',
         );
         assert.equal(error.code, 'ECONNRESET');
-        assert.match(error.stack, /Slack unavailable/);
+        assert.match(error.stack ?? '', /Slack unavailable/);
       }
     } finally {
       await Promise.allSettled(ping.returnValues);
@@ -228,7 +230,7 @@ describe('Slack ping root', function () {
     for (const name of ['post.published', 'slack.test']) {
       events.on(name, unrelated);
     }
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     const ping = sandbox.stub(service, 'ping');
 
@@ -240,7 +242,7 @@ describe('Slack ping root', function () {
     sinon.assert.notCalled(ping);
     assert.equal(root.service, service);
 
-    await root.init();
+    await root.init({ logging });
     assert.equal(root.service, service);
     assert.deepEqual(events.listeners('post.published'), [unrelated, service.postListener]);
     assert.deepEqual(events.listeners('slack.test'), [unrelated, service.testListener]);
@@ -265,20 +267,20 @@ describe('Slack ping root', function () {
         return events;
       });
 
-      const initializing = root.init();
-      assert.equal(root.init(), initializing);
+      const initializing = root.init({ logging });
+      assert.equal(root.init({ logging }), initializing);
       await assert.rejects(initializing, (error) => error === failure);
       assert.throws(() => root.service, IncorrectUsageError);
       assert.deepEqual(events.listeners('post.published'), [unrelated]);
       assert.deepEqual(events.listeners('slack.test'), [unrelated]);
 
       on.restore();
-      await root.init();
+      await root.init({ logging });
       const service = root.service;
       assert.ok(service instanceof SlackPingService);
       assert.deepEqual(events.listeners('post.published'), [unrelated, service.postListener]);
       assert.deepEqual(events.listeners('slack.test'), [unrelated, service.testListener]);
-      await root.init();
+      await root.init({ logging });
       assert.equal(root.service, service);
 
       const ping = sandbox.stub(service, 'ping');

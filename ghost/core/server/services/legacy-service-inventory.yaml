@@ -610,7 +610,7 @@ services:
         tests:
           - test/e2e-api/automations/automations.test.ts
           - test/unit/server/services/members/members-api/repositories/member-repository.test.js
-          - test/integration/services/email-analytics/automation-email-analytics.test.js
+          - test/integration/services/email-analytics/automation-email-analytics.test.ts
       startup:
         summary: >-
           Boot loads both compositions during initServices and calls automations init after
@@ -1409,7 +1409,7 @@ services:
           - core/server/web/api/endpoints/admin/routes.js
         tests:
           - test/integration/services/email-analytics/jobs.test.ts
-          - test/integration/services/email-analytics/automation-email-analytics.test.js
+          - test/integration/services/email-analytics/automation-email-analytics.test.ts
           - test/unit/server/services/email-analytics/jobs.test.ts
           - test/e2e-api/admin/emails.test.js
       startup:
@@ -1551,7 +1551,7 @@ services:
           - test/unit/server/services/email-analytics/email-analytics-job-scheduler.test.ts
           - test/unit/server/services/email-analytics/queries.test.ts
           - test/integration/services/email-analytics/jobs.test.ts
-          - test/integration/services/email-analytics/automation-email-analytics.test.js
+          - test/integration/services/email-analytics/automation-email-analytics.test.ts
           - test/integration/services/email-service/newsletter-email-event-storage.test.js
     unverified: []
     blockers:
@@ -4485,10 +4485,10 @@ services:
         goal constraint, and saving the same entity again redispatches its retained events.
         Persistence precedes notification completion; email_sent_at is not a delivery receipt.
       - >-
-        Verify production repository behavior with multiple prior emailed goals. Bookshelf
-        getLastEmailSent selects email_sent_at ASC, while the fake makes value descending primary and email date
-        only breaks equal-value ties. The production repository and query unit tests only assert
-        method presence, and the E2E test does not distinguish these ordering rules.
+        Extend production repository coverage beyond getLastEmailSent. Both repositories return
+        the latest email_sent_at, with the highest value breaking a tie, and the integration test
+        covers the Bookshelf one with multiple prior emailed goals. The production repository
+        and query unit tests still only assert method presence.
       - >-
         Add a production repository-to-event-to-notification contract. Staff/Slack tests
         dispatch events manually, implementation tests use the fake repository and E2E
@@ -8532,7 +8532,7 @@ services:
           Members exports the retained trigger and closes over it for inline/deferred imports.
           Import bookkeeping checks thresholds after row writes. Member-add HTTP calls check
           before adding and disables welcome mail when required. EmailService retains the
-          trigger and checks with newsletterSend true before sending. MemberCreatedEvent
+          trigger and checks with emailSend true before sending. MemberCreatedEvent
           reaches the bound API/admin handler after member signup-event persistence; transactional
           dispatch waits for commit. HTTP tests cover real member creation, intercepted signed
           webhook requests and newsletter blocking;

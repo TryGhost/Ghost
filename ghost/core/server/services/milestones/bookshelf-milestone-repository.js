@@ -65,6 +65,31 @@ module.exports = class BookshelfMilestoneRepository {
   }
 
   /**
+   * Reads what is stored for a type, and saves the milestones `decide` returns for it.
+   *
+   * @param {'arr'|'members'} type
+   * @param {string|null} currency
+   * @param {import('./milestones-service').DecideMilestones} decide
+   *
+   * @returns {Promise<boolean>} false when `decide` could not tell, and nothing was saved
+   */
+  async addMilestones(type, currency, decide) {
+    const milestones = await this.getAllByType(type, currency);
+    const lastEmailSent = await this.getLastEmailSent();
+    const decided = decide({ milestones, lastEmailSent });
+
+    if (!decided) {
+      return false;
+    }
+
+    for (const data of decided) {
+      await this.save(await Milestone.create(data));
+    }
+
+    return true;
+  }
+
+  /**
    * @param {'arr'|'members'} type
    * @param {string} [currency]
    *
@@ -115,54 +140,23 @@ module.exports = class BookshelfMilestoneRepository {
    * @returns {Promise<Milestone|null>}
    */
   async getLastEmailSent() {
-    let milestone = await this.#MilestoneModel.findAll(
-      { filter: f.ne('email_sent_at', null), order: 'email_sent_at ASC' },
+    const milestone = await this.#MilestoneModel.findAll(
+      { filter: f.ne('email_sent_at', null) },
       { require: false },
     );
 
     if (!milestone || !milestone?.models?.length) {
       return null;
-    } else {
-      milestone = milestone.models?.[0];
     }
 
-    return this.#modelToMilestone(milestone);
-  }
+    // findAll ignores `order`, so pick the latest email here; the highest value wins a tie
+    const [lastEmailSent] = [...milestone.models].sort((a, b) => {
+      return (
+        b.get('email_sent_at').valueOf() - a.get('email_sent_at').valueOf() ||
+        b.get('value') - a.get('value')
+      );
+    });
 
-  /**
-   * @param {number} value
-   * @param {string} [currency]
-   *
-   * @returns {Promise<Milestone|null>}
-   */
-  async getByARR(value, currency = 'usd') {
-    // find a milestone of the ARR type by a given value
-    const milestone = await this.#MilestoneModel.findOne(
-      { type: 'arr', currency, value },
-      { require: false },
-    );
-
-    if (!milestone) {
-      return null;
-    }
-    return this.#modelToMilestone(milestone);
-  }
-
-  /**
-   * @param {number} value
-   *
-   * @returns {Promise<Milestone|null>}
-   */
-  async getByCount(value) {
-    // find a milestone of the members type by a given value
-    const milestone = await this.#MilestoneModel.findOne(
-      { type: 'members', value },
-      { require: false },
-    );
-
-    if (!milestone) {
-      return null;
-    }
-    return this.#modelToMilestone(milestone);
+    return this.#modelToMilestone(lastEmailSent);
   }
 };

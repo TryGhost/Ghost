@@ -43,7 +43,7 @@
     "@typescript/native": "catalog:",
     "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "autoprefixer": "10.6.2",
+    "autoprefixer": "10.7.1",
     "eslint": "catalog:",
     "jsdom": "catalog:",
     "nock": "catalog:",

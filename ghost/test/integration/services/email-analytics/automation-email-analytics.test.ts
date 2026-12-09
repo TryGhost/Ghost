@@ -1,37 +1,98 @@
-// @ts-check
-const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
-const { default: ObjectId } = require('bson-objectid');
-const sinon = require('sinon');
-const { agentProvider } = require('../../../utils/e2e-framework');
-const testUtils = require('../../../utils');
-const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
-const {
-  buildRecipientMessageId,
-} = require('../../../../core/server/lib/mailgun/mailgun-recipient-message-id');
-const {
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { createRequire } from 'node:module';
+import ObjectId from 'bson-objectid';
+import sinon from 'sinon';
+import { knex } from '../../../../core/server/data/db';
+import { buildRecipientMessageId } from '../../../../core/server/lib/mailgun/mailgun-recipient-message-id';
+import {
   AUTOMATION_EMAIL_TAG,
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
-} = require('../../../../core/server/services/member-welcome-emails/constants');
-const { Queries } = require('../../../../core/server/services/email-analytics/lib/queries');
-const emailAnalytics = require('../../../../core/server/services/email-analytics');
-const automationsApi = require('../../../../core/server/services/automations/automations-api');
+} from '../../../../core/server/services/member-welcome-emails/constants';
+
+// Share the service instances and stubbed prototypes with Ghost's CommonJS boot.
+const loadCommonJS = createRequire(__filename);
+const { agentProvider }: typeof import('../../../utils/e2e-framework') = loadCommonJS(
+  '../../../utils/e2e-framework',
+);
+const { Queries }: typeof import('../../../../core/server/services/email-analytics/lib/queries') =
+  loadCommonJS('../../../../core/server/services/email-analytics/lib/queries');
+const { getAutomations }: typeof import('../../../../core/server/services/email-analytics') =
+  loadCommonJS('../../../../core/server/services/email-analytics');
+const {
+  recordEmailSent: persistEmailSent,
+}: typeof import('../../../../core/server/services/automations/automations-api') = loadCommonJS(
+  '../../../../core/server/services/automations/automations-api',
+);
+
+type MailgunEvent = ReturnType<typeof mailgunEvent>;
+type MailgunEventOptions = {
+  type: 'delivered' | 'opened';
+  messageId: string;
+  recipientEmail: string;
+  timestamp?: Date;
+  tags?: string[];
+};
+type NormalizedEvent = { type: string; providerId: string; timestamp: Date };
+type MailgunFetchOptions = { event: string; tags?: string; begin?: number; end?: number };
+type MailgunClient = {
+  normalizeEvent(event: MailgunEvent): NormalizedEvent | null;
+  fetchEvents(
+    options: MailgunFetchOptions,
+    batchHandler: (events: NormalizedEvent[]) => Promise<void>,
+  ): Promise<unknown>;
+};
+const MailgunClient: { prototype: MailgunClient } = loadCommonJS(
+  '../../../../core/server/lib/mailgun/mailgun-client',
+);
+
+type Recipient = {
+  id: string;
+  automation_run_step_id: string;
+  mailgun_message_id: string;
+  member_email: string;
+  delivered_at: Date | string | null;
+  opened_at: Date | string | null;
+};
+
+type Revision = { id: string; action_id: string };
 
 // Every event we hand back to the pipeline is dated here. The fetch window
 // starts at the stubbed cursor (see getLastEventTimestamp below) and ends a few
 // minutes before now, so any fixed past date inside that window works.
 const EVENT_DATE = new Date('2024-01-01T00:00:00.000Z');
 
+function mailgunEvent({
+  type,
+  messageId,
+  recipientEmail,
+  timestamp = EVENT_DATE,
+  tags = [AUTOMATION_EMAIL_TAG],
+}: MailgunEventOptions) {
+  return {
+    id: ObjectId().toHexString(),
+    event: type,
+    recipient: recipientEmail,
+    tags,
+    message: {
+      headers: {
+        'message-id': `<${messageId}>`,
+      },
+    },
+    timestamp: timestamp.getTime() / 1000,
+  };
+}
+
 function clearInMemoryCursors() {
-  for (const fetchData of Object.values(emailAnalytics.getAutomations().service.getStatus())) {
+  for (const fetchData of Object.values(getAutomations().service.getStatus())) {
     delete fetchData.lastEventTimestamp;
     delete fetchData.lastBegin;
   }
 }
 
 describe('Automation email analytics', function () {
-  let mailgunEvents = [];
-  let emailDesignSettingId;
+  let mailgunEvents: MailgunEvent[] = [];
+  let emailDesignSettingId: string;
 
   beforeAll(async function () {
     sinon.stub(Queries.prototype, 'getLastEventTimestamp').resolves(new Date(2000, 0, 1));
@@ -40,8 +101,7 @@ describe('Automation email analytics', function () {
 
     await agentProvider.getAdminAPIAgent();
 
-    const emailDesignSetting = await testUtils
-      .knex('email_design_settings')
+    const emailDesignSetting = await knex<{ id: string }>('email_design_settings')
       .where('slug', DEFAULT_EMAIL_DESIGN_SETTING_SLUG)
       .first('id');
     assert.ok(
@@ -50,23 +110,24 @@ describe('Automation email analytics', function () {
     );
     emailDesignSettingId = emailDesignSetting.id;
 
-    sinon
-      .stub(MailgunClient.prototype, 'fetchEvents')
-      .callsFake(async function (mailgunOptions, batchHandler) {
-        const wantedTags = mailgunOptions.tags ? mailgunOptions.tags.split(' AND ') : [];
-        const wantedEventTypes = mailgunOptions.event.split(' OR ');
-        const matching = mailgunEvents.filter((event) => {
-          const tags = event.tags ?? [];
-          return (
-            wantedTags.every((tag) => tags.includes(tag)) &&
-            wantedEventTypes.includes(event.event) &&
-            (mailgunOptions.begin === undefined || event.timestamp >= mailgunOptions.begin) &&
-            (mailgunOptions.end === undefined || event.timestamp <= mailgunOptions.end)
-          );
-        });
-        const normalized = matching.map(this.normalizeEvent).filter((event) => !!event);
-        return normalized.length ? [await batchHandler(normalized)] : [];
+    sinon.stub(MailgunClient.prototype, 'fetchEvents').callsFake(async function (
+      this: MailgunClient,
+      mailgunOptions,
+      batchHandler,
+    ) {
+      const wantedTags = mailgunOptions.tags ? mailgunOptions.tags.split(' AND ') : [];
+      const wantedEventTypes = mailgunOptions.event.split(' OR ');
+      const matching = mailgunEvents.filter((event) => {
+        return (
+          wantedTags.every((tag) => event.tags.includes(tag)) &&
+          wantedEventTypes.includes(event.event) &&
+          (mailgunOptions.begin === undefined || event.timestamp >= mailgunOptions.begin) &&
+          (mailgunOptions.end === undefined || event.timestamp <= mailgunOptions.end)
+        );
       });
+      const normalized = matching.map(this.normalizeEvent).filter((event) => event !== null);
+      return normalized.length ? [await batchHandler(normalized)] : [];
+    });
   });
 
   afterAll(function () {
@@ -84,21 +145,21 @@ describe('Automation email analytics', function () {
   });
 
   async function cleanupTables() {
-    await testUtils.knex('automated_email_recipients').del();
-    await testUtils.knex('automation_run_steps').del();
-    await testUtils.knex('automation_runs').del();
-    await testUtils.knex('automation_action_revisions').del();
-    await testUtils.knex('automation_actions').del();
-    await testUtils.knex('automations').del();
-    await testUtils.knex('members').del();
+    await knex('automated_email_recipients').del();
+    await knex('automation_run_steps').del();
+    await knex('automation_runs').del();
+    await knex('automation_action_revisions').del();
+    await knex('automation_actions').del();
+    await knex('automations').del();
+    await knex('members').del();
   }
 
-  async function insert(table, attrs) {
-    await testUtils.knex(table).insert(attrs);
+  async function insert<T extends object>(table: string, attrs: T) {
+    await knex(table).insert(attrs);
     return attrs;
   }
 
-  async function createMember(attrs = {}) {
+  async function createMember() {
     const now = new Date();
     return insert('members', {
       id: ObjectId().toHexString(),
@@ -113,14 +174,18 @@ describe('Automation email analytics', function () {
       email_disabled: false,
       created_at: now,
       updated_at: now,
-      ...attrs,
     });
   }
 
-  async function createRunStep({ revision, member }) {
+  async function createRunStep({
+    revision,
+    member,
+  }: {
+    revision: Revision;
+    member: { id: string; email: string };
+  }) {
     const now = new Date();
-    const action = await testUtils
-      .knex('automation_actions')
+    const action = await knex<{ id: string; automation_id: string }>('automation_actions')
       .where('id', revision.action_id)
       .first();
     assert.ok(action, `expected action ${revision.action_id} to exist`);
@@ -180,10 +245,15 @@ describe('Automation email analytics', function () {
     mailgunMessageId,
     trackClicks = true,
     trackOpens = true,
+  }: {
+    revision: Revision;
+    mailgunMessageId: string;
+    trackClicks?: boolean;
+    trackOpens?: boolean;
   }) {
     const member = await createMember();
     const step = await createRunStep({ revision, member });
-    await automationsApi.recordEmailSent({
+    await persistEmailSent({
       automationActionRevisionId: revision.id,
       automationRunStepId: step.id,
       mailgunMessageId,
@@ -194,42 +264,30 @@ describe('Automation email analytics', function () {
       trackClicks,
       trackOpens,
     });
-    return await testUtils
-      .knex('automated_email_recipients')
+    const recipient = await knex<Recipient>('automated_email_recipients')
       .where('mailgun_message_id', mailgunMessageId)
       .first();
+    assert.ok(recipient, `expected a recipient for message ${mailgunMessageId}`);
+    return recipient;
   }
 
-  function mailgunEvent({
-    type,
-    messageId,
-    recipientEmail,
-    timestamp = EVENT_DATE,
-    tags = [AUTOMATION_EMAIL_TAG],
-  }) {
-    return {
-      id: ObjectId().toHexString(),
-      event: type,
-      recipient: recipientEmail,
-      tags,
-      message: {
-        headers: {
-          'message-id': `<${messageId}>`,
-        },
-      },
-      timestamp: timestamp.getTime() / 1000,
-    };
+  async function readRecipient(id: string) {
+    const recipient = await knex<Recipient>('automated_email_recipients').where({ id }).first();
+    assert.ok(recipient, `expected recipient ${id} to exist`);
+    return recipient;
   }
 
-  async function readRecipient(id) {
-    return await testUtils.knex('automated_email_recipients').where({ id }).first();
+  async function readRevision(id: string) {
+    const revision = await knex<{ id: string; email_opened_count: number }>(
+      'automation_action_revisions',
+    )
+      .where({ id })
+      .first();
+    assert.ok(revision, `expected revision ${id} to exist`);
+    return revision;
   }
 
-  async function readRevision(id) {
-    return await testUtils.knex('automation_action_revisions').where({ id }).first();
-  }
-
-  function assertDateEqual(actual, expected, message) {
+  function assertDateEqual(actual: Date | string | null, expected: Date, message: string) {
     assert.ok(actual, `${message}: expected a date, got ${actual}`);
     assert.equal(new Date(actual).toUTCString(), expected.toUTCString(), message);
   }
@@ -249,7 +307,7 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    const eventCount = await emailAnalytics.getAutomations().fetchLatestNonOpenedEvents();
+    const eventCount = await getAutomations().fetchLatestNonOpenedEvents();
     assert.equal(eventCount, 1);
 
     const updated = await readRecipient(recipient.id);
@@ -274,7 +332,7 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    const eventCount = await emailAnalytics.getAutomations().fetchLatestOpenedEvents();
+    const eventCount = await getAutomations().fetchLatestOpenedEvents();
     assert.equal(eventCount, 1);
 
     const updated = await readRecipient(recipient.id);
@@ -311,7 +369,7 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    const eventCount = await emailAnalytics.getAutomations().fetchLatestOpenedEvents();
+    const eventCount = await getAutomations().fetchLatestOpenedEvents();
     assert.equal(eventCount, 2);
 
     const updated = await readRecipient(recipient.id);
@@ -349,7 +407,7 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    await emailAnalytics.getAutomations().fetchLatestOpenedEvents();
+    await getAutomations().fetchLatestOpenedEvents();
 
     const updatedRevision = await readRevision(revision.id);
     assert.equal(updatedRevision.email_opened_count, 2);
@@ -368,12 +426,12 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    await emailAnalytics.getAutomations().fetchLatestOpenedEvents();
+    await getAutomations().fetchLatestOpenedEvents();
     assert.equal((await readRevision(revision.id)).email_opened_count, 1);
 
     // fetchMissing keeps its own cursor and sweeps a window overlapping the
     // one the opened job already covered, so it sees this open a second time.
-    const refetchedCount = await emailAnalytics.getAutomations().fetchMissing();
+    const refetchedCount = await getAutomations().fetchMissing();
     assert.equal(refetchedCount, 1, 'the missing-events job should see the same open again');
 
     assert.equal(
@@ -410,7 +468,7 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    const eventCount = await emailAnalytics.getAutomations().fetchLatestNonOpenedEvents();
+    const eventCount = await getAutomations().fetchLatestNonOpenedEvents();
     assert.equal(eventCount, 2, 'the unprocessable event is still counted as fetched');
 
     const updatedFirst = await readRecipient(first.id);
@@ -436,7 +494,7 @@ describe('Automation email analytics', function () {
         recipientEmail: member.email,
         domain: 'mg.example.com',
       });
-      await automationsApi.recordEmailSent({
+      await persistEmailSent({
         automationActionRevisionId: revision.id,
         automationRunStepId: step.id,
         mailgunMessageId,
@@ -447,13 +505,14 @@ describe('Automation email analytics', function () {
         trackClicks: true,
         trackOpens: true,
       });
-      const recipient = await testUtils
-        .knex('automated_email_recipients')
+      const recipient = await knex<Recipient>('automated_email_recipients')
         .where({ automation_run_step_id: step.id })
         .first();
+      assert.ok(recipient, `expected a recipient for step ${step.id}`);
       sent.push({ recipient, mailgunMessageId });
     }
     const [first, second] = sent;
+    assert.ok(first && second);
 
     mailgunEvents = [
       mailgunEvent({
@@ -468,8 +527,8 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    await emailAnalytics.getAutomations().fetchLatestNonOpenedEvents();
-    await emailAnalytics.getAutomations().fetchLatestOpenedEvents();
+    await getAutomations().fetchLatestNonOpenedEvents();
+    await getAutomations().fetchLatestOpenedEvents();
 
     const updatedFirst = await readRecipient(first.recipient.id);
     const updatedSecond = await readRecipient(second.recipient.id);
@@ -494,7 +553,7 @@ describe('Automation email analytics', function () {
       }),
     ];
 
-    const eventCount = await emailAnalytics.getAutomations().fetchLatestNonOpenedEvents();
+    const eventCount = await getAutomations().fetchLatestNonOpenedEvents();
     assert.equal(eventCount, 0);
 
     const updated = await readRecipient(recipient.id);

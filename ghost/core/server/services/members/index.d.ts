@@ -43,7 +43,7 @@ interface MembersService {
   ): Promise<{ status: 'paid'; products: Array<{ slug: string }> }>;
   handleImportJob: ((job: MembersImportJob) => Promise<void>) | null;
   verificationTrigger: {
-    checkVerificationRequired(options?: { newsletterSend?: boolean }): Promise<boolean>;
+    checkVerificationRequired(options?: { emailSend?: boolean }): Promise<boolean>;
   };
 }
 

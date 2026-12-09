@@ -12,12 +12,12 @@ checks limits with that instance.
 Import from the module's root, [`index.ts`](index.ts). The other files are its
 private implementation: the `shared-modules-through-index` rule in
 `pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+the module. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { limits } from '../shared/limits';
-// Anywhere, including Core, which receives the started LimitService from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { LimitService, LimitsDependencies } from '../shared/limits';
 ```
 
@@ -56,10 +56,11 @@ The public interface is the `LimitService`. Consumers call its methods, such as
 
 Bootstrap starts the module. [`startShared()`](../../bootstrap/shared.ts)
 starts it with Ghost's config, database and the logger bootstrap composes, and
-returns `{ limits }`, the started `LimitService`. `core/boot.js` calls
-`startShared()` through `composition` in `initCore`, before settings, which
-calculate from the limits. It adds the result to `site`, the
-`SiteDependencies`, and registers the service in the
+returns `{ limits, mail }`, where `limits` is the started `LimitService`.
+`core/boot.js` calls `startShared()` through `composition` in `initCore`,
+before settings, which calculate from the limits. It copies the returned
+`limits` and `mail` onto `site`, the `SiteDependencies`, and registers both
+with one call to `registerShared(site)` in the
 [composition bridge](../../bootstrap/README.md#the-composition-bridge).
 
 Each boot calls `startShared()` again, which stops and restarts the module, so
@@ -68,8 +69,9 @@ it reads config again and every boot gets the same `LimitService`.
 Entry points that load the models without booting Ghost register the limits
 only when the models they load can check one. `pnpm gx repl` does, because a
 model method called there, such as `User.permissible`, checks the staff limit:
-it calls `startShared()` and `registerLimits()` as boot does, so the REPL
-enforces the host's limits from config. `ghost/MigratorConfig.mts` does not:
+it calls `startShared()` and registers the limit service alone with
+`registerLimits()`, so the REPL enforces the host's limits from config.
+`ghost/MigratorConfig.mts` does not:
 `knex-migrator init` loads the models to add its fixtures, but it adds them
 through `Model.add`, which checks no limit, and no migration calls a model
 method that checks one. Register the limits there if a migration or fixture

@@ -15,11 +15,15 @@ export interface FileUploadResultItem {
     [key: string]: unknown;
 }
 
+export interface UploadError {
+    message: string;
+}
+
 export interface FileUploadResult {
     isLoading: boolean;
     upload: (files: File[] | FileList, options?: Record<string, unknown>) => Promise<FileUploadResultItem[] | null>;
     progress: number;
-    errors: {message: string}[];
+    errors: UploadError[];
     filesNumber: number;
     [key: string]: unknown;
 }

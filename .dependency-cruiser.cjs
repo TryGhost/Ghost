@@ -584,6 +584,34 @@ module.exports = {
       },
       to: { path: '^ghost/core/composition/' },
     },
+    // services/adapter-manager re-exports the adapter manager it reads from the
+    // bridge when it loads (PLA-666). service-dependencies already checks service
+    // implementations, though in a service whose checks are deferred it only
+    // reports them. This rule checks the rest of Core: service roots and every
+    // file outside services/. It sees an import, a require() and a dynamic
+    // import() of the re-export by a quoted path. Each file with such a runtime
+    // import is recorded in .dependency-cruiser-known-violations.json, so a new
+    // one fails unless an entry is added, and the list should only shrink.
+    // Type-only imports are allowed. The scan does not see a computed path,
+    // module.require(), a createRequire loader under another name, or the
+    // manager reached through another module. It also labels
+    // `import x, { type default as T }` type-only, although x is a runtime
+    // import.
+    {
+      name: 'adapter-manager-re-export',
+      comment:
+        'Receive the adapter manager from boot, on site, instead. This rejects a runtime import of core/server/services/adapter-manager that the scan recognizes, from a service root or a Core file outside server/services/, unless the file is recorded in .dependency-cruiser-known-violations.json.',
+      severity: 'error',
+      from: {
+        path: '^ghost/core/',
+        // The files service-dependencies checks, so none is recorded twice.
+        pathNot: `(?!${serviceImplementations.pathNot})${serviceImplementations.path}`,
+      },
+      to: {
+        path: `^${servicesRoot}/adapter-manager/`,
+        dependencyTypesNot: ['type-only', 'type-import'],
+      },
+    },
     // Foundation constructs runtime dependencies and application composition
     // imports it to build them. Everything else receives what composition
     // builds. A type builds nothing, so type-only imports are allowed anywhere;
@@ -673,6 +701,17 @@ module.exports = {
         path: '^ghost/shared/[^/]+/',
         pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
+    },
+    // Shared modules and bootstrap are Ghost's server. A client gets what it
+    // needs from a shared module over a boundary, whose types belong in a
+    // contract (contracts/README.md), so type-only imports are rejected too.
+    {
+      name: 'clients-not-shared-modules-or-bootstrap',
+      comment:
+        'Code in clients/ must not import ghost/shared/ or ghost/bootstrap/, types included. Define a type a client shares with the server in a contract under contracts/.',
+      severity: 'error',
+      from: { path: '^clients/' },
+      to: { path: '^ghost/(shared|bootstrap)/' },
     },
     {
       name: 'define-module-in-shared-roots',
@@ -941,6 +980,8 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
+        // Tests are not bundled, so they may load the value rules.
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[cm]?[jt]sx?$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
@@ -1070,10 +1111,15 @@ module.exports = {
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency. Framework
-    // tests stay visible too: they must not depend on the application either.
+    // and client tests stay visible too: framework tests must not depend on the
+    // application, and client tests must not import the server.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next)/',
+        // Shared modules and bootstrap are scanned whole: a test/ folder there is
+        // still a file a client or another module could import.
+        '^(?!ghost/core/server/services/|ghost/shared/|ghost/bootstrap/)(ghost|packages)/.*/test/',
+        '^clients/.*/(coverage|coverage-next)/',
         // Contract tests stay visible, so framework-not-application sees an
         // import of one. The contract rules check only contract source.
         '^(framework|contracts)/[^/]+/coverage/',

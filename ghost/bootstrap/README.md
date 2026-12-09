@@ -45,8 +45,10 @@ and middleware, reads what boot registered through
 registered instances, and there is one accessor file per instance, such as
 `composition/adapter-manager.ts` exporting `getAdapterManager()`.
 
-- Registration uses one function per instance, such as
-  `registerAdapterManager()`, and only these call it:
+- Registration uses a function per instance, such as
+  `registerAdapterManager()`, except that `registerShared()` registers the
+  modules `startShared()` starts together, and `registerLimits()` registers
+  the limit service alone for `gx repl`. Only these call them:
   - `core/boot.js`, at the phase where the instance becomes valid;
   - the unit and DB test setup, `ghost/test/utils/vitest-setup.ts` and
     `vitest-setup-db.ts`, so tests that load Core files directly get it;
@@ -55,9 +57,11 @@ registered instances, and there is one accessor file per instance, such as
     fixtures, and some models capture adapters when they load.
 
   Boot registers every instance, Better Auth's only under
-  `auth:engine: better-auth`. The test setup registers the adapter manager,
-  the limit service and the mail module, not Better Auth. `gx repl` registers
-  the adapter manager and the limit service: no model reads the sender policy.
+  `auth:engine: better-auth`. The test setup registers the adapter manager
+  and, with `registerShared()`, the limit service and the mail module, not
+  Better Auth. `gx repl` registers the adapter manager and, with
+  `registerLimits()`, the limit service alone: no model reads the sender
+  policy.
   `MigratorConfig.mts` registers only the adapter manager: the limit service
   is read only when a model checks a limit, and nothing `knex-migrator` runs
   checks one. See the [limits README](../shared/limits/README.md#construction)
@@ -88,8 +92,8 @@ Boot registers an instance at the phase where it becomes valid. The adapter
 manager is registered in step 0, right after the logger, because
 `core/app.js` loads every model before the database is ready and some Core code
 captures adapters when it loads. The limit service and the mail module are
-registered in the shared phase of `initCore`, before settings, once
-`startShared()` has started them.
+registered together with `registerShared()` in the shared phase of
+`initCore`, before settings, once `startShared()` has started them.
 
 ## Logging
 
@@ -141,19 +145,24 @@ without starting Ghost.
 Most Core code still looks adapters up through
 [`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
 which reads this manager from the bridge. It goes once those callers receive
-their adapters from boot (PLA-666). Do not add imports of it.
+their adapters from boot (PLA-666). Do not add imports of it. The
+`adapter-manager-re-export` rule in `.dependency-cruiser.cjs` rejects a new
+runtime import of it that the scan recognizes from a service root or a Core
+file outside `server/services/`; its comment lists the forms the scan misses.
+`service-dependencies` checks service implementations, and only reports those
+in a service whose checks are deferred.
 
 ## Shared modules
 
 [`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
-modules under [`ghost/shared/`](../shared/):
-[limits](../shared/limits/README.md) and [mail](../shared/mail/README.md).
+modules under `ghost/shared/` that its [index](../shared/README.md) lists.
 `startShared()` starts each one with the config, database, logger and getters
-it needs and resolves with their public interfaces, `{ limits, mail }`, a
-`Pick` of `SiteDependencies`. `core/boot.js` calls
-it through `composition` in `initCore`, before settings, adds the result to
-`site` and registers each instance in the
-[bridge](#the-composition-bridge).
+it needs and resolves with their public interfaces, such as
+`{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
+it through `composition` in `initCore`, before settings, copies the returned
+interfaces onto `site` and registers them all with one call to
+`registerShared(site)` in the [bridge](#the-composition-bridge). `startShared()` itself registers nothing,
+so a caller that only starts or reloads the modules publishes nothing.
 
 Each call stops and starts limits again, so it reads config again, as each
 boot did before, and every call returns the same instances. Mail reads config
@@ -163,10 +172,15 @@ of `shared.ts` in one thread start the same ones.
 
 Only bootstrap and other shared modules import a shared module at runtime;
 other code imports its types, and receives its instance from boot. Everyone,
-bootstrap included, imports a module only through its `index.ts`. The
-`shared-modules-started-by-bootstrap` and `shared-modules-through-index` rules
-in `pnpm lint:boundaries` enforce this for the code that scan covers: `ghost/core`,
-`ghost/bootstrap`, `ghost/shared` and `ghost/bin`. Tooling such as `tools/gx`,
+bootstrap included, imports a module only through its `index.ts`.
+`pnpm lint:boundaries` scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`,
+`ghost/bin`, `clients`, `framework` and `contracts`.
+`shared-modules-through-index` applies to all of them.
+`shared-modules-started-by-bootstrap` applies only to importers in `ghost/`;
+other rules reject runtime imports from `clients`, `framework` and contract
+source, and nothing checks contract tests, so review them. The
+[layers guide](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
+names each rule. Tooling such as `tools/gx`,
 `ghost/MigratorConfig.mts` and Ghost's tests are not scanned, so follow the
 rule there by hand; `pnpm gx repl` starts the modules through `startShared()`,
 as boot does. The one exception is a module's own unit tests, which may import

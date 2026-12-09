@@ -87,6 +87,7 @@ type LockedRunStepUpdate = ReadonlyDeep<
       started_at: null;
       finished_at: null;
       ready_at: Date;
+      step_attempts?: number;
       updated_at: Date;
     }
 >;

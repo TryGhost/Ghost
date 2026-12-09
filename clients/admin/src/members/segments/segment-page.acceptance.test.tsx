@@ -18,7 +18,7 @@ it('says the segments could not be loaded, rather than that the segment is gone,
     { errors: [{ type: 'InternalServerError', message: 'Server error' }] },
     { status: 500 },
   );
-  await renderAdminApp('/members/segments/vips', { labs: { memberSegments: true } });
+  await renderAdminApp('/members/segments/vips');
 
   await expect.element(page.getByText('Error loading segment')).toBeVisible();
   await expect.element(page.getByText('That segment no longer exists')).not.toBeInTheDocument();
@@ -41,7 +41,7 @@ it('shows the breadcrumb above a large name that wraps beside the buttons (Admin
   fakeMembers([member({ name: 'Vip One' })]);
   fakeAdminEndpoint('GET', '/segments/', { segments: [segment] });
   await renderAdminApp(`/members/segments/${segment.slug}`, {
-    labs: { memberSegments: true, admin7Design: true },
+    labs: { admin7Design: true },
   });
 
   const title = page.getByRole('heading', { level: 1 });

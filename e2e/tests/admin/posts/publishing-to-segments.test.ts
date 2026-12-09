@@ -101,187 +101,165 @@ test.describe('Ghost Admin - Publishing to segments', () => {
     await seedAudience(page);
   });
 
-  test.describe('with segments off', () => {
-    test('offers no segments to send to', async ({ page }) => {
-      const { editor } = await startDraft(page, `no-segments-${Date.now()}`);
+  test('lists the segments in their order and finds them by name', async ({ page }) => {
+    const { editor } = await startDraft(page, `segment-list-${Date.now()}`);
 
-      await editor.publishFlow.openRecipients();
-      await editor.publishFlow.specificRecipientsCheckbox.check();
-      await editor.publishFlow.recipientSearch.click();
+    await editor.publishFlow.openRecipients();
+    await editor.publishFlow.specificRecipientsCheckbox.check();
+    await expect(editor.publishFlow.recipientSearch).toHaveAttribute(
+      'placeholder',
+      'Search tiers, segments and labels...',
+    );
+    await editor.publishFlow.recipientSearch.click();
+    await expect(editor.publishFlow.recipientOptions('Segments')).toHaveText([
+      'VIPs',
+      'Press desk',
+    ]);
 
-      await expect(editor.publishFlow.recipientSearch).toHaveAttribute(
-        'placeholder',
-        'Search labels and tiers...',
-      );
-      await expect(editor.publishFlow.recipientOptions('Labels')).toContainText(['Press', 'VIP']);
-      await expect(page.getByRole('option', { name: 'VIPs', exact: true })).toHaveCount(0);
-      await expect(editor.publishFlow.recipientOptions('Segments')).toHaveCount(0);
-    });
+    await editor.publishFlow.recipientSearch.fill('desk');
+
+    await expect(editor.publishFlow.recipientOptions('Segments')).toHaveText(['Press desk']);
   });
 
-  test.describe('with segments on', () => {
-    test.use({ labs: { memberSegments: true } });
+  test('schedules an email to a segment, counting its subscribed members', async ({ page }) => {
+    test.setTimeout(90000);
+    const { editor, postId } = await startDraft(page, `segment-schedule-${Date.now()}`);
 
-    test('lists the segments in their order and finds them by name', async ({ page }) => {
-      const { editor } = await startDraft(page, `segment-list-${Date.now()}`);
+    await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
 
-      await editor.publishFlow.openRecipients();
-      await editor.publishFlow.specificRecipientsCheckbox.check();
-      await expect(editor.publishFlow.recipientSearch).toHaveAttribute(
-        'placeholder',
-        'Search tiers, segments and labels...',
-      );
-      await editor.publishFlow.recipientSearch.click();
-      await expect(editor.publishFlow.recipientOptions('Segments')).toHaveText([
-        'VIPs',
-        'Press desk',
-      ]);
+    await expect(editor.publishFlow.specificRecipientsCheckbox).toHaveAccessibleName(
+      'Specific people (2)',
+    );
+    await editor.publishFlow.schedule({ date: '2050-01-01' });
+    await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'PUT' &&
+          response.url().includes(`${POSTS_API}${postId}/`) &&
+          response.status() === 200,
+      ),
+      editor.publishFlow.confirm(),
+    ]);
+    await expect(page).toHaveURL('/ghost/#/posts');
 
-      await editor.publishFlow.recipientSearch.fill('desk');
+    expect((await readPost(page, postId)).email_segment).toBe('segment:vips');
 
-      await expect(editor.publishFlow.recipientOptions('Segments')).toHaveText(['Press desk']);
-    });
+    await editor.gotoPost(postId);
+    await editor.updateFlowButton.click();
+    await expect(page.getByText(/published and sent to\s+2 subscribers/)).toBeVisible();
+  });
 
-    test('schedules an email to a segment, counting its subscribed members', async ({ page }) => {
-      test.setTimeout(90000);
-      const { editor, postId } = await startDraft(page, `segment-schedule-${Date.now()}`);
+  test('emails a segment together with a label to the members of either', async ({
+    page,
+    mailgun,
+  }) => {
+    test.setTimeout(90000);
+    const { editor, postId } = await startDraft(page, `segment-and-label-${Date.now()}`);
 
-      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+    await editor.publishFlow.chooseSpecificRecipients(['VIPs', 'Press']);
 
-      await expect(editor.publishFlow.specificRecipientsCheckbox).toHaveAccessibleName(
-        'Specific people (2)',
-      );
-      await editor.publishFlow.schedule({ date: '2050-01-01' });
-      await Promise.all([
-        page.waitForResponse(
-          (response) =>
-            response.request().method() === 'PUT' &&
-            response.url().includes(`${POSTS_API}${postId}/`) &&
-            response.status() === 200,
-        ),
-        editor.publishFlow.confirm(),
-      ]);
-      await expect(page).toHaveURL('/ghost/#/posts');
+    await expect(editor.publishFlow.specificRecipientsCheckbox).toHaveAccessibleName(
+      'Specific people (3)',
+    );
+    await editor.publishFlow.confirm();
+    await expect(page).toHaveURL(`/ghost/#/posts/analytics/${postId}`);
 
-      expect((await readPost(page, postId)).email_segment).toBe('segment:vips');
+    expect(await recipientsOf(mailgun)).toEqual([
+      'carl@example.com',
+      'paula@example.com',
+      'vera@example.com',
+    ]);
+    expect((await readPost(page, postId)).email_segment).toBe("segment:vips,label:'press'");
+  });
 
-      await editor.gotoPost(postId);
-      await editor.updateFlowButton.click();
-      await expect(page.getByText(/published and sent to\s+2 subscribers/)).toBeVisible();
-    });
+  test('emails a segment together with free members to the members of either', async ({
+    page,
+    mailgun,
+  }) => {
+    test.setTimeout(90000);
+    const { editor, postId } = await startDraft(page, `segment-and-free-${Date.now()}`);
 
-    test('emails a segment together with a label to the members of either', async ({
-      page,
-      mailgun,
-    }) => {
-      test.setTimeout(90000);
-      const { editor, postId } = await startDraft(page, `segment-and-label-${Date.now()}`);
+    await editor.publishFlow.chooseSpecificRecipients(['VIPs'], { free: true });
+    await editor.publishFlow.confirm();
+    await expect(page).toHaveURL(`/ghost/#/posts/analytics/${postId}`);
 
-      await editor.publishFlow.chooseSpecificRecipients(['VIPs', 'Press']);
+    expect(await recipientsOf(mailgun)).toEqual([
+      'carl@example.com',
+      'otto@example.com',
+      'paula@example.com',
+      'vera@example.com',
+    ]);
+  });
 
-      await expect(editor.publishFlow.specificRecipientsCheckbox).toHaveAccessibleName(
-        'Specific people (3)',
-      );
-      await editor.publishFlow.confirm();
-      await expect(page).toHaveURL(`/ghost/#/posts/analytics/${postId}`);
+  test('keeps a segment a pending email names from being deleted until the email is sent', async ({
+    page,
+    mailgun,
+  }) => {
+    test.setTimeout(150000);
+    const title = `segment-in-use-${Date.now()}`;
+    const { editor, postId } = await startDraft(page, title);
+    await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+    await editor.publishFlow.schedule({ date: '2050-01-01' });
+    await editor.publishFlow.confirm();
+    await expect(page).toHaveURL('/ghost/#/posts');
 
-      expect(await recipientsOf(mailgun)).toEqual([
-        'carl@example.com',
-        'paula@example.com',
-        'vera@example.com',
-      ]);
-      expect((await readPost(page, postId)).email_segment).toBe("segment:vips,label:'press'");
-    });
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await segmentPage.openDeleteDialog();
 
-    test('emails a segment together with free members to the members of either', async ({
-      page,
-      mailgun,
-    }) => {
-      test.setTimeout(90000);
-      const { editor, postId } = await startDraft(page, `segment-and-free-${Date.now()}`);
+    await expect(
+      segmentPage.deleteDialog.getByRole('heading', { name: '“VIPs” is in use' }),
+    ).toBeVisible();
+    await expect(segmentPage.deleteDialog).toContainText(
+      `It can’t be deleted while it’s used in the scheduled post ${title}.`,
+    );
+    await expect(
+      segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }),
+    ).toHaveCount(0);
 
-      await editor.publishFlow.chooseSpecificRecipients(['VIPs'], { free: true });
-      await editor.publishFlow.confirm();
-      await expect(page).toHaveURL(`/ghost/#/posts/analytics/${postId}`);
+    await segmentPage.deleteDialog.getByRole('link', { name: title }).click();
+    await expect(page).toHaveURL(`/ghost/#/editor/post/${postId}`);
+    await editor.revertToDraft();
+    await expect(editor.postStatus).toContainText('Draft');
+    await editor.publishFlow.open();
+    await editor.publishFlow.selectPublishType('publish+send');
+    await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+    await editor.publishFlow.confirm();
+    expect(await recipientsOf(mailgun)).toEqual(['carl@example.com', 'vera@example.com']);
 
-      expect(await recipientsOf(mailgun)).toEqual([
-        'carl@example.com',
-        'otto@example.com',
-        'paula@example.com',
-        'vera@example.com',
-      ]);
-    });
+    await segmentPage.goto();
+    await segmentPage.openDeleteDialog();
+    await segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }).click();
 
-    test('keeps a segment a pending email names from being deleted until the email is sent', async ({
-      page,
-      mailgun,
-    }) => {
-      test.setTimeout(150000);
-      const title = `segment-in-use-${Date.now()}`;
-      const { editor, postId } = await startDraft(page, title);
-      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
-      await editor.publishFlow.schedule({ date: '2050-01-01' });
-      await editor.publishFlow.confirm();
-      await expect(page).toHaveURL('/ghost/#/posts');
+    await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
+  });
 
-      const segmentPage = new SegmentPage(page, 'vips');
-      await segmentPage.goto();
-      await segmentPage.openDeleteDialog();
+  test('names the scheduled post that follows a change to its segment', async ({ page }) => {
+    test.setTimeout(90000);
+    const title = `segment-follows-${Date.now()}`;
+    const { editor, postId } = await startDraft(page, title);
+    await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
+    await editor.publishFlow.schedule({ date: '2050-01-01' });
+    await editor.publishFlow.confirm();
+    await expect(page).toHaveURL('/ghost/#/posts');
 
-      await expect(
-        segmentPage.deleteDialog.getByRole('heading', { name: '“VIPs” is in use' }),
-      ).toBeVisible();
-      await expect(segmentPage.deleteDialog).toContainText(
-        `It can’t be deleted while it’s used in the scheduled post ${title}.`,
-      );
-      await expect(
-        segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }),
-      ).toHaveCount(0);
+    const segmentPage = new SegmentPage(page, 'vips');
+    await segmentPage.goto();
+    await segmentPage.addFilter('Name', 'Vera');
+    await expect(segmentPage.memberNames).toHaveText(['Vera']);
+    await segmentPage.openUpdateDialog();
 
-      await segmentPage.deleteDialog.getByRole('link', { name: title }).click();
-      await expect(page).toHaveURL(`/ghost/#/editor/post/${postId}`);
-      await editor.revertToDraft();
-      await expect(editor.postStatus).toContainText('Draft');
-      await editor.publishFlow.open();
-      await editor.publishFlow.selectPublishType('publish+send');
-      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
-      await editor.publishFlow.confirm();
-      expect(await recipientsOf(mailgun)).toEqual(['carl@example.com', 'vera@example.com']);
+    await expect(segmentPage.updateDialog).toContainText(
+      `It’s used in the scheduled post ${title}, which will follow the change.`,
+    );
+    await expect(segmentPage.updateDialog.getByRole('link', { name: title })).toHaveAttribute(
+      'href',
+      new RegExp(`/editor/post/${postId}$`),
+    );
 
-      await segmentPage.goto();
-      await segmentPage.openDeleteDialog();
-      await segmentPage.deleteDialog.getByRole('button', { name: 'Delete segment' }).click();
-
-      await expect.poll(() => segmentPage.getHashRoute().path).toBe('/members');
-    });
-
-    test('names the scheduled post that follows a change to its segment', async ({ page }) => {
-      test.setTimeout(90000);
-      const title = `segment-follows-${Date.now()}`;
-      const { editor, postId } = await startDraft(page, title);
-      await editor.publishFlow.chooseSpecificRecipients(['VIPs']);
-      await editor.publishFlow.schedule({ date: '2050-01-01' });
-      await editor.publishFlow.confirm();
-      await expect(page).toHaveURL('/ghost/#/posts');
-
-      const segmentPage = new SegmentPage(page, 'vips');
-      await segmentPage.goto();
-      await segmentPage.addFilter('Name', 'Vera');
-      await expect(segmentPage.memberNames).toHaveText(['Vera']);
-      await segmentPage.openUpdateDialog();
-
-      await expect(segmentPage.updateDialog).toContainText(
-        `It’s used in the scheduled post ${title}, which will follow the change.`,
-      );
-      await expect(segmentPage.updateDialog.getByRole('link', { name: title })).toHaveAttribute(
-        'href',
-        new RegExp(`/editor/post/${postId}$`),
-      );
-
-      await segmentPage.updateDialog.getByRole('button', { name: 'Update segment' }).click();
-      await expect(segmentPage.updateDialog).toBeHidden();
-      await page.reload();
-      await expect(segmentPage.getFilterItem('Name').getByRole('textbox')).toHaveValue('Vera');
-    });
+    await segmentPage.updateDialog.getByRole('button', { name: 'Update segment' }).click();
+    await expect(segmentPage.updateDialog).toBeHidden();
+    await page.reload();
+    await expect(segmentPage.getFilterItem('Name').getByRole('textbox')).toHaveValue('Vera');
   });
 });

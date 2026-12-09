@@ -311,8 +311,26 @@ WHERE t.processlist_id IS NOT NULL AND t.processlist_id <> CONNECTION_ID()
       )
       .join('\n');
 
+    // A reset outlives a worker that timed out, so resets of one database take
+    // turns; the image has no flock, and a dead owner's lock is taken over
+    const lock = `/tmp/${database}.reset.lock`;
+
     return `set -e
 m() { mysql -uroot -proot "$@"; }
+
+waited=0
+until mkdir ${lock} 2>/dev/null; do
+  owner=$(cat ${lock}/pid 2>/dev/null || true)
+  if { [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; } || { [ -z "$owner" ] && [ "$waited" -ge 50 ]; }; then
+    rm -rf ${lock}
+    continue
+  fi
+  [ "$waited" -lt 1200 ] || { echo "Timed out waiting for ${lock}" >&2; exit 1; }
+  sleep 0.1
+  waited=$((waited + 1))
+done
+echo $$ > ${lock}/pid
+trap 'rm -rf ${lock}' EXIT
 
 restore() {
   m ${heredoc(`SET SESSION lock_wait_timeout = 30;

@@ -1,4 +1,5 @@
 import React from 'react';
+import type { CSSProperties } from 'react';
 import Frame from './frame';
 import MemberGravatar from './common/member-gravatar';
 import AppContext from '../app-context';
@@ -20,7 +21,23 @@ const ICON_MAPPING = {
   'icon-5': ButtonIcon5,
 };
 
-const Styles = ({ hasText }) => {
+const isIconName = (name: string): name is keyof typeof ICON_MAPPING => {
+  return Object.keys(ICON_MAPPING).includes(name);
+};
+
+type TriggerStyles = {
+  frame: CSSProperties;
+  userIcon: CSSProperties;
+  buttonIcon: CSSProperties;
+  closeIcon: CSSProperties;
+};
+
+const Styles = ({
+  hasText,
+}: {
+  hasText?: unknown;
+  brandColor?: string | undefined;
+}): TriggerStyles => {
   const frame = {
     ...(!hasText ? { width: '105px' } : {}),
     ...(hasMode(['preview']) ? { opacity: 1 } : {}),
@@ -57,10 +74,23 @@ const Styles = ({ hasText }) => {
   };
 };
 
-class TriggerButtonContent extends React.Component {
-  static contextType = AppContext;
+type TriggerButtonContentProps = {
+  isPopupOpen?: boolean | undefined;
+  updateHeight?: ((height: number | null) => void) | undefined;
+  updateWidth?: ((width: number | null) => void) | undefined;
+};
 
-  constructor(props) {
+class TriggerButtonContent extends React.Component<
+  TriggerButtonContentProps,
+  Record<string, never>
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare container: React.RefObject<HTMLDivElement>;
+  declare height: number | null;
+  declare width: number | null;
+
+  constructor(props: TriggerButtonContentProps) {
     super(props);
     this.state = {};
     this.container = React.createRef();
@@ -68,15 +98,19 @@ class TriggerButtonContent extends React.Component {
     this.width = null;
   }
 
-  updateHeight(height) {
-    this.props.updateHeight && this.props.updateHeight(height);
+  updateHeight(height: number | null) {
+    if (this.props.updateHeight) {
+      this.props.updateHeight(height);
+    }
   }
 
-  updateWidth(width) {
-    this.props.updateWidth && this.props.updateWidth(width);
+  updateWidth(width: number | null) {
+    if (this.props.updateWidth) {
+      this.props.updateWidth(width);
+    }
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     if (this.container) {
       this.height = this.container.current && this.container.current.offsetHeight;
       this.width = this.container.current && this.container.current.offsetWidth;
@@ -85,7 +119,7 @@ class TriggerButtonContent extends React.Component {
     }
   }
 
-  componentDidUpdate() {
+  override componentDidUpdate() {
     if (this.container) {
       const height = this.container.current && this.container.current.offsetHeight;
       const width = this.container.current && this.container.current.offsetWidth;
@@ -118,11 +152,11 @@ class TriggerButtonContent extends React.Component {
     if (this.context.member) {
       return <UserIcon style={Style.userIcon} />;
     } else {
-      if (Object.keys(ICON_MAPPING).includes(buttonIcon)) {
+      if (buttonIcon && isIconName(buttonIcon)) {
         const ButtonIcon = ICON_MAPPING[buttonIcon];
         return <ButtonIcon style={Style.buttonIcon} />;
       } else if (buttonIcon) {
-        return <img style={{ width: '26px', height: '26px' }} src={buttonIcon} alt="" />;
+        return <img alt="" src={buttonIcon} style={{ width: '26px', height: '26px' }} />;
       } else {
         if (this.hasText()) {
           Style.userIcon.width = '26px';
@@ -137,7 +171,9 @@ class TriggerButtonContent extends React.Component {
     const { portal_button_signup_text: buttonText, portal_button_style: buttonStyle } =
       this.context.site;
     return (
-      ['icon-and-text', 'text-only'].includes(buttonStyle) && !this.context.member && buttonText
+      ['icon-and-text', 'text-only'].includes(buttonStyle ?? '') &&
+      !this.context.member &&
+      buttonText
     );
   }
 
@@ -169,18 +205,18 @@ class TriggerButtonContent extends React.Component {
     }
   }
 
-  render() {
+  override render() {
     const hasText = this.hasText();
     const { member } = this.context;
     const triggerBtnClass = member ? 'halo' : '';
 
     if (hasText) {
       return (
-        <div className="gh-portal-triggerbtn-wrapper" ref={this.container}>
+        <div ref={this.container} className="gh-portal-triggerbtn-wrapper">
           <div
             className="gh-portal-triggerbtn-container with-label"
-            onClick={(e) => this.onToggle(e)}
             data-testid="portal-trigger-button"
+            onClick={() => this.onToggle()}
           >
             {this.renderTriggerIcon()}
             {hasText ? this.renderText() : ''}
@@ -192,8 +228,8 @@ class TriggerButtonContent extends React.Component {
       <div className="gh-portal-triggerbtn-wrapper">
         <div
           className={'gh-portal-triggerbtn-container ' + triggerBtnClass}
-          onClick={(e) => this.onToggle(e)}
           data-testid="portal-trigger-button"
+          onClick={() => this.onToggle()}
         >
           {this.renderTriggerIcon()}
         </div>
@@ -202,10 +238,21 @@ class TriggerButtonContent extends React.Component {
   }
 }
 
-export default class TriggerButton extends React.Component {
-  static contextType = AppContext;
+type TriggerButtonState = {
+  width: number | null;
+  isMobile: boolean;
+};
 
-  constructor(props) {
+export default class TriggerButton extends React.Component<
+  Record<string, never>,
+  TriggerButtonState
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare buttonRef: React.RefObject<Frame>;
+  declare buttonMargin: string | undefined;
+
+  constructor(props: Record<string, never>) {
     super(props);
     this.state = {
       width: null,
@@ -215,7 +262,7 @@ export default class TriggerButton extends React.Component {
     this.handleResize = this.handleResize.bind(this);
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
 
@@ -231,7 +278,7 @@ export default class TriggerButton extends React.Component {
     }, 0);
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     window.removeEventListener('resize', this.handleResize);
   }
 
@@ -241,7 +288,7 @@ export default class TriggerButton extends React.Component {
     });
   }
 
-  onWidthChange(width) {
+  onWidthChange(width: number | null) {
     this.setState({ width });
   }
 
@@ -249,7 +296,9 @@ export default class TriggerButton extends React.Component {
     const { portal_button_signup_text: buttonText, portal_button_style: buttonStyle } =
       this.context.site;
     return (
-      ['icon-and-text', 'text-only'].includes(buttonStyle) && !this.context.member && buttonText
+      ['icon-and-text', 'text-only'].includes(buttonStyle ?? '') &&
+      !this.context.member &&
+      buttonText
     );
   }
 
@@ -261,7 +310,7 @@ export default class TriggerButton extends React.Component {
     return <style dangerouslySetInnerHTML={{ __html: styles }} />;
   }
 
-  render() {
+  override render() {
     const site = this.context.site;
     const { portal_button: portalButton } = site;
     const { showPopup, scrollbarWidth } = this.context;
@@ -292,11 +341,11 @@ export default class TriggerButton extends React.Component {
     return (
       <Frame
         ref={this.buttonRef}
-        dataTestId="portal-trigger-frame"
         className="gh-portal-triggerbtn-iframe"
+        dataTestId="portal-trigger-frame"
+        head={this.renderFrameStyles()}
         style={frameStyle}
         title="portal-trigger"
-        head={this.renderFrameStyles()}
       >
         <TriggerButtonContent
           isPopupOpen={showPopup}

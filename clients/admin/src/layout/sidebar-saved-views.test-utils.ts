@@ -36,6 +36,31 @@ export function beforeDrawn(ready: () => boolean): Promise<void> {
   });
 }
 
+/**
+ * Resolves once the sidebar's links have kept the same elements and places for `quietMs`. Data that
+ * arrives after the first draw can still redraw or move them after its transitions have finished.
+ */
+export async function sidebarAtRest(quietMs = 200): Promise<void> {
+  const nav = sidebarScreen.shellNav().element();
+  const layout = () =>
+    [...nav.querySelectorAll('a')].map((link) => ({ link, top: link.getBoundingClientRect().top }));
+  let last = layout();
+  let since = performance.now();
+  while (performance.now() - since < quietMs) {
+    await new Promise((resolve) => {
+      requestAnimationFrame(resolve);
+    });
+    const now = layout();
+    const moved =
+      now.length !== last.length ||
+      now.some(({ link, top }, index) => link !== last[index].link || top !== last[index].top);
+    if (moved) {
+      last = now;
+      since = performance.now();
+    }
+  }
+}
+
 export const memberFilter = (n: number) => `label:['group-${n}']`;
 
 /** Member views named Group 1 to Group `count`. */

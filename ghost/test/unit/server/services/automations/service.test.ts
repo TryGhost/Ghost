@@ -57,6 +57,7 @@ describe('automations service', function () {
       schedulerAdapter,
       siteUuid: randomUUID(),
       internalKeys,
+      isEmailVerificationRequired: sinon.stub().resolves(false),
     };
   });
 
