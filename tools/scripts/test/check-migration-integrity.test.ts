@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 
@@ -6,6 +10,7 @@ import {
   checkNewMigrationPlacements,
   checkNextFolderCollision,
   nextMigrationsFolder,
+  readMergedMigrations,
 } from '../ci/check-migration-integrity.ts';
 import { nextMigrationsVersion } from '../release/next-migrations.ts';
 
@@ -223,5 +228,125 @@ describe('checkNewMigrationPlacements', () => {
       ),
       null,
     );
+  });
+});
+
+describe('readMergedMigrations', () => {
+  const VERSIONS = 'ghost/core/server/data/migrations/versions';
+
+  // A repository with a base branch and a pull request branch that left it at the first commit.
+  function withRepository(
+    run: (repo: {
+      git: (...args: string[]) => string;
+      write: (file: string, content: string) => void;
+      commit: (message: string) => string;
+    }) => void,
+  ) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'merged-migrations-'));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+      const write = (file: string, content: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+        fs.writeFileSync(path.join(root, file), content);
+      };
+      const commit = (message: string) => {
+        git('add', '-A');
+        // So the commit does not depend on the git setup of whoever runs the test.
+        git(
+          ...['-c', 'user.name=Test', '-c', 'user.email=test@example.com'],
+          ...['-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', message],
+        );
+        return git('rev-parse', 'HEAD');
+      };
+      git('init', '--quiet', '--initial-branch=main');
+      write('ghost/package.json', JSON.stringify({ version: '6.82.1-rc.0' }, null, 2) + '\n');
+      write(`${VERSIONS}/6.82/a.ts`, '');
+      write(`${VERSIONS}/next/.gitkeep`, '');
+      commit('base');
+      git('checkout', '--quiet', '-b', 'pr');
+      run({ git, write, commit });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it('sees a numbered folder that reached the base branch after the pull request branched off', () => {
+    withRepository(({ git, write, commit }) => {
+      write(`${VERSIONS}/next/c.ts`, '');
+      const head = commit('migration in next');
+
+      git('checkout', '--quiet', 'main');
+      write('ghost/package.json', JSON.stringify({ version: '6.83.0-rc.0' }, null, 2) + '\n');
+      write(`${VERSIONS}/6.83/b.ts`, '');
+      const base = commit('migration in a numbered folder');
+
+      const merged = readMergedMigrations(base, head, git('rev-parse', '--show-toplevel'));
+      assert.deepStrictEqual(merged, {
+        versionFolders: ['6.82', '6.83', 'next'],
+        nextHasMigrations: true,
+        packageVersion: '6.83.0-rc.0',
+      });
+      assert.match(
+        checkNextFolderCollision(
+          merged.versionFolders,
+          merged.nextHasMigrations,
+          merged.packageVersion,
+        ) ?? '',
+        /both versions\/next and versions\/6\.83/,
+      );
+    });
+  });
+
+  it('follows a release on the base branch that moved the migrations out of next', () => {
+    withRepository(({ git, write, commit }) => {
+      write(`${VERSIONS}/next/c.ts`, '');
+      const head = commit('migration in next');
+
+      git('checkout', '--quiet', 'main');
+      write('ghost/package.json', JSON.stringify({ version: '6.83.1-rc.0' }, null, 2) + '\n');
+      write(`${VERSIONS}/6.83/b.ts`, '');
+      const base = commit('release');
+
+      const merged = readMergedMigrations(base, head, git('rev-parse', '--show-toplevel'));
+      assert.strictEqual(merged?.packageVersion, '6.83.1-rc.0');
+      assert.strictEqual(
+        merged &&
+          checkNextFolderCollision(
+            merged.versionFolders,
+            merged.nextHasMigrations,
+            merged.packageVersion,
+          ),
+        null,
+      );
+    });
+  });
+
+  it('returns null when the two do not merge cleanly', () => {
+    withRepository(({ git, write, commit }) => {
+      write('ghost/package.json', JSON.stringify({ version: '6.83.0-rc.0' }, null, 2) + '\n');
+      const head = commit('one version');
+
+      git('checkout', '--quiet', 'main');
+      write('ghost/package.json', JSON.stringify({ version: '6.82.2-rc.0' }, null, 2) + '\n');
+      const base = commit('another version');
+
+      assert.strictEqual(
+        readMergedMigrations(base, head, git('rev-parse', '--show-toplevel')),
+        null,
+      );
+    });
+  });
+
+  it('throws when git cannot merge the two at all', () => {
+    withRepository(({ git, write, commit }) => {
+      write(`${VERSIONS}/next/c.ts`, '');
+      const head = commit('migration in next');
+
+      assert.throws(
+        () => readMergedMigrations('no-such-commit', head, git('rev-parse', '--show-toplevel')),
+        /Failed to run "git merge-tree/,
+      );
+    });
   });
 });
