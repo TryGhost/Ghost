@@ -85,7 +85,7 @@ Once a capability lives in a shared module, new code uses the module: it
 receives the module's public interface from boot, and does not build or
 configure the capability itself. Legacy code that cannot be given it yet,
 such as a model, reads it through the
-[composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+[legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
 as the user model reads the limit service today.
 
 Better Auth is a shared module that still lives in Core, in
@@ -260,7 +260,7 @@ these phases fully yet.
 - **When legacy code stops reaching composed instances.** Code that cannot be
   given its dependencies yet, such as models, API validators and middleware,
   reads them through the
-  [composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+  [legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
   and each reader is recorded in `.dependency-cruiser-known-violations.json`,
   which should only shrink by code-owner review. Which refactors remove those
   readers is open.

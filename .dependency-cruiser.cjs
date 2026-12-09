@@ -9,6 +9,8 @@ const servicesRoot = 'ghost/core/server/services';
 const serviceImplementations = {
   path: `^${servicesRoot}/([^/]+)(?:/|$)`,
   // Legacy JS roots remain wiring candidates; nested indexes are implementations.
+  // Transitional: exists until all legacy JavaScript roots migrate to TypeScript.
+  // Delete when no JavaScript root needs the exemption; keep the TypeScript exemption.
   pathNot: `^${servicesRoot}/[^/]+/index\\.(?:js|ts)$`,
 };
 
@@ -17,6 +19,7 @@ const serviceImplementations = {
 // unchanged, so they share the UTC default that ghost/core/server/overrides.js
 // sets. This list shrinks as their date logic moves to #support/time. A service
 // migration that still needs Moment adds its files here for review.
+// Transitional: exists until these files use #support/time. Delete when the list is empty.
 const serviceMomentImporters = [
   'stats/posts-stats-service.js',
   'stats/members-stats-service.js',
@@ -431,6 +434,7 @@ const serviceDependencyDecisions = {
   ],
   // Left as known violations until a planned refactor moves the importing file.
   // Each names the file, its dependencies and the refactor.
+  // Transitional: exists until the named refactors land. Delete when each entry's `until` is met.
   deferred: [
     {
       from: '^ghost/core/server/services/jobs-service/register-job-handlers\\.ts$',
@@ -567,25 +571,26 @@ module.exports = {
       to: { path: '^ghost/bootstrap/' },
     },
     // Core code that cannot take arguments yet reads what boot registered
-    // through an accessor in ghost/core/composition/, one file per instance.
+    // through an accessor in ghost/core/legacy-registry/, one file per instance.
     // Every file that does is recorded against each accessor it imports in
     // .dependency-cruiser-known-violations.json. A file that starts reading an
     // instance, or another one, is a new pair and fails unless an entry is
     // added; CODEOWNERS makes that addition an explicit review. The list
-    // should only shrink.
+    // should only shrink. Transitional: exists until every recorded reader receives
+    // its instance as an argument. Delete when the legacy registry is removed.
     {
-      name: 'composition-accessors',
+      name: 'legacy-registry-accessors',
       comment:
-        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
+        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/legacy-registry/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
       severity: 'error',
       from: {
         path: '^ghost/core/',
-        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/composition/'],
+        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/legacy-registry/'],
       },
-      to: { path: '^ghost/core/composition/' },
+      to: { path: '^ghost/core/legacy-registry/' },
     },
     // services/adapter-manager re-exports the adapter manager it reads from the
-    // bridge when it loads (PLA-666). service-dependencies already checks service
+    // legacy registry when it loads (PLA-666). service-dependencies already checks service
     // implementations, though in a service whose checks are deferred it only
     // reports them. This rule checks the rest of Core: service roots and every
     // file outside services/. It sees an import, a require() and a dynamic

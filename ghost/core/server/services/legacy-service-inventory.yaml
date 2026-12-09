@@ -1,4 +1,5 @@
 # Legacy service inventory. See README.md before updating.
+# Transitional: exists until every legacy root migrates. Delete when the services list is empty.
 # Every service check applies to every service that is not listed under `services`.
 # That list only shrinks: migrating a service deletes its entry.
 # `followUps` records what is still open for services that already use defineService.

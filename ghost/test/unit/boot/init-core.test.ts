@@ -32,7 +32,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const initCore = loadBootFunction('initCore', {
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
-    './composition': { registerShared, registerBetterAuth },
+    './legacy-registry': { registerShared, registerBetterAuth },
     './server/services/settings/settings-service': settings,
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
@@ -284,7 +284,7 @@ it('starts the shared modules before settings and hands limits and mail to Core'
 
   sinon.assert.calledOnceWithExactly(boot.startShared);
   sinon.assert.callOrder(boot.startShared, boot.registerShared, boot.settings.init);
-  // The bridge and the site dependencies hold the one limit service and mail interface.
+  // The registry and the site dependencies hold the one limit service and mail interface.
   sinon.assert.calledOnceWithExactly(
     boot.registerShared,
     sinon.match({ limits: sinon.match.same(boot.limits), mail: sinon.match.same(boot.mail) }),

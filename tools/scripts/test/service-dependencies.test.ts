@@ -261,27 +261,27 @@ it('rejects known violations for standard services, duplicates and non-service r
   assert.throws(() => readKnownViolations(f.root));
 });
 
-it('records each Core file against the composition accessor it reads, so the list only shrinks', (t) => {
-  const bridge = 'ghost/core/composition/index.ts';
-  const adapters = 'ghost/core/composition/adapter-manager.ts';
-  const limits = 'ghost/core/composition/limits.ts';
+it('records each Core file against the legacy registry accessor it reads, so the list only shrinks', (t) => {
+  const registry = 'ghost/core/legacy-registry/index.ts';
+  const adapters = 'ghost/core/legacy-registry/adapter-manager.ts';
+  const limits = 'ghost/core/legacy-registry/limits.ts';
   const model = 'ghost/core/server/models/user.js';
   const busy = `${services}/busy/index.js`;
-  const read = (accessor: string) => `require('../../composition/${accessor}');`;
+  const read = (accessor: string) => `require('../../legacy-registry/${accessor}');`;
   const f = fixture(t, {
-    [bridge]: 'export function read() {}',
+    [registry]: 'export function read() {}',
     [adapters]: "import { read } from './index'; export const getAdapterManager = () => read();",
     [limits]: "import { read } from './index'; export const getLimits = () => read();",
-    'ghost/core/boot.js': "require('./composition');",
+    'ghost/core/boot.js': "require('./legacy-registry');",
     [model]: read('adapter-manager'),
     [legacyInventoryFile]: JSON.stringify({
       services: { busy: { dependencyChecks: 'deferred' } },
     }),
     '.dependency-cruiser-known-violations.json': JSON.stringify([
-      { rule: 'composition-accessors', from: model, to: adapters },
+      { rule: 'legacy-registry-accessors', from: model, to: adapters },
     ]),
   });
-  // Boot registers and the accessors read the bridge; the model's pair is recorded.
+  // Boot registers and the accessors read the registry; the model's pair is recorded.
   const known = f.lint();
   assert.equal(known.status, 0, known.stderr);
 
@@ -289,18 +289,24 @@ it('records each Core file against the composition accessor it reads, so the lis
   f.write(model, `${read('adapter-manager')} ${read('limits')}`);
   const another = f.lint();
   assert.equal(another.status, 1, another.stderr);
-  assert.match(another.stderr, new RegExp(`error composition-accessors: ${model} → ${limits}`));
-  // Reading the bridge directly fails too.
-  f.write(model, `${read('adapter-manager')} require('../../composition');`);
+  assert.match(another.stderr, new RegExp(`error legacy-registry-accessors: ${model} → ${limits}`));
+  // Reading the registry directly fails too.
+  f.write(model, `${read('adapter-manager')} require('../../legacy-registry');`);
   const direct = f.lint();
   assert.equal(direct.status, 1, direct.stderr);
-  assert.match(direct.stderr, new RegExp(`error composition-accessors: ${model} → ${bridge}`));
+  assert.match(
+    direct.stderr,
+    new RegExp(`error legacy-registry-accessors: ${model} → ${registry}`),
+  );
   // So does a service whose service checks are deferred.
   f.write(model, read('adapter-manager'));
-  f.write(busy, "require('../../../composition/adapter-manager');");
+  f.write(busy, "require('../../../legacy-registry/adapter-manager');");
   const deferred = f.lint();
   assert.equal(deferred.status, 1, deferred.stderr);
-  assert.match(deferred.stderr, new RegExp(`error composition-accessors: ${busy} → ${adapters}`));
+  assert.match(
+    deferred.stderr,
+    new RegExp(`error legacy-registry-accessors: ${busy} → ${adapters}`),
+  );
   // A pair that is gone must be removed.
   f.write(busy, '');
   f.write(model, '');
@@ -308,10 +314,10 @@ it('records each Core file against the composition accessor it reads, so the lis
   assert.equal(stale.status, 1, stale.stderr);
   assert.match(stale.stderr, /stale known violation: .*user\.js → .*adapter-manager\.ts/);
 
-  // An entry names a Core file and an accessor, never the bridge itself.
+  // An entry names a Core file and an accessor, never the registry itself.
   for (const entry of [
-    { rule: 'composition-accessors', from: model, to: bridge },
-    { rule: 'composition-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
+    { rule: 'legacy-registry-accessors', from: model, to: registry },
+    { rule: 'legacy-registry-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
   ]) {
     f.write('.dependency-cruiser-known-violations.json', JSON.stringify([entry]));
     assert.throws(() => readKnownViolations(f.root));
@@ -2083,7 +2089,8 @@ it('lets only bootstrap import Better Auth’s module root at runtime while it i
   const f = fixture(t, {
     'ghost/core/server/auth/better-auth/index.ts': 'export const betterAuth = {};',
     'ghost/bootstrap/better-auth.ts': "import '../core/server/auth/better-auth/index.ts';",
-    'ghost/core/composition/index.ts': "import type {} from '../server/auth/better-auth/index.ts';",
+    'ghost/core/legacy-registry/index.ts':
+      "import type {} from '../server/auth/better-auth/index.ts';",
     'ghost/core/server/lib/runtime.js': "require('../auth/better-auth/index.ts');",
   });
   const result = f.lint();

@@ -22,7 +22,7 @@ const SHARED = 'ghost/shared';
 const TESTS = 'ghost/test/unit/shared';
 const BOOTSTRAP = 'ghost/bootstrap/shared.ts';
 const SITE_DEPENDENCIES = 'ghost/core/site-dependencies.ts';
-const COMPOSITION = 'ghost/core/composition/index.ts';
+const LEGACY_REGISTRY = 'ghost/core/legacy-registry/index.ts';
 const PACK = 'ghost/scripts/pack.mts';
 const INDEX = 'ghost/shared/README.md';
 const USAGE = `Usage: pnpm gx generate shared-module <name>
@@ -33,7 +33,7 @@ Use lowercase kebab-case beginning with a letter, e.g. sign-in-policy.
 `;
 
 // The files outside the module that the generator edits, in the order it reports them.
-export const wiredFiles = [BOOTSTRAP, SITE_DEPENDENCIES, COMPOSITION, PACK, INDEX];
+export const wiredFiles = [BOOTSTRAP, SITE_DEPENDENCIES, LEGACY_REGISTRY, PACK, INDEX];
 
 function names(name: string) {
   const [first, ...rest] = name.split('-');
@@ -42,7 +42,7 @@ function names(name: string) {
     .map((part) => part[0]!.toUpperCase() + part.slice(1))
     .join('');
   return {
-    // The export, the site dependencies key and the bridge key.
+    // The export, the site dependencies key and the registry key.
     camel: first + rest.map((part) => part[0]!.toUpperCase() + part.slice(1)).join(''),
     // The public interface's class and the defineModule name.
     pascal,
@@ -121,7 +121,7 @@ module. \`create(dependencies)\` builds one \`${pascal}\`, its public interface.
 [\`startShared()\`](../../bootstrap/shared.ts) starts it with the logger
 bootstrap composes. \`core/boot.js\` adds it to \`site\`, the \`SiteDependencies\`,
 as \`${camel}\`, and registers it in the
-[composition bridge](../../bootstrap/README.md#the-composition-bridge) with
+[legacy registry](../../bootstrap/README.md#the-legacy-registry) with
 \`registerShared()\`.
 
 ## Consumption
@@ -338,7 +338,7 @@ function wireTypeScript(file: string, text: string, name: string) {
     appendProperty(ret.expression, `${camel}: ${camel}Interface`);
   }
 
-  if (file === SITE_DEPENDENCIES || file === COMPOSITION) {
+  if (file === SITE_DEPENDENCIES || file === LEGACY_REGISTRY) {
     const type = alias(file === SITE_DEPENDENCIES ? 'SharedDependencies' : 'Registered');
     const pick = one(
       (ts.isIntersectionTypeNode(type) ? [...type.types] : [type])
@@ -489,7 +489,7 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
   if (camel === 'await' || camel === 'defineModule' || name === 'index') {
     throw new Error(`Invalid shared module name: "${name}" gives the reserved name ${name}.`);
   }
-  // The composition bridge keeps instances on a plain object, where an inherited key
+  // The legacy registry keeps instances on a plain object, where an inherited key
   // such as toString already looks registered.
   if (camel in Object.prototype) {
     throw new Error(
@@ -529,7 +529,7 @@ function generate(name: string, rootDir: string) {
   );
   const read = (file: string) => inputs[file]!.source;
   // The new names go into files that already declare others, so refuse a clash.
-  for (const file of [BOOTSTRAP, SITE_DEPENDENCIES, COMPOSITION]) {
+  for (const file of [BOOTSTRAP, SITE_DEPENDENCIES, LEGACY_REGISTRY]) {
     for (const identifier of [camel, pascal, `${pascal}Dependencies`, `${camel}Interface`]) {
       if (new RegExp(`\\b${identifier}\\b`).test(read(file))) {
         throw new Error(`${file} already uses the name ${identifier}. Choose another module name.`);

@@ -72,6 +72,8 @@ export const serviceRootShape: CreateRule = {
     if (!service) {
       return {};
     }
+    // Transitional: exists until every legacy root migrates.
+    // Delete when the inventory's services list is empty.
     legacyServices ??= readLegacyServices(root);
     if (legacyServices.has(service)) {
       return {};
@@ -458,6 +460,8 @@ export const serviceRootShape: CreateRule = {
         }
         inspectCreate(initializer.arguments[1]!);
         if (initializer.arguments[2]) {
+          // Transitional: exists until callers stop using signing-keys and link-redirection extras.
+          // Delete when neither root exposes extras and defineService drops the argument.
           const extras = resolve(initializer.arguments[2], managed);
           if (extras) {
             inspectExtras(extras);
