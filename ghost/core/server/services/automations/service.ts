@@ -11,6 +11,7 @@ import type { SchedulingAdapter } from '../../adapters/scheduling/error-capture'
 import { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
 import type { JobsService } from '../jobs-service/jobs-service';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
+import type { Automation } from './automations-repository';
 import * as automationsApi from './automations-api';
 import { MAX_AUTOMATIONS } from './constants';
 import { poll } from './poll';
@@ -223,7 +224,22 @@ export class AutomationsService {
     await this.#jobsService.dispatch(new SegmentEnteredCheckJob());
   }
 
-  /** Arms the next daily segment check, if any active automation has a segment trigger. */
+  /**
+   * Queues a segment check after an automation is saved, if it's live with a segment trigger. That
+   * way, members already in the segment enter when it's published, not at the next scheduled check.
+   */
+  async requestSegmentEnteredCheckIfPublished(
+    automation: Readonly<Pick<Automation, 'status' | 'trigger_rules'>>,
+  ): Promise<void> {
+    const hasSegmentTrigger = automation.trigger_rules.some(
+      (rule) => rule.trigger_type === 'segment_entered',
+    );
+    if (automation.status === 'active' && hasSegmentTrigger) {
+      await this.requestSegmentEnteredCheck();
+    }
+  }
+
+  /** Arms the next segment check, if any active automation has a segment trigger. */
   async scheduleNextSegmentEnteredCheck(): Promise<void> {
     const scheduler = this.#segmentEnteredCheckScheduler;
     const getNextCheckTime = this.#getNextSegmentEnteredCheckTime;
@@ -248,7 +264,7 @@ export class AutomationsService {
     const segments = this.#segments;
     assert(segments, 'Automations service must be initialized before checking segments');
 
-    // Arm the next check first, so a failed check doesn't stop the daily checks.
+    // Arm the next check first, so a failed check doesn't stop the scheduled checks.
     try {
       await this.scheduleNextSegmentEnteredCheck();
     } catch (err) {

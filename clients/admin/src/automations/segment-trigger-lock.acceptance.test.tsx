@@ -52,7 +52,7 @@ describe('Live automation segment trigger', () => {
     await expect
       .element(picker())
       .toHaveAccessibleDescription(
-        'Segment membership is checked every 24 hours. Turn off automation to edit trigger',
+        'Segment membership is checked every 6 hours. Turn off automation to edit trigger',
       );
     await expect.element(hint()).toBeVisible();
     await page.getByText('Triggered when a member enters this segment:', { exact: true }).click();

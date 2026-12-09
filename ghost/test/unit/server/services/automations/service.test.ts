@@ -222,7 +222,7 @@ describe('automations service', function () {
       }
     });
 
-    it('arms the next daily check before checking', async function () {
+    it('arms the next check before checking', async function () {
       vi.mocked(automationsApi.hasActiveSegmentEnteredTrigger).mockResolvedValue(true);
       automations.init(initOptions);
 
@@ -294,6 +294,63 @@ describe('automations service', function () {
         jobsService.dispatch,
         sinon.match.instanceOf(SegmentEnteredCheckJob),
       );
+    });
+  });
+
+  describe('requestSegmentEnteredCheckIfPublished', function () {
+    const segmentRule = {
+      trigger_type: 'segment_entered',
+      segment_id: 'segment-id',
+      scope: null,
+      product_id: null,
+      direction: null,
+    } as const;
+
+    it('queues a segment-entered-check job for a live automation with a segment trigger', async function () {
+      automations.init(initOptions);
+
+      await automations.requestSegmentEnteredCheckIfPublished({
+        status: 'active',
+        trigger_rules: [segmentRule],
+      });
+
+      sinon.assert.calledOnceWithExactly(
+        jobsService.dispatch,
+        sinon.match.instanceOf(SegmentEnteredCheckJob),
+      );
+    });
+
+    it.each(['inactive', 'archived'] as const)(
+      'does nothing for an %s automation',
+      async function (status) {
+        automations.init(initOptions);
+
+        await automations.requestSegmentEnteredCheckIfPublished({
+          status,
+          trigger_rules: [segmentRule],
+        });
+
+        sinon.assert.notCalled(jobsService.dispatch);
+      },
+    );
+
+    it('does nothing for a live automation with another trigger', async function () {
+      automations.init(initOptions);
+
+      await automations.requestSegmentEnteredCheckIfPublished({
+        status: 'active',
+        trigger_rules: [
+          {
+            trigger_type: 'label_added',
+            label_id: 'label-id',
+            scope: null,
+            product_id: null,
+            direction: null,
+          },
+        ],
+      });
+
+      sinon.assert.notCalled(jobsService.dispatch);
     });
   });
 

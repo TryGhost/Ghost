@@ -205,6 +205,9 @@ describe('Automations API', function () {
 
   beforeEach(async function () {
     mockManager.mockLabsEnabled('automationsLeadMagnets');
+    // Publishing a segment automation checks the segment in the background, which would enroll
+    // members while each test cleans up. segment-entered-automations.test.ts covers that check.
+    sinon.stub(automationsService, 'requestSegmentEnteredCheckIfPublished').resolves();
     await setupAutomationsFixture();
   });
 
