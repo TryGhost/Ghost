@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** What the Admin API and the Members API show anyone about the site. */
 export const record = z.strictObject({
-  title: z.string(),
+  title: z.string().nullable(),
   description: z.string().nullable(),
   logo: z.string().nullable(),
   icon: z.string().nullable(),

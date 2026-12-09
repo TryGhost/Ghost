@@ -35,8 +35,9 @@ two resources, and the Admin API's `users.record` extends the Content API's
 same pattern: the Admin API's `tags.record` extends the Content API's with
 the tag's timestamps, and `newsletters.record` with the newsletter's sender
 details, status and design. Both APIs return the same tier, so the Admin API's
-`tiers.record` is the Content API's. Emails, generated slugs and the site are
-returned only by the Admin API, and the Members API's site is the Admin API's.
+`tiers.record` is the Content API's. Emails and generated slugs are returned
+only by the Admin API. The Admin API and the Members API return the same site
+record.
 
 A post's `record` holds only its own fields. The resources it holds, its
 authors, tags, tiers and, in the Admin API, its newsletter, email and
