@@ -1895,9 +1895,9 @@ jobs:
   job_pack:
     name: Build Ghost-CLI archive
     needs: [job_setup, job_build_admin]
-    # Same availability window as the rest of the build lane; feeds job_ghost-cli
-    # and (on tags) publish_ghost.
-    if: needs.job_setup.outputs.run_e2e == 'true'
+    # Only job_ghost-cli (core changes and tags) and, on tags, publish_ghost read
+    # the archive, so it runs only when one of them can.
+    if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -2501,16 +2501,15 @@ jobs:
   job_build_e2e_public_apps:
     name: Build E2E Public App Assets
     needs: [job_setup]
-    # Root of the build + browser-E2E lane (see run_e2e in job_setup).
-    # Public-app build verification and the gate for publish_continuous: the
-    # `pnpm --filter @tryghost/e2e build:apps` step below is exactly the
-    # `nx run-many --target=build --projects='tag:public-app'` build the publish flow
-    # requires. The E2E image builds its own copy (Dockerfile public-apps-build), so
-    # nothing waits on this job's output. Intentionally has no
+    # The gate for publish_continuous: the `pnpm --filter @tryghost/e2e build:apps`
+    # step below is exactly the `nx run-many --target=build --projects='tag:public-app'`
+    # build the publish flow requires. Pull requests skip it: job_docker's E2E image
+    # runs the same build (Dockerfile public-apps-build), and nothing waits on this
+    # job's output. Intentionally has no
     # `id-token: write` — PR-controlled code (nx build) must never execute in a job
     # that can mint an npm OIDC token; the publish flows (publish_ghost here, and
     # publish-packages.yml) hold the privileged path.
-    if: needs.job_setup.outputs.run_e2e == 'true'
+    if: needs.job_setup.outputs.run_e2e == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
