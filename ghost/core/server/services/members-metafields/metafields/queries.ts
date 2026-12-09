@@ -12,7 +12,7 @@ import { FIELD_STATUS, type FieldsTable, type MetafieldRow } from './schema';
 /**
  * The columns a field is read with, besides its status, which reads as its namespace allows.
  * Every column of the row is named, so a column added to it doesn't compile until it is added
- * here too.
+ * here too. `member_access` is read only where the resource stores it.
  */
 const COLUMNS_BESIDE_STATUS = Object.keys({
   id: true,
@@ -145,6 +145,8 @@ export interface FieldSource {
   readable<T extends Knex.QueryBuilder>(query: T, requester: Requester): T;
   /** The longest name and key the fields table can store. */
   maxLength: { name: number; key: number };
+  /** Whether each field stores what a member may do with it, as the resource decides. */
+  storesMemberLevel: boolean;
   /**
    * The fields table as stored, for writing definitions. A read that should apply the rules
    * above uses `asRead` or `definitions` instead.
@@ -183,10 +185,13 @@ export function fieldSource(
   // The canonical schema, which the migrations and models also read, so these can't drift from
   // the database.
   const columns = FieldColumnLengths.parse(schema[tableName]);
+  const columnsBesideStatus = resource.storesMemberLevel
+    ? COLUMNS_BESIDE_STATUS
+    : COLUMNS_BESIDE_STATUS.filter((column) => column !== 'member_access');
   const asRead = (db: Knex, rows: Knex.QueryBuilder) => {
     const unavailable = namespaces.unavailable();
     return rows.select(
-      ...COLUMNS_BESIDE_STATUS,
+      ...columnsBesideStatus,
       // An empty list makes no valid `IN`, and with nothing unavailable every status reads as
       // stored anyway.
       unavailable.length === 0
@@ -205,6 +210,8 @@ export function fieldSource(
     name: tableName,
 
     maxLength: { name: columns.name.maxlength, key: columns.key.maxlength },
+
+    storesMemberLevel: resource.storesMemberLevel,
 
     readable(query, requester) {
       return readableBy(query, tableName, namespaces.readable(requester));

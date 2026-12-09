@@ -105,12 +105,12 @@ export interface Namespaces {
   /** Whether `requester` may read `field`, by its namespace's grant, whatever the field's status. */
   canRead(
     requester: Requester,
-    field: { namespace: Namespace; memberAccess: MemberAccess },
+    field: { namespace: Namespace; memberAccess: MemberAccess | undefined },
   ): boolean;
   /** Whether `requester` may write the values of `field`, by its namespace's grant. */
   canWrite(
     requester: Requester,
-    field: { namespace: Namespace; memberAccess: MemberAccess },
+    field: { namespace: Namespace; memberAccess: MemberAccess | undefined },
   ): boolean;
 }
 
@@ -260,14 +260,14 @@ const NONE: Grant = { fields: 'none' };
 const READS: readonly Level[] = [MEMBER_ACCESS.read, MEMBER_ACCESS.write];
 const WRITES: readonly Level[] = [MEMBER_ACCESS.write];
 
-function reaches(grant: Grant, field: { memberAccess: MemberAccess }): boolean {
+function reaches(grant: Grant, field: { memberAccess: MemberAccess | undefined }): boolean {
   switch (grant.fields) {
     case 'all':
       return true;
     case 'none':
       return false;
     case 'by stored level':
-      return grant.levels.includes(field.memberAccess);
+      return field.memberAccess !== undefined && grant.levels.includes(field.memberAccess);
     default:
       return unreachable(grant, 'grant');
   }

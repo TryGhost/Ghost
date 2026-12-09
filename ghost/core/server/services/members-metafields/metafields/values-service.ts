@@ -113,10 +113,13 @@ const WritableField = storedField({
   namespace: NamespaceSchema,
   key: KeySchema,
   name: z.string(),
-  memberAccess: MemberAccessSchema,
+  memberAccess: MemberAccessSchema.optional(),
 });
 
-/** The column each of a writable field's values is read from, keyed so none is left out. */
+/**
+ * The column each of a writable field's values is read from, keyed so none is left out. A
+ * resource that stores no member level has no `member_access` to read.
+ */
 const WRITABLE_FIELD_COLUMNS = {
   id: 'id',
   namespace: 'namespace',
@@ -126,6 +129,11 @@ const WRITABLE_FIELD_COLUMNS = {
   type: 'type',
   settings: 'settings',
 } satisfies Record<keyof z.input<typeof WritableField.asStored>, string>;
+
+function writableFieldColumns(storesMemberLevel: boolean) {
+  const { memberAccess, ...columns } = WRITABLE_FIELD_COLUMNS;
+  return storesMemberLevel ? { ...columns, memberAccess } : columns;
+}
 
 /** A field's identity with its type and settings, for reading its values. */
 const DbTypedField = storedField({ namespace: NamespaceSchema, key: KeySchema });
@@ -268,7 +276,7 @@ export class MetafieldValuesService {
           );
         }
       })
-      .select(WRITABLE_FIELD_COLUMNS);
+      .select(writableFieldColumns(this.fields.storesMemberLevel));
 
     const allowed = new Map<string, AllowedField>();
     for (const row of rows) {
@@ -528,7 +536,12 @@ export class MetafieldValuesService {
 
       // A different refusal from the unknown-field one above: this caller can
       // already see the field, so naming it discloses nothing.
-      if (!this.namespaces.canWrite(requester, field)) {
+      if (
+        !this.namespaces.canWrite(requester, {
+          namespace: field.namespace,
+          memberAccess: field.memberAccess,
+        })
+      ) {
         refusals.push({
           message: `Cannot set custom field: ${nameOf(identity)}`,
           property: propertyOf(identity),

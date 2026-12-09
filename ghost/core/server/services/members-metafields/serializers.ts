@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MetafieldDefinitionSchema } from '@tryghost/metafield-types';
+import { MEMBER_ACCESS, MetafieldDefinitionSchema } from '@tryghost/metafield-types';
 import { type Identity, IdentitySchema, NamespaceSchema } from '@tryghost/metafield-types/identity';
 import { snakeKeys } from '#support/objects';
 import { parseRequest } from '../../lib/parse-request';
@@ -25,8 +25,10 @@ const MetafieldsResponse = z.object({ members_metafields: z.array(MetafieldDefin
 export const toMetafieldsResponse = z
   .array(Definition)
   .transform((fields): z.input<typeof MetafieldsResponse> => ({
-    members_metafields: fields.map(({ createdAt, updatedAt, ...field }) => ({
+    members_metafields: fields.map(({ createdAt, updatedAt, access, ...field }) => ({
       ...snakeKeys(field),
+      // Members store a level on every field, so there is always one to answer with.
+      access: { member: access.member ?? MEMBER_ACCESS.none },
       created_at: createdAt.toISOString(),
       updated_at: updatedAt?.toISOString() ?? null,
     })),

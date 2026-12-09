@@ -12,7 +12,8 @@ export const Definition = withTypedSettings(
     key: KeySchema,
     name: z.string(),
     status: FieldStatusSchema,
-    access: z.object({ member: MemberAccessSchema }),
+    // A member's level, on a resource that stores one for each definition.
+    access: z.object({ member: MemberAccessSchema.optional() }),
     createdAt: z.date(),
     updatedAt: z.date().nullable(),
   },

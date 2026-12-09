@@ -67,8 +67,6 @@ const RESERVED_KEYS = Object.getOwnPropertyNames(Object.prototype).filter((name)
   isSlug(name, '_'),
 );
 
-const FieldAccess = z.object({ member: MemberAccessSchema });
-
 // A bound on the work one request can ask for, separate from how many definitions
 // a site may hold in total. Every definition in a batch costs several queries
 // inside one open write transaction, so an operator raising the site ceiling must
@@ -92,7 +90,14 @@ const ReorderInput = z
  * The add and edit inputs, validated against the fields table's column lengths so an over-long
  * name is a validation error rather than a database error.
  */
-function definitionInputs(maxLength: { name: number; key: number }) {
+function definitionInputs(maxLength: { name: number; key: number }, storesMemberLevel: boolean) {
+  // A member's level is required on a resource that stores one for each field, and refused on any
+  // other.
+  const FieldAccess = storesMemberLevel
+    ? z.object({ member: MemberAccessSchema })
+    : z.object({
+        member: z.undefined({ message: 'Members have no level on these fields.' }).optional(),
+      });
   const name = z
     .string()
     .trim()
@@ -195,7 +200,7 @@ export class MetafieldDefinitionsService {
     this.namespaces = namespaces;
     this.tracking = tracking;
     this.labs = labs;
-    this.inputs = definitionInputs(fields.maxLength);
+    this.inputs = definitionInputs(fields.maxLength, fields.storesMemberLevel);
   }
 
   async browse(
@@ -342,7 +347,7 @@ export class MetafieldDefinitionsService {
               key,
               name: field.name,
               typed: field,
-              memberAccess: field.access?.member ?? MEMBER_ACCESS.none,
+              memberAccess: field.access?.member,
               sortOrder: firstSortOrder + index,
             });
             keys.push(key);
@@ -393,7 +398,7 @@ export class MetafieldDefinitionsService {
       key: Slug<'_'>;
       name: string;
       typed: TypedSettings;
-      memberAccess: MemberAccess;
+      memberAccess: MemberAccess | undefined;
       sortOrder: number;
     },
   ): Promise<void> {
@@ -403,7 +408,9 @@ export class MetafieldDefinitionsService {
       key: field.key,
       name: field.name,
       ...z.encode(DbTypedSettings, field.typed),
-      member_access: field.memberAccess,
+      ...(this.fields.storesMemberLevel
+        ? { member_access: field.memberAccess ?? MEMBER_ACCESS.none }
+        : {}),
       sort_order: field.sortOrder,
       created_at: new Date(),
     });
@@ -717,7 +724,7 @@ export class MetafieldDefinitionsService {
             .update({ ...z.encode(DbTypedSettings, settings.data), updated_at: new Date() });
         }
 
-        if (patch.access !== undefined && patch.access.member !== existing.access.member) {
+        if (patch.access?.member !== undefined && patch.access.member !== existing.access.member) {
           attempt.changing('changeAccess');
           await this.fields
             .table(trx)

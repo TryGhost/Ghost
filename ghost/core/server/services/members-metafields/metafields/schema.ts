@@ -29,7 +29,8 @@ export const DB_METAFIELD_COLUMNS = {
   key: z.string(),
   name: z.string(),
   status: FieldStatusSchema,
-  member_access: MemberAccessSchema,
+  // Only on a resource whose records are members: what a member may do with the field.
+  member_access: MemberAccessSchema.optional(),
   created_at: DbDate,
   updated_at: DbDate.nullable(),
 };
