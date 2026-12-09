@@ -228,8 +228,6 @@ describe('Design settings', () => {
     it('fetches the preview with no grant and no cookies when the grant request fails', async () => {
       const { homepagePreview } = fakeDesignWorld();
       fakePrivateSiteGrant(null);
-      // Admin signs into the site as it starts instead
-      fakeEndpoint('POST', `${siteUrl()}private/`, {});
       await renderAdminApp('/settings/design/edit', {
         labs: { isolatedPreviews: true },
         config: await servePreviewRenderer(),

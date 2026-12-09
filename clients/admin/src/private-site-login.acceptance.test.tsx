@@ -41,7 +41,7 @@ describe('Private site login', () => {
   });
 
   describe('with the isolatedPreviews flag', () => {
-    it('leaves the site frontend alone when Ghost gives grants', async () => {
+    it('leaves the site frontend alone', async () => {
       const privateLogin = fakeEndpoint('POST', PRIVATE_LOGIN_URL, {});
       const grants = fakePrivateSiteGrant('grant-1');
 
@@ -53,19 +53,6 @@ describe('Private site login', () => {
       await expect.poll(() => grants.requests.length).toBeGreaterThan(0);
       await settleRequests();
       expect(privateLogin.requests).toHaveLength(0);
-    });
-
-    it('signs into the site frontend when Ghost gives no grants', async () => {
-      const privateLogin = fakeEndpoint('POST', PRIVATE_LOGIN_URL, {});
-      fakePrivateSiteGrant(null);
-
-      await renderAdminApp('/site', {
-        labs: { isolatedPreviews: true },
-        boot: privateSiteBoot(),
-      });
-
-      await expect.poll(() => privateLogin.requests).toHaveLength(1);
-      expect(privateLogin.lastRequest?.body).toEqual({ password: 'fake-123' });
     });
   });
 });

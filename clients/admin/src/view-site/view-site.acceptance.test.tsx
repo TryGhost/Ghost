@@ -75,10 +75,9 @@ describe('View site', () => {
       expect(grants.requests.length).toBeGreaterThan(0);
     });
 
-    it('opens the homepage at its own address when Ghost gives no grants', async () => {
+    it('opens the homepage at its own address, without signing in, when the grant request fails', async () => {
       await fakeFrameOrigin(SITE_ORIGIN, siteStandIn);
-      fakePrivateSiteGrant(null);
-      // Admin signs into the site as it starts instead
+      const grants = fakePrivateSiteGrant(null);
       const signIn = fakeEndpoint('POST', `${SITE_URL}private/`, {});
       const pages = loadedSitePages();
       await renderAdminApp('/site', { labs: { isolatedPreviews: true }, boot: privateSiteBoot() });
@@ -87,7 +86,10 @@ describe('View site', () => {
       const loaded = new URL(pages[0]);
       expect(loaded.origin + loaded.pathname).toBe(SITE_URL);
       expect(loaded.searchParams.get('admin')).toBe('1');
-      await expect.poll(() => signIn.requests).toHaveLength(1);
+      expect(loaded.searchParams.has('grant')).toBe(false);
+      expect(grants.requests.length).toBeGreaterThan(0);
+      await settleRequests();
+      expect(signIn.requests).toHaveLength(0);
     });
 
     it('opens the homepage at its own address without the isolatedPreviews flag', async () => {

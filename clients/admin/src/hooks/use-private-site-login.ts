@@ -3,12 +3,11 @@ import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { getSettingValue, useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
-import { useSiteAccess } from '@/shared/site-access';
 
 /**
- * Signs staff into a password-protected site's frontend once per page load, where Admin opens the
- * site's pages with the site's session: the previews without the `isolatedPreviews` flag, which
- * fetch pages with cookies, and a Ghost version that gives no grants.
+ * Signs staff into a password-protected site's frontend once per page load, so the View site
+ * frame and post previews render instead of the password page. With the `isolatedPreviews` flag,
+ * Admin opens a private site's pages with a grant instead, and this does nothing.
  */
 export function usePrivateSiteLogin() {
   const { data: settingsData } = useBrowseSettings();
@@ -16,7 +15,6 @@ export function usePrivateSiteLogin() {
   // Labs flags are read from config, so the flag is known once config has loaded
   const { data: configData } = useBrowseConfig();
   const isolatedPreviews = useFeatureFlag('isolatedPreviews');
-  const getSiteAccess = useSiteAccess();
   const settings = settingsData?.settings;
   const siteUrl = siteData?.site.url;
   const attempted = useRef(false);
@@ -27,34 +25,25 @@ export function usePrivateSiteLogin() {
     }
     attempted.current = true;
 
+    if (isolatedPreviews) {
+      return;
+    }
     const password = getSettingValue<string>(settings, 'password');
     if (getSettingValue<boolean>(settings, 'is_private') !== true || !password) {
       return;
     }
 
-    const signIn = () => {
-      const loginUrl = new URL('private/?r=%2F', siteUrl.replace(/\/?$/, '/'));
-      // eslint-disable-next-line no-restricted-syntax -- signs into the site front-end, not the Admin API
-      fetch(loginUrl, {
-        method: 'POST',
-        mode: 'cors',
-        redirect: 'manual',
-        credentials: 'include',
-        body: new URLSearchParams({ password }),
-      }).catch(() => {
-        // Cross-origin frontends reject the response even when the cookie was set,
-        // and a blocked cookie only leaves the frontend showing its password page.
-      });
-    };
-
-    if (!isolatedPreviews) {
-      signIn();
-      return;
-    }
-    void getSiteAccess().then((access) => {
-      if (access.kind === 'session') {
-        signIn();
-      }
+    const loginUrl = new URL('private/?r=%2F', siteUrl.replace(/\/?$/, '/'));
+    // eslint-disable-next-line no-restricted-syntax -- signs into the site front-end, not the Admin API
+    fetch(loginUrl, {
+      method: 'POST',
+      mode: 'cors',
+      redirect: 'manual',
+      credentials: 'include',
+      body: new URLSearchParams({ password }),
+    }).catch(() => {
+      // Cross-origin frontends reject the response even when the cookie was set,
+      // and a blocked cookie only leaves the frontend showing its password page.
     });
-  }, [configData, getSiteAccess, isolatedPreviews, settings, siteUrl]);
+  }, [configData, isolatedPreviews, settings, siteUrl]);
 }
