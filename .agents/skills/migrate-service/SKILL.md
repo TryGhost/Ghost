@@ -62,7 +62,7 @@ adapter manager, from the argument boot passes `create`: a destructured
 `Pick<SiteDependencies, ...>`, with boot calling `init(site)`, as
 [export requests](../../../ghost/core/server/services/export-requests/index.ts)
 does. Pass the implementation single values. A root never imports an accessor
-from `ghost/core/composition/`, and a migrated root takes `adapterManager` from
+from `ghost/core/legacy-registry/`, and a migrated root takes `adapterManager` from
 the argument rather than `require('../adapter-manager')`. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
 configuration reads.
 Keep approved libraries imported where used and use explicit type-only imports.

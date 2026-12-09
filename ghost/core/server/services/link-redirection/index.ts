@@ -9,7 +9,8 @@ type LinkRedirectRepository = object;
 let linkRedirectRepository: LinkRedirectRepository | undefined;
 
 // Link tracking still reaches through for the repository to rebuild its post links.
-// Narrowing it to the service API is a separate change, so the reach-through is transitional.
+// Transitional: exists until link tracking uses the service API.
+// Delete when no caller borrows the repository through extras.
 const extras = {
   linkRedirectRepository(): LinkRedirectRepository {
     if (linkRedirectRepository === undefined) {

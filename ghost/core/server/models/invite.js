@@ -4,7 +4,7 @@ const security = require('@tryghost/security');
 const moment = require('moment');
 
 const settingsCache = require('../../shared/settings-cache');
-const { getLimitService } = require('../../composition/limits');
+const { getLimitService } = require('../../legacy-registry/limits');
 const ghostBookshelf = require('./base');
 const { setIsRoles } = require('./role-utils');
 

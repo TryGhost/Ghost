@@ -182,12 +182,12 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
     "rule": "service-dependencies",
@@ -957,12 +957,12 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1057,7 +1057,7 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/themes/installer.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
     "rule": "service-dependencies",
@@ -1315,169 +1315,169 @@
     "to": "ghost/core/shared/config/index.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/adapter-manager/index.ts",
-    "to": "ghost/core/composition/adapter-manager.ts"
+    "to": "ghost/core/legacy-registry/adapter-manager.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/session.ts",
-    "to": "ghost/core/composition/better-auth.ts"
+    "to": "ghost/core/legacy-registry/better-auth.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/auth/authenticate.ts",
-    "to": "ghost/core/composition/better-auth.ts"
+    "to": "ghost/core/legacy-registry/better-auth.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/auth/better-auth/app-tokens.ts",
-    "to": "ghost/core/composition/better-auth.ts"
+    "to": "ghost/core/legacy-registry/better-auth.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/auth/better-auth/staff-sessions.ts",
-    "to": "ghost/core/composition/better-auth.ts"
+    "to": "ghost/core/legacy-registry/better-auth.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/auth/better-auth/stripe-connect-state.ts",
-    "to": "ghost/core/composition/better-auth.ts"
+    "to": "ghost/core/legacy-registry/better-auth.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/web/api/endpoints/admin/app.js",
-    "to": "ghost/core/composition/better-auth.ts"
+    "to": "ghost/core/legacy-registry/better-auth.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/themes.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/utils/validators/input/files.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/utils/validators/input/media.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/auth/api-key/admin.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/auth/api-key/content.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/data/importer/importers/data/users-importer.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/models/integration.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/models/invite.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/models/post.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/models/user.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/automations/automation-limit.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/automations/database-automations-repository.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/members-metafields/index.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/settings-helpers/index.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/themes/installer.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/webhooks/index.js",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/web/shared/middleware/rate-limiting.ts",
-    "to": "ghost/core/composition/limits.ts"
+    "to": "ghost/core/legacy-registry/limits.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/automated-email-design.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/automated-emails.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/api/endpoints/utils/serializers/output/mappers/newsletters.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/lib/mail/ghost-mailer.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/members/api.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
-    "rule": "composition-accessors",
+    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/settings/settings-service.js",
-    "to": "ghost/core/composition/mail.ts"
+    "to": "ghost/core/legacy-registry/mail.ts"
   },
   {
     "rule": "adapter-manager-re-export",

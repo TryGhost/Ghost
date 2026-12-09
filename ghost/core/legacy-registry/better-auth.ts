@@ -6,8 +6,8 @@ import { read } from './index';
  * which it does only under `auth:engine: better-auth`. Call it after boot, not
  * when a file loads.
  *
- * Transitional: only the files listed against this accessor in
- * `.dependency-cruiser-known-violations.json` may import it.
+ * Transitional: exists until every recorded reader receives this instance as an argument.
+ * Delete when no reader imports this accessor.
  */
 export function getBetterAuth(): GhostAuth {
   return read('betterAuth');

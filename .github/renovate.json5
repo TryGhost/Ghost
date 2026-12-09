@@ -252,6 +252,16 @@
       allowedVersions: '<9',
     },
 
+    // mysql2 3.26 changed connection defaults for caching_sha2_password, which
+    // breaks some non-TLS MySQL setups and isn't covered by CI. Lift once
+    // Ghost's connection config is updated for the new defaults.
+    {
+      description: 'Hold mysql2 below 3.26 (connection default changes)',
+      matchDatasources: ['npm'],
+      matchPackageNames: ['mysql2'],
+      allowedVersions: '<3.26',
+    },
+
     // Admin's Cmd-K search is tuned for FlexSearch 0.7; 0.8 changes how
     // titles are tokenized and ranked.
     {

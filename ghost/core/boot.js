@@ -121,14 +121,16 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // The shared phase starts the shared modules, limits and mail, and adds their
-  // interfaces to the site dependencies. It runs before settings, so that
-  // limits are available for calculated settings; mail's sender policy reads
-  // settings only when it is used. Code that cannot take arguments yet reads
-  // them through Core's bridge when it uses them.
+  // The shared phase starts the shared modules, listed in ghost/shared/README.md,
+  // and adds their interfaces to the site dependencies. It runs before settings,
+  // so that limits are available for calculated settings; mail's sender policy
+  // reads settings only when it is used. Code that cannot take arguments yet reads
+  // them through the legacy registry when it uses them.
   debug('Begin: shared modules');
   Object.assign(site, await startShared());
-  require('./composition').registerShared(site);
+  // Transitional: exists until every recorded reader receives the instance as an argument.
+  // Delete when no reader needs this registration.
+  require('./legacy-registry').registerShared(site);
   debug('End: shared modules');
 
   // Settings are a core concept we use settings to store key-value pairs used in critical pathways as well as public data like the site title
@@ -141,7 +143,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // Signing keys come from settings and must be ready before anything signs or serves a JWKS
   debug('Begin: signing keys');
   const signingKeys = require('./server/services/signing-keys').default;
-  await signingKeys.init();
+  await signingKeys.init(site);
   debug('End: signing keys');
 
   debug('Begin: Internal Keys Service');
@@ -158,7 +160,9 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // Better Auth itself, and nothing is registered for its readers.
   if (require('./server/auth').isBetterAuth) {
     debug('Begin: Better Auth');
-    require('./composition').registerBetterAuth(await startBetterAuth());
+    // Transitional: exists until every recorded reader receives the instance as an argument.
+    // Delete when no reader needs this registration.
+    require('./legacy-registry').registerBetterAuth(await startBetterAuth());
     debug('End: Better Auth');
   }
 
@@ -177,7 +181,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // App installations service: knex-backed, wired once the DB is ready.
   debug('Begin: App Installations Service');
   const appInstallationsService = require('./server/services/app-installations').default;
-  await appInstallationsService.init();
+  await appInstallationsService.init(site);
   debug('End: App Installations Service');
 
   debug('Begin: Export Requests Service');
@@ -198,7 +202,7 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   // Stripe Checkout config service: knex-backed, wired once the DB is ready.
   debug('Begin: Stripe Checkout Config Service');
   const stripeCheckoutConfig = require('./server/services/stripe-checkout-config').default;
-  await stripeCheckoutConfig.init();
+  await stripeCheckoutConfig.init(site);
   debug('End: Stripe Checkout Config Service');
 
   if (ghostServer) {
@@ -451,7 +455,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   // Mentions and Recommendations read the ready oEmbed instance during initialization.
   await oembed.init(site);
   // Recommendations reads the ready Mentions instance during initialization.
-  await mentionsService.init();
+  await mentionsService.init(site);
   // Explore captures the ready Stats aggregate during initialization.
   await statsService.init(site);
 
@@ -460,15 +464,15 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
 
   await Promise.all([
     identityTokens.init(),
-    staffService.init(),
+    staffService.init(site),
     members.init(),
-    tiers.init(),
+    tiers.init(site),
     tagsPublic.init(site),
     postsPublic.init(site),
     membersEvents.init(),
-    indexnow.init(),
-    upgrades.init(),
-    slack.init(),
+    indexnow.init(site),
+    upgrades.init(site),
+    slack.init(site),
     emailService.init({
       ghostServer,
       jobsService,
@@ -490,14 +494,14 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       settingsCache,
     }),
     webhooks.listen(),
-    comments.init(),
+    comments.init(site),
     linkTracking.init(),
     emailSuppressionList.init(),
     mediaInliner.init(site),
     contentImport.init(),
     donationService.init(),
-    recommendationsService.init(),
-    explorePingService.init(),
+    recommendationsService.init(site),
+    explorePingService.init(site),
     users.init(),
     editorPresence.init(site),
     machinePaymentsService.init(),
@@ -562,7 +566,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     siteUuid: settingsCache.get('site_uuid'),
     isEmailVerificationRequired: () =>
       // Verification holds, not plan limits, pause automation emails.
-      membersService.verificationTrigger.checkVerificationRequired(),
+      membersService.verificationTrigger.checkVerificationRequired({ emailSend: true }),
   });
 
   if (schedulerAdapter.rescheduleOnBoot) {
@@ -741,14 +745,16 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // What boot hands every edge. Building the adapter manager loads no
     // adapters; initCore validates them. Code that cannot take arguments yet
-    // reads the manager through Core's bridge, and some of it captures adapters
+    // reads the manager through the legacy registry, and some of it captures adapters
     // when it loads, as core/app.js loads models, so it is registered here,
     // before anything else loads. The shared phase in initCore adds the
     // shared modules' interfaces, such as `limits`; nothing before it may read
     // them from site.
     debug('Begin: Site dependencies');
     site = { logging, adapterManager: composition.provideAdapterManager() };
-    require('./composition').registerAdapterManager(site.adapterManager);
+    // Transitional: exists until every recorded reader receives the instance as an argument.
+    // Delete when no reader needs this registration.
+    require('./legacy-registry').registerAdapterManager(site.adapterManager);
     debug('End: Site dependencies');
 
     // At this point logging is required, so we can handle errors better

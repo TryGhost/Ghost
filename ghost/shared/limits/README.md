@@ -12,12 +12,12 @@ checks limits with that instance.
 Import from the module's root, [`index.ts`](index.ts). The other files are its
 private implementation: the `shared-modules-through-index` rule in
 `pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+the module. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { limits } from '../shared/limits';
-// Anywhere, including Core, which receives the started LimitService from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { LimitService, LimitsDependencies } from '../shared/limits';
 ```
 
@@ -61,7 +61,7 @@ returns `{ limits, mail }`, where `limits` is the started `LimitService`.
 before settings, which calculate from the limits. It copies the returned
 `limits` and `mail` onto `site`, the `SiteDependencies`, and registers both
 with one call to `registerShared(site)` in the
-[composition bridge](../../bootstrap/README.md#the-composition-bridge).
+[legacy registry](../../bootstrap/README.md#the-legacy-registry).
 
 Each boot calls `startShared()` again, which stops and restarts the module, so
 it reads config again and every boot gets the same `LimitService`.
@@ -105,20 +105,20 @@ export default defineService('Invites', ({ limits }: Pick<SiteDependencies, 'lim
 
 Code that cannot take arguments yet, such as models, API validators and
 middleware, reads it with `getLimitService()` from
-[`core/composition/limits.ts`](../../core/composition/limits.ts) when it checks a
+[`core/legacy-registry/limits.ts`](../../core/legacy-registry/limits.ts) when it checks a
 limit, never when its file loads. `models/user.js` does this:
 
 ```js
-const { getLimitService } = require('../../composition/limits');
+const { getLimitService } = require('../../legacy-registry/limits');
 
 // Inside the method that checks the limit, not at the top of the file:
 await getLimitService().errorIfWouldGoOverLimit('staff');
 ```
 
 Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`composition-accessors`. The check compares against that file, so the list
+`legacy-registry-accessors`. The check compares against that file, so the list
 should only shrink, by code-owner review of it. Remove a file's entry when it
-receives the limit service as an argument.
+receives the limit service as an argument. See [Working in transitional code](../../../docs/codebase/direction.md#working-in-transitional-code).
 
 ## Test
 

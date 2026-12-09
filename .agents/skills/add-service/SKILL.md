@@ -68,7 +68,7 @@ argument boot passes `create`: name what the root uses as a destructured
 `Pick<SiteDependencies, ...>`, as the generated root does for `logging`, and pass
 the implementation single values. See
 [what boot hands a root](../../../ghost/core/server/services/README.md#what-boot-hands-a-root).
-Never import an accessor from `ghost/core/composition/`. Keep `create` in the root, in a
+Never import an accessor from `ghost/core/legacy-registry/`. Keep `create` in the root, in a
 shape the lint rule can prove runs: a function written in the call, a local
 function declaration or `const` function, or a lifecycle object written in the
 call with plain keys and no spread. Wrap an imported factory in a local

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { startShared } from '../../../bootstrap/shared';
 import { provideLogger } from '../../../bootstrap/logging';
-import { getLimitService } from '../../../core/composition/limits';
+import { getLimitService } from '../../../core/legacy-registry/limits';
 
 const configUtils = require('../../utils/config-utils');
 
@@ -13,7 +13,7 @@ describe('Bootstrap shared phase', function () {
     await startShared();
   });
 
-  it('returns one limit service, the one Core reads through the bridge, on every start', async function () {
+  it('returns one limit service, the one Core reads through the registry, on every start', async function () {
     // The test setup started the shared phase and registered it, as boot does.
     const { limits } = await startShared();
 

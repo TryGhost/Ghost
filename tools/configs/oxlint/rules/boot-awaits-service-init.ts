@@ -23,6 +23,8 @@ const servicePath = /^\.\/server\/services\/([^/]+?)(?:\/index)?$/;
 // behind holding only untracked files. This is read each time boot.js is linted,
 // so an editor's long-lived lint process sees a new service or an inventory edit.
 function readStandardServices() {
+  // Transitional: exists until every legacy root migrates.
+  // Delete when the inventory's services list is empty; then check every root.
   const legacy = readLegacyServices(root);
   const directory = path.join(root, servicesRoot);
   return new Set(

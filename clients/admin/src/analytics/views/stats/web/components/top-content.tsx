@@ -1,3 +1,15 @@
+import { cn } from '@tryghost/shade/utils';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+  AnalyticsSheetContent as SheetContent,
+  AnalyticsSheetHeader as SheetHeader,
+} from '@/shared/analytics/compact-data-list';
 import {
   Button,
   Card,
@@ -6,28 +18,21 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-  DataList,
-  DataListBar,
-  DataListBody,
   DataListHead,
   DataListHeader,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   EmptyIndicator,
   Separator,
   Sheet,
-  SheetContent,
   SheetDescription,
-  SheetHeader,
   SheetTitle,
   SheetTrigger,
   SkeletonTable,
   Tabs,
   TabsList,
   TabsTrigger,
+  DataListBody,
 } from '@tryghost/shade/components';
 import {
   CONTENT_TYPES,
@@ -145,6 +150,7 @@ const TopContent: React.FC<TopContentProps> = ({
   audience,
   filterParams = {},
 }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const { startDate, endDate, timezone } = getRangeDates(range);
   const [selectedContentType, setSelectedContentType] = useState<ContentType>(
     CONTENT_TYPES.POSTS_AND_PAGES,
@@ -175,7 +181,7 @@ const TopContent: React.FC<TopContentProps> = ({
   }, [startDate, endDate, timezone, audience, selectedContentType, filterParams]);
 
   // Get filtered content data
-  const { data: topContentData, isLoading: isLoading } = useTopContent({
+  const { data: topContentData, isLoading } = useTopContent({
     searchParams: queryParams,
   });
 
@@ -202,16 +208,26 @@ const TopContent: React.FC<TopContentProps> = ({
 
   return (
     <Card className="group/datalist" data-testid="top-content-card">
-      <div className="flex items-center justify-between gap-6 px-6 pt-6 pb-5">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-6 px-6 pt-6 pb-5',
+          mobile && 'max-sm:items-start max-sm:gap-3 max-sm:p-4',
+        )}
+      >
         <CardHeader className="p-0">
           <CardTitle>{getContentTitle(selectedContentType)}</CardTitle>
-          <CardDescription>
+          <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
             {getContentDescription(selectedContentType, range, getPeriodText)}
           </CardDescription>
         </CardHeader>
       </div>
-      <CardContent className="overflow-hidden">
-        <div className="mb-2 flex items-center justify-between">
+      <CardContent className={cn('overflow-hidden', mobile && 'max-sm:px-4 max-sm:pb-4')}>
+        <div
+          className={cn(
+            'mb-2 flex items-center justify-between',
+            mobile && 'max-sm:flex-wrap max-sm:gap-2',
+          )}
+        >
           <Tabs
             defaultValue={selectedContentType}
             variant="button-sm"
@@ -225,7 +241,12 @@ const TopContent: React.FC<TopContentProps> = ({
               <TabsTrigger value={CONTENT_TYPES.PAGES}>Pages</TabsTrigger>
             </TabsList>
           </Tabs>
-          <div className="column-label text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <div
+            className={cn(
+              'column-label text-xs font-medium tracking-wide text-muted-foreground uppercase',
+              mobile && 'max-sm:ml-auto',
+            )}
+          >
             Visitors
           </div>
         </div>
@@ -247,10 +268,10 @@ const TopContent: React.FC<TopContentProps> = ({
       </CardContent>
 
       {transformedData && transformedData.length > 6 && (
-        <CardFooter>
+        <CardFooter className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
           <Sheet>
             <SheetTrigger asChild>
-              <Button variant="subtle">
+              <Button className={mobile ? mobileAnalyticsViewAll : undefined} variant="subtle">
                 View all <LucideIcon.TableOfContents />
               </Button>
             </SheetTrigger>

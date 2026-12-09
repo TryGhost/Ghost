@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import type { GhostAuth } from './create-auth';
-import { getBetterAuth } from '../../../composition/better-auth';
+import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 type AuthContext = Awaited<GhostAuth['$context']>;
 

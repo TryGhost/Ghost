@@ -17,12 +17,12 @@ use. Generic mailbox parsing and formatting live in
 Import from the module's root, [`index.ts`](index.ts). The other files are its
 private implementation: the `shared-modules-through-index` rule in
 `pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+the module. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { mail } from '../shared/mail';
-// Anywhere, including Core, which receives the started module from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { Mail, MailDependencies, SenderPolicy } from '../shared/mail';
 ```
 
@@ -74,7 +74,7 @@ when it starts. That matters because `core/boot.js` calls `startShared()`
 through `composition` in `initCore`, before settings load. Boot copies the
 returned `limits` and `mail` onto `site`, the `SiteDependencies`, and
 registers both with one call to `registerShared(site)` in the
-[composition bridge](../../bootstrap/README.md#the-composition-bridge).
+[legacy registry](../../bootstrap/README.md#the-legacy-registry).
 
 No entry point that loads models without booting Ghost registers the module:
 no model reads the sender policy. `pnpm gx repl` starts it through
@@ -107,19 +107,20 @@ export default defineService(
 Code that cannot take arguments yet, such as API endpoints, serializers, the
 transactional mailer and legacy service wrappers, reads the policy with
 `getSenderPolicy()` from
-[`core/composition/mail.ts`](../../core/composition/mail.ts) when it sends,
+[`core/legacy-registry/mail.ts`](../../core/legacy-registry/mail.ts) when it sends,
 validates or is built, never when its file loads. `lib/mail/ghost-mailer.js` does this:
 
 ```js
-const { getSenderPolicy } = require('../../../composition/mail');
+const { getSenderPolicy } = require('../../../legacy-registry/mail');
 
 // Inside the function that picks the sender, not at the top of the file:
 const addresses = getSenderPolicy().getAddressFromString(from, replyTo);
 ```
 
 Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`composition-accessors`. The list should only shrink, by code-owner review of
+`legacy-registry-accessors`. The list should only shrink, by code-owner review of
 it. Remove a file's entry when it receives the sender policy as an argument.
+See [Working in transitional code](../../../docs/codebase/direction.md#working-in-transitional-code).
 
 ## Test
 

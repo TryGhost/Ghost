@@ -10,6 +10,8 @@ import { registerLegacyLogger } from './legacy-logging-bridge';
  * one of them built its own first.
  */
 export function provideLogger(): loggingFactory.GhostLogger {
+  // Transitional: exists until all Ghost code receives its logger from bootstrap.
+  // Delete when no code in `ghost/` loads `@tryghost/logging` directly.
   return registerLegacyLogger(() => {
     const { createLogger } = require('#foundation/logging');
     return createLogger(require('../loggingrc'));

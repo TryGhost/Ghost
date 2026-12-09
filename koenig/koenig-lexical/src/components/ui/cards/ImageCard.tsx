@@ -88,7 +88,6 @@ function EmptyImageCard({onFileChange, setFileInputRef, imageFileDragHandler, er
             />
             <ImageUploadForm
                 fileInputRef={onFileInputRef}
-                filePicker={() => openFileSelection({fileInputRef})}
                 onFileChange={onFileChange}
             />
         </>

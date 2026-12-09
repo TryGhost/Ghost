@@ -3,14 +3,14 @@ import AppContext from '../../app-context';
 import GhostLogo from '../../images/ghost-logo-small.svg?react';
 
 export default class PoweredBy extends React.Component {
-  static contextType = AppContext;
+  static override contextType = AppContext;
 
-  render() {
+  override render() {
     // Note: please do not wrap "Powered by Ghost" in the translation function, as we don't
     // want it to be translated
     /* eslint-disable i18next/no-literal-string */
     return (
-      <a href="https://ghost.org" target="_blank" rel="noopener noreferrer">
+      <a href="https://ghost.org" rel="noopener noreferrer" target="_blank">
         <GhostLogo />
         Powered by Ghost
       </a>

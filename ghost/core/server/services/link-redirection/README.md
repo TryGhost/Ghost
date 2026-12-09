@@ -2,6 +2,9 @@
 
 ## Usage
 
+The root exposes its repository through `extras` until link tracking migrates.
+See [Working in transitional code](../../../../../docs/codebase/direction.md#working-in-transitional-code).
+
 ## Develop
 
 This is a monorepo package.

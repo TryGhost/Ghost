@@ -1,6 +1,6 @@
 import type { GhostAuth } from './create-auth';
 import { sessionCookies } from './session-controller';
-import { getBetterAuth } from '../../../composition/better-auth';
+import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 export type StaffSessionsDeps = {
   /** Read per call: the instance is built by boot */

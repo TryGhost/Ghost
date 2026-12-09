@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import type StripeCheckoutConfigRoot from '../../../../../core/server/services/stripe-checkout-config';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const rootPath = require.resolve('../../../../../core/server/services/stripe-checkout-config');
 const metafieldsPath = require.resolve('../../../../../core/server/services/members-metafields');
@@ -46,18 +47,18 @@ describe('Stripe Checkout config root', function () {
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(readKnex);
 
-    await root.init();
+    await root.init({ logging: createLoggingFake() });
     const services = root.service;
     sinon.assert.calledOnce(readKnex);
 
-    await root.init();
+    await root.init({ logging: createLoggingFake() });
     assert.equal(root.service, services);
   });
 
   it('refuses to start before the custom fields services are set up', async function () {
     const root = loadRoot({});
 
-    await assert.rejects(root.init(), IncorrectUsageError);
+    await assert.rejects(root.init({ logging: createLoggingFake() }), IncorrectUsageError);
     assert.throws(() => root.service, IncorrectUsageError);
   });
 });

@@ -1,5 +1,8 @@
 /**
- * The bridge for Core code that cannot take arguments yet, such as models, API
+ * Transitional: exists until every recorded reader receives its instance as an argument.
+ * Delete when no Core file imports an accessor.
+ *
+ * The legacy registry for Core code that cannot take arguments yet, such as models, API
  * validators and middleware. Boot registers each instance bootstrap built
  * here, at the phase where it becomes valid; that code reads it through the
  * instance's accessor file beside this one.
@@ -15,10 +18,10 @@
  * adapter manager.
  * Code that can take arguments receives the instance from boot instead, and
  * the list of files that import an accessor should only shrink: a new one
- * fails `composition-accessors` in `.dependency-cruiser.cjs` unless a
+ * fails `legacy-registry-accessors` in `.dependency-cruiser.cjs` unless a
  * reviewed entry is added to the known-violations file.
  *
- * The bridge builds and starts nothing, and has no reset: a test that needs a
+ * The registry builds and starts nothing, and has no reset: a test that needs a
  * thread with nothing registered runs in its own process or worker.
  */
 import errors from '@tryghost/errors';
@@ -29,14 +32,14 @@ import type {
   SiteDependencies,
 } from '../site-dependencies';
 
-/** The instances the bridge holds, by name. Each has one accessor file. */
+/** The instances the registry holds, by name. Each that Core reads has one accessor file. */
 type Registered = Pick<SiteDependencies, 'adapterManager' | 'limits' | 'mail'> & {
   betterAuth: GhostAuth;
 };
 
 // The registered instances live on globalThis, which each worker thread has
 // its own of, under a Symbol.for key, so that a source and a compiled copy of
-// this module in one thread share them.
+// this module in one thread share them. Keep the symbol stable across the directory rename.
 const registeredKey = Symbol.for('ghost/core/composition:registered');
 const registered: Partial<Registered> = ((globalThis as { [registeredKey]?: Partial<Registered> })[
   registeredKey
@@ -87,11 +90,10 @@ export function registerLimits(limits: SiteDependencies['limits']): void {
 }
 
 /**
- * Registers the modules `startShared()` starts: the limit service and the mail
- * policy. Boot calls it in the shared phase, before settings, with `site`, once
- * it has copied the `limits` and `mail` that `startShared()` returned onto it;
- * the test setup passes what `startShared()` returned. Registering reads no
- * settings.
+ * Registers every module `startShared()` starts. Boot calls it in the shared
+ * phase, before settings, with `site`, once it has copied what `startShared()`
+ * returned onto it; the test setup passes what `startShared()` returned.
+ * Registering reads no settings.
  */
 export function registerShared(shared: SharedDependencies): void {
   register('limits', shared.limits);

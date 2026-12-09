@@ -2,14 +2,20 @@ import React from 'react';
 import AppContext from '../../app-context';
 import { t } from '../../utils/i18n';
 
-export default class SiteTitleBackButton extends React.Component {
-  static contextType = AppContext;
+type SiteTitleBackButtonProps = {
+  onBack?: (() => void) | undefined;
+};
 
-  render() {
+export default class SiteTitleBackButton extends React.Component<SiteTitleBackButtonProps> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+
+  override render() {
     return (
       <>
         <button
           className="gh-portal-btn gh-portal-btn-site-title-back"
+          type="button"
           onClick={() => {
             if (this.props.onBack) {
               this.props.onBack();

@@ -5,7 +5,7 @@ import ActionButton from '../common/action-button';
 import CloseButton from '../common/close-button';
 import BackButton from '../common/back-button';
 import InputForm from '../common/input-form';
-import { ValidateInputForm } from '../../utils/form';
+import { validateInputForm } from '../../utils/form';
 import { t } from '../../utils/i18n';
 import MemberCustomFields from '../common/member-custom-fields';
 import { changedCustomFields, customFieldTexts, fieldInput } from '../../utils/custom-fields';
@@ -49,7 +49,7 @@ export default class AccountProfilePage extends React.Component {
     this.setState(
       (state) => {
         return {
-          errors: ValidateInputForm({ fields: this.getInputFields({ state }) }),
+          errors: validateInputForm({ fields: this.getInputFields({ state }) }),
         };
       },
       () => {

@@ -5,7 +5,7 @@ const errors = require('@tryghost/errors');
 const models = require('../../models');
 const { lockAutomationLimit } = require('../../services/automations/automation-limit');
 const memberWelcomeEmails = require('../../services/member-welcome-emails').default;
-const { getSenderPolicy } = require('../../../composition/mail');
+const { getSenderPolicy } = require('../../../legacy-registry/mail');
 const {
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
   MEMBER_WELCOME_EMAIL_SLUGS,

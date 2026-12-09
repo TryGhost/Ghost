@@ -14,7 +14,10 @@ type StatsAggregate = {
  */
 export default defineService(
   'Stats',
-  ({ adapterManager }: Pick<SiteDependencies, 'adapterManager'>): StatsAggregate => {
+  ({
+    adapterManager,
+    logging,
+  }: Pick<SiteDependencies, 'adapterManager' | 'logging'>): StatsAggregate => {
     const StatsService = require('./stats-service');
     const {
       create: createTinybirdClient,
@@ -26,7 +29,6 @@ export default defineService(
     const config = require('../../../shared/config');
     const settingsCache = require('../../../shared/settings-cache');
     const request = require('../../lib/request-external');
-    const logging = require('@tryghost/logging');
     const TinybirdServiceWrapper = require('../tinybird');
     const { memberAvatarImage } = require('../members/member-avatar');
 

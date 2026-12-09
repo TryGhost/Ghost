@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { GhostAuth } from './create-auth';
-import { getBetterAuth } from '../../../composition/better-auth';
+import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 /** What an installation's OAuth client is kept in step with. */
 export interface AppTokenInstallation {

@@ -1,3 +1,12 @@
+import { cn } from '@tryghost/shade/utils';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+} from '@/shared/analytics/compact-data-list';
 import Feedback from './components/feedback';
 import PendingSendEmpty from '@/posts/analytics/email-sending-status/pending-send-empty';
 import KpiCard, {
@@ -18,14 +27,8 @@ import {
   CardHeader,
   CardTitle,
   type ChartConfig,
-  DataList,
-  DataListBar,
-  DataListBody,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   Input,
   Separator,
   SimplePagination,
@@ -33,6 +36,7 @@ import {
   SimplePaginationNextButton,
   SimplePaginationPreviousButton,
   SkeletonTable,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
 import {
@@ -98,6 +102,7 @@ const BlockTooltip: React.FC<BlockTooltipProps> = ({ dataColor, value, avgValue 
 };
 
 const Newsletter: React.FC = () => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const navigate = useNavigate();
   const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
   const [editedUrl, setEditedUrl] = useState('');
@@ -348,7 +353,9 @@ const Newsletter: React.FC = () => {
           <Card className={shouldShowFeedback && showClicksCard ? 'lg:col-span-2' : ''}>
             <CardHeader className="hidden">
               <CardTitle>Newsletters</CardTitle>
-              <CardDescription>How did this post perform</CardDescription>
+              <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
+                How did this post perform
+              </CardDescription>
             </CardHeader>
             {isLoading && !isNewsletterDataHidden ? (
               <CardContent className="h-[25vw] p-6">
@@ -509,13 +516,22 @@ const Newsletter: React.FC = () => {
           {shouldShowFeedback && <Feedback feedbackStats={feedbackStats} />}
 
           {showClicksCard && (
-            <Card className="group/datalist overflow-hidden">
-              <div className="flex items-center justify-between p-6">
+            <Card className="group/datalist overflow-hidden" data-testid="newsletter-clicks-card">
+              <div
+                className={cn(
+                  'flex items-center justify-between p-6',
+                  mobile && 'max-sm:items-start max-sm:gap-3 max-sm:p-4',
+                )}
+              >
                 <CardHeader className="p-0">
                   <CardTitle>Newsletter clicks</CardTitle>
-                  <CardDescription>Which links resonated with your readers</CardDescription>
+                  <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
+                    Which links resonated with your readers
+                  </CardDescription>
                 </CardHeader>
-                <HTable className="mr-2">Members</HTable>
+                <HTable className={cn('mr-2', mobile && 'max-sm:shrink-0 max-sm:self-end')}>
+                  Members
+                </HTable>
               </div>
               {isLoading ? (
                 <CardContent className="p-6 pt-0">
@@ -523,7 +539,7 @@ const Newsletter: React.FC = () => {
                   <SkeletonTable className="mt-6" />
                 </CardContent>
               ) : (
-                <CardContent className="pb-0">
+                <CardContent className={cn('pb-0', mobile && 'max-sm:px-4 max-sm:pb-4')}>
                   <Separator />
                   {topLinks.length > 0 ? (
                     <DataList className="">
@@ -545,11 +561,23 @@ const Newsletter: React.FC = () => {
                                   }}
                                 />
                               )}
-                              <DataListItemContent className="w-full">
+                              <DataListItemContent
+                                className={cn(
+                                  'w-full',
+                                  mobile &&
+                                    'max-lg:@max-[800px]/traffic:py-1 max-lg:@max-[800px]/traffic:pl-1',
+                                  mobile &&
+                                    editingLinkId === linkId &&
+                                    'max-lg:@max-[800px]/traffic:pl-0',
+                                )}
+                              >
                                 {editingLinkId === linkId ? (
                                   <div
                                     ref={containerRef}
-                                    className="flex w-full items-center gap-2"
+                                    className={cn(
+                                      'flex w-full items-center gap-2',
+                                      mobile && 'max-lg:@max-[800px]/traffic:min-w-0',
+                                    )}
                                   >
                                     <Input
                                       ref={inputRef}
@@ -557,15 +585,36 @@ const Newsletter: React.FC = () => {
                                       value={editedUrl}
                                       onChange={(e) => setEditedUrl(e.target.value)}
                                     />
-                                    <Button size="sm" onClick={handleUpdate}>
-                                      Update
+                                    <Button
+                                      aria-label="Update"
+                                      className={
+                                        mobile
+                                          ? 'max-lg:@max-[800px]/traffic:size-7 max-lg:@max-[800px]/traffic:shrink-0 max-lg:@max-[800px]/traffic:rounded-full max-lg:@max-[800px]/traffic:p-0 max-lg:@max-[800px]/traffic:[&_svg]:size-3.5! max-lg:@max-[800px]/traffic:[&_svg]:stroke-[1.75]!'
+                                          : undefined
+                                      }
+                                      size="sm"
+                                      onClick={handleUpdate}
+                                    >
+                                      <span
+                                        className={
+                                          mobile ? 'max-lg:@max-[800px]/traffic:hidden' : undefined
+                                        }
+                                      >
+                                        Update
+                                      </span>
+                                      {mobile && (
+                                        <LucideIcon.Check className="hidden max-lg:@max-[800px]/traffic:block" />
+                                      )}
                                     </Button>
                                   </div>
                                 ) : (
                                   <>
                                     <Button
                                       aria-label="Edit link"
-                                      className="mr-2 shrink-0"
+                                      className={cn(
+                                        'mr-2 shrink-0',
+                                        mobile && 'max-lg:@max-[800px]/traffic:mr-1',
+                                      )}
                                       size="icon-sm"
                                       title="Edit link"
                                       variant="subtle"
@@ -608,9 +657,19 @@ const Newsletter: React.FC = () => {
               )}
 
               {!isLoading && topLinks.length > 1 && (
-                <CardFooter>
-                  <div className="flex w-full items-start justify-between gap-3">
-                    <div className="mt-2 flex items-start gap-2 pl-4 text-sm text-green">
+                <CardFooter className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
+                  <div
+                    className={cn(
+                      'flex w-full items-start justify-between gap-3',
+                      mobile && 'max-sm:flex-wrap',
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        'mt-2 flex items-start gap-2 pl-4 text-sm text-green',
+                        mobile && 'max-sm:pl-0',
+                      )}
+                    >
                       <LucideIcon.ArrowUp size={20} strokeWidth={1.5} />
                       Sent a broken link? You can update it!
                     </div>
