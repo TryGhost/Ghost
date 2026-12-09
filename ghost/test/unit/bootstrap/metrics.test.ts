@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,6 +56,23 @@ describe('Bootstrap metrics composition', function () {
     assert.deepEqual(result.provided.batch, { size: 10, maxWaitMs: 5000, maxBufferSize: 100 });
   });
 
+  it("builds the same instance when Ghost starts through an install directory's current link", function () {
+    // Ghost-CLI starts Ghost from an install directory whose `current` link
+    // points at the release.
+    const install = mkdtempSync(path.join(tmpdir(), 'metrics-install-'));
+    try {
+      symlinkSync(ghostRoot, path.join(install, 'current'), 'dir');
+
+      const result = compose(['transport'], install);
+
+      assert.equal(result.legacyIsProvided, true);
+      assert.deepEqual(result.provided, compose(['transport', 'reference'], install).provided);
+      assert.deepEqual(result.provided, compose(['transport']).provided);
+    } finally {
+      rmSync(install, { recursive: true, force: true });
+    }
+  });
+
   describe('from another package root', function () {
     let root: string;
 
@@ -68,7 +85,19 @@ describe('Bootstrap metrics composition', function () {
       rmSync(root, { recursive: true, force: true });
     });
 
-    it("builds from that root's loggingrc, as the legacy import did", function () {
+    // ghost/loggingrc.js, as the logger is, whatever the process root holds.
+    // Only `metadata.version` differs from a start in ghost/: @tryghost/version
+    // reads the process root's package.json.
+    function assertBuiltFromGhostLoggingrc(provided: { metadata: { version?: string } }) {
+      const fromGhost = compose(['transport']).provided;
+      assert.equal(provided.metadata.version, '1.0.0');
+      assert.deepEqual(
+        { ...provided, metadata: { ...provided.metadata, version: undefined } },
+        { ...fromGhost, metadata: { ...fromGhost.metadata, version: undefined } },
+      );
+    }
+
+    it("builds from ghost/loggingrc.js, not that root's loggingrc", function () {
       writeFileSync(
         path.join(root, 'loggingrc.js'),
         `module.exports = {
@@ -78,24 +107,24 @@ describe('Bootstrap metrics composition', function () {
         };`,
       );
 
-      const result = compose([], root);
-
-      assert.equal(result.legacyIsProvided, true);
-      assert.deepEqual(result.provided, compose(['reference'], root).provided);
-      assert.equal(result.provided.domain, 'https://other.example/');
-      assert.deepEqual(result.provided.shippers, ['elasticsearch']);
-      assert.deepEqual(result.provided.metadata, { siteId: 'other-root' });
-    });
-
-    it('builds with no options when that root has no loggingrc, as the legacy import did', function () {
       const result = compose(['transport'], root);
 
       assert.equal(result.legacyIsProvided, true);
-      assert.deepEqual(result.provided, compose(['transport', 'reference'], root).provided);
-      // Metrics is not built from Ghost's config or ghost/loggingrc.js, which the
-      // logger still reads in this process.
-      assert.deepEqual(result.provided.transports, []);
-      assert.deepEqual(result.provided.metadata, {});
+      assertBuiltFromGhostLoggingrc(result.provided);
+      // @tryghost/metrics on its own builds from that root's loggingrc.
+      assert.equal(
+        compose(['transport', 'reference'], root).provided.domain,
+        'https://other.example/',
+      );
+    });
+
+    it('builds from ghost/loggingrc.js when that root has no loggingrc', function () {
+      const result = compose(['transport'], root);
+
+      assert.equal(result.legacyIsProvided, true);
+      assertBuiltFromGhostLoggingrc(result.provided);
+      // @tryghost/metrics on its own builds with no options.
+      assert.deepEqual(compose(['transport', 'reference'], root).provided.transports, []);
     });
   });
 

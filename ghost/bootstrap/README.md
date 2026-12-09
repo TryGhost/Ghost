@@ -118,12 +118,9 @@ Delete it when no code in `ghost/` loads `@tryghost/logging` directly.
 
 [`metrics.ts`](metrics.ts) composes Ghost's metrics instance, which ships
 metrics and tracing spans. `provideMetrics()` builds it with Foundation's
-`createMetrics()` from the `loggingrc` in the process root, the directory with
-a `package.json` nearest the working directory, and with no options if that
-cannot be loaded, as `@tryghost/metrics` itself does. When Ghost starts from
-`ghost/` or from an install whose `current` link points at it, that is
-[`loggingrc.js`](../loggingrc.js), whose `metrics` section holds the
-transports and the `siteId`, `domain` and `version` metadata. It builds the
+`createMetrics()` from [`loggingrc.js`](../loggingrc.js), as `provideLogger()`
+builds the logger; its `metrics` section holds the transports and the
+`siteId`, `domain` and `version` metadata. It builds the
 instance the first time it is called in a thread and returns the same one on
 every later call. `core/boot.js` calls it
 through `composition` straight after the logger, before `shared/flush.ts` and
@@ -139,7 +136,11 @@ first, and returns the registered instance on repeat calls. Delete it when no
 code in `ghost/` loads `@tryghost/metrics` directly.
 
 Ghost's job workers do not boot, so a worker that loads `@tryghost/metrics`
-builds its own instance, from the same process root's `loggingrc`.
+builds its own instance, from the `loggingrc` in the process root: the
+working directory's `current` link if it has one, else the nearest directory
+at or above it with a `package.json`. When Ghost
+starts from `ghost/` or from an install whose `current` link points at it,
+that is the same `loggingrc.js`.
 
 ## Adapters
 
