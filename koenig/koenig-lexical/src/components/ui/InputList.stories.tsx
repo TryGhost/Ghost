@@ -1,4 +1,4 @@
-import {InputList} from './InputList';
+import {InputList, InputListItem} from './InputList';
 import type {Meta, StoryFn} from '@storybook/react-vite';
 
 const story: Meta<typeof InputList> = {
@@ -39,5 +39,11 @@ Default.args = {
         {value: 'https://github.com', label: 'Github'},
         {value: 'https://stackoverflow.com', label: 'Stackoverflow'}
     ],
-    placeholder: 'Enter a URL'
+    placeholder: 'Enter a URL',
+    onChange: () => {},
+    getItem: (item, selected, onMouseOver, scrollIntoView) => (
+        <InputListItem key={item.value} className="cursor-pointer px-4 py-2 text-sm" item={item} scrollIntoView={scrollIntoView} selected={selected} selectedClassName="bg-grey-100" onMouseOver={onMouseOver}>
+            {item.label}
+        </InputListItem>
+    )
 };

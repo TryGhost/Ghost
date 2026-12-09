@@ -81,10 +81,6 @@ export function InputListGroup({dataTestId, group, showSpinner}: InputListGroupP
     );
 }
 
-function defaultGetItem(): never {
-    throw new Error('<InputList> getItem function prop must be provided');
-}
-
 export interface InputListProps<T extends InputListOption = InputListOption> {
     autoFocus?: boolean;
     className?: string;
@@ -99,7 +95,7 @@ export interface InputListProps<T extends InputListOption = InputListOption> {
     placeholder?: string;
     onChange: (value: string) => void;
     onSelect?: (value: string, type?: string) => void;
-    getItem?: (item: T, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => React.ReactNode;
+    getItem: (item: T, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => React.ReactNode;
 }
 
 // Every flat option has a value key and a group never does. A group's items are optional, so they can't tell the two apart.
@@ -110,7 +106,7 @@ function isGroupedOptions<T extends InputListOption>(options: T[] | GroupData<T>
 /**
  * Little warning here: this has an onChange handler that doesn't have an event as parameter, but just the value.
  */
-export function InputList<T extends InputListOption = InputListOption>({autoFocus, className, inputClassName, dropdownClassName, dropdownPlacementBottomClass, dropdownPlacementTopClass, dataTestId, listOptions, isLoading, value, placeholder, onChange, onSelect, getItem = defaultGetItem}: InputListProps<T>) {
+export function InputList<T extends InputListOption = InputListOption>({autoFocus, className, inputClassName, dropdownClassName, dropdownPlacementBottomClass, dropdownPlacementTopClass, dataTestId, listOptions, isLoading, value, placeholder, onChange, onSelect, getItem}: InputListProps<T>) {
     const [inputFocused, setInputFocused] = React.useState(false);
 
     const onFocus = () => {
