@@ -11,8 +11,9 @@ onto the latest `main` and replaces `origin/seven` with the result. A push to
 
 The only thing this skill pushes is `seven`, with the lease in step 7. Do not
 push any other ref, open or edit a pull request, or comment anywhere. If a step
-says stop, run `git rebase --abort` if a rebase is in progress, do not push,
-clean up as step 8 says, and go to the [report](#report).
+says stop, run `git rebase --abort` in the temporary worktree if a rebase is in
+progress there, do not push, clean up as step 8 says, and go to the
+[report](#report).
 
 ## Steps
 
@@ -27,7 +28,8 @@ clean up as step 8 says, and go to the [report](#report).
 4. **Rebase in a temporary worktree**, on a detached HEAD, so the checkout you
    started in keeps its branch and files and no local `seven` branch is made or
    moved. If `../sync-seven` is left over from an earlier run, remove it first
-   as step 8 does.
+   as step 8 does. If its folder is gone but `git worktree list` still shows
+   it, run `git worktree prune`.
 
    ```bash
    git worktree add --detach ../sync-seven origin/seven
@@ -39,26 +41,48 @@ clean up as step 8 says, and go to the [report](#report).
    Steps 5 to 7 run in that worktree: change into it in each command if your
    shell does not keep its directory.
 
-5. **Resolve only the known conflicts.** In a rebase, `--ours` is `main` and
-   `--theirs` is the `seven` commit being replayed.
-   - `ghost/package.json`: `main` bumps `version` on every release. Take
-     `main`'s file (`git checkout --ours ghost/package.json`), then set
-     `version` back to the 7.x value in `git show <old>:ghost/package.json`.
-   - `ghost/core/shared/labs.js`: `main` adds and removes flags next to the
-     `admin7*` keys that `seven` moves from `PRIVATE_FEATURES` to
-     `GA_FEATURES`. Keep `main`'s lines as they are, and keep `seven`'s move:
-     its `admin7*` keys go after `main`'s in `GA_FEATURES` and are in no other
-     list. No key may be in two lists.
+5. **Resolve only the known conflicts**, with the commands below, run in the
+   temporary worktree. Each writes the file from the three versions in the
+   index, so it needs no editor: `:1:` is the common base, `:2:` is `main` and
+   `:3:` is the `seven` commit being replayed. Run each block as one command.
+   - `ghost/package.json`: `main` bumps `version` on every release. Keep
+     `main`'s file with `seven`'s `version`:
 
-   After resolving a file, `git add` it and run
+     ```bash
+     f=ghost/package.json
+     git merge-file -p --theirs --object-id :2:$f :1:$f :3:$f > $f
+     git diff HEAD -- $f | grep '^[+-][^+-]'
+     ```
+
+     The last command must print two lines and no more: `main`'s `version`
+     line removed, and the `version` line of
+     `git show <old>:ghost/package.json` added.
+
+   - `ghost/core/shared/labs.js`: `main` adds flags where `seven` moves its
+     `admin7*` keys from `PRIVATE_FEATURES` to `GA_FEATURES`. Keep `main`'s
+     lines as they are, then `seven`'s keys:
+
+     ```bash
+     f=ghost/core/shared/labs.js
+     git merge-file -p --union --object-id :2:$f :1:$f :3:$f > $f
+     grep -oE "^ +'[A-Za-z0-9_]+',$" $f | sort | uniq -d
+     diff <(git diff HEAD -- $f | grep '^[+-][^+-]' | sort) \
+       <(git show --format= REBASE_HEAD -- $f | grep '^[+-][^+-]' | sort)
+     ```
+
+     The last two commands must print nothing: no flag is listed twice, and
+     the file differs from `main`'s by the lines the replayed commit adds and
+     removes.
+
+   If a command fails or prints anything else, the conflict is not the known
+   one: stop. Otherwise `git add` the file and run
    `GIT_EDITOR=true git rebase --continue`, which keeps the commit message
    without opening an editor.
 
    A commit whose change is now on `main` has nothing left to apply: drop it
    with `git rebase --skip`. Git drops an identical patch by itself.
 
-   Any other conflict, including one in these two files that does not match
-   its description, is not yours to resolve: stop.
+   A conflict in any other file is not yours to resolve: stop.
 
 6. **Install and test.** Run `pnpm bootstrap` in the new worktree. Then list
    the files `seven` changes with `git diff --name-only origin/main HEAD` and
@@ -101,7 +125,8 @@ clean up as step 8 says, and go to the [report](#report).
 End with a short report in your own output, and nowhere else:
 
 - the outcome: synced, already current, or stopped, with the reason
-- the old and new `seven` SHAs, and the `main` SHA it now sits on
+- the old and new `seven` SHAs, and the `main` SHA it now sits on; for a stop,
+  the old `seven` SHA and the `main` SHA the rebase targeted
 - the commits carried, and any dropped because `main` already has the change
 - the conflicts resolved, by file, or for a stop the commit and files that
   conflicted
