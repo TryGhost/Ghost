@@ -146,6 +146,22 @@ describe('useGetPrivateSiteGrant', () => {
     );
   });
 
+  it('rejects a response that is not a list of grants, and asks again next time', async () => {
+    await withMockFetch(
+      {
+        json: { private_site_grants: [{ grant: 42 }] },
+        headers: { 'content-type': 'application/json' },
+      },
+      async (mock) => {
+        const result = renderGetGrant();
+
+        await expect(result.current()).rejects.toThrow();
+        await expect(result.current()).rejects.toThrow();
+        expect(mock.calls).toHaveLength(2);
+      },
+    );
+  });
+
   it('asks again after a request fails another way', async () => {
     await withMockFetch(
       { status: 500, ok: false, json: { errors: [{ message: 'Internal server error' }] } },

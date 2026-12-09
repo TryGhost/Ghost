@@ -1,16 +1,20 @@
 import { useQueryClient, type Query, type QueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
+import { z } from 'zod';
 import { apiUrl, useFetchApi } from '../utils/api/fetch-api';
 import { APIError } from '../utils/errors';
 
-export interface PrivateSiteGrant {
-  grant: string;
-  expires_at: string;
-}
+const PrivateSiteGrantSchema = z.object({
+  grant: z.string().min(1),
+  expires_at: z.string(),
+});
 
-export interface PrivateSiteGrantsResponseType {
-  private_site_grants: PrivateSiteGrant[];
-}
+const PrivateSiteGrantsResponseSchema = z.object({
+  private_site_grants: z.array(PrivateSiteGrantSchema),
+});
+
+export type PrivateSiteGrant = z.infer<typeof PrivateSiteGrantSchema>;
+export type PrivateSiteGrantsResponseType = z.infer<typeof PrivateSiteGrantsResponseSchema>;
 
 /** The request header that opens one page of a private site with a grant. */
 export const PRIVATE_SITE_GRANT_HEADER = 'x-ghost-private-grant';
@@ -41,8 +45,8 @@ const withoutGrants = new WeakMap<QueryClient, APIError>();
 /**
  * Returns a function that resolves a grant opening the private site's pages: the last one while
  * it is still good, otherwise a new one. It resolves null when the site gives none (it isn't
- * private), and rejects when the request fails. After a 404 from a Ghost version without grants,
- * it rejects with that error from then on, without asking again.
+ * private), and rejects when the request fails or its response doesn't match. After a 404 from
+ * a Ghost version without grants, it rejects with that error from then on, without asking again.
  */
 export const useGetPrivateSiteGrant = () => {
   const fetchApi = useFetchApi();
@@ -57,8 +61,10 @@ export const useGetPrivateSiteGrant = () => {
     try {
       const data = await queryClient.fetchQuery<PrivateSiteGrantsResponseType>({
         queryKey: [dataType],
-        queryFn: () =>
-          fetchApi<PrivateSiteGrantsResponseType>(apiUrl('/settings/private_site_grants/')),
+        queryFn: async () =>
+          PrivateSiteGrantsResponseSchema.parse(
+            await fetchApi<unknown>(apiUrl('/settings/private_site_grants/')),
+          ),
         staleTime: reuseFor,
         retry: false,
       });
