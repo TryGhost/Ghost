@@ -114,7 +114,7 @@ export function init(): void {
     // Each change to a definition is logged as a staff action inside the command that made it.
     onDefinitionUpdated: recordMemberDefinitionChanges(new ActionLog()),
     onValuesWritten: activity.record,
-    tracking: metafieldsTracking({ tracer, meter }),
+    tracking: metafieldsTracking(MEMBERS_RESOURCE, { tracer, meter }),
     labs,
   }));
 }
