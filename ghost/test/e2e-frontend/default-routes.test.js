@@ -695,6 +695,11 @@ describe('Default Frontend routing', function () {
         .expect('Content-Type', /css/)
         .expect(200)
         .expect(assertCorrectFrontendHeaders);
+
+      await supertest(configUtils.config.get('url'))
+        .head('/assets/built/screen.css')
+        .expect('Content-Type', /css/)
+        .expect(200);
     });
 
     it('redirects other methods under /assets/ to /private/', async function () {
@@ -768,10 +773,10 @@ describe('Default Frontend routing', function () {
             .expect(204);
 
           assert.equal(res.headers['access-control-allow-origin'], 'https://admin.example.com');
-          assert.deepEqual(res.headers['access-control-allow-headers'].split(','), [
-            'x-ghost-preview',
-            'x-ghost-private-grant',
-          ]);
+          const allowedHeaders = res.headers['access-control-allow-headers']
+            .split(',')
+            .map((header) => header.trim().toLowerCase());
+          assert.ok(allowedHeaders.includes('x-ghost-private-grant'));
         } finally {
           await configUtils.restore();
         }

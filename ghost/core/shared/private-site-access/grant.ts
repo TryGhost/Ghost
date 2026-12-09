@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { timingSafeStringEqual } from '../timing-safe-string-equal';
 
-export const GRANT_LIFETIME_MS = 60 * 1000;
+const GRANT_LIFETIME_MS = 60 * 1000;
 
 export type GrantKeys = {
   accessCode: string;

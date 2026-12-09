@@ -1,10 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import {
-  GRANT_LIFETIME_MS,
-  createGrant,
-  isValidGrant,
-} from '../../../../core/shared/private-site-access/grant';
+import { createGrant, isValidGrant } from '../../../../core/shared/private-site-access/grant';
 
 const settingsCache = require('../../../../core/shared/settings-cache');
 const privateSiteAccess = require('../../../../core/shared/private-site-access');
@@ -22,16 +18,15 @@ describe('Private site grant', function () {
   it('is valid for the access code and secret it was signed with', function () {
     const { grant, expiresAt } = issue();
 
-    assert.equal(expiresAt, NOW + GRANT_LIFETIME_MS);
+    assert.equal(expiresAt, NOW + 60_000);
     assert.equal(isValidGrant(grant, keys, NOW), true);
   });
 
   it('lives for a minute', function () {
     const { grant } = issue();
 
-    assert.equal(GRANT_LIFETIME_MS, 60 * 1000);
-    assert.equal(isValidGrant(grant, keys, NOW + GRANT_LIFETIME_MS - 1), true);
-    assert.equal(isValidGrant(grant, keys, NOW + GRANT_LIFETIME_MS), false);
+    assert.equal(isValidGrant(grant, keys, NOW + 59_999), true);
+    assert.equal(isValidGrant(grant, keys, NOW + 60_000), false);
   });
 
   it('differs each time it is issued', function () {
@@ -53,7 +48,7 @@ describe('Private site grant', function () {
   it('is not valid with a changed expiry', function () {
     const { grant } = issue();
     const [, nonce, signature] = grant.split('.');
-    const badGrant = `${NOW + GRANT_LIFETIME_MS * 10}.${nonce}.${signature}`;
+    const badGrant = `${NOW + 600_000}.${nonce}.${signature}`;
 
     assert.equal(isValidGrant(badGrant, keys, NOW), false);
   });
