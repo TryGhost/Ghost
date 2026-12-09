@@ -102,9 +102,9 @@ export interface InputListProps<T extends InputListOption = InputListOption> {
     getItem?: (item: T, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => React.ReactNode;
 }
 
-// Distinguishes grouped options ({label, items}) from flat options at runtime
+// Every flat option has a value key and a group never does. A group's items are optional, so they can't tell the two apart.
 function isGroupedOptions<T extends InputListOption>(options: T[] | GroupData<T>[]): options is GroupData<T>[] {
-    return options.length > 0 && 'items' in options[0];
+    return options.length > 0 && !('value' in options[0]);
 }
 
 /**
