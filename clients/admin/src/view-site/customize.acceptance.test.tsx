@@ -237,6 +237,8 @@ describe('Customize from View site', () => {
       );
       const broken = fakeSitePreview(`${SITE_URL}broken/`, '', { fails: true });
       await renderAdminApp('/site?customize', await flags());
+      // The panel can take a while to appear when this is the first spec to run
+      await expect.element(designPanel(), { timeout: 15000 }).toBeVisible();
       await expect.poll(() => home.requests.length).toBe(1);
       // Home again, without its links
       const homeAgain = fakeSitePreview(SITE_URL, '<!doctype html><p>Home</p>');
