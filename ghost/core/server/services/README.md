@@ -651,10 +651,9 @@ database, calls an external service, sends or schedules must be correct when
 two processes run it at once, whether it sits in `create`, a `start` hook, an
 `init()` function, a recurring job, or code those call. A module variable or
 other in-memory flag does not guard it, because each process has its own.
-[Stripe's webhook manager](stripe/README.md#webhook-manager) locks the rows
-that decide its write, and
-[queue rebuilds](../adapters/scheduling/README.md#queue-rebuilds) rely on a
-key the scheduler dedupes on.
+[Stripe's webhook manager](stripe/README.md#webhook-manager) and scheduling's
+[queue rebuilds](../adapters/scheduling/README.md#queue-rebuilds) describe how
+two existing steps handle it, and where each protection stops.
 
 Initialize a root after everything its `create` callback and `start` hook
 read. Say what it needs in a comment above `defineService` and keep that order
