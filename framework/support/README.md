@@ -76,7 +76,8 @@ one: `null` and `undefined` give an empty message, an object with a `message`
 property gives that property as a string, and anything else gives its string
 form. When converting to a string throws, the message is the value's
 `Object.prototype.toString` tag instead, such as `[object Object]` for an object
-or `[object Array]` for an array.
+or `[object Array]` for an array. If reading that tag throws too, as a throwing
+`Symbol.toStringTag` getter does, `errify` throws that error.
 
 `unreachable(value, what)` throws an `InternalServerError` naming `what` and
 the value. Call it where the types rule a value out, such as the `default` of
@@ -105,9 +106,12 @@ and nested shapes as they are.
 `camelKeys()` converts only an underscore followed by a lowercase letter, so
 `member_id` becomes `memberId` but `line_2` stays `line_2`. The `CamelKeys` type
 drops every underscore and types that key as `line2`, so the type is only right
-for keys where each underscore comes before a lowercase letter. `snakeKeys()`
-puts an underscore before each uppercase letter and leaves digits alone, as
-`SnakeKeys` does, so `line2` stays `line2`.
+for keys where each underscore comes before a lowercase letter.
+
+`snakeKeys()` puts an underscore before each ASCII uppercase letter and leaves
+digits alone, as `SnakeKeys` does, so `line2` stays `line2`. The `SnakeKeys`
+type also splits other uppercase letters, which `snakeKeys()` leaves as they
+are: it types `Éclair` as `_éclair`, but the key stays `Éclair`.
 
 `deepFreeze(value)` freezes a plain-data tree in place and returns it typed
 read-only. It leaves an already-frozen subtree alone, so use it only on a
