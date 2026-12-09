@@ -302,7 +302,7 @@ describe('Unit: frontend/services/llms/service', function () {
 
     assert.match(llmsFullTxt, /## Pages/);
     assert.doesNotMatch(llmsFullTxt, /## Posts/);
-    assert.match(llmsFullTxt, /Truncated after 5 MiB/);
+    assert.match(llmsFullTxt, /Truncated after 5 MiB\. Use `\/sitemap\.xml`/);
   });
 
   it('limits llms-full.txt to the latest 500 posts', async function () {
@@ -314,7 +314,7 @@ describe('Unit: frontend/services/llms/service', function () {
       type: 'post',
     }));
     const urlMap = Object.fromEntries(
-      posts.map((post) => [post.id, `https://example.com/${post.slug}/`]),
+      posts.map((post) => [post.id, `https://example.com/blog/${post.slug}/`]),
     );
 
     const api = createFakeApi([], posts, urlMap);
