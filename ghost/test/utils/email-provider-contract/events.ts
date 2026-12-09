@@ -173,8 +173,9 @@ export function describeEventTests({ describe, it, withHarness }: ContractTestCo
     it(
       'stops when its signal is aborted, and misses nothing on resuming',
       withHarness(async (harness) => {
+        // The first event is just after begin, so a cursor past it would skip it
         harness.publishEvents([
-          event(1, { stream: 'newsletters' }),
+          event(1, { stream: 'newsletters', timestamp: minutesAgo(59) }),
           event(2, { stream: 'newsletters' }),
         ]);
         const begin = minutesAgo(60);
