@@ -5,6 +5,8 @@ export interface Alert {
   type?: string;
   message: RichText;
   key?: string;
+  /** False hides the close button; only programmatic removal clears the alert. */
+  dismissible?: boolean;
   /** Runs when the user closes the alert, never on programmatic removal. */
   onClose?: () => void;
 }

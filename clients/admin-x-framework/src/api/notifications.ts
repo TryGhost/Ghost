@@ -5,7 +5,8 @@ export type ServerNotification = {
   type: string;
   status: string;
   message: string;
-  custom?: boolean;
+  // Older Ghost returns the update check's 0 or 1 as sent.
+  custom?: boolean | number;
   dismissible?: boolean;
   location?: string;
 };
@@ -25,4 +26,6 @@ export const useBrowseNotifications = createQuery<NotificationsResponseType>({
 export const useDeleteNotification = createMutation<void, string>({
   method: 'DELETE',
   path: (id) => `/notifications/${id}/`,
+  // Ghost stops listing a closed notice, so another notice for its location can show.
+  invalidateQueries: { dataType },
 });

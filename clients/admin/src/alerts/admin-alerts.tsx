@@ -46,15 +46,17 @@ export function AdminAlerts({ store }: { store: AlertsStore }) {
             <div>
               <RichTextContent value={alert.message} />
             </div>
-            <Button
-              aria-label="Close alert"
-              className="shrink-0 text-current hover:bg-transparent hover:text-current hover:opacity-70 focus-visible:ring-2 focus-visible:ring-current enabled:active:bg-transparent enabled:active:shadow-none"
-              size="icon-sm"
-              variant="ghost"
-              onClick={() => store.close(alert.id)}
-            >
-              <LucideIcon.X />
-            </Button>
+            {alert.dismissible !== false && (
+              <Button
+                aria-label="Close alert"
+                className="shrink-0 text-current hover:bg-transparent hover:text-current hover:opacity-70 focus-visible:ring-2 focus-visible:ring-current enabled:active:bg-transparent enabled:active:shadow-none"
+                size="icon-sm"
+                variant="ghost"
+                onClick={() => store.close(alert.id)}
+              >
+                <LucideIcon.X />
+              </Button>
+            )}
           </Inline>
         ))}
       </Stack>

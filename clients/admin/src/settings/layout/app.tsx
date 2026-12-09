@@ -1,11 +1,7 @@
 import Sidebar from './sidebar';
 import { DirtyNavigationGuard } from './dirty-navigation-guard';
 import SettingsAppProvider from '@/settings/providers/settings-app-provider';
-import {
-  type UpgradeStatusType,
-  useOpenSectionRequest,
-  useSearch,
-} from '@/settings/providers/settings-app-context';
+import { useOpenSectionRequest, useSearch } from '@/settings/providers/settings-app-context';
 import { ConfirmationProvider } from '@/settings/providers/confirmation-provider';
 import { DialogPortalProvider } from '@/settings/providers/dialog-portal';
 import { Outlet, useLocation } from '@tryghost/admin-x-framework';
@@ -26,10 +22,6 @@ import { loadSettingsContent } from '@/settings/load-settings';
 
 // Renders the sections even if the sidebar's morph never reports its end
 const SECTIONS_FALLBACK_DELAY = 1000;
-
-interface AppProps {
-  upgradeStatus?: UpgradeStatusType;
-}
 
 const sectionOf = (pathname: string) => pathname.replace(/^\/settings\/?/, '').split('/')[0];
 
@@ -85,7 +77,7 @@ function SettingsNavigationPortal() {
   return container ? createPortal(<SettingsNavigation />, container) : null;
 }
 
-export function App({ upgradeStatus }: AppProps) {
+export function App() {
   const MainContent = useLazyComponent(loadSettingsContent);
   // While the floating sidebar grows to show the navigation, the sections wait
   // for it to finish (or a fallback), so rendering them doesn't stall the morph
@@ -105,7 +97,7 @@ export function App({ upgradeStatus }: AppProps) {
   }, [sectionsReady, sidebarMorphing]);
 
   return (
-    <SettingsAppProvider upgradeStatus={upgradeStatus}>
+    <SettingsAppProvider>
       <ActiveSettingsGroupProvider>
         <div className="settings-app h-full min-h-0">
           <ConfirmationProvider>

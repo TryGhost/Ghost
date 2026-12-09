@@ -4248,48 +4248,36 @@ services:
       modelImpact: fits
       reason: >-
         The cached Notifications instance fits the helper, but its capability boundary is
-        split: the API persists transformed arrays, reads can start detached repair writes,
-        and update-check constructs a separate email helper. Settle which operations belong
-        on the ready notification facade and which helper stays caller-owned; preserve
+        split: the API persists transformed arrays and reads can start detached repair writes.
+        Settle which operations belong on the ready notification facade; preserve
         persistence/error timing while moving construction behind boot.
       reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
       sources:
         - core/server/services/notifications/index.js
         - core/server/services/notifications/notifications.js
         - core/server/api/endpoints/notifications.js
-        - core/server/services/notifications/notification-email.ts
-        - core/server/services/update-check/index.js
       dependencies:
         complexity: straightforward
         reason: >-
           The retained notifications instance already receives its cache and Settings model.
           Remaining dependencies are version comparison, utility and HTML-sanitizing functions, plus
-          legacy Moment. The separately constructed email helper uses the same sanitizer, so its
-          caller must retain an explicit composition path; no service cycle is needed for these
-          dependencies.
+          legacy Moment. No service cycle is needed for these dependencies.
         preparation:
           - >-
             Inject version/comparison, utility and sanitizing operations, and add the files that
             use Moment to serviceMomentImporters for review.
-          - >-
-            Give the caller-constructed email helper an explicit sanitizer dependency or a shared
-            library home; update Update Check without making it depend on notification-service
-            readiness.
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/notifications/index.js
           - core/server/services/notifications/notifications.js
-          - core/server/services/notifications/notification-email.ts
           - core/server/services/notifications/sanitize-notification-html.ts
-          - core/server/services/update-check/index.js
           - core/server/api/endpoints/notifications.js
     entryPoints:
       - notifications/index.js
-      - notifications/notification-email.ts
     notes: >-
       Preserve the nested notifications export and per-user visibility contracts. Notification
-      persistence is split with the API controller; settle its business-logic owner and the
-      separately constructed email helper's ownership before migration.
+      persistence is split with the API controller; settle its business-logic owner before
+      migration.
     contracts:
       exports:
         summary: >-
@@ -4298,28 +4286,22 @@ services:
           destroyAll return arrays. destroy returns an array, a rejected promise, or a promise
           resolving undefined for an already-seen item. The implementation exports its
           constructor. The instance also exposes fetchAllNotifications, areNotificationsValid,
-          wasSeen, dangerousDestroyAll and mutable dependency fields. Deep TypeScript exports
-          provide NotificationEmailService and the HTML
-          sanitizer. These do not share the index instance.
+          wasSeen, dangerousDestroyAll and mutable dependency fields. A deep TypeScript export
+          provides the HTML sanitizer, which does not share the index instance.
         sources:
           - core/server/services/notifications/index.js
           - core/server/services/notifications/notifications.js
-          - core/server/services/notifications/notification-email.ts
           - core/server/services/notifications/sanitize-notification-html.ts
         tests: []
       construction:
         summary: >-
           Index import constructs Notifications with the shared settings cache and Settings
-          model. The only other constructor calls found are tests. Each permitted update-check
-          invocation independently constructs NotificationEmailService with a new GhostMailer,
-          the shared template generator and a live site-URL callback. The notification API
+          model. The only other constructor calls found are tests. The notification API
           controller also eagerly constructs a SettingsBREADService, whose constructor creates
           another mailer and magic-link helper; those are not index-owned dependencies.
         sources:
           - core/server/services/notifications/index.js
           - core/server/services/notifications/notifications.js
-          - core/server/services/notifications/notification-email.ts
-          - core/server/services/update-check/index.js
           - core/server/api/endpoints/notifications.js
           - core/server/services/settings/settings-service.js
           - core/server/services/settings/settings-bread-service.js
@@ -4332,8 +4314,7 @@ services:
           routes expose browse/add/dismiss through authenticated API pipelines; destroyAll is
           an internal endpoint without an HTTP route. Update-check awaits notification adds
           through the API, while the mail endpoint starts an unawaited warning add after direct
-          transport failure. Update-check is the only runtime notification-email constructor
-          consumer. HTTP serialization removes internal seen/version/time fields from responses.
+          transport failure. HTTP serialization removes internal seen/version/time fields from responses.
         sources:
           - core/server/api/endpoints/notifications.js
           - core/server/web/api/endpoints/admin/routes.js
@@ -4350,16 +4331,11 @@ services:
           operations need a populated settings cache, and persistence needs the Settings model.
           Boot initializes database and settings before mounting the API. Reading before cache
           initialization is treated as corrupt notification data and starts an asynchronous
-          reset rather than returning a readiness error. NotificationEmailService needs its
-          injected mail/template dependencies ready; update-check invokes it from initialized
-          jobs, after resolving recipients.
+          reset rather than returning a readiness error.
         sources:
           - core/boot.js
           - core/server/services/notifications/notifications.js
           - core/shared/settings-cache/cache-manager.js
-          - core/server/services/notifications/notification-email.ts
-          - core/server/services/update-check/update-check-service.js
-          - core/server/services/jobs-service/register-job-handlers.ts
         tests: []
       lifetime:
         summary: >-
@@ -4391,21 +4367,13 @@ services:
           The index reads no config snapshot. Each operation reads current cached notification
           data; add reads the current Ghost version and time for defaults, while browse applies
           version/seen filters and sorts by addedAt. Sanitization uses a fixed semantic-tag and
-          URL-scheme allowlist on add, browse and email rendering. The email helper captures
-          dependencies, resolves its URL callback once per nonempty send, then renders and
-          sends separately for each recipient; update-check resolves recipient addresses.
+          URL-scheme allowlist on add and browse.
         sources:
           - core/server/services/notifications/notifications.js
           - core/server/services/notifications/sanitize-notification-html.ts
-          - core/server/services/notifications/notification-email.ts
-          - core/server/services/update-check/update-check-service.js
-          - core/server/lib/mail/index.js
-          - core/server/lib/mail/email-content-generator.js
         tests:
           - test/unit/server/services/notifications/notifications.test.js
           - test/unit/server/services/notifications/sanitize-notification-html.test.ts
-          - test/unit/server/services/notifications/notification-email.test.ts
-          - test/unit/server/services/update-check.test.js
       resources:
         summary: >-
           The Notifications instance borrows settings/model resources and creates no timer, listener, pool
@@ -4413,22 +4381,17 @@ services:
           non-array data instead triggers an untracked SettingsModel.edit reset from the read
           path. Model import registers a settings.notifications.edited listener which can
           start another whole-array settings write without the original edit awaiting it.
-          NotificationEmailService borrows its injected mailer and template generator,
-          awaits sequential sends and owns no cleanup. The per-check mail transport belongs to
-          update-check's composition; the API's eager SettingsBREADService has separate mail
-          resources. Neither path exposes notification-specific cancellation or drain.
+          The API's eager SettingsBREADService has its own mail resources. No path exposes
+          notification-specific cancellation or drain.
         sources:
           - core/server/services/notifications/notifications.js
-          - core/server/services/notifications/notification-email.ts
           - core/server/api/endpoints/notifications.js
           - core/server/services/settings/settings-bread-service.js
-          - core/server/services/update-check/index.js
           - core/server/lib/mail/ghost-mailer.js
           - core/server/models/base/listeners.js
           - core/server/models/index.js
         tests:
           - test/unit/server/services/notifications/notifications.test.js
-          - test/unit/server/services/notifications/notification-email.test.ts
       failures:
         summary: >-
           add throws ValidationError for a non-string new message. destroy rejects with
@@ -4438,15 +4401,11 @@ services:
           is not caught or returned to that caller. The separate age-pruning listener calls
           errors.logError on write rejection, but that method is absent in the current errors
           package, replacing the write failure with TypeError.
-          API write failures propagate. Email render,
-          URL or send failures reject and stop later recipients after any earlier deliveries;
-          update-check decides whether to continue notification storage or rethrow.
+          API write failures propagate.
         sources:
           - package.json
           - core/server/services/notifications/notifications.js
-          - core/server/services/notifications/notification-email.ts
           - core/server/api/endpoints/notifications.js
-          - core/server/services/update-check/update-check-service.js
           - core/server/models/base/listeners.js
           - core/server/models/index.js
         tests:
@@ -4460,7 +4419,7 @@ services:
         already-seen item. Keep HTTP permissions, statuses and serialization at the API layer.
       - >-
         Add export, construction, pre-init and same-process restart contracts for the retained
-        root and both mail composition paths. Current constructor tests use fake caches; API
+        root and the API's mail composition path. Current constructor tests use fake caches; API
         tests cover HTTP behavior but not root identity, dependency rebinding or mail disposal.
       - >-
         Characterize concurrent add/dismiss/repair and failed persistence with real storage.
@@ -4477,12 +4436,6 @@ services:
         rows; missing IDs or duplicate IDs within a batch are not characterized. destroyAll
         sets seen without updating seenBy. Missing/undismissible/already-seen errors and malformed
         array entries/version values lack focused coverage.
-      - >-
-        Characterize notification-email partial delivery, live URL/template settings and render
-        or send rejection. Helper tests prove successful recipient rendering, sanitization and
-        empty-recipient behavior; successful job integration does not prove transport cleanup,
-        failure propagation or shutdown draining. Decide the helper's owner separately from
-        the cached notification list.
       - >-
         Include model-owned age pruning in concurrency, failure and shutdown contracts. It
         starts a separate whole-array write and ignores seenBy, so one user's dismissal can
@@ -7488,31 +7441,28 @@ services:
       dependencies:
         complexity: complex
         reason: >-
-          The root assembles settings, users and notifications API operations, request and
-          mail collaborators. Choose the capability owner and composition boundary before
+          The root assembles settings and notifications API operations and the request
+          collaborator. Choose the capability owner and composition boundary before
           moving those dependencies; creating a new graph per invocation does not justify
           relocation to server/lib or skipping initialization assessment.
         preparation:
           - >-
             Decide whether update-check remains a separate integration or becomes private
-            Notifications support, keeping request policy, group filtering and alert delivery
-            with that owner and job registration in boot.
+            Notifications support, keeping request policy and group filtering with that owner and job registration in boot.
           - >-
-            Preserve per-invocation configuration and error modes, live due-date reads and
-            mail dependency readiness; keep repeated checking separate from initialization.
+            Preserve per-invocation configuration and error modes and live due-date reads; keep repeated checking separate from initialization.
         reviewedAt: 59c26cfc276946844e0694416ead8549eb637479
         sources:
           - core/server/services/update-check/index.js
           - core/server/services/update-check/update-check-service.js
           - core/server/services/update-check/jobs/update-check-job.ts
-          - core/server/services/notifications/notification-email.ts
           - core/server/services/jobs-service/register-job-handlers.ts
           - core/boot.js
     entryPoints:
       - update-check/index.js
     notes: >-
-      Ownership needs review: the checker owns remote request policy, persisted check timing,
-      notification-group filtering and administrator alert delivery. Notifications is a possible
+      Ownership needs review: the checker owns remote request policy, persisted check timing
+      and notification-group filtering. Notifications is a possible
       owner, but consuming its API does not establish ownership. Per-call construction alone
       is not a reason to relocate. Boot owns job registration and scheduling; preserve a
       repeatable check operation and its dependency, readiness and error contracts at either
@@ -7533,16 +7483,14 @@ services:
           - test/unit/server/services/update-check/jobs/update-check-jobs.test.ts
       construction:
         summary: >-
-          Every invocation passing the environment/force gate constructs GhostMailer, its
-          configured transport, NotificationEmailService and UpdateCheckService. The persisted
-          next_update_check gate runs afterwards, so an early check still constructs these
-          objects. The checker captures internal settings read/edit, users browse and
-          notifications add pipeline functions. Only the root constructs the checker in
+          Every invocation passing the environment/force gate constructs UpdateCheckService.
+          The persisted next_update_check gate runs afterwards, so an early check still
+          constructs it. The checker captures internal settings read/edit and notifications
+          add pipeline functions. Only the root constructs the checker in
           runtime code; unit tests also construct it directly.
         sources:
           - core/server/services/update-check/index.js
           - core/server/services/update-check/update-check-service.js
-          - core/server/lib/mail/ghost-mailer.js
           - core/server/api/endpoints/index.js
         tests: []
       consumers:
@@ -7551,8 +7499,7 @@ services:
           awaits it with rethrowErrors true on the shared default jobs lane. The current
           in-memory backend invokes that handler in-process; no separate update-check worker,
           CLI or HTTP consumer was found. The checker itself calls API pipelines with internal
-          context to read/write the due date, resolve active Owner/Administrator recipients
-          for alerts and store notifications. Alerts await notification email before storage.
+          context to read/write the due date and store notifications.
         sources:
           - core/boot.js
           - core/server/services/jobs-service/register-job-handlers.ts
@@ -7560,7 +7507,6 @@ services:
           - core/server/adapters/jobs/InMemoryJobsBackend.ts
           - core/server/services/update-check/update-check-service.js
           - core/server/api/endpoints/settings.js
-          - core/server/api/endpoints/users.js
           - core/server/api/endpoints/notifications.js
         tests:
           - test/unit/server/services/jobs-service/register-job-handlers.test.ts
@@ -7573,20 +7519,19 @@ services:
           it reaches update-check after recovery, other schedules and ActivityPub. scheduleJobs
           awaits a random daily recurring registration before optionally enqueueing a forced
           boot check. Enqueue completion does not wait for checking. There is no root readiness
-          guard; direct calls rely on initialized API/settings and mail dependencies.
+          guard; direct calls rely on initialized API/settings dependencies.
         sources:
           - core/boot.js
           - core/server/services/update-check/index.js
           - core/server/services/jobs-service/jobs-service.ts
-          - core/server/lib/mail/ghost-mailer.js
         tests:
           - test/unit/server/services/update-check/schedule-update-check.test.ts
           - test/unit/boot/init-background-services.test.ts
           - test/integration/jobs/update-check.test.ts
       lifetime:
         summary: >-
-          The root retains no checker or local scheduling flag. Repeated calls create fresh
-          collaborators; concurrent checks have no local exclusion and share the persisted due
+          The root retains no checker or local scheduling flag. Repeated calls create a fresh
+          checker; concurrent checks have no local exclusion and share the persisted due
           date and notifications. Repeated scheduling generates another cron and repeats a
           forced enqueue. The in-memory jobs backend keeps the first recurring schedule per
           type until shutdown clears it. Jobs init reuses its instance and clears handlers;
@@ -7605,21 +7550,16 @@ services:
         summary: >-
           Invocation defaults reread forceUpdate and endpoint; explicit options override them.
           Without forceUpdate only config environments production/development pass. A checker
-          captures endpoint, notification groups, site URL, version and error policy, then
+          captures endpoint, notification groups, version and error policy, then
           reads next_update_check per check; force also bypasses that due-date gate. Requests
           use GET with only ghost_version in the query and a one-second request timeout; this
           root has no privacy flag gate. Custom notifications match configured groups plus all.
-          Mail transport/options are read at construction; recipients and mail template site
-          details are resolved when sending. scheduleJobs separately rereads forceUpdate.
+          scheduleJobs separately rereads forceUpdate.
         sources:
           - core/server/services/update-check/index.js
           - core/server/services/update-check/update-check-service.js
           - core/shared/config/helpers.ts
           - core/shared/config/defaults.json
-          - core/server/lib/mail/ghost-mailer.js
-          - core/server/lib/mail/index.js
-          - core/server/lib/mail/email-content-generator.js
-          - core/server/services/notifications/notification-email.ts
         tests:
           - test/unit/server/services/update-check.test.js
           - test/unit/server/services/update-check/schedule-update-check.test.ts
@@ -7629,32 +7569,25 @@ services:
         summary: >-
           Jobs owns recurring timers and queued deliveries. Boot registers jobs shutdown with
           the configured timeout; the in-memory backend clears timers, drops waiting jobs and
-          waits for active handlers until that deadline, without cancelling their requests or
-          sends. The root awaits check, which normally awaits request, settings writes and
-          sequential notification/email work. Each allowed invocation owns a mail transport,
-          but neither the root nor GhostMailer exposes disposal. The request function and
-          template generator are shared imports; no update-check cancellation hook exists.
+          waits for active handlers until that deadline, without cancelling their requests.
+          The root awaits check, which normally awaits request, settings writes and
+          sequential notification work. The request function is a shared import; no
+          update-check cancellation hook exists.
         sources:
           - core/boot.js
           - core/server/services/jobs-service/jobs-service.ts
           - core/server/adapters/jobs/InMemoryJobsBackend.ts
           - core/server/services/update-check/index.js
           - core/server/services/update-check/update-check-service.js
-          - core/server/lib/mail/ghost-mailer.js
-          - core/server/lib/mail/index.js
-          - core/server/services/notifications/notification-email.ts
         tests:
           - test/unit/server/adapters/jobs/in-memory-jobs-backend.test.ts
           - test/unit/server/services/jobs-service/jobs-service.test.ts
-          - test/unit/server/services/notifications/notification-email.test.ts
       failures:
         summary: >-
           Scheduling failures reject to boot, which logs and continues to later background
           services. A request 404 becomes an empty result with a next-day due date. Other
           check errors call updateCheckError: it starts an unawaited next-day settings edit,
-          annotates/logs the error and rethrows only when configured. Default alert recipient
-          or send errors log and continue to notification storage; job mode rethrows and stops
-          that check. Successful responses write the due date before notification work, so a
+          annotates/logs the error and rethrows only when configured. Successful responses write the due date before notification work, so a
           later failure can leave partial state. Constructor failures bypass the checker
           error handler. Jobs logs/reports
           propagated delivery errors; its in-memory backend catches them and continues other
@@ -7693,12 +7626,10 @@ services:
         error annotation and rethrow, not timestamp persistence or failed writes.
       - >-
         Characterize request timeout/404/malformed/error responses, settings and notification
-        write failures, invalid notification groups, and alert lookup/render/send failures in
-        default and job modes. Successful job integration and helper-level rethrow tests do not
+        write failures and invalid notification groups in default and job modes. Successful job integration and helper-level rethrow tests do not
         prove that the real handler reports a failed update check or preserves later work.
       - >-
-        Decide ownership and disposal for per-check mail transports and in-flight HTTP/email
-        work, including shutdown timeout and late completion. Existing tests do not prove
+        Decide ownership and disposal for in-flight HTTP work, including shutdown timeout and late completion. Existing tests do not prove
         transport release or cancellation, and the one-second request option is not evidence
         of an overall deadline or of dependency-level retry/socket cleanup behavior.
   url:

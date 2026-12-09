@@ -18,6 +18,7 @@ import {
 } from '@/helpers/environment/constants';
 import { EgressMonitor } from '@/helpers/environment/service-managers/egress-monitor';
 import { execFileSync } from 'node:child_process';
+import { isIP } from 'node:net';
 import { isTinybirdAvailable } from '@/helpers/environment/service-availability';
 import { readFile } from 'fs/promises';
 import type { Container, ContainerCreateOptions } from 'dockerode';
@@ -67,6 +68,7 @@ export class GhostManager {
   private gatewayContainer: Container | null = null;
   private gatewayPort: number | null = null;
   private egressMonitor: EgressMonitor | null = null;
+  private hostGatewayAddressLookup: Promise<string> | null = null;
 
   constructor(config: GhostManagerConfig) {
     this.docker = new Docker();
@@ -88,6 +90,41 @@ export class GhostManager {
 
   private ghostImage(): string {
     return this.config.mode === 'build' ? BUILD_IMAGE : TEST_ENVIRONMENT.ghost.image;
+  }
+
+  /**
+   * The address behind Ghost's `host.docker.internal` alias. `@tryghost/request` resolves names
+   * over DNS and skips `/etc/hosts`, where Docker puts that alias on Linux, so a fake server
+   * Ghost reaches with it needs this address instead.
+   */
+  async hostGatewayAddress(): Promise<string> {
+    this.hostGatewayAddressLookup ??= this.lookUpHostGatewayAddress();
+    return this.hostGatewayAddressLookup;
+  }
+
+  private async lookUpHostGatewayAddress(): Promise<string> {
+    const container = await this.docker.createContainer({
+      Image: this.ghostImage(),
+      Entrypoint: [
+        'node',
+        '-e',
+        "require('node:dns').lookup('host.docker.internal', (err, address) => { if (err) throw err; process.stdout.write(address); })",
+      ],
+      Tty: true,
+      HostConfig: { ExtraHosts: ['host.docker.internal:host-gateway'] },
+    });
+    try {
+      await container.start();
+      await container.wait();
+      const address = (await container.logs({ stdout: true, stderr: true })).toString().trim();
+      if (!isIP(address)) {
+        throw new Error(`Could not resolve host.docker.internal: ${address}`);
+      }
+      debug('host.docker.internal resolves to', address);
+      return address;
+    } finally {
+      await container.remove({ force: true });
+    }
   }
 
   getGatewayPort(): number {

@@ -2178,6 +2178,9 @@ importers:
       '@types/express':
         specifier: 'catalog:'
         version: 4.17.25
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.8.0
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
@@ -2208,6 +2211,9 @@ importers:
       knex:
         specifier: 'catalog:'
         version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.1(@types/node@22.20.7))(supports-color@10.2.2)
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.6
       stripe:
         specifier: 8.222.0
         version: 8.222.0

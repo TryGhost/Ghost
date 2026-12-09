@@ -49,13 +49,9 @@ describe('Update Check', function () {
             read: settingsStub,
             edit: settingsStub,
           },
-          users: {
-            browse: sinon.stub().resolves(),
-          },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://localhost:2368/test',
           ghostVersion: '0.8.0',
         },
         request,
@@ -119,13 +115,9 @@ describe('Update Check', function () {
             read: updateCheckDelayPassed,
             edit: settingsStub,
           },
-          users: {
-            browse: sinon.stub().resolves(),
-          },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://example.com',
           ghostVersion: '5.3.4',
         },
         request,
@@ -164,16 +156,12 @@ describe('Update Check', function () {
             read: settingsStub,
             edit: settingsStub,
           },
-          users: {
-            browse: sinon.stub().resolves(),
-          },
           posts: {
             browse: postsBrowseStub,
           },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://localhost:2368/test',
           ghostVersion: '4.0.0',
         },
         request,
@@ -211,11 +199,9 @@ describe('Update Check', function () {
       const updateCheckService = new UpdateCheckService({
         api: {
           settings: { read: settingsStub, edit: settingsStub },
-          users: { browse: sinon.stub().resolves({ users: [] }) },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://localhost:2368/test',
           ghostVersion: '4.0.0',
           forceUpdate: true,
         },
@@ -292,17 +278,6 @@ describe('Update Check', function () {
         );
 
       const notificationsAPIAddStub = sinon.stub().resolves();
-      const usersBrowseStub = sinon.stub().resolves({
-        users: [
-          {
-            roles: [
-              {
-                name: 'Owner',
-              },
-            ],
-          },
-        ],
-      });
 
       const updateCheckService = new UpdateCheckService({
         api: {
@@ -310,16 +285,12 @@ describe('Update Check', function () {
             read: settingsStub,
             edit: settingsStub,
           },
-          users: {
-            browse: usersBrowseStub,
-          },
           notifications: {
             add: notificationsAPIAddStub,
           },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://localhost:2368/test',
           ghostVersion: '0.8.0',
         },
         request,
@@ -336,38 +307,18 @@ describe('Update Check', function () {
       assert.equal(targetNotification.top, notification.messages[0].top);
       assert.equal(targetNotification.type, 'info');
       assert.equal(targetNotification.message, notification.messages[0].content);
-
-      // No site data is collected, so a non-alert notification never
-      // triggers a users.browse - that only happens in the alert branch.
-      sinon.assert.notCalled(usersBrowseStub);
     });
 
     it('preserves custom flag value from update check response', async function () {
       const notificationsAPIAddStub = sinon.stub().resolves();
-      const usersBrowseStub = sinon.stub().resolves({
-        users: [
-          {
-            roles: [
-              {
-                name: 'Owner',
-              },
-            ],
-          },
-        ],
-      });
 
       const updateCheckService = new UpdateCheckService({
         api: {
-          users: {
-            browse: usersBrowseStub,
-          },
           notifications: {
             add: notificationsAPIAddStub,
           },
         },
-        config: {
-          siteUrl: 'https://localhost:2368/test',
-        },
+        config: {},
         request: requestStub,
       });
 
@@ -386,85 +337,6 @@ describe('Update Check', function () {
       assert.equal(notificationsAPIAddStub.callCount, 1);
       const targetNotification = notificationsAPIAddStub.args[0][0].notifications[0];
       assert.equal(targetNotification.custom, 0);
-    });
-
-    it('should send an email for critical notification', async function () {
-      const notification = {
-        id: 1,
-        messages: [
-          {
-            id: crypto.randomUUID(),
-            version: 'custom1',
-            content: '<p>Critical message. Upgrade your site!</p>',
-            dismissible: false,
-            top: true,
-            type: 'alert',
-          },
-        ],
-      };
-
-      nock('https://updates.ghost.org')
-        .get('/')
-        .query(true)
-        .reply(200, JSON.stringify({ notifications: [notification] }), {
-          'Content-Type': 'application/json',
-        });
-
-      const notificationsAPIAddStub = sinon.stub().resolves();
-      const emailSendStub = sinon.stub().resolves();
-      const usersBrowseStub = sinon.stub().resolves({
-        users: [
-          {
-            email: 'jbloggs@example.com',
-            roles: [
-              {
-                name: 'Owner',
-              },
-            ],
-          },
-        ],
-      });
-
-      const updateCheckService = new UpdateCheckService({
-        api: {
-          settings: {
-            read: settingsStub,
-            edit: settingsStub,
-          },
-          users: {
-            browse: usersBrowseStub,
-          },
-          notifications: {
-            add: notificationsAPIAddStub,
-          },
-        },
-        config: {
-          checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'http://127.0.0.1:2369',
-          ghostVersion: '0.8.0',
-        },
-        request,
-        notificationEmailService: { send: emailSendStub },
-      });
-
-      await updateCheckService.check();
-
-      // users.browse is called once, in the alert branch, to look up
-      // the admin recipients for the critical alert email.
-      sinon.assert.calledOnce(usersBrowseStub);
-
-      sinon.assert.calledOnce(emailSendStub);
-      assert.deepEqual(emailSendStub.args[0][0].to, ['jbloggs@example.com']);
-      assert.equal(
-        emailSendStub.args[0][0].subject,
-        'Action required: Critical alert from Ghost instance http://127.0.0.1:2369',
-      );
-      assert.equal(emailSendStub.args[0][0].content, '<p>Critical message. Upgrade your site!</p>');
-
-      sinon.assert.calledOnce(notificationsAPIAddStub);
-      const addedNotification = notificationsAPIAddStub.args[0][0].notifications[0];
-      assert.equal(addedNotification.type, 'alert');
-      assert.equal(addedNotification.message, '<p>Critical message. Upgrade your site!</p>');
     });
 
     it('not create a notification if the check response has no messages', async function () {
@@ -489,26 +361,12 @@ describe('Update Check', function () {
             read: settingsStub,
             edit: settingsStub,
           },
-          users: {
-            browse: sinon.stub().resolves({
-              users: [
-                {
-                  roles: [
-                    {
-                      name: 'Owner',
-                    },
-                  ],
-                },
-              ],
-            }),
-          },
           notifications: {
             add: notificationsAPIAddStub,
           },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://localhost:2368/test',
           ghostVersion: '0.8.0',
         },
         request,
@@ -548,7 +406,7 @@ describe('Update Check', function () {
           content: 'Critical security update.',
           top: true,
           dismissible: false,
-          type: 'alert',
+          type: 'error',
         },
       ],
       created_at: '2026-06-04T21:15:00.000Z',
@@ -560,20 +418,13 @@ describe('Update Check', function () {
       return new UpdateCheckService({
         api: {
           settings: { read: settingsStub, edit: settingsStub },
-          users: {
-            browse: sinon.stub().resolves({
-              users: [{ email: 'a@b.c', roles: [{ name: 'Owner' }] }],
-            }),
-          },
           notifications: { add: notificationsAddStub },
         },
         config: {
           checkEndpoint: 'https://updates.ghost.org',
-          siteUrl: 'https://localhost:2368/test',
           ghostVersion: '6.44.0',
         },
         request,
-        notificationEmailService: { send: sinon.stub().resolves() },
       });
     }
 

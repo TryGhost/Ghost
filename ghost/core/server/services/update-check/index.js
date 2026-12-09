@@ -1,13 +1,11 @@
 const api = require('../../api').endpoints;
 const config = require('../../../shared/config');
 const logging = require('@tryghost/logging');
-const urlUtils = require('../../../shared/url-utils').default;
 const UpdateCheckJob = require('./jobs/update-check-job').default;
 
 const request = require('@tryghost/request');
 const ghostVersion = require('@tryghost/version');
 const UpdateCheckService = require('./update-check-service');
-const { NotificationEmailService } = require('../notifications/notification-email');
 
 /**
  * Initializes and triggers update check
@@ -35,23 +33,11 @@ module.exports = async ({
     }
   }
 
-  const mailService = require('../../lib/mail');
-  const ghostMailer = new mailService.GhostMailer();
-
-  const notificationEmailService = new NotificationEmailService({
-    mailer: ghostMailer,
-    generateEmailContent: mailService.utils.generateContent,
-    getSiteUrl: () => urlUtils.urlFor('home', true),
-  });
-
   const updateChecker = new UpdateCheckService({
     api: {
       settings: {
         read: api.settings.read,
         edit: api.settings.edit,
-      },
-      users: {
-        browse: api.users.browse,
       },
       notifications: {
         add: api.notifications.add,
@@ -60,13 +46,11 @@ module.exports = async ({
     config: {
       checkEndpoint: updateCheckUrl,
       notificationGroups: config.get('notificationGroups'),
-      siteUrl: urlUtils.urlFor('home', true),
       forceUpdate,
       ghostVersion: ghostVersion.original,
       rethrowErrors,
     },
     request,
-    notificationEmailService,
   });
 
   await updateChecker.check();

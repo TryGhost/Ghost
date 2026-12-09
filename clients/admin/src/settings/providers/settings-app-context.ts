@@ -26,11 +26,6 @@ export type Sorting = {
   direction?: string;
 };
 
-export interface UpgradeStatusType {
-  isRequired: boolean;
-  message: string;
-}
-
 /** A section an `?open` link asked to open, waiting for that section to take it. */
 export interface OpenSectionRequest {
   section: string;
@@ -40,7 +35,6 @@ export interface SettingsAppContextType {
   officialThemes: OfficialTheme[];
   zapierTemplates: ZapierTemplate[];
   search: SearchService;
-  upgradeStatus?: UpgradeStatusType;
   sortingState?: Sorting[];
   setSortingState?: (sortingState: Sorting[]) => void;
   offersShowArchived: boolean;
@@ -75,8 +69,6 @@ export const useSettingsApp = () => useContext(SettingsAppContext);
 export const useOfficialThemes = () => useSettingsApp().officialThemes;
 
 export const useSearch = () => useSettingsApp().search;
-
-export const useUpgradeStatus = () => useSettingsApp().upgradeStatus;
 
 export const useSortingState = () => {
   const { sortingState, setSortingState } = useSettingsApp();
