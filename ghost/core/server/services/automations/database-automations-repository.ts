@@ -641,6 +641,7 @@ function getRunHistoryStatus(steps: AutomationRunHistoryStep[]): AutomationRunHi
       case 'member changed status':
       case 'member changed tier':
       case 'member label removed':
+      case 'member left segment':
       case 'member unsubscribed':
         if (status !== 'in_progress') {
           status = 'exited_early';
