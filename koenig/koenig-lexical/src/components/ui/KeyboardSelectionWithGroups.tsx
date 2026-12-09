@@ -9,7 +9,7 @@ const Group = ({children}: {children: React.ReactNode}) => {
 };
 
 export interface GroupItem {
-    value?: string | null;
+    value: string | null;
 }
 
 export interface GroupData<T extends GroupItem = GroupItem> {
