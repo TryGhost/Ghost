@@ -11,12 +11,15 @@
   ],
   // Keep Renovate's own concurrency guardrails in place. The shared preset
   // extends :disableRateLimiting (prConcurrentLimit: 0, prHourlyLimit: 0),
-  // so these override that unlimited default. The true "no more than 10
-  // open Renovate PRs" cap is enforced in .github/workflows/renovate.yml
+  // so these override that unlimited default. The real open Renovate PR cap
+  // (RENOVATE_OPEN_PR_CAP) is enforced in .github/workflows/renovate.yml
   // because Renovate's vulnerability-alert path can bypass these limits and
   // because we need the cap to be based on the live GitHub PR count.
-  prConcurrentLimit: 10,
-  branchConcurrentLimit: 10,
+  // These count every open Renovate PR or branch, including the parked,
+  // edited and red PRs the workflow leaves out of its cap, so they sit
+  // above it as a backstop rather than becoming the limit that binds.
+  prConcurrentLimit: 20,
+  branchConcurrentLimit: 20,
   // Keep manually-closed immortal/grouped PRs closed unless explicitly
   // reopened from the Dependency Dashboard.
   recreateWhen: 'never',
@@ -403,6 +406,75 @@
         '@typescript-eslint/**',
         'globals',
       ],
+    },
+
+    // Test, lint, format and type-definition tooling never ships in Ghost's
+    // runtime code, so a green CI run is enough to merge it, and it doesn't
+    // need one PR (one ~200 runner-minute CI run and one production deploy)
+    // per update. Over six weeks these were 35 of 168 Renovate PRs. One
+    // weekend PR takes the week's non-major updates together. Majors keep
+    // their own PRs and dashboard approval. Trade-off: one update that needs
+    // a fix holds the whole group until someone fixes or drops it.
+    //
+    // Placed after the pairing and Lint stack rules so it takes their
+    // non-major updates (the jest/supertest/sinon pairs move together here);
+    // the type packages whose runtime ships keep pairing with it. The
+    // react17/tailwind3 catalog lanes are excluded so they keep their own
+    // PRs and weekday schedule (their later rules restore only groupName).
+    // Overrides stay out: they change resolution workspace-wide and need
+    // review.
+    {
+      description: 'Weekly group for non-major test, lint and type tooling updates',
+      matchDatasources: ['npm'],
+      matchDepTypes: ['!pnpm.overrides', '!pnpm.catalog.react17', '!pnpm.catalog.tailwind3'],
+      matchUpdateTypes: ['minor', 'patch'],
+      matchPackageNames: [
+        // Test runners and helpers
+        'vitest',
+        '@vitest/**',
+        'vitest-browser-react',
+        '@playwright/test',
+        'playwright',
+        '@testing-library/**',
+        'msw',
+        'nock',
+        'jest',
+        'supertest',
+        'sinon',
+        // Type definitions
+        '@types/**',
+        '!@types/react',
+        '!@types/react-dom',
+        '!@types/express',
+        '!@types/dockerode',
+        '!@types/nodemailer',
+        // Lint and format
+        'eslint',
+        '@eslint/**',
+        'eslint-plugin-*',
+        '!eslint-plugin-storybook',
+        'typescript-eslint',
+        '@typescript-eslint/**',
+        'globals',
+        'oxlint',
+        'oxfmt',
+        '@oxlint/**',
+        'prettier',
+        'stylelint',
+        'html-validate',
+        'markdownlint-cli2',
+        'remark-cli',
+        'remark-validate-links',
+        // Repo checks and hooks
+        'knip',
+        'dependency-cruiser',
+        'lint-staged',
+        'shell-quote',
+        'secretlint',
+        '@secretlint/**',
+      ],
+      groupName: 'Test and lint tooling',
+      schedule: ['* * * * 0,6'],
     },
 
     // Split the broad shared TryGhost group into smaller logical lanes so
