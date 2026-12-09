@@ -417,7 +417,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { withErrorCapture } = require('./server/adapters/scheduling/error-capture');
 
   const assert = require('node:assert/strict');
-  const metrics = require('@tryghost/metrics');
   const db = require('./server/data/db');
   const models = require('./server/models');
   const urlUtils = require('./shared/url-utils').default;
@@ -486,7 +485,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       giftDeliveryService,
       membersRepository: members.api.members,
       models,
-      metrics,
+      metrics: site.metrics,
       prometheusClient,
       settingsCache,
     }),
@@ -687,9 +686,9 @@ async function initBackgroundServices({ config }) {
  * @param {boolean} [options.server]
  * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
  *   builds, as one function per instance. Boot calls each at the phase where its result
- *   becomes valid: the logger and adapter manager in step 0, once config has loaded, and
- *   `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger, the
- *   adapter manager and the shared modules' interfaces. The object goes no further than this
+ *   becomes valid: the logger, metrics and adapter manager in step 0, once config has loaded,
+ *   and `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger,
+ *   metrics, the adapter manager and the shared modules' interfaces. The object goes no further than this
  *   function.
  * @returns {Promise<object>} ghostServer
  */
@@ -731,11 +730,12 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     }
 
     // Logging is also used absolutely everywhere. The caller's composition
-    // provides the logger before anything loads @tryghost/logging, which then
-    // returns this same instance.
+    // provides the logger and then metrics before anything loads
+    // @tryghost/logging or @tryghost/metrics, which then return these same
+    // instances.
     debug('Begin: Load logging');
     logging = composition.provideLogger();
-    metrics = require('@tryghost/metrics');
+    metrics = composition.provideMetrics();
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
     debug('End: Load logging');
@@ -748,7 +748,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     // shared modules' interfaces, such as `limits`; nothing before it may read
     // them from site.
     debug('Begin: Site dependencies');
-    site = { logging, adapterManager: composition.provideAdapterManager() };
+    site = { logging, metrics, adapterManager: composition.provideAdapterManager() };
     // Transitional: exists until every recorded reader receives the instance as an argument.
     // Delete when no reader needs this registration.
     require('./legacy-registry').registerAdapterManager(site.adapterManager);

@@ -2,6 +2,7 @@ import type { BootComposition } from '../core/boot-composition';
 import { provideAdapterManager } from './adapters';
 import { startBetterAuth } from './better-auth';
 import { provideLogger } from './logging';
+import { provideMetrics } from './metrics';
 import { startShared } from './shared';
 
 /** The parts of Ghost to start, as `core/boot.js` accepts them. */
@@ -18,6 +19,7 @@ export interface BootOptions {
  */
 export const composition = {
   provideLogger,
+  provideMetrics,
   provideAdapterManager,
   startShared,
   startBetterAuth,

@@ -19,7 +19,7 @@ application. See [boot phases](../../docs/codebase/application-layers.md#boot-ph
 ## The composition object
 
 `composition` in [`index.ts`](index.ts) holds one named function per thing
-bootstrap builds, such as `provideLogger` and `provideAdapterManager`. Core
+bootstrap builds, such as `provideLogger`, `provideMetrics` and `provideAdapterManager`. Core
 declares its type, `BootComposition`, in
 [`core/boot-composition.ts`](../core/boot-composition.ts), and `composition`
 `satisfies` it. They are functions rather than built instances because each
@@ -113,6 +113,29 @@ exists only because code still loads `@tryghost/logging` directly: it registers
 the logger as the one that import returns, throws if a direct import built the
 thread's logger first, and returns the registered logger on repeat calls.
 Delete it when no code in `ghost/` loads `@tryghost/logging` directly.
+
+## Metrics
+
+[`metrics.ts`](metrics.ts) composes Ghost's metrics instance, which ships
+metrics and tracing spans. `provideMetrics()` builds it with Foundation's
+`createMetrics()` from the options in [`loggingrc.js`](../loggingrc.js), whose
+`metrics` section holds the transports and the `siteId`, `domain` and
+`version` metadata. It builds the instance the first time it is called in a
+thread and returns the same one on every later call. `core/boot.js` calls it
+through `composition` straight after the logger, before `shared/flush.ts` and
+anything else loads `@tryghost/metrics`, and hands it to the services that
+take it as `site.metrics`, such as editor presence. Ghost's test setup files
+call it beside `provideLogger()`.
+
+[`legacy-metrics-bridge.ts`](legacy-metrics-bridge.ts) is the logging bridge's
+twin for code that still loads `@tryghost/metrics` directly, such as the
+tracer in `core/server/lib/tracing/`: it registers the instance as the one
+that import returns, throws if a direct import built the thread's instance
+first, and returns the registered instance on repeat calls. Delete it when no
+code in `ghost/` loads `@tryghost/metrics` directly.
+
+Ghost's job workers do not boot, so a worker that loads `@tryghost/metrics`
+builds its own instance from `loggingrc.js`, as before.
 
 ## Adapters
 
@@ -265,9 +288,10 @@ have no exceptions. These do, and each says when it goes:
   part. Those entries go when PLA-704 moves it to `ghost/shared/`; see
   [Better Auth](#better-auth).
 
-The [legacy logging bridge](#logging) is not an import exception, but it exists
-for the same reason and goes when no code in `ghost/` loads `@tryghost/logging`
-directly.
+The [legacy logging bridge](#logging) and the
+[legacy metrics bridge](#metrics) are not import exceptions, but they exist for
+the same reason and each goes when no code in `ghost/` loads
+`@tryghost/logging` or `@tryghost/metrics` respectively.
 
 The [default boundary scan](../../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
 does not start from `ghost/test/`, `ghost/MigratorConfig.mts` or `tools/gx`.
