@@ -1,5 +1,5 @@
 interface SpinnerProps {
-    size?: 'mini' | string;
+    size?: 'mini';
 }
 
 export function Spinner({size}: SpinnerProps) {
