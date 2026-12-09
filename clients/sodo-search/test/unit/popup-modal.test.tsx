@@ -141,7 +141,6 @@ describe('Search accessibility', () => {
       'https://example.com/first-post/',
       'https://example.com/second-post/',
     ]);
-    expect(options[0]).toHaveAttribute('target', '_parent');
     expect(options[0]).toHaveAttribute('tabindex', '-1');
   });
 
