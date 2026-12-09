@@ -190,7 +190,7 @@ const triggerTitles = {
   paid_subscription_started: 'Signed up',
   paid_subscription_changed: 'Signed up',
   label_added: 'Label added',
-  segment_entered: 'Signed up',
+  segment_entered: 'Entered segment',
 } as const satisfies Record<TriggerType, string>;
 
 const triggerTitle = (triggerType: TriggerType | undefined): string =>
