@@ -166,6 +166,27 @@ describe('createSaveEngine', () => {
       expect(second.snapshot).toMatchObject({ isDirty: false, updatedAt: server.updatedAt });
     });
 
+    it('sends no background or leave save while the caller knows the server is ahead', async () => {
+      let behind = false;
+      const h = setup({}, { behind: () => behind });
+
+      void h.engine.dispatch('autosave');
+      behind = true;
+      await vi.advanceTimersByTimeAsync(TIMED_SAVE_INTERVAL_MS);
+      expect(h.execute).not.toHaveBeenCalled();
+      await expect(h.engine.dispatch('field')).resolves.toEqual({
+        kind: 'dropped',
+        reason: 'conflict',
+      });
+      await expect(h.engine.leaveRequested()).resolves.toBe('confirm');
+      expect(h.execute).not.toHaveBeenCalled();
+      expect(h.engine.getState()).toEqual({ kind: 'idle' });
+
+      void h.engine.dispatch('explicit');
+      await flush();
+      expect(h.execute).toHaveBeenCalledTimes(1);
+    });
+
     it('only lifts a conflict for a non-empty replacement collision token', async () => {
       const h = setup();
       void h.engine.dispatch('explicit');
