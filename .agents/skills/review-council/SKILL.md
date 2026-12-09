@@ -44,7 +44,17 @@ and replace a reviewer that has stopped with a new session on a model from a
 provider the other reviewer does not use. Archive both sessions once the
 verdict has been reported to you.
 
-A verdict covers the head commit the council reviewed, and no other.
+A verdict covers the head commit the council reviewed, and no other. One kind
+of fix needs no new council: when the verdict is Changes needed and every
+blocking finding is about wording, check the fix yourself. Wording is a comment,
+a document, a test's name or the PR description. Confirm that:
+
+- the commits since the reviewed head change only the wording the verdict
+  named, and nothing that runs;
+- each statement the verdict named is now true of the code.
+
+Then report the PR with both heads: the one the council reviewed and the one
+you checked. A fix that changes anything else needs a new pair.
 
 ## Review as a council member
 
