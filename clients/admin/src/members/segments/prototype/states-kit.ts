@@ -4,6 +4,7 @@ export { SegmentBuilderInline, StatesData, StatesScope } from './states-componen
 export { SegmentList } from '@/members/segments/segment-list';
 export { ALL_SEGMENT_SUGGESTIONS } from '@/members/segments/segment-suggestions';
 export { SegmentTriggersAutomationsText } from '@/members/segments/delete-segment-dialog';
+export { SegmentAutomationChangesText } from '@/members/segments/update-segment-dialog';
 export { UsedIn } from '@/members/segments/used-in';
 export { SegmentPicker as SegmentPickerV1 } from './v1/segment-picker';
 export { SegmentPicker as SegmentPickerV3 } from './v3/segment-picker';

@@ -532,16 +532,16 @@ const UpdateSegmentExample: React.FC<React.PropsWithChildren> = ({ children }) =
   </InlineAlertDialog>
 );
 
-const EditInAutomationExample: React.FC = () => {
-  const [automation] = kit.useStandInAutomations(1);
+const EditInAutomationExample: React.FC<{ count?: number }> = ({ count = 1 }) => {
+  const automations = kit.useStandInAutomations(count);
   return (
     <UpdateSegmentExample>
-      <p>
-        <strong>{kit.VIPS.name}</strong> is the trigger for the active automation{' '}
-        <strong>{automation?.name}</strong>. About <strong>{formatNumber(EDIT.entering)}</strong>{' '}
-        members who start matching will be enrolled, and{' '}
-        <strong>{formatNumber(EDIT.leaving)}</strong> who stop matching will leave it early.
-      </p>
+      <kit.SegmentAutomationChangesText
+        automations={automations}
+        segmentName={kit.VIPS.name}
+        starting={EDIT.entering}
+        stopping={EDIT.leaving}
+      />
     </UpdateSegmentExample>
   );
 };
@@ -571,8 +571,12 @@ const EDIT_CASES: (Case & { render: () => React.ReactNode })[] = [
     ),
   },
   {
-    name: 'In use by an automation',
+    name: 'In use by 1 automation',
     render: () => <EditInAutomationExample />,
+  },
+  {
+    name: 'In use by 3 automations',
+    render: () => <EditInAutomationExample count={3} />,
   },
 ];
 

@@ -20,6 +20,7 @@ import type { AutomationDetail } from '@tryghost/admin-x-framework/api/automatio
 import { detail } from './run-history.test-utils';
 import { performanceBoot } from './run-list.test-utils';
 import { buildTriggerRules } from './utils/trigger-rules';
+import { setFakeSegmentSaves } from '@/members/segments/prototype/fake-automation-saves';
 
 const labs = { automations: true };
 const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -539,6 +540,8 @@ describe('New automation', () => {
 
   for (const action of ['Save', 'Publish'] as const) {
     it(`validates segment selection before ${action.toLowerCase()} and keeps the draft when Core rejects the trigger`, async () => {
+      // Prototype: otherwise the save is kept in the browser rather than sent to Core.
+      setFakeSegmentSaves(false);
       fakeAutomations([]);
       const createAutomation = fakeAdminEndpoint(
         'POST',
