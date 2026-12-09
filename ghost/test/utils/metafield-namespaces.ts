@@ -10,12 +10,15 @@ const SHOP = NamespaceSchema.parse('shop');
  */
 export function registerShop(): () => void {
   const metafields: typeof import('../../core/server/services/members-metafields') = require('../../core/server/services/members-metafields');
+  const {
+    GHOST,
+  }: typeof import('../../core/server/services/members-metafields/metafields/parties') = require('../../core/server/services/members-metafields/metafields/parties');
   const { namespaces } = metafields.booted();
   namespaces.register({
     namespace: SHOP,
     owner: { kind: 'app', installationId: '6600000000000000000000f1' },
     limits: [],
-    grants: [{ party: metafields.GHOST, level: 'write' }],
+    grants: [{ party: GHOST, level: 'write' }],
   });
   return () => namespaces.unregister(SHOP);
 }

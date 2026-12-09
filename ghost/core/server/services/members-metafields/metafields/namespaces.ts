@@ -2,7 +2,8 @@ import errors from '@tryghost/errors';
 import { unreachable } from '#support/errors';
 import type { Namespace } from '@tryghost/metafield-types/identity';
 import { MEMBER_ACCESS, type MemberAccess } from '@tryghost/metafield-types';
-import { isParty, isSameParty, type Party, type Requester } from './parties';
+import type { Principal } from '../../../auth/principal';
+import { isSameParty, partyOf, type Party } from './parties';
 
 /**
  * Whether a namespace can be used at all. While it can't, each of its fields reads as archived
@@ -94,22 +95,22 @@ export interface Namespaces {
    * allow, in that order, so a requester who may not manage the namespace learns nothing of its
    * limits.
    */
-  assertChangeable(requester: Requester, namespace: Namespace): Promise<void>;
+  assertChangeable(principal: Principal, namespace: Namespace): Promise<void>;
   /** Refuses adding `adding` fields to the `held` the namespace already has. */
   assertRoom(namespace: Namespace, held: number, adding: number): Promise<void>;
   /**
-   * What `requester` may read in each registered namespace. Nobody reads a field in a namespace
+   * What `principal` may read in each registered namespace. Nobody reads a field in a namespace
    * nobody registered, so none is listed.
    */
-  readable(requester: Requester): NamespaceGrant[];
-  /** Whether `requester` may read `field`, by its namespace's grant, whatever the field's status. */
+  readable(principal: Principal): NamespaceGrant[];
+  /** Whether `principal` may read `field`, by its namespace's grant, whatever the field's status. */
   canRead(
-    requester: Requester,
+    principal: Principal,
     field: { namespace: Namespace; memberAccess: MemberAccess },
   ): boolean;
-  /** Whether `requester` may write the values of `field`, by its namespace's grant. */
+  /** Whether `principal` may write the values of `field`, by its namespace's grant. */
   canWrite(
-    requester: Requester,
+    principal: Principal,
     field: { namespace: Namespace; memberAccess: MemberAccess },
   ): boolean;
 }
@@ -143,22 +144,23 @@ export function createNamespaces(
   // reaches a field in a namespace nobody registered.
   const grantFor = (
     registration: NamespaceRegistration | undefined,
-    requester: Requester,
+    principal: Principal,
     needs: readonly Level[],
   ): Grant => {
     if (!registration) {
       return NONE;
     }
-    if (requester.kind === 'member') {
+    if (principal.kind === 'member') {
       return storesMemberLevel ? { fields: 'by stored level', levels: needs } : NONE;
     }
-    if (!isParty(requester)) {
+    const speaksFor = partyOf(principal);
+    if (!speaksFor) {
       return NONE;
     }
-    if (isSameParty(registration.owner, requester)) {
+    if (isSameParty(registration.owner, speaksFor)) {
       return ALL;
     }
-    const granted = registration.grants.find(({ party }) => isSameParty(party, requester));
+    const granted = registration.grants.find(({ party }) => isSameParty(party, speaksFor));
     return needs.includes(granted?.level ?? MEMBER_ACCESS.none) ? ALL : NONE;
   };
 
@@ -189,19 +191,19 @@ export function createNamespaces(
       byNamespace.delete(namespace);
     },
 
-    readable(requester) {
+    readable(principal) {
       return [...byNamespace.values()].map((registration) => ({
         namespace: registration.namespace,
-        grant: grantFor(registration, requester, READS),
+        grant: grantFor(registration, principal, READS),
       }));
     },
 
-    canRead(requester, field) {
-      return reaches(grantFor(byNamespace.get(field.namespace), requester, READS), field);
+    canRead(principal, field) {
+      return reaches(grantFor(byNamespace.get(field.namespace), principal, READS), field);
     },
 
-    canWrite(requester, field) {
-      return reaches(grantFor(byNamespace.get(field.namespace), requester, WRITES), field);
+    canWrite(principal, field) {
+      return reaches(grantFor(byNamespace.get(field.namespace), principal, WRITES), field);
     },
 
     unavailable() {
@@ -210,9 +212,10 @@ export function createNamespaces(
         .map(({ namespace }) => namespace);
     },
 
-    async assertChangeable(requester, namespace) {
+    async assertChangeable(principal, namespace) {
       const registration = owned(namespace);
-      if (!isParty(requester) || !isSameParty(registration.owner, requester)) {
+      const speaksFor = partyOf(principal);
+      if (!speaksFor || !isSameParty(registration.owner, speaksFor)) {
         throw new errors.NoPermissionError({
           message: `You do not have permission to manage the fields in the "${namespace}" namespace.`,
         });

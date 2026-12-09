@@ -1,3 +1,5 @@
+import type { Principal } from '../../../auth/principal';
+
 /**
  * Who can own a namespace, or be granted its fields: Ghost, or an app installed on the site.
  *
@@ -11,13 +13,6 @@ export type Party = { kind: 'ghost' } | { kind: 'app'; installationId: string };
 /** Ghost itself, as a party. */
 export const GHOST: Party = Object.freeze({ kind: 'ghost' });
 
-/**
- * Who a read or write of metafields is for: a party, a member on their own record, or someone the
- * site doesn't know. Which record a member may reach is the API's to settle before asking, so a
- * member is a member here, whichever one it is.
- */
-export type Requester = Party | { kind: 'member' } | { kind: 'anonymous' };
-
 /** Whether two parties are the same one. */
 export function isSameParty(a: Party, b: Party): boolean {
   switch (a.kind) {
@@ -28,7 +23,17 @@ export function isSameParty(a: Party, b: Party): boolean {
   }
 }
 
-/** Whether the requester speaks for a party, rather than being a member or unknown. */
-export function isParty(requester: Requester): requester is Party {
-  return requester.kind === 'ghost' || requester.kind === 'app';
+/** The party a principal speaks for, or null for a member or an anonymous request. */
+export function partyOf(principal: Principal): Party | null {
+  switch (principal.kind) {
+    case 'user':
+    case 'integration':
+    case 'internal':
+      return GHOST;
+    case 'app':
+      return { kind: 'app', installationId: principal.app.id };
+    case 'member':
+    case 'anonymous':
+      return null;
+  }
 }

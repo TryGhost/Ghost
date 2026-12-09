@@ -52,7 +52,7 @@ import {
 } from './changes';
 import type { MetafieldsTracking } from './tracking';
 import { ensureTransaction } from '../../../lib/ensure-transaction';
-import type { Requester } from './parties';
+import type { Principal } from '../../../auth/principal';
 
 const MAX_KEY_ITERATIONS = 1000;
 
@@ -200,7 +200,7 @@ export class MetafieldDefinitionsService {
 
   async browse(
     options: { namespace: Namespace; filter?: Condition },
-    requester: Requester,
+    principal: Principal,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     // Whichever set comes back, it comes back in the publisher's order: filtering
@@ -214,7 +214,7 @@ export class MetafieldDefinitionsService {
       const parsed = filter.node;
       return this.list(
         this.fields.definitions(executor, {
-          requester,
+          principal,
           status: filterReferencesStatus(parsed) ? ANY_STATUS : ACTIVE_ONLY,
           namespace,
           filter: parsed,
@@ -222,7 +222,7 @@ export class MetafieldDefinitionsService {
       );
     }
     return this.list(
-      this.fields.definitions(executor, { requester, status: ACTIVE_ONLY, namespace }),
+      this.fields.definitions(executor, { principal, status: ACTIVE_ONLY, namespace }),
     );
   }
 
@@ -243,12 +243,12 @@ export class MetafieldDefinitionsService {
   async read(
     namespace: Namespace,
     key: Key,
-    requester: Requester,
+    principal: Principal,
     executor: Knex = this.knex,
   ): Promise<Definition> {
     const [field] = await this.list(
       this.fields.definitions(executor, {
-        requester,
+        principal,
         status: ANY_STATUS,
         field: { namespace, key },
       }),
@@ -274,14 +274,14 @@ export class MetafieldDefinitionsService {
    * opens its own.
    */
   async add(
-    requester: Requester,
+    principal: Principal,
     context: RequestContext,
     namespace: Namespace,
     input: unknown,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     return this.tracking.definition('create', async (attempt) => {
-      await this.namespaces.assertChangeable(requester, namespace);
+      await this.namespaces.assertChangeable(principal, namespace);
       const requestedCount = Array.isArray(input) ? input.length : 0;
 
       const parsed = this.inputs.add.safeParse(input);
@@ -431,14 +431,14 @@ export class MetafieldDefinitionsService {
    * opens its own.
    */
   async reorder(
-    requester: Requester,
+    principal: Principal,
     context: RequestContext,
     namespace: Namespace,
     input: unknown,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     return this.tracking.definition('reorder', async () => {
-      await this.namespaces.assertChangeable(requester, namespace);
+      await this.namespaces.assertChangeable(principal, namespace);
       const parsed = ReorderInput.safeParse(input);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -635,7 +635,7 @@ export class MetafieldDefinitionsService {
   }
 
   async edit(
-    requester: Requester,
+    principal: Principal,
     context: RequestContext,
     namespace: Namespace,
     key: Key,
@@ -643,7 +643,7 @@ export class MetafieldDefinitionsService {
     executor: Knex = this.knex,
   ): Promise<EditedDefinition> {
     return this.tracking.definition('edit', async (attempt) => {
-      await this.namespaces.assertChangeable(requester, namespace);
+      await this.namespaces.assertChangeable(principal, namespace);
       const parsed = this.inputs.edit.safeParse(input);
       if (!parsed.success) {
         throw new errors.ValidationError({
@@ -777,14 +777,14 @@ export class MetafieldDefinitionsService {
    * reversible soft state (see `edit` with a status change).
    */
   async destroy(
-    requester: Requester,
+    principal: Principal,
     context: RequestContext,
     namespace: Namespace,
     key: Key,
     executor: Knex = this.knex,
   ): Promise<void> {
     return this.tracking.definition('delete', async (attempt) => {
-      await this.namespaces.assertChangeable(requester, namespace);
+      await this.namespaces.assertChangeable(principal, namespace);
       await ensureTransaction(executor, async (trx) => {
         // Locked, so a restore that lands between this check and the delete waits, rather than
         // having the field it just restored deleted.

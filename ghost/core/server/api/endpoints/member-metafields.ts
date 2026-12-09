@@ -1,7 +1,7 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
 import { actingContext } from '../../lib/actor';
 import type { Condition } from '../../lib/filters';
-import { booted, requesterOf, changedForMembers } from '../../services/members-metafields';
+import { booted, principalOf, changedForMembers } from '../../services/members-metafields';
 import { fieldRoute, namespaceRoute } from '../../services/members-metafields/serializers';
 
 interface MemberMetafieldOptions {
@@ -52,7 +52,7 @@ const controller = {
     query(frame: ReadFrame) {
       return booted().definitions.browse(
         { ...namespaceRoute(frame.options), filter: frame.options.filter },
-        requesterOf(frame.options.context),
+        principalOf(frame.options.context),
       );
     },
   },
@@ -64,7 +64,7 @@ const controller = {
     permissions: false,
     query(frame: ReadFrame) {
       const { namespace, key } = fieldRoute(frame.options);
-      return booted().definitions.read(namespace, key, requesterOf(frame.options.context));
+      return booted().definitions.read(namespace, key, principalOf(frame.options.context));
     },
   },
 
@@ -78,7 +78,7 @@ const controller = {
     query(frame: ReadFrame) {
       return booted().values.heldValues(
         fieldRoute(frame.options),
-        requesterOf(frame.options.context),
+        principalOf(frame.options.context),
       );
     },
   },
@@ -91,7 +91,7 @@ const controller = {
     permissions: managing('add'),
     query(frame: WriteFrame) {
       return booted().definitions.add(
-        requesterOf(frame.options.context),
+        principalOf(frame.options.context),
         actingContext(frame.options.context),
         namespaceRoute(frame.options).namespace,
         frame.data.members_metafields,
@@ -106,7 +106,7 @@ const controller = {
     permissions: managing('edit'),
     query(frame: WriteFrame) {
       return booted().definitions.reorder(
-        requesterOf(frame.options.context),
+        principalOf(frame.options.context),
         actingContext(frame.options.context),
         namespaceRoute(frame.options).namespace,
         frame.data.members_metafields,
@@ -122,7 +122,7 @@ const controller = {
     async query(frame: WriteFrame) {
       const field = fieldRoute(frame.options);
       const edited = await booted().definitions.edit(
-        requesterOf(frame.options.context),
+        principalOf(frame.options.context),
         actingContext(frame.options.context),
         field.namespace,
         field.key,
@@ -155,7 +155,7 @@ const controller = {
         frame.setHeader('X-Cache-Invalidate', '/*');
       }
       await booted().definitions.destroy(
-        requesterOf(frame.options.context),
+        principalOf(frame.options.context),
         actingContext(frame.options.context),
         field.namespace,
         field.key,

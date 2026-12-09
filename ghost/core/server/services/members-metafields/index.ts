@@ -6,7 +6,7 @@ import type { MetafieldDefinitionsService } from './metafields/definitions-servi
 import { MemberMetafieldActivity } from './member-activity';
 import type { MetafieldValuesService } from './metafields/values-service';
 import { MEMBERS_RESOURCE } from './members-resource';
-export { changedForMembers } from './members-resource';
+export { A_MEMBER, changedForMembers } from './members-resource';
 import type { MetafieldBindingsService } from './metafields/bindings-service';
 import { resolveMaxDefinitions } from './config';
 import { definitionLimit } from './definition-limit';
@@ -38,10 +38,7 @@ export type { BoundField } from './metafields/bindings-service';
 export type { FieldStatus, WriteOrigin, WrittenBy } from './metafields/schema';
 export type { MetafieldChangeEvent } from './members-resource';
 
-// Which party a request speaks for decides which fields it can read and write. Every read and
-// write takes one, so a new request has to say who it is for rather than get a default.
-export { MEMBER_ACCESS, requesterOf, type MemberAccess } from './requesters';
-export { GHOST, type Party, type Requester } from './metafields/parties';
+export { principalOf } from './principal';
 
 // Three services from one module, split along aggregate boundaries rather than
 // technical layers: `definitions` owns the field definitions, which belong to the

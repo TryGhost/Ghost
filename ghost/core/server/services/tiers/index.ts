@@ -20,7 +20,7 @@ export default defineService('Tiers', ({ logging }: Pick<SiteDependencies, 'logg
   const requirements = new TierRequirements({
     knex,
     // Tiers list a requirement's fields to anyone, so a port names its field as a member reads it.
-    boundPorts: (ports, executor) => bindings.boundPorts(ports, { kind: 'member' }, executor),
+    boundPorts: (ports, executor) => bindings.boundPorts(ports, metafields.A_MEMBER, executor),
     logging,
   });
 

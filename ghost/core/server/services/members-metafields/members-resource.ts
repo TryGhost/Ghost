@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { MetafieldChangeEntry } from '@tryghost/metafield-types';
+import { memberView, type Principal } from '../../auth/principal';
 import type { NewRow, SchemaTable } from '../../lib/db-types/tables';
 import type { EditedDefinition } from './metafields/definitions-service';
 import { metafieldsRelation } from './metafields/filter';
@@ -20,6 +21,12 @@ export const MEMBERS_RESOURCE: MetafieldResource = {
   // Each field stores what its member may do with it, which a publisher sets per field.
   storesMemberLevel: true,
 };
+
+export const A_MEMBER: Principal = Object.freeze({
+  kind: 'member',
+  method: 'member_session',
+  member: memberView(''),
+});
 
 /**
  * The Member filter relation that exposes metafield values, so a member filter can ask about
@@ -42,13 +49,10 @@ export function changedForMembers(
 function readByMembers(namespaces: Pick<Namespaces, 'canRead'>, definition: Definition) {
   return (
     definition.status === FIELD_STATUS.active &&
-    namespaces.canRead(
-      { kind: 'member' },
-      {
-        namespace: definition.namespace,
-        memberAccess: definition.access.member,
-      },
-    )
+    namespaces.canRead(A_MEMBER, {
+      namespace: definition.namespace,
+      memberAccess: definition.access.member,
+    })
   );
 }
 

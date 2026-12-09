@@ -6,7 +6,7 @@ import type { Identity, Key, Namespace } from '@tryghost/metafield-types/identit
 import schema from '../../../data/schema/schema';
 import type { Grant, NamespaceGrant, Namespaces } from './namespaces';
 import type { MetafieldResource } from './resource';
-import type { Requester } from './parties';
+import type { Principal } from '../../../auth/principal';
 import { FIELD_STATUS, type FieldsTable, type MetafieldRow } from './schema';
 
 /**
@@ -113,7 +113,7 @@ export type DefinitionQuery = ScopedDefinitions;
 
 /** Which fields a definitions read is for, and who for. */
 export interface DefinitionScope {
-  requester: Requester;
+  principal: Principal;
   status: StatusScope;
   /** One namespace's fields. Without it, every namespace's. */
   namespace?: Namespace;
@@ -139,10 +139,10 @@ export interface FieldSource {
    */
   name: string;
   /**
-   * Narrows a read that joins the fields to the ones `requester` may read, as each namespace's
+   * Narrows a read that joins the fields to the ones `principal` may read, as each namespace's
    * owner grants them.
    */
-  readable<T extends Knex.QueryBuilder>(query: T, requester: Requester): T;
+  readable<T extends Knex.QueryBuilder>(query: T, principal: Principal): T;
   /** The longest name and key the fields table can store. */
   maxLength: { name: number; key: number };
   /**
@@ -206,8 +206,8 @@ export function fieldSource(
 
     maxLength: { name: columns.name.maxlength, key: columns.key.maxlength },
 
-    readable(query, requester) {
-      return readableBy(query, tableName, namespaces.readable(requester));
+    readable(query, principal) {
+      return readableBy(query, tableName, namespaces.readable(principal));
     },
 
     table(db) {
@@ -243,7 +243,7 @@ export function fieldSource(
         query = query.limit(scope.limit);
       }
 
-      return new ScopedDefinitions(source.readable(query, scope.requester));
+      return new ScopedDefinitions(source.readable(query, scope.principal));
     },
 
     locked(trx, namespace, keys) {
