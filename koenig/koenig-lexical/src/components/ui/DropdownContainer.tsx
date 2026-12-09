@@ -10,13 +10,10 @@ import debounce from 'lodash/debounce';
  * The parent should be positioned relative.
  */
 
-interface DropdownContainerProps {
+interface DropdownContainerProps extends React.HTMLAttributes<HTMLUListElement> {
     dataTestId?: string;
-    className?: string;
     placementTopClass?: string;
     placementBottomClass?: string;
-    children?: React.ReactNode;
-    [key: string]: unknown;
 }
 
 export function DropdownContainer({
