@@ -45,26 +45,21 @@ class UpdateCheckService {
    * @param {Object} options.api.settings - Settings API methods
    * @param {Function} options.api.settings.read - method allowing to read Ghost's settings
    * @param {Function} options.api.settings.edit - method allowing to edit Ghost's settings
-   * @param {Object} options.api.users - Users API methods
-   * @param {Function} options.api.users.browse - method allowing to read Ghost's users
    * @param {Object} options.api.notifications - Notification API methods
    * @param {Function} options.api.notifications.add - method allowing to add Ghost notifications
    * @param {Object} options.config
    * @param {string} options.config.checkEndpoint - update check service URL
    * @param {string[]} [options.config.notificationGroups] - example values ["migration", "something"]
    * @param {boolean} [options.config.rethrowErrors] - allows to force throwing errors (useful in worker threads)
-   * @param {string} options.config.siteUrl - Ghost instance URL
    * @param {boolean} [options.config.forceUpdate]
    * @param {string} options.config.ghostVersion - Ghost instance version
    * @param {Function} options.request - a HTTP request proxy function
-   * @param {Object} options.notificationEmailService - service that sends a sanitised, shell-rendered notification email to a recipient list
    */
-  constructor({ api, config, request, notificationEmailService }) {
+  constructor({ api, config, request }) {
     this.api = api;
     this.config = config;
     this.logging = logging;
     this.request = request;
-    this.notificationEmailService = notificationEmailService;
   }
 
   nextCheckTimestamp() {
@@ -292,8 +287,6 @@ class UpdateCheckService {
 
     debug(`creating custom notifications for ${notification.messages.length} notifications`);
 
-    const siteUrl = this.config.siteUrl;
-
     for (const message of notification.messages) {
       const toAdd = {
         custom: notification.custom,
@@ -305,26 +298,6 @@ class UpdateCheckService {
         top: !!message.top,
         message: message.content,
       };
-
-      if (toAdd.type === 'alert') {
-        try {
-          const { users } = await this.api.users.browse({
-            filter: 'status:active+roles.name:[Owner,Administrator]',
-            ...internal,
-          });
-          const to = users.map((user) => user.email);
-          await this.notificationEmailService.send({
-            to,
-            subject: `Action required: Critical alert from Ghost instance ${siteUrl}`,
-            content: toAdd.message,
-          });
-        } catch (err) {
-          this.logging.error(err);
-          if (this.config.rethrowErrors) {
-            throw err;
-          }
-        }
-      }
 
       debug('Add Custom Notification', toAdd);
       await this.api.notifications.add({ notifications: [toAdd] }, { context: { internal: true } });

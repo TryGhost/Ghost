@@ -4,6 +4,7 @@ import { Locator, Page } from '@playwright/test';
 /** Settings → About, with the host-managed Ghost updates panel. */
 export class AboutPage extends BasePage {
   readonly helpLink: Locator;
+  readonly releaseNotice: Locator;
   readonly updates: Locator;
   readonly oneClickUpdates: Locator;
   readonly manualUpdates: Locator;
@@ -17,6 +18,7 @@ export class AboutPage extends BasePage {
     super(page, '/ghost/#/settings/about');
 
     this.helpLink = page.getByRole('link', { name: 'Get help with Ghost' });
+    this.releaseNotice = page.getByTestId('release-notice');
     this.updates = page.getByTestId('ghost-updates');
     this.oneClickUpdates = this.updates.getByTestId('one-click-update');
     this.manualUpdates = this.updates.getByTestId('manual-update');

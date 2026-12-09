@@ -11,7 +11,12 @@ import {
 const screen = {
   label: (name: string) => page.getByText(`${name}:`, { exact: true }),
   versionLink: (version: string) => page.getByRole('link', { name: version, exact: true }),
+  releaseNotice: () => page.getByTestId('release-notice'),
 };
+
+function notification(custom: boolean, message: string) {
+  return { id: message, type: 'info', status: 'alert', message, custom, dismissible: true };
+}
 
 function configWithVersion(version: string) {
   const response = configResponse();
@@ -58,5 +63,55 @@ describe('About', () => {
       .element(screen.versionLink('6.52.1+abc1234'))
       .toHaveAttribute('href', 'https://github.com/TryGhost/Ghost/commit/abc1234');
     await expect.element(screen.label('Version')).not.toBeInTheDocument();
+  });
+
+  it('shows the release notice from the update check', async () => {
+    await renderAdminApp('/settings/about', {
+      boot: {
+        browseNotifications: {
+          response: {
+            notifications: [
+              notification(true, 'A custom notice'),
+              notification(
+                false,
+                'Ghost <a href="https://ghost.org/update/">6.99.0</a> has been released',
+              ),
+            ],
+          },
+        },
+      },
+    });
+
+    await expect
+      .element(screen.releaseNotice())
+      .toHaveTextContent('Update available!Ghost 6.99.0 has been released');
+    await expect
+      .element(screen.releaseNotice().getByRole('link', { name: '6.99.0' }))
+      .toHaveAttribute('href', 'https://ghost.org/update/');
+    await expect.element(screen.releaseNotice()).not.toHaveTextContent('A custom notice');
+  });
+
+  it('shows no release notice when there is none', async () => {
+    await renderAdminApp('/settings/about', {
+      boot: {
+        browseNotifications: {
+          response: {
+            notifications: [
+              notification(true, 'A custom notice'),
+              // Ghost's mail warning has no `custom` field.
+              {
+                id: 'mail',
+                type: 'warn',
+                status: 'alert',
+                message: 'Ghost is currently unable to send email.',
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    await expect.element(page.getByRole('link', { name: 'Get help with Ghost' })).toBeVisible();
+    await expect.element(screen.releaseNotice()).not.toBeInTheDocument();
   });
 });

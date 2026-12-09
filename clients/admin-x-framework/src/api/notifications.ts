@@ -25,4 +25,6 @@ export const useBrowseNotifications = createQuery<NotificationsResponseType>({
 export const useDeleteNotification = createMutation<void, string>({
   method: 'DELETE',
   path: (id) => `/notifications/${id}/`,
+  // Ghost stops listing a closed notice, so another notice for its location can show.
+  invalidateQueries: { dataType },
 });

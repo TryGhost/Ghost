@@ -1,10 +1,22 @@
 import { BasePage } from '@/helpers/pages';
 import { Locator, Page } from '@playwright/test';
-import { toastRegion } from '@tryghost/test-data/selectors/alerts';
+import { adminAlert, closeAlertButton, toastRegion } from '@tryghost/test-data/selectors/alerts';
 
 export class AdminPage extends BasePage {
+  /** The full-width alert bars above the Admin shell. */
+  readonly alerts: Locator;
+
   constructor(page: Page) {
     super(page, '/ghost');
+    this.alerts = page.getByTestId(adminAlert);
+  }
+
+  alert(text: string | RegExp): Locator {
+    return this.alerts.filter({ hasText: text });
+  }
+
+  closeAlertButton(text: string | RegExp): Locator {
+    return this.alert(text).getByRole('button', { name: closeAlertButton });
   }
 
   /**

@@ -147,7 +147,7 @@ e2e/
 │   │   ├── base-page.ts        # Base class for all page objects
 │   │   └── admin/              # e.g. login-page.ts, admin-page.ts
 │   ├── environment/            # Ghost container/database lifecycle
-│   ├── services/               # Test doubles (fake Stripe, Mailgun, upgrade host, etc.)
+│   ├── services/               # Test doubles (fake Stripe, Mailgun, upgrade host, update check, etc.)
 │   └── utils/                  # Shared utilities
 ├── data-factory/               # Test data factories (see its own README)
 ├── scripts/                    # Infra and runner shell scripts
@@ -219,6 +219,7 @@ Environment identity for per-file reuse:
 - If either changes between tests in the same file, the shared per-file Ghost environment is recycled before reuse.
 - `stripeEnabled` does not participate in per-file reuse. It always forces per-test isolation because Ghost must boot against a per-test fake Stripe server.
 - `upgradeHostEnabled` forces per-test isolation for the same reason, with a per-test fake upgrade host.
+- `updateCheckEnabled` forces per-test isolation for the same reason, with a per-test fake update-check service.
 
 Fixture option behavior:
 
@@ -226,6 +227,7 @@ Fixture option behavior:
 - `labs`: use for labs flags that should get a fresh environment when they change.
 - `stripeEnabled`: use for Stripe-backed tests; this always runs each test with a fully isolated Ghost environment.
 - `upgradeHostEnabled`: use for Ghost update tests; see [Testing Ghost updates](../docs/contributing/testing-ghost-updates.md).
+- `updateCheckEnabled`: use for update-check notice tests. Ghost checks once as it boots, so set what the fake serves with `updateCheckNotifications`, built from `updateCheckNotices` in `helpers/services/update-check`. Those notices come from the update-check service's parity responses, copied into `helpers/services/update-check/fixtures/`; refresh the copy when the service's contract changes.
 
 Escape hatch:
 
