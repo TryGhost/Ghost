@@ -25052,7 +25052,7 @@ snapshots:
     dependencies:
       '@tryghost/database-info': 2.4.0
       '@tryghost/errors': 3.4.8
-      '@tryghost/logging': 6.1.0(supports-color@10.2.2)
+      '@tryghost/logging': 6.2.0(supports-color@10.2.2)
       commander: 15.1.0
       debug: 4.4.3(supports-color@10.2.2)
       knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.1(@types/node@22.20.7))(supports-color@10.2.2)
