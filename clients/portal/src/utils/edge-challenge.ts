@@ -30,13 +30,13 @@ export class EdgeChallengeError extends HumanReadableError {
   }
 }
 
-function contentTypeOf(res) {
+function contentTypeOf(res: Response) {
   return (res.headers?.get('content-type') || '').toLowerCase();
 }
 
 // Error pages (503, maintenance, etc) are HTML too, so only treat a response as a challenge
 // when it loads the challenge assets. Returns the path to challenge.js, or null.
-async function challengeScriptPathOf(res) {
+async function challengeScriptPathOf(res: Response) {
   if (!contentTypeOf(res).includes('text/html')) {
     return null;
   }
@@ -53,17 +53,17 @@ async function challengeScriptPathOf(res) {
   return `${directory}${CHALLENGE_SCRIPT_NAME}`;
 }
 
-export async function isEdgeChallengeResponse(res) {
+export async function isEdgeChallengeResponse(res: Response) {
   return (await challengeScriptPathOf(res)) !== null;
 }
 
-export function isEdgeBlockResponse(res) {
+export function isEdgeBlockResponse(res: Response) {
   return (
     EDGE_BLOCK_STATUSES.includes(res.status) && !contentTypeOf(res).includes('application/json')
   );
 }
 
-function isSameOrigin(url) {
+function isSameOrigin(url: string) {
   try {
     return new URL(url, window.location.href).origin === window.location.origin;
   } catch (e) {
@@ -95,7 +95,7 @@ const FRAME_DOCUMENT_STYLE =
   '.fastly-challenge-close{position:fixed;top:16px;right:16px;width:40px;height:40px;' +
   'border:0;border-radius:50%;background:#fff;color:#15212a;font:24px/1 sans-serif;cursor:pointer}';
 
-let pendingChallenge = null;
+let pendingChallenge: Promise<void> | null = null;
 
 /**
  * Solves a Fastly challenge and resolves once the challenge cookie has been set. Rejects with
@@ -109,8 +109,7 @@ let pendingChallenge = null;
  * challenge.js resolves URLs against the frame's own location, so the frame has to load a real
  * page on the site rather than stay on about:blank; it loads the challenge script itself, which
  * is fetched anyway and always exists where a challenge is served.
- * @param {string} [scriptPath] path to challenge.js on this site
- * @returns {Promise<void>}
+ * @param scriptPath path to challenge.js on this site
  */
 export function solveEdgeChallenge(
   scriptPath = `${DEFAULT_CHALLENGE_DIRECTORY}${CHALLENGE_SCRIPT_NAME}`,
@@ -119,7 +118,7 @@ export function solveEdgeChallenge(
     return pendingChallenge;
   }
 
-  pendingChallenge = new Promise((resolve, reject) => {
+  pendingChallenge = new Promise<void>((resolve, reject) => {
     const scriptUrl = new URL(scriptPath, window.location.origin).href;
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true');
@@ -128,15 +127,15 @@ export function solveEdgeChallenge(
     frame.src = scriptUrl;
 
     const startedAt = Date.now();
-    let observer = null;
-    let timer = null;
+    let observer: MutationObserver | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let interactive = false;
-    const cancelOnEscape = (event) => {
+    const cancelOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         finish(new EdgeChallengeError());
       }
     };
-    const finish = (error) => {
+    const finish = (error?: EdgeChallengeError) => {
       observer?.disconnect();
       clearTimeout(timer);
       document.removeEventListener('keydown', cancelOnEscape);
@@ -150,7 +149,7 @@ export function solveEdgeChallenge(
     };
 
     // The CAPTCHA covers the page, so give the visitor a way back out of it
-    const showCaptcha = (frameDocument) => {
+    const showCaptcha = (frameDocument: Document) => {
       const close = frameDocument.createElement('button');
       close.type = 'button';
       close.className = 'fastly-challenge-close';
@@ -238,11 +237,8 @@ export function solveEdgeChallenge(
 /**
  * fetch() for members API endpoints that NGWAF may challenge. Solves a challenge and retries
  * once; throws EdgeChallengeError when the request is blocked or still challenged.
- * @param {string} url
- * @param {RequestInit} [options]
- * @returns {Promise<Response>}
  */
-export async function fetchWithEdgeChallenge(url, options) {
+export async function fetchWithEdgeChallenge(url: string, options?: RequestInit) {
   const res = await fetch(url, options);
   if (isEdgeBlockResponse(res)) {
     throw new EdgeChallengeError();
