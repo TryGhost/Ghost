@@ -15,8 +15,6 @@ export interface MetafieldResource {
     fields: TableName;
     /** What each member or post holds for each field: a row per part of a value. */
     values: TableName;
-    /** Which field each port another domain declares writes into. */
-    bindings: TableName;
   };
   /** The column of the values that holds the id of the member or post. */
   idColumn: string;

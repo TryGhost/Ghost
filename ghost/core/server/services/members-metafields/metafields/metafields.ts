@@ -1,5 +1,4 @@
 import type { Knex } from 'knex';
-import { MetafieldBindingsService } from './bindings-service';
 import type { OnDefinitionUpdated, OnValuesWritten } from './changes';
 import { MetafieldDefinitionsService } from './definitions-service';
 import {
@@ -15,14 +14,13 @@ import { MetafieldValuesService } from './values-service';
 
 /**
  * Metafields on one resource: its namespaces, its fields as the site reads them, and the services
- * over its definitions, values and bindings. Each is built for that resource and only that one.
+ * over its definitions and values. Each is built for that resource and only that one.
  */
 export interface Metafields {
   namespaces: Namespaces;
   fields: FieldSource;
   definitions: MetafieldDefinitionsService;
   values: MetafieldValuesService;
-  bindings: MetafieldBindingsService;
 }
 
 /**
@@ -73,13 +71,5 @@ export function metafieldsFor(
     tracking,
     onValuesWritten: wiring.onValuesWritten,
   });
-  // Built after the values, which is what a binding routes into. Making a definition is not part
-  // of binding to one, so it has no handle on the definitions.
-  const bindings = new MetafieldBindingsService({
-    knex,
-    resource,
-    fields,
-    values,
-  });
-  return { namespaces, fields, definitions, values, bindings };
+  return { namespaces, fields, definitions, values };
 }

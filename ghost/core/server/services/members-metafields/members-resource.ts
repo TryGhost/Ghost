@@ -14,7 +14,6 @@ export const MEMBERS_RESOURCE: MetafieldResource = {
   tables: {
     fields: 'members_metafields',
     values: 'members_metafield_values',
-    bindings: 'members_metafield_bindings',
   },
   idColumn: 'member_id',
   // Each field stores what its member may do with it, which a publisher sets per field.

@@ -12,7 +12,7 @@ import {
   type FieldIdentity,
   type FieldSource,
 } from './queries';
-import type { MetafieldResource } from './resource';
+import type { TableName } from '../../../data/schema/schema';
 import { GHOST, type Requester } from './parties';
 import { DbBoundField, DbNamedBinding, FIELD_STATUS, type MetafieldBindingRow } from './schema';
 import type { MetafieldPlan, MetafieldValuesService } from './values-service';
@@ -62,17 +62,18 @@ export class MetafieldBindingsService {
 
   constructor({
     knex,
-    resource,
+    table,
     fields,
     values,
   }: {
     knex: Knex;
-    resource: MetafieldResource;
+    /** The table the bindings are kept in, beside the resource's fields and values. */
+    table: TableName;
     fields: FieldSource;
     values: Pick<MetafieldValuesService, 'planOrRefuse'>;
   }) {
     this.knex = knex;
-    this.table = resource.tables.bindings;
+    this.table = table;
     this.fields = fields;
     this.values = values;
   }

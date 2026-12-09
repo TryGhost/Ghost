@@ -7,7 +7,7 @@ import { MemberMetafieldActivity } from './member-activity';
 import type { MetafieldValuesService } from './metafields/values-service';
 import { MEMBERS_RESOURCE } from './members-resource';
 export { changedForMembers } from './members-resource';
-import type { MetafieldBindingsService } from './metafields/bindings-service';
+import { MetafieldBindingsService } from './metafields/bindings-service';
 import { resolveMaxDefinitions } from './config';
 import { definitionLimit } from './definition-limit';
 import { customFields } from './custom-fields/namespace';
@@ -104,7 +104,7 @@ export function init(): void {
   // A field type still in development can be created only where its Labs flag is on.
   const labs = require('../../../shared/labs');
 
-  ({ namespaces, fields, definitions, values, bindings } = metafieldsFor(MEMBERS_RESOURCE, {
+  ({ namespaces, fields, definitions, values } = metafieldsFor(MEMBERS_RESOURCE, {
     knex,
     // Custom fields are the one namespace registered on members so far, and the only one anyone
     // can define fields in or reach.
@@ -117,4 +117,12 @@ export function init(): void {
     tracking: metafieldsTracking({ tracer, meter }),
     labs,
   }));
+  // Ports are Members' own: what a checkout collects lands in a member's field. Built after the
+  // values, which is what a binding routes into.
+  bindings = new MetafieldBindingsService({
+    knex,
+    table: 'members_metafield_bindings',
+    fields,
+    values,
+  });
 }
