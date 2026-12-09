@@ -4,7 +4,7 @@ import knexify from '@tryghost/mongo-knex';
 import { z } from 'zod';
 import type { Identity, Key, Namespace } from '@tryghost/metafield-types/identity';
 import schema from '../../../data/schema/schema';
-import type { Grant, Grants, Namespaces } from './namespaces';
+import type { Grant, NamespaceGrant, Namespaces } from './namespaces';
 import type { MetafieldResource } from './resource';
 import type { Requester } from './parties';
 import { FIELD_STATUS, type FieldsTable, type MetafieldRow } from './schema';
@@ -34,24 +34,22 @@ export { knexify };
 // code, and a query that forgets either is a silent bug.
 
 /**
- * Narrows a read of the fields to the ones `grants` reach: in each namespace someone owns, by its
- * owner's grant, and in every other namespace by the grant for those.
+ * Narrows a read of the fields to the ones `grants` reach, namespace by namespace. A field in a
+ * namespace no grant names, as one nobody registered, is left out.
  */
-function readableBy<T extends Knex.QueryBuilder>(query: T, fieldsName: string, grants: Grants): T {
+function readableBy<T extends Knex.QueryBuilder>(
+  query: T,
+  fieldsName: string,
+  grants: readonly NamespaceGrant[],
+): T {
   const namespaceColumn = `${fieldsName}.namespace`;
-  const owned = grants.owned.map(({ namespace }) => namespace);
-  const reached: Array<(where: Knex.QueryBuilder) => void> = [
-    ...grants.owned.map(
-      ({ namespace, grant }) =>
-        (where: Knex.QueryBuilder) =>
-          narrowTo(where.where(namespaceColumn, namespace), fieldsName, grant),
-    ),
-    (where: Knex.QueryBuilder) =>
-      narrowTo(where.whereNotIn(namespaceColumn, owned), fieldsName, grants.unowned),
-  ];
   query.where((anyNamespace) => {
-    for (const narrow of reached) {
-      anyNamespace.orWhere(narrow);
+    // An empty `IN` matches nothing, for a read no namespace is open to.
+    anyNamespace.whereIn(namespaceColumn, []);
+    for (const { namespace, grant } of grants) {
+      anyNamespace.orWhere((where) =>
+        narrowTo(where.where(namespaceColumn, namespace), fieldsName, grant),
+      );
     }
   });
   return query;

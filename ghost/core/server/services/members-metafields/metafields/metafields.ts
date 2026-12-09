@@ -6,7 +6,6 @@ import {
   createNamespaces,
   type CountLimit,
   type NamespaceRegistration,
-  type PartyGrant,
   type Namespaces,
 } from './namespaces';
 import { fieldSource, type FieldSource } from './queries';
@@ -28,16 +27,14 @@ export interface Metafields {
 
 /**
  * Wires metafields for a resource from the namespaces registered on it and what the resource
- * decides for itself: how many definitions each namespace may hold, who reaches a namespace nobody
- * registered, and how each change is recorded.
+ * decides for itself: how many definitions each namespace may hold and how each change is
+ * recorded.
  */
 export function metafieldsFor(
   resource: MetafieldResource,
   wiring: {
     knex: Knex;
     namespaces: readonly NamespaceRegistration[];
-    /** What parties reach the definitions of a namespace nobody registered. */
-    unowned: readonly PartyGrant[];
     /** How many definitions each namespace may hold, in the resource's own words when refused. */
     definitionLimit: CountLimit;
     /** How many fields one write of values can name, asked each time as config can change. */
@@ -53,7 +50,6 @@ export function metafieldsFor(
 ): Metafields {
   const { knex, tracking } = wiring;
   const namespaces = createNamespaces(wiring.namespaces, {
-    unowned: wiring.unowned,
     definitionLimit: wiring.definitionLimit,
     storesMemberLevel: resource.storesMemberLevel,
   });

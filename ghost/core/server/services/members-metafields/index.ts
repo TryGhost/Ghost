@@ -11,7 +11,6 @@ import type { MetafieldBindingsService } from './metafields/bindings-service';
 import { resolveMaxDefinitions } from './config';
 import { definitionLimit } from './definition-limit';
 import { customFields } from './custom-fields/namespace';
-import { GHOST } from './metafields/parties';
 import { metafieldsFor } from './metafields/metafields';
 import type { Namespaces } from './metafields/namespaces';
 import type { FieldSource as ResourceFieldSource } from './metafields/queries';
@@ -108,12 +107,8 @@ export function init(): void {
   ({ namespaces, fields, definitions, values, bindings } = metafieldsFor(MEMBERS_RESOURCE, {
     knex,
     // Custom fields are the one namespace registered on members so far, and the only one anyone
-    // can define fields in.
+    // can define fields in or reach.
     namespaces: [customFields({ limitService: getLimitService() })],
-    // Nobody owns another namespace yet, so a field stored in one, as an app's would be, is
-    // reached the way a custom field is: Ghost reads and writes it, and a member by its member
-    // access. An app that owns its namespace will register it.
-    unowned: [{ party: GHOST, level: 'write' }],
     definitionLimit: definitionLimit(getMaxDefinitions),
     maxDefinitions: getMaxDefinitions,
     // Each change to a definition is logged as a staff action inside the command that made it.

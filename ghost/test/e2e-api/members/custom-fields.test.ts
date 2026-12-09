@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
+import { registerShop } from '../../utils/metafield-namespaces';
 
 const {
   agentProvider,
@@ -36,7 +37,7 @@ interface AdminAgent extends Agent {
 // Everything here is set up and checked through an API: the publisher's side through
 // the Admin API, the member's through the members API. Nothing reads or writes a
 // table, so none of this is pinned to how the fields happen to be stored, except the
-// fields in a namespace nobody registered, which no API can define yet.
+// fields in an app's namespace, which no API can define yet.
 describe('Member Custom Fields Members API', function () {
   let adminAgent: AdminAgent;
   let membersAgent: MembersAgent;
@@ -596,10 +597,11 @@ describe('Member Custom Fields Members API', function () {
   });
 
   // No API defines a field outside `custom` yet, so these are written to the table, as an app's
-  // would be. Nobody registered their namespace, so a member reaches each the way they reach a
-  // custom field: by the field's member access.
-  describe('fields in a namespace nobody registered', function () {
+  // would be. A member reaches each field in an app's namespace the way they reach a custom field:
+  // by the field's member access.
+  describe("fields in an app's namespace", function () {
     const { knex } = require('../../../core/server/data/db');
+    let unregisterShop: () => void;
 
     const defineInShop = (id: string, key: string, memberAccess: string) =>
       knex('members_metafields').insert({
@@ -613,6 +615,7 @@ describe('Member Custom Fields Members API', function () {
       });
 
     beforeEach(async function () {
+      unregisterShop = registerShop();
       await defineInShop('6600000000000000000000c1', 'loyalty_tier', 'read');
       await defineInShop('6600000000000000000000c2', 'credit_limit', 'none');
       await defineInShop('6600000000000000000000c3', 'nickname', 'write');
@@ -627,6 +630,7 @@ describe('Member Custom Fields Members API', function () {
     });
 
     afterEach(async function () {
+      unregisterShop();
       // Deleting the fields takes the member's values with them.
       await knex('members_metafields').where('namespace', 'shop').del();
     });
@@ -651,6 +655,20 @@ describe('Member Custom Fields Members API', function () {
       const stored = await readMemberAsStaff();
       assert.equal(stored.metafields.shop.nickname, 'Ally');
       assert.equal(stored.metafields.shop.loyalty_tier, 'Gold');
+    });
+
+    it('shows a member nothing once nobody has the namespace registered', async function () {
+      // As uninstalling the app that owns it will. Its fields and values stay stored.
+      unregisterShop();
+      unregisterShop = () => {};
+
+      const { body } = await membersAgent.get('/api/member/').expectStatus(200);
+      assert.equal(body.metafields?.shop, undefined);
+      const { body: refused } = await membersAgent
+        .put('/api/member/')
+        .body({ metafields: { shop: { nickname: 'Ally' } } })
+        .expectStatus(422);
+      assert.equal(refused.errors[0].message, 'Unknown custom field: shop.nickname');
     });
   });
 

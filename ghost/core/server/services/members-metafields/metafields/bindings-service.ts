@@ -235,8 +235,8 @@ export class MetafieldBindingsService {
   }
 
   /**
-   * The field each of these ports writes into, by port, leaving out a port bound nowhere or into
-   * an archived field, as nothing can be saved into one there.
+   * The field each of these ports writes into, by port, leaving out a port bound nowhere, into an
+   * archived field, or into a field Ghost doesn't reach, as nothing can be saved into one there.
    */
   private async fieldsFor(
     executor: Knex,
@@ -247,8 +247,14 @@ export class MetafieldBindingsService {
       return fields;
     }
 
-    const rows = await this.bindings(executor)
-      .join(this.fields.asRead(executor), onField(this.fields.name, this.table))
+    const joined = this.bindings(executor).join(
+      this.fields.asRead(executor),
+      onField(this.fields.name, this.table),
+    );
+    // Planned as Ghost's, so a field in a namespace Ghost doesn't reach, such as one nobody
+    // registered, is dropped as an archived one is rather than refused when a value arrives.
+    const rows = await this.fields
+      .readable(joined, GHOST)
       .whereIn(`${this.table}.port`, ports)
       // An archived field is still where a port points, and still not somewhere a value can
       // land, so it's left out rather than waited for.
