@@ -73,11 +73,7 @@ export const APP_SCOPES = {
   'product:browse': { resource: 'product', wording: 'List your tiers and their prices.' },
   'newsletter:browse': { resource: 'newsletter', wording: 'List your newsletters.' },
   'slug:generate': { resource: 'slug', wording: 'Ask Ghost for an unused URL slug.' },
-  // Staff email addresses are returned until the server leaves them out for apps.
-  'user:browse': {
-    resource: 'user',
-    wording: 'List staff users, with their profiles and email addresses.',
-  },
+  'user:browse': { resource: 'user', wording: 'List staff users and their public profiles.' },
   'user:read': { resource: 'user', wording: "Read any staff user's public profile." },
 } as const satisfies Record<string, AppScope>;
 

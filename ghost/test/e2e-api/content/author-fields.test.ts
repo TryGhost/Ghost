@@ -4,8 +4,8 @@ import { authors } from '../../../core/server/api/endpoints/utils/serializers/ou
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const configUtils = require('../../utils/config-utils');
 
-// Author records are strict objects, so parsing a response fails on any user field missing from
-// the record
+// Parsing checks that the response holds every field the record declares. A field missing from the
+// record never reaches the response, so the parse can't catch one
 describe('User fields in Content API responses', function () {
   let agent: { get(path: string): any; authenticate(): Promise<void> };
   let queryParameterFiltering: unknown;

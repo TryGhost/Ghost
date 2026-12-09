@@ -16,8 +16,8 @@ type Agent = {
   useZapierAdminAPIKey(): Promise<void>;
 };
 
-// User records are strict objects, so parsing a response fails on any user field missing from the
-// record
+// Parsing checks that the response holds every field the record declares. A field missing from the
+// record never reaches the response, so the parse can't catch one
 async function fetchUser(agent: Agent, id: string, include: string[] = []) {
   const query = include.length ? `?include=${include.join(',')}` : '';
   const { body } = await agent.get(`users/${id}/${query}`).expectStatus(200);
