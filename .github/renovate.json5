@@ -206,6 +206,23 @@
       addLabels: ['needs:review'],
     },
 
+    // We publish these ourselves, so the release-age soak's guard against
+    // compromised or hotfixed third-party releases doesn't apply. Keep this
+    // list in step with minimumReleaseAgeExclude in pnpm-workspace.yaml.
+    {
+      description: 'Skip the release-age soak for TryGhost-published packages',
+      matchPackageNames: [
+        '@tryghost/**',
+        'bookshelf-relations',
+        'eslint-plugin-ghost',
+        'express-hbs',
+        'ghost-storage-base',
+        'gscan',
+        'knex-migrator',
+      ],
+      minimumReleaseAge: null,
+    },
+
     // Pin the Node.js runtime — Renovate must not bump it. Node is upgraded
     // manually as one coordinated change: the `engines` range (root +
     // ghost package.json), the `NODE_VERSION` ARG behind the `node`
