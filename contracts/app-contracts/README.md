@@ -93,12 +93,21 @@ An app describes itself to Ghost in a JSON manifest, which it serves as a
   It must be `true` when any URL is on `localhost` or another address of the
   machine itself. A production site may run a development build to test it.
 - `surfaces` lists what the app asks for. Only `admin_page` exists today, at
-  most once.
+  most once. A surface of a type Ghost doesn't know is left out, but at least
+  one has to be of a type it knows.
 - `scopes` lists the permission keys the app needs from the site, such as
   `["post:browse", "post:edit"]`; `[]` asks for nothing. The scope registry,
   `src/scopes.ts`, is the one list of scopes Ghost knows and the words Admin
   shows for them; the field's exact rules are in
-  `src/manifest/scopes-schema.ts` and its tests.
+  `src/manifest/scopes-schema.ts` and its tests. A key Ghost doesn't know is
+  refused here, since an app running with less access than it needs is worse
+  than one that doesn't install. `optional_scopes` is accepted and left out
+  until Ghost has optional scopes, keys it doesn't know included.
+- `min_ghost_version`, optional, is the oldest Ghost the app runs on, as
+  `major.minor`, such as `"7.4"`. It is compared with the major and minor of the
+  Ghost checking it, so patches, prereleases and builds don't count: `7.4.1-rc.0`
+  is 7.4. A manifest that needs a later Ghost is refused for that alone, before
+  anything else in it is checked. It changes without the publisher approving it.
 - URLs must be `https`. `localhost` and other addresses of the machine itself are
   accepted, over `http` too, only when Ghost runs in development. The manifest
   still can't be on Ghost's own host, on any port: serve the app from a name of
@@ -106,8 +115,14 @@ An app describes itself to Ghost in a JSON manifest, which it serves as a
   names to the machine itself, and so does Ghost in development, even where the
   system's resolver doesn't know them.
 
-The format is unversioned while only Ghost builds apps. Unknown fields are
-rejected, so adding one is always a deliberate change to `src/manifest/`.
+The format is unversioned, and read forward-compatibly: a field Ghost doesn't
+know is left out at every level, never stored and never approved, so a manifest
+written for a later Ghost still installs on an earlier one. Only the identity
+and backend keys stay strict, and `scopes` refuses a permission key it doesn't
+know. Anything added to `src/manifest/` has to be safe for an earlier Ghost
+to leave out; an app that can't run without it sets `min_ghost_version`. Once
+Ghost knows a field, an installed app that declared it before sees it as a
+change against the manifest stored without it.
 
 ## Usage
 
@@ -118,6 +133,7 @@ const result = parseManifest(json, {
   manifestUrl: 'https://podcast.example.com/ghost-app.json',
   ghostUrls: ['https://site.example.com', 'https://admin.example.com'],
   allowLocalhost: false,
+  ghostVersion: '7.4.0',
 });
 
 if (result.success) {
@@ -130,7 +146,10 @@ if (result.success) {
 `manifestUrl` is the address Ghost was asked to fetch the manifest from, before any
 redirects. The paths inside the manifest resolve against it, and the manifest must
 name it as its `manifest_url`; one that names another address fails with
-`reason: 'manifest_url_mismatch'`, any other problem with `reason: 'invalid'`.
+`reason: 'manifest_url_mismatch'`, one that needs a later Ghost than
+`ghostVersion` with `reason: 'ghost_too_old'`, and any other problem with
+`reason: 'invalid'`. `ghostVersion` is the running Ghost's version as its
+`package.json` has it, or `null` where there is no site, as when signing.
 
 `parseManifest` is for a manifest as an app serves it. A manifest it has accepted is
 read back, from a database say, with `AppManifestSchema`: the same shape, with every
@@ -197,11 +216,12 @@ if (result.success) {
 
 `compareManifests(approved, next)` lists every field that differs between two
 parsed manifests, and whether each change needs the publisher to approve it
-again. Only `description`, `accent_color`, `icon.name` and `backend_key` change
-silently: the identity key vouches for the backend key, so a leaked one can be
-replaced without every site approving it. Everything else says who the app is
-or is a URL Ghost loads or links to, so it needs approval, and so does any
-field added to the manifest later until it is listed as silent. That includes
+again. Only `description`, `accent_color`, `icon.name`, `backend_key` and
+`min_ghost_version` change silently: the identity key vouches for the backend
+key, so a leaked one can be replaced without every site approving it. Everything
+else says who the app is or is a URL Ghost loads or links to, so it needs
+approval, and so does any field added to the manifest later until it is listed
+as silent. That includes
 `manifest_url`, which decides what future updates say.
 
 ```ts

@@ -89,6 +89,7 @@ function setup({
     getManifestRules: () => ({
       ghostUrls: ['https://site.example.com'],
       allowLocalhost: trust.trustLoopback,
+      ghostVersion: '7.0.0',
     }),
   });
   /** Challenges the manifest URL's origin, then checks the loaded manifest. */

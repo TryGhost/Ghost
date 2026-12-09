@@ -729,6 +729,37 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
+  it('says an app needs a newer Ghost when it does, naming both versions', async () => {
+    fakeInstallations([installation()]);
+    const { sessionsApi } = await fakeAppPage(installation());
+    sessionsApi.set(
+      new Response(
+        JSON.stringify({
+          errors: [
+            {
+              type: 'ConflictError',
+              code: 'APP_GHOST_TOO_OLD',
+              message: 'This app needs Ghost 7.4 or later.',
+              context: 'This site runs Ghost 7.3.',
+            },
+          ],
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    await renderAdminApp(APP_ROUTE, { labs });
+
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('Podcast needs a newer version of Ghost');
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('This app needs Ghost 7.4 or later. This site runs Ghost 7.3.');
+    await expect.element(page.getByText('Contact support')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: 'Back to Apps' })).toBeVisible();
+  });
+
   it('says apps need the new auth engine on a site that doesn’t run it, with no Try again', async () => {
     fakeInstallations([installation()]);
     const { sessionsApi } = await fakeAppPage(installation());

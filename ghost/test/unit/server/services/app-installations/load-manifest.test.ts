@@ -24,6 +24,7 @@ const MANIFEST_URL = 'https://podcast.example.com/ghost-app.json';
 const RULES: ManifestRules = {
   ghostUrls: ['https://site.example.com', 'https://site.example.com/ghost/'],
   allowLocalhost: false,
+  ghostVersion: '7.3.1-rc.0',
 };
 
 let keys: TestAppKeys;
@@ -379,6 +380,22 @@ describe('createManifestLoader', function () {
         ['surfaces[0].url'],
       );
     });
+
+    it('refuses an app that needs a later Ghost, naming both versions', async function () {
+      const { loadManifest } = setup({ app: serving(manifest({ min_ghost_version: '7.4' })) });
+
+      const err = await refusal(loadManifest(MANIFEST_URL));
+      assert.equal(err.code, 'APP_GHOST_TOO_OLD');
+      assert.equal((err as { message?: string }).message, 'This app needs Ghost 7.4 or later.');
+      assert.equal(err.context, 'This site runs Ghost 7.3.');
+    });
+
+    it('loads an app that runs on this Ghost', async function () {
+      const { loadManifest } = setup({ app: serving(manifest({ min_ghost_version: '7.3' })) });
+
+      const loaded = await loadManifest(MANIFEST_URL);
+      assert.equal(loaded.manifest.min_ghost_version, '7.3');
+    });
   });
 
   describe('the digest', function () {
@@ -389,6 +406,17 @@ describe('createManifestLoader', function () {
 
       assert.equal(loaded.digest, createHash('sha256').update(loaded.serialised).digest('hex'));
       assert.equal(JSON.parse(loaded.serialised).manifest_url, MANIFEST_URL);
+    });
+
+    // Only what Ghost understands is approved, so only that can tell two manifests apart.
+    it('leaves out fields Ghost doesn’t know', async function () {
+      const first = await setup().loadManifest(MANIFEST_URL);
+      const second = await setup({
+        app: serving(manifest({ events: ['post.published'], optional_scopes: ['comment:add'] })),
+      }).loadManifest(MANIFEST_URL);
+
+      assert.equal(second.serialised, first.serialised);
+      assert.equal(second.digest, first.digest);
     });
 
     it('stays the same however the app spells the same manifest', async function () {

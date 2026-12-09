@@ -21,6 +21,9 @@ const UNUSABLE_MANIFEST_CODES = [
   'APP_MANIFEST_OTHER_APP',
 ] as const;
 
+/** The app needs a later Ghost than the site runs. Updating Ghost fixes it. */
+const GHOST_TOO_OLD_CODES = ['APP_GHOST_TOO_OLD'] as const;
+
 /**
  * The publisher confirmed a review that's out of date. A changed manifest or installation
  * carries the current review in the error's details when Ghost has one.
@@ -52,6 +55,7 @@ export const APP_FAILURE_CODES = [
   ...UNREACHABLE_APP_CODES,
   ...UNCONFIRMED_APP_CODES,
   ...UNUSABLE_MANIFEST_CODES,
+  ...GHOST_TOO_OLD_CODES,
   ...OUTDATED_REVIEW_CODES,
   ...APP_SESSION_CODES,
   /** Also once uninstalled. */

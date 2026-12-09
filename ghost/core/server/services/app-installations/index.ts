@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import errors from '@tryghost/errors';
+import ghostVersion from '@tryghost/version';
 import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import config from '../../../shared/config';
@@ -104,6 +105,7 @@ export default defineService(
     const getManifestRules = () => ({
       ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
       allowLocalhost: isDevelopment(),
+      ghostVersion: ghostVersion.full,
     });
 
     return new AppInstallationsService({

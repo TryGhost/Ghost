@@ -1,4 +1,5 @@
 import { hostOf, isGhostHost } from './ghost-host.ts';
+import { isOlderThan, minGhostVersionOf, minorOf } from './ghost-version.ts';
 import { isLocalhost } from './localhost.ts';
 import { manifestSchema, type AppManifest } from './schema.ts';
 import { checkResolvedUrl, FRAGMENT_PROBLEM, hasFragment } from './url.ts';
@@ -19,7 +20,15 @@ export interface ParseManifestOptions {
   ghostUrls: string[];
   /** Accept `localhost` addresses, over HTTP too. Only for Ghost in development. */
   allowLocalhost?: boolean;
+  /**
+   * The version of Ghost the manifest is for, as its `package.json` has it, which a manifest's
+   * `min_ghost_version` is checked against. Null when there's no site, as when signing one.
+   */
+  ghostVersion: string | null;
 }
+
+/** What `parseManifestUrl` reads from the options. */
+type ManifestUrlOptions = Pick<ParseManifestOptions, 'ghostUrls' | 'allowLocalhost'>;
 
 /** One problem with a manifest. */
 export interface ManifestError {
@@ -33,10 +42,21 @@ export interface ManifestError {
  * - `manifest_url_mismatch`: a valid manifest that names another address as its
  *   `manifest_url`, so it was copied, moved without being signed again, or is for another
  *   address on the same app.
+ * - `ghost_too_old`: the manifest needs a later Ghost than `ghostVersion`. Nothing else in it
+ *   is checked, as it may use what only that Ghost knows.
  */
 export type ParseManifestResult =
   | { success: true; manifest: AppManifest }
-  | { success: false; reason: 'invalid' | 'manifest_url_mismatch'; errors: ManifestError[] };
+  | { success: false; reason: 'invalid' | 'manifest_url_mismatch'; errors: ManifestError[] }
+  | {
+      success: false;
+      reason: 'ghost_too_old';
+      errors: ManifestError[];
+      /** The manifest's `min_ghost_version`, such as `7.4`. */
+      minGhostVersion: string;
+      /** The Ghost it was checked against, as `major.minor`. */
+      ghostVersion: string;
+    };
 
 export type ParseManifestUrlResult =
   | {
@@ -59,6 +79,7 @@ function formatPath(path: PropertyKey[]): string {
 }
 
 const GHOST_URLS_PROBLEM = 'Expected the URLs Ghost itself is served from';
+const GHOST_VERSION_PROBLEM = 'Expected the version of Ghost, such as 7.4.0';
 const ON_GHOST_HOST =
   'Expected the manifest on a host other than the one Ghost itself is served from, on any port, as browsers send Ghost’s cookies to every port on its host';
 
@@ -88,7 +109,7 @@ function onGhostHost(url: URL): string {
  */
 export function parseManifestUrl(
   input: string,
-  { ghostUrls, allowLocalhost = false }: Omit<ParseManifestOptions, 'manifestUrl'>,
+  { ghostUrls, allowLocalhost = false }: ManifestUrlOptions,
 ): ParseManifestUrlResult {
   if (ghostUrls.length === 0 || !ghostUrls.every((ghostUrl) => hostOf(ghostUrl) !== null)) {
     return { success: false, error: GHOST_URLS_PROBLEM };
@@ -123,6 +144,9 @@ function invalid(errors: ManifestError[]): ParseManifestResult {
  * `manifest_url`. A copy served from anywhere else is refused, so the signature binds the
  * manifest to its address as well as to every URL in it.
  *
+ * A manifest that needs a later Ghost than `ghostVersion` is refused for that alone, before
+ * anything else in it is checked.
+ *
  * Returns either the manifest, or every problem found. It does not fetch anything and it
  * never throws. Without the URLs Ghost is served from it rejects every manifest, since the
  * rule that keeps apps off Ghost's hosts could not be checked.
@@ -132,6 +156,27 @@ export function parseManifest(input: unknown, options: ParseManifestOptions): Pa
   const address = parseManifestUrl(options.manifestUrl, options);
   if (!address.success) {
     return invalid([{ path: '', message: address.error }]);
+  }
+
+  const running = options.ghostVersion === null ? null : minorOf(options.ghostVersion);
+  if (options.ghostVersion !== null && !running) {
+    return invalid([{ path: '', message: GHOST_VERSION_PROBLEM }]);
+  }
+  const minGhostVersion = minGhostVersionOf(input);
+  if (running && minGhostVersion && isOlderThan(running, minGhostVersion)) {
+    const ghostVersion = `${running.major}.${running.minor}`;
+    return {
+      success: false,
+      reason: 'ghost_too_old',
+      errors: [
+        {
+          path: 'min_ghost_version',
+          message: `Expected Ghost ${minGhostVersion} or later, but this site runs Ghost ${ghostVersion}`,
+        },
+      ],
+      minGhostVersion,
+      ghostVersion,
+    };
   }
 
   const result = manifestSchema({ allowLocalhost, base: address.manifestUrl }).safeParse(input);

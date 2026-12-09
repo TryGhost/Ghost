@@ -99,6 +99,14 @@ describe('installFailureOf', () => {
     });
   });
 
+  it('says which Ghost the app needs, for the publisher rather than the developer', () => {
+    const context = 'This app needs Ghost 7.4 or later. This site runs Ghost 7.3.';
+    expect(installFailureOf(apiError('APP_GHOST_TOO_OLD', context))).toEqual({
+      kind: 'ghost-too-old',
+      detail: context,
+    });
+  });
+
   it('refuses another developer’s app without saying more', () => {
     expect(installFailureOf(apiError('APP_IDENTITY_MISMATCH', 'Anything'))).toEqual({
       kind: 'another-developer',

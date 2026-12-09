@@ -527,6 +527,26 @@ describe('Installing an app', () => {
     await expect.element(appsScreen.installButton()).toBeVisible();
   });
 
+  it('says which Ghost an app needs, rather than sending the publisher to its developer', async () => {
+    fakeInstallations();
+    fakePreview(
+      apiError(422, {
+        type: 'ValidationError',
+        code: 'APP_GHOST_TOO_OLD',
+        message: 'This app needs Ghost 7.4 or later.',
+        context: 'This site runs Ghost 7.3.',
+      }),
+    );
+
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Can’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('This app needs Ghost 7.4 or later. This site runs Ghost 7.3.');
+    await expect.element(appsScreen.problems()).not.toBeInTheDocument();
+  });
+
   it('lists an unsigned app’s problem for its developer', async () => {
     fakeInstallations();
     fakePreview(

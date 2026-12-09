@@ -9,7 +9,9 @@
  * `isGhostHost`, as the site's or Admin's URL can change after a manifest was accepted, and
  * an older Ghost refused only their exact origins.
  *
- * The format is unversioned while only Ghost builds apps.
+ * The format is unversioned. Ghost leaves out fields it doesn't know, so a manifest written for
+ * a later Ghost still installs, and an app that can't run without something later names the
+ * oldest Ghost it runs on in `min_ghost_version`.
  */
 
 export { AppScopesSchema } from './scopes-schema.ts';

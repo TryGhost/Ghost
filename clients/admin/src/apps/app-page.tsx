@@ -144,11 +144,14 @@ const Unavailable: React.FC<{
   const { data, isLoading } = useBrowseAppInstallations({ defaultErrorHandler: false });
   const installation = data?.app_installations.find(({ id }) => id === installationId);
   const name = installation?.manifest.name ?? 'This app';
-  const offersSupport = !failure.unconfirmed;
+  // A later Ghost is what the publisher needs, not the developer.
+  const offersSupport = !failure.unconfirmed && !failure.needsNewerGhost;
   const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
-  const explanation = failure.unconfirmed
-    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
-    : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
+  const explanation = failure.needsNewerGhost
+    ? `${failure.needsNewerGhost} Update Ghost to open it. Your site isn’t affected.`
+    : failure.unconfirmed
+      ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
+      : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
   return (
     <Centered testId="app-unavailable">
       <EmptyIndicator
@@ -180,7 +183,9 @@ const Unavailable: React.FC<{
         title={
           failure.unconfirmed
             ? `Ghost couldn’t confirm this is ${installation?.manifest.name ?? 'the app you installed'}`
-            : `${name} isn’t available right now`
+            : failure.needsNewerGhost
+              ? `${name} needs a newer version of Ghost`
+              : `${name} isn’t available right now`
         }
       >
         <LucideIcon.TriangleAlert />

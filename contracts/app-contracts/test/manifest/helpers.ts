@@ -12,6 +12,7 @@ import {
 export const options: ParseManifestOptions = {
   manifestUrl: 'https://podcast.example.com/ghost-app.json',
   ghostUrls: ['https://site.example.com', 'https://admin.example.com/ghost/'],
+  ghostVersion: '7.0.0',
 };
 
 // Ghost on localhost, and the app on a name of its own under it, as Ghost refuses its own host
@@ -20,6 +21,7 @@ export const devOptions: ParseManifestOptions = {
   manifestUrl: 'http://my-app.localhost:8787/ghost-app.json',
   ghostUrls: ['http://localhost:2368'],
   allowLocalhost: true,
+  ghostVersion: '7.0.0',
 };
 
 export const IDENTITY_KEY = {

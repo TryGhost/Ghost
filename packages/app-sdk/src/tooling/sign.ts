@@ -116,6 +116,8 @@ export async function signAppManifest(source: unknown, options: SignOptions): Pr
     manifestUrl: address.manifestUrl,
     ghostUrls: [UNKNOWN_GHOST_URL],
     allowLocalhost: true,
+    // No site is checking it, so only its format is.
+    ghostVersion: null,
   });
   if (!parsed.success) {
     // A mismatch can't happen, as the manifest URL was just set; any failure is invalid.

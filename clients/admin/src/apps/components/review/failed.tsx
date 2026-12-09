@@ -30,7 +30,11 @@ const TITLES: Record<Attempted, string> = {
 const REFUSED_TITLE = 'Can’t install this app';
 
 function titleOf(failure: InstallFailure, attempted: Attempted): string {
-  if (failure.kind === 'another-developer' || failure.kind === 'unconfirmed') {
+  if (
+    failure.kind === 'another-developer' ||
+    failure.kind === 'unconfirmed' ||
+    (failure.kind === 'ghost-too-old' && attempted !== 'approve')
+  ) {
     return REFUSED_TITLE;
   }
   return TITLES[attempted];
@@ -44,6 +48,8 @@ function describe(failure: InstallFailure): string {
       return 'This link is for an app that’s already installed, but it doesn’t come from the same developer. If you weren’t expecting it, you can ignore it.';
     case 'unconfirmed':
       return 'Ghost couldn’t confirm it comes from its developer.';
+    case 'ghost-too-old':
+      return `${failure.detail || 'This app needs a newer version of Ghost.'} Update Ghost, then try again.`;
     case 'problems':
       return 'Send these details to the app’s developer.';
     case 'incomplete-link':

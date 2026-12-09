@@ -26,13 +26,59 @@ describe('sessionFailureOf', () => {
     expect(sessionFailureOf(apiError(409, 'APP_MANIFEST_UNREACHABLE'))).toEqual({
       code: 'APP_MANIFEST_UNREACHABLE',
       unconfirmed: false,
+      needsNewerGhost: undefined,
+    });
+  });
+
+  it('says what Ghost said when the app needs a later Ghost', () => {
+    const error = new JSONError(new Response(null, { status: 409 }), {
+      errors: [
+        {
+          code: 'APP_GHOST_TOO_OLD',
+          type: 'ConflictError',
+          message: 'This app needs Ghost 7.4 or later.',
+          context: 'This site runs Ghost 7.3.',
+        },
+      ],
+    } as unknown as ErrorResponse);
+
+    expect(sessionFailureOf(error)).toEqual({
+      code: 'APP_GHOST_TOO_OLD',
+      unconfirmed: false,
+      needsNewerGhost: 'This app needs Ghost 7.4 or later. This site runs Ghost 7.3.',
+    });
+  });
+
+  it('still says the app needs a later Ghost when Ghost gives no versions', () => {
+    const error = new JSONError(new Response(null, { status: 409 }), {
+      errors: [{ code: 'APP_GHOST_TOO_OLD', type: 'ConflictError', message: '' }],
+    } as unknown as ErrorResponse);
+
+    expect(sessionFailureOf(error)?.needsNewerGhost).toBe(
+      'This app needs a newer version of Ghost.',
+    );
+  });
+
+  it('keeps the code when Ghost’s message or context isn’t text', () => {
+    const error = new JSONError(new Response(null, { status: 409 }), {
+      errors: [{ code: 'APP_GHOST_TOO_OLD', type: 'ConflictError', message: 1, context: {} }],
+    } as unknown as ErrorResponse);
+
+    expect(sessionFailureOf(error)).toEqual({
+      code: 'APP_GHOST_TOO_OLD',
+      unconfirmed: false,
+      needsNewerGhost: 'This app needs a newer version of Ghost.',
     });
   });
 
   it.each(['APP_IDENTITY_MISMATCH', 'APP_CHALLENGE_FAILED', 'APP_BACKEND_KEY_RETIRED'])(
     'says Ghost couldn’t confirm the app for %s',
     (code) => {
-      expect(sessionFailureOf(apiError(409, code))).toEqual({ code, unconfirmed: true });
+      expect(sessionFailureOf(apiError(409, code))).toEqual({
+        code,
+        unconfirmed: true,
+        needsNewerGhost: undefined,
+      });
     },
   );
 

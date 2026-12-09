@@ -14,7 +14,13 @@ const errorField = z
   .nullish()
   .transform((value) => value || undefined);
 
-const FailureSchema = z.object({ code: errorField, type: errorField });
+const FailureSchema = z.object({
+  code: errorField,
+  type: errorField,
+  // Only shown to the publisher, so one that isn't text is dropped rather than losing the code
+  message: errorField.catch(undefined),
+  context: errorField.catch(undefined),
+});
 
 const ErrorBodySchema = z.object({
   errors: z.tuple([FailureSchema]).rest(z.unknown()),
@@ -172,6 +178,12 @@ export interface SessionFailure {
    * broken. The publisher is told to contact the developer, not to install it again.
    */
   unconfirmed: boolean;
+  /**
+   * What Ghost said when the app needs a later Ghost than the site runs, naming both versions.
+   * The publisher can't fix it from Admin: it takes a Ghost update, or the developer asking for an
+   * earlier one.
+   */
+  needsNewerGhost: string | undefined;
 }
 
 /**
@@ -179,9 +191,18 @@ export interface SessionFailure {
  * opens the app once it's fixed.
  */
 export function sessionFailureOf(error: unknown): SessionFailure | undefined {
-  const code = failureOf(error)?.code;
+  const failure = failureOf(error);
+  const code = failure?.code;
   if (!isAppFailureCode(code) || ENDS_SESSION.has(code)) {
     return undefined;
   }
-  return { code, unconfirmed: isUnconfirmedAppCode(code) };
+  return {
+    code,
+    unconfirmed: isUnconfirmedAppCode(code),
+    needsNewerGhost:
+      code === 'APP_GHOST_TOO_OLD'
+        ? [failure?.message, failure?.context].filter(Boolean).join(' ') ||
+          'This app needs a newer version of Ghost.'
+        : undefined,
+  };
 }
