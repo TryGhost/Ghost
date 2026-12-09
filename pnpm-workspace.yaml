@@ -451,11 +451,10 @@ minimumReleaseAgeExclude:
   # nx pins its platform binaries to its own exact version, so the release age
   # of nx itself still gates them
   - '@nx/nx-*'
-  - 'minimatch@11.0.10' # audit fix bump
-  # Renovate security update: dompurify@3.5.0
-  - dompurify@3.5.0
   # devEngines runtime: Node.js December 2026 security release
   - node@26.15.0
+  # mysql2 security advisories fixed in 3.26.x
+  - mysql2@3.26.4
 
 # configuration for pnpm's native versioning (changesets). Private packages opt out
 # by carrying the non-semver placeholder version "private", so only published

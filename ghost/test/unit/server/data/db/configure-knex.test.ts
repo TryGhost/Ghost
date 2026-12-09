@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import mysql from 'mysql2';
 import { configure } from '../../../../../core/server/data/db/configure-knex';
 
 // Frozen inputs, because that is what config hands out: configure() has to
@@ -39,6 +40,40 @@ describe('configure (knex config)', function () {
         database: 'ghost',
       });
       assert.notEqual(knexConfig.connection, dbConfig.connection);
+    });
+
+    it('allows public key retrieval only without TLS, a pinned key or an explicit setting', function () {
+      // what mysql2 ends up with, as it merges `uri` into the top-level options
+      const driverAllows = (extra: Record<string, unknown>) => {
+        const { connection } = configure(
+          frozen({ client: 'mysql2', connection: { host: '127.0.0.1', ...extra } }),
+        ) as { connection: mysql.PoolOptions };
+        const pool = mysql.createPool(connection);
+        const allowed = (
+          pool as unknown as { config: { connectionConfig: { allowPublicKeyRetrieval: boolean } } }
+        ).config.connectionConfig.allowPublicKeyRetrieval;
+        void pool.end();
+        return allowed;
+      };
+      const uri = 'mysql://root@db/ghost';
+
+      assert.equal(driverAllows({}), true);
+      assert.equal(driverAllows({ ssl: false }), true);
+      assert.equal(driverAllows({ uri }), true);
+      assert.equal(driverAllows({ ssl: {} }), false);
+      assert.equal(driverAllows({ serverPublicKey: 'PEM' }), false);
+      assert.equal(driverAllows({ uri: `${uri}?ssl=${encodeURIComponent('{}')}` }), false);
+      assert.equal(driverAllows({ uri: `${uri}?serverPublicKey=PEM` }), false);
+      assert.equal(driverAllows({ uri: `${uri}?ssl=false` }), true);
+      assert.equal(driverAllows({ allowPublicKeyRetrieval: false }), false);
+      assert.equal(driverAllows({ uri: `${uri}?allowPublicKeyRetrieval=false` }), false);
+      assert.equal(
+        driverAllows({
+          allowPublicKeyRetrieval: false,
+          uri: `${uri}?allowPublicKeyRetrieval=true`,
+        }),
+        false,
+      );
     });
   });
 
