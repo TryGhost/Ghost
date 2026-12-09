@@ -74,7 +74,8 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     var ResizeObserver = window.ResizeObserver;
 
     // An element with a name can shadow one of the document's own properties (eg, an image
-    // named querySelectorAll), so what the helper uses comes from the prototypes
+    // named querySelectorAll), as a form control can a form's, so what the helper uses comes
+    // from the prototypes
     function lookup(object, name) {
         for (; object; object = Object.getPrototypeOf(object)) {
             var descriptor = Object.getOwnPropertyDescriptor(object, name);
@@ -99,6 +100,19 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     var scrollIntoView = lookup(Element.prototype, 'scrollIntoView');
     var scrollHeight = lookup(Element.prototype, 'scrollHeight');
     var offsetHeight = lookup(HTMLElement.prototype, 'offsetHeight');
+    var nodeType = lookup(Node.prototype, 'nodeType');
+    var localName = lookup(Element.prototype, 'localName');
+    // An event's target or path can be the window, which isn't a node
+    function isElement(target) {
+        try {
+            return nodeType.call(target) === 1;
+        } catch (e) {
+            return false;
+        }
+    }
+    function nameOf(element) {
+        return localName.call(element);
+    }
 
     // Where the browser blocks a frame's storage (eg, third-party data turned off), reading it
     // throws, which stops scripts such as Portal's. Give them storage that lasts as
@@ -195,17 +209,17 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // again counts once. An element counts as failed only at the address that failed, not once
     // it has gone on to another (eg, an onerror fallback), whether that has loaded yet or not.
     function address(element) {
-        return getAttribute.call(element, element.localName === 'link' ? 'href' : 'src');
+        return getAttribute.call(element, nameOf(element) === 'link' ? 'href' : 'src');
     }
     var failed = new WeakMap();
     window.addEventListener('error', function (event) {
-        if (event.target && event.target.nodeType === 1) {
+        if (isElement(event.target)) {
             failed.set(event.target, address(event.target));
         }
     }, true);
     // An element's load event doesn't reach the window
     addEventListener.call(doc, 'load', function (event) {
-        if (event.target && event.target.nodeType === 1) {
+        if (isElement(event.target)) {
             failed.delete(event.target);
         }
     }, true);
@@ -311,18 +325,16 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         if (hasAttribute.call(element, 'href')) {
             return getAttribute.call(element, 'href');
         }
-        return element.localName === 'a' ? getAttributeNS.call(element, XLINK, 'href') : null;
+        return nameOf(element) === 'a' ? getAttributeNS.call(element, XLINK, 'href') : null;
     }
     // Along the event's path rather than from its target, which is the shadow host for a click
     // inside a shadow root
     function eventPath(event) {
-        return event.composedPath().filter(function (node) {
-            return node.nodeType === 1;
-        });
+        return event.composedPath().filter(isElement);
     }
     function findLink(path) {
         for (var i = 0; i < path.length; i++) {
-            if ((path[i].localName === 'a' || path[i].localName === 'area') && linkHref(path[i]) !== null) {
+            if ((nameOf(path[i]) === 'a' || nameOf(path[i]) === 'area') && linkHref(path[i]) !== null) {
                 return path[i];
             }
         }
@@ -355,7 +367,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         })) {
             return true;
         }
-        if (!link || link.localName !== 'a') {
+        if (!link || nameOf(link) !== 'a') {
             return false;
         }
         var url = linkUrl(link);

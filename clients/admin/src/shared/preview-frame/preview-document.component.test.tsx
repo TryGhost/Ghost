@@ -461,6 +461,21 @@ describe('the preview helper', () => {
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
   });
 
+  it("keeps a Portal trigger inert when it's a form with controls named nodeType and localName", async () => {
+    const { frame, loaded } = load(
+      `<!doctype html><html><body>
+        <form data-portal="signup">
+          <input name="nodeType"><input name="localName">
+          <button id="join" type="button">Join</button>
+        </form>
+      </body></html>`,
+      { interactive: true },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    expect(click(frame, 'join')).toBe(false);
+  });
+
   it('gives a page whose storage the browser blocks storage that works as the real one does', async () => {
     // A sandboxed frame without its own origin can't use the browser's storage
     const { messages } = load(
