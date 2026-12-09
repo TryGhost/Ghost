@@ -66,6 +66,17 @@ export type BatchSendOptions = {
   readonly batchId?: string;
 };
 
+/**
+ * Builds the email service's recipient accounting error, which also logs the mismatch it reports.
+ * Composition hands it to each provider, which throws it when its payload count is off.
+ */
+export type RecipientVerificationErrorFactory = (
+  emailId: string | null,
+  reason: 'provider_payload_count',
+  details: { batch_id?: string; expected: number; actual: number },
+  options: { countMismatch: boolean },
+) => Error;
+
 export type BatchSendResult = {
   /** The provider's id for the request, when one id covers the batch; otherwise null */
   readonly messageId: string | null;

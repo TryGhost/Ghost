@@ -52,24 +52,13 @@ export function describeEventTests({ describe, it, withHarness }: ContractTestCo
             severity: 'permanent',
             error: { code: 550, message: '550 5.1.1 mailbox unavailable', enhancedCode: '5.1.1' },
           }),
-          event(4, {
-            stream: 'newsletters',
-            type: 'failed',
-            severity: 'permanent',
-            error: {
-              code: 605,
-              message: 'Not delivering to previously bounced address',
-              enhancedCode: null,
-            },
-            suppressed: true,
-          }),
           event(5, { stream: 'newsletters', type: 'complained' }),
           event(6, { stream: 'newsletters', type: 'unsubscribed' }),
           event(7, {
             stream: 'newsletters',
             type: 'failed',
             severity: 'temporary',
-            error: { code: 421, message: '421 try again later', enhancedCode: '4.7.0' },
+            error: { code: 421, message: '421 4.7.0 try again later', enhancedCode: '4.7.0' },
           }),
         ];
         harness.publishEvents(published);
@@ -81,6 +70,33 @@ export function describeEventTests({ describe, it, withHarness }: ContractTestCo
           published.map(withoutStream),
         );
         assert.deepEqual(result, { safeCursor: null, interrupted: false });
+      }),
+    );
+
+    it(
+      'marks a failure that the provider’s suppression list caused',
+      withHarness(async (harness) => {
+        const bounce = {
+          type: 'failed',
+          severity: 'permanent',
+          error: { code: 550, message: '550 5.1.1 mailbox unavailable', enhancedCode: '5.1.1' },
+        } as const;
+        harness.publishEvents([
+          event(1, { stream: 'newsletters', ...bounce }),
+          event(2, { stream: 'newsletters', ...bounce, suppressed: true }),
+        ]);
+
+        const { handed } = await fetchAll(harness);
+
+        assert.deepEqual(
+          handed
+            .map(({ id, type, severity, suppressed }) => ({ id, type, severity, suppressed }))
+            .toSorted((a, b) => a.id.localeCompare(b.id)),
+          [
+            { id: 'event-1', type: 'failed', severity: 'permanent', suppressed: false },
+            { id: 'event-2', type: 'failed', severity: 'permanent', suppressed: true },
+          ],
+        );
       }),
     );
 

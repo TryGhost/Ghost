@@ -174,14 +174,26 @@ export function describeSendingTests({ describe, it, withHarness }: ContractTest
     );
 
     it(
-      'sends no List-Unsubscribe without a list_unsubscribe replacement',
+      'without a list_unsubscribe replacement, sends no List-Unsubscribe or refuses the batch',
       withHarness(async (harness) => {
-        await harness.provider.sendBatch(batchEmail([ADA], { withListUnsubscribe: false }), {
+        const send = harness.provider.sendBatch(batchEmail([ADA], { withListUnsubscribe: false }), {
           openTrackingEnabled: false,
           clickTrackingEnabled: false,
         });
 
-        assert.equal(deliveryTo(harness, ADA.email).listUnsubscribe, null);
+        // A provider that must give every message an unsubscribe header refuses before sending
+        const refused = await send.then(
+          () => false,
+          (err: unknown) => {
+            assert.ok(isIncorrectUsage(err), `expected IncorrectUsageError, got ${String(err)}`);
+            return true;
+          },
+        );
+        if (refused) {
+          assert.deepEqual(harness.deliveries(), []);
+        } else {
+          assert.equal(deliveryTo(harness, ADA.email).listUnsubscribe, null);
+        }
       }),
     );
 
