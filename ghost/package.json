@@ -128,7 +128,7 @@
     "@tryghost/mg-clean-html": "catalog:",
     "@tryghost/mongo-knex": "catalog:",
     "@tryghost/mongo-utils": "0.7.1",
-    "@tryghost/mw-error-handler": "3.4.0",
+    "@tryghost/mw-error-handler": "workspace:*",
     "@tryghost/mw-vhost": "3.4.0",
     "@tryghost/nodemailer": "2.4.0",
     "@tryghost/nql": "catalog:",
