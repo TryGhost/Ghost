@@ -1,7 +1,7 @@
 import CommentComponent from './comment';
 import React from 'react';
 import { type Comment, useAppContext } from '../../app-context';
-import { buildCommentPermalink } from '../../utils/helpers';
+import { buildCommentPermalink, openInSitePage } from '../../utils/helpers';
 import { useNavActions } from '../../utils/nav-actions';
 import { useThreadingContext } from '../../utils/threading-context';
 import type { ThreadedReply } from '../../utils/thread-graph';
@@ -36,7 +36,10 @@ const ReplyTreeNode: React.FC<{
         data-testid="continue-thread-button"
         href={buildCommentPermalink(nextReply.id)}
         target="_parent"
-        onClick={() => requestFocusedThreadView(nextReply.id)}
+        onClick={(event) => {
+          requestFocusedThreadView(nextReply.id);
+          openInSitePage(event);
+        }}
       >
         <span
           className="pointer-events-none absolute -left-4 top-0 h-5 w-3 border-b border-l border-neutral-300 [border-bottom-left-radius:12px_16px] dark:border-neutral-700 sm:-left-5 sm:w-4 sm:[border-bottom-left-radius:16px_16px]"
