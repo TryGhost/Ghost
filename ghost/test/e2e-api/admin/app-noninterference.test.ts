@@ -18,7 +18,6 @@ import {
   captureStatements,
   readsIn,
   discoverQueryKeys,
-  queryKey,
   type SendQuery,
   type QueryKey,
   type TableName,
@@ -162,8 +161,14 @@ function mutationFor(column: Column): fc.Arbitrary<Mutation> {
 /** The tables each route reads with every scope and include, filled in before the properties run. */
 const READ_BY_ROUTE = new Map<string, Set<string>>();
 
+// The staff list is sorted by when each staff user was last seen, which the known gap below pins.
+// Remove this with that test.
+const KNOWN_GAP_COLUMNS = new Set(['users.last_seen']);
+
 function mutationsFor(request: Request): fc.Arbitrary<Mutation[]> {
-  const hidden = hiddenColumns(request.scopes);
+  const hidden = hiddenColumns(request.scopes).filter(
+    ({ table, column }) => !KNOWN_GAP_COLUMNS.has(`${table}.${column}`),
+  );
   const leaves = hiddenLeafTables(request.scopes);
   // Data the route reads is where a leak can come from, but the schema's other columns stay in
   // the draw so a read nobody expected is still tried
@@ -326,17 +331,6 @@ describe.skipIf(!isBetterAuth)(
       return { read, send };
     }
 
-    /** A key the route accepts, by the name an app would send, found by trying it alone. */
-    async function keyFor(route: string, kind: 'filters' | 'orders', name: string) {
-      const key = await queryKey(
-        (await sendFor(route)).send,
-        kind === 'filters' ? 'filter' : 'order',
-        name,
-      );
-      assert(key, `${route} accepts no ${kind.slice(0, -1)} ${name}`);
-      return key;
-    }
-
     afterAll(async function () {
       await removeAppTokens(knex());
     });
@@ -496,97 +490,132 @@ describe.skipIf(!isBetterAuth)(
       600_000,
     );
 
-    // Shrunk counterexamples from the property above. Each fails until the filter and sort check
-    // refuses it; then drop `.fails`.
-    const posts = {
+    const posts: Request = {
       scope: 'post:browse',
       route: 'GET /posts',
       scopes: ['post:browse'],
       include: [],
     };
-    it.fails('filters posts by a staff user’s email address', async function () {
-      await property({ ...posts, filter: await keyFor('GET /posts', 'filters', 'authors.email') }, [
-        { kind: 'set', table: 'users', column: 'email', to: 'text', value: 'a' },
-      ]);
-    });
-    it.fails('filters staff by their email address', async function () {
-      await property(
-        {
-          scope: 'user:browse',
-          route: 'GET /users',
-          scopes: ['user:browse'],
-          include: [],
-          filter: await keyFor('GET /users', 'filters', 'email'),
-        },
-        [{ kind: 'set', table: 'users', column: 'email', to: 'text', value: 'a' }],
-      );
-    });
-    it.fails('filters posts by a tag’s fields without tag:browse', async function () {
-      await property({ ...posts, filter: await keyFor('GET /posts', 'filters', 'tags.og_title') }, [
-        { kind: 'set', table: 'tags', column: 'og_title', to: 'text', value: 'a' },
-      ]);
-    });
-    it.fails('orders posts by who their email went to', async function () {
-      await property(
-        {
-          ...posts,
-          order: {
-            key: await keyFor('GET /posts', 'orders', 'email_recipient_filter'),
-            direction: 'asc',
-          },
-        },
-        [{ kind: 'set', table: 'posts', column: 'email_recipient_filter', to: 'text', value: 'a' }],
+    const staff: Request = {
+      scope: 'user:browse',
+      route: 'GET /users',
+      scopes: ['user:browse'],
+      include: [],
+    };
+
+    // Known gaps. Each states what Ghost should do and passes while the property still fails for
+    // that request, so it fails once Ghost behaves; then change it to assert the property holds.
+
+    // Closed by the filter and sort check in BER-4141 refusing a filter on a staff user's email
+    it('returns the same posts for a filter on their authors’ email addresses', async function () {
+      const filter = { key: 'authors.email', reads: [{ table: 'users', column: 'email' }] };
+      await assert.rejects(
+        () =>
+          property({ ...posts, filter }, [
+            { kind: 'set', table: 'users', column: 'email', to: 'text', value: 'a' },
+          ]),
+        { message: /^posts\/\?filter=authors\.email\S* changed with hidden data:/ },
       );
     });
 
-    it.fails('orders posts by their members’ feedback without post:read_stats', async function () {
-      const order = {
-        key: await keyFor('GET /posts', 'orders', 'sentiment'),
-        direction: 'desc' as const,
+    // Closed by the filter and sort check in BER-4141 refusing a filter on a staff user's email
+    it('returns the same staff for a filter on their email addresses', async function () {
+      const filter = { key: 'email', reads: [{ table: 'users', column: 'email' }] };
+      await assert.rejects(
+        () =>
+          property({ ...staff, filter }, [
+            { kind: 'set', table: 'users', column: 'email', to: 'text', value: 'a' },
+          ]),
+        { message: /^users\/\?filter=email\S* changed with hidden data:/ },
+      );
+    });
+
+    // Closed by the filter and sort check in BER-4141 refusing a filter on a post's tags without
+    // tag:read
+    it('returns the same posts for a filter on their tags’ fields without tag:read', async function () {
+      const filter = { key: 'tags.og_title', reads: [{ table: 'tags', column: 'og_title' }] };
+      await assert.rejects(
+        () =>
+          property({ ...posts, filter }, [
+            { kind: 'set', table: 'tags', column: 'og_title', to: 'text', value: 'a' },
+          ]),
+        { message: /^posts\/\?filter=tags\.og_title\S* changed with hidden data:/ },
+      );
+    });
+
+    // Closed by the filter and sort check in BER-4141 refusing a sort on a field no app reads
+    it('returns posts in the same order for a sort on who their email goes to', async function () {
+      const key = {
+        key: 'email_recipient_filter',
+        reads: [{ table: 'posts', column: 'email_recipient_filter' }],
       };
-      await property({ ...posts, order }, [{ kind: 'delete rows', table: 'members_feedback' }]);
+      await assert.rejects(
+        () =>
+          property({ ...posts, order: { key, direction: 'asc' } }, [
+            {
+              kind: 'set',
+              table: 'posts',
+              column: 'email_recipient_filter',
+              to: 'text',
+              value: 'a',
+            },
+          ]),
+        { message: /^posts\/\?order=email_recipient_filter\S* changed with hidden data:/ },
+      );
     });
 
-    // Fails today: the users list is sorted by when each staff user was last seen, a private
-    // field no app can read or sort on
-    it('lists staff in the order they were last seen', async function () {
-      await property(
-        { scope: 'user:browse', route: 'GET /users', scopes: ['user:browse'], include: [] },
-        [
-          {
-            kind: 'set',
-            table: 'users',
-            column: 'last_seen',
-            to: 'value',
-            value: '2030-01-01 00:00:00',
-          },
-        ],
+    // Closed by the filter and sort check in BER-4141 refusing a sort on a post's stats without
+    // post:read_stats
+    it('returns posts in the same order for a sort on their members’ feedback without post:read_stats', async function () {
+      const key = { key: 'sentiment', reads: [{ table: 'members_feedback', column: 'score' }] };
+      await assert.rejects(
+        () =>
+          property({ ...posts, order: { key, direction: 'desc' } }, [
+            { kind: 'delete rows', table: 'members_feedback' },
+          ]),
+        { message: /^posts\/\?order=sentiment\S* changed with hidden data:/ },
+      );
+    });
+
+    // The staff list is sorted by when each staff user was last seen, a private field. Closed when
+    // the list sorts a reader without user:read_private by fields it can read, which the filter and
+    // sort check in BER-4141 has to settle. Remove `users.last_seen` from KNOWN_GAP_COLUMNS then.
+    it('lists staff in the same order whenever they were last seen', async function () {
+      await assert.rejects(
+        () =>
+          property(staff, [
+            {
+              kind: 'set',
+              table: 'users',
+              column: 'last_seen',
+              to: 'value',
+              value: '2030-01-01 00:00:00',
+            },
+          ]),
+        { message: /^users\/ changed with hidden data:/ },
       );
     });
 
     it('tells apart two responses that differ in rows the scopes count', async function () {
       const scopes = ['post:browse', 'post:read_stats'];
       assert(readsFor(scopes).canCount('members_click_events'));
-      await assert.rejects(() =>
-        property({ scope: 'post:browse', route: 'GET /posts', scopes, include: ['count.clicks'] }, [
-          { kind: 'delete rows', table: 'members_click_events' },
-        ]),
+      await assert.rejects(
+        () =>
+          property({ ...posts, scopes, include: ['count.clicks'] }, [
+            { kind: 'delete rows', table: 'members_click_events' },
+          ]),
+        { message: /^posts\/\?include=count\.clicks changed with hidden data:/ },
       );
     });
 
-    it('tells apart two responses that differ in hidden data', async function () {
-      const request: Request = {
-        scope: 'post:browse',
-        route: 'GET /posts',
-        scopes: ['post:browse'],
-        include: [],
-      };
-      const exposed = readsFor(['post:browse']).canRead('posts', 'title');
-      assert(exposed);
-      await assert.rejects(() =>
-        property(request, [
-          { kind: 'set', table: 'posts', column: 'title', to: 'text', value: 'changed' },
-        ]),
+    it('tells apart two responses that differ in data the scopes open', async function () {
+      assert(readsFor(posts.scopes).canRead('posts', 'title'));
+      await assert.rejects(
+        () =>
+          property(posts, [
+            { kind: 'set', table: 'posts', column: 'title', to: 'text', value: 'changed' },
+          ]),
+        { message: /^posts\/ changed with hidden data:/ },
       );
     });
   },

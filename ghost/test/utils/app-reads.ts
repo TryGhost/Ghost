@@ -552,29 +552,6 @@ export type SendQuery = (
   query: string,
 ) => Promise<{ status: number; body: any; statements: string[] }>;
 
-/** One filter or order key a list route accepts, with the columns it reads, or undefined. */
-export async function queryKey(
-  send: SendQuery,
-  kind: 'filter' | 'order',
-  key: string,
-): Promise<QueryKey | undefined> {
-  const { statements: baseline } = await send('limit=1');
-  const query =
-    kind === 'filter'
-      ? `limit=1&filter=${encodeURIComponent(`${key}:-null`)}`
-      : `limit=1&order=${encodeURIComponent(`${key} asc`)}`;
-  const { status, statements } = await send(query);
-  const orderOf = (each: string[]) =>
-    each.flatMap((sql) => sql.match(/\border by\b[\s\S]*/i)?.[0] ?? []);
-  const reads =
-    status !== 200
-      ? []
-      : kind === 'filter'
-        ? namedMoreOften(baseline, statements)
-        : namedMoreOften(orderOf(baseline), orderOf(statements));
-  return reads.length ? { key, reads } : undefined;
-}
-
 /**
  * The filter and order keys a browse route accepts, found by trying names from the schema and
  * the route's own response rather than read from the models. A key counts when Ghost answers
