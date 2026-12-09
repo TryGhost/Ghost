@@ -2554,7 +2554,13 @@ const schema = {
       nullable: false,
       validations: {
         isIn: [
-          ['free_signup', 'paid_subscription_started', 'paid_subscription_changed', 'label_added'],
+          [
+            'free_signup',
+            'paid_subscription_started',
+            'paid_subscription_changed',
+            'label_added',
+            'segment_entered',
+          ],
         ],
       },
     },
