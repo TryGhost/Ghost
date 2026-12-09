@@ -40,12 +40,12 @@ export interface DropdownProps {
 export function Dropdown({value, menu, onChange, dataTestId}: DropdownProps) {
     const [open, setOpen] = React.useState(false);
 
-    const handleOpen = (event: React.MouseEvent) => {
+    const handleOpen = (event: React.MouseEvent<HTMLButtonElement>) => {
         setOpen(!open);
 
         // For Safari, we need to manually focus the button (doesn't happen by default)
-        if (!open && event.target instanceof HTMLElement) {
-            event.target.focus();
+        if (!open) {
+            event.currentTarget.focus();
         }
     };
 
