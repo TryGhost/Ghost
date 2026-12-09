@@ -122,8 +122,8 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
   once. An in-memory flag does not guard it. For a write, make it harmless to
   repeat, or lock a row first and decide from locking reads, as
   [row locking](../../../docs/codebase/database.md#row-locking) requires. For
-  a send or an external call, commit a claim on the row before sending, or
-  pass a key the other system dedupes on.
+  a send or an external call, claim the row under a locking read and commit
+  the claim before sending, or pass a key the other system dedupes on.
 
 ## 5. Test and check
 
