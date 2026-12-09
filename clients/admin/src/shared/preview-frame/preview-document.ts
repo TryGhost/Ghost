@@ -171,7 +171,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // asked for.
     var restoreY = options.scrollY;
     function restoreScroll(framesLeft) {
-        scrollTo.call(window, 0, restoreY);
+        scrollTo.call(window, {top: restoreY, left: 0, behavior: 'instant'});
         if (window.innerHeight === 0 && framesLeft > 0) {
             requestAnimationFrame.call(window, function () {
                 restoreScroll(framesLeft - 1);
@@ -212,7 +212,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         }
         if (data.type === 'scroll-to' && typeof data.y === 'number') {
             restoreY = data.y;
-            scrollTo.call(window, 0, data.y);
+            scrollTo.call(window, {top: data.y, left: 0, behavior: 'instant'});
         }
     });
 

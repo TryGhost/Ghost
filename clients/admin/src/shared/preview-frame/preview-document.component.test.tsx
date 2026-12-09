@@ -214,6 +214,25 @@ describe('the preview helper', () => {
     expect(frame.contentWindow!.scrollY).toBe(1000);
   });
 
+  it('scrolls a page that scrolls smoothly straight to the position', async () => {
+    const { frame, loaded } = load(
+      `<!doctype html><html><head><style>html { scroll-behavior: smooth; }</style></head><body>
+        <div style="height: 5000px"></div>
+        <script>
+          window.positions = [];
+          window.addEventListener('scroll', function () { window.positions.push(window.scrollY); });
+        </script>
+      </body></html>`,
+      { scrollY: 1000 },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const positions = () => (frame.contentWindow as Window & { positions: number[] }).positions;
+
+    await expect.poll(positions).toEqual([1000]);
+    frame.contentWindow!.postMessage(toPreviewCommand({ type: 'scroll-to', y: 300 }), '*');
+    await expect.poll(positions).toEqual([1000, 300]);
+  });
+
   it('reports that the page loaded when restoring its scroll position fails', async () => {
     const { loaded } = load(
       `<!doctype html><html><body>
