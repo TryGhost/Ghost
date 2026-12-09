@@ -34,14 +34,15 @@ function withNavigation(mode: 'full' | 'compact') {
 const CLASSIC_SCROLLBARS =
   '::-webkit-scrollbar { width: 15px; height: 15px; } ::-webkit-scrollbar-thumb { background: #999; }';
 
-async function shadeAppPage({ tall = false, listPage = false } = {}) {
+async function shadeAppPage({ tall = false, listPage = false, inactiveList = false } = {}) {
+  const rootScroll = listPage && tall ? 'html { overflow-y: scroll; }' : '';
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
   // A closing tag inside the script or the stylesheet would end it early.
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage })};</script>`,
-    `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}</style>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList })};</script>`,
+    `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}${rootScroll}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
     '</body></html>',
@@ -167,9 +168,10 @@ describe('An app’s page beneath Admin’s chrome', () => {
       ['full', 801, false],
       ['compact', 1024, false],
       ['full', 1380, false],
+      ['compact', 1600, false],
       ['compact', 1600, true],
     ] as const) {
-      it(`aligns with Posts at ${width}px with ${mode} navigation`, async () => {
+      it(`aligns with Posts at ${width}px with ${mode} navigation${docked ? ' and a docked panel' : ''}`, async () => {
         await page.viewport(width, 800);
         onTestFinished(() => page.viewport(1280, 720));
         await openApp(mode, await shadeAppPage({ listPage: true }));
@@ -200,9 +202,9 @@ describe('An app’s page beneath Admin’s chrome', () => {
       expect(await inApp('rect', '[data-large-title]')).toBeNull();
     });
 
-    it('keeps the title in place at the start of each navigation slide', async () => {
-      await openApp('full', await shadeAppPage({ listPage: true }));
-      const title = () => inApp('rect', '[data-large-title]');
+    it('keeps the visible title in place at the start of each navigation slide', async () => {
+      await openApp('full', await shadeAppPage({ listPage: true, inactiveList: true }));
+      const title = () => inApp('rect', '#column [data-large-title]');
       await expect.poll(title).not.toBeNull();
       for (const direction of ['unpin', 'pin']) {
         await settleTransitions();

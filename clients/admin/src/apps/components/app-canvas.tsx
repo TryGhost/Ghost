@@ -39,7 +39,8 @@ function pageMeasurements(canvas: HTMLElement): Layout['pageChrome'] {
     contentWidth: pixels('--content-width'),
     gutter: pixels('--page-gutter'),
   };
-  return Object.values(page).every((length) => Number.isFinite(length) && length >= 0)
+  return page.areaWidth > 0 &&
+    Object.values(page).every((length) => Number.isFinite(length) && length >= 0)
     ? page
     : undefined;
 }

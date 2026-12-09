@@ -20,8 +20,9 @@ function horizontalInsets(document: Document, style: string | null) {
 function pageStart(app: HTMLElement) {
   // Part of the list gutter moves into the safe area when navigation unpins.
   // Its content edge stays continuous through that change of padding.
+  const titles = app.querySelectorAll('[data-list-page="large-title"]:not([hidden])');
   const column =
-    app.querySelector('[data-list-page="large-title"]:not([hidden])') ??
+    Array.from(titles).find((title) => title.getClientRects().length > 0) ??
     app.querySelector(PAGE_COLUMN_SELECTOR);
   if (column) {
     return column.getBoundingClientRect().left;

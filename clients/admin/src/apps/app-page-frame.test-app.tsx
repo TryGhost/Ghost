@@ -76,7 +76,7 @@ export interface TestAppHooks {
 
 declare global {
   interface Window {
-    __frameFlags?: { tall?: boolean; listPage?: boolean };
+    __frameFlags?: { tall?: boolean; listPage?: boolean; inactiveList?: boolean };
   }
 }
 
@@ -144,28 +144,33 @@ const hooks: TestAppHooks = {
 };
 (window as unknown as { __app: TestAppHooks }).__app = hooks;
 
+const podcastList = (
+  <ListPage>
+    <ListPage.Header>
+      <PageHeader blurredBackground={false} sticky={false}>
+        <PageHeader.Left>
+          <PageHeader.Title>Podcast</PageHeader.Title>
+        </PageHeader.Left>
+      </PageHeader>
+    </ListPage.Header>
+    <ListPage.Body className={tall ? 'min-h-[3000px]' : undefined}>Episodes</ListPage.Body>
+  </ListPage>
+);
+
 void connect().then((ghost) => {
   const root = document.createElement('div');
   document.body.append(root);
   createRoot(root).render(
     <ShadeApp darkMode={false} overlay={ghost.overlay}>
       <div className="fixed inset-0 -z-10 bg-background" id="backdrop" />
+      {window.__frameFlags?.inactiveList && <div hidden>{podcastList}</div>}
       <Container
         className="relative flex min-h-[calc(100dvh-var(--ghost-safe-area-inset-top,0px)-var(--ghost-safe-area-inset-bottom,0px))] flex-col"
         id="column"
         size="page"
       >
         {window.__frameFlags?.listPage ? (
-          <ListPage>
-            <ListPage.Header>
-              <PageHeader blurredBackground={false} sticky={false}>
-                <PageHeader.Left>
-                  <PageHeader.Title>Podcast</PageHeader.Title>
-                </PageHeader.Left>
-              </PageHeader>
-            </ListPage.Header>
-            <ListPage.Body className={tall ? 'min-h-[3000px]' : undefined}>Episodes</ListPage.Body>
-          </ListPage>
+          podcastList
         ) : (
           <>
             <h1 id="title">Podcast</h1>

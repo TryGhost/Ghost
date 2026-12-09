@@ -39,8 +39,21 @@ export const LARGE_TITLE_HANDOVER = 80;
 export const LARGE_TITLE_HEADER_OVERLAP = `calc(var(--large-title-size) * 0.575 + ${LARGE_TITLE_HEADER_PADDING}px + var(--control-height) / 2)`;
 
 function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+  const doc = element.ownerDocument;
+  const root = doc.documentElement;
+  for (
+    let parent = element.parentElement;
+    parent && parent !== root;
+    parent = parent.parentElement
+  ) {
     if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) {
+      // The body's overflow propagates to the viewport when the root has visible overflow.
+      if (
+        parent === doc.scrollingElement ||
+        (parent === doc.body && getComputedStyle(root).overflow === 'visible')
+      ) {
+        return null;
+      }
       return parent;
     }
   }
