@@ -8,6 +8,8 @@ import {
   fakeAnalyticsOverview,
   fakeAutomations,
   fakeFrameOrigin,
+  fakePosts,
+  fakePostsListScreen,
   fakeTags,
   fakeTinybirdPipe,
   fakeTinybirdToken,
@@ -143,6 +145,30 @@ describe('Admin 7 frame top bar', () => {
     await expect.poll(currentRoute).toBe('/analytics');
     await expect.element(adminFrameScreen.place('Ghost')).toHaveAttribute('aria-current', 'page');
   });
+
+  it.each(['Editor', 'Super Editor', 'Author'] as const)(
+    'takes %s from View site to the navigation and back',
+    async (role) => {
+      const siteOrigin = new URL(String(siteResponse().site.url)).origin;
+      await fakeFrameOrigin(siteOrigin, '<!doctype html>');
+      fakePostsListScreen();
+      fakePosts([]);
+      await renderAdminApp('/site', framed({ role }));
+      await expect
+        .element(adminFrameScreen.place('View site'))
+        .toHaveAttribute('aria-current', 'page');
+      await expect.element(sidebarScreen.userMenuTrigger()).not.toBeInTheDocument();
+
+      await adminFrameScreen.place('Ghost').click();
+      // Home, which sends them on to Posts
+      await expect.poll(currentRoute).toBe('/posts');
+      await expect.element(sidebarScreen.navLink('Posts')).toBeVisible();
+      await expect.element(sidebarScreen.userMenuTrigger()).toBeVisible();
+
+      await adminFrameScreen.place('View site').click();
+      await expect.poll(currentRoute).toBe('/site');
+    },
+  );
 
   it('keeps its places out of reach while the frame is closed around a full-screen surface', async () => {
     fakeAutomations([]);
