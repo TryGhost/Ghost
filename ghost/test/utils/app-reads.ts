@@ -92,8 +92,9 @@ export const APP_READS: Partial<Record<string, Reads>> = {
   'newsletter:browse': NEWSLETTERS,
   'newsletter:read': NEWSLETTERS,
   'post:read_stats': {
-    // How an email's sending went, and the member events behind each count, counted but never
-    // read: which member, what they wrote, or who the email went to
+    // How an email's sending went, with whether opens, clicks and feedback were tracked at all,
+    // and the member events behind each count, counted but never read: which member, what they
+    // wrote, or who the email went to
     columns: {
       emails: [
         'status',
@@ -105,8 +106,9 @@ export const APP_READS: Partial<Record<string, Reads>> = {
         'submitted_at',
         'created_at',
         'updated_at',
-        // Order of posts by open rate
         'track_opens',
+        'track_clicks',
+        'feedback_enabled',
       ],
       members: ['status'],
       members_feedback: ['score'],
