@@ -71,10 +71,9 @@ describe('TransistorPodcastsAction', () => {
     test('leaves a modified click to the browser', () => {
       const { getByText } = setup({ hasPodcasts: true, memberUuid: TEST_UUID });
       const link = getByText('Manage');
-      link.addEventListener('click', (e) => e.preventDefault());
+      const notPrevented = fireEvent.click(link, { metaKey: true });
 
-      fireEvent.click(link, { metaKey: true });
-
+      expect(notPrevented).toBe(true);
       expect(window.location.href).toBe('https://example.com/');
     });
   });
