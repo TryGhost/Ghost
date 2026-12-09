@@ -362,7 +362,8 @@ export class SigningKeyService {
     );
   }
 
-  // At most once per instance, which the root keeps for the life of the process
+  // Once a registration succeeds, never again for this instance, which the root
+  // keeps for the life of the process
   private async scheduleCheck(): Promise<void> {
     if (this.checkScheduled || !this.jobs) {
       return;

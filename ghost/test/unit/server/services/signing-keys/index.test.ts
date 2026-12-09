@@ -213,7 +213,7 @@ describe('signing-keys root', function () {
     sinon.assert.calledTwice(scheduleRecurring);
   });
 
-  // Keep the real rotate() and its callback into the root. These doubles stand
+  // Keep the real rotate(), which schedules the check itself. These doubles stand
   // in for the database; transaction semantics have separate integration tests.
   function stubRotationStorage() {
     const transacting = {} as Knex.Transaction;
@@ -261,7 +261,7 @@ describe('signing-keys root', function () {
       finished = true;
       return result;
     });
-    // Race completion too, so a missing callback fails immediately rather than
+    // Race completion too, so a rotation that never schedules fails immediately rather than
     // leaving the test waiting for a scheduling call that will never happen.
     const observed = Promise.race([entered.promise, rotation]);
 
