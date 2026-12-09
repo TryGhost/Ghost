@@ -1172,10 +1172,15 @@ describe('Post analytics newsletter', () => {
       boot: webAnalyticsBootOverrides(),
       labs: { admin7Mobile: true, admin7Design: false },
     });
-    const rings = () =>
-      document.querySelectorAll<SVGGraphicsElement>('.recharts-radial-bar-background-sector');
-    await expect.poll(() => rings().length).toBeGreaterThan(0);
-    for (const ring of rings()) {
+    const ringSelector = '.recharts-radial-bar-background-sector';
+    await expect
+      .poll(() =>
+        Array.from(document.querySelectorAll<SVGTSpanElement>('svg tspan'))
+          .filter((label) => label.ownerSVGElement?.querySelector(ringSelector))
+          .map((label) => label.textContent),
+      )
+      .toEqual(expect.arrayContaining(['Sent', 'Open rate', 'Click rate']));
+    for (const ring of document.querySelectorAll<SVGGraphicsElement>(ringSelector)) {
       const bounds = ring.getBoundingClientRect();
       const chart = ring.ownerSVGElement!.getBoundingClientRect();
       expect(bounds.left).toBeGreaterThanOrEqual(chart.left - 1);
