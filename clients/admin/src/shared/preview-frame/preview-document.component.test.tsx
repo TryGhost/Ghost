@@ -248,18 +248,33 @@ describe('the preview helper', () => {
   });
 
   it('keeps a position Admin asks for while it waits for the frame to have a size', async () => {
+    // The frame's animation frames run only when the test runs them, as a browser may hold them
+    // back in a frame with no size
     const { frame, loaded } = load(
       '<!doctype html><html><body><div style="height: 5000px"></div></body></html>',
-      { scrollY: 1000, style: 'height: 0' },
+      {
+        scrollY: 1000,
+        style: 'height: 0',
+        before:
+          'window.heldFrames = []; window.requestAnimationFrame = function (callback) { return window.heldFrames.push(callback); };',
+      },
     );
+    const runAnimationFrames = () => {
+      const held = (frame.contentWindow as Window & { heldFrames: FrameRequestCallback[] })
+        .heldFrames;
+      const callbacks = held.splice(0);
+      callbacks.forEach((callback) => callback(performance.now()));
+      return callbacks.length;
+    };
     await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
 
     frame.contentWindow!.postMessage(toPreviewCommand({ type: 'scroll-to', y: 300 }), '*');
     await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
     frame.style.height = '150px';
-    await wait(100);
+    await expect.poll(() => frame.contentWindow!.innerHeight).toBeGreaterThan(0);
 
-    expect(frame.contentWindow!.innerHeight).toBeGreaterThan(0);
+    // The helper is still waiting for the frame to have a size
+    expect(runAnimationFrames()).toBe(1);
     expect(frame.contentWindow!.scrollY).toBe(300);
   });
 
