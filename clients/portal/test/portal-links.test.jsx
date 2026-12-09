@@ -825,6 +825,45 @@ describe('Portal Data links:', () => {
       await expectOnlyNotice({ utils, message: 'This gift has already been redeemed.' });
     });
 
+    test('loads the latest management link when the hash changes during setup', async () => {
+      let completeInitial;
+      const initial = new Promise((resolve) => {
+        completeInitial = resolve;
+      });
+      const latestId = '6b167c116e2a8031d7e12d86';
+      const otherRequests = window.fetch.getMockImplementation();
+      window.fetch.mockImplementation((url, options) => {
+        if (url.includes(`/gifts/manage/${giftId}/`)) {
+          return initial;
+        }
+        if (url.includes(`/gifts/manage/${latestId}/`)) {
+          return Promise.resolve(
+            json(200, {
+              gifts: [{ ...scheduledGift, id: latestId, recipient_email: 'latest@example.com' }],
+            }),
+          );
+        }
+        return otherRequests(url, options);
+      });
+      window.location.search = '';
+      window.location.hash = `#/portal/gift/manage/${giftId}/${key}`;
+      const ready = setup({ site: FixtureSite.singleTier.basic, showPopup: false });
+      await waitFor(() =>
+        expect(window.fetch).toHaveBeenCalledWith(
+          expect.stringContaining(giftId),
+          expect.anything(),
+        ),
+      );
+      await act(async () => {
+        window.location.hash = `#/portal/gift/manage/${latestId}/${key}`;
+        window.dispatchEvent(new Event('hashchange'));
+        completeInitial(json(200, { gifts: [scheduledGift] }));
+      });
+      const utils = await ready;
+      const page = within((await utils.findByTitle(/portal-popup/i)).contentDocument);
+      expect(await page.findByLabelText("Recipient's email")).toHaveValue('latest@example.com');
+    });
+
     test.each([200, 404])(
       'ignores a stale management response (%s) after a new link opens',
       async (status) => {
@@ -855,7 +894,10 @@ describe('Portal Data links:', () => {
           window.location.hash = `#/portal/gift/manage/${id}/${key}`;
           window.dispatchEvent(new Event('hashchange'));
         };
+        const oldPage = within((await utils.findByTitle(/portal-popup/i)).contentDocument);
+        expect(oldPage.getByRole('button', { name: 'Save' })).toBeEnabled();
         await act(async () => navigate(pendingId));
+        expect(oldPage.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
         expect(window.fetch).toHaveBeenCalledWith(
           expect.stringContaining(pendingId),
           expect.anything(),

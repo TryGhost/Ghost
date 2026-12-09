@@ -66,6 +66,9 @@ const staleGiftRedemptionRequestResult = {
   staleGiftRedemptionRequest: true,
 };
 
+const giftManagePath = /^\/portal\/gift\/manage\/([^/?#]+)\/([^/?#]+)\/?$/;
+const isGiftManageHash = (hash) => giftManagePath.test(hash.slice(1).split('?')[0]);
+
 const staleGiftManageRequestResult = { staleGiftManageRequest: true };
 
 const DEV_MODE_DATA = {
@@ -403,12 +406,24 @@ export default class App extends React.Component {
     // Asked for beside the link data rather than after it: the account settings page is
     // drawn from these, and a member who opens it should not wait for a round trip that
     // could have been made while the page was still loading.
-    const [linkData, customFields] = await Promise.all([
+    let linkHash = window.location.hash;
+    let [linkData, customFields] = await Promise.all([
       this.fetchLinkData(apiSiteData, member),
       fetchMemberCustomFields({ api: this.GhostApi, member }),
     ]);
-    const { site: linkSiteData, ...restLinkData } =
-      linkData?.staleGiftRedemptionRequest || linkData?.staleGiftManageRequest ? {} : linkData;
+    // The hash listener is not installed until startup finishes. The initial
+    // lookup (or the parallel custom fields request) can outlast its route.
+    while (
+      linkData?.staleGiftManageRequest ||
+      (linkHash !== window.location.hash &&
+        (linkData?.page === 'giftManage' || isGiftManageHash(window.location.hash)))
+    ) {
+      linkHash = window.location.hash;
+      linkData = await this.fetchLinkData(apiSiteData, member);
+    }
+    const { site: linkSiteData, ...restLinkData } = linkData?.staleGiftRedemptionRequest
+      ? {}
+      : linkData;
     const { site: previewSiteData, ...restPreviewData } = this.fetchPreviewData();
     const { site: notificationSiteData, ...restNotificationData } = this.fetchNotificationData();
     const page = '';
@@ -736,6 +751,7 @@ export default class App extends React.Component {
         pageData: {
           id,
           key,
+          hash,
           gift,
         },
       };
@@ -866,7 +882,6 @@ export default class App extends React.Component {
     const productYearlyPriceQueryRegex = /^(?:(\w+?))?\/yearly$/;
     const offersRegex = /^offers\/(\w+?)\/?$/;
     const giftRedemptionRegex = /^\/portal\/gift\/redeem\/([^/?#]+)\/?$/;
-    const giftManageRegex = /^\/portal\/gift\/manage\/([^/?#]+)\/([^/?#]+)\/?$/;
     const linkRegex = /^\/portal\/?(?:\/(\w+(?:\/\w+)*))?\/?$/;
     const shareRegex = /^\/share\/?$/;
     const feedbackRegex = /^\/feedback\/(\w+?)\/(\w+?)\/?$/;
@@ -898,8 +913,8 @@ export default class App extends React.Component {
         }
       }
     }
-    if (path && giftManageRegex.test(path)) {
-      const [, id, key] = path.match(giftManageRegex);
+    if (path && giftManagePath.test(path)) {
+      const [, id, key] = path.match(giftManagePath);
       preloadGiftCardTextures(site.url);
       return this.fetchGiftManageData({ id, key });
     }
@@ -1174,6 +1189,9 @@ export default class App extends React.Component {
 
   /**Handle state update for preview url and Portal Link changes */
   async updateStateForPreviewLinks() {
+    if (this.state.page === 'giftManage' && this.state.pageData?.hash !== window.location.hash) {
+      this.setState({ showPopup: false, page: null, pageData: null, lastPage: null });
+    }
     const { site: previewSite, ...restPreviewData } = this.fetchPreviewData();
     const linkData = await this.fetchLinkData(this.state.site, this.state.member);
     if (linkData?.staleGiftRedemptionRequest || linkData?.staleGiftManageRequest) {
