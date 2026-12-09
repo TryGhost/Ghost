@@ -94,6 +94,7 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
     () => (filter ? getPreviewColumns(filters, { customFields }) : []),
     [customFields, filter, filters],
   );
+  const isEmpty = !isLoading && !isError && members.length === 0;
 
   return (
     <div
@@ -101,22 +102,23 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
       data-testid="segment-builder-preview"
     >
       <Table className="table-fixed">
-        <TableHeader className="sticky top-0 z-10 bg-surface-elevated-2">
-          <TableRow className="border-b-0" interactive={false}>
-            <TableHead className="h-auto p-0 pb-2" scope="col">
-              <Inline gap="sm">
-                <span className="text-md leading-[1.35] font-medium tracking-section-heading text-foreground normal-case">
-                  Matching members
-                </span>
-                {filter && !isLoading && !isError && (
-                  <span className="font-mono text-[length:var(--text-control)] font-normal tracking-normal text-muted-foreground tabular-nums">
-                    {formatNumber(total)}
+        {/* Without members to label, it would only compete with the message below. */}
+        {!isEmpty && !isError && (
+          <TableHeader className="sticky top-0 z-10 bg-surface-elevated-2">
+            <TableRow className="border-b-0" interactive={false}>
+              <TableHead className="h-auto p-0 pb-2" scope="col">
+                <Inline gap="sm">
+                  <span className="text-md leading-[1.35] font-medium tracking-section-heading text-foreground normal-case">
+                    Matching members
                   </span>
-                )}
-              </Inline>
-            </TableHead>
-            {!isError &&
-              columns.map((column, index) => (
+                  {filter && !isLoading && (
+                    <span className="font-mono text-[length:var(--text-control)] font-normal tracking-normal text-muted-foreground tabular-nums">
+                      {formatNumber(total)}
+                    </span>
+                  )}
+                </Inline>
+              </TableHead>
+              {columns.map((column, index) => (
                 <TableHead
                   key={column.key}
                   className={cn('h-auto w-32 truncate p-0 pb-2 pl-3', index > 0 && 'max-sm:hidden')}
@@ -126,8 +128,9 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
                   {column.label}
                 </TableHead>
               ))}
-          </TableRow>
-        </TableHeader>
+            </TableRow>
+          </TableHeader>
+        )}
         <TableBody>
           {isLoading &&
             Array.from({ length: 8 }, (_, row) => (
@@ -203,7 +206,7 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
           <LucideIcon.Users />
         </EmptyIndicator>
       )}
-      {!isLoading && !isError && members.length === 0 && (
+      {isEmpty && (
         <EmptyIndicator
           className="grow"
           description={filter ? 'Try a different filter' : undefined}

@@ -100,7 +100,6 @@ const Column: React.FC<React.PropsWithChildren<{ name: string; description?: str
 
 interface Case {
   name: string;
-  hint?: string;
 }
 
 // Tabs that switch an example between its cases, remounting it so each starts fresh.
@@ -130,11 +129,6 @@ function CaseSwitcher<C extends Case>({
       </Tabs>
       <Stack key={current.name} className="gap-10" gap="none">
         {children(current)}
-        {current.hint && (
-          <Text className="italic" size="sm" tone="secondary">
-            {current.hint}
-          </Text>
-        )}
       </Stack>
     </Stack>
   );
@@ -175,8 +169,7 @@ const SegmentTriggerExample: React.FC<{
   locked?: boolean;
   deleted?: boolean;
   error?: string;
-  hint?: string;
-}> = ({ segmentId: initialId, locked = false, deleted: initiallyDeleted = false, error, hint }) => {
+}> = ({ segmentId: initialId, locked = false, deleted: initiallyDeleted = false, error }) => {
   const [segmentId, setSegmentId] = useState(initialId);
   const [deleted, setDeleted] = useState(initiallyDeleted);
   const [errorMessage, setErrorMessage] = useState(error);
@@ -186,7 +179,6 @@ const SegmentTriggerExample: React.FC<{
         deleted={deleted}
         disabled={locked}
         errorMessage={errorMessage}
-        hint={hint}
         segmentId={segmentId}
         onChange={(next) => {
           setSegmentId(next);
@@ -240,23 +232,25 @@ const TRIGGER_CASES: (Case & { render: () => React.ReactNode })[] = [
   },
   {
     name: 'Set up',
-    hint: 'Open the dropdown to pick a segment or make a new one',
-    render: () => <SegmentTriggerExample />,
+    render: () => (
+      <Stack className="gap-10" gap="none">
+        <SegmentTriggerExample />
+        {/* The automation sidebar's Settings tab, which the trigger's segment decides. */}
+        <Box className="w-[320px]">
+          <Field>
+            <FieldLabel>Stop conditions</FieldLabel>
+            {/* As getStopConditionDescription in automation-sidebar.tsx writes it. */}
+            <FieldDescription>
+              Members stop early if they unsubscribe or leave the {kit.VIPS.name} segment.
+            </FieldDescription>
+          </Field>
+        </Box>
+      </Stack>
+    ),
   },
   { name: 'Locked', render: () => <SegmentTriggerExample segmentId={kit.VIPS.id} locked /> },
   {
-    name: 'Refresh hint',
-    hint: 'Evan’s spike says when members are added. Do we say it, and where?',
-    render: () => (
-      <SegmentTriggerExample
-        hint="Segment membership is checked every 24 hours."
-        segmentId={kit.VIPS.id}
-      />
-    ),
-  },
-  {
     name: 'Errors',
-    hint: 'Pick a segment to clear an error',
     render: () => (
       <Inline align="start" className="flex-wrap gap-x-10 gap-y-8">
         <Column description="Publishing or saving without one picked." name="Segment missing">
@@ -309,7 +303,6 @@ const DROPDOWN_CASES: (Case & { render: () => React.ReactNode })[] = [
   { name: 'A few', render: () => <DropdownExample segments={kit.FEW_SEGMENTS} /> },
   {
     name: 'Many',
-    hint: 'Search appears past 7 segments. Search for something that isn’t there to see no results',
     render: () => <DropdownExample segments={kit.MANY_SEGMENTS} />,
   },
   { name: 'Loading', render: () => <DropdownExample segments={[]} isLoading /> },
@@ -331,26 +324,23 @@ const BUILDER_CASES: (Case & {
   options?: StatesApiOptions;
   submit?: boolean;
 })[] = [
-  { name: 'Empty', hint: 'Pick a suggestion or add a filter to bring in the members' },
+  { name: 'Empty' },
   { name: 'Loading', start: NEW_MEMBERS, options: { members: 'loading' } },
   {
     name: 'Results',
     start: ENGAGED_FREE,
-    hint: 'Columns follow the filters, as on the members list. A member without opens shows N/A',
   },
   { name: 'No match', start: ANNUAL, options: { members: 'empty' } },
   {
     name: 'Couldn’t load',
     start: NEW_MEMBERS,
     options: { members: 'error-once' },
-    hint: 'Retry loads them',
   },
   {
     name: 'Name taken',
     start: NEW_MEMBERS,
     options: { create: 'name-taken' },
     submit: true,
-    hint: 'Change the name to clear the error',
   },
 ];
 
@@ -414,13 +404,11 @@ const PublishExample: React.FC<{ segment?: Segment }> = ({ segment }) => {
 const PUBLISH_CASES: (Case & { render: () => React.ReactNode })[] = [
   {
     name: 'Default',
-    hint: 'Today’s copy, for the other triggers',
     render: () => <PublishExample />,
   },
   { name: 'Segment with members', render: () => <PublishExample segment={kit.VIPS} /> },
   {
     name: 'Empty segment',
-    hint: 'No one to include, so no checkbox',
     render: () => <PublishExample segment={kit.EMPTY_SEGMENT} />,
   },
 ];
@@ -504,9 +492,8 @@ const RUN_CASES: (Case & { history: AutomationRunHistory })[] = [
   {
     name: 'Left segment',
     history: LEFT_SEGMENT_RUN,
-    hint: 'Members stop early when they no longer match the segment',
   },
-  { name: 'Completed', history: COMPLETED_RUN, hint: 'For comparison' },
+  { name: 'Completed', history: COMPLETED_RUN },
 ];
 
 const RunHistoryState: React.FC = () => (
@@ -514,16 +501,6 @@ const RunHistoryState: React.FC = () => (
     <CaseSwitcher cases={RUN_CASES}>
       {({ history }) => <RunHistoryExample history={history} />}
     </CaseSwitcher>
-    {/* The automation sidebar's Settings tab. */}
-    <Box className="w-[320px]">
-      <Field>
-        <FieldLabel>Stop conditions</FieldLabel>
-        {/* As getStopConditionDescription in automation-sidebar.tsx writes it. */}
-        <FieldDescription>
-          Members stop early if they unsubscribe or leave the {kit.VIPS.name} segment.
-        </FieldDescription>
-      </Field>
-    </Box>
   </State>
 );
 
@@ -574,7 +551,6 @@ const EDIT_CASES: (Case & { render: () => React.ReactNode })[] = [
   { name: 'Not in use', render: () => <UpdateSegmentExample /> },
   {
     name: 'Used by a scheduled post',
-    hint: 'Already on main, for comparison',
     render: () => (
       <UpdateSegmentExample>
         <p>
@@ -596,7 +572,6 @@ const EDIT_CASES: (Case & { render: () => React.ReactNode })[] = [
   },
   {
     name: 'In use by an automation',
-    hint: 'Made-up numbers. Today we only know the totals before and after',
     render: () => <EditInAutomationExample />,
   },
 ];
@@ -667,7 +642,6 @@ const DELETE_CASES: (Case & { render: () => React.ReactNode })[] = [
   },
   {
     name: 'Used by a scheduled post',
-    hint: 'Already on main, for comparison',
     render: () => (
       <InlineAlertDialog label="Segment in use">
         <AlertDialogHeader>
@@ -698,7 +672,6 @@ const DELETE_CASES: (Case & { render: () => React.ReactNode })[] = [
   { name: 'In use by 1 automation', render: () => <InUseExample count={1} /> },
   {
     name: 'In use by 3 automations',
-    hint: 'Go to automations opens the automations list',
     render: () => <InUseExample count={3} />,
   },
 ];
