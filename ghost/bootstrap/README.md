@@ -137,8 +137,9 @@ code in `ghost/` loads `@tryghost/metrics` directly.
 
 Ghost's job workers do not boot, so a worker that loads `@tryghost/metrics`
 builds its own instance, from the `loggingrc` in the process root: the
-working directory's `current` link if it has one, else the nearest directory
-at or above it with a `package.json`. When Ghost
+nearest directory with a `package.json` at or above the working directory's
+`current` directory, or a link to one, when the working directory has one,
+and otherwise at or above the working directory. When Ghost
 starts from `ghost/` or from an install whose `current` link points at it,
 that is the same `loggingrc.js`.
 
