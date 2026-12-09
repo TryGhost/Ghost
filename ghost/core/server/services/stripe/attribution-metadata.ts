@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { camelKeys } from '../../lib/case-keys';
+import { camelKeys } from '#support/objects';
 import { Attribution, AttributionColumns } from '../../lib/db-types/attribution';
 import { fitted } from '../../lib/db-types/text';
 

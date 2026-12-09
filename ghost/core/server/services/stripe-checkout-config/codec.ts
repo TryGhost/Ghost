@@ -1,6 +1,6 @@
 import type { GhostLogger } from '@tryghost/logging';
 import { z } from 'zod';
-import { camelKeys, snakeKeys } from '../../lib/case-keys';
+import { camelKeys, snakeKeys } from '#support/objects';
 import { DbJson } from '../../lib/db-types/json';
 import { StripeCheckoutDesign } from './models';
 

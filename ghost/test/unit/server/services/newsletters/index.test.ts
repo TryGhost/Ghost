@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
-const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const sentry = require('../../../../../core/shared/sentry');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const newsletters = require('../../../../../core/server/services/newsletters').default;
-const { getLimitService } = require('../../../../../core/composition/limits');
-const { getSenderPolicy } = require('../../../../../core/composition/mail');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
+const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 
 describe('Newsletters Service', function () {
+  const logging = createLoggingFake();
+
   beforeAll(async function () {
     await newsletters.init({
       limits: getLimitService(),
+      logging,
       mail: { senderPolicy: getSenderPolicy() },
     });
   });
@@ -23,8 +26,9 @@ describe('Newsletters Service', function () {
       assert.ok(newsletters.service.browse);
       assert.ok(newsletters.service.edit);
       assert.ok(newsletters.service.add);
-      // The root hands its components the limit service and sender policy boot passed it.
+      // The root hands its components the limit service, logger and sender policy boot passed it.
       assert.equal(newsletters.service.limitService, getLimitService());
+      assert.equal(newsletters.service.logging, logging);
       assert.equal(newsletters.service.senderPolicy, getSenderPolicy());
       assert.ok(newsletters.service.verifyPropertyUpdate);
     });
@@ -47,7 +51,6 @@ describe('Newsletters Service', function () {
     beforeEach(function () {
       sandbox.useFakeTimers({ now, toFake: ['Date'] });
       sandbox.stub(sentry, 'captureMessage');
-      sandbox.stub(logging, 'warn');
       sandbox
         .stub(urlUtils, 'urlFor')
         .withArgs('admin', true)

@@ -256,7 +256,7 @@ const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({ isLoading
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="analytics-phone:p-4">
         <div className="flex items-start justify-between gap-1.5">
           <div className="flex flex-col gap-1.5">
             <CardTitle>Paid subscription breakdown</CardTitle>
@@ -280,7 +280,7 @@ const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({ isLoading
           )}
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
         {hasData ? (
           <>
             <ChartContainer

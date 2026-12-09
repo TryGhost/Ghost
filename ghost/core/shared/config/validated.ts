@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { lenient, parseLeniently } from './lenient';
 import { reportInvalid } from './report';
 import { configSchema, type ConfigAt, type ConfigPath, type ValidatedConfig } from './schema';
-import { deepFreeze } from '../deep-freeze';
+import { deepFreeze } from '#support/objects';
 
 const lenientConfigSchema = lenient(configSchema);
 

@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import { expandFilters, mergeFilters, rejectStatements } from '@tryghost/mongo-utils';
+import { expandFilters, mapKeyValues, mergeFilters, rejectStatements } from '@tryghost/mongo-utils';
 import type { Knex } from 'knex';
 import { Condition } from './condition';
 import { expandAllFilters } from './nql-utils';
@@ -95,6 +95,16 @@ export function aliasWith({ key, replacement, condition }: KeyWithCondition): St
   const expansions = [{ key, replacement, expansion: parseFilter(condition) }];
   const expandsKey = (name: string) => name === key;
   return (filter) => expandFilters(expandAllFilters(filter, expandsKey), expansions);
+}
+
+export interface KeyWithValues {
+  readonly key: string;
+  readonly replacement: string;
+  readonly values: readonly { readonly from: unknown; readonly to: unknown }[];
+}
+
+export function aliasValues({ key, replacement, values }: KeyWithValues): Step {
+  return mapKeyValues({ key: { from: key, to: replacement }, values });
 }
 
 type ConditionFor = Condition | ((context: FilterContext) => Condition | undefined);

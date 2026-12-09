@@ -96,7 +96,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
       {
         cwd: root,
         encoding: 'utf8',
-        env,
+        env: { ...env, NO_COLOR: undefined },
       },
     );
     assert.ifError(result.error);
@@ -114,7 +114,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
         {
           cwd: root,
           encoding: 'utf8',
-          env,
+          env: { ...env, NO_COLOR: undefined },
         },
       );
     },
@@ -134,6 +134,12 @@ function fixture(t: TestContext, files: Record<string, string>) {
 
 const violations = (graph: ICruiseResult) =>
   graph.summary.violations.map(({ rule, from, to }) => [rule.name, from, to]).sort();
+const diagnosticLines = (stderr: string) =>
+  stderr
+    .trimEnd()
+    .split('\n')
+    .filter((line) => !line.startsWith('  '))
+    .sort();
 const edges = (graph: ICruiseResult) =>
   graph.modules
     .flatMap(({ source, dependencies }) =>
@@ -261,27 +267,27 @@ it('rejects known violations for standard services, duplicates and non-service r
   assert.throws(() => readKnownViolations(f.root));
 });
 
-it('records each Core file against the composition accessor it reads, so the list only shrinks', (t) => {
-  const bridge = 'ghost/core/composition/index.ts';
-  const adapters = 'ghost/core/composition/adapter-manager.ts';
-  const limits = 'ghost/core/composition/limits.ts';
+it('records each Core file against the legacy registry accessor it reads, so the list only shrinks', (t) => {
+  const registry = 'ghost/core/legacy-registry/index.ts';
+  const adapters = 'ghost/core/legacy-registry/adapter-manager.ts';
+  const limits = 'ghost/core/legacy-registry/limits.ts';
   const model = 'ghost/core/server/models/user.js';
   const busy = `${services}/busy/index.js`;
-  const read = (accessor: string) => `require('../../composition/${accessor}');`;
+  const read = (accessor: string) => `require('../../legacy-registry/${accessor}');`;
   const f = fixture(t, {
-    [bridge]: 'export function read() {}',
+    [registry]: 'export function read() {}',
     [adapters]: "import { read } from './index'; export const getAdapterManager = () => read();",
     [limits]: "import { read } from './index'; export const getLimits = () => read();",
-    'ghost/core/boot.js': "require('./composition');",
+    'ghost/core/boot.js': "require('./legacy-registry');",
     [model]: read('adapter-manager'),
     [legacyInventoryFile]: JSON.stringify({
       services: { busy: { dependencyChecks: 'deferred' } },
     }),
     '.dependency-cruiser-known-violations.json': JSON.stringify([
-      { rule: 'composition-accessors', from: model, to: adapters },
+      { rule: 'legacy-registry-accessors', from: model, to: adapters },
     ]),
   });
-  // Boot registers and the accessors read the bridge; the model's pair is recorded.
+  // Boot registers and the accessors read the registry; the model's pair is recorded.
   const known = f.lint();
   assert.equal(known.status, 0, known.stderr);
 
@@ -289,18 +295,28 @@ it('records each Core file against the composition accessor it reads, so the lis
   f.write(model, `${read('adapter-manager')} ${read('limits')}`);
   const another = f.lint();
   assert.equal(another.status, 1, another.stderr);
-  assert.match(another.stderr, new RegExp(`error composition-accessors: ${model} → ${limits}`));
-  // Reading the bridge directly fails too.
-  f.write(model, `${read('adapter-manager')} require('../../composition');`);
+  assert.match(another.stderr, new RegExp(`error legacy-registry-accessors: ${model} → ${limits}`));
+  assert.match(
+    another.stderr,
+    /legacy-registry-accessors: Receive this instance as an argument from boot/,
+  );
+  // Reading the registry directly fails too.
+  f.write(model, `${read('adapter-manager')} require('../../legacy-registry');`);
   const direct = f.lint();
   assert.equal(direct.status, 1, direct.stderr);
-  assert.match(direct.stderr, new RegExp(`error composition-accessors: ${model} → ${bridge}`));
+  assert.match(
+    direct.stderr,
+    new RegExp(`error legacy-registry-accessors: ${model} → ${registry}`),
+  );
   // So does a service whose service checks are deferred.
   f.write(model, read('adapter-manager'));
-  f.write(busy, "require('../../../composition/adapter-manager');");
+  f.write(busy, "require('../../../legacy-registry/adapter-manager');");
   const deferred = f.lint();
   assert.equal(deferred.status, 1, deferred.stderr);
-  assert.match(deferred.stderr, new RegExp(`error composition-accessors: ${busy} → ${adapters}`));
+  assert.match(
+    deferred.stderr,
+    new RegExp(`error legacy-registry-accessors: ${busy} → ${adapters}`),
+  );
   // A pair that is gone must be removed.
   f.write(busy, '');
   f.write(model, '');
@@ -308,10 +324,10 @@ it('records each Core file against the composition accessor it reads, so the lis
   assert.equal(stale.status, 1, stale.stderr);
   assert.match(stale.stderr, /stale known violation: .*user\.js → .*adapter-manager\.ts/);
 
-  // An entry names a Core file and an accessor, never the bridge itself.
+  // An entry names a Core file and an accessor, never the registry itself.
   for (const entry of [
-    { rule: 'composition-accessors', from: model, to: bridge },
-    { rule: 'composition-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
+    { rule: 'legacy-registry-accessors', from: model, to: registry },
+    { rule: 'legacy-registry-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
   ]) {
     f.write('.dependency-cruiser-known-violations.json', JSON.stringify([entry]));
     assert.throws(() => readKnownViolations(f.root));
@@ -473,7 +489,7 @@ it('keeps framework code independent of the application and contracts, and Suppo
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       `error framework-not-application: ${support}/forbidden.ts → #support/async`,
       `error framework-not-application: ${support}/forbidden.ts → #foundation/logging`,
@@ -547,6 +563,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
     [`${lib}/inline-typed.ts`]:
       "import { type Logger } from '#foundation/logging'; export type L = Logger;",
+    'ghost/shared/limits/index.ts': 'export const limits = {};',
     'ghost/shared/limits/typed.ts':
       "import type { Logger } from '#foundation/logging'; export type L = Logger;",
     'ghost/shared/limits/inline-typed.ts':
@@ -583,7 +600,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
   };
   const source = f.lint();
   assert.equal(source.status, 1, source.stderr);
-  assert.deepEqual(source.stderr.trim().split('\n').sort(), expected(false));
+  assert.deepEqual(diagnosticLines(source.stderr), expected(false));
   // Built resolution, the files Ghost loads at runtime, reaches the same verdicts.
   for (const [pkg, name] of [
     [foundation, 'logging'],
@@ -595,7 +612,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
   }
   const built = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: 'built' });
   assert.equal(built.status, 1, built.stderr);
-  assert.deepEqual(built.stderr.trim().split('\n').sort(), expected(true));
+  assert.deepEqual(diagnosticLines(built.stderr), expected(true));
 });
 
 it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
@@ -607,7 +624,7 @@ it('keeps Core from importing bootstrap, including type-only imports, while boot
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
       'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
@@ -739,7 +756,11 @@ it('rejects a defineService root outside the services directory, from source or 
         rejected.stderr,
       );
     }
-    assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 3, rejected.stderr);
+    assert.equal(
+      rejected.stderr.match(/^error service-roots-in-services:/gm)?.length,
+      3,
+      rejected.stderr,
+    );
   }
   // Known violations are for legacy service dependencies, so this cannot be recorded as one.
   f.write(
@@ -1330,9 +1351,11 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'framework/support/build/collections/index.js',
     'framework/support/src/time/index.ts',
     'framework/support/build/time/index.js',
+    'framework/support/src/errors/index.ts',
+    'framework/support/build/errors/index.js',
+    'framework/support/src/objects/index.ts',
+    'framework/support/src/crypto/index.ts',
     'ghost/core/server/lib/member-signup-contexts.ts',
-    'ghost/core/shared/errify.ts',
-    'ghost/core/shared/timing-safe-string-equal.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',
     'packages/parse-email-address/src/mailbox.ts',
@@ -1342,7 +1365,7 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/adapters/scheduling/build-signed-job.ts',
     'ghost/core/server/lib/mailgun/mailgun-client.ts',
     'ghost/core/server/lib/after-commit-extra.ts',
-    'ghost/core/shared/errify-extra.ts',
+    'framework/support/src/errors/errify.ts',
     'packages/parse-email-address/src/internal.ts',
     'framework/support/src/async/promise-pool.ts',
     'framework/support/src/collections/auto-filling-map.ts',
@@ -2023,7 +2046,7 @@ it('keeps shared modules from importing Core, bootstrap or another module’s in
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error foundation-composition-only: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
       'error framework-through-import-aliases: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
@@ -2050,12 +2073,13 @@ it('lets only bootstrap import Better Auth’s module root at runtime while it i
   const f = fixture(t, {
     'ghost/core/server/auth/better-auth/index.ts': 'export const betterAuth = {};',
     'ghost/bootstrap/better-auth.ts': "import '../core/server/auth/better-auth/index.ts';",
-    'ghost/core/composition/index.ts': "import type {} from '../server/auth/better-auth/index.ts';",
+    'ghost/core/legacy-registry/index.ts':
+      "import type {} from '../server/auth/better-auth/index.ts';",
     'ghost/core/server/lib/runtime.js': "require('../auth/better-auth/index.ts');",
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(result.stderr.trim().split('\n'), [
+  assert.deepEqual(diagnosticLines(result.stderr), [
     'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/core/server/auth/better-auth/index.ts',
   ]);
   rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
@@ -2076,7 +2100,7 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error shared-modules-through-index: ghost/bootstrap/peek.ts → ghost/shared/limits/policy.ts',
       'error shared-modules-through-index: ghost/core/server/lib/peek.ts → ghost/shared/limits/policy.ts',
@@ -2084,6 +2108,169 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   );
   rmSync(path.join(f.root, 'ghost/bootstrap/peek.ts'));
   rmSync(path.join(f.root, 'ghost/core/server/lib/peek.ts'));
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('keeps clients, their tests and declaration files included, from importing shared modules or bootstrap, and lets them import contracts', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export const limits = {}; export type Limit = {};',
+    'ghost/shared/limits/types.d.ts': 'export type Policy = {};',
+    // Shared modules and bootstrap are scanned whole, test/ folders included.
+    'ghost/shared/limits/test/fixture.d.ts': 'export type Fixture = {};',
+    'ghost/bootstrap/test/helper.ts': 'export const helper = {};',
+    'ghost/bootstrap/index.ts': 'export type Options = {};',
+    'contracts/limits/src/index.ts': 'export type Limit = {};',
+    'clients/admin/src/runtime.ts': "import '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/typed.ts':
+      "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/boot.ts':
+      "import type { Options } from '../../../ghost/bootstrap/index.ts';",
+    // Client tests and authored declarations are scanned, at either end.
+    'clients/admin/test/unit/limits.test.ts': "import '../../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/globals.d.ts':
+      "import type { Limit } from '../../../ghost/shared/limits/index.ts';",
+    'clients/admin/src/policy.ts':
+      "import type { Policy } from '../../../ghost/shared/limits/types.d.ts';",
+    'clients/admin/src/fixture.ts':
+      "export type { Fixture } from '../../../ghost/shared/limits/test/fixture.d.ts';",
+    'clients/admin/src/helper.ts': "import '../../../ghost/bootstrap/test/helper.ts';",
+    'clients/admin/src/contract.ts':
+      "import type { Limit } from '../../../contracts/limits/src/index.ts';",
+    'clients/admin/test/unit/contract.test.ts':
+      "import type { Limit } from '../../../../contracts/limits/src/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  const rejected = [
+    'clients/admin/src/boot.ts → ghost/bootstrap/index.ts',
+    'clients/admin/src/fixture.ts → ghost/shared/limits/test/fixture.d.ts',
+    'clients/admin/src/globals.d.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/helper.ts → ghost/bootstrap/test/helper.ts',
+    'clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
+    'clients/admin/src/runtime.ts → ghost/shared/limits/index.ts',
+    'clients/admin/src/typed.ts → ghost/shared/limits/index.ts',
+    'clients/admin/test/unit/limits.test.ts → ghost/shared/limits/index.ts',
+  ];
+  assert.deepEqual(
+    diagnosticLines(result.stderr),
+    [
+      ...rejected.map((edge) => `error clients-not-shared-modules-or-bootstrap: ${edge}`),
+      // These files are private to the module as well.
+      'error shared-modules-through-index: clients/admin/src/fixture.ts → ghost/shared/limits/test/fixture.d.ts',
+      'error shared-modules-through-index: clients/admin/src/policy.ts → ghost/shared/limits/types.d.ts',
+    ].sort(),
+  );
+  for (const edge of rejected) {
+    rmSync(path.join(f.root, edge.split(' → ')[0]!));
+  }
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('lets public app tests, which are not bundled, load the custom field value rules', (t) => {
+  const metafields = 'contracts/metafield-types/src/index.ts';
+  const f = fixture(t, {
+    [metafields]: 'export const rules = {};',
+    'clients/portal/src/fields.ts': `import '../../../${metafields}';`,
+    'clients/portal/test/unit/fields.test.ts': `import '../../../../${metafields}';`,
+    'clients/portal/src/fields.test.ts': `import '../../../${metafields}';`,
+    // Only a test file's own ending counts, not .test. inside a longer name.
+    'clients/portal/src/page.test.controller.ts': `import '../../../${metafields}';`,
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(diagnosticLines(result.stderr), [
+    `error public-apps-not-field-rules: clients/portal/src/fields.ts → ${metafields}`,
+    `error public-apps-not-field-rules: clients/portal/src/page.test.controller.ts → ${metafields}`,
+  ]);
+});
+
+it('rejects runtime import cycles in shared modules, including one dependency-cruiser records through type-only imports', (t) => {
+  const f = fixture(t, {
+    // Each runtime import also has a type-only return, which dependency-cruiser
+    // finds first when it records the import's cycle.
+    'ghost/shared/a/index.ts':
+      "import '../b/index.ts'; import type {} from '../c/index.ts'; export const a = {};",
+    'ghost/shared/b/index.ts':
+      "import '../c/index.ts'; import type {} from '../a/index.ts'; export const b = {};",
+    'ghost/shared/c/index.ts':
+      "import '../a/index.ts'; import type {} from '../b/index.ts'; export const c = {};",
+    // Files of one module count too, test/ folders included.
+    'ghost/shared/limits/index.ts': "import './policy.ts'; export const limits = {};",
+    'ghost/shared/limits/policy.ts': "import './index.ts';",
+    'ghost/shared/k/index.ts': "import '../l/index.ts'; export const k = {};",
+    'ghost/shared/l/index.ts': "import './test/helper.ts'; export const l = {};",
+    'ghost/shared/l/test/helper.ts': "import '../../k/index.ts';",
+    'ghost/shared/zelf/index.ts': "import './index.ts'; export const zelf = {};",
+    // Declarations run nothing, even when they import each other.
+    'ghost/shared/labs/a.d.ts': "import { B } from './b'; export interface A { b: B }",
+    'ghost/shared/labs/b.d.ts': "import { A } from './a'; export interface B { a: A }",
+    // Closed by a type-only import, so nothing runs in a cycle.
+    'ghost/shared/flags/index.ts':
+      "import '../labs/index.ts'; export const flags = {}; export type Flag = {};",
+    'ghost/shared/labs/index.ts': "import type { Flag } from '../flags/index.ts';",
+  });
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.replace(/ import each other.*/, '')),
+    [
+      'error shared-modules-no-runtime-cycles: ghost/shared/a/index.ts, ghost/shared/b/index.ts, ghost/shared/c/index.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/k/index.ts, ghost/shared/l/index.ts, ghost/shared/l/test/helper.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/limits/index.ts, ghost/shared/limits/policy.ts',
+      'error shared-modules-no-runtime-cycles: ghost/shared/zelf/index.ts imports itself at runtime. Remove the import.',
+    ],
+  );
+  f.write('ghost/shared/c/index.ts', "import type {} from '../a/index.ts'; export const c = {};");
+  f.write('ghost/shared/limits/policy.ts', "import type {} from './index.ts';");
+  f.write('ghost/shared/l/test/helper.ts', "import type {} from '../../k/index.ts';");
+  f.write('ghost/shared/zelf/index.ts', 'export const zelf = {};');
+  const clean = f.lint();
+  assert.equal(clean.status, 0, clean.stderr);
+});
+
+it('requires an index.ts file in every shared module folder', (t) => {
+  const f = fixture(t, {
+    'ghost/shared/limits/index.ts': 'export const limits = {};',
+    'ghost/shared/limits/README.md': '# Limits',
+    'ghost/shared/notes/README.md': '# Notes',
+    'ghost/shared/data/fields.json': '{}',
+    // A directory named index.ts is not an entry file.
+    'ghost/shared/mail/index.ts/sender.ts': 'export {};',
+    'ghost/shared/README.md': '# Shared modules',
+    'ghost/shared/flags/policy.ts': 'export {};',
+    'ghost/elsewhere/index.ts': 'export const linked = {};',
+    // The scan records the link's target, outside ghost/shared/, so the clients
+    // rule cannot see this import. The links themselves fail instead.
+    'clients/admin/src/linked.ts': "import '../../../ghost/shared/linked/index.ts';",
+  });
+  // A linked module folder, and a module whose index.ts is a link.
+  f.link('ghost/elsewhere', 'ghost/shared/linked');
+  f.link('ghost/elsewhere/index.ts', 'ghost/shared/flags/index.ts');
+  const result = f.lint();
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    result.stderr
+      .trim()
+      .split('\n')
+      .map((line) => line.replace(/ (has no index\.ts file|is a symlink)\..*/, '')),
+    [
+      'error shared-module-entry: ghost/shared/data/',
+      'error shared-module-entry: ghost/shared/mail/',
+      'error shared-module-entry: ghost/shared/notes/',
+      'error shared-module-symlink: ghost/shared/flags/index.ts',
+      'error shared-module-symlink: ghost/shared/linked',
+    ],
+  );
+  for (const folder of ['data', 'linked', 'mail', 'notes', 'flags/index.ts']) {
+    rmSync(path.join(f.root, 'ghost/shared', folder), { recursive: true, force: true });
+  }
+  f.write('ghost/shared/flags/index.ts', 'export const flags = {};');
+  rmSync(path.join(f.root, 'clients/admin/src/linked.ts'));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });
@@ -2120,7 +2307,7 @@ it('lets only a shared module root call defineModule, and any file import its ty
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error define-module-in-shared-roots: ghost/core/server/lib/module.ts → framework/support/src/module/index.ts',
       'error define-module-in-shared-roots: ghost/shared/limits/policy.ts → framework/support/src/module/index.ts',

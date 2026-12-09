@@ -8,12 +8,18 @@ import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import { AutoFillingMap } from '#support/collections';
-import { MAX_ATTEMPTS, MAX_STEPS_PER_POLL, RETRY_DELAY_MS } from './constants';
+import { fireAndForget } from '#support/async';
+import {
+  DRAIN_WAKE_UP_DELAY_MS,
+  MAX_ATTEMPTS,
+  MAX_STEPS_PER_POLL,
+  RETRY_DELAY_MS,
+} from './constants';
 import { dateMin } from './util/date-min';
+import { getEmailHoldRecheckAt } from './util/email-hold';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../models';
-
-const settingsCache = require('../../../shared/settings-cache');
+import settingsCache from '../../../shared/settings-cache';
 
 type MemberWelcomeEmailService = {
   getBatchSize: () => number;
@@ -72,10 +78,14 @@ type MemberModel = {
 
 type PollOptions = {
   automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
-    Pick<AutomationsApi2<unknown>, 'markStepTerminal' | 'recordEmailSent' | 'retryStep'>;
+    Pick<
+      AutomationsApi2<unknown>,
+      'deferStep' | 'markStepTerminal' | 'recordEmailSent' | 'retryStep'
+    >;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
+  isEmailVerificationRequired: () => Promise<boolean>;
 };
 
 const groupByStepType = (
@@ -612,8 +622,12 @@ const sendEmails = async ({
   automationsApi,
   memberWelcomeEmailService,
   emailSends,
+  isEmailVerificationRequired,
 }: Readonly<
-  Pick<PollOptions, 'automationsApi' | 'memberWelcomeEmailService'> & {
+  Pick<
+    PollOptions,
+    'automationsApi' | 'memberWelcomeEmailService' | 'isEmailVerificationRequired'
+  > & {
     emailSends: readonly EmailSend[];
   }
 >): Promise<{ nextReadyAts: (Date | null)[]; sentWithMailgun: boolean }> => {
@@ -628,6 +642,26 @@ const sendEmails = async ({
       ),
     );
 
+  const markAllFailed = async (err: unknown) => ({
+    nextReadyAts: await settle(emailSends.map((emailSend) => ({ emailSend, sent: false, err }))),
+    sentWithMailgun: false,
+  });
+
+  let recheckAt: Date | null;
+  try {
+    recheckAt = await getEmailHoldRecheckAt(isEmailVerificationRequired);
+  } catch (err) {
+    return await markAllFailed(err);
+  }
+  if (recheckAt) {
+    await Promise.all(
+      emailSends.map(({ step }) =>
+        runStepFn(step, () => automationsApi.deferStep(step, recheckAt)),
+      ),
+    );
+    return { nextReadyAts: [recheckAt], sentWithMailgun: false };
+  }
+
   let batches: EmailSend[][];
   let trackClicks: boolean;
   let trackOpens: boolean;
@@ -636,11 +670,7 @@ const sendEmails = async ({
     trackClicks = Boolean(settingsCache.get('email_track_clicks'));
     trackOpens = Boolean(settingsCache.get('email_track_opens'));
   } catch (err) {
-    // Nothing can be sent, so every step retries.
-    const nextReadyAts = await settle(
-      emailSends.map((emailSend) => ({ emailSend, sent: false, err })),
-    );
-    return { nextReadyAts, sentWithMailgun: false };
+    return await markAllFailed(err);
   }
 
   const batchResults = await Promise.all(
@@ -675,15 +705,24 @@ const processEmailSteps = async ({
   memberWelcomeEmailService,
   scheduleAutomationEmailAnalyticsJob,
   steps,
+  isEmailVerificationRequired,
 }: Readonly<
   Pick<
     PollOptions,
-    'automationsApi' | 'memberWelcomeEmailService' | 'scheduleAutomationEmailAnalyticsJob'
+    | 'automationsApi'
+    | 'memberWelcomeEmailService'
+    | 'scheduleAutomationEmailAnalyticsJob'
+    | 'isEmailVerificationRequired'
   > & { steps: readonly SendEmailStep[] }
 >): Promise<Date | null> => {
   const { emailSends, retryAts } = await prepareEmailSends(automationsApi, steps);
 
-  const sent = await sendEmails({ automationsApi, memberWelcomeEmailService, emailSends });
+  const sent = await sendEmails({
+    automationsApi,
+    memberWelcomeEmailService,
+    emailSends,
+    isEmailVerificationRequired,
+  });
 
   if (sent.sentWithMailgun) {
     try {
@@ -704,11 +743,18 @@ const processEmailSteps = async ({
   return dateMin(...retryAts, ...sent.nextReadyAts);
 };
 
+const enqueuePollToKeepServerAliveDuringDrain = async (
+  enqueueAnotherPollAt: PollOptions['enqueueAnotherPollAt'],
+): Promise<void> => {
+  await enqueueAnotherPollAt(new Date(Date.now() + DRAIN_WAKE_UP_DELAY_MS));
+};
+
 export const poll = async ({
   automationsApi,
   enqueueAnotherPollAt,
   scheduleAutomationEmailAnalyticsJob,
   memberWelcomeEmailService,
+  isEmailVerificationRequired,
 }: Readonly<PollOptions>): Promise<void> => {
   const { steps, nextStepReadyAt } = await automationsApi.fetchAndLockSteps(MAX_STEPS_PER_POLL);
 
@@ -729,6 +775,9 @@ export const poll = async ({
   // - unnecessary polls do not impact correctness. At worst, they are a waste
   // - it would add complexity
   const fullClaimPollAt = steps.length >= MAX_STEPS_PER_POLL ? new Date() : null;
+  if (fullClaimPollAt) {
+    fireAndForget(() => enqueuePollToKeepServerAliveDuringDrain(enqueueAnotherPollAt));
+  }
 
   const { emails, waits } = groupByStepType(steps);
 
@@ -738,6 +787,7 @@ export const poll = async ({
       memberWelcomeEmailService,
       scheduleAutomationEmailAnalyticsJob,
       steps: emails,
+      isEmailVerificationRequired,
     }),
     processWaitSteps(automationsApi, waits),
   ]);

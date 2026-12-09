@@ -7,8 +7,7 @@ import { poll } from '../../../../../core/server/services/automations/poll';
 import type { AutomationStepToRun } from '../../../../../core/server/services/automations/automations-repository';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../../../../core/server/models';
-
-const settingsCache = require('../../../../../core/shared/settings-cache');
+import settingsCache from '../../../../../core/shared/settings-cache';
 
 const MAX_STEPS_PER_POLL = 100;
 const RETRY_DELAY_MS = 10 * 60 * 1000;
@@ -55,6 +54,7 @@ type PollOptionsStubs = PollOptions & {
   automationsApi: AutomationsApiStubs;
   enqueueAnotherPollAt: StubbedFunction<PollOptions['enqueueAnotherPollAt']>;
   memberWelcomeEmailService: MemberWelcomeEmailServiceStubs;
+  isEmailVerificationRequired: sinon.SinonStub<[], Promise<boolean>>;
 };
 
 type MemberFixture = {
@@ -157,11 +157,16 @@ describe('automations poll', function () {
     [{ id: string }, unknown?],
     Promise<ReturnType<typeof buildMember> | null>
   >;
+  let clock: sinon.SinonFakeTimers;
 
   beforeEach(function () {
-    sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), shouldAdvanceTime: true });
+    clock = sinon.useFakeTimers({
+      now: new Date('2026-01-01T12:00:00.000Z'),
+      toFake: ['Date'],
+    });
 
     automationsApi = {
+      deferStep: fake<AutomationsApi['deferStep']>().resolves(),
       fetchAndLockSteps: fake<AutomationsApi['fetchAndLockSteps']>().resolves({
         steps: [],
         nextStepReadyAt: null,
@@ -188,6 +193,7 @@ describe('automations poll', function () {
       enqueueAnotherPollAt: fake<PollOptions['enqueueAnotherPollAt']>(),
       scheduleAutomationEmailAnalyticsJob,
       memberWelcomeEmailService,
+      isEmailVerificationRequired: sinon.stub<[], Promise<boolean>>().resolves(false),
     };
 
     settingsCacheGet = sinon.stub(settingsCache, 'get');
@@ -197,6 +203,7 @@ describe('automations poll', function () {
   });
 
   afterEach(function () {
+    clock.restore();
     sinon.restore();
   });
 
@@ -279,6 +286,23 @@ describe('automations poll', function () {
       sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
     },
   );
+
+  it('requests a wake-up when the poll claims the most steps it can', async function () {
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: Array.from({ length: MAX_STEPS_PER_POLL }, () => buildWaitStep()),
+      nextStepReadyAt: null,
+    });
+    const { promise, resolve: registered } = Promise.withResolvers<void>();
+    options.enqueueAnotherPollAt.onFirstCall().returns(promise);
+
+    await poll(options);
+
+    sinon.assert.calledWith(
+      options.enqueueAnotherPollAt,
+      sinon.match((date) => Math.abs(date.getTime() - Date.now() - 15 * 60 * 1000) < 2000),
+    );
+    registered();
+  });
 
   it('marks the step failed without sending when max attempts are exceeded', async function () {
     const nextStepReadyAt = new Date(Date.now() + 60 * 1000);
@@ -845,6 +869,51 @@ describe('automations poll', function () {
     );
     sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
     sinon.assert.notCalled(options.enqueueAnotherPollAt);
+  });
+
+  it('defers all eligible emails until verification clears', async function () {
+    const steps = ['first', 'second'].map((id) => buildEmailStep({ id }));
+    memberWelcomeEmailService.getBatchSize.returns(1);
+    options.isEmailVerificationRequired.onFirstCall().resolves(true);
+    automationsApi.fetchAndLockSteps.resolves({ steps, nextStepReadyAt: null });
+
+    await poll(options);
+
+    const expectedRecheckAt = new Date('2026-01-01T12:30:00.000Z');
+    sinon.assert.calledOnce(options.isEmailVerificationRequired);
+    sinon.assert.calledTwice(automationsApi.deferStep);
+    for (const step of steps) {
+      sinon.assert.calledWithExactly(automationsApi.deferStep, step, expectedRecheckAt);
+    }
+    sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, expectedRecheckAt);
+    sinon.assert.notCalled(automationsApi.retryStep);
+    sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.notCalled(automationsApi.finishStepAndEnqueueNext);
+
+    await poll(options);
+
+    sinon.assert.calledTwice(options.isEmailVerificationRequired);
+    sinon.assert.calledTwice(memberWelcomeEmailService.sendAutomationEmailBatch);
+    sinon.assert.calledTwice(automationsApi.finishStepAndEnqueueNext);
+  });
+
+  it('schedules an email verification recheck even if we fail to defer a step', async function () {
+    options.isEmailVerificationRequired.resolves(true);
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: [buildEmailStep()],
+      nextStepReadyAt: null,
+    });
+    sinon.stub(logging, 'error');
+    automationsApi.deferStep.rejects(new Error('Deferral failed'));
+
+    await poll(options);
+
+    sinon.assert.calledOnce(automationsApi.deferStep);
+
+    sinon.assert.calledOnceWithExactly(
+      options.enqueueAnotherPollAt,
+      new Date('2026-01-01T12:30:00.000Z'),
+    );
   });
 
   it('sends email revision content and enqueues the next step', async function () {

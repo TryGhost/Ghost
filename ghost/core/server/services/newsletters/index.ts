@@ -7,7 +7,7 @@ const MAGIC_LINK_TOKEN_MAX_USAGE_COUNT = 7;
 
 export default defineService(
   'Newsletters',
-  ({ limits, mail }: Pick<SiteDependencies, 'limits' | 'mail'>) => {
+  ({ limits, logging, mail }: Pick<SiteDependencies, 'limits' | 'logging' | 'mail'>) => {
     const NewslettersService = require('./newsletters-service');
     const SingleUseTokenProvider = require('../members/single-use-token-provider');
     const models = require('../../models');
@@ -26,7 +26,7 @@ export default defineService(
       limitService: limits,
       labs: require('../../../shared/labs'),
       senderPolicy: mail.senderPolicy,
-      logging: require('@tryghost/logging'),
+      logging,
       sentry: require('../../../shared/sentry'),
     });
   },

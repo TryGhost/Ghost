@@ -6,7 +6,7 @@ export type { CreateAuthDeps, GhostAuth } from './create-auth';
 /**
  * Staff authentication under `auth:engine: better-auth`, as a shared module: bootstrap gathers its
  * dependencies and starts it, only under that engine and after settings, and boot registers the
- * instance with Core's bridge, where its readers reach it (`composition/better-auth.ts`).
+ * instance with the legacy registry, where its readers reach it (`legacy-registry/better-auth.ts`).
  *
  * Building is synchronous. Its start awaits Better Auth's own deferred setup, so a bad setup
  * fails boot and not the first request.

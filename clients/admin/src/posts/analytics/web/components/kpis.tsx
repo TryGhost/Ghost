@@ -55,7 +55,7 @@ const Kpis: React.FC<KpisProps> = ({ data, range }) => {
 
   return (
     <Card>
-      <CardContent>
+      <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
         <Tabs defaultValue={currentTab} variant="kpis">
           <TabsList className="-mx-6 hidden grid-cols-2 md:visible! md:grid!">
             <KpiTabTrigger
@@ -85,7 +85,7 @@ const Kpis: React.FC<KpisProps> = ({ data, range }) => {
           </TabsList>
           <DropdownMenu>
             <DropdownMenuTrigger className="md:hidden" asChild>
-              <KpiDropdownButton>
+              <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
                 {currentTab === 'visits' && (
                   <KpiTabValue
                     color="var(--chart-blue)"
@@ -113,7 +113,9 @@ const Kpis: React.FC<KpisProps> = ({ data, range }) => {
           </DropdownMenu>
           <div className="my-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
             <GhAreaChart
-              className={'-mb-3 aspect-auto h-[16vw] max-h-[320px] min-h-[180px] w-full'}
+              className={
+                '-mb-3 aspect-auto h-[16vw] max-h-[320px] min-h-[180px] w-full analytics-phone:compact-chart-gutter'
+              }
               color={currentMetric.color}
               data={chartData}
               id={currentMetric.dataKey}

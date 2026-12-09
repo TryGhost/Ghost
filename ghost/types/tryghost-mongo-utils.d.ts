@@ -14,6 +14,20 @@ declare module '@tryghost/mongo-utils' {
     expansion?: Readonly<Query>;
   }
 
+  interface KeyValueMapping {
+    key: { from: string; to: string };
+    values: readonly { from: unknown; to: unknown }[];
+  }
+
+  export function mapKeyValues(
+    mapping: Readonly<KeyValueMapping>,
+  ): (filter: Readonly<Query>) => Query;
+
+  export function splitFilter(
+    filter: Readonly<Query>,
+    keys: readonly string[],
+  ): [Query | undefined, Query | undefined];
+
   /** A transformer that applies each of `transformers` in turn. */
   export function chainTransformers(
     ...transformers: ((filter: Query) => Query)[]

@@ -9,6 +9,8 @@ const servicesRoot = 'ghost/core/server/services';
 const serviceImplementations = {
   path: `^${servicesRoot}/([^/]+)(?:/|$)`,
   // Legacy JS roots remain wiring candidates; nested indexes are implementations.
+  // Transitional: exists until all legacy JavaScript roots migrate to TypeScript.
+  // Delete when no JavaScript root needs the exemption; keep the TypeScript exemption.
   pathNot: `^${servicesRoot}/[^/]+/index\\.(?:js|ts)$`,
 };
 
@@ -17,6 +19,7 @@ const serviceImplementations = {
 // unchanged, so they share the UTC default that ghost/core/server/overrides.js
 // sets. This list shrinks as their date logic moves to #support/time. A service
 // migration that still needs Moment adds its files here for review.
+// Transitional: exists until these files use #support/time. Delete when the list is empty.
 const serviceMomentImporters = [
   'stats/posts-stats-service.js',
   'stats/members-stats-service.js',
@@ -67,7 +70,6 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/mailgun/mailgun-recipient-variables\\.ts$', // Converts supplied replacement tokens and values into Mailgun recipient variables; no client, config or I/O.
   '^ghost/core/server/lib/mailgun/mailgun-recipient-message-id\\.ts$', // Builds and sets per-recipient Message-Id variables from supplied values; no client, config or I/O.
   '^ghost/core/server/lib/magic-link/magic-link\\.js$', // Magic-link constructor with caller-supplied transporter, token provider and content callbacks; no application instances.
-  '^ghost/core/server/lib/case-keys\\.ts$', // camelCase and snake_case key conversion between models, rows and wire shapes.
   '^ghost/core/server/lib/ensure-transaction\\.ts$', // Runs a callback in the caller's transaction or a new one on the supplied connection; no application instances.
   '^ghost/core/server/lib/parse-request\\.ts$', // Request body parsing into validation errors on the named property.
   '^ghost/core/server/lib/public-jwk\\.ts$', // Key conversion and thumbprints; includes memoization.
@@ -90,15 +92,15 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
-  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: a concurrency-limited pool, a wrapper so a caller's calls do not overlap and a timer class the caller builds and owns.
+  '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: a concurrency-limited pool, a wrapper so a caller's calls do not overlap, a timer class the caller builds and owns, and a runner that discards a caller's function's result or error.
   '^#support/collections$|^framework/support/(src|build)/collections/index\\.(ts|js)$', // Support's collections: a Map that fills missing keys from a caller-supplied factory.
   '^#support/time$|^framework/support/(src|build)/time/index\\.(ts|js)$', // Support's time helpers: the current Unix time and calendar dates in IANA timezones.
+  '^#support/errors$|^framework/support/(src|build)/errors/index\\.(ts|js)$', // Support's error helpers: turning any thrown value into an Error, and throwing for a value its type rules out.
+  '^#support/objects$|^framework/support/(src|build)/objects/index\\.(ts|js)$', // Support's object helpers: flat camelCase and snake_case key mapping, and freezing a plain-data tree.
+  '^#support/crypto$|^framework/support/(src|build)/crypto/index\\.(ts|js)$', // Support's constant-time string comparison.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.
-  '^ghost/core/shared/errify\\.ts$', // Turns any thrown value into an Error.
-  '^ghost/core/shared/timing-safe-string-equal\\.ts$', // Constant-time string comparison.
-  '^ghost/core/shared/fire-and-forget\\.ts$', // Runs a caller's function and discards its result or error.
   '^ghost/core/shared/machine-payments\\.ts$', // Machine payment predicates over supplied data.
   '^ghost/core/shared/staff-status\\.ts$', // Which staff user statuses count as active.
   '^ghost/core/server/adapters/scheduling/get-scheduler-idempotency-key\\.ts$', // Derives a scheduler job's idempotency key from the values the caller passes.
@@ -371,7 +373,6 @@ const specialistDependencies = [
     owners: [
       service('members/members-api/repositories/event-repository.js'),
       service('mentions/in-memory-mention-repository.js'),
-      core('server/lib/in-memory-repository.ts'),
     ],
   },
   {
@@ -431,6 +432,7 @@ const serviceDependencyDecisions = {
   ],
   // Left as known violations until a planned refactor moves the importing file.
   // Each names the file, its dependencies and the refactor.
+  // Transitional: exists until the named refactors land. Delete when each entry's `until` is met.
   deferred: [
     {
       from: '^ghost/core/server/services/jobs-service/register-job-handlers\\.ts$',
@@ -567,22 +569,23 @@ module.exports = {
       to: { path: '^ghost/bootstrap/' },
     },
     // Core code that cannot take arguments yet reads what boot registered
-    // through an accessor in ghost/core/composition/, one file per instance.
+    // through an accessor in ghost/core/legacy-registry/, one file per instance.
     // Every file that does is recorded against each accessor it imports in
     // .dependency-cruiser-known-violations.json. A file that starts reading an
     // instance, or another one, is a new pair and fails unless an entry is
     // added; CODEOWNERS makes that addition an explicit review. The list
-    // should only shrink.
+    // should only shrink. Transitional: exists until every recorded reader receives
+    // its instance as an argument. Delete when the legacy registry is removed.
     {
-      name: 'composition-accessors',
+      name: 'legacy-registry-accessors',
       comment:
-        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
+        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/legacy-registry/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
       severity: 'error',
       from: {
         path: '^ghost/core/',
-        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/composition/'],
+        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/legacy-registry/'],
       },
-      to: { path: '^ghost/core/composition/' },
+      to: { path: '^ghost/core/legacy-registry/' },
     },
     // Foundation constructs runtime dependencies and application composition
     // imports it to build them. Everything else receives what composition
@@ -673,6 +676,17 @@ module.exports = {
         path: '^ghost/shared/[^/]+/',
         pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
+    },
+    // Shared modules and bootstrap are Ghost's server. A client gets what it
+    // needs from a shared module over a boundary, whose types belong in a
+    // contract (contracts/README.md), so type-only imports are rejected too.
+    {
+      name: 'clients-not-shared-modules-or-bootstrap',
+      comment:
+        'Code in clients/ must not import ghost/shared/ or ghost/bootstrap/, types included. Define a type a client shares with the server in a contract under contracts/.',
+      severity: 'error',
+      from: { path: '^clients/' },
+      to: { path: '^ghost/(shared|bootstrap)/' },
     },
     {
       name: 'define-module-in-shared-roots',
@@ -941,6 +955,8 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
+        // Tests are not bundled, so they may load the value rules.
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[cm]?[jt]sx?$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
@@ -1070,10 +1086,15 @@ module.exports = {
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency. Framework
-    // tests stay visible too: they must not depend on the application either.
+    // and client tests stay visible too: framework tests must not depend on the
+    // application, and client tests must not import the server.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next)/',
+        // Shared modules and bootstrap are scanned whole: a test/ folder there is
+        // still a file a client or another module could import.
+        '^(?!ghost/core/server/services/|ghost/shared/|ghost/bootstrap/)(ghost|packages)/.*/test/',
+        '^clients/.*/(coverage|coverage-next)/',
         // Contract tests stay visible, so framework-not-application sees an
         // import of one. The contract rules check only contract source.
         '^(framework|contracts)/[^/]+/coverage/',

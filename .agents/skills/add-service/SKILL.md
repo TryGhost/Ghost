@@ -68,7 +68,7 @@ argument boot passes `create`: name what the root uses as a destructured
 `Pick<SiteDependencies, ...>`, as the generated root does for `logging`, and pass
 the implementation single values. See
 [what boot hands a root](../../../ghost/core/server/services/README.md#what-boot-hands-a-root).
-Never import an accessor from `ghost/core/composition/`. Keep `create` in the root, in a
+Never import an accessor from `ghost/core/legacy-registry/`. Keep `create` in the root, in a
 shape the lint rule can prove runs: a function written in the call, a local
 function declaration or `const` function, or a lifecycle object written in the
 call with plain keys and no spread. Wrap an imported factory in a local
@@ -116,6 +116,10 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
   `stop`, following
   [starting and stopping](../../../ghost/core/server/services/README.md#starting-and-stopping).
   Register `root.stop()` with `ghostServer.registerCleanupTask` in boot.
+- **Two Ghosts.** Two Ghost processes can start together for one site and
+  share its database. Work in `create` or `start` that writes, calls an
+  external service, sends or schedules must be correct when both run it at
+  once. An in-memory flag does not guard it.
 
 ## 5. Test and check
 
@@ -153,10 +157,9 @@ Commit with the repository commit skill, then run on the committed result:
 pnpm gx services verify <name>
 ```
 
-It needs a clean tree on a branch that contains the fetched `origin/main`. It
-repeats the checks above, runs the full unit suite and confirms a boot test
-fails when boot stops waiting for this root's `init()`. Run it again after
-every rebase or fix.
+Run it on a clean tree containing the fetched `origin/main` and repeat it after
+every rebase or fix. The [gx guide](../../../tools/gx/README.md#service-migration-reports)
+lists its checks, including the boot test mutation.
 
 Fix failures in the service rather than disabling a check. Report the commands
 you ran and anything still failing.

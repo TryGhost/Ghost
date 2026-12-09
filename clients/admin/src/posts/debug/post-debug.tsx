@@ -35,7 +35,7 @@ import Failures from './failures';
 import { formatPublishedDate } from './format';
 import Overview, { type DebugTab } from './overview';
 
-const PLAIN_COUNT = 'bg-transparent px-0';
+const PLAIN_COUNT = 'min-w-0 bg-transparent px-0';
 
 function DebugContent({ post }: { post: Post }) {
   const [tab, setTab] = useState<DebugTab>('overview');

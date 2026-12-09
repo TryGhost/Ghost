@@ -69,7 +69,7 @@
     "mingo": "catalog:",
     "moment": "catalog:",
     "moment-timezone": "catalog:",
-    "papaparse": "5.5.4",
+    "papaparse": "5.7.1",
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-router": "catalog:",

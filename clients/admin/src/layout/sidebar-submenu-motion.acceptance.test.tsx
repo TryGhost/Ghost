@@ -100,7 +100,7 @@ describe('Admin 7 sidebar submenu navigation and motion', () => {
   it.each([
     { route: '/posts?type=scheduled', section: 'posts', parent: 'Posts', child: 'Scheduled' },
     {
-      route: '/members?filter=label%3A%5BVIP%5D',
+      route: '/members/segments/vips',
       section: 'members',
       parent: 'Members',
       child: 'VIPs',

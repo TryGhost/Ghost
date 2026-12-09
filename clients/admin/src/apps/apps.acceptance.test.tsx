@@ -160,6 +160,54 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.sidebarLink()).not.toBeInTheDocument();
   });
 
+  it('leads from the empty state to Browse until something is installed', async () => {
+    await renderAdminApp('/apps', { labs });
+
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect(appsScreen.browseAppsLink()).toHaveCount(1);
+
+    await appsScreen.browseAppsLink().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+    // Browse lists no apps until it's settled how they get there.
+    await expect.element(appsScreen.browseEmptyState()).toBeVisible();
+
+    await appsScreen.browseBreadcrumb().click();
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+  });
+
+  it('links from the installed apps to Browse, whose breadcrumb leads back', async () => {
+    fakeInstallations([installation()]);
+
+    await renderAdminApp('/apps', { labs });
+    await expect(appsScreen.rows()).toHaveCount(1);
+
+    await appsScreen.browseAppsLink().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+    await expect.element(appsScreen.browsePage()).toBeVisible();
+
+    await appsScreen.browseBreadcrumb().click();
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect(appsScreen.rows()).toHaveCount(1);
+  });
+
+  it('hides Browse without the apps flag', async () => {
+    await renderAdminApp('/apps/browse');
+
+    await expect.element(page.getByText('Page not found')).toBeVisible();
+    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+  });
+
+  it('sends staff who can’t manage apps away from Browse', async () => {
+    const me = currentUserResponse();
+    me.users[0].roles = [staffRole({ name: 'Editor' })];
+
+    await renderAdminApp('/apps/browse', { labs, boot: { browseMe: { response: me } } });
+
+    await expect.poll(currentRoute).toBe('/site');
+    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+  });
+
   it('opens an app from the list, in a sandboxed frame from the app’s own URL', async () => {
     fakeInstallations([installation()]);
     const { sessionsApi, readApi } = await fakeAppPage(installation());
@@ -1449,6 +1497,29 @@ describe('Managing apps', () => {
       });
     }
 
+    it('stays where the publisher went while a multi-page app’s new page is still connecting', async () => {
+      fakeInstallations([installation()]);
+      await fakeAppPage(installation(), { flags: { multiPage: true, connectDelayMs: 1000 } });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      /** Whether the frame holds a document at `address` that hasn't connected yet. */
+      const loadingAt = async (address: string) => {
+        const { path } = await appState();
+        return path === undefined && (await frameAddress()) === address;
+      };
+      answer(await callAppFrame(APP_ORIGIN, 'followLink', '/episodes'));
+      await expect.poll(() => loadingAt('/episodes')).toBe(true);
+      expect(currentRoute()).toBe(`${APP_ROUTE}/episodes`);
+
+      // Not Back, which in Chromium moves the frame along with Admin's history entry by itself.
+      await appsScreen.sidebarApp('Podcast').click();
+      expect(await loadingAt('/episodes')).toBe(true);
+
+      await expect.poll(currentRoute).toBe(APP_ROUTE);
+      await expect.poll(startedFrameAddress).toBe('/admin');
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
     it('moves the app when Admin moves itself, and back undoes it', async () => {
       fakeInstallations([installation()]);
       await fakeAppPage(installation());
@@ -1633,7 +1704,8 @@ describe('Managing apps', () => {
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
-      await callAppFrame(APP_ORIGIN, 'open', { apps: true });
+      // The list is already loaded, so Admin can remove the frame before the call returns to it
+      void callAppFrame(APP_ORIGIN, 'open', { apps: true }).catch(() => {});
 
       await expect.poll(currentRoute).toBe('/apps');
       await expect(appsScreen.rows()).toHaveCount(1);
@@ -2117,6 +2189,12 @@ describe('Managing apps', () => {
         }),
       });
 
+    /**
+     * Ghost confirming the staff session still works. A refused call can ask before the session's
+     * end aborts it, depending on whether the browser reads the response first, as WebKit does.
+     */
+    const staffSessionWorks = () => fakeAdminEndpoint('GET', '/users/me/', currentUserResponse());
+
     it('sends an app’s request with Admin’s headers and the app’s own, and returns the response', async () => {
       await fakeAppPage(postsApp());
       // The app named no include, so Admin names the ones it may have.
@@ -2181,6 +2259,7 @@ describe('Managing apps', () => {
         '/posts/?include=authors',
         apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2203,6 +2282,7 @@ describe('Managing apps', () => {
         '/posts/?include=authors',
         apiError(401, 'Apps are not enabled on this site.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       sessionsApi.set(appsTurnedOff());
@@ -2233,6 +2313,7 @@ describe('Managing apps', () => {
         '/posts/?include=authors',
         apiError(401, 'The staff user behind the app token is not active.', 'APP_TOKEN_INVALID'),
       );
+      staffSessionWorks();
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       sessionsApi.set(staffSessionRequired);

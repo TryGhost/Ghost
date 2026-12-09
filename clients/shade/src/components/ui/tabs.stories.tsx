@@ -267,6 +267,29 @@ export const CountBackgrounds: Story = {
   },
 };
 
+export const CountWidths: Story = {
+  render: () => (
+    <Tabs defaultValue="1" variant="underline">
+      <TabsList>
+        {['1', '4', '12', '128', '1,234', '12.5k'].map((count) => (
+          <TabsTrigger key={count} value={count}>
+            Count
+            <TabsTriggerCount>{count}</TabsTriggerCount>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  ),
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'A count is never narrower than it is tall, so a single digit sits in a circle. Longer counts widen it into a pill instead of overflowing.',
+      },
+    },
+  },
+};
+
 export const MobileOverflow: Story = {
   render: () => (
     <ShadeApp darkMode={false}>

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import errors from '@tryghost/errors';
-import logging from '@tryghost/logging';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import config from '../../../shared/config';
 import urlUtils from '../../../shared/url-utils';
 import { ActionLog } from '../../lib/action-log/action-log';
@@ -86,42 +86,45 @@ function localhostAlias(): string | null {
 }
 
 // Constructed by init() at boot, not at import: knex is only available once the DB has connected.
-export default defineService('App Installations', () => {
-  // Checked now, so a mistake in it is found at boot. It's still read per use, as tests
-  // change config.
-  appsConfig();
-  const { knex } = require('../../data/db');
-  const externalRequest = require('../../lib/request-external');
-  const auth = require('../../auth');
+export default defineService(
+  'App Installations',
+  ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+    // Checked now, so a mistake in it is found at boot. It's still read per use, as tests
+    // change config.
+    appsConfig();
+    const { knex } = require('../../data/db');
+    const externalRequest = require('../../lib/request-external');
+    const auth = require('../../auth');
 
-  const fetchFromApp = createAppFetcher({
-    request: externalRequest,
-    getLocalhostAlias: localhostAlias,
-  });
-  // Read per use, not once at boot: it's config, which tests change.
-  const getManifestRules = () => ({
-    ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
-    allowLocalhost: isDevelopment(),
-  });
+    const fetchFromApp = createAppFetcher({
+      request: externalRequest,
+      getLocalhostAlias: localhostAlias,
+    });
+    // Read per use, not once at boot: it's config, which tests change.
+    const getManifestRules = () => ({
+      ghostUrls: [urlUtils.urlFor('home', true), urlUtils.urlFor('admin', true)],
+      allowLocalhost: isDevelopment(),
+    });
 
-  return new AppInstallationsService({
-    knex,
-    // Each change is logged as a staff action inside the command that made it.
-    onAppInstallationUpdated: recordAppInstallationChanges(new ActionLog()),
-    loadManifest: createManifestLoader({ fetchFromApp, logging, getManifestRules }),
-    identity: createIdentityChecker({
-      fetchFromApp,
-      logging,
-      // Read per check, not once at boot: it's config, which tests change.
-      getTrustConfig: () => ({
-        trustedOrigins: appsConfig().trustedOrigins,
-        trustLoopback: isDevelopment(),
+    return new AppInstallationsService({
+      knex,
+      // Each change is logged as a staff action inside the command that made it.
+      onAppInstallationUpdated: recordAppInstallationChanges(new ActionLog()),
+      loadManifest: createManifestLoader({ fetchFromApp, logging, getManifestRules }),
+      identity: createIdentityChecker({
+        fetchFromApp,
+        logging,
+        // Read per check, not once at boot: it's config, which tests change.
+        getTrustConfig: () => ({
+          trustedOrigins: appsConfig().trustedOrigins,
+          trustLoopback: isDevelopment(),
+        }),
+        getManifestRules,
       }),
-      getManifestRules,
-    }),
-    fetchIcon: createIconFetcher({ fetchFromApp, logging }),
-    // Better Auth's OAuth provider issues app tokens; it says whether it can on this site
-    appTokens: auth.appTokens,
-    logging,
-  });
-});
+      fetchIcon: createIconFetcher({ fetchFromApp, logging }),
+      // Better Auth's OAuth provider issues app tokens; it says whether it can on this site
+      appTokens: auth.appTokens,
+      logging,
+    });
+  },
+);

@@ -53,6 +53,8 @@ interface ServiceRoot<Service, Dependencies> {
  * after acquiring resources it must release them before throwing; defineService
  * can only clean up a failed `start`.
  * An optional extras object groups transitional helpers without invoking them.
+ * Transitional: exists until callers stop using signing-keys and link-redirection extras.
+ * Delete when neither root needs to expose these helpers.
  * @see [Service](../../README.md#service)
  */
 export function defineService<Service, Dependencies = unknown>(
