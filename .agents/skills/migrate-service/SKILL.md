@@ -130,7 +130,10 @@ when existing tests protect it.
   from Support. Its `create` returns one instance synchronously, or one typed
   object when several objects are built together; the types reject a `create`
   that returns a promise. Move startup work the old initializer awaited into a
-  `start` hook, which `init()` awaits.
+  `start` hook, which `init()` awaits. Two Ghost processes can start together
+  for one site, so startup work that writes, calls an external service, sends
+  or schedules must be correct when both run it at once; an in-memory flag
+  does not guard it.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
 - Use optional `extras` only for justified transitional concerns. Catalogue each
