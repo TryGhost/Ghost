@@ -5,6 +5,7 @@ import {
   fakePrivateSiteGrant,
   privateSiteBoot,
   renderAdminApp,
+  settleRequests,
   siteResponse,
 } from '@test-utils/acceptance';
 import { viewSiteScreen } from './view-site.screen';
@@ -87,6 +88,22 @@ describe('View site', () => {
       expect(loaded.origin + loaded.pathname).toBe(SITE_URL);
       expect(loaded.searchParams.get('admin')).toBe('1');
       await expect.poll(() => signIn.requests).toHaveLength(1);
+    });
+
+    it('opens the homepage at its own address without the isolatedPreviews flag', async () => {
+      await fakeFrameOrigin(SITE_ORIGIN, siteStandIn);
+      const grants = fakePrivateSiteGrant('grant-1');
+      const signIn = fakeEndpoint('POST', `${SITE_URL}private/`, {});
+      const pages = loadedSitePages();
+      await renderAdminApp('/site', { labs: { isolatedPreviews: false }, boot: privateSiteBoot() });
+
+      await expect.poll(() => pages.length).toBe(1);
+      const loaded = new URL(pages[0]);
+      expect(loaded.origin + loaded.pathname).toBe(SITE_URL);
+      expect(loaded.searchParams.get('admin')).toBe('1');
+      await expect.poll(() => signIn.requests).toHaveLength(1);
+      await settleRequests();
+      expect(grants.requests).toHaveLength(0);
     });
   });
 });

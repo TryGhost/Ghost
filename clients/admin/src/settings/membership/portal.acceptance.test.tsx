@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   fakeAdminEndpoint,
   fakeEditSettings,
+  fakeEndpoint,
   fakeFrameOrigin,
   fakePrivateSiteGrant,
   fakeSettingsScreens,
@@ -10,6 +11,7 @@ import {
   privateSiteBoot,
   renderAdminApp,
   settingsResponse,
+  settleRequests,
   siteResponse,
   tier,
 } from '@test-utils/acceptance';
@@ -136,6 +138,40 @@ describe('Portal settings', () => {
       .toBe('false');
     const next = new URL((preview.element() as HTMLIFrameElement).src);
     expect(next.origin + next.pathname + next.search).toBe(`${siteUrl}?v=modal-portal-settings`);
+  });
+
+  it('previews Portal on a private site at its own address without the isolatedPreviews flag', async () => {
+    const siteUrl = String(siteResponse().site.url);
+    const siteOrigin = new URL(siteUrl).origin;
+    fakeSettingsScreens();
+    fakeTiers([freeTier]);
+    const grants = fakePrivateSiteGrant('grant-1');
+    const signIn = fakeEndpoint('POST', `${siteUrl}private/`, {});
+    await fakeFrameOrigin(
+      siteOrigin,
+      `<script>parent.postMessage({ portalLoaded: location.href }, '*');</script>`,
+    );
+    const loaded: string[] = [];
+    const onMessage = (event: MessageEvent<{ portalLoaded?: string } | null>) => {
+      if (event.origin === siteOrigin && event.data?.portalLoaded) {
+        loaded.push(event.data.portalLoaded);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    onTestFinished(() => window.removeEventListener('message', onMessage));
+    await renderAdminApp('/settings', {
+      labs: { isolatedPreviews: false },
+      boot: privateSiteBoot(),
+    });
+
+    await openPortal();
+    await expect.poll(() => loaded).toHaveLength(1);
+    const first = new URL(loaded[0]);
+    expect(first.origin + first.pathname + first.search).toBe(`${siteUrl}?v=modal-portal-settings`);
+    expect(first.hash).toMatch(/^#\/portal\/preview\?/);
+    await expect.poll(() => signIn.requests).toHaveLength(1);
+    await settleRequests();
+    expect(grants.requests).toHaveLength(0);
   });
 
   it('hides the gift options and gift link on invite-only sites', async () => {

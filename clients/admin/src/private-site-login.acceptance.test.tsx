@@ -15,8 +15,6 @@ const PRIVATE_LOGIN_URL = `${String(siteResponse().site.url)}private/`;
 describe('Private site login', () => {
   it('signs into a private site frontend once on load', async () => {
     const privateLogin = fakeEndpoint('POST', PRIVATE_LOGIN_URL, {});
-    // View site opens the site with a grant
-    fakePrivateSiteGrant('grant-1');
 
     await renderAdminApp('/site', {
       boot: {

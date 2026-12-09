@@ -21,7 +21,7 @@ import {
   type Newsletter,
   type Tier,
 } from '@test-utils/acceptance';
-import { installBootOverrides } from '@test-utils/acceptance/boot';
+import { composeLabsBootOverrides, installBootOverrides } from '@test-utils/acceptance/boot';
 import { postPreviewNewslettersError } from '@tryghost/test-data/selectors/editor';
 import type { PublishFlowPost } from '@/editor/publish/flow-post';
 import { PostPreviewModal } from '@/editor/preview/post-preview-modal';
@@ -336,7 +336,7 @@ describe('Post preview modal', () => {
   it('previews a private site through /private/ with a grant, and at its own address once open', async () => {
     const siteUrl = String(siteResponse().site.url);
     const siteOrigin = new URL(siteUrl).origin;
-    installBootOverrides(privateSiteBoot());
+    installBootOverrides(composeLabsBootOverrides({ isolatedPreviews: true }, privateSiteBoot()));
     fakePrivateSiteGrant('grant-1');
     fakePreviewWorld();
     await fakeFrameOrigin(
@@ -370,7 +370,7 @@ describe('Post preview modal', () => {
     await previewViewport(1183, 844);
     const siteUrl = String(siteResponse().site.url);
     const siteOrigin = new URL(siteUrl).origin;
-    installBootOverrides(privateSiteBoot());
+    installBootOverrides(composeLabsBootOverrides({ isolatedPreviews: true }, privateSiteBoot()));
     const grants = fakePrivateSiteGrant('grant-1');
     fakePreviewWorld();
     await fakeFrameOrigin(
