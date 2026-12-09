@@ -125,7 +125,7 @@
     "prettier-plugin-organize-attributes": "1.0.0",
     "prop-types": "15.8.1",
     "react": "catalog:",
-    "react-colorful": "5.7.0",
+    "react-colorful": "5.9.0",
     "react-dom": "catalog:",
     "react-error-boundary": "3.1.4",
     "react-highlight": "0.15.0",
