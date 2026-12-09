@@ -28,7 +28,7 @@ describe('Recorded email history', () => {
     await open();
     await select();
     const email = canvas().getByRole('article', { name: 'Received email', exact: true });
-    await expect.element(email).toHaveTextContent('The original welcome');
+    await expect.element(email).toMatchTextContent('The original welcome');
     expect(email.element().querySelector('time')?.dateTime).toBe(data.steps[0].email_delivered_at);
     await expect
       .element(canvas().getByRole('article', { name: 'Email step failed', exact: true }))

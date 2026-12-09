@@ -87,7 +87,7 @@ describe('Post settings Meta data tabs', () => {
     await expect.element(editorScreen.settingsFacebookTitle()).toHaveFocus();
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('Facebook title cannot be longer than 300 characters.');
+      .toMatchTextContent('Facebook title cannot be longer than 300 characters.');
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
   });

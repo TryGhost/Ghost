@@ -108,7 +108,7 @@ describe('Comments analytics', () => {
     await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect(chips).toHaveCount(0);
     await expect.element(page.getByRole('button', { name: 'Filters', exact: true })).toBeVisible();
-    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('Last 7 days');
+    await expect.element(commentsScreen.analyticsDateRange()).toMatchTextContent('Last 7 days');
   });
 
   it('defaults to All time and shows totals and rankings beside the list', async () => {
@@ -117,22 +117,22 @@ describe('Comments analytics', () => {
     await renderAdminApp('/comments');
 
     await expect.element(commentsScreen.commentRow('A comment')).toBeVisible();
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
-    await expect.element(commentsScreen.analyticsKpiValue('commenters')).toHaveTextContent('7');
-    await expect.element(commentsScreen.analyticsKpiValue('reported')).toHaveTextContent('2');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('commenters')).toMatchTextContent('7');
+    await expect.element(commentsScreen.analyticsKpiValue('reported')).toMatchTextContent('2');
     // All time has no previous period to compare.
     await expect.element(commentsScreen.analyticsKpiTrend('comments')).not.toBeInTheDocument();
     await expect.element(commentsScreen.analyticsKpiTrend('reported')).not.toBeInTheDocument();
     await expect.element(commentsScreen.analyticsKpiTrend('commenters')).not.toBeInTheDocument();
-    await expect.element(commentsScreen.analyticsTopPosts()).toHaveTextContent('Popular post 1');
+    await expect.element(commentsScreen.analyticsTopPosts()).toMatchTextContent('Popular post 1');
     await expect
       .element(commentsScreen.analyticsTopCommenters())
-      .toHaveTextContent('Unknown member');
+      .toMatchTextContent('Unknown member');
     // The rail sits beside the list on wide screens, so there is no button to open it
     await expect.element(commentsScreen.analyticsButton()).not.toBeInTheDocument();
 
     expect(new URL(overviewApi.requests[0].url).searchParams.has('date_from')).toBe(false);
-    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('All time');
+    await expect.element(commentsScreen.analyticsDateRange()).toMatchTextContent('All time');
     expect(new URL(overviewApi.requests[0].url).searchParams.get('timezone')).toBeTruthy();
   });
 
@@ -169,7 +169,9 @@ describe('Comments analytics', () => {
       const tooltip = page.getByRole('tooltip');
       await expect
         .element(tooltip)
-        .toHaveTextContent(`Trending ${change} from ${startingValue} compared to the last 30 days`);
+        .toMatchTextContent(
+          `Trending ${change} from ${startingValue} compared to the last 30 days`,
+        );
       expect(
         getComputedStyle(tooltip.getByText(change, { exact: true }).element()).fontWeight,
       ).toBe('600');
@@ -225,7 +227,7 @@ describe('Comments analytics', () => {
     settingsLoaded.resolve();
 
     await expect.element(commentsScreen.commentRow('Listed after timezone resolves')).toBeVisible();
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     for (const api of Object.values(apis)) {
       expect(api.requests.map(({ url }) => new URL(url).searchParams.get('timezone'))).toEqual([
         'Asia/Tokyo',
@@ -251,7 +253,7 @@ describe('Comments analytics', () => {
 
     await expect.poll(() => requestedDays(overviewApi.requests.at(-1)!.url)).toBe(7);
     await expect.poll(currentRoute).toContain('range=7');
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('3');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('3');
 
     await commentsScreen.analyticsDateRange().click();
     await commentsScreen.analyticsDateRangeOption('All time').click();
@@ -259,8 +261,8 @@ describe('Comments analytics', () => {
     // Core starts all time at the first comment
     await expect.poll(currentRoute).toContain('range=1000');
     // The initial All time result can be reused from the query cache.
-    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('All time');
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsDateRange()).toMatchTextContent('All time');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
 
     const statsRequests = overviewApi.requests.length;
     await commentsScreen.analyticsKpiTab('Reported').click();
@@ -280,7 +282,7 @@ describe('Comments analytics', () => {
     const filter = 'status:hidden+count.reports:>0';
     await renderAdminApp(`/comments?range=7&filter=${encodeURIComponent(filter)}`);
 
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     await expect(commentsApi).toHaveSentFilter(/status:hidden/);
     await expect(commentsApi).toHaveSentFilter(/count\.reports:>0/);
     await expect(commentsApi).toHaveSentFilter(/created_at:/);
@@ -380,7 +382,7 @@ describe('Comments analytics', () => {
     const error = commentsScreen.customDateRangePopover().getByRole('alert');
     await end.fill('2026-02-20');
     await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeDisabled();
-    await expect.element(error).toHaveTextContent('Start date must be on or before end date.');
+    await expect.element(error).toMatchTextContent('Start date must be on or before end date.');
     await end.fill('2026-03-05');
     await expect.element(end).toHaveFocus();
     await expect.element(error).not.toBeInTheDocument();
@@ -429,7 +431,7 @@ describe('Comments analytics', () => {
     await expect.element(commentsScreen.customDateRangeStart()).not.toHaveAttribute('aria-invalid');
     await expect
       .element(commentsScreen.customDateRangePopover().getByRole('alert'))
-      .toHaveTextContent('Enter valid dates as YYYY-MM-DD.');
+      .toMatchTextContent('Enter valid dates as YYYY-MM-DD.');
     await expect.element(commentsScreen.applyCustomDateRangeButton()).toBeDisabled();
     expect(currentRoute()).toContain('date_to=2026-02-07');
   });
@@ -444,7 +446,7 @@ describe('Comments analytics', () => {
 
     // PopoverTrigger swaps in a new button once PopoverAnchor registers after mount. The
     // figures render in a later commit, so the button focused below is the one that stays.
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     const trigger = commentsScreen.customDateRangeButton();
     await expect.element(trigger).toBeVisible();
     (trigger.element() as HTMLButtonElement).focus();
@@ -592,7 +594,7 @@ describe('Comments analytics', () => {
     await userEvent.keyboard('{Escape}');
     await expect.element(commentsScreen.customDateRangeButton()).toHaveFocus();
     await commentsScreen.clearCustomDateRangeButton().click();
-    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('All time');
+    await expect.element(commentsScreen.analyticsDateRange()).toMatchTextContent('All time');
     await expect.element(commentsScreen.analyticsDateRange()).toHaveFocus();
     await expect.element(commentsScreen.clearCustomDateRangeButton()).not.toBeInTheDocument();
     expect(currentRoute()).not.toContain('date_from=');
@@ -635,18 +637,18 @@ describe('Comments analytics', () => {
     });
     await renderAdminApp('/comments');
 
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
 
     await commentsScreen.analyticsDateRange().click();
     await commentsScreen.analyticsDateRangeOption('Today').click();
 
     await expect.poll(() => topPostsApi.requests.length).toBe(2);
     await expect.poll(() => topCommentersApi.requests.length).toBe(2);
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).not.toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).not.toMatchTextContent('12');
 
     release();
 
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('3');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('3');
   });
 
   it('keeps the current view visible while a filter is loading', async () => {
@@ -668,7 +670,7 @@ describe('Comments analytics', () => {
     });
     fakeFilterLookups();
     await renderAdminApp('/comments');
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     await expect.element(commentsScreen.commentRow('Original row')).toBeVisible();
     await commentsScreen.analyticsTopPosts().row('Popular post 1').click();
     await expect.poll(() => requestedFilter(overviewApi)).toContain('post_id');
@@ -676,7 +678,7 @@ describe('Comments analytics', () => {
     try {
       await expect.element(commentsScreen.analyticsPanel()).toHaveAttribute('aria-busy', 'true');
       await expect.element(commentsScreen.commentRow('Original row')).toBeVisible();
-      await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+      await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     } finally {
       released.resolve();
     }
@@ -690,7 +692,7 @@ describe('Comments analytics', () => {
       fakeCommentsStats();
       fakeFilterLookups();
       await renderAdminApp(field === 'author' ? '/comments?tab=commenters' : '/comments');
-      await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+      await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
 
       const host = page.getByTestId('comments-page').element();
       const filterVisible = () => host.querySelector('[data-slot="filter-bar"]') !== null;
@@ -757,7 +759,7 @@ describe('Comments analytics', () => {
     fakeFilterLookups();
     await renderAdminApp('/comments?filter=post_id:post0');
 
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     await expect.element(commentsScreen.analyticsTopPosts()).toBeVisible();
     await expect.element(commentsScreen.analyticsTopCommenters()).toBeVisible();
     for (const tab of ['Comments', 'Commenters', 'Reported']) {
@@ -846,7 +848,7 @@ describe('Comments analytics', () => {
     fakeFilterLookups();
     await renderAdminApp('/comments');
 
-    await expect.element(commentsScreen.analyticsTopPosts()).toHaveTextContent('Popular post 5');
+    await expect.element(commentsScreen.analyticsTopPosts()).toMatchTextContent('Popular post 5');
     await expect
       .element(commentsScreen.analyticsTopPosts().row('Popular post 6'))
       .not.toBeInTheDocument();
@@ -877,7 +879,7 @@ describe('Comments analytics', () => {
 
     await expect.element(commentsScreen.analyticsPanel()).toBeVisible();
     await expect.element(commentsScreen.commentRow('First scroll fixture')).toBeVisible();
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     await expect.element(commentsScreen.analyticsTopPosts().row('Popular post 1')).toBeVisible();
     await expect
       .element(commentsScreen.analyticsTopCommenters().row('Regular Reader'))
@@ -1009,7 +1011,7 @@ describe('Comments analytics', () => {
       [overviewApi, topPostsApi, topCommentersApi].map(({ requests }) => requests.length),
     ).toEqual([0, 0, 0]);
 
-    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('Last 7 days');
+    await expect.element(commentsScreen.analyticsDateRange()).toMatchTextContent('Last 7 days');
     const originalFilter = commentsApi.lastRequest?.filter;
     await commentsScreen.analyticsDateRange().click();
     await commentsScreen.analyticsDateRangeOption('Last 30 days').click();
@@ -1020,7 +1022,7 @@ describe('Comments analytics', () => {
 
     await expect.element(commentsScreen.analyticsSheet()).toBeVisible();
     await expect.element(commentsScreen.analyticsPanel()).toBeVisible();
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('12');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('12');
     for (const api of [overviewApi, topPostsApi, topCommentersApi]) {
       expect(requestedDays(api.requests.at(-1)!.url)).toBe(30);
     }
@@ -1068,7 +1070,7 @@ describe('Comments analytics', () => {
 
     await expect.element(commentsScreen.commentRow('Visible after resetting')).toBeVisible();
     await expect.element(commentsScreen.analyticsPanel()).toBeVisible();
-    await expect.element(commentsScreen.analyticsDateRange()).toHaveTextContent('All time');
+    await expect.element(commentsScreen.analyticsDateRange()).toMatchTextContent('All time');
     await expect.poll(currentRoute).toBe('/comments');
     await expect.poll(() => commentsApi.lastRequest?.filter).not.toContain('status:hidden');
     await expect.element(commentsScreen.showAllButton()).not.toBeInTheDocument();
@@ -1128,7 +1130,7 @@ describe('Comments analytics', () => {
     });
     await renderAdminApp('/comments?filter=status:published');
 
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('1');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('1');
     const requestsBefore = Object.values(statsApis).map(({ requests }) => requests.length);
     await commentsScreen
       .commentRow('Moderated comment')
@@ -1168,7 +1170,7 @@ describe('Comments analytics', () => {
     );
     await renderAdminApp('/comments?filter=status:published');
 
-    await expect.element(commentsScreen.analyticsKpiValue('comments')).toHaveTextContent('1');
+    await expect.element(commentsScreen.analyticsKpiValue('comments')).toMatchTextContent('1');
     const requestsBefore = Object.values(statsApis).map(({ requests }) => requests.length);
     await commentsScreen
       .commentRow('Hidden with the member’s previous comments')

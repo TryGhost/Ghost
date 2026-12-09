@@ -71,8 +71,8 @@ describe('Upcoming steps in active run history', () => {
     await select();
     await expect
       .element(canvas().getByRole('group', { name: 'Upcoming email subject' }))
-      .toHaveTextContent('Saved future subject');
-    await expect.element(canvas()).not.toHaveTextContent('Unsaved future subject');
+      .toMatchTextContent('Saved future subject');
+    await expect.element(canvas()).not.toMatchTextContent('Unsaved future subject');
     const cards = canvas().getByRole('article');
     expect(cards.elements().map((card) => card.getAttribute('aria-label'))).toEqual([
       'Signed up',
@@ -81,7 +81,7 @@ describe('Upcoming steps in active run history', () => {
       'Send email',
       'Completed',
     ]);
-    await expect.element(cards.nth(2)).toHaveTextContent('Not reached');
+    await expect.element(cards.nth(2)).toMatchTextContent('Not reached');
     const waitTimes = cards.nth(2).element().querySelectorAll('time');
     expect(waitTimes).toHaveLength(2);
     const [start, end] = [...waitTimes].map((time) => new Date(time.dateTime));
@@ -89,7 +89,7 @@ describe('Upcoming steps in active run history', () => {
     const fullDate = { dateStyle: 'full' } as const;
     await expect
       .element(cards.nth(2))
-      .toHaveTextContent(
+      .toMatchTextContent(
         `est. ${start.toLocaleDateString(undefined, shortDate)}–${end.toLocaleDateString(undefined, shortDate)}`,
       );
     expect(end.getTime() - start.getTime()).toBe(48 * 60 * 60 * 1000);
@@ -121,7 +121,7 @@ describe('Upcoming steps in active run history', () => {
       { status: 500 },
     );
     await select();
-    await expect.element(canvas()).toHaveTextContent('Could not load run history');
+    await expect.element(canvas()).toMatchTextContent('Could not load run history');
     await expect(canvas().getByRole('article')).toHaveCount(0);
     let finish!: () => void;
     const pending = new Promise<void>((resolve) => {
@@ -144,8 +144,8 @@ describe('Upcoming steps in active run history', () => {
     } finally {
       finish();
     }
-    await expect.element(canvas()).toHaveTextContent('Updated path');
-    await expect.element(canvas()).toHaveTextContent('Updated member');
+    await expect.element(canvas()).toMatchTextContent('Updated path');
+    await expect.element(canvas()).toMatchTextContent('Updated member');
   });
 
   it('ends after a removed pending action without showing unrelated future steps', async () => {
@@ -157,7 +157,7 @@ describe('Upcoming steps in active run history', () => {
     await renderAdminApp('/automations/first', flags);
     await open();
     await select();
-    await expect.element(canvas()).toHaveTextContent('Completed');
+    await expect.element(canvas()).toMatchTextContent('Completed');
     expect(
       canvas()
         .getByRole('article')
@@ -186,7 +186,7 @@ describe('Upcoming steps in active run history', () => {
     await select();
     await expect
       .element(canvas().getByRole('alert'))
-      .toHaveTextContent('Could not load run history');
+      .toMatchTextContent('Could not load run history');
     expect(originalCard.isConnected).toBe(true);
     await expect(canvas().getByRole('button')).toHaveCount(1);
     await expect.element(canvas().getByRole('button', { name: 'Retry' })).toBeVisible();
@@ -195,7 +195,7 @@ describe('Upcoming steps in active run history', () => {
       automations: [savedPlan()],
     });
     await canvas().getByRole('button', { name: 'Retry' }).click();
-    await expect.element(canvas()).toHaveTextContent('Completed');
+    await expect.element(canvas()).toMatchTextContent('Completed');
     expect(historyRequest.requests).toHaveLength(2);
     expect(planRequest.requests).toHaveLength(1);
     await close();
@@ -224,14 +224,14 @@ describe('Upcoming steps in active run history', () => {
       await expect.poll(() => oldRequest.requests.length).toBe(1);
       fakeAdminEndpoint('GET', '/automations/first/', { automations: [savedPlan()] });
       await select('Bea');
-      await expect.element(canvas()).toHaveTextContent('Saved future subject');
+      await expect.element(canvas()).toMatchTextContent('Saved future subject');
       await select();
-      await expect.element(canvas()).toHaveTextContent('Saved future subject');
+      await expect.element(canvas()).toMatchTextContent('Saved future subject');
     } finally {
       finish();
     }
     await settleRequests();
-    await expect.element(canvas()).not.toHaveTextContent('Stale future subject');
-    await expect.element(canvas()).toHaveTextContent('Saved future subject');
+    await expect.element(canvas()).not.toMatchTextContent('Stale future subject');
+    await expect.element(canvas()).toMatchTextContent('Saved future subject');
   });
 });

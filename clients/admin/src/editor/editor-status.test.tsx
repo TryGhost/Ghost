@@ -268,7 +268,7 @@ describe('EditorStatus revealing who a send reached', () => {
       />,
     );
 
-    expect(screen.getByTestId(editorStatus)).toHaveTextContent(/^Published$/);
+    expect(screen.getByTestId(editorStatus).textContent).toBe('Published');
   });
 });
 

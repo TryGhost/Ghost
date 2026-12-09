@@ -355,6 +355,8 @@ export default defineConfig({
     browser: {
       enabled: true,
       headless: true,
+      // Preserve the suite's partial text locators across the Vitest 5 default change.
+      locators: { exact: false },
       provider: playwright({ launchOptions: { args: CHROMIUM_ARGS } }),
       commands: {
         bundleAppSdk,
@@ -385,7 +387,7 @@ export default defineConfig({
           }),
         },
       ],
-      // Failure screenshots land in __screenshots__/ (gitignored).
+      // Failure screenshots land in .vitest/attachments/failure-screenshots/ (gitignored).
       screenshotFailures: true,
       // Match the e2e suite's desktop viewport — the admin chrome
       // collapses into mobile menus at the vitest default (414px).

@@ -225,7 +225,7 @@ describe('Post analytics overview', () => {
     await expect.element(page.getByText('Your newsletter is being sent')).toBeVisible();
     await expect.element(page.getByText(/^Published on your site on/)).toBeVisible();
     await expect.element(page.getByText(/^Published and sent/)).not.toBeInTheDocument();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
 
     await postAnalyticsScreen.newsletterTab().click();
     // The first visit loads the lazy Newsletter route; cold CI transforms can exceed 5s.
@@ -283,17 +283,17 @@ describe('Post analytics overview', () => {
 
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .not.toHaveTextContent('minute');
+      .not.toMatchTextContent('minute');
     estimate = 30;
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Less than 1 minute left');
+      .toMatchTextContent('Less than 1 minute left');
   });
 
   it('does not show a send as complete while its status is loading', async () => {
@@ -331,7 +331,7 @@ describe('Post analytics overview', () => {
     releaseStatus();
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect.element(page.getByText(/^Published on your site on/)).toBeVisible();
   });
 
@@ -359,7 +359,7 @@ describe('Post analytics overview', () => {
 
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect.element(page.getByText(/^Sent\b/)).not.toBeInTheDocument();
   });
 
@@ -466,8 +466,8 @@ describe('Post analytics overview', () => {
     });
 
     const statusLine = postAnalyticsScreen.emailSendingStatusLine();
-    await expect.element(statusLine).toHaveTextContent('250 of 1,000 recipients processed.');
-    await expect.element(statusLine).not.toHaveTextContent('emails were sent');
+    await expect.element(statusLine).toMatchTextContent('250 of 1,000 recipients processed.');
+    await expect.element(statusLine).not.toMatchTextContent('emails were sent');
     await expect.element(page.getByText('Emails failed to send')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Retry sending email' })).toBeVisible();
   });
@@ -566,10 +566,10 @@ describe('Post analytics overview', () => {
 
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Preparing emails · 10% complete · 1,000 total');
+      .toMatchTextContent('Preparing emails · 10% complete · 1,000 total');
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .not.toHaveTextContent('minute');
+      .not.toMatchTextContent('minute');
     // Advance the fake server only after the initial state is visible: extra
     // mount-time requests must not race the assertion straight into failure.
     const initialStatusRequests = statusRequestCount;
@@ -688,11 +688,11 @@ describe('Post analytics overview', () => {
 
     // Web performance: visitors summed from the Tinybird rows.
     await expect.element(postAnalyticsScreen.webPerformanceCard()).toBeVisible();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
 
     // Growth: totals from the post growth stats.
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('100');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('100');
   });
 
   it('renders for an administrator', async () => {
@@ -704,7 +704,7 @@ describe('Post analytics overview', () => {
     });
 
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
   });
 
   it('keeps the post context when switching to the web tab', async () => {
@@ -715,7 +715,7 @@ describe('Post analytics overview', () => {
 
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
     await expect.element(page.getByText(/^Published and sent to 1,000 members on/)).toBeVisible();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
     const overviewKpiRequestCount = kpisApi.requests.length;
 
     await postAnalyticsScreen.webTrafficTab().click();
@@ -736,8 +736,8 @@ describe('Post analytics overview', () => {
     await expect.element(postAnalyticsScreen.webTrafficTab()).toBeVisible();
     await expect.element(postAnalyticsScreen.growthTab()).toBeVisible();
 
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('0');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('0');
   });
 
   it('reaches the empty web traffic view through web performance view more', async () => {
@@ -760,7 +760,7 @@ describe('Post analytics overview', () => {
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/growth`);
     await expect
       .element(postAnalyticsScreen.topSourcesCard())
-      .toHaveTextContent('No sources data available');
+      .toMatchTextContent('No sources data available');
   });
 
   it.each([
@@ -783,13 +783,13 @@ describe('Post analytics overview', () => {
 
       await expect
         .element(postAnalyticsScreen.giftLinkCardVisitors())
-        .toHaveTextContent(new RegExp(`^${visits}$`));
+        .toMatchTextContent(new RegExp(`^${visits}$`));
       expect(visitsApi.lastRequest?.params.get('gift_link')).toBe('gift-token');
       expect(visitsApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
 
       await postAnalyticsScreen.giftLinkShareButton().click();
 
-      await expect.element(postAnalyticsScreen.giftLinkVisitorsBadge()).toHaveTextContent(badge);
+      await expect.element(postAnalyticsScreen.giftLinkVisitorsBadge()).toMatchTextContent(badge);
     },
   );
 
@@ -854,7 +854,7 @@ describe('Post analytics delete', () => {
     await renderAdminApp('/posts', { boot: webAnalyticsBootOverrides() });
     await expect
       .element(postsListScreen.listItems().first())
-      .toHaveTextContent('Attack of the Clones');
+      .toMatchTextContent('Attack of the Clones');
 
     await postsListScreen.rowAction().first().click();
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
@@ -921,7 +921,7 @@ describe('Post analytics web', () => {
     const sources = page.getByTestId('top-sources-card');
     await sources.getByRole('button', { name: 'View all', exact: true }).click();
     const sheet = page.getByRole('dialog');
-    await expect.element(sheet).toHaveTextContent('Example source 11');
+    await expect.element(sheet).toMatchTextContent('Example source 11');
     await expect.element(sheet).toHaveClass(mobile && width <= 800 ? 'border-t' : 'border-l');
     if (mobile && width < 1024) {
       expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
@@ -935,9 +935,9 @@ describe('Post analytics web', () => {
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
     await expect
       .element(page.getByRole('tab', { name: 'Unique visitors' }))
-      .toHaveTextContent('250');
-    await expect.element(postAnalyticsScreen.locationRow('US')).toHaveTextContent('United States');
-    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toHaveTextContent('170');
+      .toMatchTextContent('250');
+    await expect.element(postAnalyticsScreen.locationRow('US')).toMatchTextContent('United States');
+    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toMatchTextContent('170');
     await expect.poll(() => topLocationsApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
     await expect.poll(() => topSourcesApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
   });
@@ -946,12 +946,12 @@ describe('Post analytics web', () => {
     const { kpisApi, topLocationsApi, topSourcesApi } = seedPostAnalyticsWorld();
     await renderAdminApp(`/posts/analytics/${POST_ID}/web`, { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(postAnalyticsScreen.locationRow('US')).toHaveTextContent('United States');
+    await expect.element(postAnalyticsScreen.locationRow('US')).toMatchTextContent('United States');
 
     await postAnalyticsScreen.locationRow('US').click();
 
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/web?location=US`);
-    await expect.element(postAnalyticsScreen.filterContainer()).toHaveTextContent('Location');
+    await expect.element(postAnalyticsScreen.filterContainer()).toMatchTextContent('Location');
     // The applied filter looks up its location options on the same pipe, deliberately
     // without the location it filters by, so the filtered request need not come last.
     const sentLocation = (pipeApi: TinybirdPipeCapture) =>
@@ -965,11 +965,11 @@ describe('Post analytics web', () => {
     const { kpisApi } = seedPostAnalyticsWorld();
     await renderAdminApp(`/posts/analytics/${POST_ID}/web`, { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toHaveTextContent('170');
+    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toMatchTextContent('170');
     await postAnalyticsScreen.sourceRow('google.com').click();
 
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/web?source=google.com`);
-    await expect.element(postAnalyticsScreen.filterContainer()).toHaveTextContent('Source');
+    await expect.element(postAnalyticsScreen.filterContainer()).toMatchTextContent('Source');
     await expect
       .poll(() =>
         kpisApi.requests.some(
@@ -1031,8 +1031,8 @@ describe('Post analytics growth', () => {
         labs: { admin7Mobile: mobile, admin7Design: false },
       });
       const card = postAnalyticsScreen.topSourcesCard();
-      await expect.element(card).toHaveTextContent('Google');
-      await expect.element(card).toHaveTextContent('+80');
+      await expect.element(card).toMatchTextContent('Google');
+      await expect.element(card).toMatchTextContent('+80');
       if (mobile) {
         expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
       }
@@ -1040,12 +1040,12 @@ describe('Post analytics growth', () => {
       const compact = mobile && width < 1024 && card.element().clientWidth < 800;
       expect(getComputedStyle(tableHeader).display === 'none').toBe(compact);
       if (!paid) {
-        await expect.element(card).not.toHaveTextContent('Paid members');
-        await expect.element(card).not.toHaveTextContent('MRR impact');
+        await expect.element(card).not.toMatchTextContent('Paid members');
+        await expect.element(card).not.toMatchTextContent('MRR impact');
       }
       await card.getByRole('button', { name: 'View all' }).click();
       const sheet = page.getByRole('dialog', { name: 'Sources', exact: true });
-      await expect.element(sheet).toHaveTextContent('Source 11');
+      await expect.element(sheet).toMatchTextContent('Source 11');
       if (width >= 1024) {
         expect(getComputedStyle(sheet.element().querySelector('thead')!).display).toBe(
           'table-header-group',
@@ -1066,8 +1066,8 @@ describe('Post analytics growth', () => {
       boot: webAnalyticsBootOverrides(),
     });
 
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('100');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('100');
     await expect.element(page.getByText('Top sources')).toBeVisible();
     await expect.element(page.getByText('Google')).toBeVisible();
   });
@@ -1081,11 +1081,11 @@ describe('Post analytics growth', () => {
       labs: { admin7Mobile: mobile, admin7Design: false },
     });
 
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('0');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('0');
     await expect
       .element(postAnalyticsScreen.topSourcesCard())
-      .toHaveTextContent('No sources data available');
+      .toMatchTextContent('No sources data available');
     if (mobile) {
       const card = postAnalyticsScreen.topSourcesCard();
       const cardBounds = card.element().getBoundingClientRect();
@@ -1113,7 +1113,7 @@ describe('Post analytics growth', () => {
       boot: webAnalyticsBootOverrides(),
     });
 
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('Free members');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('Free members');
     await postAnalyticsScreen.freeMembersViewMembersButton().click();
 
     // The members screen re-serializes the handed-over filter clauses.
@@ -1196,7 +1196,7 @@ describe('Post analytics newsletter', () => {
       await expect.element(card).toBeVisible();
       await expect
         .element(card)
-        .toHaveTextContent(id.includes('clicks') ? 'example.com' : 'A reader with');
+        .toMatchTextContent(id.includes('clicks') ? 'example.com' : 'A reader with');
       expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
     }
     await page.getByRole('button', { name: 'Edit link', exact: true }).click();

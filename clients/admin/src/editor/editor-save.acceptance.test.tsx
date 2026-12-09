@@ -194,7 +194,7 @@ describe('Post editor saving', () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
 
     await expect.poll(() => saveApi.requests.length).toBe(1);
@@ -218,7 +218,7 @@ describe('Post editor saving', () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
 
     await expect.poll(() => saveApi.requests.length).toBe(1);
@@ -299,15 +299,15 @@ describe('Post editor saving', () => {
 
     await appendToBody('First words');
 
-    await expect.element(editorScreen.status()).toHaveTextContent('Saving');
+    await expect.element(editorScreen.status()).toMatchTextContent('Saving');
     await expect.poll(() => createApi.requests.length).toBe(1);
     expect(submittedPost(createApi)).toMatchObject({ title: '(Untitled)', slug: 'untitled' });
     expect(submittedPost(createApi).id).toBeUndefined();
 
     await expect.poll(currentRoute).toBe(`/editor/post/${NEW_POST_ID}`);
     expect(bodyElement()).toBe(mountedBody);
-    await expect.element(editorScreen.body()).toHaveTextContent('First words');
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
   });
 
   // Core refuses an Author's or Contributor's create unless the payload names
@@ -366,7 +366,7 @@ describe('Post editor saving', () => {
 
     try {
       // The save that creates the post is the first thing the status line reports.
-      await expect.element(editorScreen.status()).toHaveTextContent('Saving…');
+      await expect.element(editorScreen.status()).toMatchTextContent('Saving…');
       await appendToBody(' and then some');
       expect(submittedBody(createApi)).not.toContain('and then some');
     } finally {
@@ -380,14 +380,14 @@ describe('Post editor saving', () => {
       id: NEW_POST_ID,
       updated_at: CREATED_AT,
     });
-    await expect.element(editorScreen.body()).toHaveTextContent('First words and then some');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words and then some');
   });
 
   it('saves on Cmd-S and asks the server for a revision', async () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await userEvent.keyboard('{Meta>}s{/Meta}');
 
@@ -408,7 +408,7 @@ describe('Post editor saving', () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await userEvent.keyboard('{Meta>}s{/Meta}');
     await expect.element(editorScreen.saveToast('Post saved')).toBeVisible();
@@ -428,7 +428,7 @@ describe('Post editor saving', () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await editorScreen.titleInput().fill('Brand New Name');
     await editorScreen.body().click();
 
@@ -448,11 +448,11 @@ describe('Post editor saving', () => {
     fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
     await appendToBody(' and more');
 
-    await expect.element(editorScreen.status()).toHaveTextContent('Saving');
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+    await expect.element(editorScreen.status()).toMatchTextContent('Saving');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
     // Toasts render in order, so one raised after the save would follow its toast onto the screen.
     toast('Later toast');
     await expect.element(editorScreen.saveToast('Later toast')).toBeVisible();
@@ -463,8 +463,8 @@ describe('Post editor saving', () => {
     const saveApi = fakeSavablePost();
     const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
 
     // A later handler for the same route wins: from here the read answers
     // with the post as someone else has just published it.
@@ -513,14 +513,14 @@ describe('Post editor saving', () => {
     });
     await expect
       .element(editorScreen.conflictBanner())
-      .toHaveTextContent('Someone else is editing this post');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more again');
+      .toMatchTextContent('Someone else is editing this post');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more again');
   });
 
   it('keeps the editor and what was typed when the read after a save fails with a 500', async () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     const mountedBody = bodyElement();
 
     const failedRead = failReads(500, {
@@ -536,7 +536,7 @@ describe('Post editor saving', () => {
     expect(submittedBody(saveApi)).toContain('Hello from React and more and then some');
     await expect
       .element(editorScreen.body())
-      .toHaveTextContent('Hello from React and more and then some');
+      .toMatchTextContent('Hello from React and more and then some');
     await expect(editorScreen.loadError()).toHaveCount(0);
     expect(bodyElement()).toBe(mountedBody);
   });
@@ -544,7 +544,7 @@ describe('Post editor saving', () => {
   it('leaves an expired session to the next save when the read after a save is a 403', async () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     const mountedBody = bodyElement();
 
     const expiredRead = failReads(403, SESSION_GONE);
@@ -564,7 +564,7 @@ describe('Post editor saving', () => {
     await expect.element(editorScreen.reauthDialog()).toBeVisible();
     await expect
       .element(editorScreen.bodyBehindDialog())
-      .toHaveTextContent('Hello from React and more and then some');
+      .toMatchTextContent('Hello from React and more and then some');
     await expect(editorScreen.loadError()).toHaveCount(0);
     expect(bodyElement()).toBe(mountedBody);
   });
@@ -572,7 +572,7 @@ describe('Post editor saving', () => {
   it('leaves a post deleted elsewhere to the next save when the read after a save is a 404', async () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     const mountedBody = bodyElement();
 
     const goneRead = failReads(404, POST_NOT_FOUND);
@@ -591,10 +591,10 @@ describe('Post editor saving', () => {
     await expect.poll(() => goneSave.requests.length).toBe(1);
     await expect
       .element(editorScreen.conflictBanner())
-      .toHaveTextContent('This post has been deleted');
+      .toMatchTextContent('This post has been deleted');
     await expect
       .element(editorScreen.body())
-      .toHaveTextContent('Hello from React and more and then some');
+      .toMatchTextContent('Hello from React and more and then some');
     await expect(editorScreen.notFound()).toHaveCount(0);
     expect(bodyElement()).toBe(mountedBody);
   });
@@ -608,17 +608,19 @@ describe('Post editor saving', () => {
     await appendToBody('First words');
 
     await expect.poll(() => createApi.requests.length).toBe(1);
-    await expect.element(editorScreen.conflictBanner()).toHaveTextContent('The editor has crashed');
+    await expect
+      .element(editorScreen.conflictBanner())
+      .toMatchTextContent('The editor has crashed');
     await expect.element(editorScreen.copyConflictedContent()).toBeVisible();
     await expect(editorScreen.conflictBanner().getByRole('button')).toHaveCount(1);
-    await expect.element(editorScreen.body()).toHaveTextContent('First words');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words');
     expect(currentRoute()).toBe('/editor/post');
   });
 
   it('holds a title past the limit where it is typed, and refuses it on Cmd-S', async () => {
     const saveApi = fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await editorScreen.titleInput().fill('a'.repeat(TITLE_MAX + 1));
     await editorScreen.body().click();
@@ -629,7 +631,7 @@ describe('Post editor saving', () => {
 
     await userEvent.keyboard('{Meta>}s{/Meta}');
 
-    await expect.element(editorScreen.saveError()).toHaveTextContent(TITLE_TOO_LONG);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(TITLE_TOO_LONG);
     expect(saveApi.requests).toHaveLength(0);
 
     await editorScreen.titleInput().fill('A title the server keeps');
@@ -657,7 +659,7 @@ describe('Post editor saving', () => {
     async ({ options, open, excerpt }) => {
       const saveApi = fakeSavablePost({ custom_excerpt: null });
       await renderAdminApp(`/editor/post/${POST_ID}`, options);
-      await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+      await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
       await open();
 
       await excerpt().fill('a'.repeat(EXCERPT_MAX + 1));
@@ -669,7 +671,7 @@ describe('Post editor saving', () => {
 
       await userEvent.keyboard('{Meta>}s{/Meta}');
 
-      await expect.element(editorScreen.saveError()).toHaveTextContent(EXCERPT_TOO_LONG);
+      await expect.element(editorScreen.saveError()).toMatchTextContent(EXCERPT_TOO_LONG);
       expect(saveApi.requests).toHaveLength(0);
 
       await excerpt().fill('An excerpt the server keeps');
@@ -697,14 +699,14 @@ describe('Post editor saving', () => {
       { status: 422 },
     );
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await appendToBody(' and more');
 
-    await expect.element(editorScreen.saveError()).toHaveTextContent(CAPTION_REFUSED);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(CAPTION_REFUSED);
     await expect
       .element(editorScreen.saveError())
-      .not.toHaveTextContent('Validation error, cannot edit post.');
+      .not.toMatchTextContent('Validation error, cannot edit post.');
     expect(refusedSave.requests).toHaveLength(1);
   });
 
@@ -725,15 +727,15 @@ describe('Post editor saving', () => {
       { status: 403 },
     );
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await appendToBody(' and more');
 
-    await expect.element(editorScreen.saveError()).toHaveTextContent(PLAN_LIMIT_REACHED);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(PLAN_LIMIT_REACHED);
     await expect
       .element(editorScreen.saveError().getByRole('link', { name: 'please upgrade' }))
       .toHaveAttribute('href', '#/pro');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     expect(refusedSave.requests).toHaveLength(1);
   });
 
@@ -741,7 +743,7 @@ describe('Post editor saving', () => {
     const saveApi = fakeSavablePost({ tags: [tag({ id: 'tag1', name: 'News', slug: 'news' })] });
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
 
     await expect.poll(() => saveApi.requests.length).toBe(1);
@@ -751,7 +753,7 @@ describe('Post editor saving', () => {
   it('adopts a save that landed although its answer was lost, instead of colliding with it', async () => {
     const saveApi = fakePostLosingFirstAnswer();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await appendToBody(' and more');
     await expect.element(editorScreen.saveError()).toBeVisible();
@@ -761,7 +763,7 @@ describe('Post editor saving', () => {
     await expect.poll(() => saveApi.requests.length).toBe(2);
     expect(submittedPost(saveApi)).toMatchObject({ updated_at: '2026-01-01T00:00:01.000Z' });
     expect(submittedBody(saveApi)).toContain('Hello from React and more again');
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
     await expect(editorScreen.conflictBanner()).toHaveCount(0);
   });
 
@@ -796,17 +798,17 @@ describe('Post editor saving', () => {
     );
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
 
     await expect
       .element(editorScreen.conflictBanner())
-      .toHaveTextContent('Someone else is editing this post');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+      .toMatchTextContent('Someone else is editing this post');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
 
     await appendToBody(' again');
 
     await expect.poll(() => saveApi.requests.length).toBe(1);
-    await expect.element(editorScreen.body()).toHaveTextContent('and more again');
+    await expect.element(editorScreen.body()).toMatchTextContent('and more again');
   });
 });

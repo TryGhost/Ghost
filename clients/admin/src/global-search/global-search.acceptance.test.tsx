@@ -161,9 +161,9 @@ describe('Cmd-K search', () => {
 
     await expect.element(globalSearchScreen.group('Staff')).toBeVisible();
     await expect.element(globalSearchScreen.group('Tags')).toBeVisible();
-    await expect.element(globalSearchScreen.option(/First post/)).toHaveTextContent('Draft');
+    await expect.element(globalSearchScreen.option(/First post/)).toMatchTextContent('Draft');
     await expect.element(globalSearchScreen.option(/First page/)).toBeVisible();
-    await expect.element(globalSearchScreen.highlight(/First post/)).toHaveTextContent('First');
+    await expect.element(globalSearchScreen.highlight(/First post/)).toMatchTextContent('First');
     await expect.element(globalSearchScreen.shortcutHint()).not.toBeInTheDocument();
   });
 
@@ -173,14 +173,14 @@ describe('Cmd-K search', () => {
     const firstOption = () => globalSearchScreen.dialog().getByRole('option').first();
     await renderAdminApp('/tags');
     await openAndSearch('first');
-    await expect.element(firstOption()).toHaveTextContent('First user');
+    await expect.element(firstOption()).toMatchTextContent('First user');
     await expect.element(firstOption()).toHaveAttribute('aria-selected', 'true');
 
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(firstOption()).toHaveAttribute('aria-selected', 'false');
 
     await globalSearchScreen.search('first post');
-    await expect.element(firstOption()).toHaveTextContent('First post');
+    await expect.element(firstOption()).toMatchTextContent('First post');
     await expect.element(firstOption()).toHaveAttribute('aria-selected', 'true');
 
     await userEvent.keyboard('{Enter}');

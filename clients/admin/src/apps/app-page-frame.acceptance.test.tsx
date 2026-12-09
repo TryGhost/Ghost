@@ -315,7 +315,11 @@ describe('An app’s page beneath Admin’s chrome', () => {
           });
           expect(await layout(), trigger).toEqual(before);
           if (tall) {
-            await userEvent.wheel(appsScreen.frame(), { delta: { y: 400 } });
+            // A dialog covers the page. Scroll the surface the pointer can
+            // actually reach, then verify the underlying page stays locked.
+            const surface =
+              trigger === '#open-dialog' ? appsScreen.overlayFrame() : appsScreen.frame();
+            await userEvent.wheel(surface, { delta: { y: 400 } });
             expect((await inApp('scroll')).y, trigger).toBe(0);
           }
         };
