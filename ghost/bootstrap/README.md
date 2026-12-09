@@ -144,15 +144,11 @@ core phase and starts scheduling with it. Core declares its type,
 imports the same search paths and base classes to check adapters at build time
 without starting Ghost.
 
-Most Core code still looks adapters up through
-[`core/server/services/adapter-manager`](../core/server/services/adapter-manager/index.ts),
-which reads this manager from the registry. It goes once those callers receive
-their adapters from boot (PLA-666). Do not add imports of it. The
-`adapter-manager-re-export` rule in `.dependency-cruiser.cjs` rejects a new
-runtime import of it that the scan recognizes from a service root or a Core
-file outside `server/services/`; its comment lists the forms the scan misses.
-`service-dependencies` checks service implementations, and only reports those
-in a service whose checks are deferred.
+Service roots take the manager from `site`. Most other Core code still looks
+adapters up through the registry's
+[`getAdapterManager()`](../core/legacy-registry/adapter-manager.ts), each file
+recorded under `legacy-registry-accessors` until it receives its adapters from
+boot (PLA-666).
 
 ## Shared modules
 
@@ -261,9 +257,9 @@ have no exceptions. These do, and each says when it goes:
   reads an instance boot registered is recorded, with the accessor it imports,
   in `.dependency-cruiser-known-violations.json`. Remove a pair when its file
   receives the instance as an argument; see
-  [the legacy registry](#the-legacy-registry). Among them,
-  `core/server/services/adapter-manager` goes once its callers receive their
-  adapters from boot (PLA-666); see [Adapters](#adapters).
+  [the legacy registry](#the-legacy-registry). Among them, the adapter
+  manager's readers go once they receive their adapters from boot (PLA-666);
+  see [Adapters](#adapters).
 - **Better Auth is a shared module that still lives in Core.** The
   shared-module rules name its `index.ts` explicitly and check it only in
   part. Those entries go when PLA-704 moves it to `ghost/shared/`; see

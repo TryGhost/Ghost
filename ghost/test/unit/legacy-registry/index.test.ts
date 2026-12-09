@@ -74,7 +74,7 @@ describe('Legacy registry', function () {
       const read = (load) => { try { load(); return 'no error'; } catch (error) { return error.name + ': ' + error.message; } };
       process.stdout.write(JSON.stringify({
         accessor: read(() => require('./core/legacy-registry/adapter-manager').getAdapterManager()),
-        capture: read(() => require('./core/server/services/adapter-manager')),
+        capture: read(() => require('./core/server/api/endpoints/files')),
       }));
     `;
     const result = spawnSync(

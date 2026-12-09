@@ -7,7 +7,8 @@ const _ = require('lodash');
 const logging = require('@tryghost/logging');
 
 const ImageHandler = require('../../../../../../core/server/data/importer/handlers/image');
-const adapterManager = require('../../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const configUtils = require('../../../../../utils/config-utils');
 
 const imageFixturePath = path.join(__dirname, '../../../../../utils/fixtures/images');

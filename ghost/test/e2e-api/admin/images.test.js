@@ -15,7 +15,7 @@ const { anyErrorId } = matchers;
 const { imageSize } = require('../../../core/server/lib/image');
 const configUtils = require('../../utils/config-utils');
 const logging = require('@tryghost/logging');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 
 const images = [];
 let agent, frontendAgent, ghostServer;

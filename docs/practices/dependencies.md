@@ -166,7 +166,6 @@ type is not a runtime dependency:
 - `service-dependencies`, `service-own-root` and `service-unresolved`;
 - `specialist-dependencies`;
 - `service-roots-in-services`;
-- `adapter-manager-re-export`;
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
 - `public-apps-not-field-rules`;

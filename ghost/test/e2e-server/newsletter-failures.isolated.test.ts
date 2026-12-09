@@ -22,7 +22,7 @@ const {
 const urlServiceUtils = require('../utils/url-service-utils');
 const { boot } = require('../../bootstrap');
 const models = require('../../core/server/models');
-const adapterManager = require('../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../core/legacy-registry/adapter-manager').getAdapterManager();
 const settingsService = require('../../core/server/services/settings/settings-service');
 const jobsService = require('../../core/server/services/jobs-service');
 const emailService = require('../../core/server/services/email-service');

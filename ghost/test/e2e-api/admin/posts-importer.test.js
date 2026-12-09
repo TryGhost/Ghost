@@ -23,7 +23,7 @@ const {
 const {
   isLocalMediaUrl,
 } = require('../../../core/server/services/content-import/import/local-media-url');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const urlUtils = require('../../../core/shared/url-utils').default;
 const { compress } = require('@tryghost/zip');
 const sinon = require('sinon');

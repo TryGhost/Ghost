@@ -17,7 +17,8 @@ const settingsCache = require('../../../../../core/shared/settings-cache');
 const urlService = require('../../../../../core/server/services/url');
 const oembedRoot = require('../../../../../core/server/services/oembed').default;
 const OEMBED_PATH = require.resolve('../../../../../core/server/services/oembed');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const MentionController = require('../../../../../core/server/services/mentions/mention-controller');
 const WebmentionMetadata = require('../../../../../core/server/services/mentions/webmention-metadata');
 const MentionsAPI = require('../../../../../core/server/services/mentions/mentions-api');
