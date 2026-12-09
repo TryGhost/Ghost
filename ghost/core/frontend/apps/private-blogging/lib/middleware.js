@@ -123,18 +123,21 @@ const privateBlogging = {
     return res.redirect(urlUtils.urlFor({ relativeUrl: getRedirectUrl(req.query) }));
   },
 
-  // This is here so a call to /private/ after a session is verified will redirect to home;
+  // A call to /private/ after a session is verified redirects to r, or home without it
   redirectPrivateToHomeIfLoggedIn: function redirectPrivateToHomeIfLoggedIn(req, res, next) {
     if (!res.isPrivateBlog) {
       return res.redirect(urlUtils.urlFor('home', true));
     }
 
-    if (privateSiteAccess.hasAccess(req)) {
-      // redirect to home if user is already authenticated
-      return res.redirect(urlUtils.urlFor('home', true));
-    } else {
+    if (!privateSiteAccess.hasAccess(req)) {
       return next();
     }
+
+    if (req.query && req.query.r) {
+      return res.redirect(urlUtils.urlFor({ relativeUrl: getRedirectUrl(req.query) }));
+    }
+
+    return res.redirect(urlUtils.urlFor('home', true));
   },
 
   doLoginToPrivateSite: function doLoginToPrivateSite(req, res, next) {

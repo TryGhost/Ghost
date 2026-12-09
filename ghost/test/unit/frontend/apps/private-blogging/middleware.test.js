@@ -525,7 +525,41 @@ describe('Private Blogging', function () {
       describe('/private/ route', function () {
         it('redirectPrivateToHomeIfLoggedIn should redirect to home', function () {
           privateBlogging.redirectPrivateToHomeIfLoggedIn(req, res, next);
-          sinon.assert.called(res.redirect);
+          sinon.assert.calledOnceWithExactly(res.redirect, `${config.get('url')}/`);
+        });
+
+        it('redirectPrivateToHomeIfLoggedIn should redirect to r', function () {
+          req.query = { r: encodeURIComponent('/welcome/?ref=email') };
+
+          privateBlogging.redirectPrivateToHomeIfLoggedIn(req, res, next);
+          sinon.assert.notCalled(next);
+          sinon.assert.calledOnceWithExactly(res.redirect, '/welcome/?ref=email');
+        });
+
+        it('redirectPrivateToHomeIfLoggedIn keeps the redirect on the site when r names another site', function () {
+          for (const [r, expected] of [
+            ['https://example.com/welcome/', '/welcome/'],
+            ['//example.com/welcome/', '/welcome/'],
+            ['http://example.com//example.org', '/'],
+          ]) {
+            res.redirect = sinon.spy();
+            req.query = { r: encodeURIComponent(r) };
+
+            privateBlogging.redirectPrivateToHomeIfLoggedIn(req, res, next);
+            sinon.assert.calledOnceWithExactly(res.redirect, expected);
+          }
+        });
+
+        it('redirects to r with an expired grant', function () {
+          const grant = privateSiteAccess.createGrant().grant;
+          const clock = sinon.useFakeTimers(Date.now() + 61 * 1000);
+          req.query = { grant, r: encodeURIComponent('/welcome/') };
+
+          privateBlogging.exchangeGrant(req, res, next);
+          privateBlogging.redirectPrivateToHomeIfLoggedIn(req, res, next);
+          clock.restore();
+          sinon.assert.calledOnceWithExactly(next);
+          sinon.assert.calledOnceWithExactly(res.redirect, '/welcome/');
         });
       });
     });

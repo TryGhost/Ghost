@@ -801,6 +801,19 @@ describe('Default Frontend routing', function () {
           });
       });
 
+      it('sends a visitor with a session to r when the grant does not work', async function () {
+        const res = await site.get(`/private/?grant=${grant}&r=%2F`).expect(302);
+        const cookie = res.headers['set-cookie']
+          .find((value) => value.startsWith('ghost-private='))
+          .split(';')[0];
+
+        await site
+          .get('/private/?grant=bad-grant&r=%2Fwelcome%2F')
+          .set('Cookie', cookie)
+          .expect('Location', '/welcome/')
+          .expect(302);
+      });
+
       it('sets a partitioned cookie when the site is served over https', async function () {
         const res = await site
           .get(`/private/?grant=${grant}&r=%2F`)
