@@ -13,6 +13,7 @@ import {openFileSelection} from '../utils/openFileSelection';
 import {thumbnailUploadHandler} from '../utils/thumbnailUploadHandler';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import type {AudioNode} from './AudioNode';
+import type {FileInputChange} from '../utils/createFileInputChange';
 
 interface AudioNodeComponentProps {
     duration: number;
@@ -51,12 +52,12 @@ export function AudioNodeComponent({duration, initialFile, nodeKey, src, thumbna
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const onAudioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onAudioFileChange = async (e: FileInputChange) => {
         const fls = e.target.files;
         return await audioUploadHandler(Array.from(fls!), nodeKey, editor, audioUploader.upload);
     };
 
-    const onThumbnailFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onThumbnailFileChange = async (e: FileInputChange) => {
         const fls = e.target.files;
         return await thumbnailUploadHandler(Array.from(fls!), nodeKey, editor, thumbnailUploader.upload);
     };

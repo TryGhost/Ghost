@@ -12,6 +12,7 @@ import {useCardVisibilitySettings} from '../hooks/useCardVisibilitySettings';
 import {useEditModeAfterReadOnly} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import type {CallToActionNode} from '@tryghost/kg-default-nodes';
+import type {FileInputChange} from '../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 
 interface CallToActionNodeComponentProps {
@@ -160,7 +161,7 @@ export const CallToActionNodeComponent: React.FC<CallToActionNodeComponentProps>
         }
     };
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         const {files} = e.target;
         if (!files || files.length === 0) {
             return;

@@ -11,6 +11,7 @@ import {ProgressBar} from '../ProgressBar';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 import {openFileSelection} from '../../../utils/openFileSelection';
 import type {CardWidth} from '@tryghost/kg-default-nodes';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 
 interface FileUploader {
@@ -27,7 +28,7 @@ interface DragHandler {
 interface PopulatedVideoCardProps {
     thumbnail?: string;
     customThumbnail?: string;
-    onCustomThumbnailChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onCustomThumbnailChange?: (e: FileInputChange) => void;
     videoUploader?: FileUploader;
     customThumbnailUploader?: FileUploader;
     onRemoveCustomThumbnail?: () => void;
@@ -164,7 +165,7 @@ function PopulatedVideoCard({
 }
 
 interface EmptyVideoCardProps {
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     fileInputRef: React.RefObject<HTMLInputElement | null>;
     errors?: {message: string}[];
     videoMimeTypes?: string[];
@@ -197,7 +198,7 @@ function EmptyVideoCard({onFileChange, fileInputRef, errors, videoMimeTypes = []
 
 interface VideoHolderProps extends PopulatedVideoCardProps {
     fileInputRef: React.RefObject<HTMLInputElement | null>;
-    onVideoFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onVideoFileChange?: (e: FileInputChange) => void;
     videoDragHandler?: DragHandler;
     videoUploadErrors?: {message: string}[];
     videoMimeTypes?: string[];

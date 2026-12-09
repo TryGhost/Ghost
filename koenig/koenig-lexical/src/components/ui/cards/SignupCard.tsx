@@ -21,6 +21,7 @@ import {SubscribeForm} from '../SubscribeForm';
 import {Tooltip} from '../Tooltip';
 import {getAccentColor} from '../../../utils/getAccentColor';
 import {isEditorEmpty} from '../../../utils/isEditorEmpty';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 import type {OpenImageEditor} from '../../../hooks/usePinturaEditor';
 import type {Swatch} from '../ColorPicker';
@@ -55,7 +56,7 @@ interface SignupCardProps {
     layout: Layout;
     availableLabels?: string[];
     handleLabels?: (labels: string[]) => void;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     openImageEditor?: OpenImageEditor;
     imageDragHandler?: {isDraggedOver?: boolean; setRef?: React.Ref<HTMLDivElement>};
     headerTextEditor: LexicalEditor;

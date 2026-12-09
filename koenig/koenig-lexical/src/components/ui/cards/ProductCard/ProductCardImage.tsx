@@ -5,8 +5,9 @@ import {IconButton} from '../../IconButton';
 import {MediaPlaceholder} from '../../MediaPlaceholder';
 import {ProgressBar} from '../../ProgressBar';
 import {TextInput} from '../../TextInput';
-import {createFileInputChangeEventFromBlob} from '../../../../utils/createFileInputChangeEvent';
+import {createFileInputChange} from '../../../../utils/createFileInputChange';
 import {openFileSelection} from '../../../../utils/openFileSelection';
+import type {FileInputChange} from '../../../../utils/createFileInputChange';
 import type {OpenImageEditor} from '../../../../hooks/usePinturaEditor';
 
 interface ProductCardImageProps {
@@ -14,7 +15,7 @@ interface ProductCardImageProps {
     imgAlt?: string;
     imgUploader?: {isLoading?: boolean; progress?: number; errors?: {message: string}[]};
     imgDragHandler?: {isDraggedOver?: boolean; setRef?: React.Ref<HTMLDivElement>};
-    onImgChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onImgChange?: (e: FileInputChange) => void;
     onImgAltChange?: (alt: string) => void;
     imgMimeTypes?: string[];
     onRemoveImage?: () => void;
@@ -123,8 +124,8 @@ export function ProductCardImage({
                                             <div className="absolute right-16 top-5 flex opacity-0 transition-all group-hover/image:opacity-100">
                                                 <IconButton dataTestId="replace-product-image" Icon={WandIcon} label="Edit" onClick={() => openImageEditor?.({
                                                     image: imgSrc || '',
-                                                    handleSave: (editedImage: Blob) => {
-                                                        onImgChange?.(createFileInputChangeEventFromBlob(editedImage));
+                                                    handleSave: (editedImage) => {
+                                                        onImgChange?.(createFileInputChange(editedImage));
                                                     }
                                                 })} />
                                             </div>

@@ -2,6 +2,7 @@ import FileUploadIcon from '../../assets/icons/kg-upload-fill.svg?react';
 import React from 'react';
 import TrashIcon from '../../assets/icons/kg-trash.svg?react';
 import {ProgressBar} from './ProgressBar';
+import type {FileInputChange} from '../../utils/createFileInputChange';
 
 interface FileUploadingProps {
     progress?: number;
@@ -24,7 +25,7 @@ function FileUploading({progress}: FileUploadingProps) {
 }
 
 interface BackgroundImagePickerProps {
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     backgroundImageSrc?: string;
     type?: string;
     handleClearBackgroundImage?: () => void;

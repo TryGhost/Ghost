@@ -5,10 +5,11 @@ import {CardCaptionEditor} from '../CardCaptionEditor';
 import {CardText, MediaPlaceholder} from '../MediaPlaceholder';
 import {IconButton} from '../IconButton';
 import {ProgressBar} from '../ProgressBar';
-import {createFileInputChangeEventFromBlob} from '../../../utils/createFileInputChangeEvent';
+import {createFileInputChange} from '../../../utils/createFileInputChange';
 import {isGif} from '../../../utils/isGif';
 import {openFileSelection} from '../../../utils/openFileSelection';
 import type {CardWidth} from '@tryghost/kg-default-nodes';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 import type {OpenImageEditor} from '../../../hooks/usePinturaEditor';
 
@@ -32,7 +33,7 @@ interface PopulatedImageCardProps {
     imageFileDragHandler?: DragHandler;
     isPinturaEnabled?: boolean;
     openImageEditor?: OpenImageEditor;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
 }
 
 function PopulatedImageCard({src, alt, previewSrc, imageUploader, imageCardDragHandler, imageFileDragHandler, isPinturaEnabled, openImageEditor, onFileChange}: PopulatedImageCardProps) {
@@ -66,8 +67,8 @@ function PopulatedImageCard({src, alt, previewSrc, imageUploader, imageCardDragH
                         <div className="flex flex-row-reverse">
                             <IconButton className="!w-8 !rounded-full" Icon={WandIcon} label="Edit image" onClick={() => openImageEditor?.({
                                 image: src || '',
-                                handleSave: (editedImage: Blob) => {
-                                    onFileChange?.(createFileInputChangeEventFromBlob(editedImage));
+                                handleSave: (editedImage) => {
+                                    onFileChange?.(createFileInputChange(editedImage));
                                 }
                             })} />
                         </div>
@@ -95,7 +96,7 @@ function PopulatedImageCard({src, alt, previewSrc, imageUploader, imageCardDragH
 }
 
 interface EmptyImageCardProps {
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     setFileInputRef: (ref: React.RefObject<HTMLInputElement | null>) => void;
     imageFileDragHandler?: DragHandler;
     errors?: {message: string}[];
@@ -121,7 +122,7 @@ function EmptyImageCard({onFileChange, setFileInputRef, imageFileDragHandler, er
             />
             <ImageUploadForm
                 fileInputRef={onFileInputRef}
-                onFileChange={onFileChange}
+                onFileChange={onFileChange!}
             />
         </>
     );
@@ -132,7 +133,7 @@ interface ImageHolderProps {
     altText?: string;
     previewSrc?: string;
     imageUploader: FileUploader;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     setFileInputRef: (ref: React.RefObject<HTMLInputElement | null>) => void;
     imageCardDragHandler?: DragHandler;
     imageFileDragHandler?: DragHandler;
@@ -181,7 +182,7 @@ const ImageHolder = ({
 interface ImageCardProps {
     isSelected?: boolean;
     src?: string;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     captionEditor?: LexicalEditor;
     captionEditorInitialState?: string;
     altText?: string;

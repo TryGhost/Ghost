@@ -11,6 +11,7 @@ import {ProgressBar} from '../ProgressBar';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 import {TextInput} from '../TextInput';
 import {openFileSelection} from '../../../utils/openFileSelection';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 
 interface FileUploader {
     isLoading?: boolean;
@@ -42,7 +43,7 @@ function AudioUploading({progress}: {progress?: number}) {
 interface EmptyAudioCardProps {
     audioUploader: FileUploader;
     audioMimeTypes?: string[];
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     setFileInputRef: (ref: React.RefObject<HTMLInputElement | null>) => void;
     audioDragHandler?: DragHandler;
 }
@@ -94,7 +95,7 @@ interface AudioThumbnailProps {
     isUploading?: boolean;
     isEditing?: boolean;
     setFileInputRef: (ref: React.RefObject<HTMLInputElement | null>) => void;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     removeThumbnail?: () => void;
     isDraggedOver?: boolean;
     errors?: {message: string}[];
@@ -189,7 +190,7 @@ interface PopulatedAudioCardProps {
     updateTitle?: (value: string) => void;
     thumbnailSrc?: string;
     setFileInputRef: (ref: React.RefObject<HTMLInputElement | null>) => void;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     removeThumbnail?: () => void;
     thumbnailDragHandler?: DragHandler;
 }
@@ -273,8 +274,8 @@ interface AudioCardProps {
     thumbnailMimeTypes?: string[];
     audioFileInputRef?: React.MutableRefObject<HTMLInputElement | null>;
     thumbnailFileInputRef?: React.MutableRefObject<HTMLInputElement | null>;
-    onAudioFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
-    onThumbnailFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onAudioFileChange?: (e: FileInputChange) => void;
+    onThumbnailFileChange?: (e: FileInputChange) => void;
     audioDragHandler?: DragHandler;
     removeThumbnail?: () => void;
     thumbnailDragHandler?: DragHandler;

@@ -6,6 +6,7 @@ import {Button} from '../../../Button';
 import {ButtonGroupSetting, ColorOptionSetting, InputSetting, InputUrlSetting, SettingsPanel, ToggleSetting} from '../../../SettingsPanel';
 import {ReadOnlyOverlay} from '../../../ReadOnlyOverlay';
 import {isEditorEmpty} from '../../../../../utils/isEditorEmpty';
+import type {FileInputChange} from '../../../../../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 
 export const HEADER_COLORS: Record<string, string> = {
@@ -38,7 +39,7 @@ interface HeaderCardV1Props {
     handleButtonText?: (e: React.ChangeEvent<HTMLInputElement>) => void;
     handleButtonUrl?: (value: string) => void;
     backgroundImageSrc?: string;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     handleClearBackgroundImage?: () => void;
     fileInputRef?: React.Ref<HTMLInputElement>;
     openFilePicker?: () => void;

@@ -15,6 +15,7 @@ import {openFileSelection} from '../utils/openFileSelection';
 import {useCardVisibilitySettings} from '../hooks/useCardVisibilitySettings';
 import {useIsDocumentEditable, useResetWhenReadOnly} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 import type {VideoNode} from './VideoNode';
 
@@ -150,7 +151,7 @@ export function VideoNodeComponent({
         setPreviewThumbnail('');
     };
 
-    const onVideoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onVideoFileChange = async (e: FileInputChange) => {
         const files = e.target.files;
         if (!files || !files[0]) {
             return;
@@ -175,7 +176,7 @@ export function VideoNodeComponent({
         });
     };
 
-    const onCustomThumbnailChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onCustomThumbnailChange = async (e: FileInputChange) => {
         if (!e.target.files) {return;}
         await handleCustomThumbnailChange(e.target.files);
     };

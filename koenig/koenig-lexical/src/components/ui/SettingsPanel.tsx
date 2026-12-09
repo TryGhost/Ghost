@@ -14,6 +14,8 @@ import {Slider} from './Slider';
 import {TabView} from './TabView';
 import {Toggle} from './Toggle';
 import {useKoenigSelectedCardContext} from '../../context/KoenigSelectedCardContext';
+import type {FileInputChange} from '../../utils/createFileInputChange';
+import type {MediaPlaceholderIcon, MediaPlaceholderSize} from './MediaPlaceholder';
 import type {OpenImageEditor} from '../../hooks/usePinturaEditor';
 
 interface Tab {
@@ -394,7 +396,7 @@ interface MediaUploadSettingProps {
     dataTestId?: string;
     label: string;
     hideLabel?: boolean;
-    onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange: (e: FileInputChange) => void;
     isDraggedOver?: boolean;
     placeholderRef?: React.Ref<HTMLDivElement>;
     src?: string;
@@ -403,9 +405,9 @@ interface MediaUploadSettingProps {
     errors?: {message: string}[];
     progress?: number;
     onRemoveMedia?: () => void;
-    icon?: string;
+    icon?: MediaPlaceholderIcon;
     desc?: string;
-    size?: string;
+    size?: MediaPlaceholderSize;
     type?: 'image' | 'button';
     stacked?: boolean;
     borderStyle?: 'squared' | 'rounded';

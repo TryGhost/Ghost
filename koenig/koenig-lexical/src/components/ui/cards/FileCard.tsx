@@ -5,6 +5,7 @@ import {MediaPlaceholder} from '../MediaPlaceholder';
 import {ProgressBar} from '../ProgressBar';
 import {TextInput} from '../TextInput';
 import {openFileSelection} from '../../../utils/openFileSelection';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 
 function FileUploading({progress}: {progress?: number}) {
     const progressStyle = {
@@ -110,7 +111,7 @@ interface FileCardProps {
     fileDragHandler: {isDraggedOver?: boolean; setRef?: React.Ref<HTMLDivElement>};
     isEditing?: boolean;
     fileInputRef?: React.MutableRefObject<HTMLInputElement | null>;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     handleFileTitle?: (e: React.ChangeEvent<HTMLInputElement>) => void;
     handleFileDesc?: (e: React.ChangeEvent<HTMLInputElement>) => void;
     fileUploader?: {isLoading?: boolean; progress?: number; errors?: {message: string}[]};
@@ -179,7 +180,7 @@ export function FileCard(
             />
             <FileUploadForm
                 fileInputRef={onFileInputRef}
-                onFileChange={onFileChange}
+                onFileChange={onFileChange!}
             />
         </>
     );
