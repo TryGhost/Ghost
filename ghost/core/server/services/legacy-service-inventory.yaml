@@ -9012,27 +9012,12 @@ followUps:
         into HTTP. Preserve role/limit checks and successful behavior while introducing boot
         composition; test readiness and shutdown of pending work separately.
   link-redirection:
-    extras:
-      linkRedirectRepository:
-        purpose: Hand the ready repository to link tracking, which rebuilds post links from redirect rows, and to newsletter integration tests.
-        callers:
-          - core/server/services/link-tracking/index.js
-          - test/integration/services/email-service/batch-sending.test.js
-        timing: >-
-          Available once the factory has run, which happens synchronously inside the first
-          init() call and so before init resolves; until then it throws the same readiness
-          error as the service getter. Boot awaits init before link tracking's init reads it.
-        dependencies:
-          - The repository constructed by the factory, including its optional cache adapter and site.changed listener.
-        failurePolicy: Throws IncorrectUsageError before initialization; after init it only returns the retained instance and never constructs.
-        destination: Retire by narrowing link tracking to the service API or moving post-link reconstruction behind a service method.
     lifecycle:
       - >-
-        Root units pin both readiness guards, repeated-init identity and failed adapter
+        Root units pin the readiness guard, repeated-init identity and failed adapter
         acquisition with retry. Pin retained frontend/link tracking consumers after root
         replacement and backend-only boot. Decide how to restore invalidation after an event-bus
-        reset and dispose partially constructed repositories without changing identity. Retire
-        the transitional repository accessor by narrowing link tracking to the service API.
+        reset and dispose partially constructed repositories without changing identity.
   media-inliner:
     lifecycle:
       - >-
