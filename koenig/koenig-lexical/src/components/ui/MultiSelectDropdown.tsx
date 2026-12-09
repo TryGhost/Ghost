@@ -34,7 +34,7 @@ function Item({item, selected, onChange}: {item: DropdownItem; selected: boolean
     );
 }
 
-interface MultiSelectDropdownProps {
+export interface MultiSelectDropdownProps {
     placeholder?: string;
     items?: string[];
     availableItems?: string[];

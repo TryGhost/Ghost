@@ -26,7 +26,7 @@ export function InputListLoadingItem({dataTestId}: InputListLoadingItemProps) {
     );
 }
 
-interface InputListItemProps<T extends InputListOption> {
+export interface InputListItemProps<T extends InputListOption> {
     dataTestId?: string;
     item: T;
     selected?: boolean;
