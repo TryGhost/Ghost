@@ -7,6 +7,7 @@ import {$getSelectionRangeRect} from '../../utils/$getSelectionRangeRect.js';
 import {LinkInputWithSearch} from './LinkInputWithSearch.jsx';
 import {TOGGLE_LINK_COMMAND} from '@lexical/link';
 import {getScrollParent} from '../../utils/getScrollParent.js';
+import {getVisibleBounds} from '../../utils/setFloatingElemPosition.js';
 import {isInternalUrl} from '../../utils/isInternalUrl.js';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
@@ -48,13 +49,13 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
 
             // the format toolbar goes below the selection when there's no room above it;
             // sit below the format toolbar then, rather than on top of it
-            let formatToolbarBelow = false;
+            let formatToolbarRect = null;
             const formatToolbarElement = formatToolbarRef?.current;
             if (formatToolbarElement) {
-                const formatToolbarRect = formatToolbarElement.getBoundingClientRect();
-                if (formatToolbarRect.top > rangeRect.top) {
-                    formatToolbarBelow = true;
-                    top = Math.max(top, formatToolbarRect.bottom + 10);
+                const rect = formatToolbarElement.getBoundingClientRect();
+                if (rect.top > rangeRect.top) {
+                    formatToolbarRect = rect;
+                    top = Math.max(top, rect.bottom + 10);
                 }
             }
 
@@ -71,9 +72,17 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
             const toolbarMaxHeight = (window.innerHeight / 100 * 30) + 54;
             const toolbarRect = toolbarElement.getBoundingClientRect();
 
-            // near the end of the document the results would run past it, so go above the
-            // selection instead; unless the format toolbar already found no room up there
-            if (!formatToolbarBelow && scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
+            if (formatToolbarRect) {
+                // there was no room above the selection for the format toolbar, so there is none
+                // for this either: keep it on screen, below the format toolbar if it fits there
+                // and above it otherwise
+                const visibleBounds = getVisibleBounds(anchorElem);
+                if (top + toolbarMaxHeight > visibleBounds.bottom) {
+                    top = formatToolbarRect.top - toolbarRect.height - 10;
+                }
+                toolbarElement.style.top = `${Math.max(top, visibleBounds.top)}px`;
+            } else if (scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
+                // near the end of the document the results would run past it, so go above the selection
                 toolbarElement.style.top = `${rangeRect.top - toolbarRect.height - 55}px`;
             }
         });

@@ -13,7 +13,7 @@ interface FloatingElemOptions {
 // (on mobile the on-screen keyboard shrinks and may offset it, not the window),
 // narrowed to the editor's scroll container minus its scroll-padding-top, which
 // is where a sticky header overlapping the container declares itself.
-function getVisibleBounds(anchorElem: HTMLElement) {
+export function getVisibleBounds(anchorElem: HTMLElement) {
     const viewport = window.visualViewport;
     let top = viewport ? viewport.offsetTop : 0;
     let bottom = top + (viewport ? viewport.height : window.innerHeight);

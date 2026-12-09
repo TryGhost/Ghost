@@ -222,56 +222,96 @@ test.describe('Floating format toolbar', async () => {
             expect(before).toBeGreaterThan(1);
         });
 
-        test('keeps the link search on screen for a flipped selection near the end of the document', async function () {
-            await typeTextThenScroll();
-
-            // scroll to the end, then put a line at the top of the screen and select from it
-            // down to the middle, where results below would run past the end of the document
-            const {start, end} = await page.evaluate(() => {
-                const scroller = document.querySelector('.h-full.overflow-auto');
-                scroller.scrollTop = scroller.scrollHeight;
+        async function selectLinesWithMouse(firstLine, lastLine) {
+            const {start, end} = await page.evaluate(([first, last]) => {
                 const lines = Array.from(document.querySelectorAll('.koenig-lexical [data-lexical-text]'));
-                const first = lines.find(line => line.getBoundingClientRect().bottom > 0);
-                scroller.scrollTop -= 4 - first.getBoundingClientRect().top;
-                const last = lines.find(line => line.getBoundingClientRect().bottom > window.innerHeight * 0.7);
                 const rect = el => el.getBoundingClientRect();
+                const a = lines[first];
+                const b = lines[last];
                 return {
-                    start: {x: rect(first).left + 1, y: (rect(first).top + rect(first).bottom) / 2},
-                    end: {x: rect(last).right - 1, y: (rect(last).top + rect(last).bottom) / 2}
+                    start: {x: rect(a).left + 1, y: (rect(a).top + rect(a).bottom) / 2},
+                    end: {x: rect(b).right - 1, y: (rect(b).top + rect(b).bottom) / 2}
                 };
-            });
+            }, [firstLine, lastLine]);
             await page.mouse.move(start.x, start.y);
             await page.mouse.down();
             await page.mouse.move(end.x, end.y, {steps: 5});
             await page.mouse.up();
             await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+        }
 
+        // opens link search with its default suggestions loaded, so the panel is at full size
+        async function openLinkSearch() {
             await page.click('[data-kg-floating-toolbar] [data-kg-toolbar-button="link"] button');
             await expect(page.getByTestId('link-input')).toBeVisible();
+            await expect(page.getByTestId('link-input-listOption').first()).toBeVisible();
+        }
 
-            const {formatToolbar, linkToolbar} = await page.evaluate(() => {
-                const format = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
-                const link = document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect();
-                return {formatToolbar: {bottom: format.bottom}, linkToolbar: {top: link.top}};
+        async function expectLinkSearchOnScreenClearOfFormatToolbar() {
+            await expect.poll(async () => {
+                const {format, link} = await page.evaluate(() => {
+                    const formatRect = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
+                    const linkRect = document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect();
+                    return {
+                        format: {top: formatRect.top, bottom: formatRect.bottom},
+                        link: {top: linkRect.top, bottom: linkRect.bottom}
+                    };
+                });
+                return {
+                    onScreen: link.top >= 0 && link.bottom <= 1000,
+                    clearOfFormatToolbar: link.top >= format.bottom || link.bottom <= format.top
+                };
+            }).toEqual({onScreen: true, clearOfFormatToolbar: true});
+        }
+
+        test('keeps the link search on screen when the format toolbar is pinned to the bottom', async function () {
+            await typeTextThenScroll();
+            await scrollFirstLineTo(4);
+
+            // from the top of the screen to its bottom edge, so the format toolbar has to be
+            // clamped to the bottom of the visible area
+            const lastLine = await page.evaluate(() => {
+                const lines = Array.from(document.querySelectorAll('.koenig-lexical [data-lexical-text]'));
+                return lines.findIndex(line => line.getBoundingClientRect().bottom > window.innerHeight * 0.95) - 1;
             });
-            expect(linkToolbar.top).toBeGreaterThanOrEqual(formatToolbar.bottom);
-            expect(linkToolbar.top).toBeLessThan(1000);
+            await selectLinesWithMouse(0, lastLine);
+            await openLinkSearch();
+
+            await expectLinkSearchOnScreenClearOfFormatToolbar();
+        });
+
+        test('keeps the link search on screen for a flipped selection near the end of the document', async function () {
+            await typeTextThenScroll();
+
+            // scroll to the end, then put a line at the top of the screen and select from it
+            // down to the middle, where results below would run past the end of the document
+            const {first, last} = await page.evaluate(() => {
+                const scroller = document.querySelector('.h-full.overflow-auto');
+                scroller.scrollTop = scroller.scrollHeight;
+                const lines = Array.from(document.querySelectorAll('.koenig-lexical [data-lexical-text]'));
+                const firstIndex = lines.findIndex(line => line.getBoundingClientRect().bottom > 0);
+                scroller.scrollTop -= 4 - lines[firstIndex].getBoundingClientRect().top;
+                const lastIndex = lines.findIndex(line => line.getBoundingClientRect().bottom > window.innerHeight * 0.7);
+                return {first: firstIndex, last: lastIndex};
+            });
+            await selectLinesWithMouse(first, last);
+            await openLinkSearch();
+
+            await expectLinkSearchOnScreenClearOfFormatToolbar();
         });
 
         test('keeps the link search below a format toolbar that flipped below the selection', async function () {
             await typeTextThenScroll();
             await scrollFirstLineTo(4);
             await selectWordWithMouse('three');
+            await openLinkSearch();
 
-            await page.click('[data-kg-floating-toolbar] [data-kg-toolbar-button="link"] button');
-            await expect(page.getByTestId('link-input')).toBeVisible();
-
-            const {formatToolbar, linkToolbar} = await page.evaluate(() => {
-                const format = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
-                const link = document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect();
-                return {formatToolbar: {bottom: format.bottom}, linkToolbar: {top: link.top}};
-            });
-            expect(linkToolbar.top).toBeGreaterThanOrEqual(formatToolbar.bottom);
+            await expectLinkSearchOnScreenClearOfFormatToolbar();
+            const {formatBottom, linkTop} = await page.evaluate(() => ({
+                formatBottom: document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect().bottom,
+                linkTop: document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect().top
+            }));
+            expect(linkTop).toBeGreaterThanOrEqual(formatBottom);
         });
 
         test('centers over keyboard selection', async function () {
