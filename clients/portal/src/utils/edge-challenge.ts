@@ -109,8 +109,7 @@ let pendingChallenge: Promise<void> | null = null;
  * challenge.js resolves URLs against the frame's own location, so the frame has to load a real
  * page on the site rather than stay on about:blank; it loads the challenge script itself, which
  * is fetched anyway and always exists where a challenge is served.
- * @param {string} [scriptPath] path to challenge.js on this site
- * @returns {Promise<void>}
+ * @param scriptPath path to challenge.js on this site
  */
 export function solveEdgeChallenge(
   scriptPath = `${DEFAULT_CHALLENGE_DIRECTORY}${CHALLENGE_SCRIPT_NAME}`,
@@ -238,9 +237,6 @@ export function solveEdgeChallenge(
 /**
  * fetch() for members API endpoints that NGWAF may challenge. Solves a challenge and retries
  * once; throws EdgeChallengeError when the request is blocked or still challenged.
- * @param {string} url
- * @param {RequestInit} [options]
- * @returns {Promise<Response>}
  */
 export async function fetchWithEdgeChallenge(url: string, options?: RequestInit) {
   const res = await fetch(url, options);

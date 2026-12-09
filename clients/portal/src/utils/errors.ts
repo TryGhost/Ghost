@@ -39,8 +39,6 @@ export class HumanReadableError extends Error {
 
   /**
    * Returns whether this response from the server is a human readable error and should be shown to the user.
-   * @param {Response} res
-   * @returns {HumanReadableError|undefined}
    */
   static async fromApiResponse(res: Response) {
     // Bad request + Unprocessable + Too many requests
@@ -99,8 +97,8 @@ function hasErrorMessage(value: unknown): value is { message: string } {
     return false;
   }
   if (typeof value.message !== 'string') {
-    // The existing message formatter requires a string to look up its translation.
-    throw new TypeError('message.match is not a function');
+    // A message is looked up as a translation key, so only text can be shown
+    throw new TypeError('An error message must be a string');
   }
   return true;
 }
@@ -176,8 +174,10 @@ export function chooseBestErrorMessage(
     return t('An error occurred');
   }
 
+  // A caller that expects an error, such as one reading it from a response, has a bug if none
+  // arrived; throwing lets its own error handling take over
   if (error === null || error === undefined) {
-    throw new TypeError(`Cannot read properties of ${error} (reading 'message')`);
+    throw new TypeError('An error must be supplied with a default message');
   }
 
   if (error instanceof HumanReadableError || hasErrorMessage(error)) {
