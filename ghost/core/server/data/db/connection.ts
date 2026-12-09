@@ -10,6 +10,16 @@ import { configure, type DatabaseConfig } from './configure-knex';
 const dbConfig = config.get('database') as DatabaseConfig | undefined;
 const knexInstance: Knex | undefined = dbConfig?.client ? knex(configure(dbConfig)) : undefined;
 
+if (dbConfig?.client === 'mysql2') {
+  // TLS failures can have neither mysql2 stack frames nor an errno. Keep the
+  // driver code before the shared error handler replaces it with UNEXPECTED_ERROR.
+  knexInstance?.client.pool?.on('createFail', (_eventId: number, error: unknown) => {
+    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+      Object.assign(error, { sqlErrorCode: error.code });
+    }
+  });
+}
+
 // NOTE: this file must contain no export other than the `export =` below - see
 // the same note in shared/config/index.ts.
 

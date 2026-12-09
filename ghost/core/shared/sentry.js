@@ -57,8 +57,10 @@ const labelDatabaseError = function (event, code) {
   event.tags.db_error_code = code;
   event.fingerprint = ['database-error', code];
   if (event.exception?.values?.length > 0) {
-    event.exception.values[0].type = 'Database error';
-    event.exception.values[0].value = code;
+    // Linked child errors come first; Sentry titles the issue from the primary exception last.
+    const primary = event.exception.values.at(-1);
+    primary.type = 'Database error';
+    primary.value = code;
   }
 };
 
@@ -81,7 +83,7 @@ const beforeSend = function (event, hint) {
 
     if (errors.utils.isGhostError(exception)) {
       // Unexpected errors have a generic error message, set it back to context if there is one
-      if (code === 'UNEXPECTED_ERROR' && context !== null) {
+      if (code === 'UNEXPECTED_ERROR' && context !== null && !databaseErrorCode) {
         if (event.exception.values?.length > 0) {
           event.exception.values[0].type = context;
         }

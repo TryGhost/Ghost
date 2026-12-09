@@ -5,6 +5,7 @@ import { getSystemErrorMap } from 'node:util';
 import * as Sentry from '@sentry/node';
 import * as errors from '@tryghost/errors';
 import errorHandler from '@tryghost/mw-error-handler';
+import type { Knex } from 'knex';
 import sinon from 'sinon';
 import configUtils from '../../utils/config-utils';
 
@@ -379,8 +380,67 @@ describe('sentry', function () {
             code: 'ECONNREFUSED',
           });
 
-        for (const event of [send(makeError()), send(throughErrorHandler(makeError()))]) {
+        for (const exception of [makeError(), throughErrorHandler(makeError())]) {
+          // Sentry puts linked child errors first and the primary exception last.
+          const children = [
+            { type: 'Error', value: 'connect ECONNREFUSED 127.0.0.1:3306' },
+            { type: 'Error', value: 'connect ECONNREFUSED ::1:3306' },
+          ];
+          const event = sentry.beforeSend(
+            {
+              tags: {},
+              exception: {
+                values: [
+                  ...structuredClone(children),
+                  { type: 'InternalServerError', value: 'generic' },
+                ],
+              },
+            },
+            { originalException: exception },
+          ) as SentryTestEvent & { fingerprint?: string[] };
           assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
+          assert.deepEqual(event.exception?.values?.slice(0, -1), children);
+          assert.deepEqual(event.exception?.values?.at(-1), {
+            type: 'Database error',
+            value: 'ECONNREFUSED',
+          });
+        }
+      });
+
+      it('preserves a database TLS failure through the pool and error handler', async function () {
+        const connectionPath = localRequire.resolve('../../../core/server/data/db/connection');
+        const originalConnection = localRequire.cache[connectionPath];
+        configUtils.set({ database: { client: 'mysql2', connection: {} } });
+        delete localRequire.cache[connectionPath];
+        const db: Knex = localRequire(connectionPath);
+        try {
+          const failure = Object.assign(new Error('self-signed certificate in certificate chain'), {
+            code: 'HANDSHAKE_SSL_ERROR',
+            fatal: true,
+          });
+          failure.stack =
+            'Error: self-signed certificate in certificate chain\n    at TLSSocket.onConnectSecure (node:_tls_wrap:1679:34)';
+          sinon.stub(db.client, 'acquireRawConnection').rejects(failure);
+
+          await assert.rejects(db.raw('select 1'), (error: Error) => {
+            assert.equal(error, failure);
+            for (const event of [send(error), send(throughErrorHandler(error))]) {
+              assert.deepEqual(event.fingerprint, ['database-error', 'HANDSHAKE_SSL_ERROR']);
+              assert.equal(event.tags.db_error_code, 'HANDSHAKE_SSL_ERROR');
+              assert.deepEqual(event.exception?.values?.at(-1), {
+                type: 'Database error',
+                value: 'HANDSHAKE_SSL_ERROR',
+              });
+            }
+            return true;
+          });
+        } finally {
+          await db.destroy();
+          if (originalConnection) {
+            localRequire.cache[connectionPath] = originalConnection;
+          } else {
+            delete localRequire.cache[connectionPath];
+          }
         }
       });
 
