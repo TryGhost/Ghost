@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { type AppOverlay, ShadeApp } from '@tryghost/shade/app';
@@ -453,6 +453,9 @@ describe('in an app’s overlay, with Admin 7’s safe area', () => {
     'opens no %s sheet, leaving the page usable, and reports it',
     async (side) => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      onTestFinished(() => {
+        error.mockRestore();
+      });
       let clicks = 0;
       await inOverlay(
         <>
@@ -485,7 +488,6 @@ describe('in an app’s overlay, with Admin 7’s safe area', () => {
       expect(clicks).toBe(1);
       const reports = error.mock.calls.filter(([message]) => String(message).startsWith('Shade:'));
       expect(reports.length).toBe(1);
-      error.mockRestore();
     },
   );
 
