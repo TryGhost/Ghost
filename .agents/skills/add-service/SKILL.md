@@ -116,6 +116,10 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
   `stop`, following
   [starting and stopping](../../../ghost/core/server/services/README.md#starting-and-stopping).
   Register `root.stop()` with `ghostServer.registerCleanupTask` in boot.
+- **Two Ghosts.** Two Ghost processes can start together for one site and
+  share its database. Work in `create` or `start` that writes, calls an
+  external service, sends or schedules must be correct when both run it at
+  once. An in-memory flag does not guard it.
 
 ## 5. Test and check
 
