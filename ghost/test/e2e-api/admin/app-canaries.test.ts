@@ -91,10 +91,11 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
     // A post with a revision, so a revision's author is read too
     const all = await tokenFor([...APP_PERMISSION_KEYS]);
     const { body: read } = await agent.get(`posts/${postId}/`).header('Authorization', all);
-    await agent
+    const revised = await agent
       .put(`posts/${postId}/?save_revision=true`)
       .header('Authorization', all)
       .body({ posts: [{ title: 'Revised', updated_at: read.posts[0].updated_at }] });
+    assert.equal(revised.statusCode, 200, JSON.stringify(revised.body));
 
     unseeded.clear();
     for (const [index, { table, column, type, maxlength }] of SEEDED.entries()) {
@@ -129,6 +130,8 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
     }
   });
 
+  let written = 0;
+
   /** A create, an edit or a delete, with a body the route accepts. */
   async function writeRequestFor(
     route: string,
@@ -145,7 +148,8 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       return { method: 'delete', path: `${resource}/${body[resource]?.[0]?.id}/` };
     }
     const resource = path.split('/')[1] as 'posts' | 'pages' | 'tags';
-    const name = `Written by an app ${Math.random()}`;
+    written += 1;
+    const name = `Written by an app ${written}`;
     if (method === 'POST') {
       const body = resource === 'tags' ? { tags: [{ name }] } : { [resource]: [{ title: name }] };
       return { method: 'post' as const, path: `${resource}/`, body };

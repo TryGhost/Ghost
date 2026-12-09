@@ -271,10 +271,6 @@ export function readsFor(scopes: readonly string[]) {
 }
 
 /**
- * Columns a reader may not read, leaving out the timestamps of rows it can count: a list may be
- * sorted by when its rows were created or updated, though the reader can't read either.
- */
-/**
  * Roles and permissions decide what the staff user an app acts as may do, so changing them
  * changes what the app may do rather than what it reads. They hold markers, but no test changes
  * them to see whether a response follows.
@@ -287,6 +283,10 @@ export const AUTHORITY = new Set([
   'permissions_users',
 ]);
 
+/**
+ * Columns a reader may not read, leaving out the timestamps of rows it can count: a list may be
+ * sorted by when its rows were created or updated, though the reader can't read either.
+ */
 export function hiddenColumns(scopes: readonly string[]): Column[] {
   const { canRead, canCount } = readsFor(scopes);
   return DATA_COLUMNS.filter(
@@ -495,16 +495,9 @@ export interface QueryKey {
 }
 
 /**
- * Every column a statement reads: each `table`.`column` it names, through its aliases, and each
+ * Each time a statement names a column: each `table`.`column`, through its aliases, and each
  * column of a table it reads that it names without a table, as a subquery's `AVG(score)` does.
  */
-export function columnsReadBy(sql: string): ColumnRead[] {
-  return [
-    ...new Map(columnMentions(sql).map((read) => [`${read.table}.${read.column}`, read])).values(),
-  ];
-}
-
-/** Each time a statement names a column, through its aliases. */
 function columnMentions(sql: string): ColumnRead[] {
   const aliases = new Map<string, string>();
   for (const [, table, alias] of sql.matchAll(/`(\w+)`\s+as\s+`(\w+)`/gi)) {

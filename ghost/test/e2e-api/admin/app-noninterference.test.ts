@@ -56,7 +56,12 @@ interface Request {
 const QUERY_KEYS = new Map<string, { filters: QueryKey[]; orders: QueryKey[] }>();
 
 function requests({ filters }: { filters: boolean }): fc.Arbitrary<Request> {
-  const listed = filters ? READ_ROUTES.filter(({ route }) => QUERY_KEYS.has(route)) : READ_ROUTES;
+  const listed = filters
+    ? READ_ROUTES.filter(({ route }) => {
+        const keys = QUERY_KEYS.get(route);
+        return Boolean(keys?.filters.length || keys?.orders.length);
+      })
+    : READ_ROUTES;
   return fc
     .record({
       listed: fc.constantFrom(...listed),
