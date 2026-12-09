@@ -97,7 +97,7 @@ describe('the preview helper', () => {
   it.each([
     [
       'a no-break space before its html tag',
-      '<!doctype html> <html><head><script id="page">window.page = true;</script></head><body></body></html>',
+      '<!doctype html>\u00a0<html><head><script id="page">window.page = true;</script></head><body></body></html>',
     ],
     [
       'a comment closed with --!> followed by a script',

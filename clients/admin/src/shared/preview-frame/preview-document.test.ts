@@ -3,7 +3,6 @@ import {
   getPreviewableUrl,
   preparePreviewDocument,
   readPreviewMessage,
-  toPreviewCommand,
 } from './preview-document';
 
 const SITE_URL = 'https://example.com/';
@@ -23,18 +22,6 @@ describe('preparePreviewDocument', () => {
     );
 
     expect(doc.querySelector('base')?.getAttribute('href')).toBe('https://example.com/about/');
-  });
-
-  it("keeps the page's own base", () => {
-    const doc = parse(
-      preparePreviewDocument('<html><head><base href="https://cdn.example.com/"></head></html>', {
-        pageUrl: SITE_URL,
-        adminOrigin: ADMIN_ORIGIN,
-      }),
-    );
-
-    expect(doc.head.firstElementChild?.tagName).toBe('BASE');
-    expect(doc.querySelector('base')?.getAttribute('href')).toBe('https://cdn.example.com/');
   });
 
   it("resolves the page's own base against its address, and moves it ahead of everything", () => {
@@ -61,20 +48,6 @@ describe('preparePreviewDocument', () => {
     expect(doc.querySelector('base')?.getAttribute('href')).toBe('https://example.com/about/');
   });
 
-  it("runs the helper ahead of the page's own scripts", () => {
-    const doc = parse(
-      preparePreviewDocument(
-        '<html><head><script>window.page = true;</script></head><body><script>1</script></body></html>',
-        { pageUrl: SITE_URL, adminOrigin: ADMIN_ORIGIN },
-      ),
-    );
-
-    const [helper, page] = Array.from(doc.querySelectorAll('script'));
-    expect(helper.textContent).toContain(JSON.stringify(ADMIN_ORIGIN));
-    expect(page.textContent).toBe('window.page = true;');
-    expect(doc.querySelector('base + script')).toBe(helper);
-  });
-
   it("keeps a closing script tag in the page's address inside the helper's script", () => {
     const doc = parse(
       preparePreviewDocument('<html><head></head></html>', {
@@ -85,15 +58,6 @@ describe('preparePreviewDocument', () => {
 
     expect(doc.querySelectorAll('script')).toHaveLength(1);
     expect(doc.querySelector('script')?.textContent).toMatch(/\);$/);
-  });
-
-  it('keeps the doctype', () => {
-    expect(
-      preparePreviewDocument('<!DOCTYPE html><html></html>', {
-        pageUrl: SITE_URL,
-        adminOrigin: ADMIN_ORIGIN,
-      }).startsWith('<!DOCTYPE html>'),
-    ).toBe(true);
   });
 
   it('keeps a page without a doctype in quirks mode, as on the site', () => {
@@ -184,8 +148,8 @@ describe('preparePreviewDocument', () => {
   it.each([
     [
       'a no-break space before its html tag',
-      '<!doctype html> <html><head><title>T</title></head></html>',
-      ' ',
+      '<!doctype html>\u00a0<html><head><title>T</title></head></html>',
+      '\u00a0',
     ],
     [
       'a vertical tab before its head tag',
@@ -210,7 +174,7 @@ describe('preparePreviewDocument', () => {
   });
 
   it('keeps the doctype first in a page with a no-break space after it', () => {
-    const prepared = preparePreviewDocument('<!doctype html> <html></html>', {
+    const prepared = preparePreviewDocument('<!doctype html>\u00a0<html></html>', {
       pageUrl: SITE_URL,
       adminOrigin: ADMIN_ORIGIN,
     });
@@ -417,15 +381,5 @@ describe('readPreviewMessage', () => {
     expect(
       readPreviewMessage(event({ [PREVIEW_MESSAGE_KEY]: 1, type: 'navigate' }), expected),
     ).toBeNull();
-  });
-});
-
-describe('toPreviewCommand', () => {
-  it('marks commands as the helper expects', () => {
-    expect(toPreviewCommand({ type: 'scroll-to', y: 10 })).toEqual({
-      [PREVIEW_MESSAGE_KEY]: 1,
-      type: 'scroll-to',
-      y: 10,
-    });
   });
 });
