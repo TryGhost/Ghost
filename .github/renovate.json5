@@ -417,6 +417,18 @@
       ],
     },
 
+    // shell-quote is a general library, so the shared preset's weekly
+    // "Test and lint tooling" group doesn't list it, but in Ghost only
+    // .lintstagedrc.cjs uses it. Same group and Sunday schedule as the preset.
+    {
+      description: 'shell-quote joins the weekly test and lint tooling group',
+      matchPackageNames: ['shell-quote'],
+      matchDepTypes: ['pnpm.catalog.default'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'Test and lint tooling',
+      schedule: ['* * * * 0'],
+    },
+
     // Split the broad shared TryGhost group into smaller logical lanes so
     // failures in one area (e.g. email rendering) don't block unrelated
     // internal package updates from merging.
