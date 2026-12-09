@@ -1182,9 +1182,13 @@ describe('Post analytics newsletter', () => {
       .toEqual(expect.arrayContaining(['Sent', 'Open rate', 'Click rate']));
     for (const ring of document.querySelectorAll<SVGGraphicsElement>(ringSelector)) {
       const bounds = ring.getBoundingClientRect();
-      const chart = ring.ownerSVGElement!.getBoundingClientRect();
+      const svg = ring.ownerSVGElement!;
+      const chart = svg.getBoundingClientRect();
+      const column = svg.closest('[data-chart]')!.parentElement!.getBoundingClientRect();
       expect(bounds.left).toBeGreaterThanOrEqual(chart.left - 1);
       expect(bounds.right).toBeLessThanOrEqual(chart.right + 1);
+      expect(chart.left).toBeGreaterThanOrEqual(column.left - 1);
+      expect(chart.right).toBeLessThanOrEqual(column.right + 1);
     }
 
     for (const id of ['newsletter-clicks-card', 'newsletter-feedback-card']) {
