@@ -8,3 +8,4 @@ export {
   useResponsivePageChrome,
 } from './components/page-templates/large-page-title';
 export type { PageChrome } from './components/page-templates/large-page-title';
+export { getListPageContentStart } from './lib/list-page-content-start';

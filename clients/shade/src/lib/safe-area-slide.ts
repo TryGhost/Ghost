@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { getListPageContentStart } from './list-page-content-start';
 import { getFloatingSidebarTiming } from '@/components/ui/floating-sidebar-metrics';
 
 const SLIDING_ATTRIBUTE = 'data-ghost-safe-area-sliding';
@@ -18,13 +19,9 @@ function horizontalInsets(document: Document, style: string | null) {
 }
 
 function pageStart(app: HTMLElement) {
-  // Part of the list gutter moves into the safe area when navigation unpins.
-  // Its content edge stays continuous through that change of padding.
-  const list = Array.from(app.querySelectorAll<HTMLElement>('[data-list-page=list-page]')).find(
-    (page) => page.getClientRects().length > 0 && getComputedStyle(page).visibility === 'visible',
-  );
-  if (list) {
-    return list.getBoundingClientRect().left + parseFloat(getComputedStyle(list).paddingLeft);
+  const listStart = getListPageContentStart(app);
+  if (listStart !== undefined) {
+    return listStart;
   }
   const column = app.querySelector(PAGE_COLUMN_SELECTOR);
   if (column) {

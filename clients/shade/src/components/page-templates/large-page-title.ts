@@ -46,7 +46,9 @@ export function useResponsivePageChrome(
     }
     const viewport = pageViewport?.current ?? element.ownerDocument.documentElement;
     const update = () => {
-      const width = viewport.clientWidth;
+      // A pane's viewport includes any scrollbar inside it, just as CSS viewport units do.
+      const width =
+        pageViewport?.current?.clientWidth ?? element.ownerDocument.defaultView!.innerWidth;
       // Admin's grid breakpoints include the bezel on either side of the page.
       const gridWidth = width + 2 * ADMIN_FRAME_BEZEL;
       element.style.setProperty('--list-viewport-width', `${width}px`);

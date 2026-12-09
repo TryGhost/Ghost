@@ -41,6 +41,11 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
         title.style.setProperty('--title-wrap-width', `${room / scale}px`);
       }
       title.style.setProperty('--title-scale', String(scale));
+      if (!title.hasAttribute('data-fitted')) {
+        // Commit the initial fit before enabling transitions for subsequent resizes.
+        title.getBoundingClientRect();
+        title.setAttribute('data-fitted', '');
+      }
     };
     fit();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
@@ -51,6 +56,7 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
     const fonts = title.ownerDocument.fonts;
     fonts?.addEventListener('loadingdone', fit);
     return () => {
+      title.removeAttribute('data-fitted');
       changes.disconnect();
       observer?.disconnect();
       fonts?.removeEventListener('loadingdone', fit);

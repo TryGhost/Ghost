@@ -42,7 +42,7 @@ async function shadeAppPage({
   listPage = false,
   inactiveList = false,
   noTitle = false,
-  episodeActions = false,
+  episodeTitle = '',
 } = {}) {
   const rootScroll = listPage && tall ? 'html { overflow-y: scroll; }' : '';
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
@@ -50,7 +50,7 @@ async function shadeAppPage({
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle, episodeActions })};</script>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle, episodeTitle })};</script>`,
     `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}${rootScroll}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
@@ -188,7 +188,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
       it(`aligns with Posts at ${width}px with ${mode} navigation${docked ? ' and a docked panel' : ''}`, async () => {
         await page.viewport(width, 800);
         onTestFinished(() => page.viewport(1280, 720));
-        await openApp(mode, await shadeAppPage({ listPage: true }));
+        await openApp(mode, await shadeAppPage({ listPage: true, tall: width === 1024 }));
         if (docked) {
           window.ghost!.sidePanel.open(document.createElement('iframe'), { size: 'default' });
           await expect.poll(() => appsScreen.frame().element().clientWidth).toBeLessThan(1300);
@@ -211,8 +211,8 @@ describe('An app’s page beneath Admin’s chrome', () => {
       });
     }
 
-    it('keeps a short title at its original size when the navigation pins in the app and Posts', async () => {
-      await page.viewport(1050, 720);
+    it('uses Admin’s page-area type scale on pin and unpin in the app and Posts', async () => {
+      await page.viewport(1280, 720);
       onTestFinished(() => page.viewport(1280, 720));
       await openApp('compact', await shadeAppPage({ listPage: true }));
       const heading = '[data-large-title]';
@@ -229,16 +229,52 @@ describe('An app’s page beneath Admin’s chrome', () => {
         await userEvent.keyboard('{Control>}b{/Control}');
         await expect.poll(sidebarScreen.floatingState).toBe('pinned');
         await settleTransitions();
-        expect(await height()).toBe(before);
+        await expect.poll(height).toBeCloseTo(28 * 1.15, 0);
+        expect(before!).toBeGreaterThan(40);
         await userEvent.keyboard('{Control>}b{/Control}');
         await expect.poll(sidebarScreen.floatingState).toBe('closed');
+        await expect.poll(height).toBeCloseTo(before!, 0);
+      }
+    });
+
+    it('keeps the Posts heading in place on the first frame of pinning and unpinning', async () => {
+      await page.viewport(1050, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      allowUnhandledRequests();
+      await renderAdminApp('/posts', {
+        labs: { ...labs, admin7Design: true },
+        boot: { browseMe: { response: withNavigation('compact') } },
+      });
+      const heading = page.getByRole('heading', { name: 'Posts' });
+      await expect.element(heading).toBeVisible();
+      await settleTransitions();
+      const slides: Animation[] = [];
+      onTestFinished(holdSlides(window, slides));
+      for (const direction of ['pin', 'unpin']) {
+        const before = heading.element().getBoundingClientRect().left;
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(() => slides.length).toBeGreaterThan(0);
+        for (const slide of slides) {
+          slide.currentTime = 0;
+        }
+        expect(heading.element().getBoundingClientRect().left, direction).toBeCloseTo(before, 0);
+        for (const slide of slides.splice(0)) {
+          slide.finish();
+        }
+        await settleTransitions();
       }
     });
 
     it('animates a longer title just enough to fit beside its actions and restores it when room returns', async () => {
       await page.viewport(1050, 720);
       onTestFinished(() => page.viewport(1280, 720));
-      await openApp('compact', await shadeAppPage({ listPage: true, episodeActions: true }));
+      await openApp(
+        'compact',
+        await shadeAppPage({
+          listPage: true,
+          episodeTitle: 'Behind the scenes of independent publishing',
+        }),
+      );
       const title = () => inApp('rect', '[data-large-title]');
       await expect.poll(title).not.toBeNull();
       const before = (await title())!;
@@ -254,6 +290,28 @@ describe('An app’s page beneath Admin’s chrome', () => {
       expect((await title())!.width).toBeLessThan(before.width);
       await userEvent.keyboard('{Control>}b{/Control}');
       await expect.poll(async () => (await title())!.width).toBeCloseTo(before.width, 0);
+    });
+
+    it('keeps the controls beside a title that wraps at its smallest size', async () => {
+      await page.viewport(1050, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await openApp(
+        'full',
+        await shadeAppPage({
+          listPage: true,
+          episodeTitle:
+            'Behind the scenes of independent publishing and the people making their voices heard around the world',
+        }),
+      );
+      await expect.poll(() => inApp('rect', '[data-large-title]')).not.toBeNull();
+      await inApp('settleTitle');
+      const heading = (await inApp('rect', '[data-large-title]'))!;
+      expect(await inApp('titleScaleTransitions')).toBe(0);
+      const column = (await inApp('rect', '[data-page-header="left"]'))!;
+      const actions = (await inApp('rect', '[data-page-header="actions"]'))!;
+      expect(heading.left + heading.width).toBeLessThan(actions.left);
+      expect(column.top).toBeCloseTo(actions.top, 0);
+      expect(heading.height).toBeGreaterThan(actions.height);
     });
 
     it('keeps the compact title in classic Admin on desktop', async () => {

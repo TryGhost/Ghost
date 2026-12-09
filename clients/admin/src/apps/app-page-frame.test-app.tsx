@@ -83,7 +83,7 @@ declare global {
       listPage?: boolean;
       inactiveList?: boolean;
       noTitle?: boolean;
-      episodeActions?: boolean;
+      episodeTitle?: string;
     };
   }
 }
@@ -180,14 +180,10 @@ const podcastList = (
           {window.__frameFlags?.noTitle ? (
             'Podcast'
           ) : (
-            <PageHeader.Title>
-              {window.__frameFlags?.episodeActions
-                ? 'Behind the scenes of independent publishing'
-                : 'Podcast'}
-            </PageHeader.Title>
+            <PageHeader.Title>{window.__frameFlags?.episodeTitle || 'Podcast'}</PageHeader.Title>
           )}
         </PageHeader.Left>
-        {window.__frameFlags?.episodeActions && (
+        {window.__frameFlags?.episodeTitle && (
           <PageHeader.Actions>
             <Button>New episode</Button>
           </PageHeader.Actions>

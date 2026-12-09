@@ -239,25 +239,26 @@ html.theme-switching *::after {
   --list-nav-width: max(0px, calc(var(--ghost-safe-area-inset-left, 0px) - var(--list-safe-end)));
 }
 
-/* Admin's title scale and vertical spacing. A framed list uses the whole pane
-   for its normal type size and the space beside navigation for its top margin. */
+/* Admin's title scale and top spacing both follow the page area beside navigation. */
 .large-page-titles {
-  --title-viewport: var(--page-area-width);
   --title-page-area: var(--page-area-width);
   --title-column: var(--content-width);
   --title-gutter: var(--page-gutter);
 }
 
 [data-responsive-page] [data-list-page='list-page'] {
-  --title-viewport: var(--list-viewport-width, 100vw);
-  --title-page-area: calc(var(--title-viewport) - var(--list-nav-width, 0px));
+  --title-page-area: calc(var(--list-viewport-width, 100vw) - var(--list-nav-width, 0px));
   --title-column: var(--list-content-width);
   --title-gutter: var(--list-gutter);
 }
 
+[data-responsive-page='admin']:not(.mobile-page-spacing) [data-list-page='list-page'] {
+  --list-gutter: var(--page-gutter);
+}
+
 .large-page-titles,
 [data-responsive-page] [data-list-page='list-page'] {
-  --large-title-size: clamp(28px, calc(0.04 * var(--title-viewport) - 12px), 44px);
+  --large-title-size: clamp(28px, calc(0.04 * var(--title-page-area) - 12px), 44px);
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
   --large-title-space: clamp(
     var(--title-gutter),
@@ -266,13 +267,13 @@ html.theme-switching *::after {
   );
 }
 
-/* Keep the title's baseline as it scales. The slot clips its unscaled layout box
+/* Keep the title centred beside the actions as it scales. The slot clips its unscaled layout box
    so a long heading can't add a horizontal scrollbar. */
 [data-large-title-header] [data-page-header='main']:has(.large-title-header-title) {
   flex-wrap: wrap;
 }
 [data-large-title-header] [data-page-header='left']:has(.large-title-header-title) {
-  flex: 1 1 auto;
+  flex: 1 1 0%;
   max-inline-size: 100%;
 }
 .large-title-header-title {
@@ -295,7 +296,7 @@ html.theme-switching *::after {
   overflow-x: clip;
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-fit-title] {
+  [data-fit-title][data-fitted] {
     transition:
       scale 240ms ease-out,
       font-size 240ms ease-out;
