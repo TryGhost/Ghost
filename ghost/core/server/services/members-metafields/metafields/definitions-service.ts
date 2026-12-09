@@ -52,7 +52,7 @@ import {
 } from './changes';
 import type { MetafieldsTracking } from './tracking';
 import { ensureTransaction } from '../../../lib/ensure-transaction';
-import type { Asking, ResourceKind } from './resource';
+import type { Requester } from './parties';
 
 const MAX_KEY_ITERATIONS = 1000;
 
@@ -163,11 +163,11 @@ export interface EditedDefinition {
  * its limits allow, and reports the change it made, inside its transaction, to the function it
  * is given. Who may run a command is the owner's to decide, before calling it.
  */
-export class MetafieldDefinitionsService<R extends ResourceKind> {
+export class MetafieldDefinitionsService {
   private knex: Knex;
-  private fields: FieldSource<R>;
+  private fields: FieldSource;
   private onDefinitionUpdated: OnDefinitionUpdated;
-  private namespaces: Namespaces<R>;
+  private namespaces: Namespaces;
   private tracking: MetafieldsTracking;
   private labs: { isSet(flag: string): boolean };
   private inputs: ReturnType<typeof definitionInputs>;
@@ -181,10 +181,10 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
     labs,
   }: {
     knex: Knex;
-    fields: FieldSource<R>;
+    fields: FieldSource;
     /** Called with each change a command makes, inside the command's transaction. */
     onDefinitionUpdated: OnDefinitionUpdated;
-    namespaces: Namespaces<R>;
+    namespaces: Namespaces;
     tracking: MetafieldsTracking;
     /** Asked on every create, as a type's flag can be switched on while Ghost runs. */
     labs: { isSet(flag: string): boolean };
@@ -200,7 +200,7 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
 
   async browse(
     options: { namespace: Namespace; filter?: Condition },
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     // Whichever set comes back, it comes back in the publisher's order: filtering
@@ -214,14 +214,16 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
       const parsed = filter.node;
       return this.list(
         this.fields.definitions(executor, {
-          caller,
+          requester,
           status: filterReferencesStatus(parsed) ? ANY_STATUS : ACTIVE_ONLY,
           namespace,
           filter: parsed,
         }),
       );
     }
-    return this.list(this.fields.definitions(executor, { caller, status: ACTIVE_ONLY, namespace }));
+    return this.list(
+      this.fields.definitions(executor, { requester, status: ACTIVE_ONLY, namespace }),
+    );
   }
 
   private async list(query: DefinitionQuery): Promise<Definition[]> {
@@ -241,12 +243,12 @@ export class MetafieldDefinitionsService<R extends ResourceKind> {
   async read(
     namespace: Namespace,
     key: Key,
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<Definition> {
     const [field] = await this.list(
       this.fields.definitions(executor, {
-        caller,
+        requester,
         status: ANY_STATUS,
         field: { namespace, key },
       }),
