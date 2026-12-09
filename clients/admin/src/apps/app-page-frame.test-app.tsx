@@ -27,6 +27,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '@tryghost/shade/components';
+import { ListPage } from '@tryghost/shade/page-templates';
+import { PageHeader } from '@tryghost/shade/patterns';
 import { Container } from '@tryghost/shade/primitives';
 import { holdSlides, slideOffset } from './app-page-frame.held-slides';
 
@@ -58,6 +60,7 @@ export interface TestAppBodyStyle {
 
 export interface TestAppHooks {
   rect(selector: string): TestAppRect | null;
+  opacity(selector: string): number | null;
   holdSlides(): void;
   slides(): TestAppSlide[];
   seek(time: number): TestAppSlidePoint;
@@ -73,7 +76,7 @@ export interface TestAppHooks {
 
 declare global {
   interface Window {
-    __frameFlags?: { tall?: boolean };
+    __frameFlags?: { tall?: boolean; listPage?: boolean };
   }
 }
 
@@ -93,6 +96,10 @@ let release = () => {};
 
 const hooks: TestAppHooks = {
   rect: rectOf,
+  opacity(selector) {
+    const element = document.querySelector(selector);
+    return element ? Number(getComputedStyle(element).opacity) : null;
+  },
   holdSlides() {
     release = holdSlides(window, held);
   },
@@ -148,57 +155,72 @@ void connect().then((ghost) => {
         id="column"
         size="page"
       >
-        <h1 id="title">Podcast</h1>
-        <div className="flex items-center justify-between gap-2">
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button id="open-dialog">Open dialog</Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogTitle>Episode</DialogTitle>
-              <DialogDescription>An episode’s details</DialogDescription>
-            </DialogContent>
-          </Dialog>
-          <div className="flex gap-2">
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button id="open-left-sheet">Filters</Button>
-              </SheetTrigger>
-              <SheetContent side="left">
-                <SheetTitle>Filters</SheetTitle>
-                <SheetDescription>Which episodes to show</SheetDescription>
-              </SheetContent>
-            </Sheet>
-            <Sheet>
-              <SheetTrigger asChild>
-                <Button id="open-top-sheet">Notices</Button>
-              </SheetTrigger>
-              <SheetContent side="top">
-                <SheetTitle>Notices</SheetTitle>
-                <SheetDescription>What changed since your last visit</SheetDescription>
-              </SheetContent>
-            </Sheet>
-            <Select defaultValue="weekly">
-              <SelectTrigger id="open-select">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="monthly">Monthly</SelectItem>
-              </SelectContent>
-            </Select>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button id="open-menu">Actions</Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem>Edit</DropdownMenuItem>
-                <DropdownMenuItem>Delete</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </div>
-        {tall && <div className="h-[3000px]" />}
+        {window.__frameFlags?.listPage ? (
+          <ListPage>
+            <ListPage.Header>
+              <PageHeader blurredBackground={false} sticky={false}>
+                <PageHeader.Left>
+                  <PageHeader.Title>Podcast</PageHeader.Title>
+                </PageHeader.Left>
+              </PageHeader>
+            </ListPage.Header>
+            <ListPage.Body className={tall ? 'min-h-[3000px]' : undefined}>Episodes</ListPage.Body>
+          </ListPage>
+        ) : (
+          <>
+            <h1 id="title">Podcast</h1>
+            <div className="flex items-center justify-between gap-2">
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button id="open-dialog">Open dialog</Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogTitle>Episode</DialogTitle>
+                  <DialogDescription>An episode’s details</DialogDescription>
+                </DialogContent>
+              </Dialog>
+              <div className="flex gap-2">
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button id="open-left-sheet">Filters</Button>
+                  </SheetTrigger>
+                  <SheetContent side="left">
+                    <SheetTitle>Filters</SheetTitle>
+                    <SheetDescription>Which episodes to show</SheetDescription>
+                  </SheetContent>
+                </Sheet>
+                <Sheet>
+                  <SheetTrigger asChild>
+                    <Button id="open-top-sheet">Notices</Button>
+                  </SheetTrigger>
+                  <SheetContent side="top">
+                    <SheetTitle>Notices</SheetTitle>
+                    <SheetDescription>What changed since your last visit</SheetDescription>
+                  </SheetContent>
+                </Sheet>
+                <Select defaultValue="weekly">
+                  <SelectTrigger id="open-select">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="weekly">Weekly</SelectItem>
+                    <SelectItem value="monthly">Monthly</SelectItem>
+                  </SelectContent>
+                </Select>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button id="open-menu">Actions</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem>Edit</DropdownMenuItem>
+                    <DropdownMenuItem>Delete</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+            {tall && <div className="h-[3000px]" />}
+          </>
+        )}
         <div
           className="fixed bottom-[var(--ghost-safe-area-inset-bottom,0px)] left-[var(--ghost-safe-area-inset-left,0px)]"
           id="page-toolbar"

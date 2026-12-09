@@ -109,7 +109,7 @@ Open sheets from the right or the bottom. Admin's navigation is to the left of t
 
 Leave `admin7Design` at its default. It mirrors Admin's `admin7Design` Labs flag while Admin 7 rolls out; an app always gets the Admin 7 design.
 
-Don't add `PageChromeProvider`. Large titles depend on the `admin7Design` flag, the user's role and the width of Admin's window, and an app can see none of them, so an app keeps the default compact title.
+Inside a `Container size="page"`, a `ListPage` with a `PageHeader.Title` lines up with Posts. Where Admin shows a large title, the app does too, and the sticky header takes it over as the page scrolls. `ShadeApp` supplies this automatically. Classic Admin, narrow screens and apps using an older Admin or SDK keep the compact title.
 
 Don't use `Sidebar`. It's Admin's own navigation, which sits beside the app, so in an app it renders nothing and logs an error.
 

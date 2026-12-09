@@ -103,6 +103,8 @@ export interface GhostOverlay {
  * Admin's chrome floats over the edges of the page. The SDK sets how far in to keep content, in
  * pixels, as `--ghost-safe-area-inset-top`, `-right`, `-bottom` and `-left` on the page's root
  * element, and keeps them up to date. Shade's `ShadeApp` pads the app by them already.
+ * For desktop list pages, Admin also supplies `--ghost-page-area-width`,
+ * `--ghost-page-content-width` and `--ghost-page-gutter` in pixels.
  */
 export interface Ghost {
   /** The site the app is running in: its URL, title, timezone and locale. */

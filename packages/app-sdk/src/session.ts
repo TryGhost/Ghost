@@ -223,8 +223,18 @@ export class Channel {
     this.#applyLayout(layout);
   }
 
-  #applyLayout({ safeArea, overlaySafeArea }: Layout) {
-    applySafeArea(document.documentElement, safeArea);
+  #applyLayout({ safeArea, overlaySafeArea, pageChrome }: Layout) {
+    const root = document.documentElement;
+    applySafeArea(root, safeArea);
+    if (pageChrome) {
+      root.style.setProperty('--ghost-page-area-width', `${pageChrome.areaWidth}px`);
+      root.style.setProperty('--ghost-page-content-width', `${pageChrome.contentWidth}px`);
+      root.style.setProperty('--ghost-page-gutter', `${pageChrome.gutter}px`);
+    } else {
+      root.style.removeProperty('--ghost-page-area-width');
+      root.style.removeProperty('--ghost-page-content-width');
+      root.style.removeProperty('--ghost-page-gutter');
+    }
     this.#overlay.layoutChanged(overlaySafeArea);
   }
 

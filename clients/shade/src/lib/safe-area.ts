@@ -24,11 +24,19 @@ function subscribeToRootStyle(onChange: () => void) {
   return () => observer.disconnect();
 }
 
-export function useHasSafeArea(): boolean {
+/** The SDK sets the page measurements where Admin has room for a desktop list title. */
+export function useAppPageLayout() {
   return React.useSyncExternalStore(
     subscribeToRootStyle,
-    () => hasSafeArea(),
-    () => false,
+    () => {
+      if (!hasSafeArea()) {
+        return 'standalone';
+      }
+      return document.documentElement.style.getPropertyValue('--ghost-page-area-width')
+        ? 'large'
+        : 'compact';
+    },
+    () => 'standalone',
   );
 }
 

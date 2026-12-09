@@ -34,13 +34,13 @@ function withNavigation(mode: 'full' | 'compact') {
 const CLASSIC_SCROLLBARS =
   '::-webkit-scrollbar { width: 15px; height: 15px; } ::-webkit-scrollbar-thumb { background: #999; }';
 
-async function shadeAppPage({ tall = false } = {}) {
+async function shadeAppPage({ tall = false, listPage = false } = {}) {
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
   // A closing tag inside the script or the stylesheet would end it early.
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall })};</script>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage })};</script>`,
     `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
@@ -160,6 +160,77 @@ describe('An app’s page beneath Admin’s chrome', () => {
   beforeEach(() => {
     fakeInstallations();
     pointer = { x: 0, y: 0 };
+  });
+
+  describe('list page titles', () => {
+    for (const [mode, width, docked] of [
+      ['full', 801, false],
+      ['compact', 1024, false],
+      ['full', 1380, false],
+      ['compact', 1600, true],
+    ] as const) {
+      it(`aligns with Posts at ${width}px with ${mode} navigation`, async () => {
+        await page.viewport(width, 800);
+        onTestFinished(() => page.viewport(1280, 720));
+        await openApp(mode, await shadeAppPage({ listPage: true }));
+        if (docked) {
+          window.ghost!.sidePanel.open(document.createElement('iframe'), { size: 'default' });
+          await expect.poll(() => appsScreen.frame().element().clientWidth).toBeLessThan(1300);
+        }
+        const selector = '[data-large-title]';
+        await expect.poll(() => inApp('rect', selector)).not.toBeNull();
+        await settleTransitions();
+        const title = (await inApp('rect', selector))!;
+        const frame = appsScreen.frame().element().getBoundingClientRect();
+        window.location.hash = '#/posts';
+        await expect.poll(() => document.querySelector(selector)).not.toBeNull();
+        const native = document.querySelector(selector)!.getBoundingClientRect();
+        expect(frame.left + title.left).toBeCloseTo(native.left, 0);
+        expect(frame.top + title.top).toBeCloseTo(native.top, 0);
+        expect(title.height).toBeCloseTo(native.height, 0);
+      });
+    }
+
+    it('keeps the compact title in classic Admin on desktop', async () => {
+      allowUnhandledRequests();
+      await fakeAppPage(installation(), { html: await shadeAppPage({ listPage: true }) });
+      await renderAdminApp(APP_ROUTE, { labs: { ...labs, admin7Design: false } });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      await expect.poll(() => inApp('opacity', '[data-page-header="title"]')).toBe(1);
+      expect(await inApp('rect', '[data-large-title]')).toBeNull();
+    });
+
+    it('keeps the title in place at the start of each navigation slide', async () => {
+      await openApp('full', await shadeAppPage({ listPage: true }));
+      const title = () => inApp('rect', '[data-large-title]');
+      await expect.poll(title).not.toBeNull();
+      for (const direction of ['unpin', 'pin']) {
+        await settleTransitions();
+        const before = (await title())!.left;
+        await inApp('holdSlides');
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(async () => (await inApp('slides')).length).toBeGreaterThan(0);
+        await inApp('seek', 0);
+        expect((await title())!.left, direction).toBeCloseTo(before, 0);
+        await inApp('endSlides');
+      }
+    });
+
+    it('hands the title to the sticky header on scroll and keeps it compact on narrow screens', async () => {
+      await openApp('full', await shadeAppPage({ listPage: true, tall: true }));
+      const heading = '[data-large-title]';
+      await expect.poll(() => inApp('rect', heading)).not.toBeNull();
+      await userEvent.wheel(appsScreen.frame(), { delta: { y: 450 } });
+      await expect
+        .poll(async () => (await inApp('rect', '[data-list-page="header"]'))?.top)
+        .toBe(0);
+      await expect.poll(() => inApp('opacity', heading)).toBe(0);
+      await expect.poll(() => inApp('opacity', '[data-page-header="title"]')).toBe(1);
+      await page.viewport(800, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await expect.poll(() => inApp('rect', heading)).toBeNull();
+      await expect.poll(() => inApp('rect', '[data-page-header="title"]')).not.toBeNull();
+    });
   });
 
   describe('Admin 7’s navigation', () => {

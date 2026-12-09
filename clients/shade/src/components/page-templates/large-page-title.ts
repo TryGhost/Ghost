@@ -64,7 +64,6 @@ export function useLargeTitleCondense() {
     const host = marker?.closest<HTMLElement>('[data-large-title-host]');
     if (
       !marker ||
-      !root ||
       !host ||
       typeof ResizeObserver === 'undefined' ||
       (typeof CSS !== 'undefined' && CSS.supports?.('animation-timeline: view()'))
@@ -74,7 +73,7 @@ export function useLargeTitleCondense() {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const past = root.getBoundingClientRect().top - marker.getBoundingClientRect().top;
+      const past = (root?.getBoundingClientRect().top ?? 0) - marker.getBoundingClientRect().top;
       const progress = Math.min(1, Math.max(0, past / LARGE_TITLE_HANDOVER));
       host.style.setProperty('--large-title-condense', progress.toFixed(3));
     };
@@ -84,11 +83,13 @@ export function useLargeTitleCondense() {
       }
     };
     update();
-    root.addEventListener('scroll', schedule, { passive: true });
+    // Standalone app pages scroll the document.
+    const scroller = root ?? window;
+    scroller.addEventListener('scroll', schedule, { passive: true });
     const resizeObserver = new ResizeObserver(schedule);
-    resizeObserver.observe(root);
+    resizeObserver.observe(root ?? document.documentElement);
     return () => {
-      root.removeEventListener('scroll', schedule);
+      scroller.removeEventListener('scroll', schedule);
       resizeObserver.disconnect();
       cancelAnimationFrame(frame);
     };

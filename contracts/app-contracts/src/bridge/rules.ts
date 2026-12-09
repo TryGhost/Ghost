@@ -197,6 +197,8 @@ export type Layout = {
   safeArea: SafeArea;
   /** The part of the overlay frame Admin shows, as insets from the window's edges. */
   overlaySafeArea: SafeArea;
+  /** Desktop list-page measurements in CSS pixels. Omitted on narrow screens and by older hosts. */
+  pageChrome?: { areaWidth: number; contentWidth: number; gutter: number };
 };
 
 /**
@@ -356,7 +358,17 @@ export function isSafeArea(value: unknown): value is SafeArea {
 }
 
 export function isLayout(value: unknown): value is Layout {
-  return isRecord(value) && isSafeArea(value.safeArea) && isSafeArea(value.overlaySafeArea);
+  if (!isRecord(value) || !isSafeArea(value.safeArea) || !isSafeArea(value.overlaySafeArea)) {
+    return false;
+  }
+  const chrome = value.pageChrome;
+  return (
+    chrome === undefined ||
+    (isRecord(chrome) &&
+      [chrome.areaWidth, chrome.contentWidth, chrome.gutter].every(
+        (length) => typeof length === 'number' && Number.isFinite(length) && length >= 0,
+      ))
+  );
 }
 
 export function isStartContext(value: unknown): value is StartContext {
