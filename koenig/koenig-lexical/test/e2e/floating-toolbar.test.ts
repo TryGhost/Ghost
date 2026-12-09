@@ -209,10 +209,33 @@ test.describe('Floating format toolbar', async () => {
             await typeTextThenScroll();
             await scrollFirstLineTo(300);
             await selectWordWithMouse('three');
+            const before = (await getToolbarAndSelectionRects()).toolbar.top;
 
             await scrollFirstLineTo(-200);
 
-            await expect.poll(async () => (await getToolbarAndSelectionRects()).toolbar.top).toBeGreaterThanOrEqual(0);
+            // the selection is now above the screen; the toolbar must have followed the
+            // scroll and stopped at the top edge of the visible area (top 0 in this fixture)
+            await expect.poll(async () => {
+                const {toolbar, selection} = await getToolbarAndSelectionRects();
+                return selection.bottom < 0 && Math.abs(toolbar.top) < 1;
+            }).toBe(true);
+            expect(before).toBeGreaterThan(1);
+        });
+
+        test('keeps the link search below a format toolbar that flipped below the selection', async function () {
+            await typeTextThenScroll();
+            await scrollFirstLineTo(4);
+            await selectWordWithMouse('three');
+
+            await page.click('[data-kg-floating-toolbar] [data-kg-toolbar-button="link"] button');
+            await expect(page.getByTestId('link-input')).toBeVisible();
+
+            const {formatToolbar, linkToolbar} = await page.evaluate(() => {
+                const format = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
+                const link = document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect();
+                return {formatToolbar: {bottom: format.bottom}, linkToolbar: {top: link.top}};
+            });
+            expect(linkToolbar.top).toBeGreaterThanOrEqual(formatToolbar.bottom);
         });
 
         test('centers over keyboard selection', async function () {

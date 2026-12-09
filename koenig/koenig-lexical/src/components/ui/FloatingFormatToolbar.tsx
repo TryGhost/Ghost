@@ -193,6 +193,7 @@ export function FloatingFormatToolbar({
             {isLinkSearchToolbarVisible && (
                 <LinkActionToolbarWithSearch
                     anchorElem={anchorElem}
+                    formatToolbarRef={toolbarRef}
                     href={href}
                     onClose={handleActionToolbarClose}
                 />

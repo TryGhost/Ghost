@@ -10,7 +10,7 @@ import {getScrollParent} from '../../utils/getScrollParent.js';
 import {isInternalUrl} from '../../utils/isInternalUrl.js';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props}) {
+export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href, onClose, ...props}) {
     const [editor] = useLexicalComposerContext();
     const {cardConfig} = React.useContext(KoenigComposerContext);
 
@@ -44,7 +44,18 @@ export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props
 
             const editorRect = editorElem.getBoundingClientRect();
 
-            const top = rangeRect.bottom + 10;
+            let top = rangeRect.bottom + 10;
+
+            // the format toolbar goes below the selection when there's no room above it;
+            // sit below the format toolbar then, rather than on top of it
+            const formatToolbarElement = formatToolbarRef?.current;
+            if (formatToolbarElement) {
+                const formatToolbarRect = formatToolbarElement.getBoundingClientRect();
+                if (formatToolbarRect.top > rangeRect.top) {
+                    top = Math.max(top, formatToolbarRect.bottom + 10);
+                }
+            }
+
             const left = editorRect.left;
             const right = editorRect.right;
 
@@ -62,7 +73,7 @@ export function LinkActionToolbarWithSearch({anchorElem, href, onClose, ...props
                 toolbarElement.style.top = `${rangeRect.top - toolbarRect.height - 55}px`;
             }
         });
-    }, [anchorElem, editor, scrollContainer]);
+    }, [anchorElem, editor, formatToolbarRef, scrollContainer]);
 
     React.useEffect(() => {
         updateLinkToolbarPosition();
