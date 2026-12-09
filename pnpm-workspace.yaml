@@ -29,6 +29,10 @@ ignoredOptionalDependencies:
   # macOS Intel (not Apple Silicon) with SIP disabled, so effectively it's
   # adding more work for no benefit
   - dtrace-provider
+  # mv is pulled in optionally via bunyan, but only for bunyan's built-in
+  # rotating-file stream, which @tryghost/logging no longer uses. It brings in
+  # rimraf 2 and an old glob with a security advisory.
+  - mv
 
 allowBuilds:
   # Permitted builds are version-scoped. Adding or updating a permitted version
@@ -105,7 +109,7 @@ catalog:
   '@tryghost/debug': 2.3.23
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.111
-  '@tryghost/logging': 6.1.0
+  '@tryghost/logging': 6.2.0
   '@tryghost/mg-clean-html': 0.13.8
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.1
