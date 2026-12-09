@@ -18,7 +18,7 @@ export interface BootComposition {
   provideLogger(): Logger;
   /** Returns this thread's metrics instance. Boot calls it straight after the logger. */
   provideMetrics(): Metrics;
-  /** Returns Ghost's adapter manager. Boot calls it right after metrics and validates it later. */
+  /** Returns Ghost's adapter manager. Boot calls it in step 0, after metrics, and validates it later. */
   provideAdapterManager(): GhostAdapterManager;
   /**
    * Starts the shared modules and returns their public interfaces. Boot calls
