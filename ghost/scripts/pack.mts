@@ -326,6 +326,8 @@ const requiredFiles = [
   'bootstrap/index.js',
   // tsc's output: bootstrap builds Ghost's limits from it, and the prune drops its source.
   'shared/limits/index.js',
+  // tsc's output: bootstrap builds Ghost's mail policy from it, and the prune drops its source.
+  'shared/mail/index.js',
   // tsc's output: the prune drops MigratorConfig.mts, and Ghost-CLI migrates with this.
   'MigratorConfig.mjs',
   'scripts/prune.mts',

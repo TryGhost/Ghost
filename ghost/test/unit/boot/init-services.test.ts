@@ -14,6 +14,14 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Recommendations initializes synchronously and reads the mentions fields during its call.
   const recommendations = sinon.stub();
   const media = sinon.stub().resolves();
+  const tagsPublic = sinon.stub().resolves();
+  const postsPublic = sinon.stub().resolves();
+  const stats = sinon.stub().resolves();
+  const editorPresence = sinon.stub().resolves();
+  const newsletters = sinon.stub().resolves();
+  const upgrades = sinon.stub().resolves();
+  const comments = sinon.stub().resolves();
+  const explorePing = sinon.stub().resolves();
   const email = sinon.stub().resolves();
   const donations = sinon.stub().resolves();
   const tiers = sinon.stub().resolves();
@@ -84,6 +92,14 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/indexnow-ping': { default: { init: indexnow, stop: indexnowStop } },
       './server/services/slack-ping': { default: { init: slack, stop: slackStop } },
       './server/services/media-inliner': { default: { init: media, service: {} } },
+      './server/services/tags-public': { default: { init: tagsPublic } },
+      './server/services/posts-public': { default: { init: postsPublic } },
+      './server/services/stats': { default: { init: stats } },
+      './server/services/editor-presence': { default: { init: editorPresence } },
+      './server/services/newsletters': { default: { init: newsletters } },
+      './server/services/upgrades': { default: { init: upgrades } },
+      './server/services/comments': { default: { init: comments } },
+      './server/services/explore-ping': { default: { init: explorePing } },
       './server/services/post-scheduling': { default: { rescheduleAll: reschedule } },
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
@@ -114,6 +130,14 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     analytics,
     emailSuppressionList,
     media,
+    tagsPublic,
+    postsPublic,
+    stats,
+    editorPresence,
+    newsletters,
+    upgrades,
+    comments,
+    explorePing,
     email,
     donations,
     tiers,
@@ -155,6 +179,47 @@ it('passes the eager email suppression list to email analytics before calling it
   assert.equal(boot.analytics.firstCall.args[0].emailSuppressionList, boot.emailSuppressionList);
   sinon.assert.calledOnce(boot.emailSuppressionList.init);
   sinon.assert.callOrder(boot.analytics, boot.emailSuppressionList.init);
+});
+
+it('passes the site dependencies to the roots that look up adapters', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  for (const root of [
+    boot.oembed,
+    boot.stats,
+    boot.tagsPublic,
+    boot.postsPublic,
+    boot.media,
+    boot.editorPresence,
+  ]) {
+    sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
+  }
+});
+
+it('passes the site dependencies to the roots that take the logger', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  for (const root of [
+    boot.newsletters,
+    boot.oembed,
+    boot.mentions,
+    boot.stats,
+    boot.staff,
+    boot.tiers,
+    boot.indexnow,
+    boot.upgrades,
+    boot.slack,
+    boot.comments,
+    boot.media,
+    boot.recommendations,
+    boot.explorePing,
+    boot.editorPresence,
+    boot.memberWelcomeEmails,
+  ]) {
+    sinon.assert.calledOnceWithExactly(root, sinon.match.same(boot.site));
+  }
 });
 
 it('passes the ready signing keys service to job registration', async function () {

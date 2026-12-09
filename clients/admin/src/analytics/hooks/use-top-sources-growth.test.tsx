@@ -1,4 +1,5 @@
 import moment from 'moment';
+import { keepPreviousData } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   mockError,
@@ -25,6 +26,14 @@ vi.mock('@tryghost/admin-x-framework/api/referrers', () => ({
 vi.mock('@/shared/analytics/audience', () => ({
   getAudienceQueryParam: vi.fn(),
 }));
+
+vi.mock('@tryghost/admin-x-framework/hooks', () => ({
+  useFeatureFlag: vi.fn(),
+}));
+
+const mockUseFeatureFlag = vi.mocked(
+  await import('@tryghost/admin-x-framework/hooks'),
+).useFeatureFlag;
 
 const mockFormatQueryDate = vi.mocked(
   await import('@/shared/analytics/chart-helpers'),
@@ -57,9 +66,24 @@ describe('useTopSourcesGrowth', () => {
     mockFormatQueryDate.mockImplementation((date: moment.Moment) => date.format('YYYY-MM-DD'));
 
     mockGetAudienceQueryParam.mockReturnValue('all');
+    mockUseFeatureFlag.mockReturnValue(false);
 
     mockSuccess(mockUseTopSourcesGrowthAPI, { stats: [] });
   });
+
+  it.each([false, true])(
+    'keeps previous data only when admin7Mobile is enabled (%s)',
+    (enabled) => {
+      mockUseFeatureFlag.mockReturnValue(enabled);
+
+      renderHook(() => useTopSourcesGrowth(30));
+
+      expect(mockUseFeatureFlag).toHaveBeenCalledWith('admin7Mobile');
+      expect(mockUseTopSourcesGrowthAPI).toHaveBeenCalledWith(
+        expect.objectContaining({ placeholderData: enabled ? keepPreviousData : undefined }),
+      );
+    },
+  );
 
   it('calls useTopSourcesGrowthAPI with correct default parameters', () => {
     renderHook(() => useTopSourcesGrowth(30));

@@ -9,15 +9,13 @@ checks limits with that instance.
 
 ## Public interface
 
-Import from the module's root, [`index.ts`](index.ts). The other files are its
-private implementation: the `shared-modules-through-index` rule in
-`pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+Import from [`index.ts`](index.ts), following the
+[shared module import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { limits } from '../shared/limits';
-// Anywhere, including Core, which receives the started LimitService from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { LimitService, LimitsDependencies } from '../shared/limits';
 ```
 
@@ -56,11 +54,12 @@ The public interface is the `LimitService`. Consumers call its methods, such as
 
 Bootstrap starts the module. [`startShared()`](../../bootstrap/shared.ts)
 starts it with Ghost's config, database and the logger bootstrap composes, and
-returns `{ limits }`, the started `LimitService`. `core/boot.js` calls
-`startShared()` through `composition` in `initCore`, before settings, which
-calculate from the limits. It adds the result to `site`, the
-`SiteDependencies`, and registers the service in the
-[composition bridge](../../bootstrap/README.md#the-composition-bridge).
+returns `{ limits, mail }`, where `limits` is the started `LimitService`.
+`core/boot.js` calls `startShared()` through `composition` in `initCore`,
+before settings, which calculate from the limits. It copies the returned
+`limits` and `mail` onto `site`, the `SiteDependencies`, and registers both
+with one call to `registerShared(site)` in the
+[legacy registry](../../bootstrap/README.md#the-legacy-registry).
 
 Each boot calls `startShared()` again, which stops and restarts the module, so
 it reads config again and every boot gets the same `LimitService`.
@@ -68,22 +67,13 @@ it reads config again and every boot gets the same `LimitService`.
 Entry points that load the models without booting Ghost register the limits
 only when the models they load can check one. `pnpm gx repl` does, because a
 model method called there, such as `User.permissible`, checks the staff limit:
-it calls `startShared()` and `registerLimits()` as boot does, so the REPL
-enforces the host's limits from config. `ghost/MigratorConfig.mts` does not:
+it calls `startShared()` and registers the limit service alone with
+`registerLimits()`, so the REPL enforces the host's limits from config.
+`ghost/MigratorConfig.mts` does not:
 `knex-migrator init` loads the models to add its fixtures, but it adds them
 through `Model.add`, which checks no limit, and no migration calls a model
 method that checks one. Register the limits there if a migration or fixture
 ever reaches a limit check.
-
-The module receives every runtime dependency as an argument. It imports no
-Ghost Core, bootstrap or domain code, and another shared module only through
-that module's `index.ts`. Only bootstrap and other shared modules import it at
-runtime; other code may import its types, from `index.ts` only.
-`pnpm lint:boundaries` enforces this with the
-`shared-modules-receive-dependencies`, `shared-modules-started-by-bootstrap`
-and `shared-modules-through-index` rules, in `ghost/core`, `ghost/bootstrap`,
-`ghost/shared` and `ghost/bin`. Ghost's tests and tooling such as `tools/gx`
-are not scanned.
 
 ## Consumption
 
@@ -103,20 +93,18 @@ export default defineService('Invites', ({ limits }: Pick<SiteDependencies, 'lim
 
 Code that cannot take arguments yet, such as models, API validators and
 middleware, reads it with `getLimitService()` from
-[`core/composition/limits.ts`](../../core/composition/limits.ts) when it checks a
+[`core/legacy-registry/limits.ts`](../../core/legacy-registry/limits.ts) when it checks a
 limit, never when its file loads. `models/user.js` does this:
 
 ```js
-const { getLimitService } = require('../../composition/limits');
+const { getLimitService } = require('../../legacy-registry/limits');
 
 // Inside the method that checks the limit, not at the top of the file:
 await getLimitService().errorIfWouldGoOverLimit('staff');
 ```
 
-Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`composition-accessors`. The check compares against that file, so the list
-should only shrink, by code-owner review of it. Remove a file's entry when it
-receives the limit service as an argument.
+Follow the [legacy accessor guide](../README.md#legacy-through-a-legacy-registry-accessor)
+when adding or retiring a reader.
 
 ## Test
 

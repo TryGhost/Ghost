@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
-const logging = require('@tryghost/logging');
+// A fresh fake per test, which siteDependencies() hands the root.
+let logging: ReturnType<typeof createLoggingFake>;
 const i18nLib = require('@tryghost/i18n').default;
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
-const { getSenderPolicy } = require('../../../../../core/composition/mail');
+const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const automatedEmails = require('../../../../../core/server/api/endpoints/automated-emails');
 const automationEmailPreviews = require('../../../../../core/server/api/endpoints/automation-email-previews');
@@ -85,9 +87,9 @@ function newsletter(sender: string) {
 // The root retains one instance for the process, so each test loads a fresh copy and boots it
 // itself, always through a stubbed emitter so the shared bus never gets a listener from this file.
 // The cached module is put back afterwards, so no ready instance outlives this file.
-// What boot hands the root: the sender policy the test setup registered, as boot does.
+// What boot hands the root: a logger, and the sender policy the test setup registered, as boot does.
 function siteDependencies() {
-  return { mail: { senderPolicy: getSenderPolicy() } };
+  return { logging, mail: { senderPolicy: getSenderPolicy() } };
 }
 
 describe('Member welcome emails root', function () {
@@ -103,8 +105,7 @@ describe('Member welcome emails root', function () {
 
     Object.assign(settings, { title: 'Test Site', locale: 'en', accent_color: '#15212A' });
     sinon.stub(settingsCache, 'get').callsFake((key) => settings[key as string]);
-    sinon.stub(logging, 'info');
-    sinon.stub(logging, 'warn');
+    logging = createLoggingFake();
     sinon.stub(lexicalLib, 'render').resolves('<p>Hello</p>');
     sendTransactional = sinon.stub(mail.GhostMailer.prototype, 'send').resolves('Mail sent');
   });

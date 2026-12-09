@@ -10,7 +10,7 @@ import { appTokenAuthentication, refuseAppToken, unlessAppToken } from './app-to
 import { findActiveStaffUser } from './staff-users';
 import apiKeyAuth from './api-key';
 import * as members from './members';
-import { getBetterAuth } from '../../composition/better-auth';
+import { getBetterAuth } from '../../legacy-registry/better-auth';
 
 export interface Authenticate {
   /**

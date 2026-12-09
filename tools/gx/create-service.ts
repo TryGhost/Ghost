@@ -154,7 +154,7 @@ ${bootLines(name)
 `;
 }
 
-function formatSource(rootDir: string, file: string, source: string) {
+export function formatSource(rootDir: string, file: string, source: string) {
   return execFileSync(
     process.execPath,
     [FORMATTER, '--config', '.oxfmtrc.json', '--stdin-filepath', file],

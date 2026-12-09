@@ -15,9 +15,10 @@ passwords in `user_accounts` (see [Passwords](#passwords)). Under
 waits for Better Auth's own setup, so that a bad setup fails boot. Bootstrap
 gathers its dependencies and starts it
 ([`bootstrap/better-auth.ts`](../../../../bootstrap/better-auth.ts)), and boot
-registers the instance with Core's bridge. Readers call `getBetterAuth()` from
-[`composition/better-auth.ts`](../../../composition/better-auth.ts), which throws
+registers the instance with the legacy registry. Readers call `getBetterAuth()` from
+[`legacy-registry/better-auth.ts`](../../../legacy-registry/better-auth.ts), which throws
 when nothing is registered, as under legacy. It is not a `defineService` root.
+See [Working in transitional code](../../../../../docs/codebase/direction.md#working-in-transitional-code) for the registry convention.
 
 Better Auth needs MySQL. On SQLite the config schema
 ([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns

@@ -2,7 +2,7 @@ export * as builder from './builder';
 export { type Condition, isCondition, parseCondition } from './condition';
 export { Filter } from './filter';
 export { type ParsedFilter, isParsedFilter, parseFilter } from './parse';
-export { type Statement, statementsIn, statementsOf } from './read';
+export { type Statement, splitByKeys, statementsIn, statementsOf } from './read';
 export { type FilterRelations } from './sql';
 export { type FilterRejection, type Rejection, filterError } from './rejections';
 export {
@@ -11,6 +11,7 @@ export {
   type Transform,
   WITHHELD_FIELDS,
   alias,
+  aliasValues,
   aliasWith,
   defaultTo,
   defaultUnless,

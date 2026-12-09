@@ -51,9 +51,8 @@ initializer merely to keep its directory.
 
 Read `.dependency-cruiser.cjs` and `.oxlintrc.json` on the actual base. The
 `service-dependencies` rule covers every implementation file in the directory,
-not just the main class. Only the top-level wiring `index.ts` is exempt in lint.
-`pnpm gx services audit` also exempts a legacy `index.js` root, so its output
-omits that root's imports.
+not just the main class. Lint and `pnpm gx services audit` both exclude the
+top-level `index.ts` or `index.js` from that rule. Inspect the root's wiring yourself.
 Implementations must not retrieve collaborators through their own root.
 
 Wire application instances, models, logging, `DomainEvents` and configured
@@ -62,8 +61,8 @@ adapter manager, from the argument boot passes `create`: a destructured
 `Pick<SiteDependencies, ...>`, with boot calling `init(site)`, as
 [export requests](../../../ghost/core/server/services/export-requests/index.ts)
 does. Pass the implementation single values. A root never imports an accessor
-from `ghost/core/composition/`, and a migrated root takes `adapterManager` from
-the argument rather than `require('../adapter-manager')`. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
+from `ghost/core/legacy-registry/`, and a migrated root takes `adapterManager` from
+the argument. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
 configuration reads.
 Keep approved libraries imported where used and use explicit type-only imports.
 Type injected logging as `GhostLogger` (or a `Pick` of it) from
@@ -130,7 +129,10 @@ when existing tests protect it.
   from Support. Its `create` returns one instance synchronously, or one typed
   object when several objects are built together; the types reject a `create`
   that returns a promise. Move startup work the old initializer awaited into a
-  `start` hook, which `init()` awaits.
+  `start` hook, which `init()` awaits. Two Ghost processes can start together
+  for one site, so startup work that writes, calls an external service, sends
+  or schedules must be correct when both run it at once; an in-memory flag
+  does not guard it.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
 - Use optional `extras` only for justified transitional concerns. Catalogue each

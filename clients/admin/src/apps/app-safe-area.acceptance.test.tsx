@@ -17,6 +17,7 @@ import {
   DialogDescription,
   DialogTitle,
   Popover,
+  PopoverAnchor,
   PopoverContent,
   PopoverTrigger,
   Sheet,
@@ -697,11 +698,84 @@ describe('in an app’s page, where a dialog renders while the overlay loads', (
   });
 });
 
+/**
+ * A frame over the whole window, standing in for the app's overlay document, with this
+ * document's styles and safe area.
+ */
+async function addOverlayFrame() {
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%; border: 0';
+  document.body.append(frame);
+  const overlayDocument = frame.contentDocument!;
+  for (const sheet of document.head.querySelectorAll('style, link[rel=stylesheet]')) {
+    overlayDocument.head.append(sheet.cloneNode(true));
+  }
+  overlayDocument.documentElement.style.cssText = document.documentElement.style.cssText;
+  overlayDocument.body.style.margin = '0';
+  const frameRoot = overlayDocument.createElement('div');
+  overlayDocument.body.append(frameRoot);
+  // Let the cloned stylesheets load.
+  await new Promise((resolve) => {
+    setTimeout(resolve, 100);
+  });
+  return { frame, frameRoot };
+}
+
+describe('a popover in a dialog in an app’s overlay', () => {
+  let frame: HTMLIFrameElement | undefined;
+
+  afterEach(() => {
+    frame?.remove();
+  });
+
+  it('keeps inside the overlay’s safe area, not the page’s', async () => {
+    setInsets(INSETS);
+    const added = await addOverlayFrame();
+    frame = added.frame;
+    const { frameRoot } = added;
+    // The page frame's own safe area, which differs from the overlay's.
+    setInsets({ top: 0, right: 0, bottom: 0, left: 0 });
+    const anchor = {
+      current: {
+        getBoundingClientRect: () => new DOMRect(600, WINDOW.height - INSETS.bottom - 30, 60, 20),
+      },
+    };
+    await render(
+      <ShadeApp
+        className="shade-admin"
+        darkMode={false}
+        overlay={{
+          container: () => frameRoot,
+          hold: () => ({ setOpen: () => {}, release: () => {} }),
+        }}
+      >
+        <Dialog defaultOpen>
+          <DialogContent>
+            <DialogTitle>Title</DialogTitle>
+            <DialogDescription>Description</DialogDescription>
+            <Popover open>
+              <PopoverAnchor virtualRef={anchor} />
+              <PopoverContent>
+                <div style={{ height: 10 }}>Popover</div>
+              </PopoverContent>
+            </Popover>
+          </DialogContent>
+        </Dialog>
+      </ShadeApp>,
+    );
+    await expect.poll(() => frameRoot.querySelector('[data-side]')).not.toBeNull();
+    await settle();
+
+    const popover = frameRoot.querySelector('[data-side]')!;
+    expect(popover.textContent).toBe('Popover');
+    expect(popover.getAttribute('data-side')).toBe('top');
+  });
+});
+
 describe('toasts in an app, while a dialog is open in its overlay', () => {
   let frame: HTMLIFrameElement;
   let frameRoot: HTMLDivElement;
 
-  /** A frame over the whole window, standing in for the app's overlay document. */
   const frameOverlay: AppOverlay = {
     container: () => frameRoot,
     hold: () => ({ setOpen: () => {}, release: () => {} }),
@@ -710,21 +784,7 @@ describe('toasts in an app, while a dialog is open in its overlay', () => {
   beforeEach(async () => {
     setInsets(INSETS);
     actions = 0;
-    frame = document.createElement('iframe');
-    frame.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%; border: 0';
-    document.body.append(frame);
-    const overlayDocument = frame.contentDocument!;
-    for (const sheet of document.head.querySelectorAll('style, link[rel=stylesheet]')) {
-      overlayDocument.head.append(sheet.cloneNode(true));
-    }
-    overlayDocument.documentElement.style.cssText = document.documentElement.style.cssText;
-    overlayDocument.body.style.margin = '0';
-    frameRoot = overlayDocument.createElement('div');
-    overlayDocument.body.append(frameRoot);
-    // Let the cloned stylesheets load.
-    await new Promise((resolve) => {
-      setTimeout(resolve, 100);
-    });
+    ({ frame, frameRoot } = await addOverlayFrame());
   });
 
   afterEach(() => {

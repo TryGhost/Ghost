@@ -9,6 +9,8 @@ const servicesRoot = 'ghost/core/server/services';
 const serviceImplementations = {
   path: `^${servicesRoot}/([^/]+)(?:/|$)`,
   // Legacy JS roots remain wiring candidates; nested indexes are implementations.
+  // Transitional: exists until all legacy JavaScript roots migrate to TypeScript.
+  // Delete when no JavaScript root needs the exemption; keep the TypeScript exemption.
   pathNot: `^${servicesRoot}/[^/]+/index\\.(?:js|ts)$`,
 };
 
@@ -17,6 +19,7 @@ const serviceImplementations = {
 // unchanged, so they share the UTC default that ghost/core/server/overrides.js
 // sets. This list shrinks as their date logic moves to #support/time. A service
 // migration that still needs Moment adds its files here for review.
+// Transitional: exists until these files use #support/time. Delete when the list is empty.
 const serviceMomentImporters = [
   'stats/posts-stats-service.js',
   'stats/members-stats-service.js',
@@ -431,6 +434,7 @@ const serviceDependencyDecisions = {
   ],
   // Left as known violations until a planned refactor moves the importing file.
   // Each names the file, its dependencies and the refactor.
+  // Transitional: exists until the named refactors land. Delete when each entry's `until` is met.
   deferred: [
     {
       from: '^ghost/core/server/services/jobs-service/register-job-handlers\\.ts$',
@@ -567,22 +571,23 @@ module.exports = {
       to: { path: '^ghost/bootstrap/' },
     },
     // Core code that cannot take arguments yet reads what boot registered
-    // through an accessor in ghost/core/composition/, one file per instance.
+    // through an accessor in ghost/core/legacy-registry/, one file per instance.
     // Every file that does is recorded against each accessor it imports in
     // .dependency-cruiser-known-violations.json. A file that starts reading an
     // instance, or another one, is a new pair and fails unless an entry is
     // added; CODEOWNERS makes that addition an explicit review. The list
-    // should only shrink.
+    // should only shrink. Transitional: exists until every recorded reader receives
+    // its instance as an argument. Delete when the legacy registry is removed.
     {
-      name: 'composition-accessors',
+      name: 'legacy-registry-accessors',
       comment:
-        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/composition/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
+        'Receive this instance as an argument from boot instead. In Core only core/boot.js registers in ghost/core/legacy-registry/, and only the files recorded in .dependency-cruiser-known-violations.json read an accessor there.',
       severity: 'error',
       from: {
         path: '^ghost/core/',
-        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/composition/'],
+        pathNot: ['^ghost/core/boot\\.js$', '^ghost/core/legacy-registry/'],
       },
-      to: { path: '^ghost/core/composition/' },
+      to: { path: '^ghost/core/legacy-registry/' },
     },
     // Foundation constructs runtime dependencies and application composition
     // imports it to build them. Everything else receives what composition
@@ -673,6 +678,17 @@ module.exports = {
         path: '^ghost/shared/[^/]+/',
         pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
+    },
+    // Shared modules and bootstrap are Ghost's server. A client gets what it
+    // needs from a shared module over a boundary, whose types belong in a
+    // contract (contracts/README.md), so type-only imports are rejected too.
+    {
+      name: 'clients-not-shared-modules-or-bootstrap',
+      comment:
+        'Code in clients/ must not import ghost/shared/ or ghost/bootstrap/, types included. Define a type a client shares with the server in a contract under contracts/.',
+      severity: 'error',
+      from: { path: '^clients/' },
+      to: { path: '^ghost/(shared|bootstrap)/' },
     },
     {
       name: 'define-module-in-shared-roots',
@@ -941,6 +957,8 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^clients/(portal|comments-ui|signup-form|sodo-search|announcement-bar|admin-toolbar)/',
+        // Tests are not bundled, so they may load the value rules.
+        pathNot: ['^clients/[^/]+/test/', '\\.test\\.[cm]?[jt]sx?$'],
       },
       to: {
         path: '^@tryghost/metafield-types$|^contracts/metafield-types/(src|build)/index\\.(ts|js)$|^libphonenumber-js($|/)|(^|/)node_modules/libphonenumber-js/',
@@ -1070,10 +1088,15 @@ module.exports = {
     },
     // Skip our own tests and emitted companions. All source inside services stays visible:
     // a nested directory name must not hide a production dependency. Framework
-    // tests stay visible too: they must not depend on the application either.
+    // and client tests stay visible too: framework tests must not depend on the
+    // application, and client tests must not import the server.
     exclude: {
       path: [
-        '^(?!ghost/core/server/services/)(clients|ghost|packages)/.*/(coverage|coverage-next|test)/',
+        '^(?!ghost/core/server/services/)(ghost|packages)/.*/(coverage|coverage-next)/',
+        // Shared modules and bootstrap are scanned whole: a test/ folder there is
+        // still a file a client or another module could import.
+        '^(?!ghost/core/server/services/|ghost/shared/|ghost/bootstrap/)(ghost|packages)/.*/test/',
+        '^clients/.*/(coverage|coverage-next)/',
         // Contract tests stay visible, so framework-not-application sees an
         // import of one. The contract rules check only contract source.
         '^(framework|contracts)/[^/]+/coverage/',

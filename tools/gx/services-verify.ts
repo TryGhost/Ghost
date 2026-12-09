@@ -534,7 +534,7 @@ export function verifyService({
         `No init call for ${service} found in boot.js.`,
         `Bind the root, then await init() on the binding:`,
         `  const example = require('./server/services/${service}').default;`,
-        `  await example.init();`,
+        `  await example.init(site); // Omit site if create takes no argument.`,
       ]);
     } else {
       try {

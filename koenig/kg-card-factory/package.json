@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-card-factory",
-  "version": "5.2.11",
+  "version": "5.2.12",
   "description": "Card definition factory for Ghost's Mobiledoc renderer",
   "license": "MIT",
   "author": "Ghost Foundation",

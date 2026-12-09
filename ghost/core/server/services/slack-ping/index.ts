@@ -1,12 +1,13 @@
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { SlackPingService } from './slack-ping-service';
 
 export default defineService('Slack ping', {
-  create: () =>
+  create: ({ logging }: Pick<SiteDependencies, 'logging'>) =>
     new SlackPingService({
       blogIcon: require('../../lib/image').blogIcon,
       events: require('../../lib/common/events'),
-      logging: require('@tryghost/logging'),
+      logging,
       request: require('../../lib/request-external'),
       settingsCache: require('../../../shared/settings-cache'),
       urlService: require('../url'),

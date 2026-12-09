@@ -16,7 +16,9 @@ import { endpoints as api } from '../../../../core/server/api';
 
 describe('{{#get}} helper', function () {
   beforeAll(async function () {
-    await require('../../../../core/server/services/posts-public').default.init();
+    await require('../../../../core/server/services/posts-public').default.init({
+      adapterManager: require('../../../../bootstrap/adapters').provideAdapterManager(),
+    });
   });
 
   let fn: SinonSpy;

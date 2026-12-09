@@ -4,7 +4,7 @@ import CloseButton from '../common/close-button';
 // import SiteTitleBackButton from '../common/SiteTitleBackButton';
 import AppContext from '../../app-context';
 import InputForm from '../common/input-form';
-import { ValidateInputForm } from '../../utils/form';
+import { validateInputForm } from '../../utils/form';
 import { hasAvailablePrices, isSigninAllowed, isSignupAllowed } from '../../utils/helpers';
 import InvitationIcon from '../../images/icons/invitation.svg?react';
 import { t } from '../../utils/i18n';
@@ -38,7 +38,7 @@ export default class SigninPage extends React.Component {
     this.setState(
       (state) => {
         return {
-          errors: ValidateInputForm({ fields: this.getInputFields({ state }) }),
+          errors: validateInputForm({ fields: this.getInputFields({ state }) }),
         };
       },
       async () => {

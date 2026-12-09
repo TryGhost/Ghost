@@ -1,6 +1,6 @@
 import logging from '@tryghost/logging';
 import type { NextFunction, Request, Response } from 'express';
-import { getLimitService } from '../../../../composition/limits';
+import { getLimitService } from '../../../../legacy-registry/limits';
 import type { BackoffLimiter } from './api/backoff-limiter';
 import type { SpamPrevention } from './api/spam-prevention';
 

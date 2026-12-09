@@ -103,7 +103,6 @@ describe('The usage of a segment', function () {
   });
 
   beforeEach(function () {
-    mockManager.mockLabsEnabled('memberSegments');
     mockManager.mockMailgun();
   });
 

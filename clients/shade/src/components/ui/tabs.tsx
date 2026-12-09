@@ -328,11 +328,15 @@ interface TabsTriggerCountProps {
   className?: string;
 }
 
+/**
+ * A count after a tab's label. It is never narrower than it is tall, so a single digit sits in a
+ * circle, and it widens into a pill to fit a longer count rather than letting it overflow.
+ */
 const TabsTriggerCount: React.FC<TabsTriggerCountProps> = ({ className = '', children }) => {
   return (
     <span
       className={cn(
-        'mt-px ml-1.5 flex h-5 items-center justify-center rounded-full bg-secondary px-1.5 py-0 text-xs leading-[21px] font-semibold text-text-secondary',
+        'mt-px ml-1.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-secondary px-1.5 py-0 text-xs leading-[21px] font-semibold whitespace-nowrap text-text-secondary',
         className,
       )}
     >

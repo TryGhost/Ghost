@@ -33,7 +33,9 @@ export default {
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function sourceExclusions(root) {
-  const exclusions = ['\\.d\\.[cm]?ts$'];
+  // Declarations are skipped, except the authored ones where a boundary rule
+  // looks at them: clients, shared modules and bootstrap. Ghost emits none.
+  const exclusions = ['^(?!clients/|ghost/shared/|ghost/bootstrap/).*\\.d\\.[cm]?ts$'];
   // Ghost's tsconfig compiles these scanned roots in place, so JavaScript
   // emitted beside their TypeScript is skipped. MigratorConfig.mts also
   // compiles in place, but ghost/ itself is not scanned. A checkout without

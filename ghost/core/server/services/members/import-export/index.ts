@@ -174,7 +174,11 @@ export function makeImporter(deps: ImporterServices) {
   return new MembersCSVImporter({
     knex: deps.knex,
     readRows: readMemberRows,
-    spool: createRowSpool(require('../../adapter-manager').default.getAdapter('storage:imports')),
+    spool: createRowSpool(
+      require('../../../../legacy-registry/adapter-manager')
+        .getAdapterManager()
+        .getAdapter('storage:imports'),
+    ),
     members,
     tiers: {
       getDefault: deps.getDefaultTier,

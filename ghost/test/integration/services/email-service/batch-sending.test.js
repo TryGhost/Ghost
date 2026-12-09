@@ -116,7 +116,7 @@ async function testEmailBatches(settings, email_recipient_filter, expectedBatche
 }
 
 describe('Batch sending tests', function () {
-  let linkRedirectService, linkRedirectRepository, linkTrackingService, linkClickRepository;
+  let linkRedirectService, linkTrackingService, linkClickRepository;
   let ghostServer;
   let seededMemberIds;
 
@@ -172,8 +172,8 @@ describe('Batch sending tests', function () {
     await fixtureManager.init('newsletters', 'members:newsletters');
     await agent.loginAsOwner();
 
-    linkRedirectService = require('../../../../core/server/services/link-redirection').default;
-    linkRedirectRepository = linkRedirectService.extras.linkRedirectRepository();
+    linkRedirectService = require('../../../../core/server/services/link-redirection').default
+      .service;
 
     linkTrackingService = require('../../../../core/server/services/link-tracking');
     linkClickRepository = linkTrackingService.linkClickRepository;
@@ -183,6 +183,13 @@ describe('Batch sending tests', function () {
     mockManager.restore();
     await ghostServer.stop();
   });
+
+  async function getPostLinks(postId) {
+    const redirects = await models.Redirect.findAll({
+      filter: parseCondition("post_id:'" + postId + "'"),
+    });
+    return redirects.models.map((model) => linkRedirectService.fromModel(model));
+  }
 
   it('Can send a scheduled post email', async function () {
     // Prepare a post and email model
@@ -859,9 +866,7 @@ describe('Batch sending tests', function () {
       // Test if all links are replaced and contain the member id
       const cheerio = require('cheerio');
       const $ = cheerio.load(html);
-      const links = await linkRedirectRepository.getAll({
-        filter: parseCondition("post_id:'" + emailModel.get('post_id') + "'"),
-      });
+      const links = await getPostLinks(emailModel.get('post_id'));
 
       for (const el of $('a').toArray()) {
         const href = $(el).attr('href');
@@ -918,9 +923,7 @@ describe('Batch sending tests', function () {
 
       const { emailModel, html } = await sendEmail(agent);
       assert.match(html, /\m=/);
-      const links = await linkRedirectRepository.getAll({
-        filter: parseCondition("post_id:'" + emailModel.get('post_id') + "'"),
-      });
+      const links = await getPostLinks(emailModel.get('post_id'));
 
       for (const link of links) {
         // Check ref not added to all replaced links
@@ -933,9 +936,7 @@ describe('Batch sending tests', function () {
 
       const { emailModel, html } = await sendEmail(agent);
       assert.doesNotMatch(html, /\m=/);
-      const links = await linkRedirectRepository.getAll({
-        filter: parseCondition("post_id:'" + emailModel.get('post_id') + "'"),
-      });
+      const links = await getPostLinks(emailModel.get('post_id'));
       assert.equal(links.length, 0);
     });
   });

@@ -597,24 +597,6 @@ const isActive = true;
 
 ## React
 
-### Only use `useCallback` for referential equality
+### Prefer plain functions and values
 
-`useCallback` is slower than simply defining the callback function. It's only useful when you want the function to be identical, which can be useful for memoization or effects. See ["When to useMemo and useCallback"](https://kentcdodds.com/blog/usememo-and-usecallback).
-
-```tsx
-// Good
-const MyComponent = () => {
-  const myCallback = () => {
-    // ...
-  };
-  // ...
-};
-
-// Bad
-const MyComponent = () => {
-  const myCallback = useCallback(() => {
-    // ...
-  }, []);
-  // ...
-};
-```
+Define functions, objects, and arrays directly by default. Reach for `useCallback` or `useMemo` when you can point to specific work worth skipping.

@@ -385,7 +385,8 @@ arrival reveals any hidden controls; once they leave, typing hides the UI again.
 The row keeps extra space before the header's actions. The avatar for this tab
 shows a standard tooltip saying the writer is editing. Hovering or clicking
 another tab's editing avatar opens a card that says who is editing and offers
-Take over, or Edit here for the writer's own tab. Keyboard activation focuses
+Take over, or Edit here for the writer's own tab. On a touch screen only a tap
+opens it, so it stays open until dismissed. Keyboard activation focuses
 the card's actions; hover and automatic notices preserve writing focus. The same explanation and actions appear above the locked
 settings fields. The card opens by itself when the writer needs
 to know without asking: the lease was just taken from them, what they typed

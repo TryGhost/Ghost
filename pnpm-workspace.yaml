@@ -94,7 +94,7 @@ catalog:
   '@storybook/react-vite': 10.6.10
   '@tailwindcss/postcss': 4.3.5
   '@tailwindcss/vite': 4.3.5
-  '@tanstack/react-query': 5.108.4
+  '@tanstack/react-query': 5.108.5
   '@tanstack/react-virtual': 3.14.32
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 6.9.1
@@ -106,7 +106,7 @@ catalog:
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.111
   '@tryghost/logging': 6.1.0
-  '@tryghost/mg-clean-html': 0.12.7
+  '@tryghost/mg-clean-html': 0.13.8
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.1
   '@tryghost/nql': 0.14.2
@@ -145,7 +145,7 @@ catalog:
   ajv-formats: 3.0.1
   aria-hidden: 1.2.6
   better-auth: 1.7.25
-  better-sqlite3: 13.1.1
+  better-sqlite3: 13.2.0
   body-parser: 1.20.9
   bson-objectid: 2.0.4
   chalk: 4.1.2
@@ -153,13 +153,13 @@ catalog:
   chrono-node: 2.10.3
   cli-progress: 3.12.0
   clsx: 2.1.1
-  commander: 15.0.0
+  commander: 15.1.0
   concurrently: 10.1.0
   country-flag-icons: 1.6.20
   css-tree: 3.2.1
   dependency-cruiser: ^18.1.1
   dequal: 2.0.3
-  dompurify: 3.5.0
+  dompurify: 3.5.1
   dotenv: 18.0.10
   entities: 4.5.0
   esbuild: 0.28.2
@@ -182,16 +182,16 @@ catalog:
   i18next: 26.7.2
   ipaddr.js: 2.5.0
   jiti: 2.7.0
-  jose: 6.2.19
+  jose: 6.3.0
   js-yaml: 4.3.2
   jsdom: 30.0.1
   jsonc-parser: 3.3.1
   jsonrepair: 3.15.0
-  inquirer: 14.3.1
+  inquirer: 14.3.2
   jsonwebtoken: 9.0.3
   juice: 11.1.1
   knex: 3.3.0
-  knex-migrator: 6.4.3
+  knex-migrator: 6.5.1
   libphonenumber-js: 1.13.18
   lodash: 4.18.1
   lru-cache: 11.5.4
@@ -207,7 +207,7 @@ catalog:
   oxfmt: 0.77.0
   '@oxlint/plugins': 1.92.0
   oxlint: 1.92.0
-  postcss: 8.5.32
+  postcss: 8.5.34
   preact: ^10.29.2
   prettier: 3.10.2
   qs: 6.16.1
@@ -264,7 +264,7 @@ catalog:
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  knip: 6.51.1
+  knip: 6.52.0
   lint-staged: 17.6.3
   secretlint: 14.1.0
   execa: 10.2.1

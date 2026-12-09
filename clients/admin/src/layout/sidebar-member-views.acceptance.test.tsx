@@ -19,16 +19,16 @@ import {
   dragView,
   fakePreferencesApi,
   listedViews,
-  memberFilter,
   memberViews,
   postViews,
   renderWithViews,
+  sidebarAtRest,
 } from './sidebar-saved-views.test-utils';
 
 const showButton = sidebarScreen.showViewsButton;
 
 function memberViewRoute(n: number) {
-  return `/members?filter=${encodeURIComponent(memberFilter(n))}`;
+  return `/members/segments/group-${n}`;
 }
 
 async function expectMemberViews(shown: number[], hidden: number[]) {
@@ -186,6 +186,7 @@ describe('Sidebar member views', () => {
       await renderWithViews('/members', memberViews(7), { labs });
       await expect.element(sidebarScreen.navLink('Members')).toBeVisible();
       await settleTransitions();
+      await sidebarAtRest();
 
       // Whatever the sidebar holds, by where it is. Members itself is drawn again with its views.
       const sidebar = sidebarScreen.shellNav().element();
@@ -242,6 +243,8 @@ describe('Sidebar member views', () => {
       labs: { apps: true, automations: true },
     });
     await expect.element(sidebarScreen.navLink('Members')).toBeVisible();
+    await settleTransitions();
+    await sidebarAtRest();
     const settings = sidebarScreen.navLink('Settings').element();
     const scroller = settings.closest('[data-sidebar=content]');
     scroller?.scrollTo(0, scroller.scrollHeight);

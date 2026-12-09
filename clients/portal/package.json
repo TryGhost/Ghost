@@ -85,6 +85,7 @@
           {
             "projects": [
               "@tryghost/checkout",
+              "@tryghost/i18n",
               "@tryghost/metafield-types"
             ],
             "target": "build"

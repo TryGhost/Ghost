@@ -280,6 +280,8 @@ has a `stop()` that does nothing. Background job registration is not a hook
 
 #### Transitional extras
 
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code) for when to remove these helpers.
+
 An optional third argument preserves helpers that still accompany a service
 root:
 

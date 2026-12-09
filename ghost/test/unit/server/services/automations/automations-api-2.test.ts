@@ -40,31 +40,34 @@ describe('automations API', function () {
       ...overrides,
     });
 
-  // This could be inlined into the `retryStep`, but in a followup change (NY-1645), we'll call it with another method.
-  const testRescheduling = () => {
-    const method = 'retryStep' as const;
-
+  const testRescheduling = (method: 'deferStep' | 'retryStep', expectedAttempts?: number) => {
     const step = { id: 'step-id', locked_by: 'lock-id', step_attempts: 3 };
     const readyAt = new Date('2026-01-02T03:04:05Z');
 
-    it.each([true, false])('returns %s when the update returns the same', async function (updated) {
-      const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
-      const repository = createTestAutomationsRepository2({
-        isAutomationActiveForRunStep: (_, id) => id === step.id,
-        updateLockedRunStep,
-      });
-      const api = createApi({ repository });
+    it.each([true, false])(
+      'handles an active step when the update returns %s',
+      async function (updated) {
+        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const repository = createTestAutomationsRepository2({
+          isAutomationActiveForRunStep: (_, id) => id === step.id,
+          updateLockedRunStep,
+        });
+        const api = createApi({ repository });
 
-      await expect(api[method](step, readyAt)).resolves.toBe(updated);
+        await expect(api[method](step, readyAt)).resolves.toBe(
+          method === 'retryStep' ? updated : undefined,
+        );
 
-      expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
-        status: 'pending',
-        started_at: null,
-        finished_at: null,
-        ready_at: readyAt,
-        updated_at: expect.any(Date),
-      });
-    });
+        expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+          status: 'pending',
+          started_at: null,
+          finished_at: null,
+          ready_at: readyAt,
+          step_attempts: expectedAttempts,
+          updated_at: expect.any(Date),
+        });
+      },
+    );
 
     it('ends the step if the automation is inactive', async function () {
       const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => true);
@@ -74,7 +77,9 @@ describe('automations API', function () {
       });
       const api = createApi({ repository });
 
-      await expect(api[method](step, readyAt)).resolves.toBe(false);
+      await expect(api[method](step, readyAt)).resolves.toBe(
+        method === 'retryStep' ? false : undefined,
+      );
       expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
         status: 'automation disabled',
         finished_at: expect.any(Date),
@@ -93,6 +98,8 @@ describe('automations API', function () {
       expect(actual).toEqual(expected);
     });
   });
+
+  alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation IDs from the repository', async function () {
@@ -837,7 +844,7 @@ describe('automations API', function () {
     });
   });
 
-  alphabeticalDescribe('retryStep', () => testRescheduling());
+  alphabeticalDescribe('retryStep', () => testRescheduling('retryStep'));
 
   alphabeticalDescribe('trackEmailClicked', function () {
     const click = {

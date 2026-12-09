@@ -132,7 +132,6 @@ describe('Emailing a post to segments', function () {
   });
 
   beforeEach(function () {
-    configUtils.set('labs', { memberSegments: true });
     mockManager.mockMailgun();
   });
 
@@ -265,7 +264,7 @@ describe('Emailing a post to segments', function () {
 
     beforeEach(async function () {
       vip = await addSegment('VIP', 'label:[vip]');
-      mockManager.mockLabsDisabled('memberSegments');
+      configUtils.set('labs', { memberSegments: false });
     });
 
     it('rejects scheduling an email to a filter that names a segment', async function () {

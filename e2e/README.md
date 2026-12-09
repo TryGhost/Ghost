@@ -261,7 +261,22 @@ Modes:
 
 ## CI Integration
 
-Tests run automatically in GitHub Actions on every PR and commit to `main`.
+The suite runs in GitHub Actions once a day against `main`, on every release
+tag, and on a pull request only when its changes call for it or it carries the
+`e2e-tests` label. The
+[workflows README](../.github/workflows/README.md#e2e-tests) lists the rules.
+
+Most pull requests therefore merge without CI running these tests. The suite is
+still the check that a journey works against the production build, so keep it
+current:
+
+- Add or update a test when a change adds or alters a journey the suite covers.
+- Run the tests your change touches locally before opening the pull request.
+- Add the `e2e-tests` label when a change could break a journey and you want
+  the whole suite on the pull request.
+
+A failed daily run posts the failing specs to Slack. Pull request runs don't
+post there; they comment on the pull request instead.
 
 ### CI Process
 
@@ -272,8 +287,8 @@ Tests run automatically in GitHub Actions on every PR and commit to `main`.
 5. **Test Execution**: Run Playwright E2E tests inside the official Playwright container
 6. **Artifacts**: Upload Playwright traces and reports on failure
 
-`main` shards balance on per-file durations that each `main` branch run records
-into the Actions cache. A file without a recorded time is estimated from its test
+`main` shards balance on per-file durations that each daily run records into
+the Actions cache. A file without a recorded time is estimated from its test
 count, so new tests need no setup. The `analytics` project still uses
 Playwright's `--shard`.
 

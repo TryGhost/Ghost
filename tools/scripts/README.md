@@ -36,6 +36,7 @@ inventory is a reporting tool, although contributors can run it locally.
 | [check-agent-skill-links.ts](./ci/check-agent-skill-links.ts)           | Validate repository skill discovery and Claude symlinks                 | pnpm lint:agent-skills                                    |
 | [check-app-version-bump.ts](./ci/check-app-version-bump.ts)             | Check CDN app version lines against Core defaults                       | PR CI                                                     |
 | [check-contracts.ts](./ci/check-contracts.ts)                           | Check contract packages against the package rules for their state       | pnpm lint:contracts / CI and commit hook                  |
+| [check-image-boot.ts](./ci/check-image-boot.ts)                         | Boot a production image and require the site and Admin to answer        | Docker image CI job; `--image <image>` locally            |
 | [check-internal-packages.ts](./ci/check-internal-packages.ts)           | Validate internal package layout, exports and template conventions      | pnpm lint:packages                                        |
 | [check-legacy-services.ts](./ci/check-legacy-services.ts)               | Reject new legacy services and new dependency-check deferrals           | pnpm lint:legacy-services / PR CI                         |
 | [check-migration-integrity.ts](./ci/check-migration-integrity.ts)       | Reject invalid changes to released or incorrectly versioned migrations  | PR CI                                                     |
@@ -165,6 +166,8 @@ the allowlist remain in `.dependency-cruiser.cjs`. The shared runner in
 and scans Core, apps, `framework/` and `contracts/` once for both reports and
 `ci/check-boundaries.ts`.
 The checker rejects new violations and stale entries; reports retain all findings.
+For each entry: Transitional: exists until its import is fixed. Delete when the
+scan no longer reports that pair. Keep the file. See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
 The runner reads from the scan's report which TypeScript compiler Dependency
 Cruiser loaded and fails if it had none: without it the scan skips TypeScript
 files or reads type-only imports as ordinary ones, and reports different
