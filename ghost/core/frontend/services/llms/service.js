@@ -13,13 +13,7 @@ const PAGES_LIMIT = 20;
 
 const LLMS_FULL_TXT_INTRO =
   'Public Ghost content for AI and LLM tooling. This file includes a bounded export of public pages first, then recent public posts.';
-const MARKDOWN_DISCOVERABILITY =
-  'Append `.md` to any post or page URL to get the content in Markdown (for example, `/example-post.md`).';
 const EMPTY_SECTION = '_No public content available._';
-const LLMS_FULL_TXT_TRUNCATION_FOOTER =
-  '\n_Truncated after 5 MiB. Use `/sitemap.xml` for the complete archive of public content._\n';
-const LLMS_FULL_TXT_RECENT_POSTS_FOOTER =
-  '\n_Includes the latest 500 public posts. Use `/sitemap.xml` for the complete archive of public content._\n';
 
 // Narrow field lists stop the content API selecting every column (e.g. the full
 // html of every post). The requested `formats` columns are appended to the
@@ -29,11 +23,11 @@ const LLMS_FULL_TXT_FIELDS =
   'id,title,slug,featured,published_at,updated_at,created_at,url,visibility,custom_excerpt';
 
 function createLlmsService({ settingsCache, config, urlUtils, routing, api, fullTxtBudget }) {
-  const footerBudget = Math.max(
-    Buffer.byteLength(LLMS_FULL_TXT_TRUNCATION_FOOTER, 'utf8'),
-    Buffer.byteLength(LLMS_FULL_TXT_RECENT_POSTS_FOOTER, 'utf8'),
-  );
-  const BUDGET = (fullTxtBudget || LLMS_FULL_TXT_BUDGET) - footerBudget;
+  // Sites installed in a subdirectory serve every file under it, so paths shown
+  // to readers must carry the subdirectory rather than start at the domain root
+  function sitePath(relativeUrl) {
+    return urlUtils.urlFor({ relativeUrl });
+  }
 
   function isEnabled() {
     return !settingsCache.get('is_private') && settingsCache.get('llms_enabled') !== false;
@@ -70,7 +64,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
     const scaffold = (postsSection) => [
       buildHeader(),
       buildLlmsTxtIntro(),
-      MARKDOWN_DISCOVERABILITY,
+      buildMarkdownDiscoverability(),
       '',
       '## Pages',
       pagesSection,
@@ -94,13 +88,23 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
       return null;
     }
 
-    const header = [buildHeader(), LLMS_FULL_TXT_INTRO, MARKDOWN_DISCOVERABILITY, ''].join('\n');
+    const header = [buildHeader(), LLMS_FULL_TXT_INTRO, buildMarkdownDiscoverability(), ''].join(
+      '\n',
+    );
+    const footers = buildFullTxtFooters();
+    const budget =
+      (fullTxtBudget || LLMS_FULL_TXT_BUDGET) -
+      Math.max(
+        Buffer.byteLength(footers.truncated, 'utf8'),
+        Buffer.byteLength(footers.limited, 'utf8'),
+      );
 
     let output = header;
     let wasTruncated = false;
     let wasLimited = false;
 
     const pageResult = await appendBoundedSectionPaginated(output, 'Pages', 'page', {
+      budget,
       maxEntries: PAGES_LIMIT,
     });
     output = pageResult.output;
@@ -108,6 +112,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
 
     if (!wasTruncated) {
       const postResult = await appendBoundedSectionPaginated(output, 'Posts', 'post', {
+        budget,
         maxEntries: LLMS_FULL_TXT_POST_LIMIT,
       });
       output = postResult.output;
@@ -116,18 +121,23 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
     }
 
     if (wasTruncated) {
-      output += LLMS_FULL_TXT_TRUNCATION_FOOTER;
+      output += footers.truncated;
     } else if (wasLimited) {
-      output += LLMS_FULL_TXT_RECENT_POSTS_FOOTER;
+      output += footers.limited;
     }
 
     return output.trimEnd() + '\n';
   }
 
-  async function appendBoundedSectionPaginated(prefix, heading, type, { maxEntries = null } = {}) {
+  async function appendBoundedSectionPaginated(
+    prefix,
+    heading,
+    type,
+    { budget, maxEntries = null },
+  ) {
     const headingBlock = `${prefix}## ${heading}\n`;
 
-    if (Buffer.byteLength(headingBlock, 'utf8') > BUDGET) {
+    if (Buffer.byteLength(headingBlock, 'utf8') > budget) {
       return { output: prefix, wasTruncated: true, wasLimited: false };
     }
 
@@ -148,7 +158,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
         const emptySection = `${output}${EMPTY_SECTION}\n`;
         const emptySectionBytes = Buffer.byteLength(emptySection, 'utf8');
 
-        if (emptySectionBytes <= BUDGET) {
+        if (emptySectionBytes <= budget) {
           output = emptySection;
           outputBytes = emptySectionBytes;
         } else {
@@ -168,7 +178,7 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
         const entryBlock = `${formattedEntry}\n`;
         const entryBytes = Buffer.byteLength(entryBlock, 'utf8');
 
-        if (outputBytes + entryBytes > BUDGET) {
+        if (outputBytes + entryBytes > budget) {
           wasTruncated = true;
           break;
         }
@@ -252,9 +262,19 @@ function createLlmsService({ settingsCache, config, urlUtils, routing, api, full
   }
 
   function buildLlmsTxtIntro() {
-    // Sites installed in a subdirectory serve llms-full.txt under it, not at the domain root
-    const llmsFullPath = urlUtils.urlFor({ relativeUrl: '/llms-full.txt' });
-    return `Public Ghost content for AI and LLM tooling. Use \`${llmsFullPath}\` for consolidated page and post context.`;
+    return `Public Ghost content for AI and LLM tooling. Use \`${sitePath('/llms-full.txt')}\` for consolidated page and post context.`;
+  }
+
+  function buildMarkdownDiscoverability() {
+    return `Append \`.md\` to any post or page URL to get the content in Markdown (for example, \`${sitePath('/example-post.md')}\`).`;
+  }
+
+  function buildFullTxtFooters() {
+    const archiveNote = `Use \`${sitePath('/sitemap.xml')}\` for the complete archive of public content.`;
+    return {
+      truncated: `\n_Truncated after 5 MiB. ${archiveNote}_\n`,
+      limited: `\n_Includes the latest 500 public posts. ${archiveNote}_\n`,
+    };
   }
 
   function buildOptionalSection() {

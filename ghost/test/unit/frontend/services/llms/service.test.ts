@@ -155,6 +155,14 @@ describe('Unit: frontend/services/llms/service', function () {
     };
   }
 
+  function createSubdirUrlUtils() {
+    return new UrlUtils({
+      getSubdir: () => '/blog',
+      getSiteUrl: () => 'https://example.com/blog/',
+      getAdminUrl: () => 'https://example.com',
+    });
+  }
+
   function createService(opts: ServiceOptions = {}) {
     const pages = opts.pages || [];
     const posts = opts.posts || [];
@@ -557,17 +565,62 @@ describe('Unit: frontend/services/llms/service', function () {
   });
 
   it('points the llms.txt intro at llms-full.txt under the subdirectory', async function () {
-    const service = createService({
-      urlUtils: new UrlUtils({
-        getSubdir: () => '/blog',
-        getSiteUrl: () => 'https://example.com/blog/',
-        getAdminUrl: () => 'https://example.com',
-      }),
-    });
+    const service = createService({ urlUtils: createSubdirUrlUtils() });
 
     const llmsTxt = await service.getLlmsTxt();
 
     assert.match(llmsTxt, /Use `\/blog\/llms-full\.txt` for consolidated page and post context\./);
+  });
+
+  it('prefixes the .md example path with the subdirectory', async function () {
+    const service = createService({ urlUtils: createSubdirUrlUtils() });
+
+    const llmsTxt = await service.getLlmsTxt();
+    const llmsFullTxt = await service.getLlmsFullTxt();
+
+    assert.match(llmsTxt, /\(for example, `\/blog\/example-post\.md`\)/);
+    assert.match(llmsFullTxt, /\(for example, `\/blog\/example-post\.md`\)/);
+  });
+
+  it('points the truncation footer at the sitemap under the subdirectory and stays within budget', async function () {
+    const service = createService({
+      pages: [
+        {
+          id: 'page-a',
+          title: 'Large Page',
+          slug: 'large-page',
+          html: `<p>${'x'.repeat(2000)}</p>`,
+          plaintext: 'large page body',
+          type: 'page',
+        },
+      ],
+      fullTxtBudget: 1024,
+      urlUtils: createSubdirUrlUtils(),
+      urlMap: { 'page-a': 'https://example.com/blog/large-page/' },
+    });
+
+    const llmsFullTxt = await service.getLlmsFullTxt();
+
+    assert.match(llmsFullTxt, /Truncated after 5 MiB\. Use `\/blog\/sitemap\.xml`/);
+    assert.ok(Buffer.byteLength(llmsFullTxt, 'utf8') <= 1024);
+  });
+
+  it('points the recent posts footer at the sitemap under the subdirectory', async function () {
+    const posts = Array.from({ length: 501 }, (_, index) => ({
+      id: `post-${index}`,
+      title: `Post ${index}`,
+      slug: `post-${index}`,
+      plaintext: `Post ${index} body`,
+      type: 'post',
+    }));
+    const urlMap = Object.fromEntries(
+      posts.map((post) => [post.id, `https://example.com/blog/${post.slug}/`]),
+    );
+    const service = createService({ posts, urlMap, urlUtils: createSubdirUrlUtils() });
+
+    const llmsFullTxt = await service.getLlmsFullTxt();
+
+    assert.match(llmsFullTxt, /Includes the latest 500 public posts\. Use `\/blog\/sitemap\.xml`/);
   });
 
   it('includes the .md discoverability line in llms-full.txt', async function () {
