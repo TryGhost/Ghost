@@ -1,6 +1,6 @@
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { page as browserPage, userEvent } from 'vitest/browser';
+import { page as browserPage, server, userEvent } from 'vitest/browser';
 import { toast } from 'sonner';
 import {
   InAppProviders,
@@ -12,6 +12,7 @@ import {
   holdFrameLoads,
   renderInApp,
   siteResponse,
+  tabCount,
   watchNewTabs,
 } from '@test-utils/acceptance';
 import IframeBuffering from '@/shared/preview-frame/iframe-buffering';
@@ -636,6 +637,74 @@ describe('PreviewFrame', () => {
     await expect.poll(() => openedTabs().then((tabs) => tabs.length)).toBe(3);
     expect(onLoad).toHaveBeenCalledTimes(1);
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('scrolls Admin to a place in the email that a link goes to, where the browser lets it, and opens no tab for it', async () => {
+    const openedTabs = await watchNewTabs(SITE_URL);
+    const tabs = await tabCount();
+    function ScrollingEmail() {
+      const [height, setHeight] = useState(0);
+      return (
+        <div data-testid="scroller" style={{ height: 300, overflowY: 'auto' }}>
+          <div style={{ height }}>
+            <PreviewFrame
+              className="block size-full"
+              document={{
+                html: `<!doctype html><html><body style="margin: 0">
+                  <div style="height: 1000px">
+                    <a href="#later">Later</a>
+                    <a href=" #named">Named</a>
+                    <a href="#missing">Missing</a>
+                    <a href="${SITE_URL}#/portal/signup">Sign up</a>
+                  </div>
+                  <div id="later" style="height: 2000px"></div>
+                  <a name="named" style="display: block; height: 2000px"></a>
+                </body></html>`,
+                pageUrl: SITE_URL,
+              }}
+              interactive={true}
+              linksInNewTab={true}
+              siteUrl={SITE_URL}
+              title="Email"
+              withoutScripts={true}
+              onHeight={setHeight}
+            />
+          </div>
+        </div>
+      );
+    }
+    await renderInApp(<ScrollingEmail />);
+    const scroller = browserPage.getByTestId('scroller').element();
+    await expect.poll(() => scroller.scrollHeight).toBe(5000);
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+
+    const settle = () =>
+      new Promise((resolve) => {
+        setTimeout(resolve, 300);
+      });
+
+    // WebKit scrolls no parent of a frame on another origin, so there these links do nothing
+    if (server.browser === 'webkit') {
+      await email.getByRole('link', { name: 'Later' }).click();
+      await settle();
+      expect(scroller.scrollTop).toBe(0);
+    } else {
+      await email.getByRole('link', { name: 'Later' }).click();
+      await expect.poll(() => scroller.scrollTop).toBe(1000);
+      await email.getByRole('link', { name: 'Named', exact: true }).click();
+      await expect.poll(() => scroller.scrollTop).toBe(3000);
+    }
+
+    scroller.scrollTop = 0;
+    await email.getByRole('link', { name: 'Missing' }).click();
+    await settle();
+    expect(scroller.scrollTop).toBe(0);
+    expect(await openedTabs()).toEqual([]);
+
+    // A link to the site with a hash isn't a place in the email. The tab's request has no hash.
+    await email.getByRole('link', { name: 'Sign up' }).click();
+    await expect.poll(openedTabs).toEqual([SITE_URL]);
+    await expect.poll(tabCount).toBe(tabs);
   });
 
   it("follows none of the page's navigate messages when links open in a new tab", async () => {

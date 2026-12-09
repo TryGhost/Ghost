@@ -88,7 +88,8 @@ type PreviewFrameProps = {
   interactive?: boolean;
   /**
    * With `interactive`, a link to any http(s) address opens in a new tab, as from an email
-   * client, and none is followed in the frame. Fixed for the frame's life.
+   * client, a `mailto:` link opens the mail app, a link to a place in the page scrolls to it, and
+   * none is followed in the frame. Fixed for the frame's life.
    */
   linksInNewTab?: boolean;
   /**

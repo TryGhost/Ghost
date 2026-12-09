@@ -325,11 +325,43 @@ const watchNewTabs: BrowserCommand<[origin: string]> = async ({ context, page },
 
 const openedTabs: BrowserCommand<[]> = ({ context }) => newTabs.get(context)?.urls ?? [];
 
+const tabCount: BrowserCommand<[]> = ({ context }) => context.pages().length;
+
+// What the page and its frames log, the browser's own messages and uncaught errors included, from
+// when `watchConsole` is called until the spec ends
+const consoles = new WeakMap<BrowserPage, { messages: string[]; stop: () => void }>();
+
+const watchConsole: BrowserCommand<[]> = ({ page }) => {
+  if (consoles.has(page)) {
+    return;
+  }
+  const messages: string[] = [];
+  const onConsole = (message: { text: () => string }) => {
+    messages.push(message.text());
+  };
+  const onError = (error: Error) => {
+    messages.push(error.message);
+  };
+  page.on('console', onConsole);
+  page.on('pageerror', onError);
+  consoles.set(page, {
+    messages,
+    stop: () => {
+      page.off('console', onConsole);
+      page.off('pageerror', onError);
+    },
+  });
+};
+
+const consoleMessages: BrowserCommand<[]> = ({ page }) => consoles.get(page)?.messages ?? [];
+
 const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page, context }) => {
   for (const { release } of heldFrameLoads.get(page)?.values() ?? []) {
     release();
   }
   heldFrameLoads.delete(page);
+  consoles.get(page)?.stop();
+  consoles.delete(page);
   const fakes = frameFakes.get(page) ?? [];
   frameFakes.delete(page);
   const watched = newTabs.get(context);
@@ -483,6 +515,7 @@ export default defineConfig({
         bundleAppSdk,
         bundleFrameScript,
         callInFrame,
+        consoleMessages,
         failFrameOrigin,
         failModuleLoads,
         fakeFrameFile,
@@ -497,6 +530,8 @@ export default defineConfig({
         reloadFrame,
         resetModuleRoutes,
         resetFakeFrameOrigins,
+        tabCount,
+        watchConsole,
         watchNewTabs,
       },
       instances: [

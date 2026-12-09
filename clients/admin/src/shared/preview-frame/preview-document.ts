@@ -45,7 +45,8 @@ export type PreviewOptions = {
   interactive?: boolean;
   /**
    * With `interactive`, a link to any http(s) address opens in a new tab, as from an email
-   * client, and no click takes the frame anywhere.
+   * client, a `mailto:` link opens the mail app, a link to a place in the page scrolls to it, and
+   * no click takes the frame anywhere.
    */
   linksInNewTab?: boolean;
   /**
@@ -360,6 +361,35 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         target = target.toLowerCase();
         return !target || target === '_self' || target === '_top' || target === '_parent';
     }
+    function isMail(url) {
+        return Boolean(url && url.protocol === 'mailto:');
+    }
+    // A link to a place in the page by its own href, which the base would resolve to the site
+    function pageFragment(link) {
+        var match = /^[\\t\\n\\f\\r ]*#([\\s\\S]*)$/.exec(linkHref(link));
+        return match ? match[1] : null;
+    }
+    // The element with the fragment as its id, or else a link with it as its name
+    function scrollToFragment(fragment) {
+        var id = fragment;
+        try {
+            id = decodeURIComponent(id);
+        } catch (e) {}
+        if (!id) {
+            return;
+        }
+        var element = getElementById.call(doc, id) || Array.prototype.find.call(querySelectorAll.call(doc, 'a[name]'), function (anchor) {
+            return getAttribute.call(anchor, 'name') === id;
+        });
+        if (element) {
+            scrollIntoView.call(element, {behavior: 'smooth'});
+        }
+    }
+    // In the frame itself, which the mail app takes the address from, so no empty tab is left
+    function openMail(url) {
+        open.call(window, url.href, '_self');
+    }
+
     // Portal's triggers: an element marked for Portal, or a link to one of its routes on the page
     function isPortalTrigger(path, link) {
         if (path.some(function (element) {
@@ -394,7 +424,12 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         var url = linkUrl(link);
         if (options.linksInNewTab) {
             event.preventDefault();
-            if (url && /^https?:$/.test(url.protocol)) {
+            var fragment = pageFragment(link);
+            if (fragment !== null) {
+                scrollToFragment(fragment);
+            } else if (isMail(url)) {
+                openMail(url);
+            } else if (url && /^https?:$/.test(url.protocol)) {
                 open.call(window, url.href, '_blank', 'noopener');
             }
             return;
@@ -436,6 +471,15 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             return;
         }
         var url = linkUrl(link);
+        if (options.linksInNewTab && pageFragment(link) !== null) {
+            event.preventDefault();
+            return;
+        }
+        if (options.linksInNewTab && isMail(url)) {
+            event.preventDefault();
+            openMail(url);
+            return;
+        }
         if (!url || !/^https?:$/.test(url.protocol)) {
             return;
         }

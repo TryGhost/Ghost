@@ -8,6 +8,7 @@ declare module 'vitest/browser' {
     bundleAppSdk: () => Promise<string>;
     bundleFrameScript: (entry: string) => Promise<string>;
     callInFrame: (origin: string, hook: string, args: unknown[]) => Promise<unknown>;
+    consoleMessages: () => Promise<string[]>;
     fakeFrameFile: (url: string, body: string, contentType: string) => Promise<void>;
     fakeFrameOrigin: (origin: string, html: string, delayMs?: number) => Promise<void>;
     failFrameOrigin: (origin: string) => Promise<void>;
@@ -18,6 +19,8 @@ declare module 'vitest/browser' {
     releaseFrameLoads: (origin: string) => Promise<void>;
     reloadFrame: (origin: string) => Promise<void>;
     resetFakeFrameOrigins: () => Promise<void>;
+    tabCount: () => Promise<number>;
+    watchConsole: () => Promise<void>;
     watchNewTabs: (origin: string) => Promise<void>;
   }
 }
@@ -57,6 +60,20 @@ export function fakeFrameFile(url: string, body: string, contentType: string): P
 export async function watchNewTabs(origin: string): Promise<() => Promise<string[]>> {
   await commands.watchNewTabs(origin);
   return () => commands.openedTabs();
+}
+
+/** How many tabs the browser has open, the one the specs run in included. */
+export function tabCount(): Promise<number> {
+  return commands.tabCount();
+}
+
+/**
+ * Records what the page and its frames log from now until the spec ends, the browser's own
+ * messages included, such as a navigation it refuses. The function this returns gives them.
+ */
+export async function watchConsole(): Promise<() => Promise<string[]>> {
+  await commands.watchConsole();
+  return () => commands.consoleMessages();
 }
 
 /** Refuses every iframe navigation to `origin`, standing in for an external app that is down. */

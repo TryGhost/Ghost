@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fakeFrameOrigin } from '@test-utils/acceptance';
+import { page as browserPage } from 'vitest/browser';
+import { fakeFrameOrigin, tabCount, watchConsole } from '@test-utils/acceptance';
 import stylesheetUrl from '@/element-styles.css?url';
 import { PREVIEW_MESSAGE_KEY, preparePreviewDocument, toPreviewCommand } from './preview-document';
+import { RENDERER_SANDBOX } from './renderer';
 
 // The helper runs in a real browser here, in a frame on the test's own origin, which stands in
 // for the renderer: what it reports to its parent is what Admin would hear. The site is at an
@@ -102,8 +104,17 @@ const heights = (messages: Message[]) =>
 // Stands in for the browser's window.open, which the helper takes before the page's scripts run
 const RECORD_OPENED =
   'window.opened = []; window.open = function (url) { window.opened.push(url); return null; };';
+// As RECORD_OPENED, with the window each address opens in. After the helper, each click is
+// recorded as cancelled or not, then cancelled, so the browser follows no link.
+const RECORD_OPENED_WITH_TARGET = `window.opened = [];
+  window.open = function (url, target) { window.opened.push([url, target]); return null; };
+  window.cancelled = [];
+  window.addEventListener('click', function (event) {
+    window.cancelled.push(event.defaultPrevented);
+    event.preventDefault();
+  });`;
 const opened = (frame: HTMLIFrameElement) =>
-  (frame.contentWindow as Window & { opened?: string[] }).opened;
+  (frame.contentWindow as Window & { opened?: unknown[] }).opened;
 
 describe('the preview helper', () => {
   it.each([
@@ -700,14 +711,13 @@ describe('the preview helper', () => {
         <a id="site" href="/next/">Site</a>
         <a id="other" href="https://example.com/page/" target="_self">Other</a>
         <a id="blank" href="https://example.com/blank/" target="_blank">Blank</a>
-        <a id="portal" href="#/portal/signup">Sign up</a>
-        <a id="mail" href="mailto:hello@example.com">Mail</a>
+        <a id="portal" href="${SITE}/#/portal/signup">Sign up</a>
       </body></html>`,
       { interactive: true, linksInNewTab: true, withoutScripts: true, before: RECORD_OPENED },
     );
     await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
 
-    for (const id of ['site', 'other', 'blank', 'portal', 'mail']) {
+    for (const id of ['site', 'other', 'blank', 'portal']) {
       expect(click(frame, id), id).toBe(false);
     }
     expect(
@@ -721,10 +731,103 @@ describe('the preview helper', () => {
       `${SITE}/next/`,
       'https://example.com/page/',
       'https://example.com/blank/',
-      `${SITE}/about/#/portal/signup`,
+      `${SITE}/#/portal/signup`,
       'https://example.com/page/',
     ]);
     expect(navigations(messages)).toEqual([]);
     expect(frame.contentWindow!.location.href).toBe('about:srcdoc');
+  });
+
+  it('opens a mailto: link in the frame itself, and nothing for other schemes, when links open in a new tab', async () => {
+    const logged = await watchConsole();
+    const tabs = await tabCount();
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body>
+        <a href="mailto:hello@example.com">Mail</a>
+        <a href="mailto:hello@example.com?subject=Hi" target="_blank">Mail in a new window</a>
+        <a href="tel:+100">Call</a>
+        <p>The email</p>
+      </body></html>`,
+      {
+        interactive: true,
+        linksInNewTab: true,
+        withoutScripts: true,
+        sandbox: RENDERER_SANDBOX,
+        before: RECORD_OPENED_WITH_TARGET,
+      },
+    );
+    frame.title = 'Email';
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+
+    await email.getByRole('link', { name: 'Mail', exact: true }).click();
+    await email.getByRole('link', { name: 'Mail in a new window' }).click();
+    await email.getByRole('link', { name: 'Call' }).click();
+    // Dispatched, so the browser has no middle click of its own to act on
+    expect(
+      frame.contentDocument!.links[0].dispatchEvent(
+        new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }),
+      ),
+    ).toBe(false);
+    await wait(100);
+
+    expect((frame.contentWindow as Window & { cancelled?: boolean[] }).cancelled).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(opened(frame)).toEqual([
+      ['mailto:hello@example.com', '_self'],
+      ['mailto:hello@example.com?subject=Hi', '_self'],
+      ['mailto:hello@example.com', '_self'],
+    ]);
+    expect(navigations(messages)).toEqual([]);
+    expect(frame.contentWindow!.location.href).toBe('about:srcdoc');
+    expect(frame.contentDocument!.body.textContent).toContain('The email');
+    expect(await tabCount()).toBe(tabs);
+    expect((await logged()).filter((message) => /mailto|navigat|protocol/i.test(message))).toEqual(
+      [],
+    );
+  });
+
+  it('scrolls to a place in the page that a link goes to, by id or name, when links open in a new tab', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body style="margin: 0">
+        <div style="height: 1000px">
+          <a id="by-id" href="#later">Later</a>
+          <a href="#named">Named</a>
+          <a href="#nowhere">Nowhere</a>
+        </div>
+        <div id="later" style="height: 1000px"></div>
+        <a name="named" style="display: block; height: 1000px"></a>
+      </body></html>`,
+      {
+        interactive: true,
+        linksInNewTab: true,
+        withoutScripts: true,
+        style: 'height: 200px',
+        before: RECORD_OPENED,
+      },
+    );
+    frame.title = 'Email';
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+    const win = frame.contentWindow!;
+    await email.getByRole('link', { name: 'Later' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
+    await email.getByRole('link', { name: 'Named' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(2000);
+    win.scrollTo(0, 0);
+    await email.getByRole('link', { name: 'Nowhere' }).click();
+    expect(
+      frame
+        .contentDocument!.getElementById('by-id')!
+        .dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })),
+    ).toBe(false);
+    await wait(300);
+
+    expect(win.scrollY).toBe(0);
+    expect(opened(frame)).toEqual([]);
+    expect(navigations(messages)).toEqual([]);
   });
 });
