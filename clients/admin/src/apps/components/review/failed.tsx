@@ -30,17 +30,16 @@ const TITLES: Record<Attempted, string> = {
 const REFUSED_TITLE = 'Can’t install this app';
 
 function titleOf(failure: InstallFailure, attempted: Attempted): string {
-  if (
-    failure.kind === 'another-developer' ||
-    failure.kind === 'unconfirmed' ||
-    (failure.kind === 'ghost-too-old' && attempted !== 'approve')
-  ) {
+  if (failure.kind === 'ghost-too-old') {
+    return attempted === 'approve' ? 'Can’t approve the changes yet' : 'Can’t install this app yet';
+  }
+  if (failure.kind === 'another-developer' || failure.kind === 'unconfirmed') {
     return REFUSED_TITLE;
   }
   return TITLES[attempted];
 }
 
-function describe(failure: InstallFailure): string {
+function describe(failure: InstallFailure, attempted: Attempted): string {
   switch (failure.kind) {
     case 'unreachable':
       return 'The app didn’t answer as expected. It might be down or having a temporary problem.';
@@ -49,7 +48,7 @@ function describe(failure: InstallFailure): string {
     case 'unconfirmed':
       return 'Ghost couldn’t confirm it comes from its developer.';
     case 'ghost-too-old':
-      return `${failure.detail || 'This app needs a newer version of Ghost.'} Update Ghost, then try again.`;
+      return `${failure.detail || 'This app needs a newer version of Ghost.'} You can’t ${attempted === 'approve' ? 'approve the changes' : 'install it'} until Ghost is updated.`;
     case 'problems':
       return 'Send these details to the app’s developer.';
     case 'incomplete-link':
@@ -74,7 +73,7 @@ export const Failed: React.FC<FailedProps> = ({ failure, attempted, onClose, onR
               {failure.detail}
             </DialogDescription>
           ) : (
-            <DialogDescription>{describe(failure)}</DialogDescription>
+            <DialogDescription>{describe(failure, attempted)}</DialogDescription>
           )}
         </DialogHeader>
         {failure.kind === 'problems' && (

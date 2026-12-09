@@ -135,6 +135,8 @@ const NotResponding: React.FC<{
  *
  * Nor is there a Contact support link then. The developer's link often lives on the app's own
  * origin, which is the one Ghost couldn't confirm, so the screen offers Back to Apps.
+ *
+ * An app that needs a later Ghost has neither, nor Try again, which can't change the site's Ghost.
  */
 const Unavailable: React.FC<{
   installationId: string;
@@ -148,7 +150,7 @@ const Unavailable: React.FC<{
   const offersSupport = !failure.unconfirmed && !failure.needsNewerGhost;
   const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
   const explanation = failure.needsNewerGhost
-    ? `${failure.needsNewerGhost} Update Ghost to open it. Your site isn’t affected.`
+    ? `${failure.needsNewerGhost} It can’t open until Ghost is updated. Your site isn’t affected.`
     : failure.unconfirmed
       ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
       : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
@@ -169,7 +171,7 @@ const Unavailable: React.FC<{
                 <Link to="/apps">Back to Apps</Link>
               </Button>
             )}
-            <Button onClick={onRetry}>Try again</Button>
+            {!failure.needsNewerGhost && <Button onClick={onRetry}>Try again</Button>}
           </>
         }
         description={

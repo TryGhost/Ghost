@@ -540,11 +540,50 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toMatchTextContent('Can’t install this app');
     await expect
       .element(appsScreen.installDialog())
-      .toMatchTextContent('This app needs Ghost 7.4 or later. This site runs Ghost 7.3.');
+      .toMatchTextContent('Can’t install this app yet');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent(
+        'This app needs Ghost 7.4 or later. This site runs Ghost 7.3. You can’t install it until Ghost is updated.',
+      );
     await expect.element(appsScreen.problems()).not.toBeInTheDocument();
+    await expect.element(appsScreen.tryAgainButton()).not.toBeInTheDocument();
+  });
+
+  it('says which Ghost the changes need when approving them needs a later one', async () => {
+    fakeInstallations([installation({ manifest_url: PREVIOUS_URL })]);
+    fakePreview(
+      previewResponse(
+        preview({
+          manifest: manifest({ name: 'Podcasts' }),
+          digest: 'digest-2',
+          installation: moving([{ kind: 'field', path: 'name', requires_approval: true }]),
+        }),
+      ),
+    );
+    fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () =>
+      apiError(422, {
+        type: 'ValidationError',
+        code: 'APP_GHOST_TOO_OLD',
+        message: 'This app needs Ghost 7.4 or later.',
+        context: 'This site runs Ghost 7.3.',
+      }),
+    );
+
+    await renderAdminApp(INSTALL_ROUTE, { labs });
+    await appsScreen.approveChangesButton().click();
+
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Can’t approve the changes yet');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent(
+        'This app needs Ghost 7.4 or later. This site runs Ghost 7.3. You can’t approve the changes until Ghost is updated.',
+      );
+    await expect.element(appsScreen.tryAgainButton()).not.toBeInTheDocument();
   });
 
   it('lists an unsigned app’s problem for its developer', async () => {

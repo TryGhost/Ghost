@@ -756,8 +756,12 @@ describe('Managing apps', () => {
     await expect
       .element(appsScreen.unavailable())
       .toMatchTextContent('This app needs Ghost 7.4 or later. This site runs Ghost 7.3.');
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('It can’t open until Ghost is updated.');
     await expect.element(page.getByText('Contact support')).not.toBeInTheDocument();
     await expect.element(page.getByRole('link', { name: 'Back to Apps' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   it('says apps need the new auth engine on a site that doesn’t run it, with no Try again', async () => {
