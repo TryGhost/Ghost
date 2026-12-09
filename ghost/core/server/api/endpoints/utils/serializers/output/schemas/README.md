@@ -124,7 +124,7 @@ Content API are as before. What the groups give so far:
 | Email      | `id`, `post_id`, `status` | counts and timestamps with `post:read_stats`, content with `email:read` |
 
 An email's status comes with the email because it says whether the post went
-out as an email; `failed` means it did not.
+out as an email; `failed` means sending stopped before every batch went out.
 
 No scope opens a tier's Stripe price IDs under a post, so a reader with a
 scope list never receives them; readers with unlimited scopes keep them.

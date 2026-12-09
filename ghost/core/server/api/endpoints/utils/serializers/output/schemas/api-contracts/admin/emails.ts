@@ -3,7 +3,10 @@ import { browseResponse, datetime, id, resourceResponse } from '../response';
 
 const count = z.number().int().nonnegative();
 
-/** Whether a post went out as an email: the email and its status. `failed` means it did not. */
+/**
+ * Whether a post went out as an email: the email and its status. `failed` means sending stopped
+ * before every batch went out, so part of the audience may have received it.
+ */
 export const emailStatus = z.strictObject({
   id,
   post_id: id,

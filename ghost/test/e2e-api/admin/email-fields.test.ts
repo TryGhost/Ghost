@@ -27,7 +27,7 @@ describe('Email fields in Admin API responses', function () {
     await agent.loginAsOwner();
   });
 
-  it('returns emails as their record declares, in every status', async function () {
+  it('returns sent and failed emails as their record declares', async function () {
     const { body } = await agent.get('emails/?limit=all').expectStatus(200);
     const statuses = new Set(body.emails.map((email: { status: string }) => email.status));
 
