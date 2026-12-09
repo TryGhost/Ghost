@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import type { Knex } from 'knex';
 import { AppManifestSchema, ManifestChangeSchema } from '@tryghost/app-contracts/manifest';
-import { DbBoolean, DbJson } from '#support/database';
-import { DbDate } from '../../lib/db-types/date';
+import { DbBoolean, DbDate, DbJson } from '#support/database';
 import type { RowUpdate, SchemaTable } from '../../lib/db-types/tables';
 
 // Mirrors schema.ts's `isIn` on the column, which stays static config and does not import this.

@@ -26,18 +26,18 @@ import `@tryghost/support` by name. `ghost/package.json` maps the alias to this
 package, so Node resolves it at runtime and TypeScript resolves it through the
 same package exports.
 
-| Category      | Exports                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------ |
-| `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`               |
-| `collections` | `AutoFillingMap`                                                                                             |
-| `crypto`      | `timingSafeStringEqual()`                                                                                    |
-| `database`    | `DbJson()`, `DbBoolean`, `DbCount`, `getAffectedRows()`, `ObjectIdSchema`, `maxBytes()`, `fitted()`          |
-| `errors`      | `errify()`, `unreachable()`                                                                                  |
-| `memo`        | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
-| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                       |
-| `objects`     | `camelKeys()`, `snakeKeys()`, `deepFreeze()`; types `CamelKeys`, `SnakeKeys`, `CamelToSnake`, `SnakeToCamel` |
-| `service`     | `defineService()`; type `ServiceLifecycle`                                                                   |
-| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()`     |
+| Category      | Exports                                                                                                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                                                                                                              |
+| `collections` | `AutoFillingMap`                                                                                                                                                                                            |
+| `crypto`      | `timingSafeStringEqual()`                                                                                                                                                                                   |
+| `database`    | `DbJson()`, `DbBoolean`, `DbCount`, `DbDate`, `DbDateText`, `toDatabaseDate()`, `fromDatabaseDate()`, `databaseNow()`, `getAffectedRows()`, `ObjectIdSchema`, `maxBytes()`, `fitted()`; type `DatabaseDate` |
+| `errors`      | `errify()`, `unreachable()`                                                                                                                                                                                 |
+| `memo`        | `memoize()`; types `Memoized` and `MemoizeOptions`                                                                                                                                                          |
+| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                                                                                                                      |
+| `objects`     | `camelKeys()`, `snakeKeys()`, `deepFreeze()`; types `CamelKeys`, `SnakeKeys`, `CamelToSnake`, `SnakeToCamel`                                                                                                |
+| `service`     | `defineService()`; type `ServiceLifecycle`                                                                                                                                                                  |
+| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()`                                                                                                    |
 
 ### Async
 
@@ -93,6 +93,22 @@ pass the values in.
   `0` and `1` or a boolean.
 - `DbCount` reads a count, such as the result of `COUNT(*)`, as a non-negative
   safe integer, whether the database returns a number or a string of digits.
+- `toDatabaseDate(date)` returns a date as a datetime column stores it:
+  `yyyy-MM-dd HH:mm:ss` in UTC, with any fraction of a second cut off.
+  `fromDatabaseDate(date)` returns it as a new `Date`. Both take a `Date`, epoch
+  milliseconds or a string: `YYYY-MM-DD`, optionally followed by a space or `T`
+  and `HH:MM:SS`, a fraction of 1 to 9 digits, cut to milliseconds, and `Z` or
+  `±HH:MM`. A string without an offset is UTC. A signed six-digit year, as
+  `toISOString()` writes it, is read in the form with `T`. Anything else throws
+  an `InternalServerError`. The category parses and formats these itself,
+  without a date library.
+- `DbDate` reads a datetime column as a `Date` from any of those inputs, and
+  writes a `Date` as it is. `DbDateText` does the same for a datetime a query
+  returns as text, such as inside JSON the query builds, and writes it as
+  `toDatabaseDate` does. Both reject a value of the wrong type, such as `null`
+  or an invalid `Date`, with a `ZodError`.
+- `databaseNow()` returns the time now cut to the whole second, as a datetime
+  column holds it.
 - `getAffectedRows(result)` returns the affected-row count MySQL or SQLite
   reports for a raw Knex `UPDATE` or `DELETE`. With the drivers' defaults, an
   `UPDATE`'s count includes rows it matched but left unchanged.

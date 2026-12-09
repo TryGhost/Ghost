@@ -7389,7 +7389,7 @@ services:
           - core/server/services/tinybird-sync/get-ingest-config.ts
           - core/server/services/tinybird-sync/tinybird-sync-service.ts
           - core/server/services/tinybird-sync/sync-table-to-tinybird.ts
-          - core/server/lib/db-types/date.ts
+          - ../framework/support/src/database/date.ts
           - core/shared/config/loader.ts
         tests:
           - test/unit/server/services/tinybird-sync/get-ingest-config.test.ts

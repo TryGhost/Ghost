@@ -37,12 +37,7 @@ import type {
 } from './automations-repository';
 import type { ActionToInsert, EdgeRow, AutomationsRepository2 } from './automations-repository-2';
 import type { EditAutomationData } from './automations-schemas';
-import {
-  DbDate,
-  fromDatabaseDate,
-  toDatabaseDate,
-  type DatabaseDate,
-} from '../../lib/db-types/date';
+import { DbDate, fromDatabaseDate, toDatabaseDate, type DatabaseDate } from '#support/database';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
 import { getLimitService } from '../../../legacy-registry/limits';
 import { lockAutomationLimit } from './automation-limit';

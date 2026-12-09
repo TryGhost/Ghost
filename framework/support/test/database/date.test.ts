@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { fileURLToPath } from 'node:url';
 import errors from '@tryghost/errors';
 import sinon from 'sinon';
+import { afterEach, describe, it } from 'vitest';
 import { z } from 'zod';
 import {
   databaseNow,
@@ -11,15 +13,17 @@ import {
   DbDateText,
   fromDatabaseDate,
   toDatabaseDate,
-} from '../../../../../core/server/lib/db-types/date';
+} from '../../src/database/index.ts';
+
+/** The codec's source, which the timezone tests load in plain Node with its own type stripping. */
+const codecPath = fileURLToPath(new URL('../../src/database/date.ts', import.meta.url));
 
 /**
  * Strings the codec reads, from the forms it keeps: `YYYY-MM-DD`, then optionally a space or `T`
  * and `HH:MM:SS`, a fraction of 1 to 9 digits cut to milliseconds, and `Z` or `±HH:MM`; and the
  * signed six-digit years `toISOString()` writes, in the form with `T`. A string without an offset
  * is UTC. `databaseDate` is what `toDatabaseDate` writes and `date` the instant the readers
- * return. Looser forms that the codec reads today are left out on purpose: they are not part of
- * its contract.
+ * return. `droppedStrings` lists the looser forms the codec rejects.
  */
 const acceptedStrings = [
   {
@@ -145,6 +149,17 @@ const acceptedStrings = [
     databaseDate: '2020-01-01 07:04:56',
     date: '2020-01-01T07:04:56.123Z',
   },
+  // A fraction of four digits is cut, and an offset can be under an hour.
+  {
+    input: '2020-01-01 12:34:56.1235',
+    databaseDate: '2020-01-01 12:34:56',
+    date: '2020-01-01T12:34:56.123Z',
+  },
+  {
+    input: '2020-01-01T12:34:56-00:30',
+    databaseDate: '2020-01-01 13:04:56',
+    date: '2020-01-01T13:04:56.000Z',
+  },
   // Calendar edges, and years that Date.UTC would read as 1900 to 1999
   {
     input: '2020-02-29 12:00:00',
@@ -218,6 +233,46 @@ const rejectedStrings = [
   '10000-01-01T00:00:00Z',
   '+010000-01-01 12:00:00',
   `2020-01-01 12:34:56.${'1'.repeat(31)}`,
+];
+
+/**
+ * Looser forms that the Luxon codec read and this one rejects with `InternalServerError`, as
+ * PLA-732 decided. Ghost writes none of them.
+ */
+const droppedStrings = [
+  // A time without seconds, or `24:00:00`
+  '2020-01-01 12:34',
+  '2020-01-01T12',
+  '2020-01-01 24:00:00',
+  // A time alone, which Luxon read as that time today, and a year-month or year alone
+  '12:34:56',
+  '2020-01',
+  '2020',
+  // Ordinal, week and basic forms
+  '2020-032',
+  '2020-W05-3',
+  '20200101',
+  '20200101T123456Z',
+  '2020-01-01 123456',
+  // Lowercase `t` and `z`, a comma before the fraction, and a fraction over 9 digits
+  '2020-01-01t12:34:56z',
+  '2020-01-01T12:34:56,123Z',
+  '2020-01-01 12:34:56.1234567891',
+  `2020-01-01 12:34:56.${'1'.repeat(30)}`,
+  // Zones other than `Z` and `±HH:MM` within range, and a trailing space
+  '2020-01-01 12:34:56 UTC',
+  '2020-01-01 12:34:56 America/New_York',
+  '2020-01-01T12:34:56+00:00[Europe/London]',
+  '2020-01-01 12:34:56 +04:00',
+  '2020-01-01 12:34:56+0400',
+  '2020-01-01 12:34:56+04',
+  '2020-01-01 12:34:56+24:00',
+  '2020-01-01 12:34:56+23:60',
+  '2020-01-01 12:34:56+24:70',
+  '2020-01-01 12:34:56 ',
+  // A signed year without a time, and year -000000, which `toISOString()` never writes
+  '+010000-01-01',
+  '-000000-01-01T00:00:00Z',
 ];
 
 /** Epoch milliseconds and Dates, which `DbDate` and the functions read and `DbDateText` rejects. */
@@ -333,13 +388,12 @@ describe('database date utilities', function () {
   const runInOtherTimezones = async (toRun: string) => {
     // JSON.stringify does a good job wrapping strings in quotes and escaping.
     const s = JSON.stringify;
-    const modulePath = require.resolve('../../../../../core/server/lib/db-types/date');
 
     await Promise.all(
       timezones.map(async ({ tz, expectedNaive }) => {
         const source = `
             const assert = require('node:assert/strict');
-            const {DbDate, DbDateText, fromDatabaseDate, toDatabaseDate} = require(${s(modulePath)});
+            const {DbDate, DbDateText, fromDatabaseDate, toDatabaseDate} = require(${s(codecPath)});
 
             assert.deepEqual(new Date('2020-01-01 12:34:56'), new Date(${s(expectedNaive)}), 'test setup');
 
@@ -504,8 +558,8 @@ describe('database date utilities', function () {
     }
 
     it('rejects them in other system timezones', async function () {
-      // The child process loads the source with Node's own type stripping, so only that the
-      // string is rejected is asserted here; the error class is asserted above.
+      // The error class under Node's own type stripping, which the child process uses, is
+      // asserted in the next test.
       await runInOtherTimezones(`
                 for (const input of ${JSON.stringify(rejectedStrings)}) {
                     assert.throws(() => toDatabaseDate(input), undefined, input);
@@ -515,6 +569,31 @@ describe('database date utilities', function () {
                 }
             `);
     });
+
+    it("rejects them with InternalServerError under Node's own type stripping", async function () {
+      await runInOtherTimezones(`
+                const errors = require('node:module').createRequire(${JSON.stringify(codecPath)})('@tryghost/errors');
+                const isInvalidDatabaseDate = (error) =>
+                    error instanceof errors.InternalServerError && error.message === 'Invalid database date';
+                for (const input of ${JSON.stringify([...rejectedStrings, ...droppedStrings])}) {
+                    assert.throws(() => toDatabaseDate(input), isInvalidDatabaseDate, input);
+                    assert.throws(() => fromDatabaseDate(input), isInvalidDatabaseDate, input);
+                    assert.throws(() => DbDate.decode(input), isInvalidDatabaseDate, input);
+                    assert.throws(() => DbDateText.decode(input), isInvalidDatabaseDate, input);
+                }
+            `);
+    });
+  });
+
+  describe('dropped strings', function () {
+    for (const input of droppedStrings) {
+      it(`rejects ${JSON.stringify(input)} on every path`, function () {
+        assert.throws(() => toDatabaseDate(input), isInvalidDatabaseDate);
+        assert.throws(() => fromDatabaseDate(input), isInvalidDatabaseDate);
+        assert.throws(() => DbDate.decode(input), isInvalidDatabaseDate);
+        assert.throws(() => DbDateText.decode(input), isInvalidDatabaseDate);
+      });
+    }
   });
 
   describe('epoch milliseconds and Dates', function () {
