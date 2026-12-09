@@ -1,5 +1,10 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { fakeFrameOrigin, renderAdminApp, siteResponse } from '@test-utils/acceptance';
+import {
+  fakeFrameOrigin,
+  fakeSiteWithLinks,
+  renderAdminApp,
+  siteResponse,
+} from '@test-utils/acceptance';
 import { viewSiteScreen } from './view-site.screen';
 
 const SITE_URL = String(siteResponse().site.url);
@@ -50,5 +55,15 @@ describe('View site', () => {
 
     await expect.poll(() => pages.length).toBe(3);
     expect(new URL(pages[2]).pathname).toBe('/');
+  });
+
+  it('keeps Admin where it is when a link in the site targets the window above it', async () => {
+    const site = await fakeSiteWithLinks(SITE_ORIGIN);
+    await renderAdminApp('/site');
+
+    await site.followLinks(viewSiteScreen.frame());
+
+    await expect.poll(site.lastPage).toBe(`${SITE_ORIGIN}/next/`);
+    expect(site.topStayed()).toBe(true);
   });
 });
