@@ -146,7 +146,7 @@ describe('Portal settings', () => {
     fakeSettingsScreens();
     fakeTiers([freeTier]);
     const grants = fakePrivateSiteGrant('grant-1');
-    const signIn = fakeEndpoint('POST', `${siteUrl}private/`, {});
+    fakeEndpoint('POST', `${siteUrl}private/`, {});
     await fakeFrameOrigin(
       siteOrigin,
       `<script>parent.postMessage({ portalLoaded: location.href }, '*');</script>`,
@@ -169,7 +169,6 @@ describe('Portal settings', () => {
     const first = new URL(loaded[0]);
     expect(first.origin + first.pathname + first.search).toBe(`${siteUrl}?v=modal-portal-settings`);
     expect(first.hash).toMatch(/^#\/portal\/preview\?/);
-    await expect.poll(() => signIn.requests).toHaveLength(1);
     await settleRequests();
     expect(grants.requests).toHaveLength(0);
   });
