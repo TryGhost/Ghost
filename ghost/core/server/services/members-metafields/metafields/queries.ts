@@ -5,7 +5,8 @@ import { z } from 'zod';
 import type { Identity, Key, Namespace } from '@tryghost/metafield-types/identity';
 import schema from '../../../data/schema/schema';
 import type { Grant, Grants, Namespaces } from './namespaces';
-import type { Asking, MetafieldResource, ResourceKind } from './resource';
+import type { MetafieldResource } from './resource';
+import type { Requester } from './parties';
 import { FIELD_STATUS, type FieldsTable, type MetafieldRow } from './schema';
 
 /**
@@ -113,8 +114,8 @@ class ScopedDefinitions {
 export type DefinitionQuery = ScopedDefinitions;
 
 /** Which fields a definitions read is for, and who for. */
-export interface DefinitionScope<R extends ResourceKind> {
-  caller: Asking<R>;
+export interface DefinitionScope {
+  requester: Requester;
   status: StatusScope;
   /** One namespace's fields. Without it, every namespace's. */
   namespace?: Namespace;
@@ -133,17 +134,17 @@ export interface DefinitionScope<R extends ResourceKind> {
  * holds for every one of them. That includes the check before writing a value. Writes, and
  * the reads a change to the field list is compared with, name the table itself.
  */
-export interface FieldSource<R extends ResourceKind> {
+export interface FieldSource {
   /**
    * The name the fields are read under: their table's, so a column is qualified the same way
    * whether a read names the table or the fields as this reads them.
    */
   name: string;
   /**
-   * Narrows a read that joins the fields to the ones `caller` may read, as each namespace's
+   * Narrows a read that joins the fields to the ones `requester` may read, as each namespace's
    * owner grants them.
    */
-  readable<T extends Knex.QueryBuilder>(query: T, caller: Asking<R>): T;
+  readable<T extends Knex.QueryBuilder>(query: T, requester: Requester): T;
   /** The longest name and key the fields table can store. */
   maxLength: { name: number; key: number };
   /**
@@ -157,7 +158,7 @@ export interface FieldSource<R extends ResourceKind> {
    */
   asRead(db: Knex, alias?: string): Knex.TableDescriptor;
   /** The fields `scope` names, in no particular order. */
-  definitions(db: Knex, scope: DefinitionScope<R>): DefinitionQuery;
+  definitions(db: Knex, scope: DefinitionScope): DefinitionQuery;
   /**
    * The fields `keys` name in `namespace`, held against change until `trx` ends. The lock is
    * taken in the same statement as the read, on the rows as stored.
@@ -176,10 +177,10 @@ const FieldColumnLengths = z.object({
  * available reads as archived. Which namespaces aren't is asked on every read, as it can change
  * while Ghost runs.
  */
-export function fieldSource<R extends ResourceKind>(
+export function fieldSource(
   resource: MetafieldResource,
-  namespaces: Pick<Namespaces<R>, 'unavailable' | 'readable'>,
-): FieldSource<R> {
+  namespaces: Pick<Namespaces, 'unavailable' | 'readable'>,
+): FieldSource {
   const tableName = resource.tables.fields;
   // The canonical schema, which the migrations and models also read, so these can't drift from
   // the database.
@@ -202,13 +203,13 @@ export function fieldSource<R extends ResourceKind>(
     );
   };
 
-  const source: FieldSource<R> = {
+  const source: FieldSource = {
     name: tableName,
 
     maxLength: { name: columns.name.maxlength, key: columns.key.maxlength },
 
-    readable(query, caller) {
-      return readableBy(query, tableName, namespaces.readable(caller));
+    readable(query, requester) {
+      return readableBy(query, tableName, namespaces.readable(requester));
     },
 
     table(db) {
@@ -244,7 +245,7 @@ export function fieldSource<R extends ResourceKind>(
         query = query.limit(scope.limit);
       }
 
-      return new ScopedDefinitions(source.readable(query, scope.caller));
+      return new ScopedDefinitions(source.readable(query, scope.requester));
     },
 
     locked(trx, namespace, keys) {

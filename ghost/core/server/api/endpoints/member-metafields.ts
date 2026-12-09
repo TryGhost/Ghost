@@ -1,7 +1,7 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
 import { actingContext } from '../../lib/actor';
 import type { Condition } from '../../lib/filters';
-import { booted, callerOf, changedForMembers } from '../../services/members-metafields';
+import { booted, requesterOf, changedForMembers } from '../../services/members-metafields';
 import { fieldRoute, namespaceRoute } from '../../services/members-metafields/serializers';
 
 const permissionsService = require('../../auth/permissions');
@@ -56,7 +56,7 @@ const controller = {
     query(frame: ReadFrame) {
       return booted().definitions.browse(
         { ...namespaceRoute(frame.options), filter: frame.options.filter },
-        callerOf(frame.options.context),
+        requesterOf(frame.options.context),
       );
     },
   },
@@ -68,7 +68,7 @@ const controller = {
     permissions: false,
     query(frame: ReadFrame) {
       const { namespace, key } = fieldRoute(frame.options);
-      return booted().definitions.read(namespace, key, callerOf(frame.options.context));
+      return booted().definitions.read(namespace, key, requesterOf(frame.options.context));
     },
   },
 
@@ -80,7 +80,10 @@ const controller = {
     validation: { options: { namespace: { required: true }, key: { required: true } } },
     permissions: { docName: 'member', method: 'browse' },
     query(frame: ReadFrame) {
-      return booted().values.heldValues(fieldRoute(frame.options), callerOf(frame.options.context));
+      return booted().values.heldValues(
+        fieldRoute(frame.options),
+        requesterOf(frame.options.context),
+      );
     },
   },
 

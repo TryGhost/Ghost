@@ -97,7 +97,7 @@ describe('Commands and transactions', function () {
     const memberId = await createMember();
     const { values } = metafields.booted();
     const planned = await values.planWrite(values.unwrapWire({ custom: { [key]: 'Bex' } }), {
-      kind: 'staff',
+      kind: 'ghost',
     });
     return { memberId, planned };
   }
@@ -488,7 +488,7 @@ describe('Commands and transactions', function () {
         read: (executor) =>
           metafields
             .booted()
-            .definitions.browse({ namespace: CUSTOM_NAMESPACE }, { kind: 'staff' }, executor),
+            .definitions.browse({ namespace: CUSTOM_NAMESPACE }, { kind: 'ghost' }, executor),
       }),
     },
     {
@@ -499,7 +499,7 @@ describe('Commands and transactions', function () {
         return {
           change: (trx) =>
             definitions.edit(context, CUSTOM_NAMESPACE, key, { name: 'Employer' }, trx),
-          read: (executor) => definitions.read(CUSTOM_NAMESPACE, key, { kind: 'staff' }, executor),
+          read: (executor) => definitions.read(CUSTOM_NAMESPACE, key, { kind: 'ghost' }, executor),
         };
       },
     },
@@ -510,7 +510,7 @@ describe('Commands and transactions', function () {
         const { values } = metafields.booted();
         return {
           change: (trx) => values.applyImportedWrite(memberId, planned, trx),
-          read: (executor) => values.getValuesFor(memberId, { kind: 'staff' }, executor),
+          read: (executor) => values.getValuesFor(memberId, { kind: 'ghost' }, executor),
         };
       },
     },
@@ -521,7 +521,7 @@ describe('Commands and transactions', function () {
         const { values } = metafields.booted();
         return {
           change: (trx) => values.applyImportedWrite(memberId, planned, trx),
-          read: (executor) => values.getValuesForMany([memberId], { kind: 'staff' }, executor),
+          read: (executor) => values.getValuesForMany([memberId], { kind: 'ghost' }, executor),
         };
       },
     },
@@ -553,7 +553,7 @@ describe('Commands and transactions', function () {
           read: async (executor) => {
             const { writes } = await values.planOrRefuse(
               values.unwrapWire({ custom: { nickname: 'Bex' } }),
-              { kind: 'staff' },
+              { kind: 'ghost' },
               undefined,
               executor,
             );
@@ -578,7 +578,7 @@ describe('Commands and transactions', function () {
             values
               .planWrite(
                 values.unwrapWire({ custom: { nickname: 'Bex' } }),
-                { kind: 'staff' },
+                { kind: 'ghost' },
                 executor,
               )
               .then(

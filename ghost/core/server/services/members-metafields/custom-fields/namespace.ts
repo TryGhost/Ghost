@@ -1,6 +1,5 @@
 import type { LimitService } from '@tryghost/limit-service';
 import { CUSTOM_NAMESPACE } from '@tryghost/metafield-types/identity';
-import type { Members } from '../members-resource';
 import type { Access, AvailabilityLimit, NamespaceRegistration } from '../metafields/namespaces';
 
 /**
@@ -12,7 +11,7 @@ export function customFields({
   limitService,
 }: {
   limitService: Pick<LimitService, 'isDisabled' | 'errorIfWouldGoOverLimit'>;
-}): NamespaceRegistration<Members> {
+}): NamespaceRegistration {
   return {
     namespace: CUSTOM_NAMESPACE,
     owner: { staff: 'member_custom_field' },
@@ -22,14 +21,12 @@ export function customFields({
 }
 
 /**
- * Staff, integrations and Ghost itself read and write every custom field. Members get nothing
- * from the namespace: each field stores what its member may do, which the publisher sets per
- * field. Apps and anonymous requests get nothing.
+ * Ghost reads and writes every custom field, which staff, integrations and Ghost's own code do
+ * for it. Members get nothing from the namespace: each field stores what its member may do, which
+ * the publisher sets per field. Apps and anonymous requests get nothing.
  */
-export const CUSTOM_FIELDS_ACCESS: Access<Members> = {
-  staff: 'write',
-  integration: 'write',
-  internal: 'write',
+export const CUSTOM_FIELDS_ACCESS: Access = {
+  ghost: 'write',
 };
 
 /**
