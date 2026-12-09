@@ -199,11 +199,11 @@ const Web: React.FC = () => {
       </StatsHeader>
       <StatsView isLoading={isPageLoading} loadingComponent={<></>}>
         <Card>
-          <CardContent>
+          <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
             <WebKPIs data={kpiData as KpiDataItem[] | null} isLoading={kpiLoading} range={range} />
           </CardContent>
         </Card>
-        <div className="flex grid-cols-2 flex-col gap-6 lg:grid">
+        <div className="flex grid-cols-2 flex-col gap-6 lg:grid analytics-phone:gap-4">
           <TopContent
             audience={audience}
             filterParams={filterParams}

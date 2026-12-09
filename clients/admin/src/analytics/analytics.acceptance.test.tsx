@@ -1083,6 +1083,45 @@ describe('Analytics newsletters', () => {
       .toBe(20);
   }, 30_000);
 
+  it.each([320, 390, 820, 1024])(
+    'centers the empty Top newsletters message at %spx',
+    async (width) => {
+      await page.viewport(width, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedEmptyAnalyticsWorld();
+      fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
+      fakeAdminStats.newsletterSubscribers();
+      fakeAdminStats.newsletterBasic();
+      fakeAdminStats.newsletterClicks();
+      await renderAdminApp('/analytics/newsletters', {
+        boot: webAnalyticsBootOverrides(),
+        labs: { admin7Mobile: true, admin7Design: false },
+      });
+
+      const card = analyticsScreen.topNewslettersCard();
+      const message = card.getByRole('heading', { name: 'No newsletters in the last 30 days' });
+      await expect.element(message).toBeVisible();
+      const bounds = card.element().getBoundingClientRect();
+      const heading = message.element().getBoundingClientRect();
+      expect(
+        Math.abs((heading.left + heading.right - bounds.left - bounds.right) / 2),
+      ).toBeLessThan(1);
+      expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+
+      if (width < 640) {
+        const trigger = analyticsScreen
+          .newslettersCard()
+          .getByRole('button', { name: /Total subscribers/ });
+        await trigger.hover();
+        await expect
+          .poll(() => getComputedStyle(trigger.element()).backgroundColor)
+          .toBe('rgba(0, 0, 0, 0)');
+        await trigger.click();
+        await expect.element(page.getByRole('menuitem', { name: 'Avg. open rate' })).toBeVisible();
+      }
+    },
+  );
+
   it('shows the empty state on every newsletter card when none were sent', async () => {
     seedEmptyAnalyticsWorld();
     fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);

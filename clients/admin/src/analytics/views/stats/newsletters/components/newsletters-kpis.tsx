@@ -367,7 +367,7 @@ const NewsletterKPIs: React.FC<{
       </TabsList>
       <DropdownMenu>
         <DropdownMenuTrigger className="md:hidden" asChild>
-          <KpiDropdownButton>
+          <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
             {currentTab === 'total-subscribers' && (
               <KpiTabValue
                 color={tabConfig['total-subscribers'].color}

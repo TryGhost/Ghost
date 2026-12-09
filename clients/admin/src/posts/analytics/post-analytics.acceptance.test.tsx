@@ -1172,6 +1172,16 @@ describe('Post analytics newsletter', () => {
       boot: webAnalyticsBootOverrides(),
       labs: { admin7Mobile: true, admin7Design: false },
     });
+    const rings = () =>
+      document.querySelectorAll<SVGGraphicsElement>('.recharts-radial-bar-background-sector');
+    await expect.poll(() => rings().length).toBeGreaterThan(0);
+    for (const ring of rings()) {
+      const bounds = ring.getBoundingClientRect();
+      const chart = ring.ownerSVGElement!.getBoundingClientRect();
+      expect(bounds.left).toBeGreaterThanOrEqual(chart.left - 1);
+      expect(bounds.right).toBeLessThanOrEqual(chart.right + 1);
+    }
+
     for (const id of ['newsletter-clicks-card', 'newsletter-feedback-card']) {
       const card = page.getByTestId(id);
       await expect.element(card).toBeVisible();

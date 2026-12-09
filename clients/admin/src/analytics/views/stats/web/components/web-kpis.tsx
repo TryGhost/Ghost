@@ -113,7 +113,7 @@ const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
       </TabsList>
       <DropdownMenu>
         <DropdownMenuTrigger className="md:hidden" asChild>
-          <KpiDropdownButton>
+          <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
             {currentTab === 'visits' && (
               <KpiTabValue
                 color="var(--chart-blue)"

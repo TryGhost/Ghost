@@ -293,7 +293,7 @@ const GrowthKPIs: React.FC<{
   return (
     <Tabs defaultValue={validatedInitialTab} variant="kpis">
       <TabsList
-        className={`-mx-6 ${paidMembersEnabled ? 'hidden grid-cols-4 lg:visible! lg:grid!' : 'grid grid-cols-4'}`}
+        className={`-mx-6 analytics-phone:-mx-4 ${paidMembersEnabled ? 'hidden grid-cols-4 lg:visible! lg:grid!' : 'grid grid-cols-4'}`}
       >
         <KpiTabTrigger
           className={!paidMembersEnabled ? 'cursor-auto after:hidden' : ''}
@@ -362,7 +362,7 @@ const GrowthKPIs: React.FC<{
       {paidMembersEnabled && (
         <DropdownMenu>
           <DropdownMenuTrigger className="lg:hidden" asChild>
-            <KpiDropdownButton>
+            <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
               {currentTab === 'total-members' && (
                 <KpiTabValue
                   color="var(--chart-darkblue)"
