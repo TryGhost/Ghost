@@ -71,13 +71,13 @@ consumers can be typed as `ReadonlyMap`.
 
 ### Errors
 
-`errify(value)` returns `value` when it is an `Error` and otherwise wraps it in
-one: `null` and `undefined` give an empty message, an object with a `message`
-property gives that property as a string, and anything else gives its string
-form. When converting to a string throws, the message is the value's
-`Object.prototype.toString` tag instead, such as `[object Object]` for an object
-or `[object Array]` for an array. If reading that tag throws too, as a throwing
-`Symbol.toStringTag` getter does, `errify` throws that error.
+`errify(value)` returns `value` when it is an `Error`, and an `Error` with an
+empty message for `null` or `undefined`. For an object with a `message`
+property it uses that property in place of the value. It turns the value or
+property into the message with `String()`, or, when that throws, with
+`Object.prototype.toString`, which gives a tag such as `[object Object]` or
+`[object Array]`. It does not catch an error thrown while reading `message`, or
+by a `Symbol.toStringTag` getter in that fallback: `errify` throws it.
 
 `unreachable(value, what)` throws an `InternalServerError` naming `what` and
 the value. Call it where the types rule a value out, such as the `default` of
