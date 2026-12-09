@@ -1,5 +1,6 @@
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
+const { recordBookshelfAction } = require('../../../lib/action-log/action-log');
 const { appInstallationIdFrom } = require('../../../lib/actor');
 
 // An app acting for a user is recorded beside that user, the actor. Set last, so a model's own
@@ -33,23 +34,21 @@ module.exports = function (Bookshelf) {
       return;
     }
 
-    const insert = (action) => {
-      return Bookshelf.model('Action')
-        .add(action, { autoRefresh: false })
-        .catch((err) => {
-          if (Array.isArray(err)) {
-            err = err[0];
-          }
-
-          logging.error(
-            new errors.InternalServerError({
-              err,
-            }),
-          );
-        });
+    const insert = async (action) => {
+      try {
+        await recordBookshelfAction(Bookshelf.knex, action, Bookshelf.Model.generateId());
+      } catch (err) {
+        logging.error(
+          new errors.InternalServerError({
+            err: Array.isArray(err) ? err[0] : err,
+          }),
+        );
+      }
     };
 
     if (options.transacting) {
+      // Only top-level Bookshelf transactions emit this event. Actions in bare Knex
+      // transactions and savepoints are skipped.
       options.transacting.once('committed', (committed) => {
         if (!committed) {
           return;

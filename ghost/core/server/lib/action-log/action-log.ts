@@ -43,6 +43,33 @@ export type ActionRow = {
   [K in ActionKind]: ActionOf<K> & (SingleChange | BulkChange);
 }[ActionKind];
 
+type ActionInsert = {
+  resource_id: string | null;
+  resource_type: string;
+  actor_id: string;
+  actor_type: string;
+  event: string;
+  context?: Record<string, unknown> | null;
+};
+
+/** Persists the Bookshelf hook's row on the root connection at the time chosen by the hook. */
+export function recordBookshelfAction(knex: Knex, row: ActionInsert, id: string): Promise<void> {
+  return insertAction(knex, row, id);
+}
+
+async function insertAction(knex: Knex, row: ActionInsert, id: string): Promise<void> {
+  await knex('actions').insert({
+    id,
+    resource_id: row.resource_id ?? null,
+    resource_type: row.resource_type,
+    actor_id: row.actor_id,
+    actor_type: row.actor_type,
+    event: row.event,
+    context: row.context ? JSON.stringify(row.context) : null,
+    created_at: toDatabaseDate(new Date()),
+  });
+}
+
 /**
  * Logs staff actions to the `actions` table, which Admin's History page reads.
  *
@@ -64,22 +91,24 @@ export class ActionLog {
     if (!actor) {
       return;
     }
-    await transacting('actions').insert({
+    await insertAction(
+      transacting,
+      {
+        resource_id: row.resourceId,
+        resource_type: row.resourceType,
+        actor_id: actor.id,
+        actor_type: actor.type,
+        event: row.event,
+        context: contextOf(row, context.appInstallationId),
+      },
       // ObjectIds increase over time, which readers rely on to order actions within a second.
-      id: new ObjectID().toHexString(),
-      resource_id: row.resourceId,
-      resource_type: row.resourceType,
-      actor_id: actor.id,
-      actor_type: actor.type,
-      event: row.event,
-      context: contextOf(row, context.appInstallationId),
-      created_at: toDatabaseDate(new Date()),
-    });
+      new ObjectID().toHexString(),
+    );
   }
 }
 
 // Only the fields that carry meaning are stored, as Bookshelf's action log does.
-function contextOf(row: ActionRow, appInstallationId: string | undefined): string | null {
+function contextOf(row: ActionRow, appInstallationId: string | undefined): ActionInsert['context'] {
   const context = {
     ...(row.primaryName === undefined ? {} : { primary_name: row.primaryName }),
     ...withoutReservedKeys(row.context),
@@ -87,7 +116,7 @@ function contextOf(row: ActionRow, appInstallationId: string | undefined): strin
     ...(row.count === undefined ? {} : { count: row.count }),
     ...(appInstallationId === undefined ? {} : { app_installation_id: appInstallationId }),
   };
-  return Object.keys(context).length ? JSON.stringify(context) : null;
+  return Object.keys(context).length ? context : null;
 }
 
 const RESERVED_KEYS: ReadonlySet<string> = new Set<ReservedKey>([

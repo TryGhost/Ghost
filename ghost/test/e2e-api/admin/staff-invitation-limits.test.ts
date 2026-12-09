@@ -3,6 +3,7 @@ import supertest from 'supertest';
 import sinon from 'sinon';
 import type { LimitConfig } from '@tryghost/limit-service';
 import { vi } from 'vitest';
+const logging = require('@tryghost/logging');
 const errors = require('@tryghost/errors');
 const testUtils = require('../../utils');
 const dbUtils = require('../../utils/db-utils');
@@ -91,6 +92,31 @@ describe('Trial staff invitation limits', function () {
 
   function invitationActions() {
     return db.knex('actions').where({ resource_type: 'invite', event: 'added' });
+  }
+
+  async function inviteWithFailedAudit(email: string) {
+    const logError = sinon.stub(logging, 'error');
+    await db.knex.raw(`
+      CREATE TRIGGER fail_invitation_action
+      BEFORE INSERT ON actions FOR EACH ROW
+      BEGIN
+        IF NEW.resource_type = 'invite' THEN
+          SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invitation audit insert failed';
+        END IF;
+      END
+    `);
+    try {
+      await invite(email).expect(201);
+      await vi.waitFor(() => {
+        assert.ok(
+          logError
+            .getCalls()
+            .some((call) => call.args[0]?.sqlMessage === 'Invitation audit insert failed'),
+        );
+      });
+    } finally {
+      await db.knex.raw('DROP TRIGGER fail_invitation_action');
+    }
   }
 
   describe('with a two-staff plan', function () {
@@ -481,10 +507,7 @@ describe('Trial staff invitation limits', function () {
   });
 
   it('reserves allowance even if best-effort audit logging fails', async function () {
-    sinon
-      .stub(models.Action, 'add')
-      .rejects(new errors.InternalServerError({ message: 'Audit insert failed' }));
-    await invite('audit-failed@example.com').expect(201);
+    await inviteWithFailedAudit('audit-failed@example.com');
     assert.equal(await savedCount(), 1);
     sinon.assert.calledOnce(send);
   });
@@ -533,10 +556,7 @@ describe('Trial staff invitation limits', function () {
   it('retains best-effort audit logging when the trial policy is absent', async function () {
     config.set('hostSettings:limits', undefined);
     await reloadHostLimits();
-    sinon
-      .stub(models.Action, 'add')
-      .rejects(new errors.InternalServerError({ message: 'Audit insert failed' }));
-    await invite('paid-audit@example.com').expect(201);
+    await inviteWithFailedAudit('paid-audit@example.com');
     assert.deepEqual(await invitationActions(), []);
     sinon.assert.calledOnce(send);
   });

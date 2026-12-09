@@ -70,6 +70,14 @@ describe('Internal keys through cold boot and authentication reset', function ()
     assert.equal(body.security_action[0].action, 'reset_authentication');
     assert.ok(body.security_action[0].api_keys_rotated >= 2);
     assert.ok(body.security_action[0].users_locked > 0);
+    // The per-key Bookshelf rows still arrive after the reset transaction commits.
+    await vi.waitFor(async () => {
+      const refreshed = await db
+        .knex('actions')
+        .where({ resource_type: 'api_key', event: 'refreshed' });
+      assert.equal(refreshed.length, body.security_action[0].api_keys_rotated);
+      assert.ok(refreshed.every((row: { context: string }) => row.context === '{}'));
+    });
     sinon.assert.calledOnceWithExactly(reschedule, { previousKey: previousScheduler });
     const afterReset = await db.knex(sessionTable).count({ count: '*' });
     assert.equal(Number(afterReset[0].count), 0, 'Reset must delete every persisted staff session');
@@ -89,5 +97,23 @@ describe('Internal keys through cold boot and authentication reset', function ()
     assert.equal(await previousFrontendPromise, previousFrontend);
     await agents.adminAgent.get('users/me/').expectStatus(403);
     await otherStaffAgent.get('users/me/').expectStatus(403);
+
+    // Staff sessions are gone. Use the integration's newly rotated key to read History.
+    await otherStaffAgent.useZapierAdminAPIKey();
+    const filter = encodeURIComponent('resource_type:security_action+event:edited');
+    const history = await otherStaffAgent
+      .get(`actions/?filter=${filter}&include=actor,resource`)
+      .expectStatus(200);
+    assert.equal(history.body.actions.length, 1);
+    const [action] = history.body.actions;
+    assert.equal(action.resource_id, null);
+    assert.equal(action.resource, undefined);
+    assert.equal(action.actor_type, 'user');
+    assert.equal(action.actor.id, fixtureManager.get('users', 0).id);
+    assert.deepEqual(JSON.parse(action.context), {
+      action_name: 'reset_authentication',
+      api_keys_rotated: body.security_action[0].api_keys_rotated,
+      users_locked: body.security_action[0].users_locked,
+    });
   });
 });
