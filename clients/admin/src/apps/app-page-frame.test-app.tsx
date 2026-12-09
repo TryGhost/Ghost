@@ -61,12 +61,10 @@ export interface TestAppBodyStyle {
 export interface TestAppHooks {
   rect(selector: string): TestAppRect | null;
   opacity(selector: string): number | null;
-  titleScaleTransitions(): number;
   holdSlides(): void;
   slides(): TestAppSlide[];
   seek(time: number): TestAppSlidePoint;
   endSlides(): void;
-  settleTitle(): Promise<void>;
   settle(): Promise<void>;
   scroll(): { x: number; y: number };
   scrolls(): boolean;
@@ -102,20 +100,8 @@ const rectOf = (selector: string) => {
 const held: Animation[] = [];
 let release = () => {};
 
-let titleScaleTransitions = 0;
-document.addEventListener('transitionrun', (event) => {
-  if (
-    event.propertyName === 'scale' &&
-    event.target instanceof Element &&
-    event.target.matches('[data-large-title]')
-  ) {
-    titleScaleTransitions += 1;
-  }
-});
-
 const hooks: TestAppHooks = {
   rect: rectOf,
-  titleScaleTransitions: () => titleScaleTransitions,
   opacity(selector) {
     const element = document.querySelector(selector);
     return element ? Number(getComputedStyle(element).opacity) : null;
@@ -144,14 +130,6 @@ const hooks: TestAppHooks = {
     for (const animation of held.splice(0)) {
       animation.finish();
     }
-  },
-  async settleTitle() {
-    await Promise.allSettled(
-      document
-        .getAnimations()
-        .filter((animation) => animation instanceof CSSTransition)
-        .map((animation) => animation.finished),
-    );
   },
   async settle() {
     await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));

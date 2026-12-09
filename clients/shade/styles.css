@@ -239,13 +239,6 @@ html.theme-switching *::after {
   --list-nav-width: max(0px, calc(var(--ghost-safe-area-inset-left, 0px) - var(--list-safe-end)));
 }
 
-/* The heading, header overlap and scroll markers share this animated length. */
-@property --large-title-size {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 28px;
-}
-
 /* Admin's title scale and top spacing both follow the page area beside navigation. */
 .large-page-titles {
   --title-page-area: var(--page-area-width);
@@ -302,17 +295,6 @@ html.theme-switching *::after {
 }
 [data-list-page='large-title'] > :first-child {
   overflow-x: clip;
-}
-@media (prefers-reduced-motion: no-preference) {
-  [data-responsive-page] [data-list-page='list-page'] {
-    transition: --large-title-size 240ms ease-out;
-  }
-  [data-fit-title][data-fitted] {
-    transition: scale 240ms ease-out;
-  }
-  [data-responsive-page] [data-list-page='large-title'] {
-    transition: padding-top 240ms ease-out;
-  }
 }
 
 [data-responsive-page] .max-w-page:has([data-list-page='list-page']) {

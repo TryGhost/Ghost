@@ -196,7 +196,6 @@ describe('An app’s page beneath Admin’s chrome', () => {
         const selector = '[data-large-title]';
         await expect.poll(() => inApp('rect', selector)).not.toBeNull();
         await settleTransitions();
-        await inApp('settleTitle');
         const title = (await inApp('rect', selector))!;
         await expect.poll(() => inApp('opacity', selector)).toBe(1);
         const frame = appsScreen.frame().element().getBoundingClientRect();
@@ -237,7 +236,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
       }
     });
 
-    it('slides from the current Posts position and keeps its title level with the controls', async () => {
+    it('applies the new Posts title size at the start of the existing navigation slide', async () => {
       await page.viewport(1280, 720);
       onTestFinished(() => page.viewport(1280, 720));
       allowUnhandledRequests();
@@ -248,22 +247,6 @@ describe('An app’s page beneath Admin’s chrome', () => {
       const heading = page.getByRole('heading', { name: 'Posts' });
       await expect.element(heading).toBeVisible();
       await settleTransitions();
-      const title = heading.element();
-      const actions = document.querySelector('[data-page-header="actions"]')!;
-      const center = (element: Element) => {
-        const { top, height } = element.getBoundingClientRect();
-        return top + height / 2;
-      };
-      const offset = () => center(title) - center(actions);
-      const initialOffset = offset();
-      let largestDrift = 0;
-      let frame = 0;
-      const sample = () => {
-        largestDrift = Math.max(largestDrift, Math.abs(offset() - initialOffset));
-        frame = requestAnimationFrame(sample);
-      };
-      sample();
-      onTestFinished(() => cancelAnimationFrame(frame));
       const slides: Animation[] = [];
       onTestFinished(holdSlides(window, slides));
       for (const direction of ['pin', 'unpin']) {
@@ -274,16 +257,16 @@ describe('An app’s page beneath Admin’s chrome', () => {
           slide.currentTime = 0;
         }
         expect(heading.element().getBoundingClientRect().left, direction).toBeCloseTo(before, 0);
+        const firstFrameHeight = heading.element().getBoundingClientRect().height;
         for (const slide of slides.splice(0)) {
           slide.finish();
         }
         await settleTransitions();
+        expect(heading.element().getBoundingClientRect().height).toBeCloseTo(firstFrameHeight, 1);
       }
-      cancelAnimationFrame(frame);
-      expect(largestDrift).toBeLessThan(1);
     });
 
-    it('animates a longer title just enough to fit beside its actions and restores it when room returns', async () => {
+    it('fits the app title beside its actions at the start of the sidebar slide and restores it on unpin', async () => {
       await page.viewport(1050, 720);
       onTestFinished(() => page.viewport(1280, 720));
       await openApp(
@@ -296,16 +279,20 @@ describe('An app’s page beneath Admin’s chrome', () => {
       const title = () => inApp('rect', '[data-large-title]');
       await expect.poll(title).not.toBeNull();
       const before = (await title())!;
-      const transitions = await inApp('titleScaleTransitions');
+      await inApp('holdSlides');
       await userEvent.keyboard('{Control>}b{/Control}');
-      await expect.poll(() => inApp('titleScaleTransitions')).toBeGreaterThan(transitions);
+      await expect.poll(async () => (await inApp('slides')).length).toBeGreaterThan(0);
+      await inApp('seek', 0);
       const overlaps = async () => {
         const heading = (await title())!;
         const actions = (await inApp('rect', '[data-page-header="actions"]'))!;
         return heading.left + heading.width > actions.left - 1;
       };
-      await expect.poll(overlaps).toBe(false);
-      expect((await title())!.width).toBeLessThan(before.width);
+      expect(await overlaps()).toBe(false);
+      const pinnedWidth = (await title())!.width;
+      expect(pinnedWidth).toBeLessThan(before.width);
+      await inApp('endSlides');
+      expect((await title())!.width).toBeCloseTo(pinnedWidth, 1);
       await userEvent.keyboard('{Control>}b{/Control}');
       await expect.poll(async () => (await title())!.width).toBeCloseTo(before.width, 0);
     });
@@ -322,9 +309,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
         }),
       );
       await expect.poll(() => inApp('rect', '[data-large-title]')).not.toBeNull();
-      await inApp('settleTitle');
       const heading = (await inApp('rect', '[data-large-title]'))!;
-      expect(await inApp('titleScaleTransitions')).toBe(0);
       const column = (await inApp('rect', '[data-page-header="left"]'))!;
       const actions = (await inApp('rect', '[data-page-header="actions"]'))!;
       expect(heading.left + heading.width).toBeLessThan(actions.left);

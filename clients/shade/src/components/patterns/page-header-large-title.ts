@@ -20,8 +20,7 @@ export const PageHeaderLargeTitleContext = createContext<PageHeaderLargeTitle | 
 export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement | null) {
   useLayoutEffect(() => {
     const column = compact?.closest<HTMLElement>('[data-page-header="left"]');
-    const clip = title?.parentElement;
-    if (!title || !column || !compact || !clip) {
+    if (!title || !column || !compact) {
       return;
     }
     const fit = () => {
@@ -40,19 +39,11 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
       if (!room) {
         return;
       }
-      // A sidebar slide moves the controls into their new layout before the
-      // heading finishes resizing. Keep its paint inside the current title lane.
-      clip.style.setProperty('inline-size', `${room}px`);
       const scale = Math.min(1, Math.max(minimum, room / natural));
       if (natural * scale > room) {
         title.style.setProperty('--title-wrap-width', `${room / scale}px`);
       }
       title.style.setProperty('--title-scale', String(scale));
-      if (!title.hasAttribute('data-fitted')) {
-        // Commit the initial fit before enabling transitions for subsequent resizes.
-        title.getBoundingClientRect();
-        title.setAttribute('data-fitted', '');
-      }
     };
     fit();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
@@ -64,7 +55,6 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
     fonts?.addEventListener('loadingdone', fit);
     return () => {
       column.style.removeProperty('--compact-title-width');
-      title.removeAttribute('data-fitted');
       changes.disconnect();
       observer?.disconnect();
       fonts?.removeEventListener('loadingdone', fit);

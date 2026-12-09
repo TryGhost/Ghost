@@ -109,7 +109,7 @@ Open sheets from the right or the bottom. Admin's navigation is to the left of t
 
 Leave `admin7Design` at its default. It mirrors Admin's `admin7Design` Labs flag while Admin 7 rolls out; an app always gets the Admin 7 design.
 
-Inside a `Container size="page"`, a `ListPage` with a `PageHeader.Title` uses the same layout as Posts. In Admin 7’s desktop frame the title follows the width beside the navigation, growing as the sidebar unpins. As the available space changes, a longer title smoothly scales down to fit, then wraps if it still needs room. On scroll the sticky header takes over. `ShadeApp` uses the existing safe area automatically.
+Inside a `Container size="page"`, a `ListPage` with a `PageHeader.Title` uses the same layout as Posts. In Admin 7’s desktop frame the title follows the width beside the navigation, growing as the sidebar unpins. As the available space changes, a longer title scales down to fit, then wraps if it still needs room. On scroll the sticky header takes over. `ShadeApp` uses the existing safe area automatically.
 
 Don't use `Sidebar`. It's Admin's own navigation, which sits beside the app, so in an app it renders nothing and logs an error.
 

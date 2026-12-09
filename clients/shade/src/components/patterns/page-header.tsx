@@ -282,18 +282,16 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
           createPortal(
             <Stack data-page-header="large-title" gap="none">
               {aboveChildren}
-              <div className="max-w-full overflow-x-clip">
-                <H1
-                  ref={setLargeHeading}
-                  className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
-                  data-fit-title=""
-                  data-large-title=""
-                  // Inline, over Text's own line height
-                  style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}
-                >
-                  {headingChildren}
-                </H1>
-              </div>
+              <H1
+                ref={setLargeHeading}
+                className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
+                data-fit-title=""
+                data-large-title=""
+                // Inline, over Text's own line height
+                style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}
+              >
+                {headingChildren}
+              </H1>
               {subTextChildren}
             </Stack>,
             largeTitle.slot,
