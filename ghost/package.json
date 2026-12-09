@@ -135,7 +135,7 @@
     "@tryghost/nql-lang": "catalog:",
     "@tryghost/nql-string": "workspace:*",
     "@tryghost/parse-email-address": "workspace:*",
-    "@tryghost/prometheus-metrics": "5.0.12",
+    "@tryghost/prometheus-metrics": "5.0.13",
     "@tryghost/referrer-parser": "0.1.27",
     "@tryghost/request": "catalog:",
     "@tryghost/root-utils": "2.4.0",
