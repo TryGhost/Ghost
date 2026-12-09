@@ -366,21 +366,26 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     }
     // A link to a place in the page by its own href, which the base would resolve to the site
     function pageFragment(link) {
-        var match = /^[\\t\\n\\f\\r ]*#([\\s\\S]*)$/.exec(linkHref(link));
+        var match = /^[\\t\\n\\f\\r ]*#([\\s\\S]*?)[\\t\\n\\f\\r ]*$/.exec(linkHref(link));
         return match ? match[1] : null;
     }
     // The element with the fragment as its id, or else a link with it as its name
-    function scrollToFragment(fragment) {
-        var id = fragment;
-        try {
-            id = decodeURIComponent(id);
-        } catch (e) {}
-        if (!id) {
-            return;
-        }
-        var element = getElementById.call(doc, id) || Array.prototype.find.call(querySelectorAll.call(doc, 'a[name]'), function (anchor) {
+    function fragmentElement(id) {
+        return getElementById.call(doc, id) || Array.prototype.find.call(querySelectorAll.call(doc, 'a[name]'), function (anchor) {
             return getAttribute.call(anchor, 'name') === id;
         });
+    }
+    // As the browser finds it: as written, then decoded. An empty fragment, or \`top\` with no
+    // such element, is the top of the page.
+    function scrollToFragment(fragment) {
+        var decoded = fragment;
+        try {
+            decoded = decodeURIComponent(fragment);
+        } catch (e) {}
+        var element = fragment ? fragmentElement(fragment) || (decoded && fragmentElement(decoded)) : null;
+        if (!element && (!fragment || decoded.toLowerCase() === 'top')) {
+            element = documentElement.call(doc);
+        }
         if (element) {
             scrollIntoView.call(element, {behavior: 'smooth'});
         }
@@ -450,13 +455,8 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             return;
         }
         if (withoutHash(url) === withoutHash(page)) {
-            var id = url.hash.slice(1);
-            try {
-                id = decodeURIComponent(id);
-            } catch (e) {}
-            var element = getElementById.call(doc, id);
-            if (element) {
-                scrollIntoView.call(element, {behavior: 'smooth'});
+            if (url.href.indexOf('#') !== -1) {
+                scrollToFragment(url.hash.slice(1));
             }
             return;
         }

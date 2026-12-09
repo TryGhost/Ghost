@@ -425,6 +425,27 @@ describe('the preview helper', () => {
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
   });
 
+  it('scrolls to a place in the page that a link goes to, by name or to the top', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body style="margin: 0">
+        <div style="height: 1000px">
+          <a id="to-named" href="#named">Named</a>
+          <a id="to-top" href="#top">Top</a>
+        </div>
+        <a name="named" style="display: block; height: 2000px"></a>
+      </body></html>`,
+      { interactive: true, style: 'height: 200px' },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const win = frame.contentWindow!;
+
+    click(frame, 'to-named');
+    await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
+    click(frame, 'to-top');
+    await expect.poll(() => Math.round(win.scrollY)).toBe(0);
+    expect(navigations(messages)).toEqual([]);
+  });
+
   it('opens a link to another site in a tab of its own on a plain click', async () => {
     const { frame, messages, loaded } = load(
       '<!doctype html><html><body><a id="other" href="https://example.com/page/">Other</a></body></html>',
@@ -795,11 +816,16 @@ describe('the preview helper', () => {
       `<!doctype html><html><body style="margin: 0">
         <div style="height: 1000px">
           <a id="by-id" href="#later">Later</a>
-          <a href="#named">Named</a>
+          <a href="#named ">Named</a>
+          <a href="#a%20b">Encoded</a>
+          <a href="#">Top</a>
+          <a href="#TOP">Top by name</a>
           <a href="#nowhere">Nowhere</a>
         </div>
         <div id="later" style="height: 1000px"></div>
         <a name="named" style="display: block; height: 1000px"></a>
+        <div id="a%20b" style="height: 1000px"></div>
+        <div id="a b" style="height: 1000px"></div>
       </body></html>`,
       {
         interactive: true,
@@ -817,7 +843,15 @@ describe('the preview helper', () => {
     await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
     await email.getByRole('link', { name: 'Named' }).click();
     await expect.poll(() => Math.round(win.scrollY)).toBe(2000);
-    win.scrollTo(0, 0);
+    // The fragment as written comes before the one decoded
+    await email.getByRole('link', { name: 'Encoded' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(3000);
+    await email.getByRole('link', { name: 'Top', exact: true }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(0);
+    await email.getByRole('link', { name: 'Later' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
+    await email.getByRole('link', { name: 'Top by name' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(0);
     await email.getByRole('link', { name: 'Nowhere' }).click();
     expect(
       frame
