@@ -91,7 +91,10 @@ type PreviewFrameProps = {
    * client, and none is followed in the frame. Fixed for the frame's life.
    */
   linksInNewTab?: boolean;
-  /** Runs none of the page's own scripts, as in an email client. Fixed for the frame's life. */
+  /**
+   * Runs none of the page's own scripts and shows no frames or plugins, as in an email client.
+   * Fixed for the frame's life.
+   */
   withoutScripts?: boolean;
   /** Where the page starts scrolled to. */
   scrollY?: number;

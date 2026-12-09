@@ -183,7 +183,7 @@ describe('preparePreviewDocument', () => {
     expect(parse(prepared).compatMode).toBe('CSS1Compat');
   });
 
-  it('lets only the helper run in a page that runs none of its own scripts', () => {
+  it('lets only the helper run, and shows no frames or plugins, in a page that runs none of its own scripts', () => {
     const page =
       '<!doctype html><html><head><title>T</title><script>1</script></head><body><script>2</script></body></html>';
     const prepared = preparePreviewDocument(page, {
@@ -196,9 +196,10 @@ describe('preparePreviewDocument', () => {
     const doc = parse(prepared);
     const policy = doc.head.firstElementChild!;
     expect(policy.getAttribute('http-equiv')).toBe('Content-Security-Policy');
-    const nonce = /^script-src 'nonce-([A-Za-z0-9+/=]{24})'$/.exec(
-      policy.getAttribute('content')!,
-    )?.[1];
+    const nonce =
+      /^script-src 'nonce-([A-Za-z0-9+/=]{24})'; object-src 'none'; frame-src 'none'$/.exec(
+        policy.getAttribute('content')!,
+      )?.[1];
     expect(nonce).toBeDefined();
     expect(policy.nextElementSibling?.tagName).toBe('BASE');
     const [helper, ...pageScripts] = Array.from(doc.querySelectorAll('script'));

@@ -48,7 +48,10 @@ export type PreviewOptions = {
    * client, and no click takes the frame anywhere.
    */
   linksInNewTab?: boolean;
-  /** Runs none of the page's own scripts, only the helper, as in an email client. */
+  /**
+   * Runs none of the page's own scripts, only the helper, and shows no frames or plugins, as in an
+   * email client.
+   */
   withoutScripts?: boolean;
   /** Reports the page's height once it has loaded and whenever it changes. */
   reportHeight?: boolean;
@@ -464,7 +467,7 @@ export function preparePreviewDocument(html: string, options: PreviewOptions): s
   const nonce = options.withoutScripts ? createNonce() : null;
   const added =
     (nonce
-      ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'">`
+      ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; object-src 'none'; frame-src 'none'">`
       : '') +
     `<base href="${escapeAttribute(baseUrl)}">` +
     `<script${nonce ? ` nonce="${nonce}"` : ''}>${HELPER_SOURCE}(${toScriptValue(options.adminOrigin)}, ${toScriptValue(helperOptions)});</script>` +

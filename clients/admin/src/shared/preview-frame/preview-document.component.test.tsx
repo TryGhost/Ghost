@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { fakeFrameOrigin } from '@test-utils/acceptance';
 import stylesheetUrl from '@/element-styles.css?url';
 import { PREVIEW_MESSAGE_KEY, preparePreviewDocument, toPreviewCommand } from './preview-document';
 
@@ -581,6 +582,34 @@ describe('the preview helper', () => {
     await expect.poll(() => heights(without.messages)).toEqual([700]);
     // Only a page asked for its height measures itself
     expect(heights(withScripts.messages)).toEqual([]);
+  });
+
+  it('shows no frames in a page that runs none of its own scripts', async () => {
+    await fakeFrameOrigin(
+      'https://frame.example',
+      `<!doctype html><script>for (var t = window.parent; ; t = t.parent) { t.postMessage({framed: location.pathname}, '*'); if (t === t.parent) break; }</script>`,
+    );
+    const framed: string[] = [];
+    window.addEventListener(
+      'message',
+      (event: MessageEvent<{ framed?: string } | null>) => {
+        if (event.data?.framed) {
+          framed.push(event.data.framed);
+        }
+      },
+      { signal: listeners.signal },
+    );
+    const page = (path: string) =>
+      `<!doctype html><html><body><iframe src="https://frame.example${path}"></iframe></body></html>`;
+
+    const withScripts = load(page('/with-scripts'));
+    const without = load(page('/without-scripts'), { withoutScripts: true });
+    await expect.poll(withScripts.loaded, { timeout: 10000 }).toBeTruthy();
+    await expect.poll(without.loaded, { timeout: 10000 }).toBeTruthy();
+    await expect.poll(() => framed).toEqual(['/with-scripts']);
+    await wait(500);
+
+    expect(framed).toEqual(['/with-scripts']);
   });
 
   it('reports the height again as the page grows', async () => {
