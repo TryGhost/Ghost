@@ -58,8 +58,8 @@ own. Errors from `fn` are swallowed.
 chains timers for dates beyond `setTimeout`'s limit of about 24.8 days. The
 caller builds the timer and owns it, so each timer's schedule is its own.
 
-`fireAndForget(fn)` calls `fn` and ignores what happens: it returns nothing,
-and discards a returned value, a thrown error and a rejected promise alike.
+`fireAndForget(fn)` calls `fn` and returns nothing. It discards what `fn`
+returns, and it swallows a thrown error or a rejected promise.
 
 ### Collections
 
@@ -71,20 +71,18 @@ consumers can be typed as `ReadonlyMap`.
 
 ### Errors
 
-`errify(value)` returns `value` when it is an `Error`, and an `Error` with an
-empty message for `null` or `undefined`. For an object with a `message`
-property it uses that property in place of the value. It turns the value or
-property into the message with `String()`, or, when that throws, with
-`Object.prototype.toString`, which gives a tag such as `[object Object]` or
-`[object Array]`. It does not catch an error thrown while reading `message`, or
-by a `Symbol.toStringTag` getter in that fallback: `errify` throws it.
+`errify(value)` turns a caught value into an `Error`. It returns an `Error` as
+it is, gives `null` and `undefined` an `Error` with an empty message, and wraps
+any other value in a new `Error` whose message comes from the value's `message`
+property or its string form. A value whose property reads or string conversion
+throw can make `errify` throw too.
 
-`unreachable(value, what)` throws an `InternalServerError` naming `what` and
-the value. Call it where the types rule a value out, such as the `default` of
-a `switch` over every member of a union. It only compiles while `value` is
-`never`, so a new member of the union becomes a type error in each `switch`
-that does not handle it. At runtime only a JavaScript caller or data that does
-not match its type reaches it.
+`unreachable(value, what)` is for a value its type rules out, such as in the
+`default` case of a `switch` that handles every member of a union. The call
+only compiles while `value` is `never`, so a `switch` that misses a member of
+the union fails to compile. At runtime it throws an `InternalServerError` that
+names `what` and shows the value. If showing the value throws, that error is
+thrown instead.
 
 ### Functions
 
@@ -97,25 +95,22 @@ for values derived from state that changes: it has no invalidation.
 
 ### Objects
 
-`camelKeys(row)` and `snakeKeys(model)` map an object's top-level keys between
-`snake_case` and `camelCase`. Values are copied by reference and keep their
-types, and the `CamelKeys<T>` and `SnakeKeys<T>` types, built on `SnakeToCamel`
-and `CamelToSnake`, describe the result. Staying flat keeps branded primitives
-and nested shapes as they are.
+`camelKeys(row)` and `snakeKeys(model)` copy an object's own enumerable
+string-keyed properties into a new object, renaming each key between
+`snake_case` and `camelCase`. Values are copied by reference, not converted.
+They rename by ASCII letters: `camelKeys()` replaces an underscore followed by
+a lowercase ASCII letter with that letter in upper case, and `snakeKeys()`
+replaces an uppercase ASCII letter with an underscore and that letter in lower
+case.
 
-`camelKeys()` converts only an underscore followed by a lowercase letter, so
-`member_id` becomes `memberId` but `line_2` stays `line_2`. The `CamelKeys` type
-drops every underscore and types that key as `line2`, so the type is only right
-for keys where each underscore comes before a lowercase letter.
-
-`snakeKeys()` puts an underscore before each ASCII uppercase letter and leaves
-digits alone, as `SnakeKeys` does, so `line2` stays `line2`. The `SnakeKeys`
-type also splits other uppercase letters, which `snakeKeys()` leaves as they
-are: it types `Éclair` as `_éclair`, but the key stays `Éclair`.
+The `CamelKeys<T>` and `SnakeKeys<T>` types, built on `SnakeToCamel` and
+`CamelToSnake`, type the result and keep each value's type. For keys outside
+those rules, such as a digit after an underscore or a non-ASCII letter, the
+types can differ from the runtime keys.
 
 `deepFreeze(value)` freezes a plain-data tree in place and returns it typed
-read-only. It leaves an already-frozen subtree alone, so use it only on a
-structure nothing else holds.
+read-only. A subtree that is already frozen is left as it is, children
+included.
 
 ### Security
 
