@@ -1,10 +1,17 @@
 import { defineModule } from '#support/module';
 import { createAuth, type CreateAuthDeps, type GhostAuth } from './create-auth';
+import type { DEVICE_VERIFICATION_ERROR_CODES } from './plugins/device-verification';
+import type { STAFF_LIFECYCLE_ERROR_CODES } from './plugins/staff-lifecycle';
 
 export type { CreateAuthDeps, GhostAuth } from './create-auth';
 export type { DeviceVerificationCode } from './plugins/device-verification';
 export type { StaffStatuses } from './plugins/staff-lifecycle';
 export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
+
+/** The error codes device verification throws, which Ghost's session controller maps */
+export type DeviceVerificationErrorCodes = typeof DEVICE_VERIFICATION_ERROR_CODES;
+/** The error codes staff lifecycle throws, which Ghost's session controller maps */
+export type StaffLifecycleErrorCodes = typeof STAFF_LIFECYCLE_ERROR_CODES;
 
 /**
  * Staff authentication under `auth:engine: better-auth`, as a shared module: bootstrap gathers its

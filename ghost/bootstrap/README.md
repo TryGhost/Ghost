@@ -198,10 +198,13 @@ Auth only in part, because they match `ghost/shared/`:
   so that file may call `defineModule`.
 - `shared-modules-started-by-bootstrap` also protects its `index.ts`: only
   bootstrap imports it at runtime, and other code imports its types.
-- `shared-modules-through-index` does not check it. Core's
-  `session-controller.ts` still imports the plugins' error codes directly.
-- `shared-modules-receive-dependencies` does not check it. Its files still
-  import Core code: `plugins/app-clients.ts` imports `lib/db-types/json`.
+- `shared-modules-through-index` does not check it. Core already reaches the
+  module's files only through type imports of its `index.ts`, as the rule
+  will require once they move. The Core files that stay beside them, listed
+  in its [README](../core/server/auth/better-auth/README.md), are not part of
+  the module.
+- `shared-modules-receive-dependencies` does not check it. The module's files
+  already import no Core code: bootstrap passes in the Core values they use.
 
 ## What belongs here
 
