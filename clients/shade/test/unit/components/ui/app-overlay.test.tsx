@@ -237,7 +237,7 @@ describe('a dialog in an app’s overlay', () => {
       expect(fake.holds.map((hold) => hold.element)).toEqual([right]);
       const reports = error.mock.calls.filter(([message]) => String(message).startsWith('Shade:'));
       expect(reports.length).toBe(1);
-      expect(reports[0][0]).toContain(`from the ${side}`);
+      expect(reports[0][0]).toContain(`side="${side}"`);
       expect(reports[0][0]).toContain('side="right" or side="bottom"');
       error.mockRestore();
     },
@@ -263,7 +263,7 @@ describe('a dialog in an app’s overlay', () => {
       await act(async () => setSafeArea(document, '0px'));
       await waitFor(() => expect(screen.queryByTestId('refused')).toBeNull());
       expect(error).toHaveBeenCalledWith(
-        expect.stringContaining(`a sheet can't open from the ${side}`),
+        expect.stringContaining(`side="${side}" is unsupported in Ghost apps`),
       );
       error.mockRestore();
     },

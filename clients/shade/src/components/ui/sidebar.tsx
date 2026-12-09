@@ -154,9 +154,7 @@ const Sidebar = React.forwardRef<
       if (inApp && !reported.current) {
         reported.current = true;
         // eslint-disable-next-line no-console
-        console.error(
-          "Shade: Sidebar is Ghost Admin's own navigation, so it doesn't render in a Ghost app.",
-        );
+        console.error('Shade: Sidebar is unavailable in Ghost apps.');
       }
     }, [inApp]);
 

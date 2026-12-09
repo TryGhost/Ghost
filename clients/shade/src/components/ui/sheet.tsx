@@ -83,7 +83,7 @@ const SheetContent = React.forwardRef<
       reported.current = true;
       // eslint-disable-next-line no-console
       console.error(
-        `Shade: a sheet can't open from the ${side} in a Ghost app, so this one won't open. Use side="right" or side="bottom".`,
+        `Shade: Sheet side="${side}" is unsupported in Ghost apps. Use side="right" or side="bottom".`,
       );
     }
   }, [refused, side]);
