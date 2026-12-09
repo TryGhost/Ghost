@@ -20,14 +20,11 @@ export const PageHeaderLargeTitleContext = createContext<PageHeaderLargeTitle | 
 export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement | null) {
   useLayoutEffect(() => {
     const column = compact?.closest<HTMLElement>('[data-page-header="left"]');
-    if (!title || !column || !compact) {
+    const clip = title?.parentElement;
+    if (!title || !column || !compact || !clip) {
       return;
     }
     const fit = () => {
-      const room = column.clientWidth;
-      if (!room) {
-        return;
-      }
       title.style.removeProperty('--title-wrap-width');
       const natural = title.offsetWidth;
       if (!natural) {
@@ -36,6 +33,16 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
       const minimum =
         parseFloat(getComputedStyle(compact).fontSize) /
         parseFloat(getComputedStyle(title).fontSize);
+      // A short title needs only its own compact width. For long titles keep a
+      // readable minimum, so a group of wide actions can wrap to the next row.
+      column.style.setProperty('--compact-title-width', `${natural * minimum}px`);
+      const room = column.clientWidth;
+      if (!room) {
+        return;
+      }
+      // A sidebar slide moves the controls into their new layout before the
+      // heading finishes resizing. Keep its paint inside the current title lane.
+      clip.style.setProperty('inline-size', `${room}px`);
       const scale = Math.min(1, Math.max(minimum, room / natural));
       if (natural * scale > room) {
         title.style.setProperty('--title-wrap-width', `${room / scale}px`);
@@ -56,6 +63,7 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
     const fonts = title.ownerDocument.fonts;
     fonts?.addEventListener('loadingdone', fit);
     return () => {
+      column.style.removeProperty('--compact-title-width');
       title.removeAttribute('data-fitted');
       changes.disconnect();
       observer?.disconnect();

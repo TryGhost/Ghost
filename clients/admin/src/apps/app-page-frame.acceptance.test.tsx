@@ -237,8 +237,8 @@ describe('An app’s page beneath Admin’s chrome', () => {
       }
     });
 
-    it('keeps the Posts heading in place on the first frame of pinning and unpinning', async () => {
-      await page.viewport(1050, 720);
+    it('slides from the current Posts position and keeps its title level with the controls', async () => {
+      await page.viewport(1280, 720);
       onTestFinished(() => page.viewport(1280, 720));
       allowUnhandledRequests();
       await renderAdminApp('/posts', {
@@ -248,6 +248,22 @@ describe('An app’s page beneath Admin’s chrome', () => {
       const heading = page.getByRole('heading', { name: 'Posts' });
       await expect.element(heading).toBeVisible();
       await settleTransitions();
+      const title = heading.element();
+      const actions = document.querySelector('[data-page-header="actions"]')!;
+      const center = (element: Element) => {
+        const { top, height } = element.getBoundingClientRect();
+        return top + height / 2;
+      };
+      const offset = () => center(title) - center(actions);
+      const initialOffset = offset();
+      let largestDrift = 0;
+      let frame = 0;
+      const sample = () => {
+        largestDrift = Math.max(largestDrift, Math.abs(offset() - initialOffset));
+        frame = requestAnimationFrame(sample);
+      };
+      sample();
+      onTestFinished(() => cancelAnimationFrame(frame));
       const slides: Animation[] = [];
       onTestFinished(holdSlides(window, slides));
       for (const direction of ['pin', 'unpin']) {
@@ -263,6 +279,8 @@ describe('An app’s page beneath Admin’s chrome', () => {
         }
         await settleTransitions();
       }
+      cancelAnimationFrame(frame);
+      expect(largestDrift).toBeLessThan(1);
     });
 
     it('animates a longer title just enough to fit beside its actions and restores it when room returns', async () => {
