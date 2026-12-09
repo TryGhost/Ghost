@@ -63,7 +63,12 @@ export function heldByPost(
   read: Capability,
   named: Readonly<Record<string, true>> = NAMED,
 ): Groups {
-  return { own: own.pick(named), scopes: { [read]: own.shape, ...scopes } };
+  const { [read]: withRead = {}, ...others } = scopes;
+
+  return {
+    own: own.pick(named),
+    scopes: { [read]: { ...own.shape, ...merged(own.shape, withRead) }, ...others },
+  };
 }
 
 /**

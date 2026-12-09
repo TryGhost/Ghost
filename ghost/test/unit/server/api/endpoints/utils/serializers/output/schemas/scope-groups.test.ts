@@ -21,7 +21,10 @@ import {
   postSchema,
 } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/posts';
 import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
-import { withScopes } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/scope-groups';
+import {
+  heldByPost,
+  withScopes,
+} from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/scope-groups';
 
 const staff: Reader = { api: 'admin', scopes: 'unlimited' };
 const contentApi: Reader = { api: 'content', scopes: 'unlimited' };
@@ -218,6 +221,25 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
     for (const name of Object.keys(contentPosts.relationsOf(records))) {
       assert(Object.hasOwn(POST_RELATIONS, name), name);
     }
+  });
+
+  it("merges a group under a resource's read key into the rest of its record, never replacing it", function () {
+    const own = z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      slug: z.string(),
+      bio: z.string(),
+    });
+    const held = heldByPost({ own, scopes: { 'tag:read': { note: z.string() } } }, 'tag:read');
+
+    assert.deepEqual(keysOf(withScopes(holding('post:read'), held)), ['id', 'name', 'slug']);
+    assert.deepEqual(keysOf(withScopes(holding('tag:read'), held)), [
+      'bio',
+      'id',
+      'name',
+      'note',
+      'slug',
+    ]);
   });
 
   describe('keysOpeningPost', function () {
