@@ -194,7 +194,7 @@ function checkOrphanedFolders(safeVersion: SafeVersion): string | null {
 }
 
 /**
- * Check 2: New migration files in this PR must be placed in a folder that is
+ * Check 3: New migration files in this PR must be placed in a folder that is
  * strictly greater than the last published stable version's minor.
  *
  * knex-migrator filters migrations by the installed Ghost version's
@@ -262,7 +262,59 @@ function checkStalePlacements(
 }
 
 /**
- * Check 3: Init scripts must not be added, removed or renamed. A new one can
+ * The folder that migrations in `versions/next` are recorded under: the minor
+ * that a minor release would cut from the package version. A prerelease of
+ * `X.Y.0` is released as `X.Y.0`, and every other version moves to the minor after it.
+ *
+ * This is `nextMigrationsVersion()` in tools/scripts/release/next-migrations.ts
+ * without semver, because this script runs in CI before dependencies are
+ * installed. A test keeps the two equal.
+ *
+ * Examples:
+ *   6.82.1-rc.0 → 6.83
+ *   6.83.0-rc.0 → 6.83
+ *   6.82.0      → 6.83
+ */
+export function nextMigrationsFolder(packageVersion: string): string {
+  const match = packageVersion.match(/^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/);
+  if (!match) {
+    throw new Error(`Unable to parse version from ${PACKAGE_JSON_PATH}: ${packageVersion}`);
+  }
+  const [, major, minor, patch, prerelease] = match;
+  return prerelease && patch === '0' ? `${major}.${minor}` : `${major}.${Number(minor) + 1}`;
+}
+
+/**
+ * Check 2: `versions/next` must not hold migrations while the numbered folder
+ * they are recorded under exists. knex-migrator would record both under the
+ * same version, so it refuses to run. The numbered folder is from before
+ * `versions/next` was in use, or was made by hand.
+ *
+ * @param versionFolders - the names in the versions directory
+ * @param nextHasMigrations - whether versions/next holds a file that is not a dot file
+ * @param packageVersion - the version in ghost/package.json
+ */
+export function checkNextFolderCollision(
+  versionFolders: string[],
+  nextHasMigrations: boolean,
+  packageVersion: string,
+): string | null {
+  if (!nextHasMigrations) {
+    return null;
+  }
+  const folder = nextMigrationsFolder(packageVersion);
+  if (!versionFolders.includes(folder)) {
+    return null;
+  }
+  return (
+    `Unreleased migrations found in both versions/next and versions/${folder}.\n` +
+    `Move the migrations in versions/${folder} into versions/next and delete the folder. ` +
+    'They stay recorded under the same version, so they do not run again.'
+  );
+}
+
+/**
+ * Check 4: Init scripts must not be added, removed or renamed. A new one can
  * mark pending versioned migrations as applied on upgrade without running
  * them, and test DB builders skip the existing two by position. Editing a
  * script in place, or converting it between .js and .ts, is fine.
@@ -333,7 +385,19 @@ function main() {
     errors.push(orphanedError);
   }
 
-  // Check 2: Stale placements (needs git context, only on PRs).
+  // Check 2: versions/next beside the folder its migrations are recorded under (no git context needed)
+  const versionsDir = path.resolve(import.meta.dirname, '../../../', MIGRATIONS_PATH);
+  const nextDir = path.join(versionsDir, 'next');
+  const collisionError = checkNextFolderCollision(
+    fs.readdirSync(versionsDir),
+    fs.existsSync(nextDir) && fs.readdirSync(nextDir).some((file) => !file.startsWith('.')),
+    safeVersion.raw,
+  );
+  if (collisionError) {
+    errors.push(collisionError);
+  }
+
+  // Check 3: Stale placements (needs git context, only on PRs).
   // `pull_request.base.sha` (PR_BASE_SHA) freezes when the event fires and goes
   // stale as the base branch moves on; prefer the live tip of the base ref,
   // which this job's workflow fetches right before running.
