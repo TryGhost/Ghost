@@ -133,19 +133,6 @@ describe('useGetPrivateSiteGrant', () => {
     });
   });
 
-  it('rejects when Ghost has no grants endpoint, and asks only once', async () => {
-    await withMockFetch(
-      { status: 404, ok: false, json: { errors: [{ message: 'Resource not found' }] } },
-      async (mock) => {
-        const result = renderGetGrant();
-
-        await expect(result.current()).rejects.toBeInstanceOf(APIError);
-        await expect(result.current()).rejects.toBeInstanceOf(APIError);
-        expect(mock.calls).toHaveLength(1);
-      },
-    );
-  });
-
   it('rejects a response that is not a list of grants, and asks again next time', async () => {
     await withMockFetch(
       {
@@ -162,7 +149,7 @@ describe('useGetPrivateSiteGrant', () => {
     );
   });
 
-  it('asks again after a request fails another way', async () => {
+  it('asks again after a request fails', async () => {
     await withMockFetch(
       { status: 500, ok: false, json: { errors: [{ message: 'Internal server error' }] } },
       async (mock) => {

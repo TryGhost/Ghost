@@ -26,6 +26,6 @@ export function fetchFrontendPreview(
     method: 'POST',
     headers,
     mode: 'cors',
-    credentials: access.kind === 'session' ? 'include' : 'omit',
+    credentials: 'omit',
   }).then((response) => response.text());
 }

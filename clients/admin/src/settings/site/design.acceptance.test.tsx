@@ -237,13 +237,13 @@ describe('Design settings', () => {
       await expect.poll(visiblePages).toEqual([siteUrl()]);
     });
 
-    it('fetches the preview with cookies when Ghost gives no grants', async () => {
+    it('fetches the preview with no grant and no cookies when the grant request fails', async () => {
       const { homepagePreview } = fakeDesignWorld();
       fakeAdminEndpoint(
         'GET',
         '/settings/private_site_grants/',
-        { errors: [{ message: 'Resource not found' }] },
-        { status: 404 },
+        { errors: [{ message: 'Internal server error' }] },
+        { status: 500 },
       );
       await renderAdminApp('/settings/design/edit', {
         labs: { isolatedPreviews: true },
@@ -252,7 +252,7 @@ describe('Design settings', () => {
       });
 
       await expect(homepagePreview).toHaveRequestedPreview({ custom: '{}' });
-      expect(homepagePreview.requests[0]).toMatchObject({ grant: null, credentials: 'include' });
+      expect(homepagePreview.requests[0]).toMatchObject({ grant: null, credentials: 'omit' });
       await expect.poll(visiblePages).toEqual([siteUrl()]);
     });
   });
