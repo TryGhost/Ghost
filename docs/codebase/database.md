@@ -148,10 +148,11 @@ table's columns in a row type of your own: a column that is renamed or removed
 in `schema.ts` then fails to compile where a write names it.
 
 - A read returns `StoredRow<'gift_links'>`: every column as the database
-  returns it, before anything parses it. SQLite and MySQL return dates and
-  booleans differently, so read them through `DbDate`, from
-  [`server/lib/db-types/date.ts`](../../ghost/core/server/lib/db-types/date.ts),
-  and `DbBoolean`, from
+  returns it, before anything parses it. SQLite and MySQL return dates
+  differently, so read them through `DbDate`, from
+  [`server/lib/db-types/date.ts`](../../ghost/core/server/lib/db-types/date.ts).
+  A boolean column can come back as `0` and `1`, so read it through
+  `DbBoolean`, from
   [`#support/database`](../../framework/support/README.md#database). A column
   that holds JSON is the JSON text; `DbJson`, also from `#support/database`,
   reads it against a schema. A column that lists its values with `isIn` reads
