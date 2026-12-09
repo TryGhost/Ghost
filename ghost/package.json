@@ -217,7 +217,7 @@
     "moment-timezone": "catalog:",
     "mppx": "catalog:",
     "multer": "2.5.0",
-    "mysql2": "3.25.0",
+    "mysql2": "3.26.4",
     "nconf": "0.13.0",
     "node-html-markdown": "catalog:",
     "nodemailer": "catalog:",
