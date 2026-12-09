@@ -12,8 +12,10 @@ import {
   firstListedBy,
   readRequestFor,
   readsFor,
+  reloadTiers,
   removeAppTokens,
   scopesFor,
+  seedRelations,
   appTokens,
   captureStatements,
   readsIn,
@@ -120,14 +122,21 @@ type Mutation =
     }
   | { kind: 'delete rows'; table: TableName };
 
+// Ghost refuses to read a tier whose type disagrees with its currency, prices and trial days, a
+// state it never stores. So only paid tiers change, never a tier's type, and a currency only to
+// another currency code.
+const CURRENCIES = ['usd', 'eur', 'gbp'];
+const isCurrency = ({ table, column }: Column) => table === 'products' && column === 'currency';
+
 /** A change to data the request's scopes keep from an app. */
 function mutationFor(column: Column): fc.Arbitrary<Mutation> {
   const { table, column: name } = column;
   const options: fc.Arbitrary<Mutation>[] = [];
-  if (column.isIn) {
+  const values = isCurrency(column) ? CURRENCIES : column.isIn;
+  if (values) {
     options.push(
       fc
-        .constantFrom(...column.isIn)
+        .constantFrom(...values)
         .map((value) => ({ kind: 'set', table, column: name, to: 'value', value })),
     );
   } else if (column.type === 'boolean') {
@@ -157,7 +166,7 @@ function mutationFor(column: Column): fc.Arbitrary<Mutation> {
         .map((value) => ({ kind: 'set', table, column: name, to: 'text', value })),
     );
   }
-  if (column.nullable) {
+  if (column.nullable && !isCurrency(column)) {
     options.push(fc.constant({ kind: 'set', table, column: name, to: 'null' }));
   }
   return fc.oneof(...options);
@@ -166,13 +175,14 @@ function mutationFor(column: Column): fc.Arbitrary<Mutation> {
 /** The tables each route reads with every scope and include, filled in before the properties run. */
 const READ_BY_ROUTE = new Map<string, Set<string>>();
 
-// The staff list is sorted by when each staff user was last seen, which the known gap below pins.
-// Remove this with that test.
-const KNOWN_GAP_COLUMNS = new Set(['users.last_seen']);
+// Default orders on hidden fields, which the known gaps below pin: the staff list by when each
+// staff user was last seen, and a post's tiers by their monthly price. Remove each with its test.
+const KNOWN_GAP_COLUMNS = new Set(['users.last_seen', 'products.monthly_price']);
 
 function mutationsFor(request: Request): fc.Arbitrary<Mutation[]> {
   const hidden = hiddenColumns(request.scopes).filter(
-    ({ table, column }) => !KNOWN_GAP_COLUMNS.has(`${table}.${column}`),
+    ({ table, column }) =>
+      !KNOWN_GAP_COLUMNS.has(`${table}.${column}`) && `${table}.${column}` !== 'products.type',
   );
   const leaves = hiddenLeafTables(request.scopes);
   // Data the route reads is where a leak can come from, but the schema's other columns stay in
@@ -220,9 +230,11 @@ async function apply(
   if (mutation.kind === 'delete rows') {
     await knex.raw('create table ?? as select * from ??', [backup, table]);
     await knex(table).del();
+    reloadTiers();
     return async () => {
       await knex.raw('insert into ?? select * from ??', [table, backup]);
       await knex.schema.dropTable(backup);
+      reloadTiers();
     };
   }
   const { column } = mutation;
@@ -239,7 +251,9 @@ async function apply(
   }[mutation.to];
   await knex(table)
     .modify((query: any) => table === 'users' && query.whereNot('id', actingUserId))
+    .modify((query: any) => table === 'products' && query.where({ type: 'paid' }))
     .update({ [column]: to });
+  reloadTiers();
   return async () => {
     await knex.raw('update ?? join ?? as backup on ??.?? = backup.?? set ??.?? = backup.??', [
       table,
@@ -252,6 +266,7 @@ async function apply(
       column,
     ]);
     await knex.schema.dropTable(backup);
+    reloadTiers();
   };
 }
 
@@ -277,17 +292,9 @@ describe.skipIf(!isBetterAuth)(
         'clicks',
         'feedback',
       );
-      // One post holds every relation: an email, a newsletter, tiers, tags and a revision
-      const postId = fixtureManager.get('emails', 0).post_id;
-      const tier = await knex()('products').where({ type: 'paid' }).first('id');
-      await knex()('posts')
-        .where({ id: postId })
-        .update({ newsletter_id: fixtureManager.get('newsletters', 0).id, visibility: 'tiers' });
-      await knex()('posts_products').insert({
-        id: 'a1b2c3d4e5f6a1b2c3d4e5f6',
-        post_id: postId,
-        product_id: tier.id,
-        sort_order: 0,
+      await seedRelations(knex(), {
+        id: fixtureManager.get('emails', 0).post_id,
+        newsletterId: fixtureManager.get('newsletters', 0).id,
       });
 
       const every = [...APP_PERMISSION_KEYS];
@@ -598,6 +605,20 @@ describe.skipIf(!isBetterAuth)(
             },
           ]),
         { message: /^users\/ changed with hidden data:/ },
+      );
+    });
+
+    // A post lists the site's tiers in order of their monthly price, which a reader without
+    // product:read can't read. Closed when Ghost orders them for such a reader by fields it can
+    // read, which the filter and sort check in BER-4141 has to settle with the staff list's order.
+    // Remove `products.monthly_price` from KNOWN_GAP_COLUMNS then.
+    it('lists a post’s tiers in the same order whatever their prices', async function () {
+      await assert.rejects(
+        () =>
+          property({ ...posts, include: ['tiers'] }, [
+            { kind: 'set', table: 'products', column: 'monthly_price', to: 'null' },
+          ]),
+        { message: /^posts\/\?include=tiers changed with hidden data:/ },
       );
     });
 

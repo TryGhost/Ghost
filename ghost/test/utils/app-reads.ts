@@ -79,13 +79,30 @@ const POSTS: Reads = {
   ],
 };
 const TAGS: Reads = { columns: { tags: '*', posts_tags: '*' }, rows: ['tags', 'posts_tags'] };
-// Stripe's price ids are Ghost's link to Stripe, not part of a tier
+// A tier as a visitor sees it: its benefits by name, and what its members must give, with the
+// member field each answer is saved into while members can read that field. Stripe's price ids
+// are Ghost's link to Stripe, not part of a tier.
 const TIERS: Reads = {
   columns: {
     products: allBut('products', 'monthly_price_id', 'yearly_price_id'),
     posts_products: '*',
+    benefits: ['name'],
+    products_benefits: '*',
+    tier_requirements: ['requirement', 'tier_scope', 'countries'],
+    tier_requirement_tiers: '*',
+    members_metafield_bindings: ['port', 'metafield_namespace', 'metafield_key'],
+    members_metafields: ['namespace', 'key', 'status', 'member_access'],
   },
-  rows: ['products', 'posts_products'],
+  rows: [
+    'products',
+    'posts_products',
+    'benefits',
+    'products_benefits',
+    'tier_requirements',
+    'tier_requirement_tiers',
+    'members_metafield_bindings',
+    'members_metafields',
+  ],
 };
 const NEWSLETTERS: Reads = { columns: { newsletters: '*' }, rows: ['newsletters'] };
 const STAFF: Reads = {
@@ -202,18 +219,27 @@ type ColumnDefinition = {
   validations?: { isIn?: readonly (readonly string[])[] };
 };
 
+type ForeignKey = { columns: string[]; references: { table: string; columns: string[] } };
+
 function columnsOf(table: TableName): string[] {
   return Object.keys(schema[table]).filter((key) => !key.startsWith('@@'));
 }
 
-// Columns another table's foreign key points at
-const REFERENCED = new Set(
-  Object.values(schema).flatMap((columns) =>
-    Object.values(columns as Record<string, ColumnDefinition>).flatMap((definition) =>
-      definition.references ? [definition.references] : [],
-    ),
+// Each column of a foreign key, keys of several columns included, with the column it points at
+const FOREIGN_KEYS = Object.entries(schema).flatMap(([table, columns]) => [
+  ...Object.entries(columns as Record<string, ColumnDefinition>).flatMap(([name, definition]) =>
+    definition.references ? [{ from: `${table}.${name}`, to: definition.references }] : [],
   ),
-);
+  ...((columns as { '@@FOREIGN_KEYS@@'?: ForeignKey[] })['@@FOREIGN_KEYS@@'] ?? []).flatMap((key) =>
+    key.columns.map((name, index) => ({
+      from: `${table}.${name}`,
+      to: `${key.references.table}.${key.references.columns[index]}`,
+    })),
+  ),
+]);
+
+const REFERENCED = new Set(FOREIGN_KEYS.map(({ to }) => to));
+const REFERENCING = new Set(FOREIGN_KEYS.map(({ from }) => from));
 
 /**
  * Whether a column links rows rather than holds data: a key, a foreign key or an object id named
@@ -223,7 +249,7 @@ function isLink(table: string, name: string, definition: ColumnDefinition) {
   return (
     definition.primary ||
     REFERENCED.has(`${table}.${name}`) ||
-    Boolean(definition.references) ||
+    REFERENCING.has(`${table}.${name}`) ||
     (definition.type === 'string' && definition.maxlength === 24 && /(_id|_by)$/.test(name))
   );
 }
@@ -372,6 +398,72 @@ export async function removeAppTokens(knex: Knex) {
   await knex('app_installation_manifests').del();
   await knex('app_installations').del();
   await knex('user_sessions').del();
+}
+
+/**
+ * Gives a post a newsletter and a paid tier, and that tier a benefit and a requirement whose
+ * answer is saved into a member field, so each table a post's or a tier's record reads from
+ * holds a row.
+ */
+export async function seedRelations(knex: Knex, post: { id: string; newsletterId: string }) {
+  const now = new Date();
+  const tier = await knex('products').where({ type: 'paid' }).first('id');
+  await knex('posts')
+    .where({ id: post.id })
+    .update({ newsletter_id: post.newsletterId, visibility: 'tiers' });
+  await knex('posts_products').insert({
+    id: 'a1b2c3d4e5f6a1b2c3d4e5f6',
+    post_id: post.id,
+    product_id: tier.id,
+    sort_order: 0,
+  });
+  await knex('benefits').insert({
+    id: 'a1b2c3d4e5f6a1b2c3d4e5f7',
+    name: 'Early access',
+    slug: 'early-access',
+    created_at: now,
+  });
+  await knex('products_benefits').insert({
+    id: 'a1b2c3d4e5f6a1b2c3d4e5f8',
+    product_id: tier.id,
+    benefit_id: 'a1b2c3d4e5f6a1b2c3d4e5f7',
+    sort_order: 0,
+  });
+  await knex('members_metafields').insert({
+    id: 'a1b2c3d4e5f6a1b2c3d4e5f9',
+    namespace: 'custom',
+    key: 'phone',
+    name: 'Phone',
+    type: 'phone',
+    member_access: 'read',
+    sort_order: 0,
+    created_at: now,
+  });
+  await knex('members_metafield_bindings').insert({
+    id: 'a1b2c3d4e5f6a1b2c3d4e5fa',
+    port: 'checkout.phone',
+    metafield_namespace: 'custom',
+    metafield_key: 'phone',
+    created_at: now,
+    updated_at: now,
+  });
+  await knex('tier_requirements').insert({
+    requirement: 'phone',
+    tier_scope: 'selected_paid',
+    created_at: now,
+  });
+  await knex('tier_requirement_tiers').insert({ requirement: 'phone', product_id: tier.id });
+  reloadTiers();
+}
+
+/**
+ * Has Ghost read tiers from the database again. It keeps them in memory once read, so a test that
+ * writes their rows directly reloads them, as the fixtures do.
+ */
+export function reloadTiers() {
+  // Required rather than imported, so it is the instance Ghost boots with
+  const tiers: typeof import('../../core/server/services/tiers') = require('../../core/server/services/tiers');
+  tiers.default.service.repository.reload();
 }
 
 /** The first record a resource's list route returns, such as the first post of `GET /posts`. */

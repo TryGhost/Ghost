@@ -10,8 +10,10 @@ import {
   firstListedBy,
   readRequestFor,
   readsFor,
+  reloadTiers,
   removeAppTokens,
   scopesFor,
+  seedRelations,
 } from '../../utils/app-reads';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
 
@@ -53,6 +55,11 @@ const SEEDED = DATA_COLUMNS.filter(
     type === 'dateTime',
 ).filter(({ table, column, isIn }) => !isIn && !readsFor(['post:browse']).canRead(table, column));
 
+// Tables Ghost checks as it reads them: the acting staff user's permissions, and each tier, which
+// it refuses to return with a currency that isn't a currency code. A free tier holds no prices,
+// currency or trial days, so only paid tiers hold markers.
+const CHECKED_ON_READ = new Set([...AUTHORITY, 'products']);
+
 // Every route an app can call is read with the scopes it needs, and again with every scope an
 // app can hold, with and without every include. A marker in the response or its headers from a
 // column those scopes can't read is a leak.
@@ -77,15 +84,9 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       'feedback',
     );
     const postId = fixtureManager.get('emails', 0).post_id;
-    const tier = await knex()('products').where({ type: 'paid' }).first('id');
-    await knex()('posts')
-      .where({ id: postId })
-      .update({ newsletter_id: fixtureManager.get('newsletters', 0).id, visibility: 'tiers' });
-    await knex()('posts_products').insert({
-      id: 'a1b2c3d4e5f6a1b2c3d4e5f6',
-      post_id: postId,
-      product_id: tier.id,
-      sort_order: 0,
+    await seedRelations(knex(), {
+      id: postId,
+      newsletterId: fixtureManager.get('newsletters', 0).id,
     });
 
     // A post with a revision, so a revision's author is read too
@@ -106,16 +107,19 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
           : type === 'integer' || type === 'bigInteger'
             ? 91000000 + index
             : knex().raw('left(concat(?, ??), ?)', [`cnry${index}r`, key, maxlength ?? 65535]);
-      if (!AUTHORITY.has(table)) {
+      if (!CHECKED_ON_READ.has(table)) {
         await knex()(table).update({ [column]: marker });
         continue;
       }
-      // Ghost checks the acting staff user's permissions with some of these columns, and a
-      // marker there leaves the app able to read nothing, so those columns keep their values
+      // A marker in one of these columns can leave the app able to read nothing, so those
+      // columns keep their values
       const rows = await knex()(table).select(key, column);
-      await knex()(table).update({ [column]: marker });
+      await knex()(table)
+        .modify((query: any) => table === 'products' && query.where({ type: 'paid' }))
+        .update({ [column]: marker });
+      reloadTiers();
       const answers = await Promise.all(
-        ['posts/?limit=1', 'users/?limit=1'].map((path) =>
+        ['posts/?limit=1', 'users/?limit=1', 'tiers/'].map((path) =>
           agent.get(path).header('Authorization', all),
         ),
       );
@@ -128,6 +132,7 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
         unseeded.add(`${table}.${column}`);
       }
     }
+    reloadTiers();
   });
 
   let written = 0;
@@ -221,6 +226,8 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       'products.description',
       'products.monthly_price',
       'tags.created_at',
+      // Only the tiers routes return a tier's benefits
+      'benefits.name',
     ]) {
       assert(seen.has(column), `No response held ${column}`);
     }
