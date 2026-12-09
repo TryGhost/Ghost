@@ -27,8 +27,8 @@ export function usePageChrome(): PageChrome {
 const LARGE_TITLE_HEADER_PADDING = 16;
 
 /**
- * How far the page scrolls while the large title hands over to the header:
- * from half of it before the header sticks to half of it after.
+ * Maximum scroll distance for the handover, centred where the header sticks.
+ * The marker shortens when there is less space above the header.
  */
 export const LARGE_TITLE_HANDOVER = 80;
 
@@ -62,7 +62,7 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 
 /**
  * Hands the large title over to the sticky header as the page scrolls, by the
- * scroll position across LARGE_TITLE_HANDOVER (styles.css). Where the browser
+ * scroll position across the marker's height (styles.css). Where the browser
  * ties animations to scrolling itself (scroll-driven animations), it does so
  * in step with the scroll and this does nothing; elsewhere it sets
  * `--large-title-condense` on the list page, from 0 to 1, each frame the page

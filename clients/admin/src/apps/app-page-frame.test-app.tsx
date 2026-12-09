@@ -76,7 +76,12 @@ export interface TestAppHooks {
 
 declare global {
   interface Window {
-    __frameFlags?: { tall?: boolean; listPage?: boolean; inactiveList?: boolean };
+    __frameFlags?: {
+      tall?: boolean;
+      listPage?: boolean;
+      inactiveList?: boolean;
+      noTitle?: boolean;
+    };
   }
 }
 
@@ -149,7 +154,7 @@ const podcastList = (
     <ListPage.Header>
       <PageHeader blurredBackground={false} sticky={false}>
         <PageHeader.Left>
-          <PageHeader.Title>Podcast</PageHeader.Title>
+          {window.__frameFlags?.noTitle ? 'Podcast' : <PageHeader.Title>Podcast</PageHeader.Title>}
         </PageHeader.Left>
       </PageHeader>
     </ListPage.Header>

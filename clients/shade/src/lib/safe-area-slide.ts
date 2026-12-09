@@ -20,12 +20,13 @@ function horizontalInsets(document: Document, style: string | null) {
 function pageStart(app: HTMLElement) {
   // Part of the list gutter moves into the safe area when navigation unpins.
   // Its content edge stays continuous through that change of padding.
-  const titles = app.querySelectorAll('[data-list-page="large-title"]:not([hidden])');
-  const column =
-    Array.from(titles).find(
-      (title) =>
-        title.getClientRects().length > 0 && getComputedStyle(title).visibility === 'visible',
-    ) ?? app.querySelector(PAGE_COLUMN_SELECTOR);
+  const list = Array.from(app.querySelectorAll<HTMLElement>('[data-large-title-host]')).find(
+    (page) => page.getClientRects().length > 0 && getComputedStyle(page).visibility === 'visible',
+  );
+  if (list) {
+    return list.getBoundingClientRect().left + parseFloat(getComputedStyle(list).paddingLeft);
+  }
+  const column = app.querySelector(PAGE_COLUMN_SELECTOR);
   if (column) {
     return column.getBoundingClientRect().left;
   }

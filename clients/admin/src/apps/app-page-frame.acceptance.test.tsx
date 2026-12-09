@@ -34,14 +34,19 @@ function withNavigation(mode: 'full' | 'compact') {
 const CLASSIC_SCROLLBARS =
   '::-webkit-scrollbar { width: 15px; height: 15px; } ::-webkit-scrollbar-thumb { background: #999; }';
 
-async function shadeAppPage({ tall = false, listPage = false, inactiveList = false } = {}) {
+async function shadeAppPage({
+  tall = false,
+  listPage = false,
+  inactiveList = false,
+  noTitle = false,
+} = {}) {
   const rootScroll = listPage && tall ? 'html { overflow-y: scroll; }' : '';
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
   // A closing tag inside the script or the stylesheet would end it early.
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList })};</script>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle })};</script>`,
     `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}${rootScroll}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
@@ -203,21 +208,27 @@ describe('An app’s page beneath Admin’s chrome', () => {
       expect(await inApp('rect', '[data-large-title]')).toBeNull();
     });
 
-    it('keeps the visible title in place at the start of each navigation slide', async () => {
-      await openApp('full', await shadeAppPage({ listPage: true, inactiveList: true }));
-      const title = () => inApp('rect', '#column [data-large-title]');
-      await expect.poll(title).not.toBeNull();
-      for (const direction of ['unpin', 'pin']) {
-        await settleTransitions();
-        const before = (await title())!.left;
-        await inApp('holdSlides');
-        await userEvent.keyboard('{Control>}b{/Control}');
-        await expect.poll(async () => (await inApp('slides')).length).toBeGreaterThan(0);
-        await inApp('seek', 0);
-        expect((await title())!.left, direction).toBeCloseTo(before, 0);
-        await inApp('endSlides');
-      }
-    });
+    it.each([
+      { label: 'title', noTitle: false, selector: '[data-large-title]' },
+      { label: 'titleless list body', noTitle: true, selector: '[data-list-page="body"]' },
+    ])(
+      'keeps the visible $label in place at the start of each navigation slide',
+      async ({ noTitle, selector }) => {
+        await openApp('full', await shadeAppPage({ listPage: true, inactiveList: true, noTitle }));
+        const content = () => inApp('rect', `#column [data-large-title-host] ${selector}`);
+        await expect.poll(content).not.toBeNull();
+        for (const direction of ['unpin', 'pin']) {
+          await settleTransitions();
+          const before = (await content())!.left;
+          await inApp('holdSlides');
+          await userEvent.keyboard('{Control>}b{/Control}');
+          await expect.poll(async () => (await inApp('slides')).length).toBeGreaterThan(0);
+          await inApp('seek', 0);
+          expect((await content())!.left, direction).toBeCloseTo(before, 0);
+          await inApp('endSlides');
+        }
+      },
+    );
 
     it('hands the title to the sticky header on scroll and keeps it compact on narrow screens', async () => {
       await openApp('full', await shadeAppPage({ listPage: true, tall: true }));
