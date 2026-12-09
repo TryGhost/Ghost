@@ -76,97 +76,87 @@ describe('Job: Update check', function () {
     assert.equal(requestCount, 1, 'the dispatched job reached the update endpoint once');
   });
 
-  it('stores an alert-type custom notification end-to-end', async function () {
-    // Default fixtures leave the Owner inactive, so the alert branch's email
-    // send returns early without touching the mailer. Activate the Owner so
-    // the job exercises the full notificationEmailService path.
-    const owner = await models.User.findOne(
-      { email: 'ghost@example.com' },
-      { context: { internal: true }, withRelated: ['roles'] },
-    );
-    await owner.save({ status: 'active' }, { patch: true, context: { internal: true } });
-    for (const status of ['active', 'inactive']) {
+  // `error` is what the UpdateChecker serves; `alert` is what Ghost used to email.
+  for (const type of ['error', 'alert']) {
+    it(`stores a critical ${type} notice without emailing administrators`, async function () {
+      // Old Ghost emailed active Owners and Administrators about `alert` notices, so have some.
+      const owner = await models.User.findOne(
+        { email: 'ghost@example.com' },
+        { context: { internal: true } },
+      );
+      await owner.save({ status: 'active' }, { patch: true, context: { internal: true } });
       await models.User.add(
         {
-          name: `${status} Administrator`,
-          email: `${status}-administrator@example.com`,
+          name: `${type} Administrator`,
+          email: `${type}-administrator@example.com`,
           roles: ['Administrator'],
-          status,
+          status: 'active',
         },
         { context: { internal: true } },
       );
-    }
 
-    const nextCheckTimestamp = Math.floor(Date.now() / 1000) + 86400;
-    mockUpdateServer = http.createServer((req, res) => {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          id: 99999,
-          version: 'all-test',
-          messages: [
-            {
-              id: 'integration-test-alert-msg',
-              version: '^6',
-              content: '<p>Integration test alert</p>',
-              top: true,
-              dismissible: false,
-              type: 'alert',
-            },
-          ],
-          created_at: '2026-06-08T00:00:00.000Z',
-          custom: true,
-          next_check: nextCheckTimestamp,
-        }),
+      const nextCheckTimestamp = Math.floor(Date.now() / 1000) + 86400;
+      mockUpdateServer = http.createServer((req, res) => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            id: 99999,
+            version: 'all-test',
+            messages: [
+              {
+                id: `integration-test-${type}-msg`,
+                version: '^6',
+                content: '<p>Integration test critical notice</p>',
+                top: true,
+                dismissible: false,
+                type,
+              },
+            ],
+            created_at: '2026-06-08T00:00:00.000Z',
+            custom: true,
+            next_check: nextCheckTimestamp,
+          }),
+        );
+      });
+      mockUpdateServer.listen(0);
+      const { port } = mockUpdateServer.address() as AddressInfo;
+
+      configUtils.set('updateCheck:forceUpdate', true);
+      configUtils.set('updateCheck:url', `http://127.0.0.1:${port}`);
+      configUtils.set('mail:transport', 'stub');
+
+      const loggingInfoSpy = sinon.spy(logging, 'info');
+      const sendMail = sinon.spy(mailService.GhostMailer.prototype, 'send');
+
+      await getJobsService().dispatch(new UpdateCheckJob());
+
+      const completed = await waitFor(() => jobCompleted(loggingInfoSpy, 'update-check'));
+      assert.ok(completed, 'the dispatched job completes under the update-check type');
+      sinon.assert.notCalled(sendMail);
+
+      const setting = await models.Settings.findOne(
+        { key: 'notifications' },
+        { context: { internal: true } },
+      );
+      const stored = JSON.parse(setting.get('value'));
+      const ourNotification = stored.find(
+        (n: { id: string }) => n.id === `integration-test-${type}-msg`,
+      );
+
+      assert.ok(ourNotification, 'Expected the critical notification to be stored in settings');
+      assert.equal(ourNotification.type, type);
+      assert.equal(ourNotification.message, '<p>Integration test critical notice</p>');
+      assert.equal(ourNotification.custom, true);
+
+      const nextCheckSetting = await models.Settings.findOne(
+        { key: 'next_update_check' },
+        { context: { internal: true } },
+      );
+      assert.equal(
+        Number(nextCheckSetting.get('value')),
+        nextCheckTimestamp,
+        'a successful check advances next_update_check to the endpoint-provided time',
       );
     });
-    mockUpdateServer.listen(0);
-    const { port } = mockUpdateServer.address() as AddressInfo;
-
-    configUtils.set('updateCheck:forceUpdate', true);
-    configUtils.set('updateCheck:url', `http://127.0.0.1:${port}`);
-    // The job runs in-process now, so the mailer honours runtime config:
-    // route it to the stub transport instead of a real SMTP connection.
-    configUtils.set('mail:transport', 'stub');
-
-    const loggingInfoSpy = sinon.spy(logging, 'info');
-    const sendMail = sinon.spy(mailService.GhostMailer.prototype, 'send');
-
-    await getJobsService().dispatch(new UpdateCheckJob());
-
-    const completed = await waitFor(() => jobCompleted(loggingInfoSpy, 'update-check'));
-    assert.ok(completed, 'the dispatched job completes under the update-check type');
-    assert.deepEqual(
-      sendMail
-        .getCalls()
-        .map((call) => call.args[0].to)
-        .sort(),
-      ['active-administrator@example.com', 'ghost@example.com'],
-      'the alert is emailed to the active Owner and Administrators only',
-    );
-
-    const setting = await models.Settings.findOne(
-      { key: 'notifications' },
-      { context: { internal: true } },
-    );
-    const stored = JSON.parse(setting.get('value'));
-    const ourNotification = stored.find(
-      (n: { id: string }) => n.id === 'integration-test-alert-msg',
-    );
-
-    assert.ok(ourNotification, 'Expected the alert notification to be stored in settings');
-    assert.equal(ourNotification.type, 'alert');
-    assert.equal(ourNotification.message, '<p>Integration test alert</p>');
-    assert.equal(ourNotification.custom, true);
-
-    const nextCheckSetting = await models.Settings.findOne(
-      { key: 'next_update_check' },
-      { context: { internal: true } },
-    );
-    assert.equal(
-      Number(nextCheckSetting.get('value')),
-      nextCheckTimestamp,
-      'a successful check advances next_update_check to the endpoint-provided time',
-    );
-  });
+  }
 });

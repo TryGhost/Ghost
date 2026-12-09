@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   type ServerNotification,
   useBrowseNotifications,
@@ -6,38 +6,52 @@ import {
 } from '@tryghost/admin-x-framework/api/notifications';
 import type { AlertsStore } from './alerts-store';
 
-/** Each notice shows once per page load, so clears and refetches never revive it; only a user close deletes it. */
+/**
+ * Shows the newest notice per location. A refetch never revives one the user closed, but a
+ * notice a newer one replaced comes back once the newer one is closed.
+ */
 export function useServerNotifications(store: AlertsStore) {
   const { data } = useBrowseNotifications({ defaultErrorHandler: false });
   const { mutate: deleteNotification } = useDeleteNotification();
-  const shownIds = useRef(new Set<string>());
+  const [closedIds, setClosedIds] = useState<ReadonlySet<string>>(new Set());
+  const shownByLocation = useRef(new Map<string | undefined, string>());
 
   useEffect(() => {
     if (!data) {
       return;
     }
 
-    const lastByLocation = new Map<string | undefined, ServerNotification>();
+    // Ghost lists notices newest first, so the newest one not closed shows for each location.
+    const newestByLocation = new Map<string | undefined, ServerNotification>();
     for (const notification of data.notifications) {
-      if (notification.custom) {
-        lastByLocation.set(notification.location, notification);
+      if (
+        notification.custom &&
+        !closedIds.has(notification.id) &&
+        !newestByLocation.has(notification.location)
+      ) {
+        newestByLocation.set(notification.location, notification);
       }
     }
 
-    for (const notification of lastByLocation.values()) {
-      if (shownIds.current.has(notification.id)) {
+    for (const notification of newestByLocation.values()) {
+      const key = notification.location;
+      if (shownByLocation.current.get(key) === notification.id) {
         continue;
       }
-      shownIds.current.add(notification.id);
+      shownByLocation.current.set(key, notification.id);
 
-      const key = notification.location;
       store.remove((alert) => alert.key === key);
       store.show({
         type: notification.type,
         message: { html: notification.message },
         key,
-        onClose: () => deleteNotification(notification.id),
+        dismissible: notification.dismissible !== false,
+        onClose: () => {
+          setClosedIds((closed) => new Set(closed).add(notification.id));
+          shownByLocation.current.delete(key);
+          deleteNotification(notification.id);
+        },
       });
     }
-  }, [data, deleteNotification, store]);
+  }, [closedIds, data, deleteNotification, store]);
 }

@@ -112,6 +112,11 @@ export class EnvironmentManager {
     logging.info(`${this.mode} environment global teardown complete`);
   }
 
+  /** The address a fake server on this machine has for Ghost, for clients that skip `/etc/hosts`. */
+  hostGatewayAddress(): Promise<string> {
+    return this.ghost.hostGatewayAddress();
+  }
+
   /**
    * Per-test setup - creates containers on first call, then resets the worker's
    * database to the template and restarts Ghost against it.

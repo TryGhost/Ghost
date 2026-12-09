@@ -18,6 +18,7 @@ import {
 import { EmailClient, MailPit } from '@/helpers/services/email/mail-pit';
 import { FakeMailgunServer, MailgunTestService } from '@/helpers/services/mailgun';
 import { FakeStripeServer, StripeTestService, WebhookClient } from '@/helpers/services/stripe';
+import { FakeUpdateCheckServer, type UpdateCheckNotice } from '@/helpers/services/update-check';
 import { FakeUpgradeHost } from '@/helpers/services/upgrade';
 import { FixtureApp } from '@/helpers/services/apps';
 import { GHOST_OWNER } from '@/helpers/environment/constants';
@@ -122,6 +123,11 @@ export interface GhostInstanceFixture {
   // Forces per-test isolation because Ghost boots against a per-test fake upgrade host.
   upgradeHostEnabled?: boolean;
   upgradeHost?: FakeUpgradeHost;
+  // Forces per-test isolation because Ghost checks for updates against a per-test fake as it boots.
+  updateCheckEnabled?: boolean;
+  // What the fake serves. Ghost checks once as it boots, so they are set before it starts.
+  updateCheckNotifications: UpdateCheckNotice[];
+  updateCheckServer?: FakeUpdateCheckServer;
   // An app the test can install. Its ID is unique to the test, so it never meets another test's
   // installation in a shared per-file environment.
   fixtureApp: FixtureApp;
@@ -373,15 +379,18 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
       mailgunServer,
       upgradeHostEnabled,
       upgradeHost,
+      updateCheckEnabled,
+      updateCheckServer,
     },
     use,
     testInfo: TestInfo,
   ) => {
     const environmentManager = await getEnvironmentManager();
     const requestedIsolation = getResolvedIsolation(testInfo, isolation);
-    // Stripe and upgrade host tests boot Ghost against a per-test fake server,
+    // Stripe, upgrade host and update check tests boot Ghost against a per-test fake server,
     // so they cannot safely participate in per-file environment reuse.
-    const resolvedIsolation = stripeEnabled || upgradeHostEnabled ? 'per-test' : requestedIsolation;
+    const resolvedIsolation =
+      stripeEnabled || upgradeHostEnabled || updateCheckEnabled ? 'per-test' : requestedIsolation;
     const suiteKey = getSuiteKey(testInfo);
     const stripeConfig =
       stripeEnabled && stripeServer
@@ -406,11 +415,19 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
             adapters__upgrade__HttpUpgradeAdapter__url: `http://host.docker.internal:${upgradeHost.port}`,
           }
         : {};
+    const updateCheckConfig =
+      updateCheckEnabled && updateCheckServer
+        ? {
+            updateCheck__url: `http://${await environmentManager.hostGatewayAddress()}:${updateCheckServer.port}`,
+            updateCheck__forceUpdate: 'true',
+          }
+        : {};
     const mergedConfig = {
       ...(config || {}),
       ...stripeConfig,
       ...mailgunConfig,
       ...upgradeHostConfig,
+      ...updateCheckConfig,
     };
     const stripe = stripeServer
       ? {
@@ -507,6 +524,8 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
   stripeEnabled: [false, { option: true }],
   mailgunEnabled: [false, { option: true }],
   upgradeHostEnabled: [false, { option: true }],
+  updateCheckEnabled: [false, { option: true }],
+  updateCheckNotifications: [[], { option: true }],
 
   stripeServer: async ({ stripeEnabled }, use) => {
     if (!stripeEnabled) {
@@ -557,6 +576,23 @@ export const test = base.extend<GhostInstanceFixture & InternalFixtures, WorkerF
     if (server.violations.length > 0) {
       throw new Error(server.violations.join('\n'));
     }
+  },
+
+  updateCheckServer: async ({ updateCheckEnabled, updateCheckNotifications }, use) => {
+    if (!updateCheckEnabled) {
+      await use(undefined);
+      return;
+    }
+
+    const server = new FakeUpdateCheckServer();
+    server.configure({ notifications: updateCheckNotifications });
+    await server.start();
+    debug('Fake update check server started on port', server.port);
+
+    await use(server);
+
+    await server.stop();
+    debug('Fake update check server stopped');
   },
 
   mailgun: async ({ mailgunEnabled, mailgunServer }, use) => {

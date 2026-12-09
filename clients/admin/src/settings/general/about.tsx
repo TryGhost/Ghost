@@ -6,7 +6,7 @@ import { SettingsModal } from '@tryghost/shade/patterns';
 import { linkToGitHubReleases } from '@/settings/utils/link-to-github-releases';
 import { showDatabaseWarning } from '@/settings/utils/show-database-warning';
 import { useGlobalData } from '@/settings/providers/global-data-context';
-import { useUpgradeStatus } from '@/settings/providers/settings-app-context';
+import { useBrowseNotifications } from '@tryghost/admin-x-framework/api/notifications';
 
 function VersionLink({ label, version }: { label: string; version: string }) {
   const link = linkToGitHubReleases(version);
@@ -28,7 +28,11 @@ function AboutModal() {
   const { updateRoute } = useSettingsNavigation();
   const globalData = useGlobalData();
   const config = globalData.config;
-  const upgradeStatus = useUpgradeStatus();
+  // The update check sends release notices with `custom: false`; other server notices omit it.
+  const { data: notificationsData } = useBrowseNotifications({ defaultErrorHandler: false });
+  const releaseNotice = notificationsData?.notifications.find(
+    (notification) => notification.custom === false,
+  );
   const adminBuildVersion = import.meta.env.GHOST_BUILD_VERSION;
 
   function copyrightYear(): number {
@@ -67,10 +71,13 @@ function AboutModal() {
       <div className="flex flex-col gap-4 pb-7">
         <GhostLogo className="h-auto w-[120px] dark:invert" />
         <div className="mt-3 flex flex-col gap-1.5">
-          {upgradeStatus?.message && (
-            <div className="mb-4 rounded-sm border border-green p-5 [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border-strong [&_a]:underline-offset-4">
+          {releaseNotice && (
+            <div
+              className="mb-4 rounded-sm border border-green p-5 [&_a]:text-foreground [&_a]:underline [&_a]:decoration-border-strong [&_a]:underline-offset-4"
+              data-testid="release-notice"
+            >
               <strong>Update available!</strong>
-              <div dangerouslySetInnerHTML={{ __html: upgradeStatus.message }} />
+              <div dangerouslySetInnerHTML={{ __html: releaseNotice.message }} />
             </div>
           )}
           {adminBuildVersion ? (

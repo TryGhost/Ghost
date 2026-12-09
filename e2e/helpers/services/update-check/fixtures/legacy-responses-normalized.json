@@ -1,0 +1,81 @@
+[
+  {
+    "name": "GET root default",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-request-method": "GET",
+      "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Accept-Language"
+    },
+    "body": {
+      "version": "6.81.2",
+      "messages": [
+        {
+          "id": "__id__",
+          "version": "^6",
+          "content": "Ghost <a href=\"https://github.com/TryGhost/Ghost/releases\">6.81.2</a> has been released, <a href=\"https://ghost.org/update/\">click here</a> to upgrade.",
+          "top": false,
+          "dismissible": true,
+          "type": "info"
+        }
+      ],
+      "created_at": "2026-12-05T06:00:10Z",
+      "custom": false,
+      "next_check": "__next_check__"
+    }
+  },
+  {
+    "name": "GET root with 0.11.0",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-request-method": "GET",
+      "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Accept-Language"
+    },
+    "body": {
+      "version": "all-less-than-v6.19-security-01",
+      "messages": [
+        {
+          "id": "__id__",
+          "version": "<=6.19.0",
+          "content": "Update Ghost now: your Ghost site is vulnerable to an attack that lets unauthenticated attackers read arbitrary data from the database.",
+          "top": true,
+          "dismissible": false,
+          "type": "alert"
+        }
+      ],
+      "created_at": "2026-02-16T17:06:06Z",
+      "custom": true,
+      "next_check": "__next_check__"
+    }
+  },
+  {
+    "name": "GET root with 6.18.0",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "access-control-allow-origin": "*",
+      "access-control-request-method": "GET",
+      "access-control-allow-headers": "Origin, X-Requested-With, Content-Type, Accept, Accept-Language"
+    },
+    "body": {
+      "version": "all-4-to-6-36",
+      "messages": [
+        {
+          "id": "__id__",
+          "top": true,
+          "type": "alert",
+          "status": "alert",
+          "content": "<div style=\"text-align:center;\"><div style=\"display:inline-block;max-width:560px;text-align:left;padding:40px 24px;font-family:Helvetica,Arial,sans-serif;color:#3A464C;font-size:16px;line-height:1.6;\"><div style=\"text-align:center;margin:0 0 28px;\"><img src=\"https://static.ghost.org/v4.0.0/images/ghost-orb-2.png\" width=\"48\" height=\"48\" alt=\"Ghost\"></div><h1 style=\"font-size:21px;color:#15212A;font-weight:600;line-height:1.3;margin:0 0 20px;\">Critical Ghost security update</h1><p style=\"margin:0 0 16px;\">Hi there,</p><p style=\"margin:0 0 16px;\">A critical security update for Ghost has been released that patches recently reported vulnerabilities. Please update your Ghost install to the latest version as soon as possible, and consider resetting your authentication credentials:</p><p style=\"margin:0 0 16px;\"><a href=\"https://ghost.org/help/auth-reset\" style=\"color:#15212A;font-weight:600;\">ghost.org/help/auth-reset</a></p><p style=\"margin:0 0 16px;\">Full security advisories are published here:</p><p style=\"margin:0 0 16px;\"><a href=\"https://github.com/TryGhost/Ghost/security/advisories\" style=\"color:#15212A;font-weight:600;\">github.com/TryGhost/Ghost/security/advisories</a></p><p style=\"margin:0 0 16px;\">How to update: <a href=\"https://docs.ghost.org/install/docker#updating-ghost\" style=\"color:#15212A;font-weight:600;\">Docker</a> or <a href=\"https://docs.ghost.org/update\" style=\"color:#15212A;font-weight:600;\">Ghost-CLI</a>.</p><p style=\"margin:0;border-top:1px solid #EEF5F8;padding-top:20px;font-size:12px;color:#738A94;\">Sent to administrators of Ghost sites.</p></div></div>",
+          "version": ">=4.0.0 <=6.36.0",
+          "dismissible": true
+        }
+      ],
+      "created_at": "2026-05-28T06:03:46Z",
+      "custom": true,
+      "next_check": "__next_check__"
+    }
+  }
+]
