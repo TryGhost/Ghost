@@ -53,13 +53,8 @@ export function MultiSelectDropdown({placeholder = '', items = [], availableItem
     const [isFocused, setIsFocused] = React.useState(false);
     const inputRef = React.useRef<HTMLInputElement>(null);
 
-    const handleOpen = (event?: React.MouseEvent) => {
+    const handleOpen = () => {
         setOpen(!open);
-
-        // For Safari, we need to manually focus the button (doesn't happen by default)
-        if (!open && event) {
-            (event.target as HTMLElement).focus();
-        }
     };
 
     const handleBlur = () => {
