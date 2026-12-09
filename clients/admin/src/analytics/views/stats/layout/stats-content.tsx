@@ -8,7 +8,10 @@ const StatsContent: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
 }) => {
   return (
     <section
-      className={cn('flex w-full grow flex-col items-stretch gap-6 pb-8', className)}
+      className={cn(
+        'flex w-full grow flex-col items-stretch gap-6 pb-8 analytics-phone:gap-4 analytics-phone:text-pretty',
+        className,
+      )}
       {...props}
     >
       {children}

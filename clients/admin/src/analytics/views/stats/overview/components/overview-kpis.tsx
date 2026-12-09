@@ -109,7 +109,7 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <KpiCardHeader className="relative flex grow flex-row items-start justify-between gap-5 border-none pb-2 xl:pb-4">
+      <KpiCardHeader className="relative flex grow flex-row items-start justify-between gap-5 border-none pb-2 xl:pb-4 analytics-phone:px-4 analytics-phone:pt-4">
         <div className="flex grow flex-col gap-1.5 border-none pb-0">
           <KpiCardHeaderLabel className={onClick && 'transition-all group-hover:text-foreground'}>
             {color && (
@@ -130,7 +130,7 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
         </div>
         {onClick && (
           <Button
-            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100"
+            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
             size="sm"
             variant="subtle"
             onClick={onClick}
@@ -139,7 +139,7 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
           </Button>
         )}
       </KpiCardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">{children}</CardContent>
     </Card>
   );
 };
@@ -205,7 +205,7 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
   } else if (cardCount === 1) {
     cols = 'lg:grid-cols-1';
   }
-  const containerClass = `flex flex-col lg:grid ${cols} gap-6`;
+  const containerClass = `flex flex-col lg:grid ${cols} gap-6 analytics-phone:gap-4`;
 
   return (
     <div className={containerClass}>
@@ -244,7 +244,7 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
               analytics.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex h-full items-center justify-center p-6">
+          <CardContent className="flex h-full items-center justify-center p-6 analytics-phone:p-4">
             <EmptyIndicator
               actions={
                 <Button variant="outline" onClick={() => navigateTo(upgradeRoute(config))}>

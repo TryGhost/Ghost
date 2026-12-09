@@ -10,7 +10,7 @@ import tpl from '@tryghost/tpl';
 import errors from '@tryghost/errors';
 import { StorageBase, type ReadOptions, type StorageFile } from 'ghost-storage-base';
 import urlUtils from '../../../shared/url-utils';
-import { errify } from '../../../shared/errify';
+import { errify } from '#support/errors';
 // @ts-expect-error This module lacks type definitions.
 import { serveStatic } from '../../../shared/express';
 

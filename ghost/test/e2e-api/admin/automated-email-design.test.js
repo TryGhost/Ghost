@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { agentProvider, fixtureManager, matchers } = require('../../utils/e2e-framework');
 const { anyContentVersion, anyObjectId, anyISODateTime, anyErrorId, anyEtag } = matchers;
 const sinon = require('sinon');
-const { getSenderPolicy } = require('../../../core/composition/mail');
+const { getSenderPolicy } = require('../../../core/legacy-registry/mail');
 const models = require('../../../core/server/models');
 
 const matchEmailDesignSetting = {

@@ -9,7 +9,7 @@ import ghostVersion from '@tryghost/version';
 const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
-const { getLimitService } = require('../../../../../core/composition/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 const urlService = require('../../../../../core/server/services/url');
 const membersService = require('../../../../../core/server/services/members');
 const tiersService = require('../../../../../core/server/services/tiers').default;

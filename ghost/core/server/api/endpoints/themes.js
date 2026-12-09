@@ -1,5 +1,5 @@
 const themeService = require('../../services/themes');
-const { getLimitService } = require('../../../composition/limits');
+const { getLimitService } = require('../../../legacy-registry/limits');
 const models = require('../../models');
 
 // Used to emit theme.uploaded which is used in core/server/analytics-events

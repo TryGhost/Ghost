@@ -16,7 +16,7 @@ import {
   getGiftProducts,
 } from '../../utils/gift-subscriptions';
 import { getGiftDurationAttributiveLabel } from '../../utils/gift-redemption-notification';
-import { ValidateInputForm } from '../../utils/form';
+import { validateInputForm } from '../../utils/form';
 import { t } from '../../utils/i18n';
 import useCardTilt from '../../utils/use-card-tilt';
 import useSessionStorageState from '../../utils/use-session-storage-state';
@@ -40,10 +40,6 @@ import type {
   GiftInputField,
   GiftStep,
 } from './gift/types';
-
-const validateInputForm = ValidateInputForm as unknown as (data: {
-  fields: GiftInputField[];
-}) => GiftFormErrors;
 
 // Mirrors GIFT_MAX_SCHEDULE_DAYS in ghost's gifts constants — change them together.
 const GIFT_MAX_SCHEDULE_DAYS = 365;
@@ -412,7 +408,7 @@ const GiftPage = () => {
     }
     fieldsToValidate.push({ ...buyerNameField, value: buyerName.trim() });
 
-    const formErrors = validateInputForm({ fields: fieldsToValidate });
+    const formErrors: GiftFormErrors = validateInputForm({ fields: fieldsToValidate });
 
     const formHasErrors = Object.values(formErrors).some((errorMessage) => !!errorMessage);
 
@@ -469,7 +465,7 @@ const GiftPage = () => {
       fieldsToValidate.push({ ...recipientEmailField, value: trimmedRecipientEmail });
     }
 
-    const formErrors = validateInputForm({ fields: fieldsToValidate });
+    const formErrors: GiftFormErrors = validateInputForm({ fields: fieldsToValidate });
 
     // No confirm-email field: the buyer gets a confirmation copy, which covers the unlikely
     // mistyped-recipient case.

@@ -20,9 +20,9 @@ const serviceRules = z.enum([
   'service-unresolved',
   'specialist-dependencies',
 ]);
-// Known violations are either a legacy service's dependencies, or a Core file
-// that reads an instance through the composition bridge, recorded against the
-// accessor it imports.
+// Known violations are a legacy service's dependencies, or a Core file that
+// reads an instance through the legacy registry, recorded against the accessor
+// it imports.
 const knownViolationSchema = z.union([
   z.strictObject({
     rule: serviceRules,
@@ -30,10 +30,10 @@ const knownViolationSchema = z.union([
     to: z.string().min(1),
   }),
   z.strictObject({
-    rule: z.literal('composition-accessors'),
+    rule: z.literal('legacy-registry-accessors'),
     from: z.string().startsWith('ghost/core/'),
     // An accessor, never the module that registers.
-    to: z.string().regex(/^ghost\/core\/composition\/(?!index\.ts$)[^/]+\.ts$/),
+    to: z.string().regex(/^ghost\/core\/legacy-registry\/(?!index\.ts$)[^/]+\.ts$/),
   }),
 ]);
 type KnownViolation = z.infer<typeof knownViolationSchema>;
@@ -45,6 +45,8 @@ const serviceName = (file: string) => file.slice(servicePrefix.length).split('/'
 // go stale between a pull request opening and merging. Their inventory entry
 // says `dependencyChecks: deferred`. Their findings under the service rules stay
 // in reports but neither fail lint nor appear in the known-violations file.
+// Transitional: exists until all services can gate their dependency checks.
+// Delete when no service has `dependencyChecks: deferred`.
 const isDeferred = (rule: string, file: string, legacy: LegacyServices) =>
   isServiceRule(rule) &&
   file.startsWith(servicePrefix) &&

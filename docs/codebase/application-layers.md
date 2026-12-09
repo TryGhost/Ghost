@@ -85,8 +85,17 @@ Once a capability lives in a shared module, new code uses the module: it
 receives the module's public interface from boot, and does not build or
 configure the capability itself. Legacy code that cannot be given it yet,
 such as a model, reads it through the
-[composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+[legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
 as the user model reads the limit service today.
+
+Better Auth is a shared module that still lives in Core, in
+`ghost/core/server/auth/better-auth/`, until PLA-704 moves it to
+`ghost/shared/`. The shared-module checks name its `index.ts` as an exception
+and check it only in part; the [bootstrap guide](../../ghost/bootstrap/README.md#better-auth)
+says which.
+
+The [shared modules index](../../ghost/shared/README.md) gives the steps to add
+a shared module and to move code onto one.
 
 ### Domains
 
@@ -137,22 +146,27 @@ module does not import the domain.
 
 Two commands check some of the rules above. `pnpm lint:boundaries` checks
 imports. It scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`,
-`clients`, `framework` and `contracts`, clients' tests and the `test/` folders
-in `ghost/shared` and `ghost/bootstrap` included; Ghost's tests in `ghost/test`
-and tooling such as `tools/gx` are not scanned. It also checks the folders of
-`ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
+`clients`, `framework` and `contracts`, including clients' tests and `test/`
+folders under `ghost/shared/`, `ghost/bootstrap/` and `ghost/core/server/services/`.
+The default scan does not start
+from `ghost/test/`, `tools/gx` or `ghost/MigratorConfig.mts`; review imports there.
+A module's own unit tests may import its implementation. The check also inspects
+the folders of `ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
 runs the `ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`. The
 [dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
 say how the scan treats type-only imports.
+
+The shared-module rules below describe `ghost/shared/`. Until Better Auth moves
+there, its Core entry point has a [documented exception](../../ghost/bootstrap/README.md#better-auth).
 
 | Rule                                                                      | Checked by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Only `ghost/shared/<name>/index.ts` calls `defineModule`                  | `define-module-in-shared-roots` rejects a runtime import of `#support/module` elsewhere in `ghost/`                                                                                                                                                                                                                                                                                                                                                                                        |
 | Each shared module folder has an `index.ts`                               | `pnpm lint:boundaries` (`shared-module-entry`) fails when a folder in `ghost/shared/` has no `index.ts` file, whatever else it holds, so `ghost/shared-module-shape` checks every module. `shared-module-symlink` fails for any symlink in `ghost/shared/`, such as a linked module folder or `index.ts`, because the scan would check the linked files at their real path, outside `ghost/shared/`                                                                                        |
-| A shared module's `index.ts` exports one `defineModule` module            | `ghost/shared-module-shape` requires one `export const <name> = defineModule(...)`, with `defineModule` from `#support/module`, and rejects any other runtime export. Type exports are allowed                                                                                                                                                                                                                                                                                             |
+| A shared module's `index.ts` exports one `defineModule` module            | `ghost/shared-module-shape` requires one inline `export const` bound to a `defineModule(...)` call, with `defineModule` from `#support/module`, and rejects any other runtime export. It does not check the exported name; limits and mail name it after their folder. Type exports are allowed                                                                                                                                                                                            |
 | Other code reaches a shared module only through its `index.ts`            | `shared-modules-through-index`, for runtime and type imports                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Only bootstrap and other shared modules import a shared module at runtime | `shared-modules-started-by-bootstrap`, for importers in `ghost/`. `clients-not-shared-modules-or-bootstrap` rejects runtime imports from `clients/` too. `shared-modules-started-by-bootstrap` allows type-only imports from `index.ts`, but layer rules still reject them from `clients/` (`clients-not-shared-modules-or-bootstrap`, except a JSDoc `@import`, below), `framework/` (`framework-not-application`) and contract source (`contracts-only-contracts-and-allowed-libraries`) |
-| A shared module receives config, the database and the logger              | `shared-modules-receive-dependencies` rejects Core and bootstrap; `foundation-composition-only` a runtime Foundation import. Support, libraries and Foundation types are allowed                                                                                                                                                                                                                                                                                                           |
+| A shared module receives config, the database and the logger              | `shared-modules-receive-dependencies` rejects Core and bootstrap; `foundation-composition-only` a runtime Foundation import. Support (`#support/*`), libraries and Foundation types are allowed                                                                                                                                                                                                                                                                                            |
 | Shared modules use other shared modules only through their `index.ts`     | `shared-modules-receive-dependencies`                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Shared modules cannot depend on domains                                   | `shared-modules-receive-dependencies`, since domains are services in `ghost/core/` today                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Domains use shared modules by receiving them                              | Partly. `shared-modules-started-by-bootstrap` rejects a runtime import of the module; whether a domain uses the instance it receives, rather than building its own from the library, is for review                                                                                                                                                                                                                                                                                         |
@@ -252,7 +266,7 @@ these phases fully yet.
 - **When legacy code stops reaching composed instances.** Code that cannot be
   given its dependencies yet, such as models, API validators and middleware,
   reads them through the
-  [composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+  [legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
   and each reader is recorded in `.dependency-cruiser-known-violations.json`,
   which should only shrink by code-owner review. Which refactors remove those
   readers is open.

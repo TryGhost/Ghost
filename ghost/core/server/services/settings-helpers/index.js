@@ -3,7 +3,7 @@ const urlUtils = require('../../../shared/url-utils').default;
 const config = require('../../../shared/config');
 const SettingsHelpers = require('./settings-helpers');
 const labs = require('../../../shared/labs');
-const { getLimitService } = require('../../../composition/limits');
+const { getLimitService } = require('../../../legacy-registry/limits');
 
 // Built when this file loads, which is before boot registers the limit service,
 // so each check reads it then.

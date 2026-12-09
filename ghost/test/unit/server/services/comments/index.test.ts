@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import sinon from 'sinon';
 import type commentsRoot from '../../../../../core/server/services/comments';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const fs = require('node:fs/promises') as typeof import('node:fs/promises');
 const { IncorrectUsageError } = require('@tryghost/errors');
@@ -36,7 +37,7 @@ describe('Comments service root', function () {
 
   for (const name of ['new-comment', 'new-comment-reply', 'report']) {
     it(`wires the UTF-8 source of the ${name} template into the renderer`, async function () {
-      await root.init();
+      await root.init({ logging: createLoggingFake() });
       const renderer = root.service.api.emails.commentsServiceEmailRenderer;
       const expected = await fs.readFile(
         path.join(path.dirname(ROOT_PATH), 'email-templates', `${name}.hbs`),
@@ -52,7 +53,7 @@ describe('Comments service root', function () {
 
   for (const name of ['unknown', '../index', 'toString', '__proto__']) {
     it(`rejects the template name ${name} before reading any file`, async function () {
-      await root.init();
+      await root.init({ logging: createLoggingFake() });
       const readFile = sandbox.spy(fs, 'readFile');
       const renderer = root.service.api.emails.commentsServiceEmailRenderer;
 
@@ -69,7 +70,7 @@ describe('Comments service root', function () {
       get: getRenderer,
     });
 
-    await root.init();
+    await root.init({ logging: createLoggingFake() });
 
     sinon.assert.notCalled(getRenderer);
     const emails = root.service.api.emails;

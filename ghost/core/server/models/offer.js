@@ -1,33 +1,16 @@
-const { mapKeyValues, mapQuery } = require('@tryghost/mongo-utils');
 const ghostBookshelf = require('./base');
+const { aliasValues, drop } = require('../lib/filters');
 
-const statusAsActive = mapKeyValues({
-  key: {
-    from: 'status',
-    to: 'active',
-  },
+const statusAsActive = aliasValues({
+  key: 'status',
+  replacement: 'active',
   values: [
-    {
-      from: 'active',
-      to: true,
-    },
-    {
-      from: 'archived',
-      to: false,
-    },
+    { from: 'active', to: true },
+    { from: 'archived', to: false },
   ],
 });
 
-const statusAndRedemptionTypeOnly = (filter) =>
-  mapQuery(filter, function (value, key) {
-    if (key !== 'status' && key !== 'redemption_type') {
-      return;
-    }
-
-    return {
-      [key]: value,
-    };
-  });
+const statusAndRedemptionTypeOnly = drop((key) => key !== 'status' && key !== 'redemption_type');
 
 const Offer = ghostBookshelf.Model.extend(
   {

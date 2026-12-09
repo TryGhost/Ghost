@@ -99,12 +99,14 @@ relative path, a package name and an alias are all covered. The rules are in
 - `framework-through-import-aliases`: Ghost imports framework packages only
   through `#support/*` and `#foundation/*`.
 - `foundation-composition-only`: only `ghost/bootstrap/` and
-  `ghost/bin/validate-adapters.ts` import Foundation at runtime. Any Ghost
-  file may import a Foundation type, but an import used only for types must be
+  `ghost/bin/validate-adapters.ts` import Foundation at runtime. An import used only for types must be
   marked type-only (`import type { Logger }` or `import { type Logger }`) to
   pass. It still needs Foundation built to type-check, which the Nx check in
-  `pnpm lint:framework` covers. Ghost's tests are not scanned, so they may
-  construct Foundation mechanisms to test composition.
+  `pnpm lint:framework` covers. Tests in `ghost/test/` can construct Foundation
+  mechanisms to test composition. The [default scan](../docs/codebase/application-layers.md#checked-rules-and-review-judgments)
+  does not start there; scanning a test file explicitly still applies this rule.
+- `foundation-adapter-manager-composition-only`: within bootstrap, only
+  `ghost/bootstrap/adapters/` may import `#foundation/adapter-manager`, even for types.
 
 The service known-violations file cannot list framework findings, and a legacy
 service with `dependencyChecks: deferred` defers only the service rules, so
@@ -133,14 +135,14 @@ Review still covers what a static check cannot see:
 - whether Foundation constructs from the options it is given or decides
   Ghost-specific policy, which belongs in bootstrap;
 - imports the scan cannot read, such as a `require` called through another
-  name or a computed specifier, JSDoc types in JavaScript and Ghost's tests;
+  name or a computed specifier, and JSDoc types in JavaScript;
 - imports of files the scan excludes, which `framework-not-application`
   does not report: files in a `coverage/` or `coverage-next/` directory below
   the top level of `ghost/`, outside `ghost/core/server/services/`; files in a
   `test/` directory below the top level of `ghost/`, outside
   `ghost/core/server/services/`, `ghost/shared/` and `ghost/bootstrap/`, such
   as a `test/` directory nested inside `ghost/test/` (files directly in
-  `ghost/test/` are scanned); files in a
+  `ghost/test/` are not excluded by this pattern); files in a
   `coverage/` or `coverage-next/` directory in `clients/`; files in `coverage/`
   in a contract; `.d.ts`, `.d.mts` and `.d.cts` files outside `clients/`,
   `ghost/shared/` and `ghost/bootstrap/`; and an unresolved `ghost/...` specifier naming the JavaScript

@@ -96,7 +96,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
       {
         cwd: root,
         encoding: 'utf8',
-        env,
+        env: { ...env, NO_COLOR: undefined },
       },
     );
     assert.ifError(result.error);
@@ -114,7 +114,7 @@ function fixture(t: TestContext, files: Record<string, string>) {
         {
           cwd: root,
           encoding: 'utf8',
-          env,
+          env: { ...env, NO_COLOR: undefined },
         },
       );
     },
@@ -134,6 +134,12 @@ function fixture(t: TestContext, files: Record<string, string>) {
 
 const violations = (graph: ICruiseResult) =>
   graph.summary.violations.map(({ rule, from, to }) => [rule.name, from, to]).sort();
+const diagnosticLines = (stderr: string) =>
+  stderr
+    .trimEnd()
+    .split('\n')
+    .filter((line) => !line.startsWith('  '))
+    .sort();
 const edges = (graph: ICruiseResult) =>
   graph.modules
     .flatMap(({ source, dependencies }) =>
@@ -261,27 +267,27 @@ it('rejects known violations for standard services, duplicates and non-service r
   assert.throws(() => readKnownViolations(f.root));
 });
 
-it('records each Core file against the composition accessor it reads, so the list only shrinks', (t) => {
-  const bridge = 'ghost/core/composition/index.ts';
-  const adapters = 'ghost/core/composition/adapter-manager.ts';
-  const limits = 'ghost/core/composition/limits.ts';
+it('records each Core file against the legacy registry accessor it reads, so the list only shrinks', (t) => {
+  const registry = 'ghost/core/legacy-registry/index.ts';
+  const adapters = 'ghost/core/legacy-registry/adapter-manager.ts';
+  const limits = 'ghost/core/legacy-registry/limits.ts';
   const model = 'ghost/core/server/models/user.js';
   const busy = `${services}/busy/index.js`;
-  const read = (accessor: string) => `require('../../composition/${accessor}');`;
+  const read = (accessor: string) => `require('../../legacy-registry/${accessor}');`;
   const f = fixture(t, {
-    [bridge]: 'export function read() {}',
+    [registry]: 'export function read() {}',
     [adapters]: "import { read } from './index'; export const getAdapterManager = () => read();",
     [limits]: "import { read } from './index'; export const getLimits = () => read();",
-    'ghost/core/boot.js': "require('./composition');",
+    'ghost/core/boot.js': "require('./legacy-registry');",
     [model]: read('adapter-manager'),
     [legacyInventoryFile]: JSON.stringify({
       services: { busy: { dependencyChecks: 'deferred' } },
     }),
     '.dependency-cruiser-known-violations.json': JSON.stringify([
-      { rule: 'composition-accessors', from: model, to: adapters },
+      { rule: 'legacy-registry-accessors', from: model, to: adapters },
     ]),
   });
-  // Boot registers and the accessors read the bridge; the model's pair is recorded.
+  // Boot registers and the accessors read the registry; the model's pair is recorded.
   const known = f.lint();
   assert.equal(known.status, 0, known.stderr);
 
@@ -289,18 +295,28 @@ it('records each Core file against the composition accessor it reads, so the lis
   f.write(model, `${read('adapter-manager')} ${read('limits')}`);
   const another = f.lint();
   assert.equal(another.status, 1, another.stderr);
-  assert.match(another.stderr, new RegExp(`error composition-accessors: ${model} → ${limits}`));
-  // Reading the bridge directly fails too.
-  f.write(model, `${read('adapter-manager')} require('../../composition');`);
+  assert.match(another.stderr, new RegExp(`error legacy-registry-accessors: ${model} → ${limits}`));
+  assert.match(
+    another.stderr,
+    /legacy-registry-accessors: Receive this instance as an argument from boot/,
+  );
+  // Reading the registry directly fails too.
+  f.write(model, `${read('adapter-manager')} require('../../legacy-registry');`);
   const direct = f.lint();
   assert.equal(direct.status, 1, direct.stderr);
-  assert.match(direct.stderr, new RegExp(`error composition-accessors: ${model} → ${bridge}`));
+  assert.match(
+    direct.stderr,
+    new RegExp(`error legacy-registry-accessors: ${model} → ${registry}`),
+  );
   // So does a service whose service checks are deferred.
   f.write(model, read('adapter-manager'));
-  f.write(busy, "require('../../../composition/adapter-manager');");
+  f.write(busy, "require('../../../legacy-registry/adapter-manager');");
   const deferred = f.lint();
   assert.equal(deferred.status, 1, deferred.stderr);
-  assert.match(deferred.stderr, new RegExp(`error composition-accessors: ${busy} → ${adapters}`));
+  assert.match(
+    deferred.stderr,
+    new RegExp(`error legacy-registry-accessors: ${busy} → ${adapters}`),
+  );
   // A pair that is gone must be removed.
   f.write(busy, '');
   f.write(model, '');
@@ -308,10 +324,10 @@ it('records each Core file against the composition accessor it reads, so the lis
   assert.equal(stale.status, 1, stale.stderr);
   assert.match(stale.stderr, /stale known violation: .*user\.js → .*adapter-manager\.ts/);
 
-  // An entry names a Core file and an accessor, never the bridge itself.
+  // An entry names a Core file and an accessor, never the registry itself.
   for (const entry of [
-    { rule: 'composition-accessors', from: model, to: bridge },
-    { rule: 'composition-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
+    { rule: 'legacy-registry-accessors', from: model, to: registry },
+    { rule: 'legacy-registry-accessors', from: 'ghost/test/unit/user.test.js', to: adapters },
   ]) {
     f.write('.dependency-cruiser-known-violations.json', JSON.stringify([entry]));
     assert.throws(() => readKnownViolations(f.root));
@@ -473,7 +489,7 @@ it('keeps framework code independent of the application and contracts, and Suppo
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       `error framework-not-application: ${support}/forbidden.ts → #support/async`,
       `error framework-not-application: ${support}/forbidden.ts → #foundation/logging`,
@@ -584,7 +600,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
   };
   const source = f.lint();
   assert.equal(source.status, 1, source.stderr);
-  assert.deepEqual(source.stderr.trim().split('\n').sort(), expected(false));
+  assert.deepEqual(diagnosticLines(source.stderr), expected(false));
   // Built resolution, the files Ghost loads at runtime, reaches the same verdicts.
   for (const [pkg, name] of [
     [foundation, 'logging'],
@@ -596,7 +612,7 @@ it('allows Foundation at runtime only in composition and its types anywhere, by 
   }
   const built = f.lint([], { ...process.env, GHOST_DEPENDENCY_RESOLUTION: 'built' });
   assert.equal(built.status, 1, built.stderr);
-  assert.deepEqual(built.stderr.trim().split('\n').sort(), expected(true));
+  assert.deepEqual(diagnosticLines(built.stderr), expected(true));
 });
 
 it('keeps Core from importing bootstrap, including type-only imports, while bootstrap imports Core', (t) => {
@@ -608,7 +624,7 @@ it('keeps Core from importing bootstrap, including type-only imports, while boot
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error core-not-bootstrap: ghost/core/server/lib/runtime.js → ghost/bootstrap/index.ts',
       'error core-not-bootstrap: ghost/core/shared/typed.ts → ghost/bootstrap/index.ts',
@@ -740,7 +756,11 @@ it('rejects a defineService root outside the services directory, from source or 
         rejected.stderr,
       );
     }
-    assert.equal(rejected.stderr.match(/service-roots-in-services/g)?.length, 3, rejected.stderr);
+    assert.equal(
+      rejected.stderr.match(/^error service-roots-in-services:/gm)?.length,
+      3,
+      rejected.stderr,
+    );
   }
   // Known violations are for legacy service dependencies, so this cannot be recorded as one.
   f.write(
@@ -1331,9 +1351,11 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'framework/support/build/collections/index.js',
     'framework/support/src/time/index.ts',
     'framework/support/build/time/index.js',
+    'framework/support/src/errors/index.ts',
+    'framework/support/build/errors/index.js',
+    'framework/support/src/objects/index.ts',
+    'framework/support/src/crypto/index.ts',
     'ghost/core/server/lib/member-signup-contexts.ts',
-    'ghost/core/shared/errify.ts',
-    'ghost/core/shared/timing-safe-string-equal.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',
     'packages/parse-email-address/src/mailbox.ts',
@@ -1343,7 +1365,7 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'ghost/core/server/adapters/scheduling/build-signed-job.ts',
     'ghost/core/server/lib/mailgun/mailgun-client.ts',
     'ghost/core/server/lib/after-commit-extra.ts',
-    'ghost/core/shared/errify-extra.ts',
+    'framework/support/src/errors/errify.ts',
     'packages/parse-email-address/src/internal.ts',
     'framework/support/src/async/promise-pool.ts',
     'framework/support/src/collections/auto-filling-map.ts',
@@ -2024,7 +2046,7 @@ it('keeps shared modules from importing Core, bootstrap or another module’s in
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error foundation-composition-only: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
       'error framework-through-import-aliases: ghost/shared/limits/policy.ts → framework/foundation/src/index.ts',
@@ -2051,12 +2073,13 @@ it('lets only bootstrap import Better Auth’s module root at runtime while it i
   const f = fixture(t, {
     'ghost/core/server/auth/better-auth/index.ts': 'export const betterAuth = {};',
     'ghost/bootstrap/better-auth.ts': "import '../core/server/auth/better-auth/index.ts';",
-    'ghost/core/composition/index.ts': "import type {} from '../server/auth/better-auth/index.ts';",
+    'ghost/core/legacy-registry/index.ts':
+      "import type {} from '../server/auth/better-auth/index.ts';",
     'ghost/core/server/lib/runtime.js': "require('../auth/better-auth/index.ts');",
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(result.stderr.trim().split('\n'), [
+  assert.deepEqual(diagnosticLines(result.stderr), [
     'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/core/server/auth/better-auth/index.ts',
   ]);
   rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
@@ -2077,7 +2100,7 @@ it('lets code outside a shared module reach it only through its index.ts, types 
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error shared-modules-through-index: ghost/bootstrap/peek.ts → ghost/shared/limits/policy.ts',
       'error shared-modules-through-index: ghost/core/server/lib/peek.ts → ghost/shared/limits/policy.ts',
@@ -2130,7 +2153,7 @@ it('keeps clients, their tests and declaration files included, from importing sh
     'clients/admin/test/unit/limits.test.ts → ghost/shared/limits/index.ts',
   ];
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       ...rejected.map((edge) => `error clients-not-shared-modules-or-bootstrap: ${edge}`),
       // These files are private to the module as well.
@@ -2157,7 +2180,7 @@ it('lets public app tests, which are not bundled, load the custom field value ru
   });
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(result.stderr.trim().split('\n').sort(), [
+  assert.deepEqual(diagnosticLines(result.stderr), [
     `error public-apps-not-field-rules: clients/portal/src/fields.ts → ${metafields}`,
     `error public-apps-not-field-rules: clients/portal/src/page.test.controller.ts → ${metafields}`,
   ]);
@@ -2284,7 +2307,7 @@ it('lets only a shared module root call defineModule, and any file import its ty
   const result = f.lint();
   assert.equal(result.status, 1, result.stderr);
   assert.deepEqual(
-    result.stderr.trim().split('\n').sort(),
+    diagnosticLines(result.stderr),
     [
       'error define-module-in-shared-roots: ghost/core/server/lib/module.ts → framework/support/src/module/index.ts',
       'error define-module-in-shared-roots: ghost/shared/limits/policy.ts → framework/support/src/module/index.ts',

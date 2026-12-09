@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import { unreachable } from '../../../lib/unreachable';
+import { unreachable } from '#support/errors';
 import type { Namespace } from '@tryghost/metafield-types/identity';
 import { MEMBER_ACCESS, type MemberAccess } from '@tryghost/metafield-types';
 import type { Asking, CallerKind, ResourceKind } from './resource';
