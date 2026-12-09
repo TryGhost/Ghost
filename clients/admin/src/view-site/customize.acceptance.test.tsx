@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { cleanup } from 'vitest-browser-react';
 
 import {
@@ -165,7 +165,9 @@ describe('Customize from View site', () => {
       Array.from(
         document.querySelectorAll<HTMLIFrameElement>('[data-testid="theme-preview"] iframe'),
       );
-    const shownFrame = () => previewFrames().find((frame) => frame.dataset.visible === 'true');
+    // Out of sight until the first change, so the one shown is the one on top of the other
+    const shownFrame = () =>
+      previewFrames().find((frame) => getComputedStyle(frame).opacity === '1');
     const shownPage = () => shownFrame()?.dataset.pageUrl;
     // The preview's page follows one of its own links as soon as it has loaded. The theme's own
     // script cancels the link's click, as one that handles a link itself would.
@@ -174,6 +176,19 @@ describe('Customize from View site', () => {
         document.getElementById('link').addEventListener('click', function (event) { event.preventDefault(); });
         addEventListener('load', function () { document.getElementById('link').click(); });
       </script></body></html>`;
+
+    it('takes no focus while out of sight, before the first change', async () => {
+      await fakeSiteWorld();
+      await renderAdminApp('/site?customize', await flags());
+      await expect.poll(() => previewFrames().some((frame) => frame.src)).toBe(true);
+
+      // The preview comes just ahead of the panel's first button
+      designPanel().getByRole('button', { name: 'Close' }).element().focus();
+      await userEvent.tab({ shift: true });
+
+      expect(document.activeElement).not.toBeNull();
+      expect(previewFrames()).not.toContain(document.activeElement);
+    });
 
     it("follows the site's links in the preview, even one whose click the theme cancels", async () => {
       await fakeSiteWorld();
