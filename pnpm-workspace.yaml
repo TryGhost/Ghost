@@ -329,7 +329,7 @@ overrides:
   'trim@<0.0.3': ^1.0.0
   # Security patches within the same major for dev, build and test tooling
   # micromark-extension-math asks for ^0.16; markdownlint never loads its katex renderer
-  'katex@>=0.11.0 <0.18.2': ^0.18.2
+  'katex@>=0.11.0 <0.18.2': ^0.19.0
   're2js@>=2.2.0 <2.8.7': ^2.8.7
   'tinypool@<2.1.2': ^2.1.2
   # GHSA-3g3m-2fjr-6pw4 has no 10.x/13.x fix; the remaining consumers are dev
