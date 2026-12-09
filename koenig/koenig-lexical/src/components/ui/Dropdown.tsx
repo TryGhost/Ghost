@@ -3,9 +3,9 @@ import React from 'react';
 import {DropdownContainer} from './DropdownContainer';
 import {KeyboardSelection} from './KeyboardSelection';
 
-interface DropdownItem {
+export interface DropdownItem {
     name: string;
-    label: string;
+    label: React.ReactNode;
 }
 
 function Item({item, selected, onChange}: {item: DropdownItem; selected: boolean; onChange: (name: string) => void}) {

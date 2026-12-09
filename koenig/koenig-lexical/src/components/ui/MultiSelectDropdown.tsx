@@ -3,11 +3,7 @@ import CloseIcon from '../../assets/icons/kg-close.svg?react';
 import React from 'react';
 import {DropdownContainer} from './DropdownContainer';
 import {KeyboardSelection} from './KeyboardSelection';
-
-interface DropdownItem {
-    name: string;
-    label: React.ReactNode;
-}
+import type {DropdownItem} from './Dropdown';
 
 function Item({item, selected, onChange}: {item: DropdownItem; selected: boolean; onChange: (item: DropdownItem) => void}) {
     let selectionClass = '';
