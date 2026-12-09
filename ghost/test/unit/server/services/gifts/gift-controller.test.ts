@@ -60,8 +60,31 @@ describe('GiftController', function () {
         data: { gifts: [{ recipient_email: '  new@example.com  ' }] },
       });
       sinon.assert.calledOnceWithExactly(buyerService.editDelivery, giftId, {
-        recipient_email: 'new@example.com',
+        recipientEmail: 'new@example.com',
       });
+    });
+
+    it('maps a legacy date-only request to a scheduled edit, not an immediate send', async function () {
+      const { controller, buyerService } = createController();
+      await controller.editDelivery({
+        options,
+        data: { gifts: [{ delivery_date: '2026-04-15' }] },
+      });
+      sinon.assert.calledOnceWithExactly(buyerService.editDelivery, giftId, {
+        schedule: { date: '2026-04-15', sendNow: false },
+      });
+    });
+
+    it('rejects immediate intent without a date', async function () {
+      const { controller, buyerService } = createController();
+      await assert.rejects(
+        controller.editDelivery({ options, data: { gifts: [{ send_now: true }] } }),
+        {
+          errorType: 'ValidationError',
+          property: 'delivery_date',
+        },
+      );
+      sinon.assert.notCalled(buyerService.editDelivery);
     });
 
     it('returns not found for an invalid key, even when the body is invalid', async function () {

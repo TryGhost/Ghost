@@ -74,7 +74,17 @@ export class GiftController {
         property: typeof field === 'string' ? field : 'gifts',
       });
     }
-    return buyerService.editDelivery(frame.options.gift_id, parsed.data.gifts[0]);
+    const {
+      recipient_email: recipientEmail,
+      delivery_date: deliveryDate,
+      send_now: sendNow,
+    } = parsed.data.gifts[0];
+    return buyerService.editDelivery(frame.options.gift_id, {
+      ...(recipientEmail !== undefined && { recipientEmail }),
+      ...(deliveryDate !== undefined && {
+        schedule: { date: deliveryDate, sendNow: sendNow === true },
+      }),
+    });
   }
 
   async getRedeemable(frame: Frame) {

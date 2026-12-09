@@ -39,6 +39,7 @@ export interface OpenGift {
   delivery_date: string | null;
   today: string;
   max_delivery_date: string;
+  supports_send_now?: boolean | undefined;
   sent_at: string | null;
   link: string | null;
   expires_at: string | null;
@@ -52,7 +53,7 @@ type FieldErrors = { email?: string | undefined; date?: string | undefined };
 interface GiftManageContext {
   brandColor: string;
   site: { icon?: string; title?: string } | null;
-  pageData?: { id: string; key: string; gift: OpenGift | null };
+  pageData?: { id: string; key: string; hash?: string; gift: OpenGift | null };
   api?: {
     gift: {
       updateDelivery(input: {
@@ -161,11 +162,13 @@ const GiftManageForm = ({
   gift,
   id,
   manageKey,
+  hash,
   context,
 }: {
   gift: OpenGift;
   id: string;
   manageKey: string;
+  hash: string | undefined;
   context: GiftManageContext & Required<Pick<GiftManageContext, 'api'>>;
 }) => {
   const { site, brandColor, api, doAction } = context;
@@ -177,6 +180,7 @@ const GiftManageForm = ({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [locked, setLocked] = useState(false);
   // After a save, the success page instead of the form, as after checkout.
   const [saved, setSaved] = useState(false);
 
@@ -188,6 +192,10 @@ const GiftManageForm = ({
   const sendsNow = date === current.today && current.delivery_date !== current.today;
 
   const save = async () => {
+    if (locked || saving || (hash !== undefined && hash !== window.location.hash)) {
+      return;
+    }
+
     const value = email.trim();
     const nextErrors: FieldErrors = {};
     if (!value) {
@@ -210,6 +218,11 @@ const GiftManageForm = ({
       changes.recipient_email = value;
     }
     if (date !== current.delivery_date) {
+      // Older Core interprets a future date as Send now if it becomes today.
+      if (current.supports_send_now !== true) {
+        setErrors({ date: t('The site does not support changing the delivery date yet.') });
+        return;
+      }
       changes.delivery_date = date;
       if (sendsNow) {
         changes.send_now = true;
@@ -249,21 +262,18 @@ const GiftManageForm = ({
         setErrors({
           date: t('The site date changed. Reopen this link to confirm the delivery date.'),
         });
+      } else if (code === 'GIFT_NOT_CHANGEABLE') {
+        setLocked(true);
       } else if (property === 'recipient_email') {
         setErrors({ email: t('Invalid email address') });
       } else if (property === 'delivery_date') {
         setErrors({ date: t('Choose a date from today onwards') });
       } else {
-        // Keep what was typed. The button offers to try again, unless the gift
-        // was sent or ended while the page was open: then no retry can work.
-        const notChangeable = code === 'GIFT_NOT_CHANGEABLE';
-        setFailed(!notChangeable);
+        setFailed(true);
         doAction('showPopupNotification', {
           action: 'updateDelivery:failed',
           status: 'error',
-          message: notChangeable
-            ? t('This gift can no longer be changed')
-            : t('Failed to update delivery details'),
+          message: t('Failed to update delivery details'),
         });
       }
     } finally {
@@ -273,7 +283,7 @@ const GiftManageForm = ({
 
   const bold = (text: ReactNode) => <strong>{text}</strong>;
   let body;
-  const showingForm = state === 'scheduled' && !saved;
+  const showingForm = state === 'scheduled' && !saved && !locked;
 
   if (showingForm) {
     // The checkout delivery step, cut down to what can still change.
@@ -351,7 +361,7 @@ const GiftManageForm = ({
         </form>
       </>
     );
-  } else if (state === 'scheduled' || state === 'sending' || state === 'sent') {
+  } else if (!locked && (state === 'scheduled' || state === 'sending' || state === 'sent')) {
     // The gift success page, naming where and when the gift goes.
     let title = t('Your gift is scheduled');
     let line = (
@@ -461,12 +471,13 @@ const GiftManagePage = () => {
   if (!pageData?.gift || !context.api) {
     return null;
   }
-  const { gift, id, key } = pageData;
+  const { gift, hash, id, key } = pageData;
   return (
     <GiftManageForm
       key={`${id}:${key}`}
       context={{ ...context, api: context.api }}
       gift={gift}
+      hash={hash}
       id={id}
       manageKey={key}
     />

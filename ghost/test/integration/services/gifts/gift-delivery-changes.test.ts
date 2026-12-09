@@ -238,8 +238,8 @@ describe('Changing a scheduled gift delivery (integration)', function () {
       const day = new Date(Date.now() + 10 * DAY_MS).toISOString().slice(0, 10);
 
       const view = await buyerService.editDelivery(gift.id, {
-        recipient_email: 'moved@example.com',
-        delivery_date: day,
+        recipientEmail: 'moved@example.com',
+        schedule: { date: day, sendNow: false },
       });
 
       assert.ok(view.state === 'scheduled', view.state);
@@ -281,7 +281,7 @@ describe('Changing a scheduled gift delivery (integration)', function () {
       const { gift } = await createScheduledGift({ deliveryStatus: 'sending' });
 
       await assert.rejects(
-        buyerService.editDelivery(gift.id, { recipient_email: 'late@example.com' }),
+        buyerService.editDelivery(gift.id, { recipientEmail: 'late@example.com' }),
         { errorType: 'BadRequestError', message: 'This gift can no longer be changed.' },
       );
       assert.deepEqual(dispatched, []);

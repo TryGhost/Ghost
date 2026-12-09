@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import type { EditDeliveryInput } from './gift-delivery-input-schema';
+import logging from '@tryghost/logging';
 import { addDays, daysBetween, localDateOf, resolveTimeZone, startOfLocalDay } from '#support/time';
 import { GIFT_MAX_SCHEDULE_DAYS, GIFT_SEND_HOUR } from './constants';
 import type { Gift, GiftStatus } from './gift';
@@ -22,7 +22,10 @@ interface GiftDeliveryDispatcher {
 
 interface TiersService {
   api: {
-    read(idString: string): Promise<{ name: string } | null>;
+    read(
+      idString: string,
+      options?: Pick<RepositoryTransactionOptions, 'transacting'>,
+    ): Promise<{ name: string } | null>;
   };
 }
 
@@ -72,6 +75,7 @@ export interface OpenGiftView {
   today: string;
   /** The latest day the gift can be sent: a year from its purchase. */
   max_delivery_date: string;
+  supports_send_now: true;
   status: BuyerGiftStatus;
   sent_at: string | null;
   /**
@@ -84,6 +88,11 @@ export interface OpenGiftView {
 }
 
 export type BuyerGiftView = OpenGiftView | FinishedGiftView;
+
+type EditDeliveryCommand = {
+  recipientEmail?: string;
+  schedule?: { date: string; sendNow: boolean };
+};
 
 interface BuyerGift {
   gift: Gift;
@@ -145,7 +154,14 @@ export class GiftBuyerService {
   }
 
   async read(id: string): Promise<BuyerGiftView> {
-    const buyerGift = await this.load(id);
+    return this.viewOf(id, await this.load(id));
+  }
+
+  private async viewOf(
+    id: string,
+    buyerGift: BuyerGift,
+    options?: Pick<RepositoryTransactionOptions, 'transacting'>,
+  ): Promise<BuyerGiftView> {
     const { gift } = buyerGift;
     const state = this.stateOf(buyerGift);
     if (state === 'closed' || state === 'with_buyer') {
@@ -155,7 +171,7 @@ export class GiftBuyerService {
       return finished;
     }
 
-    const tier = await this.deps.tiersService.api.read(gift.tierId);
+    const tier = await this.deps.tiersService.api.read(gift.tierId, options);
     if (!tier) {
       throw new errors.NotFoundError({ message: 'Gift not found' });
     }
@@ -168,10 +184,10 @@ export class GiftBuyerService {
    * themselves. The gift link stays the same, so the receipt's copy keeps
    * working.
    */
-  async editDelivery(id: string, input: EditDeliveryInput): Promise<BuyerGiftView> {
-    const recipientEmail = input.recipient_email;
+  async editDelivery(id: string, command: EditDeliveryCommand): Promise<BuyerGiftView> {
+    const { recipientEmail, schedule } = command;
 
-    await this.deps.giftRepository.transaction(async (transacting) => {
+    const committed = await this.deps.giftRepository.transaction(async (transacting) => {
       // The gift's row lock comes first, as in every gift flow, and the
       // delivery is read with a locking read, as it decides what is written.
       const buyerGift = await this.load(id, { transacting, forUpdate: true });
@@ -180,8 +196,8 @@ export class GiftBuyerService {
         throw notChangeable();
       }
       const scheduledAt =
-        input.delivery_date !== undefined
-          ? this.resolveDeliveryDate(input.delivery_date, gift.purchasedAt, input.send_now === true)
+        schedule !== undefined
+          ? this.resolveDeliveryDate(schedule.date, gift.purchasedAt, schedule.sendNow)
           : undefined;
 
       if (recipientEmail !== undefined || scheduledAt !== undefined) {
@@ -197,17 +213,47 @@ export class GiftBuyerService {
 
       // The claim window runs from the send day, as it does at purchase. A
       // new day of today sends now, so the window runs from now.
+      let savedGift = gift;
       if (scheduledAt !== undefined) {
         const rescheduled = gift.reanchorExpiry(scheduledAt, this.siteZone());
         if (!rescheduled) {
           throw notChangeable();
         }
         await this.deps.giftRepository.update(rescheduled, { transacting });
+        savedGift = rescheduled;
       }
+
+      // Prepare the response before commit so a later lookup failure cannot
+      // make the buyer retry an edit that has already been saved.
+      return this.viewOf(
+        id,
+        {
+          ...buyerGift,
+          gift: savedGift,
+          delivery: {
+            ...delivery,
+            recipientEmail: recipientEmail ?? delivery.recipientEmail,
+            scheduledAt: scheduledAt ?? delivery.scheduledAt,
+          },
+        },
+        { transacting },
+      );
     });
 
-    await this.deps.giftDeliveryService.dispatchForGift({ giftId: id });
-    return this.read(id);
+    try {
+      await this.deps.giftDeliveryService.dispatchForGift({ giftId: id });
+    } catch (err) {
+      // The pending delivery remains eligible for the recovery job.
+      logging.error({ err, giftId: id }, 'Failed to dispatch gift delivery after saving changes');
+      return committed;
+    }
+
+    try {
+      return await this.read(id);
+    } catch (err) {
+      logging.error({ err, giftId: id }, 'Failed to reload gift delivery after saving changes');
+      return committed;
+    }
   }
 
   private async load(id: string, options: RepositoryTransactionOptions = {}): Promise<BuyerGift> {
@@ -270,6 +316,7 @@ export class GiftBuyerService {
       today: localDateOf(Date.now(), zone),
       // The calendar's last day: a year from the purchase, not from today.
       max_delivery_date: this.latestDeliveryDay(gift.purchasedAt),
+      supports_send_now: true,
       status,
       sent_at: iso(delivery?.emailSentAt),
       link: state === 'scheduled' ? null : `${siteUrl}/gift/${gift.token}`,

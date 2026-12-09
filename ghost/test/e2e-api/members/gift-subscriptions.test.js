@@ -1198,6 +1198,7 @@ describe('Gift Subscriptions', function () {
       const url = `/api/gifts/manage/${gift.id}/${key}/`;
       const { body: before } = await membersAgent.get(url).expectStatus(200);
       assert.equal(before.gifts[0].state, 'scheduled');
+      assert.equal(before.gifts[0].supports_send_now, true);
 
       const { body: rejected } = await membersAgent
         .put(url)

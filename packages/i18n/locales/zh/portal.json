@@ -279,6 +279,7 @@
     "That didn't go to plan": "似乎出错了",
     "The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.": "您的电子邮件地址是 {memberEmail} - 如果该邮箱不正确，您可以在<button>帐户设置区域</button>中更新它。",
     "The site date changed. Reopen this link to confirm the delivery date.": "",
+    "The site does not support changing the delivery date yet.": "",
     "There was a problem submitting your feedback. Please try again a little later.": "提交您的反馈时遇到错误。请稍后重试。",
     "There was an error cancelling your subscription, please try again.": "取消订阅时发生错误，请重试。",
     "There was an error continuing your subscription, please try again.": "续订过程中出现错误，请重试。",

@@ -281,6 +281,7 @@
     "That didn't go to plan": "Eso no salió según lo planeado",
     "The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.": "La dirección de correo electrónico que tenemos para ti es {memberEmail} — si no es correcta, puedes actualizarla en tu <button>área de configuración de la cuenta</button>.",
     "The site date changed. Reopen this link to confirm the delivery date.": "",
+    "The site does not support changing the delivery date yet.": "",
     "There was a problem submitting your feedback. Please try again a little later.": "Hubo un problema al enviar tus comentarios. Vuelve a intentarlo un poco más tarde.",
     "There was an error cancelling your subscription, please try again.": "Hubo un error cancelando la suscripción, inténtalo de nuevo por favor.",
     "There was an error continuing your subscription, please try again.": "Hubo un error en continuar la suscripción, inténtalo de nuevo por favor.",

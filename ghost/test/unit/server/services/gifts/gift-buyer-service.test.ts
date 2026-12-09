@@ -83,6 +83,7 @@ describe('GiftBuyerService', function () {
       delivery_date: '2026-04-01',
       today: '2026-03-01',
       max_delivery_date: '2027-02-15',
+      supports_send_now: true,
       status: 'purchased',
       sent_at: null,
       link: null,
@@ -133,7 +134,7 @@ describe('GiftBuyerService', function () {
         });
 
         assert.deepEqual(await service.read('gift_1'), { ...scheduledView, ...testCase.view });
-        sinon.assert.calledOnceWithExactly(tiersService.api.read, 'tier_1');
+        sinon.assert.calledOnceWithExactly(tiersService.api.read, 'tier_1', undefined);
       });
     }
 
@@ -204,9 +205,10 @@ describe('GiftBuyerService', function () {
 
   describe('editDelivery', function () {
     it('locks the gift, then reads its delivery with a locking read, in one transaction', async function () {
-      await service.editDelivery('gift_1', { recipient_email: 'new@example.com' });
+      await service.editDelivery('gift_1', { recipientEmail: 'new@example.com' });
 
       sinon.assert.calledOnce(giftRepository.transaction);
+      sinon.assert.calledWithExactly(tiersService.api.read, 'tier_1', { transacting });
       sinon.assert.calledWith(giftRepository.getById, 'gift_1', { transacting, forUpdate: true });
       sinon.assert.calledWith(giftDeliveryRepository.getByGiftId, 'gift_1', {
         transacting,
@@ -218,7 +220,7 @@ describe('GiftBuyerService', function () {
     });
 
     it('changes only the address when no day is picked', async function () {
-      await service.editDelivery('gift_1', { recipient_email: 'new@example.com' });
+      await service.editDelivery('gift_1', { recipientEmail: 'new@example.com' });
 
       sinon.assert.calledOnceWithExactly(
         giftDeliveryRepository.updatePending,
@@ -231,8 +233,28 @@ describe('GiftBuyerService', function () {
       assert.ok(giftDeliveryService.dispatchForGift.calledAfter(giftRepository.transaction));
     });
 
+    it('returns the saved address even if dispatch fails after commit', async function () {
+      giftDeliveryService.dispatchForGift.rejects(new Error('scheduler unavailable'));
+
+      const result = await service.editDelivery('gift_1', { recipientEmail: 'new@example.com' });
+
+      assert.ok('recipient_email' in result);
+      assert.equal(result.recipient_email, 'new@example.com');
+    });
+
+    it('returns the saved date when reloading the gift fails after commit', async function () {
+      giftRepository.getById.onSecondCall().rejects(new Error('reload unavailable'));
+
+      const result = await service.editDelivery('gift_1', {
+        schedule: { date: '2026-04-15', sendNow: false },
+      });
+
+      assert.ok('delivery_date' in result);
+      assert.equal(result.delivery_date, '2026-04-15');
+    });
+
     it('sends at 9:00 site time on a future day, re-anchoring the expiry by the checkout rule', async function () {
-      await service.editDelivery('gift_1', { delivery_date: '2026-04-15' });
+      await service.editDelivery('gift_1', { schedule: { date: '2026-04-15', sendNow: false } });
 
       const changes = giftDeliveryRepository.updatePending.firstCall.args[1];
       assert.equal(changes.scheduledAt.toISOString(), '2026-04-15T08:00:00.000Z');
@@ -246,31 +268,34 @@ describe('GiftBuyerService', function () {
     });
 
     it('keeps 9:00 site time on the day daylight saving starts', async function () {
-      await service.editDelivery('gift_1', { delivery_date: '2026-03-29' });
+      await service.editDelivery('gift_1', { schedule: { date: '2026-03-29', sendNow: false } });
 
       const changes = giftDeliveryRepository.updatePending.firstCall.args[1];
       assert.equal(changes.scheduledAt.toISOString(), '2026-03-29T08:00:00.000Z');
     });
 
     it('sends at 9:00 site time outside daylight saving', async function () {
-      await service.editDelivery('gift_1', { delivery_date: '2026-03-28' });
+      await service.editDelivery('gift_1', { schedule: { date: '2026-03-28', sendNow: false } });
 
       const changes = giftDeliveryRepository.updatePending.firstCall.args[1];
       assert.equal(changes.scheduledAt.toISOString(), '2026-03-28T09:00:00.000Z');
     });
 
     it('does not send immediately when a scheduled date rolls into today', async function () {
-      await assert.rejects(service.editDelivery('gift_1', { delivery_date: '2026-03-01' }), {
-        code: 'GIFT_DELIVERY_DAY_CHANGED',
-        property: 'delivery_date',
-      });
+      await assert.rejects(
+        service.editDelivery('gift_1', { schedule: { date: '2026-03-01', sendNow: false } }),
+        {
+          code: 'GIFT_DELIVERY_DAY_CHANGED',
+          property: 'delivery_date',
+        },
+      );
       sinon.assert.notCalled(giftDeliveryRepository.updatePending);
       sinon.assert.notCalled(giftRepository.update);
       sinon.assert.notCalled(giftDeliveryService.dispatchForGift);
     });
 
     it('sends now when explicitly requested for today, with the claim window running from now', async function () {
-      await service.editDelivery('gift_1', { delivery_date: '2026-03-01', send_now: true });
+      await service.editDelivery('gift_1', { schedule: { date: '2026-03-01', sendNow: true } });
 
       const changes = giftDeliveryRepository.updatePending.firstCall.args[1];
       assert.equal(changes.scheduledAt.toISOString(), NOW.toISOString());
@@ -281,7 +306,7 @@ describe('GiftBuyerService', function () {
     });
 
     it('accepts the last day a year after the purchase', async function () {
-      await service.editDelivery('gift_1', { delivery_date: '2027-02-15' });
+      await service.editDelivery('gift_1', { schedule: { date: '2027-02-15', sendNow: false } });
 
       sinon.assert.calledOnce(giftDeliveryRepository.updatePending);
     });
@@ -296,10 +321,13 @@ describe('GiftBuyerService', function () {
 
     for (const { date, message } of refusedDays) {
       it(`refuses ${date}`, async function () {
-        await assert.rejects(service.editDelivery('gift_1', { delivery_date: date }), {
-          errorType: 'ValidationError',
-          message,
-        });
+        await assert.rejects(
+          service.editDelivery('gift_1', { schedule: { date: date, sendNow: false } }),
+          {
+            errorType: 'ValidationError',
+            message,
+          },
+        );
         sinon.assert.notCalled(giftDeliveryRepository.updatePending);
         sinon.assert.notCalled(giftRepository.update);
         sinon.assert.notCalled(giftDeliveryService.dispatchForGift);
@@ -331,11 +359,14 @@ describe('GiftBuyerService', function () {
                 ...testCase.delivery,
               });
 
-        await assert.rejects(service.editDelivery('gift_1', { delivery_date: '2026-04-15' }), {
-          errorType: 'BadRequestError',
-          message: 'This gift can no longer be changed.',
-          code: 'GIFT_NOT_CHANGEABLE',
-        });
+        await assert.rejects(
+          service.editDelivery('gift_1', { schedule: { date: '2026-04-15', sendNow: false } }),
+          {
+            errorType: 'BadRequestError',
+            message: 'This gift can no longer be changed.',
+            code: 'GIFT_NOT_CHANGEABLE',
+          },
+        );
         sinon.assert.notCalled(giftDeliveryRepository.updatePending);
         sinon.assert.notCalled(giftRepository.update);
         sinon.assert.notCalled(giftDeliveryService.dispatchForGift);
@@ -345,11 +376,14 @@ describe('GiftBuyerService', function () {
     it('refuses the change when the send started before the update', async function () {
       giftDeliveryRepository.updatePending.resolves(false);
 
-      await assert.rejects(service.editDelivery('gift_1', { delivery_date: '2026-04-15' }), {
-        errorType: 'BadRequestError',
-        message: 'This gift can no longer be changed.',
-        code: 'GIFT_NOT_CHANGEABLE',
-      });
+      await assert.rejects(
+        service.editDelivery('gift_1', { schedule: { date: '2026-04-15', sendNow: false } }),
+        {
+          errorType: 'BadRequestError',
+          message: 'This gift can no longer be changed.',
+          code: 'GIFT_NOT_CHANGEABLE',
+        },
+      );
       sinon.assert.notCalled(giftRepository.update);
       sinon.assert.notCalled(giftDeliveryService.dispatchForGift);
     });
