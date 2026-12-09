@@ -55,8 +55,10 @@ function ListPageLargeTitleSlot({
         className="pointer-events-none absolute inset-x-0"
         data-large-title-marker=""
         style={{
-          bottom: `calc(${LARGE_TITLE_HEADER_OVERLAP} - ${LARGE_TITLE_HANDOVER / 2}px)`,
-          height: LARGE_TITLE_HANDOVER,
+          // Centre the handover where the header sticks, shortening it when there
+          // is less than half a handover to scroll before the header reaches the top.
+          top: `max(0px, calc(100% - ${LARGE_TITLE_HEADER_OVERLAP} - ${LARGE_TITLE_HANDOVER / 2}px))`,
+          height: `clamp(1px, calc((100% - ${LARGE_TITLE_HEADER_OVERLAP}) * 2), ${LARGE_TITLE_HANDOVER}px)`,
         }}
       />
       <div

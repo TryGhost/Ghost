@@ -183,6 +183,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
         await expect.poll(() => inApp('rect', selector)).not.toBeNull();
         await settleTransitions();
         const title = (await inApp('rect', selector))!;
+        await expect.poll(() => inApp('opacity', selector)).toBe(1);
         const frame = appsScreen.frame().element().getBoundingClientRect();
         window.location.hash = '#/posts';
         await expect.poll(() => document.querySelector(selector)).not.toBeNull();

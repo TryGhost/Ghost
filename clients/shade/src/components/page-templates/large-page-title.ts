@@ -86,8 +86,9 @@ export function useLargeTitleCondense() {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const past = (root?.getBoundingClientRect().top ?? 0) - marker.getBoundingClientRect().top;
-      const progress = Math.min(1, Math.max(0, past / LARGE_TITLE_HANDOVER));
+      const bounds = marker.getBoundingClientRect();
+      const past = (root?.getBoundingClientRect().top ?? 0) - bounds.top;
+      const progress = Math.min(1, Math.max(0, past / Math.max(1, bounds.height)));
       host.style.setProperty('--large-title-condense', progress.toFixed(3));
     };
     const schedule = () => {
@@ -101,6 +102,8 @@ export function useLargeTitleCondense() {
     scroller.addEventListener('scroll', schedule, { passive: true });
     const resizeObserver = new ResizeObserver(schedule);
     resizeObserver.observe(root ?? document.documentElement);
+    // The title slot can resize when navigation pins, even on a short page.
+    resizeObserver.observe(marker.parentElement!, { box: 'border-box' });
     return () => {
       scroller.removeEventListener('scroll', schedule);
       resizeObserver.disconnect();

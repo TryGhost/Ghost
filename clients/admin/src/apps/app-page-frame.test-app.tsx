@@ -163,7 +163,7 @@ void connect().then((ghost) => {
   createRoot(root).render(
     <ShadeApp darkMode={false} overlay={ghost.overlay}>
       <div className="fixed inset-0 -z-10 bg-background" id="backdrop" />
-      {window.__frameFlags?.inactiveList && <div hidden>{podcastList}</div>}
+      {window.__frameFlags?.inactiveList && <div className="invisible absolute">{podcastList}</div>}
       <Container
         className="relative flex min-h-[calc(100dvh-var(--ghost-safe-area-inset-top,0px)-var(--ghost-safe-area-inset-bottom,0px))] flex-col"
         id="column"

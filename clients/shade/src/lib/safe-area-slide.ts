@@ -22,8 +22,10 @@ function pageStart(app: HTMLElement) {
   // Its content edge stays continuous through that change of padding.
   const titles = app.querySelectorAll('[data-list-page="large-title"]:not([hidden])');
   const column =
-    Array.from(titles).find((title) => title.getClientRects().length > 0) ??
-    app.querySelector(PAGE_COLUMN_SELECTOR);
+    Array.from(titles).find(
+      (title) =>
+        title.getClientRects().length > 0 && getComputedStyle(title).visibility === 'visible',
+    ) ?? app.querySelector(PAGE_COLUMN_SELECTOR);
   if (column) {
     return column.getBoundingClientRect().left;
   }
