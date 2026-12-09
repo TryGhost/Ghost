@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
 import { z } from 'zod';
-import { DbJson } from '../../../../../core/server/lib/db-types/json';
+import { DbJson } from '../../src/database/index.ts';
 
 const Settings = z.object({ enabled: z.boolean(), tags: z.array(z.string()) });
 

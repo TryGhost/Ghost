@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { DbCount } from '../../../../../core/server/lib/db-types/count';
+import { describe, it } from 'vitest';
+import { DbCount } from '../../src/database/index.ts';
 
 describe('DbCount', function () {
   describe('decode', function () {

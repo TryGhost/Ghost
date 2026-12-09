@@ -12,7 +12,7 @@ import {
   type TypedSettings,
 } from '@tryghost/metafield-types';
 import { DbDate } from '../../../lib/db-types/date';
-import { DbJson } from '../../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
 import type { ValueColumn, ValueColumns } from './storage';
 import { KeySchema, NamespaceSchema } from '@tryghost/metafield-types/identity';

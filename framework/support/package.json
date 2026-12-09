@@ -30,6 +30,11 @@
       "types": "./build/crypto/index.d.ts",
       "default": "./build/crypto/index.js"
     },
+    "./database": {
+      "source": "./src/database/index.ts",
+      "types": "./build/database/index.d.ts",
+      "default": "./build/database/index.js"
+    },
     "./errors": {
       "source": "./src/errors/index.ts",
       "types": "./build/errors/index.d.ts",
@@ -72,8 +77,10 @@
   },
   "dependencies": {
     "@tryghost/errors": "catalog:",
+    "bson-objectid": "catalog:",
     "lru-cache": "catalog:",
-    "temporal-polyfill": "catalog:"
+    "temporal-polyfill": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

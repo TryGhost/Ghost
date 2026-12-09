@@ -149,9 +149,13 @@ in `schema.ts` then fails to compile where a write names it.
 
 - A read returns `StoredRow<'gift_links'>`: every column as the database
   returns it, before anything parses it. SQLite and MySQL return dates and
-  booleans differently, so read them through `DbDate` and `DbBoolean`. A column
-  that holds JSON is the JSON text. A column that lists its values with `isIn`
-  reads as any string, because the database doesn't check the list.
+  booleans differently, so read them through `DbDate`, from
+  [`server/lib/db-types/date.ts`](../../ghost/core/server/lib/db-types/date.ts),
+  and `DbBoolean`, from
+  [`#support/database`](../../framework/support/README.md#database). A column
+  that holds JSON is the JSON text; `DbJson`, also from `#support/database`,
+  reads it against a schema. A column that lists its values with `isIn` reads
+  as any string, because the database doesn't check the list.
 - An insert takes `NewRow<'gift_links'>`: every column, where a column that can
   be null or has a default may be left out. A column that lists its values
   with `isIn` takes only those.

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
-import { ObjectIdSchema } from '../../../../../core/server/lib/db-types/object-id';
-import ObjectId from 'bson-objectid';
+import { describe, it } from 'vitest';
+import bsonObjectId from 'bson-objectid';
+import { ObjectIdSchema } from '../../src/database/index.ts';
+
+const ObjectId = bsonObjectId.default;
 
 describe('ObjectIdSchema', function () {
   it('reads valid ObjectId strings unchanged', function () {

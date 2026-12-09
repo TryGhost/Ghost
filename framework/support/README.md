@@ -31,6 +31,7 @@ same package exports.
 | `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`               |
 | `collections` | `AutoFillingMap`                                                                                             |
 | `crypto`      | `timingSafeStringEqual()`                                                                                    |
+| `database`    | `DbJson()`, `DbBoolean`, `DbCount`, `getAffectedRows()`, `ObjectIdSchema`, `maxBytes()`, `fitted()`          |
 | `errors`      | `errify()`, `unreachable()`                                                                                  |
 | `memo`        | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
 | `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                       |
@@ -77,6 +78,30 @@ takes revealing how much of it matched. A `provided` value that is not a
 string, such as a repeated query parameter that arrives as an array, never
 matches. Strings of different lengths return `false` at once: the values it
 is meant for have a fixed, public length.
+
+### Database
+
+Stateless [zod](https://zod.dev) codecs and checks for database columns. Each
+converts a value between what a column holds and what Ghost's code uses, or
+checks that a value fits a column. The category holds no connection: callers
+run their own queries and pass the values in.
+
+- `DbJson(schema)` is a codec for a column that holds JSON text. A read parses
+  the text and checks it against `schema`; a write stores the value as JSON
+  text.
+- `DbBoolean` reads a boolean column as a boolean, whether the database returns
+  `0` and `1`, as SQLite does, or a boolean, as MySQL does.
+- `DbCount` reads a count, such as the result of `COUNT(*)`, as a non-negative
+  integer, whether the database returns a number or a decimal string.
+- `getAffectedRows(result)` returns how many rows a raw Knex `UPDATE` changed,
+  from MySQL's or SQLite's result.
+- `ObjectIdSchema` accepts a string that holds an ObjectId, the form of Ghost's
+  row IDs.
+- `maxBytes(bytes)` returns a check, for a schema's `refine`, that text fits in
+  `bytes` bytes of UTF-8. MySQL sizes text columns in bytes.
+- `fitted(length)` is a codec that cuts text to `length` characters when it is
+  read and when it is written. It is for text from outside Ghost, such as from
+  a browser or Stripe, that nobody can shorten before Ghost saves it.
 
 ### Errors
 

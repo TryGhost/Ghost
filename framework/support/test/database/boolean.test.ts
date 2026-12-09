@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { DbBoolean } from '../../../../../core/server/lib/db-types/boolean';
+import { describe, it } from 'vitest';
+import { DbBoolean } from '../../src/database/index.ts';
 
 describe('DbBoolean', function () {
   describe('decode', function () {

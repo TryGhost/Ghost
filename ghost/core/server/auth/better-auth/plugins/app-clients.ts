@@ -1,7 +1,7 @@
 import { getCurrentAdapter } from '@better-auth/core/context';
 import type { AuthContext, Where } from 'better-auth';
 import { z } from 'zod';
-import { DbJson } from '../../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import { APP_PROVIDER_ID } from '../app-tokens';
 
 type Adapter = Awaited<ReturnType<typeof getCurrentAdapter>>;
