@@ -1174,7 +1174,9 @@ jobs:
       # "Unable to complete a run." before "Distributed Execution Started" means
       # Nx Cloud couldn't start the command, such as "no downstream controllers
       # available for resource class": wait and try the workers again, then run
-      # the tasks on this runner. After it, the run itself failed: no retry.
+      # the tasks on this runner. After it, "Workers were stopped due to an
+      # error" means a task failed, so no retry; any other cancellation, such as
+      # "One or more workflows failed", runs the tasks on this runner at once.
       # test:fixtures is job_stripe_fixtures' check.
       - name: Lint, typecheck and unit test projects
         env:
@@ -1190,8 +1192,8 @@ jobs:
               timeout 25m pnpm nx run-many "$@" 2>&1 | tee "$log"
               [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
               grep -q 'Unable to complete a run\.' "$log" || return 1
-              grep -q 'Distributed Execution Started' "$log" && return 1
-              if [ "$wait" = local ]; then
+              grep -q 'Workers were stopped due to an error' "$log" && return 1
+              if [ "$wait" = local ] || grep -q 'Distributed Execution Started' "$log"; then
                 echo "::warning::Nx Cloud couldn't run nx run-many $*; running it on this runner"
                 NX_CLOUD_DISTRIBUTED_EXECUTION=false timeout 25m pnpm nx run-many "$@"
                 return
