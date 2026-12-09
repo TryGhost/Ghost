@@ -285,7 +285,11 @@ const newTabs = new WeakMap<
   }
 >();
 
-const watchNewTabs: BrowserCommand<[origin: string]> = async ({ context, page }, origin) => {
+const watchNewTabs: BrowserCommand<[origin: string, html?: string]> = async (
+  { context, page },
+  origin,
+  html = '<!doctype html>',
+) => {
   const watchedOrigin = new URL(origin).origin;
   const matcher = (url: URL) => url.origin === watchedOrigin;
   let watched = newTabs.get(context);
@@ -319,7 +323,9 @@ const watchNewTabs: BrowserCommand<[origin: string]> = async ({ context, page },
       return;
     }
     urls.push(request.url());
-    await route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }).catch(() => {});
+    // A form the page submits gets an empty page, so it submits once
+    const body = request.method() === 'GET' ? html : '<!doctype html>';
+    await route.fulfill({ contentType: 'text/html', body }).catch(() => {});
   });
 };
 

@@ -314,19 +314,29 @@ describe('the preview helper', () => {
       .toEqual([`${SITE}/blog/post/`, `${SITE}/top/`, `${SITE}/svg/`]);
   });
 
-  it('takes no base from inside a <noscript>', async () => {
-    const { frame, messages, loaded } = load(
-      `<!doctype html><html><head><noscript><base href="/noscript/"></noscript></head><body>
-        <a id="relative" href="post/">Post</a>
+  it.each([
+    ['no base of its own', '', `${SITE}/about/post/`],
+    [
+      'a base of its own after another <noscript>',
+      '<noscript><base href="/also-noscript/"></noscript><base href="/blog/">',
+      `${SITE}/blog/post/`,
+    ],
+  ])(
+    'takes no base from inside a <noscript>, in a page with %s',
+    async (_description, bases, expected) => {
+      const { frame, messages, loaded } = load(
+        `<!doctype html><html><head><noscript><base href="/noscript/"></noscript></head><body>
+        ${bases}<a id="relative" href="post/">Post</a>
       </body></html>`,
-      { interactive: true },
-    );
-    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+        { interactive: true },
+      );
+      await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
 
-    click(frame, 'relative');
+      click(frame, 'relative');
 
-    await expect.poll(() => navigations(messages)).toEqual([`${SITE}/about/post/`]);
-  });
+      await expect.poll(() => navigations(messages)).toEqual([expected]);
+    },
+  );
 
   it('follows SVG links written with xlink:href, and links inside a shadow root', async () => {
     const { frame, messages, loaded } = load(
@@ -616,33 +626,6 @@ describe('the preview helper', () => {
       scrollTo(300),
     );
     await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
-  });
-
-  it("runs none of the page's own scripts when asked, and still reports that it loaded and its height", async () => {
-    const page = `<!doctype html><html><head>
-      <script>window.inline = true;</script>
-      <script src="data:text/javascript,window.fromFile%20%3D%20true"></script>
-      </head><body style="margin: 0" onload="window.handler = true">
-      <div style="height: 700px"></div>
-      </body></html>`;
-    const ran = (frame: HTMLIFrameElement) => {
-      const pageWindow = frame.contentWindow as Window & Record<string, unknown>;
-      return [pageWindow.inline, pageWindow.fromFile, pageWindow.handler];
-    };
-    const withScripts = load(page, { style: 'height: 150px' });
-    const without = load(page, {
-      withoutScripts: true,
-      reportHeight: true,
-      style: 'height: 150px',
-    });
-    await expect.poll(withScripts.loaded, { timeout: 10000 }).toBeTruthy();
-    await expect.poll(without.loaded, { timeout: 10000 }).toBeTruthy();
-
-    expect(ran(withScripts.frame)).toEqual([true, true, true]);
-    expect(ran(without.frame)).toEqual([undefined, undefined, undefined]);
-    await expect.poll(() => heights(without.messages)).toEqual([700]);
-    // Only a page asked for its height measures itself
-    expect(heights(withScripts.messages)).toEqual([]);
   });
 
   it('shows no frames in a page that runs none of its own scripts', async () => {

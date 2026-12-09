@@ -602,7 +602,11 @@ describe('PreviewFrame', () => {
   });
 
   it('opens links in a new tab and stays where it is, when links open in a new tab', async () => {
-    const openedTabs = await watchNewTabs('https://elsewhere.example');
+    // A tab that the frame's sandbox still held could submit no form
+    const openedTabs = await watchNewTabs(
+      'https://elsewhere.example',
+      '<!doctype html><form method="post" action="/sent"></form><script>document.forms[0].submit();</script>',
+    );
     await watchNewTabs(SITE_URL);
     const onLoad = vi.fn();
     const onNavigate = vi.fn();
@@ -630,11 +634,16 @@ describe('PreviewFrame', () => {
     await email.getByRole('link', { name: 'Elsewhere' }).click();
     await email.getByRole('link', { name: 'About' }).click();
 
-    await expect.poll(openedTabs).toEqual(['https://elsewhere.example/post/', `${SITE_URL}about/`]);
-    expect(frame().sandbox.contains('allow-popups-to-escape-sandbox')).toBe(true);
+    await expect
+      .poll(async () => (await openedTabs()).sort())
+      .toEqual([
+        `${SITE_URL}about/`,
+        'https://elsewhere.example/post/',
+        'https://elsewhere.example/sent',
+      ]);
     // The frame still shows the page, which loaded once
     await email.getByRole('link', { name: 'Elsewhere' }).click();
-    await expect.poll(() => openedTabs().then((tabs) => tabs.length)).toBe(3);
+    await expect.poll(() => openedTabs().then((tabs) => tabs.length)).toBe(5);
     expect(onLoad).toHaveBeenCalledTimes(1);
     expect(onNavigate).not.toHaveBeenCalled();
   });
