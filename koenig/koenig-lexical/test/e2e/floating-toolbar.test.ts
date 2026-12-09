@@ -117,6 +117,104 @@ test.describe('Floating format toolbar', async () => {
             await expectToolbarCenteredOnSelection();
         });
 
+        async function selectWordWithMouse(word) {
+            const rect = await getTextRect(word);
+            const y = (rect.top + rect.bottom) / 2;
+            await page.mouse.move(rect.left + 1, y);
+            await page.mouse.down();
+            await page.mouse.move(rect.right - 1, y, {steps: 5});
+            await page.mouse.up();
+            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+        }
+
+        async function scrollFirstLineTo(viewportTop) {
+            await page.evaluate((targetTop) => {
+                const scroller = document.querySelector('.h-full.overflow-auto');
+                const line = document.querySelector('.koenig-lexical [data-lexical-text]');
+                scroller.scrollTop += line.getBoundingClientRect().top - targetTop;
+            }, viewportTop);
+        }
+
+        async function getToolbarAndSelectionRects() {
+            return page.evaluate(() => {
+                const toolbar = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
+                const selection = window.getSelection().getRangeAt(0).getBoundingClientRect();
+                return {toolbar: {top: toolbar.top, bottom: toolbar.bottom}, selection: {top: selection.top, bottom: selection.bottom}};
+            });
+        }
+
+        async function typeTextThenScroll() {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+            for (let i = 0; i < 40; i++) {
+                await page.keyboard.press('Enter');
+                await page.keyboard.type(`filler ${i}`);
+            }
+        }
+
+        test('shows below a selection at the top of the screen', async function () {
+            await typeTextThenScroll();
+            await scrollFirstLineTo(4);
+
+            await selectWordWithMouse('three');
+
+            const {toolbar, selection} = await getToolbarAndSelectionRects();
+            expect(toolbar.top).toBeGreaterThanOrEqual(0);
+            expect(toolbar.top).toBeGreaterThanOrEqual(selection.bottom);
+        });
+
+        test('shows below the last line of a multi-line selection at the top of the screen', async function () {
+            await typeTextThenScroll();
+            await scrollFirstLineTo(4);
+
+            const start = await getTextRect('three');
+            const end = await page.evaluate(() => {
+                const line = document.querySelectorAll('.koenig-lexical [data-lexical-text]')[1];
+                const {left, right, top, bottom} = line.getBoundingClientRect();
+                return {left, right, top, bottom};
+            });
+            await page.mouse.move(start.left + 1, (start.top + start.bottom) / 2);
+            await page.mouse.down();
+            await page.mouse.move(end.right - 1, (end.top + end.bottom) / 2, {steps: 5});
+            await page.mouse.up();
+            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+
+            const {toolbar, selection} = await getToolbarAndSelectionRects();
+            expect(toolbar.top).toBeGreaterThanOrEqual(selection.bottom);
+        });
+
+        test('stays clear of a header declared with scroll-padding-top', async function () {
+            const HEADER = 120;
+            await typeTextThenScroll();
+            await page.evaluate((header) => {
+                document.querySelector('.h-full.overflow-auto').style.scrollPaddingTop = `${header}px`;
+            }, HEADER);
+
+            try {
+                // the line is visible just below the header, with no room for the toolbar above it
+                await scrollFirstLineTo(HEADER + 4);
+                await selectWordWithMouse('three');
+
+                const {toolbar, selection} = await getToolbarAndSelectionRects();
+                expect(toolbar.top).toBeGreaterThanOrEqual(HEADER);
+                expect(toolbar.top).toBeGreaterThanOrEqual(selection.bottom);
+            } finally {
+                await page.evaluate(() => {
+                    document.querySelector('.h-full.overflow-auto').style.scrollPaddingTop = '';
+                });
+            }
+        });
+
+        test('stays on screen when the selection scrolls out of view', async function () {
+            await typeTextThenScroll();
+            await scrollFirstLineTo(300);
+            await selectWordWithMouse('three');
+
+            await scrollFirstLineTo(-200);
+
+            await expect.poll(async () => (await getToolbarAndSelectionRects()).toolbar.top).toBeGreaterThanOrEqual(0);
+        });
+
         test('centers over keyboard selection', async function () {
             await focusEditor(page);
             await page.keyboard.type(TEXT);
