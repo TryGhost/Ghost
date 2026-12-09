@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import UrlUtils from '@tryghost/url-utils';
 import express, { type Express } from 'express';
 import request from 'supertest';
 import { createLlmsDiscovery } from '../../../../../core/frontend/web/middleware/llms-discovery';
@@ -19,11 +20,11 @@ describe('LLMs discovery middleware', function () {
         return settings[key];
       },
     };
-    const urlUtils = {
-      getSubdir() {
-        return subdir;
-      },
-    };
+    const urlUtils = new UrlUtils({
+      getSubdir: () => subdir,
+      getSiteUrl: () => `https://example.com${subdir}/`,
+      getAdminUrl: () => 'https://example.com',
+    });
     const app = express();
 
     app.use(createLlmsDiscovery({ settingsCache, urlUtils }));

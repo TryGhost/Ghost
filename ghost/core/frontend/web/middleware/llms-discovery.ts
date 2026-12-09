@@ -6,7 +6,7 @@ type SettingsCache = {
 };
 
 type UrlUtils = {
-  getSubdir: () => string;
+  urlFor: (context: { relativeUrl: string }) => string;
 };
 
 function appendHeaderValue(
@@ -53,9 +53,8 @@ export function createLlmsDiscovery({
       }
 
       // Sites installed in a subdirectory serve these files under it, not at the domain root
-      const subdir = urlUtils.getSubdir();
-      const llmsPath = `${subdir}/llms.txt`;
-      const llmsFullPath = `${subdir}/llms-full.txt`;
+      const llmsPath = urlUtils.urlFor({ relativeUrl: '/llms.txt' });
+      const llmsFullPath = urlUtils.urlFor({ relativeUrl: '/llms-full.txt' });
 
       const linkHeader = appendHeaderValue(this.getHeader('Link'), `<${llmsPath}>; rel="llms-txt"`);
       this.setHeader(
