@@ -5,7 +5,7 @@ import { CUSTOM_NAMESPACE } from '@tryghost/metafield-types/identity';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
 import schema from '../../../schema/schema';
 import { builder as f } from '../../../../lib/filters';
-import { INTERNAL } from '../../../../auth/principal';
+import { holdsAsInternal } from '../../../../auth/policy/capabilities';
 import * as metafields from '../../../../services/members-metafields';
 import type { Definition } from '../../../../services/members-metafields';
 import {
@@ -107,7 +107,7 @@ export class CustomFieldsImporter {
     const maxNameLength = schema.members_metafields.name.maxlength;
     const stored = await definitions.browse(
       { namespace: CUSTOM_NAMESPACE, filter: f.in('status', Object.values(FIELD_STATUS)) },
-      INTERNAL,
+      holdsAsInternal,
       transacting,
     );
     const keys = new Set<string>(stored.map(({ key }) => key));
@@ -134,7 +134,7 @@ export class CustomFieldsImporter {
       let added: Definition;
       try {
         [added] = await definitions.add(
-          INTERNAL,
+          holdsAsInternal,
           context,
           CUSTOM_NAMESPACE,
           [
@@ -165,7 +165,7 @@ export class CustomFieldsImporter {
         field.status === FIELD_STATUS.archived
           ? (
               await definitions.edit(
-                INTERNAL,
+                holdsAsInternal,
                 context,
                 CUSTOM_NAMESPACE,
                 added.key,

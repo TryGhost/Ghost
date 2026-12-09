@@ -39,9 +39,11 @@ import {
   type FieldSource,
 } from './queries';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
+import { reaches, type FieldAccess } from './access';
+import { bindingsFor } from './member-access';
 import type { Namespaces } from './namespaces';
 import type { MetafieldResource } from './resource';
-import type { Principal } from '../../../auth/principal';
+import type { HoldsCheck } from '../../../auth/policy/capabilities';
 import { readStoredField } from './stored-fields';
 import {
   VALUE_COLUMNS,
@@ -113,7 +115,7 @@ const WritableField = storedField({
   namespace: NamespaceSchema,
   key: KeySchema,
   name: z.string(),
-  memberAccess: MemberAccessSchema,
+  access: MemberAccessSchema.transform(bindingsFor),
 });
 
 /** The column each of a writable field's values is read from, keyed so none is left out. */
@@ -122,7 +124,7 @@ const WRITABLE_FIELD_COLUMNS = {
   namespace: 'namespace',
   key: 'key',
   name: 'name',
-  memberAccess: 'member_access',
+  access: 'member_access',
   type: 'type',
   settings: 'settings',
 } satisfies Record<keyof z.input<typeof WritableField.asStored>, string>;
@@ -187,7 +189,8 @@ export class MetafieldValuesService {
   protected knex: Knex;
   protected resource: MetafieldResource;
   private fields: FieldSource;
-  private namespaces: Pick<Namespaces, 'canWrite'>;
+  private access: FieldAccess;
+  private namespaces: Pick<Namespaces, 'fieldLevel'>;
   /** A getter, not a number: the ceiling is an operator setting that changes between requests. */
   private getMaxDefinitions: () => number;
   private tracking: MetafieldsTracking;
@@ -204,6 +207,7 @@ export class MetafieldValuesService {
     knex,
     resource,
     fields,
+    access,
     namespaces,
     getMaxDefinitions,
     tracking,
@@ -212,8 +216,8 @@ export class MetafieldValuesService {
     knex: Knex;
     resource: MetafieldResource;
     fields: FieldSource;
-    /** Whose grant decides what a caller may write, namespace by namespace. */
-    namespaces: Pick<Namespaces, 'canWrite'>;
+    access: FieldAccess;
+    namespaces: Pick<Namespaces, 'fieldLevel'>;
     getMaxDefinitions: () => number;
     tracking: MetafieldsTracking;
     /** Called with each write, inside its transaction. */
@@ -222,6 +226,7 @@ export class MetafieldValuesService {
     this.knex = knex;
     this.resource = resource;
     this.fields = fields;
+    this.access = access;
     this.namespaces = namespaces;
     this.getMaxDefinitions = getMaxDefinitions;
     this.tracking = tracking;
@@ -245,7 +250,7 @@ export class MetafieldValuesService {
   private async allowedFieldsByIdentity(
     executor: Knex,
     identities: string[],
-    principal: Principal,
+    holds: HoldsCheck,
   ): Promise<Map<string, AllowedField>> {
     // A write names whole fields, so an identity naming a part is one no field answers to.
     const keysByNamespace = new Map<Namespace, Key[]>();
@@ -260,7 +265,10 @@ export class MetafieldValuesService {
       return new Map();
     }
     const rows = await this.fields
-      .definitions(executor, { principal, status: ACTIVE_ONLY })
+      .definitions(executor, {
+        readable: await this.access.readable(executor, holds),
+        status: ACTIVE_ONLY,
+      })
       .read.where((query) => {
         for (const [namespace, keys] of keysByNamespace) {
           query.orWhere((inNamespace) =>
@@ -300,10 +308,10 @@ export class MetafieldValuesService {
    */
   async getValuesFor(
     resourceId: string,
-    principal: Principal,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<Record<string, Record<string, unknown>> | undefined> {
-    return (await this.getValuesForMany([resourceId], principal, executor)).get(resourceId);
+    return (await this.getValuesForMany([resourceId], holds, executor)).get(resourceId);
   }
 
   /**
@@ -313,10 +321,10 @@ export class MetafieldValuesService {
    */
   private async typedFields(
     executor: Knex,
-    principal: Principal,
+    readable: readonly FieldIdentity[],
   ): Promise<Map<string, TypedSettings>> {
     const rows = await this.fields
-      .definitions(executor, { principal, status: ACTIVE_ONLY })
+      .definitions(executor, { readable, status: ACTIVE_ONLY })
       .read.select(...TYPED_FIELD_COLUMNS);
     const typedFields = new Map<string, TypedSettings>();
     for (const row of rows) {
@@ -338,7 +346,7 @@ export class MetafieldValuesService {
    */
   async getValuesForMany(
     resourceIds: string[],
-    principal: Principal,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<Map<string, Record<string, Record<string, unknown>>>> {
     if (resourceIds.length === 0) {
@@ -349,13 +357,14 @@ export class MetafieldValuesService {
     // cannot carry an order. `path` is ordered so composite parts assemble the same
     // way every time.
     const valuesTable = this.resource.tables.values;
+    const readable = await this.access.readable(executor, holds);
     const rows = await this.fields
       .readable(
         executor(valuesTable).join(
           this.fields.asRead(executor),
           onField(this.fields.name, valuesTable),
         ),
-        principal,
+        readable,
       )
       .whereIn(`${valuesTable}.${this.resource.idColumn}`, resourceIds)
       .where(`${this.fields.name}.status`, FIELD_STATUS.active)
@@ -383,7 +392,7 @@ export class MetafieldValuesService {
     // Each field's type and settings are read once, from its definition, rather than beside every
     // row: a list's settings would otherwise come back once for every answer, and one read can
     // cover a whole list or export.
-    const typedFields = stored.length > 0 ? await this.typedFields(executor, principal) : new Map();
+    const typedFields = stored.length > 0 ? await this.typedFields(executor, readable) : new Map();
     const typedField = ({ namespace, key }: (typeof stored)[number]) =>
       typedFields.get([namespace, key].join(SEPARATOR)) ?? null;
 
@@ -465,10 +474,10 @@ export class MetafieldValuesService {
    */
   async planWrite(
     input: unknown,
-    principal: Principal,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<PlannedWrite[]> {
-    const { writes, refusals } = await this.planOrRefuse(input, principal, undefined, executor);
+    const { writes, refusals } = await this.planOrRefuse(input, holds, undefined, executor);
     const [first, ...rest] = refusals;
     if (first) {
       throw refusalError(first, rest);
@@ -490,7 +499,7 @@ export class MetafieldValuesService {
    */
   async planOrRefuse(
     input: unknown,
-    principal: Principal,
+    holds: HoldsCheck,
     named?: (identity: string) => string,
     executor: Knex = this.knex,
   ): Promise<{ writes: PlannedWrite[]; refusals: Refusal[] }> {
@@ -509,7 +518,7 @@ export class MetafieldValuesService {
       });
     }
 
-    const byIdentity = await this.allowedFieldsByIdentity(executor, identities, principal);
+    const byIdentity = await this.allowedFieldsByIdentity(executor, identities, holds);
     const writes: PlannedWrite[] = [];
     // Gathered rather than thrown as they are found. A write names several values, and
     // a composite is several again, so refusing at the first leaves someone correcting
@@ -528,7 +537,7 @@ export class MetafieldValuesService {
 
       // A different refusal from the unknown-field one above: this caller can
       // already see the field, so naming it discloses nothing.
-      if (!this.namespaces.canWrite(principal, field)) {
+      if (!reaches(this.namespaces.fieldLevel(holds, field), 'write')) {
         refusals.push({
           message: `Cannot set custom field: ${nameOf(identity)}`,
           property: propertyOf(identity),
@@ -781,12 +790,16 @@ export class MetafieldValuesService {
    */
   async heldValues(
     field: FieldIdentity,
-    principal: Principal,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<string[]> {
     const values = this.resource.tables.values;
     const [row] = await this.fields
-      .definitions(executor, { principal, status: ACTIVE_ONLY, field })
+      .definitions(executor, {
+        readable: await this.access.readable(executor, holds),
+        status: ACTIVE_ONLY,
+        field,
+      })
       .read.select(...TYPED_FIELD_COLUMNS);
     // A field that can't be read even with its type's defaults is treated as missing, as the
     // definitions read treats it.

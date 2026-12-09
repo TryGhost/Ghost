@@ -1,9 +1,8 @@
 import errors from '@tryghost/errors';
 import { unreachable } from '#support/errors';
 import type { Namespace } from '@tryghost/metafield-types/identity';
-import { MEMBER_ACCESS, type MemberAccess } from '@tryghost/metafield-types';
-import type { Principal } from '../../../auth/principal';
-import { isSameParty, partyOf, type Party } from './parties';
+import type { HoldsCheck } from '../../../auth/policy/capabilities';
+import { laidOver, levelOf, reaches, type AccessLevel, type AccessPolicy } from './access';
 
 /**
  * Whether a namespace can be used at all. While it can't, each of its fields reads as archived
@@ -29,58 +28,23 @@ export interface CountLimit {
 /** Something holding a namespace's fields back. Each kind is applied where it bites, below. */
 export type NamespaceLimit = AvailabilityLimit | CountLimit;
 
-/** What a requester may do with values: nothing, read them, or read and write them. */
-export type Level = MemberAccess;
-
-/** A level a namespace's owner grants another party on all of the namespace's fields. */
-export interface PartyGrant {
-  party: Party;
-  level: Level;
-}
-
 /**
- * Which of a namespace's fields a requester's level reaches: all of them, none of them, or the ones
- * whose stored level is one of `levels`. Worked out from the registrations for each read.
- */
-export type Grant =
-  | { fields: 'all' }
-  | { fields: 'none' }
-  | { fields: 'by stored level'; levels: readonly Level[] };
-
-/**
- * A namespace as it is registered: its owner, its limits and what it grants other parties. Whatever
- * puts fields in a namespace registers it, and this domain applies the rules, so it never has to
- * know why its limits and grants are what they are.
- *
- * The owner manages the namespace's fields (defines, renames, reorders, archives, restores and
- * deletes them) and reads and writes all of their values. Another party gets only what it is
- * granted. A member gets, on their own record, the level each field states for members, where the
- * resource stores one, and an unknown requester gets nothing.
+ * A namespace as it is registered: its limits, who may see and manage it, and who may do what with
+ * its fields' values unless a field says otherwise. Whatever puts fields in a namespace registers
+ * it, and this domain applies the rules, so it never has to know why they are what they are.
  */
 export interface NamespaceRegistration {
   namespace: Namespace;
-  owner: Party;
   /** Every limit on the namespace. They stack: each one applies. */
   limits: readonly NamespaceLimit[];
-  /** What parties other than the owner may do with the namespace's values. */
-  grants: readonly PartyGrant[];
-}
-
-/** A namespace and what one requester is granted of its fields. */
-export interface NamespaceGrant {
-  namespace: Namespace;
-  grant: Grant;
+  policy: AccessPolicy;
+  fieldDefaults: AccessPolicy;
 }
 
 export interface Namespaces {
   /**
-   * The registration of a namespace someone owns. Nobody owns any other, so no field can be
-   * defined there and nobody reaches a field stored there.
-   */
-  owned(namespace: Namespace): NamespaceRegistration;
-  /**
    * Registers a namespace while Ghost runs, as an app's will be when it is installed. Refuses a
-   * namespace already registered, as two owners can't share one.
+   * namespace already registered.
    */
   register(registration: NamespaceRegistration): void;
   /**
@@ -91,80 +55,42 @@ export interface Namespaces {
   /** The namespaces unavailable right now, whose fields read as archived. */
   unavailable(): Namespace[];
   /**
-   * Refuses any change to the namespace's fields by anyone but its owner, or that its limits don't
-   * allow, in that order, so a requester who may not manage the namespace learns nothing of its
-   * limits.
+   * Refuses any change to the namespace's fields by a principal that may not manage it, or that
+   * its limits don't allow, in that order, so a principal who may not manage the namespace learns
+   * nothing of its limits.
    */
-  assertChangeable(principal: Principal, namespace: Namespace): Promise<void>;
+  assertChangeable(holds: HoldsCheck, namespace: Namespace): Promise<void>;
   /** Refuses adding `adding` fields to the `held` the namespace already has. */
   assertRoom(namespace: Namespace, held: number, adding: number): Promise<void>;
-  /**
-   * What `principal` may read in each registered namespace. Nobody reads a field in a namespace
-   * nobody registered, so none is listed.
-   */
-  readable(principal: Principal): NamespaceGrant[];
-  /** Whether `principal` may read `field`, by its namespace's grant, whatever the field's status. */
-  canRead(
-    principal: Principal,
-    field: { namespace: Namespace; memberAccess: MemberAccess },
-  ): boolean;
-  /** Whether `principal` may write the values of `field`, by its namespace's grant. */
-  canWrite(
-    principal: Principal,
-    field: { namespace: Namespace; memberAccess: MemberAccess },
-  ): boolean;
+  visible(holds: HoldsCheck): Namespace[];
+  fieldLevel(holds: HoldsCheck, field: { namespace: Namespace; access: AccessPolicy }): AccessLevel;
 }
 
 /**
  * The namespaces fields can be defined in, each with its registration.
  *
- * A namespace is settled before any question about the requester. Asking the requester first gets
- * the order wrong in a way that shows: a request to define a field in a namespace nobody owns
- * would be refused for want of a permission, telling the requester to go and get one, when no
- * permission would have helped.
+ * A namespace is settled before any question about the principal. Asking about the principal first
+ * gets the order wrong in a way that shows: a request to define a field in a namespace nobody
+ * registered would be refused for want of a permission, telling the requester to go and get one,
+ * when no permission would have helped.
  */
 export function createNamespaces(
   registrations: readonly NamespaceRegistration[],
   {
     definitionLimit,
-    storesMemberLevel,
   }: {
     /** How many fields each namespace may hold, counted for each namespace alone. */
     definitionLimit: CountLimit;
-    /** Whether each definition stores a member's level, laid over its namespace's. */
-    storesMemberLevel: boolean;
   },
 ): Namespaces {
   const byNamespace = new Map(
     registrations.map((registration) => [registration.namespace, registration]),
   );
 
-  // In a registered namespace, the owner reaches every field, another party what it is granted, a
-  // member each field's own level where the resource stores one, and anyone else nothing. Nobody
-  // reaches a field in a namespace nobody registered.
-  const grantFor = (
-    registration: NamespaceRegistration | undefined,
-    principal: Principal,
-    needs: readonly Level[],
-  ): Grant => {
-    if (!registration) {
-      return NONE;
-    }
-    if (principal.kind === 'member') {
-      return storesMemberLevel ? { fields: 'by stored level', levels: needs } : NONE;
-    }
-    const speaksFor = partyOf(principal);
-    if (!speaksFor) {
-      return NONE;
-    }
-    if (isSameParty(registration.owner, speaksFor)) {
-      return ALL;
-    }
-    const granted = registration.grants.find(({ party }) => isSameParty(party, speaksFor));
-    return needs.includes(granted?.level ?? MEMBER_ACCESS.none) ? ALL : NONE;
-  };
+  const sees = (holds: HoldsCheck, registration: NamespaceRegistration) =>
+    reaches(levelOf(holds, registration.policy), 'read');
 
-  const owned = (namespace: Namespace): NamespaceRegistration => {
+  const registered = (namespace: Namespace): NamespaceRegistration => {
     const registration = byNamespace.get(namespace);
     if (!registration) {
       throw new errors.ValidationError({
@@ -176,8 +102,6 @@ export function createNamespaces(
   };
 
   return {
-    owned,
-
     register(registration) {
       if (byNamespace.has(registration.namespace)) {
         throw new errors.IncorrectUsageError({
@@ -191,19 +115,18 @@ export function createNamespaces(
       byNamespace.delete(namespace);
     },
 
-    readable(principal) {
-      return [...byNamespace.values()].map((registration) => ({
-        namespace: registration.namespace,
-        grant: grantFor(registration, principal, READS),
-      }));
+    visible(holds) {
+      return [...byNamespace.values()]
+        .filter((registration) => sees(holds, registration))
+        .map(({ namespace }) => namespace);
     },
 
-    canRead(principal, field) {
-      return reaches(grantFor(byNamespace.get(field.namespace), principal, READS), field);
-    },
-
-    canWrite(principal, field) {
-      return reaches(grantFor(byNamespace.get(field.namespace), principal, WRITES), field);
+    fieldLevel(holds, field) {
+      const registration = byNamespace.get(field.namespace);
+      if (!registration || !sees(holds, registration)) {
+        return 'none';
+      }
+      return levelOf(holds, laidOver(registration.fieldDefaults, field.access));
     },
 
     unavailable() {
@@ -212,10 +135,9 @@ export function createNamespaces(
         .map(({ namespace }) => namespace);
     },
 
-    async assertChangeable(principal, namespace) {
-      const registration = owned(namespace);
-      const speaksFor = partyOf(principal);
-      if (!speaksFor || !isSameParty(registration.owner, speaksFor)) {
+    async assertChangeable(holds, namespace) {
+      const registration = registered(namespace);
+      if (levelOf(holds, registration.policy) !== 'manage') {
         throw new errors.NoPermissionError({
           message: `You do not have permission to manage the fields in the "${namespace}" namespace.`,
         });
@@ -239,7 +161,7 @@ export function createNamespaces(
     async assertRoom(namespace, held, adding) {
       // The namespace's own limits first, so a namespace switched off says so rather than that
       // it is full.
-      for (const limit of [...owned(namespace).limits, definitionLimit]) {
+      for (const limit of [...registered(namespace).limits, definitionLimit]) {
         switch (limit.kind) {
           case 'availability':
             if (!limit.isAvailable()) {
@@ -255,25 +177,6 @@ export function createNamespaces(
       }
     },
   };
-}
-
-const ALL: Grant = { fields: 'all' };
-const NONE: Grant = { fields: 'none' };
-/** The levels that let a requester read values, and the one that lets it write them. */
-const READS: readonly Level[] = [MEMBER_ACCESS.read, MEMBER_ACCESS.write];
-const WRITES: readonly Level[] = [MEMBER_ACCESS.write];
-
-function reaches(grant: Grant, field: { memberAccess: MemberAccess }): boolean {
-  switch (grant.fields) {
-    case 'all':
-      return true;
-    case 'none':
-      return false;
-    case 'by stored level':
-      return grant.levels.includes(field.memberAccess);
-    default:
-      return unreachable(grant, 'grant');
-  }
 }
 
 function makesUnavailable(limit: NamespaceLimit): boolean {

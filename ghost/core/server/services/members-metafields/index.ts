@@ -6,7 +6,7 @@ import type { MetafieldDefinitionsService } from './metafields/definitions-servi
 import { MemberMetafieldActivity } from './member-activity';
 import type { MetafieldValuesService } from './metafields/values-service';
 import { MEMBERS_RESOURCE } from './members-resource';
-export { A_MEMBER, changedForMembers } from './members-resource';
+export { changedForMembers } from './members-resource';
 import type { MetafieldBindingsService } from './metafields/bindings-service';
 import { resolveMaxDefinitions } from './config';
 import { definitionLimit } from './definition-limit';
@@ -38,7 +38,7 @@ export type { BoundField } from './metafields/bindings-service';
 export type { FieldStatus, WriteOrigin, WrittenBy } from './metafields/schema';
 export type { MetafieldChangeEvent } from './members-resource';
 
-export { principalOf } from './principal';
+export { holdsOf } from './principal';
 
 // Three services from one module, split along aggregate boundaries rather than
 // technical layers: `definitions` owns the field definitions, which belong to the
@@ -49,7 +49,7 @@ export { principalOf } from './principal';
 // crossing.
 //
 // Constructed by init() at boot, not at import: knex is only available once the DB has connected.
-/** The namespaces fields can be defined in, each with its owner, limits and access policy. */
+/** The namespaces fields can be defined in, each with its limits and access policies. */
 export let namespaces: Namespaces | undefined;
 /** The fields as this site reads them, for every read here and in the domains that join them. */
 export let fields: FieldSource | undefined;

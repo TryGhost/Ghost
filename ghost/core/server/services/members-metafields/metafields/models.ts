@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { READ_SETTINGS, withTypedSettings } from '@tryghost/metafield-types';
-import { MemberAccessSchema } from '@tryghost/metafield-types';
 import { KeySchema, NamespaceSchema } from '@tryghost/metafield-types/identity';
+import { AccessPolicySchema } from './access';
 import { FieldStatusSchema } from './schema';
 
 // Its type and settings are one value, so a field can't carry settings its type doesn't take.
@@ -12,7 +12,7 @@ export const Definition = withTypedSettings(
     key: KeySchema,
     name: z.string(),
     status: FieldStatusSchema,
-    access: z.object({ member: MemberAccessSchema }),
+    access: AccessPolicySchema,
     createdAt: z.date(),
     updatedAt: z.date().nullable(),
   },

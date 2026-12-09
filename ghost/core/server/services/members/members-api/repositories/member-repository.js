@@ -3,7 +3,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const DomainEvents = require('@tryghost/domain-events');
-const { INTERNAL } = require('../../../../auth/principal');
+const { holdsAsInternal } = require('../../../../auth/policy/capabilities');
 const {
   SubscriptionActivatedEvent,
   MemberCreatedEvent,
@@ -1244,7 +1244,7 @@ module.exports = class MemberRepository {
       // Read as internal code, as what it finds is what the site's webhooks are sent.
       const previousMetafields = await this._metafieldValues.getValuesFor(
         member.id,
-        INTERNAL,
+        holdsAsInternal,
         transacting,
       );
       // require: false so concurrent deletes don't throw "No Rows Deleted"

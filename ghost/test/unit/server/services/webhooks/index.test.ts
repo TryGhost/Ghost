@@ -15,6 +15,9 @@ const membersService = require('../../../../../core/server/services/members');
 const tiersService = require('../../../../../core/server/services/tiers').default;
 const { Post } = require('../../../../../core/server/models/post');
 const { Member } = require('../../../../../core/server/models/member');
+const {
+  holdsAsInternal,
+}: typeof import('../../../../../core/server/auth/policy/capabilities') = require('../../../../../core/server/auth/policy/capabilities');
 const configUtils = require('../../../../utils/config-utils');
 const { fixtureManager } = require('../../../../utils/e2e-framework');
 
@@ -353,9 +356,7 @@ describe('Webhooks service root', function () {
 
       const body = JSON.parse((await received).body);
       // Read as internal code, which reaches every field, as staff do.
-      sinon.assert.calledOnceWithExactly(readMetafieldsForMember, 'member-id', {
-        kind: 'internal',
-      });
+      sinon.assert.calledOnceWithExactly(readMetafieldsForMember, 'member-id', holdsAsInternal);
       assert.equal(body.member.current.email, 'member@example.com');
       assert.deepEqual(body.member.current.metafields, { custom: { favourite_colour: 'teal' } });
       await edited;

@@ -16,10 +16,24 @@ import { DbJson } from '#support/database';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
 import type { ValueColumn, ValueColumns } from './storage';
 import { KeySchema, NamespaceSchema } from '@tryghost/metafield-types/identity';
+import { bindingsFor } from './member-access';
 
 // schema.ts lists the same statuses in its `isIn`, because the schema stays static config and does not import this.
 // Re-exported so the service reads every column's vocabulary from this module.
 export { FIELD_STATUS, FieldStatusSchema, type FieldStatus };
+
+export const DbFieldAccess = z
+  .object({ namespace: NamespaceSchema, key: KeySchema, member_access: MemberAccessSchema })
+  .transform(({ member_access: memberAccess, ...field }) => ({
+    ...field,
+    access: bindingsFor(memberAccess),
+  }));
+
+export const STORED_ACCESS_COLUMNS = [
+  'namespace',
+  'key',
+  'member_access',
+] as const satisfies readonly (keyof z.input<typeof DbFieldAccess>)[];
 
 // What a definition row holds beside its type and settings: with them, the single source for the
 // read projection and the knex table type below.

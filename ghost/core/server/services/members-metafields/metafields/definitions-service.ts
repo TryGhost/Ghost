@@ -21,6 +21,8 @@ import {
 import { metafieldCodec, metafieldCodecWithDefaults } from './codec';
 import { readStoredField } from './stored-fields';
 import { type Key, KeySchema, type Namespace } from '@tryghost/metafield-types/identity';
+import type { FieldAccess } from './access';
+import { memberAccessOf } from './member-access';
 import type { Namespaces } from './namespaces';
 import { DbTypedSettings, FIELD_STATUS, FieldStatusSchema } from './schema';
 import {
@@ -52,7 +54,7 @@ import {
 } from './changes';
 import type { MetafieldsTracking } from './tracking';
 import { ensureTransaction } from '../../../lib/ensure-transaction';
-import type { Principal } from '../../../auth/principal';
+import type { HoldsCheck } from '../../../auth/policy/capabilities';
 
 const MAX_KEY_ITERATIONS = 1000;
 
@@ -67,7 +69,7 @@ const RESERVED_KEYS = Object.getOwnPropertyNames(Object.prototype).filter((name)
   isSlug(name, '_'),
 );
 
-const FieldAccess = z.object({ member: MemberAccessSchema });
+const WireAccess = z.object({ member: MemberAccessSchema });
 
 // A bound on the work one request can ask for, separate from how many definitions
 // a site may hold in total. Every definition in a batch costs several queries
@@ -116,7 +118,7 @@ function definitionInputs(maxLength: { name: number; key: number }) {
     add: z
       .array(
         withTypedSettings(
-          { name, key: givenKey.optional(), access: FieldAccess.optional() },
+          { name, key: givenKey.optional(), access: WireAccess.optional() },
           WRITTEN_SETTINGS,
         ),
       )
@@ -131,7 +133,7 @@ function definitionInputs(maxLength: { name: number; key: number }) {
       name: name.optional(),
       settings: z.unknown().optional(),
       status: FieldStatusSchema.optional(),
-      access: FieldAccess.optional(),
+      access: WireAccess.optional(),
       key: z.optional(KeySchema),
       type: FieldTypeSchema.optional(),
     }),
@@ -161,11 +163,12 @@ export interface EditedDefinition {
  * The definitions of one resource's metafields: reading them, and the commands that add, edit,
  * reorder and delete them in a namespace. Every command asks the namespace's registration what
  * its limits allow, and reports the change it made, inside its transaction, to the function it
- * is given. Who may run a command is the owner's to decide, before calling it.
+ * is given. Only a principal that may manage the namespace can run one.
  */
 export class MetafieldDefinitionsService {
   private knex: Knex;
   private fields: FieldSource;
+  private access: FieldAccess;
   private onDefinitionUpdated: OnDefinitionUpdated;
   private namespaces: Namespaces;
   private tracking: MetafieldsTracking;
@@ -175,6 +178,7 @@ export class MetafieldDefinitionsService {
   constructor({
     knex,
     fields,
+    access,
     onDefinitionUpdated,
     namespaces,
     tracking,
@@ -182,6 +186,7 @@ export class MetafieldDefinitionsService {
   }: {
     knex: Knex;
     fields: FieldSource;
+    access: FieldAccess;
     /** Called with each change a command makes, inside the command's transaction. */
     onDefinitionUpdated: OnDefinitionUpdated;
     namespaces: Namespaces;
@@ -191,6 +196,7 @@ export class MetafieldDefinitionsService {
   }) {
     this.knex = knex;
     this.fields = fields;
+    this.access = access;
     this.onDefinitionUpdated = onDefinitionUpdated;
     this.namespaces = namespaces;
     this.tracking = tracking;
@@ -200,12 +206,13 @@ export class MetafieldDefinitionsService {
 
   async browse(
     options: { namespace: Namespace; filter?: Condition },
-    principal: Principal,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     // Whichever set comes back, it comes back in the publisher's order: filtering
     // narrows the list, it never reorders it.
     const { namespace, filter } = options;
+    const readable = await this.access.readable(executor, holds);
     if (filter) {
       // A filter naming `status` decides the statuses itself, which is how Settings
       // pulls active and archived together in one request
@@ -214,7 +221,7 @@ export class MetafieldDefinitionsService {
       const parsed = filter.node;
       return this.list(
         this.fields.definitions(executor, {
-          principal,
+          readable,
           status: filterReferencesStatus(parsed) ? ANY_STATUS : ACTIVE_ONLY,
           namespace,
           filter: parsed,
@@ -222,7 +229,7 @@ export class MetafieldDefinitionsService {
       );
     }
     return this.list(
-      this.fields.definitions(executor, { principal, status: ACTIVE_ONLY, namespace }),
+      this.fields.definitions(executor, { readable, status: ACTIVE_ONLY, namespace }),
     );
   }
 
@@ -243,12 +250,12 @@ export class MetafieldDefinitionsService {
   async read(
     namespace: Namespace,
     key: Key,
-    principal: Principal,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<Definition> {
     const [field] = await this.list(
       this.fields.definitions(executor, {
-        principal,
+        readable: await this.access.readable(executor, holds),
         status: ANY_STATUS,
         field: { namespace, key },
       }),
@@ -274,14 +281,14 @@ export class MetafieldDefinitionsService {
    * opens its own.
    */
   async add(
-    principal: Principal,
+    holds: HoldsCheck,
     context: RequestContext,
     namespace: Namespace,
     input: unknown,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     return this.tracking.definition('create', async (attempt) => {
-      await this.namespaces.assertChangeable(principal, namespace);
+      await this.namespaces.assertChangeable(holds, namespace);
       const requestedCount = Array.isArray(input) ? input.length : 0;
 
       const parsed = this.inputs.add.safeParse(input);
@@ -431,14 +438,14 @@ export class MetafieldDefinitionsService {
    * opens its own.
    */
   async reorder(
-    principal: Principal,
+    holds: HoldsCheck,
     context: RequestContext,
     namespace: Namespace,
     input: unknown,
     executor: Knex = this.knex,
   ): Promise<Definition[]> {
     return this.tracking.definition('reorder', async () => {
-      await this.namespaces.assertChangeable(principal, namespace);
+      await this.namespaces.assertChangeable(holds, namespace);
       const parsed = ReorderInput.safeParse(input);
       if (!parsed.success) {
         const issue = parsed.error.issues[0];
@@ -635,7 +642,7 @@ export class MetafieldDefinitionsService {
   }
 
   async edit(
-    principal: Principal,
+    holds: HoldsCheck,
     context: RequestContext,
     namespace: Namespace,
     key: Key,
@@ -643,7 +650,7 @@ export class MetafieldDefinitionsService {
     executor: Knex = this.knex,
   ): Promise<EditedDefinition> {
     return this.tracking.definition('edit', async (attempt) => {
-      await this.namespaces.assertChangeable(principal, namespace);
+      await this.namespaces.assertChangeable(holds, namespace);
       const parsed = this.inputs.edit.safeParse(input);
       if (!parsed.success) {
         throw new errors.ValidationError({
@@ -717,7 +724,7 @@ export class MetafieldDefinitionsService {
             .update({ ...z.encode(DbTypedSettings, settings.data), updated_at: new Date() });
         }
 
-        if (patch.access !== undefined && patch.access.member !== existing.access.member) {
+        if (patch.access !== undefined && patch.access.member !== memberAccessOf(existing.access)) {
           attempt.changing('changeAccess');
           await this.fields
             .table(trx)
@@ -777,14 +784,14 @@ export class MetafieldDefinitionsService {
    * reversible soft state (see `edit` with a status change).
    */
   async destroy(
-    principal: Principal,
+    holds: HoldsCheck,
     context: RequestContext,
     namespace: Namespace,
     key: Key,
     executor: Knex = this.knex,
   ): Promise<void> {
     return this.tracking.definition('delete', async (attempt) => {
-      await this.namespaces.assertChangeable(principal, namespace);
+      await this.namespaces.assertChangeable(holds, namespace);
       await ensureTransaction(executor, async (trx) => {
         // Locked, so a restore that lands between this check and the delete waits, rather than
         // having the field it just restored deleted.

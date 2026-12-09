@@ -13,8 +13,8 @@ const {
 const models = require('../../../core/server/models');
 const metafields: typeof import('../../../core/server/services/members-metafields') = require('../../../core/server/services/members-metafields');
 const {
-  INTERNAL,
-}: typeof import('../../../core/server/auth/principal') = require('../../../core/server/auth/principal');
+  holdsAsInternal,
+}: typeof import('../../../core/server/auth/policy/capabilities') = require('../../../core/server/auth/policy/capabilities');
 
 interface Agent {
   get: (_url: string) => any;
@@ -362,7 +362,7 @@ describe('Custom field outcomes', function () {
       assert(values);
       const planned = await values.planWrite(
         values.unwrapWire({ custom: { [nickname]: 'Bex' } }),
-        INTERNAL,
+        holdsAsInternal,
       );
 
       await assert.rejects(

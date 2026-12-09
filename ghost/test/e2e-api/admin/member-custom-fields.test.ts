@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { transactionsWaitingOn } from '../../utils/lock-waits';
-import { registerShop } from '../../utils/metafield-namespaces';
+import { registerShop, SHOP, SHOP_APP, SHOP_INSTALLATION } from '../../utils/metafield-namespaces';
 import { z } from 'zod';
 import { FIELDS_IN_DEVELOPMENT } from '@tryghost/metafield-types/test/fixtures';
 
@@ -15,6 +15,7 @@ const {
 const DatabaseInfo = require('@tryghost/database-info');
 const { knex } = require('../../../core/server/data/db');
 const models = require('../../../core/server/models');
+const metafields: typeof import('../../../core/server/services/members-metafields') = require('../../../core/server/services/members-metafields');
 const events = require('../../../core/server/lib/common/events');
 
 describe('Member Custom Fields Admin API', function () {
@@ -808,6 +809,26 @@ describe('Member Custom Fields Admin API', function () {
         .body({ members: [{ metafields: { shop: { company: 'Initech' } } }] })
         .expectStatus(422);
       assert.equal(refused.errors[0].context, 'Unknown custom field: shop.company');
+    });
+
+    it('lets only the app holding its capability manage the namespace, and staff who may browse members read it', async function () {
+      const { body: refused } = await agent
+        .post('members/metafields/shop/')
+        .body({ members_metafields: [{ name: 'Tier', type: 'short_text' }] })
+        .expectStatus(403);
+      assert.equal(refused.errors[0].type, 'NoPermissionError');
+
+      const [tier] = await metafields
+        .booted()
+        .definitions.add(SHOP_APP, { actor: null, appInstallationId: SHOP_INSTALLATION }, SHOP, [
+          { name: 'Tier', type: 'short_text' },
+        ]);
+
+      const { body } = await agent.get('members/metafields/shop/').expectStatus(200);
+      assert.deepEqual(
+        body.members_metafields.map(({ key }: { key: string }) => key),
+        ['company', tier.key],
+      );
     });
   });
 

@@ -1,14 +1,13 @@
 import type { LimitService } from '@tryghost/limit-service';
 import { CUSTOM_NAMESPACE } from '@tryghost/metafield-types/identity';
 import type { AvailabilityLimit, NamespaceRegistration } from '../metafields/namespaces';
-import { GHOST } from '../metafields/parties';
 
 /**
- * Custom fields: the publisher's own namespace on members, which Ghost owns, with its limits. Ghost
- * manages them and reads and writes every one, through the staff, integrations and code the Admin
- * API lets speak for it. Members get nothing from the namespace: each field stores what its member
- * may do, which the publisher sets per field. No other party is granted anything. A host can switch
- * them off, and how many a site can hold is Members' limit, the one every namespace on members has.
+ * Custom fields: the publisher's own namespace on members, with its limits. Staff and integrations
+ * that may manage custom fields manage them, and those that may see or change members read and
+ * write every one. Members see the namespace but no field until the publisher opens it to them. A
+ * host can switch them off, and how many a site can hold is Members' limit, the one every
+ * namespace on members has.
  */
 export function customFields({
   limitService,
@@ -17,9 +16,19 @@ export function customFields({
 }): NamespaceRegistration {
   return {
     namespace: CUSTOM_NAMESPACE,
-    owner: GHOST,
     limits: [hostSwitch(limitService, 'limitCustomFields')],
-    grants: [],
+    policy: [
+      { holds: 'member_custom_field:edit', level: 'manage' },
+      { holds: 'member:browse', level: 'read' },
+      { holds: 'member:add', level: 'read' },
+      { holds: 'member_metafield:read', level: 'read' },
+    ],
+    fieldDefaults: [
+      { holds: 'member_custom_field:edit', level: 'write' },
+      { holds: 'member:edit', level: 'write' },
+      { holds: 'member:add', level: 'write' },
+      { holds: 'member:browse', level: 'read' },
+    ],
   };
 }
 
