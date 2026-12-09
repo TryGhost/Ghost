@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
-ARG NODE_VERSION=26.14.0
+ARG NODE_VERSION=26.15.0
 FROM node:$NODE_VERSION-trixie-slim
 
 WORKDIR /home/ghost

@@ -9,7 +9,7 @@ Mailpit run in Docker.
 Install:
 
 - [Git](https://git-scm.com/)
-- Node.js `26.14.0` (the version in [`.nvmrc`](../../.nvmrc) and
+- Node.js `26.15.0` (the version in [`.nvmrc`](../../.nvmrc) and
   [`.node-version`](../../.node-version))
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
 - [Corepack](https://github.com/nodejs/corepack). Node.js 25 and later no

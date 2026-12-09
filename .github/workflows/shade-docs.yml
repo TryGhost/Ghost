@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NODE_VERSION: 26.14.0
+  NODE_VERSION: 26.15.0
   ARTIFACT_NAME: shade-storybook
 
 jobs:
