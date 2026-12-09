@@ -12,6 +12,7 @@ import {ToolbarMenu, ToolbarMenuItem, ToolbarMenuSeparator} from '../components/
 import {fileUploadHandler} from '../utils/fileUploadHandler';
 import {openFileSelection} from '../utils/openFileSelection';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../utils/createFileInputChange';
 
 interface FileNodeComponentProps {
     fileDesc: string;
@@ -62,7 +63,7 @@ function FileNodeComponent({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         const files = e.target.files;
 
         // reset original src so it can be replaced with preview and upload progress

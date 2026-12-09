@@ -6,6 +6,7 @@ import {ProductCardImage} from './ProductCard/ProductCardImage';
 import {RatingButton} from './ProductCard/RatingButton';
 import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 import {isEditorEmpty} from '../../../utils/isEditorEmpty';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 import type {OpenImageEditor} from '../../../hooks/usePinturaEditor';
 
@@ -23,7 +24,7 @@ interface ProductCardProps {
     onButtonUrlChange: (value: string) => void;
     onRatingToggle?: (event: React.ChangeEvent<HTMLInputElement>) => void;
     imgDragHandler?: {isDraggedOver?: boolean; setRef?: React.Ref<HTMLDivElement>};
-    onImgChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onImgChange?: (e: FileInputChange) => void;
     onImgAltChange?: (alt: string) => void;
     imgMimeTypes?: string[];
     imgUploader?: {isLoading?: boolean; progress?: number; errors?: {message: string}[]};

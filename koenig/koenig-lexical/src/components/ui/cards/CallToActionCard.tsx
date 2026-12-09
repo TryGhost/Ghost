@@ -16,6 +16,7 @@ import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 import {RestrictContentPlugin} from '../../../index';
 import {getAccentColor} from '../../../utils/getAccentColor';
 import {textColorForBackgroundColor} from '@tryghost/color-utils';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 
 // Typing "## " or "### " at the start of a line turns it into a heading, as in the post body
@@ -110,7 +111,7 @@ interface CallToActionCardProps {
     handleButtonColor?: (bgColor: string, textColor: string) => void;
     handleColorChange?: (name: string) => void;
     handleLinkColorChange?: (name: string) => void;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     onRemoveMedia?: () => void;
     setFileInputRef?: (el: HTMLInputElement | null) => void;
     updateAlignment?: (name: string) => void;

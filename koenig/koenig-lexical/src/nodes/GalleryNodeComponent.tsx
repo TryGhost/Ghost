@@ -13,6 +13,7 @@ import {ToolbarMenu, ToolbarMenuItem, ToolbarMenuSeparator} from '../components/
 import {getImageDimensions} from '../utils/getImageDimensions';
 import {useCardVisibilityAvailable} from '../hooks/useCardVisibilitySettings';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../utils/createFileInputChange';
 import type {GalleryImage} from '../types/GalleryImage';
 import type {GalleryNode} from './GalleryNode';
 import type {LexicalEditor} from 'lexical';
@@ -130,7 +131,7 @@ export function GalleryNodeComponent({nodeKey, captionEditor, captionEditorIniti
         setNodeImages(newImages);
     };
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         const files = e.target.files;
 
         if (!files || !files.length) {

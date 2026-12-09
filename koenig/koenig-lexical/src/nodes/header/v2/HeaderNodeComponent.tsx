@@ -18,6 +18,7 @@ import {getAccentColor} from '../../../utils/getAccentColor';
 import {openFileSelection} from '../../../utils/openFileSelection';
 import {useContext, useEffect, useRef, useState} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 // {name: 'size', default: 'small'}, // v1
 // {name: 'style', default: 'dark'}, // v1
 // do we need these?
@@ -165,7 +166,7 @@ function HeaderNodeComponent({
         setImageRemoved(false);
     };
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         handleImageChange(e.target.files);
     };
 

@@ -13,6 +13,7 @@ import {openFileSelection} from '../utils/openFileSelection';
 import {useContext, useEffect, useRef, useState} from 'react';
 import {useEditModeAfterReadOnly} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 import type {SignupNode} from './SignupNode';
 
@@ -152,7 +153,7 @@ function SignupNodeComponent({
         setImageRemoved(false);
     };
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         handleImageChange(e.target.files);
     };
 

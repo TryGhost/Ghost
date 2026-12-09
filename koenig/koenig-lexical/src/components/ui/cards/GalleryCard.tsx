@@ -4,6 +4,7 @@ import {CardCaptionEditor} from '../CardCaptionEditor';
 import {IconButton} from '../IconButton';
 import {MediaPlaceholder} from '../MediaPlaceholder';
 import {ProgressBar} from '../ProgressBar';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {GalleryImage} from '../../../types/GalleryImage';
 import type {LexicalEditor} from 'lexical';
 
@@ -186,7 +187,7 @@ interface GalleryCardProps {
     imageMimeTypes?: string[];
     images?: GalleryImage[];
     isSelected?: boolean;
-    onFileChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    onFileChange?: (e: FileInputChange) => void;
     uploader?: {isLoading?: boolean; progress?: number};
     reorderHandler?: {setContainerRef?: React.Ref<HTMLDivElement>; isDraggedOver?: boolean};
 }

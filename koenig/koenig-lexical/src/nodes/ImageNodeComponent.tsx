@@ -26,6 +26,7 @@ import {useCardVisibilityAvailable} from '../hooks/useCardVisibilitySettings';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {useResetWhenReadOnly} from '../hooks/useIsDocumentEditable';
 import type {DraggableInfo} from '../utils/draggable/ScrollHandler';
+import type {FileInputChange} from '../utils/createFileInputChange';
 import type {ImageNode} from './ImageNode';
 import type {LexicalEditor} from 'lexical';
 import type {Visibility} from '@tryghost/kg-default-nodes/visibility';
@@ -186,7 +187,7 @@ export function ImageNodeComponent({nodeKey, initialFile, src, altText, captionE
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         const files = e.target.files;
 
         // reset original src so it can be replaced with preview and upload progress

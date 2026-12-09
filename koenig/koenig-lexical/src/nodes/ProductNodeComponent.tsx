@@ -12,6 +12,7 @@ import {getImageDimensions} from '../utils/getImageDimensions';
 import {useCardVisibilitySettings} from '../hooks/useCardVisibilitySettings';
 import {useEditModeAfterReadOnly} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../utils/createFileInputChange';
 import type {LexicalEditor} from 'lexical';
 import type {ProductNode} from './ProductNode';
 
@@ -95,7 +96,7 @@ export function ProductNodeComponent({
         URL.revokeObjectURL(imgPreviewUrl);
     };
 
-    const handleImgChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleImgChange = async (e: FileInputChange) => {
         const file = e.target.files?.[0];
         if (!file) {
             return;

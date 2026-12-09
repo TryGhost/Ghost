@@ -11,6 +11,7 @@ import {backgroundImageUploadHandler} from '../../../utils/imageUploadHandler';
 import {useCardVisibilitySettings} from '../../../hooks/useCardVisibilitySettings';
 import {useEditModeAfterReadOnly} from '../../../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
+import type {FileInputChange} from '../../../utils/createFileInputChange';
 import type {HeaderNode} from '../../HeaderNode';
 import type {LexicalEditor} from 'lexical';
 
@@ -64,7 +65,7 @@ function HeaderNodeComponent({
 
     const imageUploader = fileUploader.useFileUpload('image');
 
-    const onFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const onFileChange = async (e: FileInputChange) => {
         const files = e.target.files;
         if (!files || files.length === 0) {
             return;
