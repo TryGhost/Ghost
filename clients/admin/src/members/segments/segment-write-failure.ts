@@ -15,6 +15,7 @@ const RULE_CODES = [
   'SEGMENT_SLUG_UNUSABLE',
   'SEGMENT_NO_FREE_SLUG',
   'SEGMENT_IN_USE',
+  'SEGMENT_IN_ACTIVE_AUTOMATION',
 ] as const;
 
 const RULE_MESSAGES: Record<(typeof RULE_CODES)[number], string> = {
@@ -23,6 +24,7 @@ const RULE_MESSAGES: Record<(typeof RULE_CODES)[number], string> = {
   SEGMENT_SLUG_UNUSABLE: 'Choose a name with a letter in it',
   SEGMENT_NO_FREE_SLUG: 'Too many segments have a name like this. Choose another name',
   SEGMENT_IN_USE: 'A post waiting to be emailed uses this segment',
+  SEGMENT_IN_ACTIVE_AUTOMATION: 'An active automation uses this segment. Turn it off first',
 };
 
 const RuleRejection = z.object({

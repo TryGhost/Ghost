@@ -7,6 +7,7 @@ import {
   fakeAdminEndpoint,
   fakeAutomations,
   fakeMembers,
+  fakeSegmentWrites,
   label as buildLabel,
   member,
   renderAdminApp,
@@ -18,6 +19,8 @@ import {
 import type { AutomationDetail } from '@tryghost/admin-x-framework/api/automations';
 import { detail } from './run-history.test-utils';
 import { performanceBoot } from './run-list.test-utils';
+import { buildTriggerRules } from './utils/trigger-rules';
+import { setFakeSegmentSaves } from '@/members/segments/prototype/fake-automation-saves';
 
 const labs = { automations: true };
 const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -509,7 +512,7 @@ describe('New automation', () => {
       .not.toBeInTheDocument();
   });
 
-  it('shows the segment entered trigger only when automationsSegments is enabled', async () => {
+  it('shows the member entered segment trigger only when automationsSegments is enabled', async () => {
     fakeAutomations([]);
     await renderAdminApp('/automations/new', {
       labs: { ...labs, automationsLeadMagnets: true },
@@ -537,6 +540,8 @@ describe('New automation', () => {
 
   for (const action of ['Save', 'Publish'] as const) {
     it(`validates segment selection before ${action.toLowerCase()} and keeps the draft when Core rejects the trigger`, async () => {
+      // Prototype: otherwise the save is kept in the browser rather than sent to Core.
+      setFakeSegmentSaves(false);
       fakeAutomations([]);
       const createAutomation = fakeAdminEndpoint(
         'POST',
@@ -557,6 +562,7 @@ describe('New automation', () => {
         filter: 'geolocation:~Hollywood',
       });
       fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
+      fakeMembers(({ filter }) => (filter === vips.filter ? [member(), member()] : [member()]));
 
       await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
       await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
@@ -576,18 +582,32 @@ describe('New automation', () => {
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
       expect(createAutomation.requests).toHaveLength(0);
 
-      await picker.click();
+      await button('Show automation sidebar').click();
       await expect
-        .element(page.getByRole('option', { name: vips.name, exact: true }))
+        .element(
+          page.getByText('Members stop early if they unsubscribe or leave the segment.', {
+            exact: true,
+          }),
+        )
         .toBeVisible();
-      await page.getByRole('combobox', { name: 'Search segments' }).fill('holly');
+      await picker.click();
+      const vipsOption = page.getByRole('option', { name: `${vips.name} 2`, exact: true });
+      await expect.element(vipsOption).toBeVisible();
+      await expect.element(page.getByRole('option', { name: 'New segment' })).toBeVisible();
       await expect
-        .element(page.getByRole('option', { name: vips.name, exact: true }))
+        .element(page.getByRole('combobox', { name: 'Search segments' }))
         .not.toBeInTheDocument();
-      await expect.element(page.getByRole('option', { name: /^Create/ })).not.toBeInTheDocument();
-      await page.getByRole('option', { name: locals.name, exact: true }).click();
+      await page.getByRole('option', { name: `${locals.name} 1`, exact: true }).click();
       await expect.element(picker).toHaveTextContent(locals.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
+      await expect
+        .element(
+          page.getByText(
+            `Members stop early if they unsubscribe or leave the ${locals.name} segment.`,
+            { exact: true },
+          ),
+        )
+        .toBeVisible();
 
       await button(action).click();
       if (action === 'Publish') {
@@ -627,6 +647,199 @@ describe('New automation', () => {
       });
     });
   }
+
+  it('offers a search once there are more segments than fit', async () => {
+    const segments = Array.from({ length: 8 }, (_, index) => ({
+      id: `64b6f7b7c8f1a2b3c4d5e6f${index}`,
+      name: `Segment ${index}`,
+      slug: `segment-${index}`,
+      filter: `label:segment-${index}`,
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    }));
+    const search = page.getByRole('combobox', { name: 'Search segments' });
+    fakeAutomations([]);
+    fakeMembers([member()]);
+    fakeAdminEndpoint('GET', '/segments/', { segments });
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await expect.element(page.getByRole('option', { name: 'Segment 6 1' })).toBeVisible();
+    await search.fill('segment 7');
+    await expect.element(page.getByRole('option', { name: 'Segment 6 1' })).not.toBeInTheDocument();
+    await expect.element(page.getByRole('option', { name: 'Segment 7 1' })).toBeVisible();
+    await expect.element(page.getByRole('option', { name: 'New segment' })).toBeVisible();
+  });
+
+  it('creates a segment from the trigger card and selects it', async () => {
+    fakeAutomations([]);
+    const members = fakeMembers([
+      member({ name: 'Noah Bennett', email: 'noah@example.com', status: 'free' }),
+      member({ name: 'Andres Lebsack', email: 'andres@example.com', status: 'paid' }),
+    ]);
+    const segmentWrites = fakeSegmentWrites();
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    const picker = page.getByRole('combobox', {
+      name: 'Triggered when a member enters this segment:',
+    });
+    await picker.click();
+    await expect.element(page.getByText('No segments yet')).toBeVisible();
+    await expect
+      .element(page.getByRole('combobox', { name: 'Search segments' }))
+      .not.toBeInTheDocument();
+    await page.getByRole('option', { name: 'New segment' }).click();
+
+    const builder = page.getByRole('dialog', { name: 'Create segment' });
+    const name = builder.getByRole('textbox', { name: 'Name', exact: true });
+    await expect.element(builder).toBeVisible();
+    await expect.element(name).toHaveValue('');
+    await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
+    expect(members.requests).toHaveLength(0);
+    await builder.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect
+      .element(builder.getByText('Add a filter to choose who is in the segment'))
+      .toBeVisible();
+    expect(segmentWrites.requests).toHaveLength(0);
+
+    const suggestions = builder.getByRole('group', { name: 'Suggested filters' });
+    await suggestions.getByRole('button', { name: 'New in the last 30 days' }).click();
+    await expect.element(name).toHaveValue('New in the last 30 days');
+    await expect.element(suggestions).not.toBeInTheDocument();
+    await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
+    await builder.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.element(name).toHaveValue('');
+    await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
+    await expect.element(builder.getByText('Noah Bennett')).not.toBeInTheDocument();
+
+    await suggestions.getByRole('button', { name: 'Active in the last 30 days' }).click();
+    await expect.element(builder.getByText('Matching members')).toBeVisible();
+    await expect.element(builder.getByText('Andres Lebsack')).toBeVisible();
+    await expect.element(builder.getByRole('columnheader', { name: 'Last seen' })).toBeVisible();
+    expect(members.requests.at(-1)?.filter).toBe('last_seen_at:>=now-30d');
+    await expect.element(name).toHaveValue('Active in the last 30 days');
+    await name.fill('Active readers');
+    await builder.getByRole('button', { name: 'Create', exact: true }).click();
+
+    await expect.element(builder).not.toBeInTheDocument();
+    await expect.element(picker).toHaveTextContent('Active readers');
+    await expect
+      .element(
+        page.getByText(
+          'Members stop early if they unsubscribe or leave the Active readers segment.',
+          { exact: true },
+        ),
+      )
+      .toBeInTheDocument();
+    expect(segmentWrites.requests).toMatchObject([
+      {
+        method: 'POST',
+        body: { segments: [{ name: 'Active readers', filter: 'last_seen_at:>=now-30d' }] },
+      },
+    ]);
+    await expect.element(picker).toHaveFocus();
+  });
+
+  it('retries matching members that fail to load', async () => {
+    fakeAutomations([]);
+    fakeSegmentWrites();
+    fakeMembers([]);
+    fakeAdminEndpoint('GET', /^\/members\/\?/, () => new Response(null, { status: 500 }));
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await page.getByRole('option', { name: 'New segment' }).click();
+    const builder = page.getByRole('dialog', { name: 'Create segment' });
+    await builder.getByRole('button', { name: 'Active in the last 30 days' }).click();
+    await expect.element(builder.getByText('Couldn’t load results')).toBeVisible();
+
+    fakeMembers([]);
+    await builder.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect.element(builder.getByText('No members match', { exact: true })).toBeVisible();
+    await expect.element(builder.getByText('Couldn’t load results')).not.toBeInTheDocument();
+  });
+
+  it('switches between the prototype segment pickers', async () => {
+    fakeAutomations([]);
+    fakeMembers([member({ name: 'Noah Bennett' })]);
+    fakeAdminEndpoint('GET', '/segments/', { segments: [] });
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+
+    const switchTo = async (version: string) => {
+      await page.getByRole('button', { name: 'Prototype', exact: true }).click();
+      await page.getByRole('combobox', { name: 'Segment picker', exact: true }).click();
+      await page.getByRole('option', { name: version }).click();
+      await page.getByRole('button', { name: 'Prototype', exact: true }).click();
+      await expect.element(page.getByRole('dialog', { name: 'Prototype' })).not.toBeInTheDocument();
+    };
+    const openBuilder = async () => {
+      await page
+        .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+        .click();
+      await page.getByRole('option', { name: 'New segment' }).click();
+    };
+
+    await openBuilder();
+    const dialog = page.getByRole('dialog', { name: 'Create segment', exact: true });
+    await expect.element(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await switchTo('V1');
+    await openBuilder();
+    const v1 = page.getByRole('dialog', { name: 'New segment', exact: true });
+    await expect.element(v1).toBeVisible();
+    await v1.getByRole('button', { name: 'Cancel' }).click();
+
+    await switchTo('V3');
+    await openBuilder();
+    await expect.element(dialog.getByText('Noah Bennett')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await switchTo('V2');
+    await openBuilder();
+    await expect.element(dialog).toBeVisible();
+    await expect.element(dialog.getByText('Noah Bennett')).not.toBeInTheDocument();
+  });
+
+  it('locks the segment while the automation is on', async () => {
+    const vips = {
+      id: '64b6f7b7c8f1a2b3c4d5e6f8',
+      name: 'VIPs',
+      slug: 'vips',
+      filter: 'label:vip',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    };
+    fakeMembers([]);
+    fakeAdminEndpoint('GET', '/segments/', { segments: [vips] });
+    fakeAdminEndpoint('GET', '/automations/first/', {
+      automations: [
+        {
+          ...detail('first'),
+          status: 'active',
+          trigger_rules: buildTriggerRules({
+            triggerType: 'segment_entered',
+            segmentId: vips.id,
+          }),
+        },
+      ],
+    });
+    await renderAdminApp('/automations/first', { labs: { ...labs, automationsSegments: true } });
+    const picker = page.getByRole('combobox', {
+      name: 'Triggered when a member enters this segment:',
+    });
+    await expect.element(picker).toHaveTextContent(vips.name);
+    await expect.element(picker).toBeDisabled();
+    await expect.element(picker).toHaveAccessibleDescription('Turn off automation to edit trigger');
+  });
 
   it('focuses the label picker without opening it when its label is clicked', async () => {
     fakeAutomations([]);

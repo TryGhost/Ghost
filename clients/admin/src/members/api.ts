@@ -17,3 +17,9 @@ export {
 export { useCanChangeMemberViews, useMemberViews } from './hooks/use-member-views';
 export { segmentPath } from './segments/segment-path';
 export { LabelPicker } from './label-picker';
+export { SegmentPicker } from './segments/prototype/versioned-segment-picker';
+export { SegmentVersionMenu } from './segments/prototype/segment-version-menu';
+export { setFakeDeletedSegment, useFakeDeletedSegment } from './segments/prototype/fake-states';
+export { useIsFakeSegmentAutomation } from './segments/prototype/fake-automation-saves';
+export * as segmentStatesKit from './segments/prototype/states-kit';
+export { useSegmentSuggestions } from './segments/segment-suggestions';

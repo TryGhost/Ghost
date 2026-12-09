@@ -37,6 +37,7 @@ import { cn, LucideIcon } from '@tryghost/shade/utils';
 import { Box, Inline } from '@tryghost/shade/primitives';
 import { RunHistory } from './run-history';
 import { canvasBackground } from './canvas-background';
+import { useIsFakeSegmentAutomation } from '@/members/api';
 import { AutomationSidebar } from './automation-sidebar';
 import type { TriggerData } from './trigger-card';
 import { useBrowseTiers } from '@tryghost/admin-x-framework/api/tiers';
@@ -627,7 +628,9 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
     null,
   );
   const configQuery = useBrowseConfig();
-  const isPerformanceEnabled = Boolean(configQuery.data?.config.stats);
+  // Prototype only: automations kept in this browser show their made-up runs without analytics.
+  const isFakeAutomation = useIsFakeSegmentAutomation(automation?.id);
+  const isPerformanceEnabled = Boolean(configQuery.data?.config.stats) || isFakeAutomation;
   const [sidebar, setSidebar] = useState<{
     open: boolean;
     tab: 'unknown' | 'settings' | 'performance';
@@ -939,6 +942,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
             isAutomationSidebarOpen={sidebar.open}
             memberName={selectedMember?.runId === selectedRunId ? selectedMember.name : undefined}
             runId={selectedRunId}
+            triggerType={triggerType}
             onClose={handleCloseHistory}
           />
         )}

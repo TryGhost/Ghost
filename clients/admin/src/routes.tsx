@@ -28,7 +28,11 @@ import {
   lazyAppsBrowseScreen,
   lazyAppsScreen,
 } from './apps/api';
-import { lazyAutomationEditorScreen, lazyAutomationsScreen } from './automations/api';
+import {
+  lazyAutomationEditorScreen,
+  lazyAutomationsScreen,
+  lazySegmentStatesScreen,
+} from './automations/api';
 import { lazyCommentsScreen } from './comments/api';
 import { lazyMigrateScreen } from './migrate/api';
 import { lazyMemberActivityScreen, membersRouteChildren } from './members/api';
@@ -110,6 +114,16 @@ const appRoutes: RouteObject[] = [
     path: '/apps/:installationId/*',
     handle: { requiresAccess: canManageApps } satisfies AccessRouteHandle,
     lazy: lazyComponent(lazyAppPageScreen),
+  },
+  {
+    // PROTOTYPE ONLY (NY-1836): the segment UI states, one pattern at a time, with the page's own
+    // nav in place of Admin's. Don't merge.
+    path: '/automations/segment-states/:pattern?',
+    handle: {
+      hideAdminSidebar: true,
+      requiresAccess: canManageAutomations,
+    } satisfies AdminRouteHandle & AccessRouteHandle,
+    lazy: lazyComponent(lazySegmentStatesScreen),
   },
   {
     // The automation editor hides the admin sidebar for a focused,
