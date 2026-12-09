@@ -228,7 +228,10 @@ describe('Analytics overview', () => {
     seedTopPostsViews();
     const me = currentUserResponse();
     me.users[0].accessibility = JSON.stringify({
-      navigation: { menu: { visible: true, mode: 'compact' } },
+      navigation: {
+        expanded: { posts: true, members: true },
+        menu: { visible: true, mode: 'compact' },
+      },
     });
     await renderAdminApp('/analytics', {
       labs: { admin7Design: true },
