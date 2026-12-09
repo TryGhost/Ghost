@@ -10,6 +10,7 @@ import {
   fakeFrameOrigin,
   fakeSettingsScreens,
   fakeSitePreview,
+  holdFrameLoads,
   renderAdminApp,
   servePreviewRenderer,
   siteResponse,
@@ -217,13 +218,17 @@ describe('Customize from View site', () => {
     it('ends on the page it showed when a link fails while another page is still loading', async () => {
       await fakeSiteWorld();
       // Holds up loading the page it's in
-      await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+      await fakeFrameOrigin('https://slow.example', '<!doctype html>');
+      const releaseNext = await holdFrameLoads('https://slow.example');
+      // Follows the broken link when the test asks
       const home = fakeSitePreview(
         SITE_URL,
         `<!doctype html><html><body><a id="next" href="/next/">Next</a><a id="broken" href="/broken/">Broken</a>
         <script>addEventListener('load', function () {
           document.getElementById('next').click();
-          setTimeout(function () { document.getElementById('broken').click(); }, 300);
+        });
+        addEventListener('message', function (event) {
+          if (event.data === 'follow broken') { document.getElementById('broken').click(); }
         });</script></body></html>`,
       );
       fakeSitePreview(
@@ -237,10 +242,16 @@ describe('Customize from View site', () => {
       const homeAgain = fakeSitePreview(SITE_URL, '<!doctype html><p>Home</p>');
       await expect.poll(shownPage).toBe(SITE_URL);
       const firstHome = shownFrame();
+      // Next is loading out of sight
+      await expect
+        .poll(() => previewFrames().some((frame) => frame.dataset.pageUrl === `${SITE_URL}next/`))
+        .toBe(true);
+      firstHome!.contentWindow!.postMessage('follow broken', '*');
 
       await expect.poll(() => broken.requests.length).toBe(1);
       // Next was still loading, so home is fetched again, and shows after it in a new frame
       await expect.poll(() => homeAgain.requests.length).toBe(1);
+      await releaseNext();
       await expect
         .poll(() => (shownFrame() === firstHome ? null : shownPage()), { timeout: 8000 })
         .toBe(SITE_URL);
