@@ -228,11 +228,6 @@ html.theme-switching *::after {
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
 }
 
-/* Both page surfaces query their content box, inside navigation and safe-area padding. */
-[data-responsive-page] {
-  container: ghost-page / inline-size;
-}
-
 [data-responsive-page='admin']:has([data-list-page='list-page']) {
   padding-inline: var(--page-safe-end, 0px);
   --list-safe-end: var(--page-safe-end, 0px);
@@ -242,17 +237,8 @@ html.theme-switching *::after {
   --list-safe-end: var(--ghost-safe-area-inset-right, 0px);
 }
 
-/* Resolve the width on a direct child, before a header or table establishes its own container. */
-@property --page-area-width {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
-}
-
-[data-responsive-page] > * {
-  --page-area-width: 100cqi;
-  --list-gutter: 16px;
-  --list-content-width: 1080px;
+/* The page's content box is inside the native navigation or the app's safe-area padding. */
+[data-responsive-page] {
   --large-title-size: clamp(28px, calc(0.04 * var(--page-area-width) - 12px), 44px);
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
   --large-title-space: clamp(
@@ -260,18 +246,6 @@ html.theme-switching *::after {
     calc((var(--page-area-width) - var(--list-content-width)) / 2 + var(--list-gutter)),
     100px
   );
-}
-
-@container ghost-page (min-width: 1024px) {
-  [data-responsive-page] > * {
-    --list-gutter: 40px;
-  }
-}
-
-@container ghost-page (min-width: 1380px) {
-  [data-responsive-page] > * {
-    --list-content-width: 1280px;
-  }
 }
 
 [data-responsive-page] .max-w-page:has([data-list-page='list-page']) {

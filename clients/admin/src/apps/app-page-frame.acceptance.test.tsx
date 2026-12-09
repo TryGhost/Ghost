@@ -3,6 +3,9 @@ import { commands, page, userEvent } from 'vitest/browser';
 import {
   allowUnhandledRequests,
   currentUserResponse,
+  fakePosts,
+  fakePostsListScreen,
+  post,
   renderAdminApp,
   settleTransitions,
 } from '@test-utils/acceptance';
@@ -169,6 +172,11 @@ describe('An app’s page beneath Admin’s chrome', () => {
   });
 
   describe('list page titles', () => {
+    beforeEach(() => {
+      fakePostsListScreen();
+      fakePosts([post({ title: 'Field notes', status: 'published' })]);
+    });
+
     for (const [mode, width, docked] of [
       ['full', 1600, true],
       ['compact', 1024, false],
@@ -192,6 +200,8 @@ describe('An app’s page beneath Admin’s chrome', () => {
         const frame = appsScreen.frame().element().getBoundingClientRect();
         window.location.hash = '#/posts';
         await expect.poll(() => document.querySelector(selector)).not.toBeNull();
+        await expect.element(page.getByText('Field notes').first()).toBeVisible();
+        await settleTransitions();
         const native = document.querySelector(selector)!.getBoundingClientRect();
         expect(frame.left + title.left).toBeCloseTo(native.left, 0);
         expect(frame.top + title.top).toBeCloseTo(native.top, 0);

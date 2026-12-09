@@ -26,6 +26,12 @@ export function usePageChrome(): PageChrome {
   return useContext(PageChromeContext);
 }
 
+export function applyPageWidth(element: HTMLElement, width: number) {
+  element.style.setProperty('--page-area-width', `${width}px`);
+  element.style.setProperty('--list-gutter', width >= 1024 ? '40px' : '16px');
+  element.style.setProperty('--list-content-width', width >= 1380 ? '1280px' : '1080px');
+}
+
 /**
  * Switch the heading itself (including its accessible name) when the page's content box
  * has room. Both the native page and the app have already reserved space for navigation.
@@ -39,9 +45,18 @@ export function useResponsivePageChrome(surface: RefObject<HTMLElement | null>, 
     if (!element || !enabled || typeof ResizeObserver === 'undefined') {
       return;
     }
-    const observer = new ResizeObserver(([entry]) => setLargeTitles(entry.contentRect.width > 800));
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width;
+      applyPageWidth(element, width);
+      setLargeTitles(width > 800);
+    });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      element.style.removeProperty('--page-area-width');
+      element.style.removeProperty('--list-gutter');
+      element.style.removeProperty('--list-content-width');
+    };
   }, [surface, enabled]);
 
   return useMemo(() => (enabled ? { largeTitles } : inherited), [enabled, largeTitles, inherited]);
