@@ -21,6 +21,8 @@ _private.sendMail = (object) => {
         {
           notifications: [
             {
+              // One condition, so one notice however often sending fails.
+              id: 'direct-mail-unavailable',
               type: 'warn',
               message: [
                 tpl(messages.unableToSendEmail),
