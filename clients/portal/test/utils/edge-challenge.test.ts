@@ -369,10 +369,11 @@ describe('challenge timeout', () => {
 
     await vi.advanceTimersByTimeAsync(30 * 1000);
     present(frameContainer()).setAttribute('data-challenge-status', 'captcha_prompted');
-    await vi.advanceTimersByTimeAsync(60 * 1000);
+    await vi.advanceTimersByTimeAsync(210 * 1000 - 1);
     expect(settled).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(150 * 1000);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
     expect(await result).toBeInstanceOf(EdgeChallengeError);
   });
 

@@ -5,15 +5,31 @@ type HumanReadableErrorDetail = {
   message: string;
 };
 
+// The server's code and property pass through unchecked, so readers narrow them
 type HumanReadableErrorOptions = {
-  code?: string | null | undefined;
-  property?: string | null | undefined;
+  code?: unknown;
+  property?: unknown;
   details?: unknown;
 };
 
+// Reads a property of a caught value or parsed JSON without assuming its shape, as
+// property access does for any value except null and undefined
+function readProperty(value: unknown, key: string): unknown {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+function isErrorDetail(detail: unknown): detail is HumanReadableErrorDetail {
+  return (
+    typeof readProperty(detail, 'property') === 'string' &&
+    typeof readProperty(detail, 'message') === 'string'
+  );
+}
+
 export class HumanReadableError extends Error {
-  declare code: string | null;
-  declare property: string | null;
+  declare code: unknown;
+  declare property: unknown;
   declare details: HumanReadableErrorDetail[] | null;
 
   constructor(message: string, { code, property, details }: HumanReadableErrorOptions = {}) {
@@ -29,12 +45,7 @@ export class HumanReadableError extends Error {
     // these goes on to ask them for a translation and a part name, and neither survives
     // being handed something that is not text. A site answering in a shape this does not
     // know reads as one refusal rather than taking the page down.
-    this.details = Array.isArray(details)
-      ? details.filter(
-          (detail) =>
-            detail && typeof detail.property === 'string' && typeof detail.message === 'string',
-        )
-      : null;
+    this.details = Array.isArray(details) ? details.filter(isErrorDetail) : null;
   }
 
   /**
@@ -72,36 +83,23 @@ export class HumanReadableError extends Error {
   }
 }
 
-function fromErrorsJSON(json: { errors?: unknown }) {
-  const error = Array.isArray(json.errors) ? json.errors[0] : null;
-  if (!error?.message) {
+function fromErrorsJSON(json: unknown) {
+  const errors = readProperty(json, 'errors');
+  const error: unknown = Array.isArray(errors) ? errors[0] : null;
+  const message = readProperty(error, 'message');
+  if (!message) {
     return undefined;
   }
 
-  return new HumanReadableError(error.message, {
-    code: error.code,
-    property: error.property,
-    details: error.details,
+  // Error() turns any message it is given into text
+  return new HumanReadableError(String(message), {
+    code: readProperty(error, 'code'),
+    property: readProperty(error, 'property'),
+    details: readProperty(error, 'details'),
   });
 }
 
 export const specialMessages: string[] = [];
-
-function hasErrorMessage(value: unknown): value is { message: string } {
-  if (
-    value === null ||
-    (typeof value !== 'object' && typeof value !== 'function') ||
-    !('message' in value) ||
-    !value.message
-  ) {
-    return false;
-  }
-  if (typeof value.message !== 'string') {
-    // A message is looked up as a translation key, so only text can be shown
-    throw new TypeError('An error message must be a string');
-  }
-  return true;
-}
 
 /**
  * Attempt to return the best available message to the user, after translating it.
@@ -180,12 +178,19 @@ export function chooseBestErrorMessage(
     throw new TypeError('An error must be supplied with a default message');
   }
 
-  if (error instanceof HumanReadableError || hasErrorMessage(error)) {
-    const { preparedMessage, number } = prepareErrorMessage(error.message);
+  const message = readProperty(error, 'message');
+  if (error instanceof HumanReadableError || message) {
+    // A boxed string has the string methods the message is prepared with
+    const text = message instanceof String ? message.valueOf() : message;
+    if (typeof text !== 'string') {
+      // A message is looked up as a translation key, so only text can be shown
+      throw new TypeError('An error message must be a string');
+    }
+    const { preparedMessage, number } = prepareErrorMessage(text);
     if (isSpecialMessage(preparedMessage)) {
       return translateMessage(preparedMessage, number);
     } else {
-      return alreadyTranslatedDefaultMessage || translateMessage(error.message);
+      return alreadyTranslatedDefaultMessage || translateMessage(text);
     }
   } else {
     // use the default message if there's no error message
