@@ -6,6 +6,7 @@ import {
   SegmentData,
   type SegmentHistoryEntry,
   type SegmentUsage,
+  type SegmentUsageAutomation,
   type SegmentUsagePost,
 } from './models';
 import { NewSegment, SegmentEdit } from './service';
@@ -23,8 +24,8 @@ function included<Inclusion extends string>(
 
 /**
  * A read of the segment a route names. `include=history` adds the segment's history, as it does
- * to a read of an app installation, `include=usage` adds the posts bound to the segment, and any
- * other include is ignored.
+ * to a read of an app installation, `include=usage` adds the posts bound to the segment and the
+ * active automations it triggers, and any other include is ignored.
  */
 export const SegmentReadOptions = SegmentRoute.extend({ include: z.string().optional() }).transform(
   ({ id, include }) => ({ id, include: included(include, SEGMENT_INCLUSIONS) }),
@@ -78,8 +79,14 @@ const UsagePostResource = z.object({
   published_at: z.date().nullable(),
 } satisfies Record<keyof SegmentUsagePost, z.ZodType>);
 
+const UsageAutomationResource = z.object({
+  id: z.string(),
+  name: z.string(),
+} satisfies Record<keyof SegmentUsageAutomation, z.ZodType>);
+
 const UsageResource = z.object({
   posts: z.array(UsagePostResource),
+  automations: z.array(UsageAutomationResource),
 } satisfies Record<keyof SegmentUsage, z.ZodType>);
 
 // Names every field of a segment, so a field added to a segment fails to compile here until the

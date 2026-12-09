@@ -185,6 +185,9 @@ vi.mock('@tryghost/admin-x-framework/api/tiers', () => ({
   useBrowseTiers: () => ({ data: { tiers: [] }, isLoading: false }),
 }));
 
+vi.mock('@tryghost/admin-x-framework/api/segments', () => ({
+  useBrowseSegments: () => ({ data: undefined, isLoading: false, isError: false }),
+}));
 vi.mock('@tryghost/admin-x-framework/api/labels', () => {
   const refetch = vi.fn();
   return { useReadLabel: () => ({ data: undefined, error: null, refetch }) };

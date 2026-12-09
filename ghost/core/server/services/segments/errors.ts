@@ -69,6 +69,20 @@ export class SegmentInUseError extends SegmentError {
   }
 }
 
+/** An active automation starts when members enter the segment, so it can't be deleted. */
+export class SegmentInActiveAutomationError extends SegmentError {
+  readonly reason = 'in_active_automation';
+  readonly code = 'SEGMENT_IN_ACTIVE_AUTOMATION';
+
+  constructor() {
+    super({
+      message: 'Cannot delete a segment used by an active automation.',
+      context: 'Turn off every automation this segment triggers, then delete the segment.',
+      property: 'id',
+    });
+  }
+}
+
 /** A new segment can't have the slug it was given, or no slug could be minted for it. */
 export abstract class SlugRejectedError extends SegmentError {
   constructor(message: string) {

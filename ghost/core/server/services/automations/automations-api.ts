@@ -496,6 +496,12 @@ export const requestPoll = automationsApi2.requestPoll.bind(automationsApi2);
 
 export const notify = automationsApi2.notify.bind(automationsApi2);
 
+export const hasActiveSegmentEnteredTrigger =
+  automationsApi2.hasActiveSegmentEnteredTrigger.bind(automationsApi2);
+
+export const enterMembersIntoSegmentAutomations =
+  automationsApi2.enterMembersIntoSegmentAutomations.bind(automationsApi2);
+
 export async function fetchAndLockSteps(
   ...args: Parameters<AutomationsRepository['fetchAndLockSteps']>
 ) {
