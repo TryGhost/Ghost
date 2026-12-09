@@ -191,6 +191,13 @@ jobs:
               - 'tools/scripts/lib/**'
               - 'tools/scripts/test/check-contracts.test.ts'
               - '.github/workflows/ci.yml'
+            # Workspaces in Ghost's production closure that core leaves out;
+            # with core, what job_pack builds the Ghost-CLI archive from.
+            pack:
+              - 'packages/**'
+              - 'contracts/**'
+              - '!**/test/**'
+              - '!**/*.md'
             core:
               - *shared
               - '!.github/CODEOWNERS'
@@ -504,6 +511,7 @@ jobs:
       changed_service_inventory: ${{ steps.changed.outputs.service-inventory }}
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
       changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
+      changed_pack: ${{ steps.changed.outputs.pack }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
       # Single gate for the build lane, which builds and boots the images. True
       # for tags, or when a changed file could affect a running Ghost instance
@@ -1895,9 +1903,9 @@ jobs:
   job_pack:
     name: Build Ghost-CLI archive
     needs: [job_setup, job_build_admin]
-    # Only job_ghost-cli (core changes and tags) and, on tags, publish_ghost read
-    # the archive, so it runs only when one of them can.
-    if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true')
+    # job_ghost-cli (core changes) and the tag release jobs read the archive.
+    # It also builds when the closure's other workspaces change (the pack filter).
+    if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true' || needs.job_setup.outputs.changed_pack == 'true')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
