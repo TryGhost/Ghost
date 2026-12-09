@@ -18,7 +18,7 @@ export function privateSiteBoot(settings: Settings = {}) {
  * Answers Admin's requests for private site grants with `grant`, good for a minute. With `null`,
  * the requests fail.
  */
-export function fakePrivateSiteGrant(grant: string | null = 'grant-1'): EndpointCapture {
+export function fakePrivateSiteGrant(grant: string | null): EndpointCapture {
   if (grant === null) {
     return fakeAdminEndpoint(
       'GET',
