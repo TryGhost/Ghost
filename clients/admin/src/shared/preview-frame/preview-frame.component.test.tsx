@@ -706,9 +706,22 @@ describe('IframeBuffering', () => {
   });
 
   it('keeps a page that has loaded while it waits to be shown', async () => {
-    const received = probes();
+    // Each page says it has loaded after the helper has told Admin
+    const loaded: string[] = [];
+    const listener = (event: MessageEvent<{ loaded?: string } | null>) => {
+      if (event.data?.loaded) {
+        loaded.push(event.data.loaded);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
     const shown: string[] = [];
-    const named = (name: string) => ({ html: page(`<p>${name}</p>`), pageUrl: SITE_URL });
+    const named = (name: string) => ({
+      html: page(
+        `<p>${name}</p><script>addEventListener('load', function () { setTimeout(function () { parent.postMessage({loaded: '${name}'}, '*'); }, 0); });</script>`,
+      ),
+      pageUrl: SITE_URL,
+    });
     const onShow = (document: { html: string }) => {
       shown.push(/<p>(\w+)<\/p>/.exec(document.html)?.[1] ?? '');
     };
@@ -718,12 +731,36 @@ describe('IframeBuffering', () => {
     const screen = await renderInApp(buffering('first'));
     await expect.poll(() => shown, { timeout: 5000 }).toEqual(['first']);
 
+    // The delay before a loaded page is shown passes only when the test lets it
+    const showDelays: Array<() => void> = [];
+    const setTimeout = window.setTimeout.bind(window);
+    const delays = vi.spyOn(window, 'setTimeout').mockImplementation(((
+      handler: TimerHandler,
+      timeout?: number,
+      ...args: unknown[]
+    ) => {
+      if (timeout === 500 && typeof handler === 'function') {
+        showDelays.push(handler as () => void);
+        return 0;
+      }
+      return setTimeout(handler, timeout, ...args);
+    }) as typeof window.setTimeout);
+    onTestFinished(() => delays.mockRestore());
+    const endDelay = () => {
+      expect(showDelays).toHaveLength(1);
+      showDelays.splice(0)[0]();
+    };
+
     await screen.rerender(<InAppProviders>{buffering('second')}</InAppProviders>);
     // Loaded, and waiting out the delay before it's shown
-    await expect.poll(() => received.length).toBe(2);
+    await expect.poll(() => loaded).toContain('second');
     await screen.rerender(<InAppProviders>{buffering('third')}</InAppProviders>);
+    endDelay();
+    expect(shown).toEqual(['first', 'second']);
 
-    await expect.poll(() => shown, { timeout: 5000 }).toEqual(['first', 'second', 'third']);
+    await expect.poll(() => loaded).toContain('third');
+    endDelay();
+    expect(shown).toEqual(['first', 'second', 'third']);
   });
 
   it('starts each new page at the top, however quickly they follow each other', async () => {
