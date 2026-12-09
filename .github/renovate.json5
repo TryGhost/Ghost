@@ -11,12 +11,15 @@
   ],
   // Keep Renovate's own concurrency guardrails in place. The shared preset
   // extends :disableRateLimiting (prConcurrentLimit: 0, prHourlyLimit: 0),
-  // so these override that unlimited default. The true "no more than 10
-  // open Renovate PRs" cap is enforced in .github/workflows/renovate.yml
+  // so these override that unlimited default. The real open Renovate PR cap
+  // (RENOVATE_OPEN_PR_CAP) is enforced in .github/workflows/renovate.yml
   // because Renovate's vulnerability-alert path can bypass these limits and
   // because we need the cap to be based on the live GitHub PR count.
-  prConcurrentLimit: 10,
-  branchConcurrentLimit: 10,
+  // These count every open Renovate PR or branch, including the parked,
+  // edited and red PRs the workflow leaves out of its cap, so they sit
+  // above it as a backstop rather than becoming the limit that binds.
+  prConcurrentLimit: 20,
+  branchConcurrentLimit: 20,
   // Keep manually-closed immortal/grouped PRs closed unless explicitly
   // reopened from the Dependency Dashboard.
   recreateWhen: 'never',
