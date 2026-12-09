@@ -215,8 +215,7 @@ export function readSegmentsWith(source: FilterSegments): void {
  * The step that puts each segment a members filter names in its place. Before boot supplies them,
  * `segment` isn't a members filter key and a filter that names a segment is rejected. Otherwise
  * the segments are read, in the query's transaction when it runs in one; see `expandSegments` for
- * the errors a filter that names them can fail with. Whether a caller may name a segment is the
- * Admin API's decision, not this step's.
+ * the errors a filter that names them can fail with.
  */
 export const segmentStep: Transform = async (filter, { transacting }) => {
   const source = segments;

@@ -20,7 +20,6 @@ import {
   useParams,
   useSearchParams,
 } from '@tryghost/admin-x-framework';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import type { Segment } from '@tryghost/admin-x-framework/api/segments';
 import { BulkMemberItems, ExportMembersItem, MembersMenu } from '@/members/components/members-menu';
 import { useMembersFilterState } from '@/members/hooks/use-members-filter-state';
@@ -252,7 +251,6 @@ const SegmentMembersRoute: React.FC = () => {
   const [searchParams] = useSearchParams();
   const segment = segments.data?.segments.find((candidate) => candidate.slug === slug);
   const settings = useMembersPageSettings(searchParams.get('filter') ?? segment?.filter);
-  const segmentsEnabled = useFeatureFlag('memberSegments');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [goneId, setGoneId] = useState<string | null>(null);
 
@@ -262,10 +260,6 @@ const SegmentMembersRoute: React.FC = () => {
         <SegmentTitle name={segment?.name} />
       </MembersLoading>
     );
-  }
-
-  if (!segmentsEnabled) {
-    return <Navigate to="/members" replace />;
   }
 
   if (!segments.data) {

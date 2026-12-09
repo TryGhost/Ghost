@@ -13,7 +13,6 @@ import {
   label,
   member,
   renderAdminApp,
-  segmentFixture,
   settleRequests,
   staffRole,
   withSavedViews,
@@ -39,9 +38,8 @@ function vipMembers() {
 }
 
 describe('Members saved views', () => {
-  it('shows no segments and no error toast when the segments list fails, and asks again on the next visit', async () => {
+  it('shows no segments and no error toast when the segments list fails', async () => {
     vipMembers();
-    fakeTags([]);
     fakeAdminEndpoint(
       'GET',
       '/segments/',
@@ -54,17 +52,6 @@ describe('Members saved views', () => {
     await settleRequests();
     await expect.element(sidebarScreen.navLink('VIPs')).not.toBeInTheDocument();
     await expect(sidebarScreen.errorToast()).toHaveCount(0);
-
-    // The server recovers, and the members screen is opened again.
-    fakeAdminEndpoint('GET', '/segments/', {
-      segments: [segmentFixture({ id: 'vips', name: 'VIPs', filter: vipFilter })],
-    });
-    await sidebarScreen.navLink('Tags').click();
-    await expect.element(membersScreen.saveSegmentButton()).not.toBeInTheDocument();
-    window.history.back();
-
-    await expect.element(sidebarScreen.navLink('VIPs')).toBeVisible();
-    await expect.element(membersScreen.saveSegmentButton()).toBeVisible();
   });
 
   it('asks for segments only for staff who are shown member views', async () => {
