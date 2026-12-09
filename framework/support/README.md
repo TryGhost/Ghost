@@ -83,7 +83,7 @@ is meant for have a fixed, public length.
 
 Stateless helpers for values that go into and come out of database columns:
 [zod](https://zod.dev) codecs and checks, and a reader for the result of a raw
-`UPDATE`. The category holds no connection: callers run their own queries and
+`UPDATE` or `DELETE`. The category holds no connection: callers run their own queries and
 pass the values in.
 
 - `DbJson(schema)` is a codec for a column that holds JSON text. A read parses
@@ -94,8 +94,8 @@ pass the values in.
 - `DbCount` reads a count, such as the result of `COUNT(*)`, as a non-negative
   safe integer, whether the database returns a number or a string of digits.
 - `getAffectedRows(result)` returns the affected-row count MySQL or SQLite
-  reports for a raw Knex `UPDATE`. With the drivers' defaults that includes
-  rows the update matched but left unchanged.
+  reports for a raw Knex `UPDATE` or `DELETE`. With the drivers' defaults, an
+  `UPDATE`'s count includes rows it matched but left unchanged.
 - `ObjectIdSchema` accepts a string that `bson-objectid` treats as a valid
   ObjectId, such as one of Ghost's 24-character hexadecimal row IDs.
 - `maxBytes(bytes)` returns a check, for a schema's `refine`, that text is at

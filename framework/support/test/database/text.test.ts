@@ -36,7 +36,7 @@ describe('fitted', function () {
     assert.equal(fitted(3).decode('abc'), 'abc');
   });
 
-  it('counts code points, so it never cuts an emoji in half', function () {
+  it('keeps a supplementary code point whole when cutting', function () {
     assert.equal(fitted(2).decode('🙂🙂🙂'), '🙂🙂');
     assert.equal(fitted(1).encode('🙂a'), '🙂');
   });
