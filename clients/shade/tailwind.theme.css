@@ -3,6 +3,10 @@
  */
 
 @custom-variant dark (&:is(.dark *):not(.light *));
+/* ANALYTICS PROTOTYPE: the prototype's analytics styles, applied while the
+   shaping menu sets `data-analytics-proto` on <html> (every view but Today).
+   Separate from main's admin7Design switch ([data-admin7-design='true']). */
+@custom-variant analytics-proto (&:where([data-analytics-proto] *));
 
 @theme {
   /* Breakpoints */

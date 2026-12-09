@@ -22,6 +22,7 @@ import {
   Recharts,
   formatDisplayDateWithRange,
   formatNumber,
+  useRootFlag,
 } from '@tryghost/shade/utils';
 import {
   type AggregationStrategy,
@@ -185,6 +186,8 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
   range,
   isLoading,
 }) => {
+  // ANALYTICS PROTOTYPE: the prototype's flat, lighter fills. Off is main's chart.
+  const proto = useRootFlag('analytics-proto');
   // State for user-selected resolution
   const [selectedResolution, setSelectedResolution] = useState<ResolutionOption>(() =>
     getDefaultResolution(range),
@@ -551,8 +554,8 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
                 <Recharts.Bar
                   activeBar={{ fillOpacity: 1 }}
                   dataKey="new"
-                  fill="url(#tealGradient)"
-                  fillOpacity={0.75}
+                  fill={proto ? 'var(--color-new)' : 'url(#tealGradient)'}
+                  fillOpacity={proto ? 0.5 : 0.75}
                   maxBarSize={32}
                   minPointSize={3}
                   radius={[4, 4, 0, 0]}
@@ -561,8 +564,8 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
                 <Recharts.Bar
                   activeBar={{ fillOpacity: 1 }}
                   dataKey="cancelled"
-                  fill="url(#roseGradient)"
-                  fillOpacity={0.75}
+                  fill={proto ? 'var(--color-cancelled)' : 'url(#roseGradient)'}
+                  fillOpacity={proto ? 0.5 : 0.75}
                   maxBarSize={32}
                   radius={[4, 4, 0, 0]}
                   stackId="a"

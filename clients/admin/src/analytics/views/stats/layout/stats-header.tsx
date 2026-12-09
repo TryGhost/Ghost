@@ -112,7 +112,17 @@ const StatsHeader: React.FC<StatsHeaderProps> = ({ children }) => {
   // online
   if (largeTitles) {
     return (
-      <ListPage.Header>
+      // ANALYTICS PROTOTYPE: the tabs 16px under the title once the header
+      // collapses, not 40px. Before then it's every list page's header:
+      // 32px under the title row, the separator, then the tabs (Shade's
+      // styles.css). As it collapses, the title row settles 32px down with
+      // the scroll instead of 8px (index.css; moving it, not resizing the
+      // header, so the page doesn't jump), and the header sticks 24px
+      // higher, so the title stays where other pages' collapsed titles sit
+      <ListPage.Header
+        className="analytics-proto:top-[calc(var(--ghost-safe-area-inset-top,0px)-24px)]"
+        data-analytics-header=""
+      >
         <PageHeader blurredBackground={false} sticky={false}>
           <PageHeader.Left>
             <PageHeader.Title>Analytics</PageHeader.Title>

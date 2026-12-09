@@ -27,6 +27,7 @@ import {
   formatDisplayDate,
   formatNumber,
   formatPercentage,
+  useRootFlag,
 } from '@tryghost/shade/utils';
 import {
   getEffectiveChartRange,
@@ -137,6 +138,8 @@ const NewsletterKPIs: React.FC<{
   onRetryClickStats,
   initialTab = 'total-subscribers',
 }) => {
+  // ANALYTICS PROTOTYPE: the prototype's flat, lighter fills. Off is main's chart.
+  const proto = useRootFlag('analytics-proto');
   const [currentTab, setCurrentTab] = useState(initialTab);
   const [isHoveringClickable, setIsHoveringClickable] = useState(false);
   const { range } = useAnalytics();
@@ -451,6 +454,15 @@ const NewsletterKPIs: React.FC<{
                 <ChartContainer
                   className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[320px]"
                   config={barChartConfig}
+                  // SHAPING PROTOTYPE ONLY: where the plot starts (the y-axis;
+                  // no left margin), for explorations' CSS, as GhAreaChart does
+                  style={
+                    {
+                      '--plot-start': `${calculateYAxisWidth(barTicks, (value: number) =>
+                        formatPercentage(value),
+                      )}px`,
+                    } as React.CSSProperties
+                  }
                 >
                   <Recharts.BarChart
                     className={isHoveringClickable ? 'cursor-pointer!' : ''}
@@ -532,8 +544,8 @@ const NewsletterKPIs: React.FC<{
                     <Recharts.Bar
                       activeBar={{ fillOpacity: 1 }}
                       dataKey={tabConfig[currentTab].datakey}
-                      fill="url(#barGradient)"
-                      fillOpacity={0.6}
+                      fill={proto ? tabConfig[currentTab].color : 'url(#barGradient)'}
+                      fillOpacity={proto ? 0.5 : 0.6}
                       isAnimationActive={false}
                       maxBarSize={32}
                       minPointSize={3}

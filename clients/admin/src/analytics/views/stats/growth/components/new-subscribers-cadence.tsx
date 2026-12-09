@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tryghost/shade/components';
-import { LucideIcon, Recharts, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, Recharts, formatNumber, useRootFlag } from '@tryghost/shade/utils';
 import { formatQueryDate, getPeriodText, getRangeDates } from '@/shared/analytics/chart-helpers';
 import { useBrowseTiers } from '@tryghost/admin-x-framework/api/tiers';
 import { useSubscriptionStats } from '@tryghost/admin-x-framework/api/stats';
@@ -63,6 +63,8 @@ const CustomTooltip = ({
 };
 
 const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({ isLoading, range }) => {
+  // ANALYTICS PROTOTYPE: the prototype's flat, lighter fills. Off is main's chart.
+  const proto = useRootFlag('analytics-proto');
   const { data: subscriptionStatsResponse } = useSubscriptionStats();
   const { data: { tiers: tierObjects = [] } = {} } = useBrowseTiers();
   const [breakdownType, setBreakdownType] = useState<BreakdownType>('billing-period');
@@ -334,8 +336,11 @@ const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({ isLoading
                 <Recharts.Pie
                   animationBegin={0}
                   animationDuration={1000}
-                  data={chartData}
+                  data={
+                    proto ? chartData.map((slice) => ({ ...slice, fill: slice.color })) : chartData
+                  }
                   dataKey="count"
+                  fillOpacity={proto ? 0.7 : undefined}
                   innerRadius={70}
                   nameKey="name"
                   stroke="var(--card)"

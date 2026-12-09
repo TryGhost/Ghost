@@ -9,6 +9,7 @@ import React from 'react';
 import { AlignedAxisTick, ChartConfig, ChartContainer, ChartTooltip } from '@/components/ui/chart';
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts';
 import { TrendingDown, TrendingUp } from 'lucide-react';
+import { useRootFlag } from '@/hooks/use-root-flag';
 
 // A Ghost specific charts for analytics re-using ShadCN/UI and Recharts components
 
@@ -124,6 +125,11 @@ const GhAreaChart: React.FC<GhAreaChartProps> = ({
   showHours = false,
   tooltipContent,
 }) => {
+  // ANALYTICS PROTOTYPE: the prototype's analytics chart style. No gridlines,
+  // a smooth line over a flat fill, dates in capitals. Off is main's chart.
+  const proto = useRootFlag('analytics-proto');
+  const gridLines = showHorizontalLines && !proto;
+
   const yRange = yAxisRange || [getYRange(data).min, getYRange(data).max];
   const chartConfig = {
     value: {
@@ -141,19 +147,26 @@ const GhAreaChart: React.FC<GhAreaChartProps> = ({
 
   const xTickHoursOnly = showHours && range === 1;
   const xTicks = data.length > 0 ? [...new Set([data[0].date, data[data.length - 1].date])] : [];
+  const yAxisWidth = showYAxisValues ? calculateYAxisWidth(yRange, dataFormatter) : 0;
 
   return (
-    <ChartContainer className={cn('w-full', className)} config={chartConfig}>
+    <ChartContainer
+      className={cn('w-full', className)}
+      config={chartConfig}
+      // SHAPING PROTOTYPE ONLY: where the plot starts (the 4px left margin plus
+      // the y-axis), for explorations' CSS to line the plot up with the page
+      style={{ '--plot-start': `${4 + yAxisWidth}px` } as React.CSSProperties}
+    >
       <AreaChart
         data={data}
         margin={{
           left: 4,
           right: 4,
-          top: showHorizontalLines ? 24 : 4,
+          top: gridLines ? 24 : 4,
         }}
         syncId={syncId}
       >
-        <CartesianGrid horizontal={showHorizontalLines} stroke="var(--border)" vertical={false} />
+        <CartesianGrid horizontal={gridLines} stroke="var(--border)" vertical={false} />
         <XAxis
           axisLine={{ stroke: 'var(--border)', strokeWidth: 1 }}
           dataKey="date"
@@ -161,9 +174,15 @@ const GhAreaChart: React.FC<GhAreaChartProps> = ({
           tick={(props) => (
             <AlignedAxisTick
               {...props}
-              formatter={(value) =>
-                formatDisplayDateWithRange(String(value), range, showHours, xTickHoursOnly)
-              }
+              formatter={(value) => {
+                const label = formatDisplayDateWithRange(
+                  String(value),
+                  range,
+                  showHours,
+                  xTickHoursOnly,
+                );
+                return proto ? label.toUpperCase() : label;
+              }}
               textAnchor={xTicks.length === 1 ? 'middle' : undefined}
             />
           )}
@@ -182,7 +201,7 @@ const GhAreaChart: React.FC<GhAreaChartProps> = ({
           }}
           tickLine={false}
           ticks={yTicks}
-          width={showYAxisValues ? calculateYAxisWidth(yRange, dataFormatter) : 0}
+          width={yAxisWidth}
         />
         <ChartTooltip
           content={
@@ -204,12 +223,12 @@ const GhAreaChart: React.FC<GhAreaChartProps> = ({
         <Area
           baseValue={baseValue}
           dataKey="value"
-          fill={`url(#fillChart-${id})`}
-          fillOpacity={0.2}
+          fill={proto ? color : `url(#fillChart-${id})`}
+          fillOpacity={proto ? 0.1 : 0.2}
           isAnimationActive={false}
           stroke={color}
           strokeWidth={1.5}
-          type="linear"
+          type={proto ? 'monotone' : 'linear'}
         />
       </AreaChart>
     </ChartContainer>
