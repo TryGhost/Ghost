@@ -21,7 +21,8 @@ export function isAutomationsPath(pathname: string): boolean {
 }
 
 export function isMembersPath(pathname: string): boolean {
-  const path = pathname.replace(/\/+$/, '');
+  // The router matches a route whatever the case of the URL, and the pathname keeps that case
+  const path = pathname.toLowerCase().replace(/\/+$/, '');
   return path === '/members' || path.startsWith('/members/') || path === '/members-activity';
 }
 

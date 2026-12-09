@@ -36,12 +36,18 @@ describe('isAutomationsPath', () => {
 });
 
 describe('isMembersPath', () => {
-  it.each(['/members', '/members/', '/members/import', '/members/abc123', '/members-activity'])(
-    'matches %s',
-    (path) => {
-      expect(isMembersPath(path)).toBe(true);
-    },
-  );
+  it.each([
+    '/members',
+    '/members/',
+    '/members/import',
+    '/members/abc123',
+    '/members-activity',
+    '/Members',
+    '/MEMBERS/abc123',
+    '/Members-Activity',
+  ])('matches %s', (path) => {
+    expect(isMembersPath(path)).toBe(true);
+  });
 
   it.each(['/', '/posts', '/membersx', '/settings/members'])('does not match %s', (path) => {
     expect(isMembersPath(path)).toBe(false);
