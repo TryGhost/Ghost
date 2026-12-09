@@ -15,16 +15,15 @@ import {
   refusedProperty,
   withTypedSettings,
   type FieldType,
-  type MemberAccess,
   type TypedSettings,
 } from '@tryghost/metafield-types';
 import { metafieldCodec, metafieldCodecWithDefaults } from './codec';
 import { readStoredField } from './stored-fields';
 import { type Key, KeySchema, type Namespace } from '@tryghost/metafield-types/identity';
-import type { FieldAccess } from './access';
-import { memberAccessOf } from './member-access';
+import type { AccessPolicy, FieldAccess } from './access';
+import { bindingsFor } from './member-access';
 import type { Namespaces } from './namespaces';
-import { DbTypedSettings, FIELD_STATUS, FieldStatusSchema } from './schema';
+import { DbTypedSettings, FIELD_STATUS, FieldStatusSchema, StoredAccess } from './schema';
 import {
   ACTIVE_ONLY,
   ANY_STATUS,
@@ -349,7 +348,7 @@ export class MetafieldDefinitionsService {
               key,
               name: field.name,
               typed: field,
-              memberAccess: field.access?.member ?? MEMBER_ACCESS.none,
+              access: bindingsFor(field.access?.member ?? MEMBER_ACCESS.none),
               sortOrder: firstSortOrder + index,
             });
             keys.push(key);
@@ -400,7 +399,7 @@ export class MetafieldDefinitionsService {
       key: Slug<'_'>;
       name: string;
       typed: TypedSettings;
-      memberAccess: MemberAccess;
+      access: AccessPolicy;
       sortOrder: number;
     },
   ): Promise<void> {
@@ -410,7 +409,7 @@ export class MetafieldDefinitionsService {
       key: field.key,
       name: field.name,
       ...z.encode(DbTypedSettings, field.typed),
-      member_access: field.memberAccess,
+      access: z.encode(StoredAccess, [...field.access]),
       sort_order: field.sortOrder,
       created_at: new Date(),
     });
@@ -724,12 +723,13 @@ export class MetafieldDefinitionsService {
             .update({ ...z.encode(DbTypedSettings, settings.data), updated_at: new Date() });
         }
 
-        if (patch.access !== undefined && patch.access.member !== memberAccessOf(existing.access)) {
+        const access = patch.access && bindingsFor(patch.access.member);
+        if (access && !isDeepStrictEqual(access, existing.access)) {
           attempt.changing('changeAccess');
           await this.fields
             .table(trx)
             .where({ namespace, key })
-            .update({ member_access: patch.access.member, updated_at: new Date() });
+            .update({ access: z.encode(StoredAccess, [...access]), updated_at: new Date() });
         }
 
         // A status change is the archive/restore transition.

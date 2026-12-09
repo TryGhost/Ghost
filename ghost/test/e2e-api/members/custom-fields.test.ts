@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { NamespaceSchema } from '@tryghost/metafield-types/identity';
-import { registerShop } from '../../utils/metafield-namespaces';
+import { registerShop, SHOP, SHOP_APP, SHOP_INSTALLATION } from '../../utils/metafield-namespaces';
 
 const {
   agentProvider,
@@ -601,29 +601,25 @@ describe('Member Custom Fields Members API', function () {
     });
   });
 
-  // No API defines a field outside `custom` yet, so these are written to the table, as an app's
-  // would be. A member reaches each field in an app's namespace the way they reach a custom field:
-  // by the field's member access.
+  // No API defines a field outside `custom` yet, so the app defines these through the service. A
+  // member reaches each field in an app's namespace the way they reach a custom field: by the
+  // field's member access.
   describe("fields in an app's namespace", function () {
     const { knex } = require('../../../core/server/data/db');
     let unregisterShop: () => void;
 
-    const defineInShop = (id: string, key: string, memberAccess: string) =>
-      knex('members_metafields').insert({
-        id,
-        namespace: 'shop',
-        key,
-        name: key,
-        type: 'short_text',
-        member_access: memberAccess,
-        created_at: new Date(),
-      });
+    const defineInShop = (key: string, memberAccess: string) =>
+      metafields
+        .booted()
+        .definitions.add(SHOP_APP, { actor: null, appInstallationId: SHOP_INSTALLATION }, SHOP, [
+          { name: key, key, type: 'short_text', access: { member: memberAccess } },
+        ]);
 
     beforeEach(async function () {
       unregisterShop = registerShop();
-      await defineInShop('6600000000000000000000c1', 'loyalty_tier', 'read');
-      await defineInShop('6600000000000000000000c2', 'credit_limit', 'none');
-      await defineInShop('6600000000000000000000c3', 'nickname', 'write');
+      await defineInShop('loyalty_tier', 'read');
+      await defineInShop('credit_limit', 'none');
+      await defineInShop('nickname', 'write');
       await adminAgent
         .put(`members/${memberId}/`)
         .body({

@@ -11,8 +11,10 @@ import type { Definition } from '../../../../services/members-metafields';
 import {
   FIELD_STATUS,
   FieldStatusSchema,
+  StoredAccess,
   storedField,
 } from '../../../../services/members-metafields/metafields/schema';
+import { memberAccessOf } from '../../../../services/members-metafields/metafields/member-access';
 
 // Imports a site's custom fields: the definitions of the fields its members hold values in. The
 // values travel in the members CSV, which names each field by its key, as segments' filters and
@@ -29,11 +31,18 @@ const ExportedField = storedField({
   key: z.string(),
   name: z.string(),
   status: FieldStatusSchema,
-  member_access: MemberAccessSchema,
   sort_order: z.number(),
   created_at: z.string(),
 }).asStored;
-type ExportedField = z.output<typeof ExportedField>;
+
+const ExportedMemberAccess = z.union([
+  z.object({ member_access: MemberAccessSchema }).transform((row) => row.member_access),
+  z.object({ access: StoredAccess }).transform((row) => memberAccessOf(row.access)),
+]);
+
+type ExportedField = z.output<typeof ExportedField> & {
+  memberAccess: z.output<typeof ExportedMemberAccess>;
+};
 
 const ExportData = z.object({ members_metafields: z.array(z.unknown()).catch([]) });
 
@@ -143,7 +152,7 @@ export class CustomFieldsImporter {
               key: field.key,
               type: field.type,
               settings: field.settings,
-              access: { member: field.member_access },
+              access: { member: field.memberAccess },
             },
           ],
           transacting,
@@ -189,14 +198,15 @@ export class CustomFieldsImporter {
     const fields: ExportedField[] = [];
     for (const row of this.rows) {
       const field = ExportedField.safeParse(row);
-      if (!field.success) {
+      const memberAccess = ExportedMemberAccess.safeParse(row);
+      if (!field.success || !memberAccess.success) {
         this.problems.push({
           message: 'Custom field was not imported because it could not be read.',
           help: 'Custom field',
           context: JSON.stringify(row),
         });
       } else if (field.data.namespace === CUSTOM_NAMESPACE) {
-        fields.push(field.data);
+        fields.push({ ...field.data, memberAccess: memberAccess.data });
       }
     }
     return fields.sort(

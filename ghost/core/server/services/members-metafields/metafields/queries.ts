@@ -19,7 +19,7 @@ const COLUMNS_BESIDE_STATUS = Object.keys({
   name: true,
   type: true,
   settings: true,
-  member_access: true,
+  access: true,
   sort_order: true,
   created_at: true,
   updated_at: true,

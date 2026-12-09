@@ -23,6 +23,7 @@ import {
   DbStoredValueRow,
   DbMetafieldValue,
   FIELD_STATUS,
+  StoredAccess,
   storedField,
   type SingleWriteOrigin,
   type WriteOrigin,
@@ -38,9 +39,7 @@ import {
   type FieldIdentity,
   type FieldSource,
 } from './queries';
-import { MemberAccessSchema } from '@tryghost/metafield-types';
 import { reaches, type FieldAccess } from './access';
-import { bindingsFor } from './member-access';
 import type { Namespaces } from './namespaces';
 import type { MetafieldResource } from './resource';
 import type { HoldsCheck } from '../../../auth/policy/capabilities';
@@ -115,7 +114,7 @@ const WritableField = storedField({
   namespace: NamespaceSchema,
   key: KeySchema,
   name: z.string(),
-  access: MemberAccessSchema.transform(bindingsFor),
+  access: StoredAccess,
 });
 
 /** The column each of a writable field's values is read from, keyed so none is left out. */
@@ -124,7 +123,7 @@ const WRITABLE_FIELD_COLUMNS = {
   namespace: 'namespace',
   key: 'key',
   name: 'name',
-  access: 'member_access',
+  access: 'access',
   type: 'type',
   settings: 'settings',
 } satisfies Record<keyof z.input<typeof WritableField.asStored>, string>;

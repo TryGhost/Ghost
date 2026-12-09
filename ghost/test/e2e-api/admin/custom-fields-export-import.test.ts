@@ -279,6 +279,29 @@ describe('Custom fields in a site export and import', function () {
     );
   });
 
+  it('brings back what members may do from an export made before access was stored as JSON', async function () {
+    const before = ({ access: _access, ...row }: Record<string, unknown>) => row;
+    const problems = await importData({
+      members_metafields: [
+        before(exportedField({ key: 'company', name: 'Company', member_access: 'read' })),
+        before(exportedField({ key: 'role', name: 'Role', member_access: 'write', sort_order: 1 })),
+        before(
+          exportedField({ key: 'notes', name: 'Notes', member_access: 'none', sort_order: 2 }),
+        ),
+      ],
+    });
+
+    assert.deepEqual(problems, []);
+    assert.deepEqual(
+      (await browse()).map(({ key, access }) => ({ key, access })),
+      [
+        { key: 'company', access: { member: 'read' } },
+        { key: 'role', access: { member: 'write' } },
+        { key: 'notes', access: { member: 'none' } },
+      ],
+    );
+  });
+
   it('imports a field another namespace holds as nothing', async function () {
     await importData({
       members_metafields: [exportedField({ namespace: 'app_shop', key: 'size', name: 'Size' })],
@@ -318,7 +341,7 @@ function exportedField(row: Record<string, unknown>) {
     type: 'short_text',
     settings: null,
     status: 'active',
-    member_access: 'none',
+    access: null,
     sort_order: 0,
     created_at: '2026-11-26T10:00:00.000Z',
     updated_at: null,
