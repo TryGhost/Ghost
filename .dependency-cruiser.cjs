@@ -589,34 +589,6 @@ module.exports = {
       },
       to: { path: '^ghost/core/legacy-registry/' },
     },
-    // services/adapter-manager re-exports the adapter manager it reads from the
-    // legacy registry when it loads (PLA-666). service-dependencies already checks service
-    // implementations, though in a service whose checks are deferred it only
-    // reports them. This rule checks the rest of Core: service roots and every
-    // file outside services/. It sees an import, a require() and a dynamic
-    // import() of the re-export by a quoted path. Each file with such a runtime
-    // import is recorded in .dependency-cruiser-known-violations.json, so a new
-    // one fails unless an entry is added, and the list should only shrink.
-    // Type-only imports are allowed. The scan does not see a computed path,
-    // module.require(), a createRequire loader under another name, or the
-    // manager reached through another module. It also labels
-    // `import x, { type default as T }` type-only, although x is a runtime
-    // import.
-    {
-      name: 'adapter-manager-re-export',
-      comment:
-        'Receive the adapter manager from boot, on site, instead. This rejects a runtime import of core/server/services/adapter-manager that the scan recognizes, from a service root or a Core file outside server/services/, unless the file is recorded in .dependency-cruiser-known-violations.json.',
-      severity: 'error',
-      from: {
-        path: '^ghost/core/',
-        // The files service-dependencies checks, so none is recorded twice.
-        pathNot: `(?!${serviceImplementations.pathNot})${serviceImplementations.path}`,
-      },
-      to: {
-        path: `^${servicesRoot}/adapter-manager/`,
-        dependencyTypesNot: ['type-only', 'type-import'],
-      },
-    },
     // Foundation constructs runtime dependencies and application composition
     // imports it to build them. Everything else receives what composition
     // builds. A type builds nothing, so type-only imports are allowed anywhere;

@@ -20,10 +20,9 @@ const serviceRules = z.enum([
   'service-unresolved',
   'specialist-dependencies',
 ]);
-// Known violations are a legacy service's dependencies, a Core file that reads
-// an instance through the legacy registry, recorded against the accessor it
-// imports, or a Core file that imports the adapter manager re-export in
-// server/services/adapter-manager/.
+// Known violations are a legacy service's dependencies, or a Core file that
+// reads an instance through the legacy registry, recorded against the accessor
+// it imports.
 const knownViolationSchema = z.union([
   z.strictObject({
     rule: serviceRules,
@@ -35,11 +34,6 @@ const knownViolationSchema = z.union([
     from: z.string().startsWith('ghost/core/'),
     // An accessor, never the module that registers.
     to: z.string().regex(/^ghost\/core\/legacy-registry\/(?!index\.ts$)[^/]+\.ts$/),
-  }),
-  z.strictObject({
-    rule: z.literal('adapter-manager-re-export'),
-    from: z.string().startsWith('ghost/core/'),
-    to: z.literal(`${servicePrefix}adapter-manager/index.ts`),
   }),
 ]);
 type KnownViolation = z.infer<typeof knownViolationSchema>;

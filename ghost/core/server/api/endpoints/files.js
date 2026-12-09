@@ -1,5 +1,5 @@
 const { getStorageContentType } = require('../../lib/file-types');
-const adapterManager = require('../../services/adapter-manager').default;
+const adapterManager = require('../../../legacy-registry/adapter-manager').getAdapterManager();
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
