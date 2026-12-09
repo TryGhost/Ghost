@@ -210,7 +210,7 @@ catalog:
   postcss: 8.5.34
   preact: ^10.29.2
   prettier: 3.10.2
-  qs: 6.16.1
+  qs: 6.17.1
   react: 18.3.1
   react-day-picker: 9.14.0
   react-dom: 18.3.1
