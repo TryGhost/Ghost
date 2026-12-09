@@ -264,7 +264,7 @@ catalog:
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  knip: 6.51.1
+  knip: 6.52.0
   lint-staged: 17.6.3
   secretlint: 14.1.0
   execa: 10.2.1
