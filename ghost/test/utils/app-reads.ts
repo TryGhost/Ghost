@@ -2,7 +2,6 @@ import { APP_PERMISSION_KEYS, APP_ROUTES, UNSCOPED_APP_ROUTES } from '@tryghost/
 import type { Knex } from 'knex';
 import schema from '../../core/server/data/schema/schema';
 import * as admin from '../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
-import * as content from '../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { adminApiRoutes } from './admin-api-routes';
 import { generateTestAppKeys } from './app-identity';
 import { insertTestInstallation, issueTestAppToken } from './app-installations';
@@ -20,10 +19,27 @@ interface Reads {
   rows: readonly string[];
 }
 
-// A staff user as anyone may see them: the Content API's author, as its response record says
-const PUBLIC_AUTHOR = Object.keys(content.authors.record.shape).filter((key) =>
-  Object.hasOwn(schema.users, key),
-);
+// A staff user as anyone may see them on the site, as the author of a post
+const PUBLIC_AUTHOR = [
+  'name',
+  'slug',
+  'profile_image',
+  'cover_image',
+  'bio',
+  'website',
+  'location',
+  'facebook',
+  'twitter',
+  'threads',
+  'bluesky',
+  'mastodon',
+  'tiktok',
+  'youtube',
+  'instagram',
+  'linkedin',
+  'meta_title',
+  'meta_description',
+];
 
 const allBut = (table: TableName, ...hidden: string[]) =>
   columnsOf(table).filter((column) => !hidden.includes(column));
