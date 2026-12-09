@@ -257,6 +257,27 @@ describe('Permissions', function () {
       });
     });
 
+    describe('Member principals', function () {
+      const member = { email: 'member@example.com' };
+
+      it('refuses a member signed in with a token beside a content key', async function () {
+        const context = {
+          api_key: { id: 'key', type: 'content' },
+          principal: { kind: 'member', method: 'members_token', member, apiKey: keyView(null) },
+        };
+        for (const check of [canThis(context).edit.tag, canThis(context).browse.post]) {
+          await assert.rejects(check(), { errorType: 'NoPermissionError' });
+        }
+      });
+
+      it('refuses a member signed in with a session', async function () {
+        const context = { principal: { kind: 'member', method: 'member_session', member } };
+        await assert.rejects(canThis(context).edit.post({ id: 1 }), {
+          errorType: 'NoPermissionError',
+        });
+      });
+    });
+
     describe('Staff tokens use their user’s roles', function () {
       it('passes when the user has the permission', async function () {
         assert.equal(await canThis(staffToken(['Administrator'])).edit.tag({ id: 1 }), undefined);

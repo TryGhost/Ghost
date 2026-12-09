@@ -23,6 +23,7 @@ const PrincipalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('user') }),
   z.object({ kind: z.literal('integration') }),
   z.object({ kind: z.literal('app'), app: Id }),
+  z.object({ kind: z.literal('member') }),
   z.object({ kind: z.literal('internal') }),
   z.object({ kind: z.literal('anonymous') }),
 ]);
@@ -46,6 +47,8 @@ export function requesterOfPrincipal(principal: PrincipalRead): Requester {
       return GHOST;
     case 'app':
       return { kind: 'app', installationId: principal.app.id };
+    case 'member':
+      return { kind: 'member' };
     case 'anonymous':
       return { kind: 'anonymous' };
     default:

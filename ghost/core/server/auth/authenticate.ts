@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import {
   createPrincipalResolver,
   fromApiKey,
+  fromMembersToken,
   legacyAdminApi,
   unlessKeyed,
 } from './resolve-principal';
@@ -34,6 +35,7 @@ const legacy: Authenticate = {
     apiKeyAuth.content.authenticateContentApiKey,
     fromApiKey('content_api_key'),
     members.authenticateMembersToken,
+    fromMembersToken,
   ],
 };
 
@@ -66,6 +68,7 @@ function createBetterAuth(): Authenticate {
       apiKeyAuth.content.authenticateContentApiKey,
       resolver.contentApi,
       members.authenticateMembersToken,
+      fromMembersToken,
     ],
   };
 }

@@ -1,10 +1,12 @@
 import errors from '@tryghost/errors';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { z } from 'zod';
 import {
   ANONYMOUS,
   apiKeyView,
   applyPrincipal,
   integrationView,
+  memberView,
   sessionView,
   userView,
   type ApiKey,
@@ -82,6 +84,26 @@ export function fromApiKey(method: 'admin_api_key' | 'content_api_key'): Request
     }
     next();
   };
+}
+
+const MembersToken = z.object({ sub: z.string() });
+
+export function fromMembersToken(
+  req: Request & AuthenticatedRequest & { member?: unknown },
+  _res: Response,
+  next: NextFunction,
+) {
+  const token = MembersToken.safeParse(req.member);
+  if (token.success) {
+    const apiKey = req.auth?.kind === 'integration' ? req.auth.apiKey : undefined;
+    applyPrincipal(req, {
+      kind: 'member',
+      method: 'members_token',
+      member: memberView(token.data.sub),
+      ...(apiKey && { apiKey }),
+    });
+  }
+  next();
 }
 
 /**

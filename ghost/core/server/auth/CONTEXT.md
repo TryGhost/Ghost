@@ -36,7 +36,7 @@ _Avoid_: integration, plugin
 
 **Credential**:
 What a request presents to say who it is: a session cookie, an Admin API token,
-an app token or a Content API key.
+an app token, a Content API key or a members token.
 _Avoid_: login, secret
 
 **Admin API key**:
@@ -59,6 +59,12 @@ _Avoid_: staff key
 **Content API key**:
 The key that identifies an integration to the Content API. It is not a secret.
 _Avoid_: content token
+
+**Members token**:
+A short-lived token, signed with the site's members key, that names a member to
+the Content API. Sent with the `GhostMembers` scheme, with or without a Content
+API key.
+_Avoid_: member JWT
 
 **App token**:
 An access token Ghost issues to an app for calls to the Admin API. Each is
@@ -106,7 +112,8 @@ the Admin API's `GET /site` and the Members API.
 _Avoid_: actor, caller, identity, current user
 
 **Kind**:
-What sort of principal it is: user, integration, app, internal or anonymous.
+What sort of principal it is: user, integration, app, member, internal or
+anonymous.
 _Avoid_: type, role
 
 **Method**:
@@ -114,8 +121,9 @@ How a principal proved who it is, such as a session or a staff access token.
 _Avoid_: scheme, strategy
 
 **View**:
-The read-only facts a principal carries about its user, API key, integration or
-session. A view never holds a password, an API key's secret or a session token.
+The read-only facts a principal carries about its user, member, API key,
+integration or session. A view never holds a password, an API key's secret or a
+session token.
 _Avoid_: model, record
 
 **User principal**:
@@ -133,6 +141,11 @@ An app user token resolves to one, and Admin sends an app's calls with one.
 The staff user an app principal acts on behalf of, or no one when the app acts
 on its own.
 _Avoid_: impersonating, on behalf of
+
+**Member principal**:
+A member, identified to the Content API by a members token. It also names the
+Content API key sent beside the token, if any. It is granted nothing, so it may
+do only what an anonymous request may.
 
 **Internal**:
 Ghost's own code acting with no request behind it. It is allowed everything.
@@ -265,8 +278,8 @@ user and API key fields read from it.
 _Avoid_: session, request
 
 **Public**:
-A context for an anonymous request or a Content API key. Nothing else that
-carries a principal is public.
+A context for an anonymous request, a member principal or a Content API key.
+Nothing else that carries a principal is public.
 _Avoid_: anonymous, which is a kind of principal
 
 **Internal context**:
