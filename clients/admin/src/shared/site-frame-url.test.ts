@@ -48,4 +48,10 @@ describe('privateSiteUrl', () => {
       parts(privateSiteUrl('https://example.com/blog/', 'https://example.com/blog/about/', 'g1')),
     ).toMatchObject({ page: 'https://example.com/blog/private/', r: '/about/' });
   });
+
+  it('gives the root of a site in a subdirectory written without its trailing slash', () => {
+    expect(
+      parts(privateSiteUrl('https://example.com/blog/', 'https://example.com/blog?ref=x', 'g1')),
+    ).toMatchObject({ page: 'https://example.com/blog/private/', r: '/?ref=x' });
+  });
 });

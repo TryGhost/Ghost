@@ -13,9 +13,12 @@ export function privateSiteUrl(siteUrl: string, pageUrl: string, grant: string):
   if (page.origin !== site.origin) {
     return pageUrl;
   }
-  const path = page.pathname.startsWith(site.pathname)
-    ? `/${page.pathname.slice(site.pathname.length)}`
-    : page.pathname;
+  let path = page.pathname;
+  if (`${path}/` === site.pathname) {
+    path = '/';
+  } else if (path.startsWith(site.pathname)) {
+    path = `/${path.slice(site.pathname.length)}`;
+  }
 
   const url = new URL('private/', site);
   url.searchParams.set('grant', grant);
