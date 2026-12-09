@@ -144,8 +144,8 @@ core phase and starts scheduling with it. Core declares its type,
 imports the same search paths and base classes to check adapters at build time
 without starting Ghost.
 
-Service roots take the manager from `site`. Most other Core code still looks
-adapters up through the registry's
+`defineService` roots take the manager from `site`. Legacy roots and other Core
+code read it through the registry's
 [`getAdapterManager()`](../core/legacy-registry/adapter-manager.ts), each file
 recorded under `legacy-registry-accessors` until it receives its adapters from
 boot (PLA-666).

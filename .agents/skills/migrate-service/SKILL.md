@@ -62,7 +62,7 @@ adapter manager, from the argument boot passes `create`: a destructured
 [export requests](../../../ghost/core/server/services/export-requests/index.ts)
 does. Pass the implementation single values. A root never imports an accessor
 from `ghost/core/legacy-registry/`, and a migrated root takes `adapterManager` from
-the argument rather than `require('../adapter-manager')`. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
+the argument. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
 configuration reads.
 Keep approved libraries imported where used and use explicit type-only imports.
 Type injected logging as `GhostLogger` (or a `Pick` of it) from
