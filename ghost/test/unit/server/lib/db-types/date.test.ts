@@ -130,6 +130,21 @@ const acceptedStrings = [
     databaseDate: '2020-01-01 16:34:56',
     date: '2020-01-01T16:34:56.123Z',
   },
+  {
+    input: '2020-01-01T12:34:56.123',
+    databaseDate: '2020-01-01 12:34:56',
+    date: '2020-01-01T12:34:56.123Z',
+  },
+  {
+    input: '2020-01-01 12:34:56.123Z',
+    databaseDate: '2020-01-01 12:34:56',
+    date: '2020-01-01T12:34:56.123Z',
+  },
+  {
+    input: '2020-01-01 12:34:56.123+05:30',
+    databaseDate: '2020-01-01 07:04:56',
+    date: '2020-01-01T07:04:56.123Z',
+  },
   // Calendar edges, and years that Date.UTC would read as 1900 to 1999
   {
     input: '2020-02-29 12:00:00',
@@ -190,6 +205,7 @@ const rejectedStrings = [
   'not-a-date',
   '1577882096000',
   'Wed, 01 Jan 2020 12:34:56 GMT',
+  'Wed Jan 01 2020 12:34:56 GMT+0000 (Coordinated Universal Time)',
   '2019-02-29 12:00:00',
   '2020-02-30 12:00:00',
   '2020-13-01 00:00:00',
@@ -323,7 +339,7 @@ describe('database date utilities', function () {
       timezones.map(async ({ tz, expectedNaive }) => {
         const source = `
             const assert = require('node:assert/strict');
-            const {DbDate, fromDatabaseDate, toDatabaseDate} = require(${s(modulePath)});
+            const {DbDate, DbDateText, fromDatabaseDate, toDatabaseDate} = require(${s(modulePath)});
 
             assert.deepEqual(new Date('2020-01-01 12:34:56'), new Date(${s(expectedNaive)}), 'test setup');
 
@@ -471,6 +487,7 @@ describe('database date utilities', function () {
                     assert.equal(toDatabaseDate(input), databaseDate, input);
                     assert.equal(fromDatabaseDate(input).toISOString(), date, input);
                     assert.equal(DbDate.decode(input).toISOString(), date, input);
+                    assert.equal(DbDateText.decode(input).toISOString(), date, input);
                 }
             `);
     });
@@ -493,6 +510,8 @@ describe('database date utilities', function () {
                 for (const input of ${JSON.stringify(rejectedStrings)}) {
                     assert.throws(() => toDatabaseDate(input), undefined, input);
                     assert.throws(() => fromDatabaseDate(input), undefined, input);
+                    assert.throws(() => DbDate.decode(input), undefined, input);
+                    assert.throws(() => DbDateText.decode(input), undefined, input);
                 }
             `);
     });
@@ -559,12 +578,14 @@ describe('database date utilities', function () {
   });
 
   describe('databaseNow', function () {
+    let clock: sinon.SinonFakeTimers;
+
     afterEach(function () {
-      sinon.restore();
+      clock.restore();
     });
 
     it('returns the current time cut to the whole second', function () {
-      sinon.stub(Date, 'now').returns(1577882096789);
+      clock = sinon.useFakeTimers({ now: 1577882096789, toFake: ['Date'] });
       assert.equal(databaseNow().toISOString(), '2020-01-01T12:34:56.000Z');
     });
   });
