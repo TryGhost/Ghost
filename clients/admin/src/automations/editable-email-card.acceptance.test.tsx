@@ -222,7 +222,9 @@ describe('Editable email cards', () => {
     await expect.element(previewFrame).toBeVisible();
     // The email is in the existing frame
     const iframe = previewFrame.element() as HTMLIFrameElement;
-    expect(iframe.contentDocument?.body.textContent).toContain('A paragraph of the email.');
+    await expect
+      .poll(() => iframe.contentDocument?.body.textContent)
+      .toContain('A paragraph of the email.');
     await expect.poll(() => iframe.clientHeight).toBeGreaterThan(600);
   });
 
