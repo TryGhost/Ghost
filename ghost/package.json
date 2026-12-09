@@ -226,7 +226,7 @@
     "papaparse": "5.5.4",
     "path-match": "1.2.4",
     "probability-distributions": "0.9.1",
-    "probe-image-size": "7.4.0",
+    "probe-image-size": "7.5.0",
     "rate-limiter-flexible": "catalog:",
     "rss": "1.2.2",
     "sanitize-html": "2.18.2",
