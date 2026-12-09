@@ -29,16 +29,18 @@ export function DropdownContainer({
     const [placement, setPlacement] = React.useState('bottom');
 
     const updatePlacement = () => {
-        if (!divRef || !divRef.current) {
+        const list = divRef.current;
+        const parent = list?.parentElement;
+        if (!list || !parent) {
             return;
         }
 
-        // Get the position of divRef on the screen
-        const box = (divRef.current.parentNode as HTMLElement).getBoundingClientRect();
+        // Get the position of the parent on the screen
+        const box = parent.getBoundingClientRect();
         const bottom = box.bottom;
         const spaceBelow = window.innerHeight - bottom;
 
-        if (spaceBelow < divRef.current.offsetHeight) {
+        if (spaceBelow < list.offsetHeight) {
             setPlacement('top');
         } else {
             setPlacement('bottom');
