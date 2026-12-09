@@ -28,19 +28,20 @@ type WriteFrame = Frame<{
 
 // Reading a definition needs no permission. A definition says only that the site collects
 // a shoe size, and every signed-in member is already shown the whole list, so there is
-// nothing here to keep from staff. Managing them is the namespace owner's, and with
-// `permissions: true` the framework would check against the Bookshelf model named after
-// the resource — these fields have no Bookshelf model, so each writing handler asks the
-// permissions service directly.
+// nothing here to keep from staff. With `permissions: true` the framework would check against
+// the Bookshelf model named after the resource; these fields have no Bookshelf model, so each
+// writing handler asks the permissions service directly.
 
 /**
- * Whether the caller may manage the route's namespace, asked of whoever owns it. The
- * namespace is settled first, as which one is being written to decides whose authority
- * applies.
+ * Whether the request may manage definitions at all, which takes the custom fields permission
+ * whichever namespace it names. Whether the party it speaks for may manage that namespace is the
+ * namespace's owner's to say, which the definitions service decides. The namespace is settled
+ * first, so a request for one nobody registered is told so rather than sent after a permission
+ * that wouldn't help.
  */
 async function canManage(frame: ReadFrame, action: 'add' | 'edit' | 'destroy', key?: string) {
-  const { owner } = booted().namespaces.owned(namespaceRoute(frame.options).namespace);
-  return permissionsService.canThis(frame.options.context)[action][owner.staff](key);
+  booted().namespaces.owned(namespaceRoute(frame.options).namespace);
+  return permissionsService.canThis(frame.options.context)[action].member_custom_field(key);
 }
 
 const noCacheInvalidation = { cacheInvalidate: false };
@@ -97,6 +98,7 @@ const controller = {
     },
     query(frame: WriteFrame) {
       return booted().definitions.add(
+        requesterOf(frame.options.context),
         actingContext(frame.options.context),
         namespaceRoute(frame.options).namespace,
         frame.data.members_metafields,
@@ -113,6 +115,7 @@ const controller = {
     },
     query(frame: WriteFrame) {
       return booted().definitions.reorder(
+        requesterOf(frame.options.context),
         actingContext(frame.options.context),
         namespaceRoute(frame.options).namespace,
         frame.data.members_metafields,
@@ -130,6 +133,7 @@ const controller = {
     async query(frame: WriteFrame) {
       const field = fieldRoute(frame.options);
       const edited = await booted().definitions.edit(
+        requesterOf(frame.options.context),
         actingContext(frame.options.context),
         field.namespace,
         field.key,
@@ -164,6 +168,7 @@ const controller = {
         frame.setHeader('X-Cache-Invalidate', '/*');
       }
       await booted().definitions.destroy(
+        requesterOf(frame.options.context),
         actingContext(frame.options.context),
         field.namespace,
         field.key,

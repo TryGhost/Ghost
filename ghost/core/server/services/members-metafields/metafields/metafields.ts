@@ -4,9 +4,9 @@ import type { OnDefinitionUpdated, OnValuesWritten } from './changes';
 import { MetafieldDefinitionsService } from './definitions-service';
 import {
   createNamespaces,
-  type Access,
   type CountLimit,
   type NamespaceRegistration,
+  type PartyGrant,
   type Namespaces,
 } from './namespaces';
 import { fieldSource, type FieldSource } from './queries';
@@ -36,8 +36,8 @@ export function metafieldsFor(
   wiring: {
     knex: Knex;
     namespaces: readonly NamespaceRegistration[];
-    /** Who reaches the definitions of a namespace nobody registered. */
-    unowned: Access;
+    /** What parties reach the definitions of a namespace nobody registered. */
+    unowned: readonly PartyGrant[];
     /** How many definitions each namespace may hold, in the resource's own words when refused. */
     definitionLimit: CountLimit;
     /** How many fields one write of values can name, asked each time as config can change. */
