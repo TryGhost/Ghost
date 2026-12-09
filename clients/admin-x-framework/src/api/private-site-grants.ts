@@ -13,7 +13,6 @@ const PrivateSiteGrantsResponseSchema = z.object({
   private_site_grants: z.array(PrivateSiteGrantSchema),
 });
 
-export type PrivateSiteGrant = z.infer<typeof PrivateSiteGrantSchema>;
 export type PrivateSiteGrantsResponseType = z.infer<typeof PrivateSiteGrantsResponseSchema>;
 
 /** The request header that opens one page of a private site with a grant. */
@@ -22,10 +21,10 @@ export const PRIVATE_SITE_GRANT_HEADER = 'x-ghost-private-grant';
 const dataType = 'PrivateSiteGrantsResponseType';
 
 // A grant is reused while it has at least this long left, so a page it opens has time to load
-export const PRIVATE_SITE_GRANT_MARGIN_MS = 20_000;
+const PRIVATE_SITE_GRANT_MARGIN_MS = 20_000;
 // and for no longer than this after it arrived, whatever the expiry says, in case this
 // computer's clock is behind the server's
-export const PRIVATE_SITE_GRANT_REUSE_MS = 30_000;
+const PRIVATE_SITE_GRANT_REUSE_MS = 30_000;
 
 function reuseFor(query: Query<PrivateSiteGrantsResponseType>): number {
   const expiresAt = Date.parse(query.state.data?.private_site_grants[0]?.expires_at ?? '');
