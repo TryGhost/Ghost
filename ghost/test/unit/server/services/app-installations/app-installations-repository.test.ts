@@ -52,7 +52,9 @@ const installation: Installation = {
 };
 
 /** A transaction in which locking the installation finds `locked`. */
-function lockingFinds(locked: { status: string; revision: number } | undefined) {
+function lockingFinds(
+  locked: { status: string; revision: number; session_revision: number } | undefined,
+) {
   const trx = (table: string) => {
     assert.equal(table, 'app_installations');
     return {
@@ -187,7 +189,11 @@ describe('retryOnDeadlock', function () {
 
 describe('AppInstallationsRepository whileUnchanged', function () {
   it('writes while the installation is at the revision it was read at', async function () {
-    const { repository, transacting } = lockingFinds({ status: 'active', revision: 3 });
+    const { repository, transacting } = lockingFinds({
+      status: 'active',
+      revision: 3,
+      session_revision: 3,
+    });
 
     assert.deepEqual(
       await repository.whileUnchanged(installation, async () => 'written', { transacting }),
@@ -196,7 +202,11 @@ describe('AppInstallationsRepository whileUnchanged', function () {
   });
 
   it('tells a write whose result reads like a refusal apart from a refusal', async function () {
-    const { repository, transacting } = lockingFinds({ status: 'active', revision: 3 });
+    const { repository, transacting } = lockingFinds({
+      status: 'active',
+      revision: 3,
+      session_revision: 3,
+    });
 
     assert.deepEqual(
       await repository.whileUnchanged(installation, async () => 'changed', { transacting }),
@@ -207,8 +217,8 @@ describe('AppInstallationsRepository whileUnchanged', function () {
   it('refuses to write once the installation has been uninstalled or changed', async function () {
     for (const [locked, refused] of [
       [undefined, 'uninstalled'],
-      [{ status: 'uninstalled', revision: 4 }, 'uninstalled'],
-      [{ status: 'suspended', revision: 4 }, 'changed'],
+      [{ status: 'uninstalled', revision: 4, session_revision: 4 }, 'uninstalled'],
+      [{ status: 'suspended', revision: 4, session_revision: 4 }, 'changed'],
     ] as const) {
       const { repository, transacting } = lockingFinds(locked);
       let wrote = false;
@@ -224,6 +234,26 @@ describe('AppInstallationsRepository whileUnchanged', function () {
       assert.deepEqual(result, { status: refused });
       assert.equal(wrote, false);
     }
+  });
+
+  it('refuses to write once sessions have ended, when asked to', async function () {
+    const ended = { status: 'active', revision: 3, session_revision: 4 };
+
+    const { repository, transacting } = lockingFinds(ended);
+    assert.deepEqual(
+      await repository.whileUnchanged(installation, async () => 'written', {
+        transacting,
+        sessions: true,
+      }),
+      { status: 'changed' },
+    );
+    const again = lockingFinds(ended);
+    assert.deepEqual(
+      await again.repository.whileUnchanged(installation, async () => 'written', {
+        transacting: again.transacting,
+      }),
+      { status: 'written', value: 'written' },
+    );
   });
 });
 
