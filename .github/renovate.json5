@@ -418,14 +418,15 @@
     //
     // Placed after the pairing and Lint stack rules so it takes their
     // non-major updates (the jest/supertest/sinon pairs move together here);
-    // the type packages whose runtime ships keep pairing with it. Before the
-    // react17/tailwind3 catalog rules, so those lanes keep their own PRs.
+    // the type packages whose runtime ships keep pairing with it. The
+    // react17/tailwind3 catalog lanes are excluded so they keep their own
+    // PRs and weekday schedule (their later rules restore only groupName).
     // Overrides stay out: they change resolution workspace-wide and need
     // review.
     {
       description: 'Weekly group for non-major test, lint and type tooling updates',
       matchDatasources: ['npm'],
-      matchDepTypes: ['!pnpm.overrides'],
+      matchDepTypes: ['!pnpm.overrides', '!pnpm.catalog.react17', '!pnpm.catalog.tailwind3'],
       matchUpdateTypes: ['minor', 'patch'],
       matchPackageNames: [
         // Test runners and helpers
