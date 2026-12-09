@@ -64,7 +64,7 @@ second callback finds nothing to send.
 - `services/post-scheduling` — one job per scheduled post or page.
 - `services/automations` — a chain-head poll callback; each poll arms the
   next.
-- `services/automations` — a `SignedFlushScheduler` for the daily segment
+- `services/automations` — a `SignedFlushScheduler` for the segment
   check; each check arms the next while an active automation has a segment
   trigger. It rebuilds its queue at every boot, whatever the adapter, so a
   lost wake-up comes back the next time the site starts.

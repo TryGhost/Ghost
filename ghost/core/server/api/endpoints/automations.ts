@@ -2,6 +2,7 @@ import type {
   AddAutomationData,
   EditAutomationData,
 } from '../../services/automations/automations-schemas';
+import type { Automation } from '../../services/automations/automations-repository';
 import type { Controller, Frame } from '@tryghost/api-framework';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
@@ -37,12 +38,13 @@ const assertNotAddingTooManyAutomations = async (): Promise<void> => {
   }
 };
 
-// A saved automation may now have an active segment trigger, which needs a daily check.
-const scheduleNextSegmentEnteredCheck = (): void => {
-  automationsService.scheduleNextSegmentEnteredCheck().catch((err: unknown) => {
+// Publishing an automation with a segment trigger checks the segment soon, rather than at the next
+// scheduled check. The check also schedules the one after it.
+const requestSegmentEnteredCheckIfPublished = (automation: Automation): void => {
+  automationsService.requestSegmentEnteredCheckIfPublished(automation).catch((err: unknown) => {
     logging.error(
-      { event: { name: 'automations.segment_entered.schedule_failed' }, err },
-      'Failed to schedule the next segment check',
+      { event: { name: 'automations.segment_entered.request_failed' }, err },
+      'Failed to request a segment check',
     );
   });
 };
@@ -87,7 +89,7 @@ export const controller = {
       assertCanAddAutomations();
       await assertNotAddingTooManyAutomations();
       const result = await automationsApi.add(frame.data);
-      scheduleNextSegmentEnteredCheck();
+      requestSegmentEnteredCheckIfPublished(result);
       return result;
     },
   },
@@ -100,7 +102,7 @@ export const controller = {
     permissions: true,
     async query(frame: EditFrame) {
       const result = await automationsApi.edit(frame.options.id, frame.data);
-      scheduleNextSegmentEnteredCheck();
+      requestSegmentEnteredCheckIfPublished(result);
       return result;
     },
   },

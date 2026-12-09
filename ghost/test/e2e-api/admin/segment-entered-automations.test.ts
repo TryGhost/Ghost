@@ -38,6 +38,7 @@ describe('Segment-entered automation enrollment', function () {
   let automations: AutomationFixture[];
   let segmentIds: string[];
   let isSet: sinon.SinonStub;
+  let requestCheckIfPublished: sinon.SinonStub;
 
   beforeAll(async function () {
     agent = await agentProvider.getAdminAPIAgent();
@@ -51,6 +52,11 @@ describe('Segment-entered automation enrollment', function () {
     isSet = sinon.stub(labs, 'isSet').callThrough();
     isSet.withArgs('automations').returns(true);
     isSet.withArgs('automationsSegments').returns(true);
+    // Publishing an automation checks segments in the background. Most tests run the check
+    // themselves, so they stop that one from enrolling members at an unknown time.
+    requestCheckIfPublished = sinon
+      .stub(automationsService, 'requestSegmentEnteredCheckIfPublished')
+      .resolves();
   });
 
   afterEach(async function () {
@@ -219,15 +225,46 @@ describe('Segment-entered automation enrollment', function () {
     assert.deepEqual(await getEnrolledMembers(automation), [member]);
   });
 
-  it('arms the next daily segment check when an automation is saved', async function () {
-    const scheduleNextCheck = sinon
-      .stub(automationsService, 'scheduleNextSegmentEnteredCheck')
-      .resolves();
-    const segmentId = await createSegment('Scheduled segment', 'label:[segment-scheduled]');
+  it('checks the segment when an automation is published', async function () {
+    requestCheckIfPublished.callThrough();
+    const info = sinon.spy(logging, 'info');
+    const segmentId = await createSegment('Published segment', 'label:[segment-published]');
+    const member = await addMember('segment-published@example.com', [
+      { name: 'segment-published' },
+    ]);
 
-    await createAutomation(segmentId);
+    const automation = await createAutomation(segmentId);
+    await waitForSegmentCheckJob(info);
 
-    sinon.assert.calledOnce(scheduleNextCheck);
+    assert.deepEqual(await getEnrolledMembers(automation), [member]);
+  });
+
+  it('checks the segment when a draft automation is published', async function () {
+    requestCheckIfPublished.callThrough();
+    const segmentId = await createSegment('Draft segment', 'label:[segment-draft]');
+    const member = await addMember('segment-draft@example.com', [{ name: 'segment-draft' }]);
+    const automation = await createAutomation(segmentId, 'inactive');
+    const { body } = await agent.get(`/automations/${automation.automationId}/`).expectStatus(200);
+    const { actions, edges } = body.automations[0];
+
+    const info = sinon.spy(logging, 'info');
+    await agent
+      .put(`/automations/${automation.automationId}/`)
+      .body({ automations: [{ status: 'active', actions, edges }] })
+      .expectStatus(200);
+    await waitForSegmentCheckJob(info);
+
+    assert.deepEqual(await getEnrolledMembers(automation), [member]);
+  });
+
+  it('does not check the segment when an automation is saved as a draft', async function () {
+    requestCheckIfPublished.callThrough();
+    const requestCheck = sinon.stub(automationsService, 'requestSegmentEnteredCheck').resolves();
+    const segmentId = await createSegment('Unpublished segment', 'label:[segment-unpublished]');
+
+    await createAutomation(segmentId, 'inactive');
+
+    sinon.assert.notCalled(requestCheck);
   });
 
   it('does not enroll members in inactive automations', async function () {

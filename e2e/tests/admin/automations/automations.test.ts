@@ -209,8 +209,8 @@ test.describe('Ghost Admin - Automations', () => {
     });
   });
 
-  // Members enter at the daily segment check, which a browser test can't wait for. The
-  // segment-entered-automations API test runs that check.
+  // Members enter at a segment check, which runs in the background after publishing. The
+  // segment-entered-automations API test covers that check.
   test.describe('member entered segment', () => {
     test.use({ labs: { automations: true, memberSegments: true, automationsSegments: true } });
 
@@ -225,7 +225,7 @@ test.describe('Ghost Admin - Automations', () => {
       const picker = page.getByRole('combobox', {
         name: 'Triggered when a member enters this segment:',
       });
-      await expect(page.getByText('Segment membership is checked every 24 hours.')).toBeVisible();
+      await expect(page.getByText('Segment membership is checked every 6 hours.')).toBeVisible();
       await picker.click();
       await page.getByRole('option', { name: 'VIPs', exact: true }).click();
 

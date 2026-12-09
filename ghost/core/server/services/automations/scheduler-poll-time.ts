@@ -1,5 +1,5 @@
 const SCHEDULER_POLL_INTERVAL_MS = 15 * 60 * 1000;
-const SEGMENT_ENTERED_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const SEGMENT_ENTERED_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /**
  * An implementation of the [FNV-1a hash][0].
@@ -39,8 +39,8 @@ export const getSchedulerPollTime = (date: Readonly<Date>, siteIdentifier: strin
 };
 
 /**
- * The first daily segment check strictly after the given time. Each site checks at its own time of
- * day so sites don't all check at once.
+ * The first segment check strictly after the given time. Checks run every 6 hours, and each site
+ * checks at its own times so sites don't all check at once.
  */
 export const getNextSegmentEnteredCheckTime = (
   date: Readonly<Date>,

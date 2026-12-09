@@ -135,7 +135,7 @@ export function SegmentTriggerPicker({
         </ComboboxContent>
       </Combobox>
       <Text as="p" id={`${id}-schedule`} size="sm" tone="secondary">
-        Segment membership is checked every 24 hours.
+        Segment membership is checked every 6 hours.
       </Text>
       {disabled && (
         <Text as="p" id={`${id}-locked`} size="sm" tone="secondary">

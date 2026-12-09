@@ -67,29 +67,29 @@ describe('getSchedulerPollTime', function () {
 });
 
 describe('getNextSegmentEnteredCheckTime', function () {
-  const DAY_MS = 24 * 60 * 60 * 1000;
+  const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-  it('returns a time strictly after the given time, within a day', function () {
+  it('returns a time strictly after the given time, within 6 hours', function () {
     const siteIdentifier = crypto.randomUUID();
 
     for (const t of everyFiveSecondsOfJanuaryFirst()) {
       const checkTime = getNextSegmentEnteredCheckTime(t, siteIdentifier);
       assert(checkTime > t, 'result is in the future');
-      assert(checkTime.getTime() - t.getTime() <= DAY_MS, 'result is within a day');
+      assert(checkTime.getTime() - t.getTime() <= CHECK_INTERVAL_MS, 'result is within 6 hours');
     }
   });
 
-  it('checks at the same time each day', function () {
+  it('checks at the same times every 6 hours', function () {
     const siteIdentifier = crypto.randomUUID();
     const times = new Set<number>();
     for (const t of everyFiveSecondsOfJanuaryFirst()) {
-      times.add(getNextSegmentEnteredCheckTime(t, siteIdentifier).getTime() % DAY_MS);
+      times.add(getNextSegmentEnteredCheckTime(t, siteIdentifier).getTime() % CHECK_INTERVAL_MS);
     }
 
     assert.equal(times.size, 1);
   });
 
-  it('moves to the next day once a check time is reached', function () {
+  it('moves 6 hours on once a check time is reached', function () {
     const siteIdentifier = crypto.randomUUID();
     const checkTime = getNextSegmentEnteredCheckTime(
       new Date('2020-04-20T17:02:00.000Z'),
@@ -98,7 +98,7 @@ describe('getNextSegmentEnteredCheckTime', function () {
 
     assert.equal(
       getNextSegmentEnteredCheckTime(checkTime, siteIdentifier).getTime(),
-      checkTime.getTime() + DAY_MS,
+      checkTime.getTime() + CHECK_INTERVAL_MS,
     );
   });
 

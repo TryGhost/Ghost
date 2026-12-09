@@ -569,7 +569,7 @@ describe('New automation', () => {
       await expect.element(picker).toHaveTextContent('Select a segment...');
       await expect
         .element(picker)
-        .toHaveAccessibleDescription('Segment membership is checked every 24 hours.');
+        .toHaveAccessibleDescription('Segment membership is checked every 6 hours.');
       await button('Save').click();
       await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
