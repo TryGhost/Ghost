@@ -1,18 +1,17 @@
-import BASIC_NODES from './BasicNodes';
 import EmailCtaCardIcon from '../assets/icons/kg-card-type-email-cta.svg?react';
 import EmailIndicatorIcon from '../assets/icons/kg-indicator-email.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import {$isCardFieldEmpty} from '../utils/card-fields';
 import {EmailCtaNode as BaseEmailCtaNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {EmailCtaNodeComponent} from './EmailCtaNodeComponent';
 import {createCommand} from 'lexical';
-import {replacementStrings} from '../plugins/ReplacementStringsPlugin';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_EMAIL_CTA_COMMAND = createCommand();
 
 export class EmailCtaNode extends withCardFields(BaseEmailCtaNode, {
-    html: {nodes: BASIC_NODES, html: {removeCodeWrappers: true, allowBr: true}, behaviours: [replacementStrings]}
+    html: CARD_FIELDS['email-cta'].html
 }) {
     static kgMenu = {
         label: 'Email call to action',

@@ -640,3 +640,36 @@ Assert writes with `await expect(saveApi).toHaveSavedFields({slug: "new-slug"})`
 which waits for the write and compares the named fields of the latest payload;
 the other matchers the tier provides are listed in its README. Gesture through
 `editorScreen` in `editor.screen.ts` rather than reaching for locators directly.
+
+## Editing a draft together
+
+Behind the private `editorCollaboration` flag (which needs `editorCardFields`),
+several staff users can edit one draft at the same time. The body is then a
+document shared through Ghost, which the server loads and saves; see the
+collaboration service's README in `ghost/core/server/services/collaboration/`.
+
+`collaboration/use-collaboration.ts` gets the editor into the post's room and
+reports what the room says. While a tab is in a room:
+
+- Koenig is mounted with the room and fills from the server, not from
+  `initialLexical`. The hidden baseline instance is not mounted.
+- The session never sends `lexical`, never autosaves for a body change and
+  never counts the body as unsaved (`sharedBody` on the session and
+  `ownsBody` on the change tracker). The title and settings save as always.
+- Every save the session sends first asks the room to save, and is made from
+  the version that save produced, so publishing and settings saves find the
+  stored body current and don't collide with the room's saves.
+- The session takes the post's version from the room's `saved` and
+  `post-changed` messages; after `post-changed` the post is read again.
+- The tab asks for no lease: people in a room don't hold the post against each
+  other.
+- The status line reads "Saved", "Saving…" or "Reconnecting…" from the room.
+
+When the room ends (the body was written from outside it, the post was
+published, Ghost restarted), the tab loads the post again and joins the new
+room, or opens as today's editor when the post can no longer be shared. A tab
+whose document format differs from the server's is read-only until Admin is
+reloaded.
+
+Only a draft that already exists when the editor opens is shared. A new post is
+edited alone until it is opened again.

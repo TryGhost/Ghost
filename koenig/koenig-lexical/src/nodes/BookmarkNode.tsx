@@ -2,13 +2,14 @@ import BookmarkCardIcon from '../assets/icons/kg-card-type-bookmark.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import {BookmarkNode as BaseBookmarkNode} from '@tryghost/kg-default-nodes';
 import {BookmarkNodeComponent} from './BookmarkNodeComponent';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_BOOKMARK_COMMAND = createCommand();
 
-export class BookmarkNode extends withCardFields(BaseBookmarkNode, {caption: captionField()}) {
+export class BookmarkNode extends withCardFields(BaseBookmarkNode, {caption: captionField(CARD_FIELDS.bookmark.caption)}) {
     __createdWithUrl;
 
     static kgMenu = [{

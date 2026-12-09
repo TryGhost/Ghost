@@ -23,9 +23,7 @@
   "scripts": {
     "dev": "concurrently \"vite --host --force\" \"pnpm --filter @tryghost/kg-default-nodes dev\" \"pnpm --filter @tryghost/kg-default-transforms dev\"",
     "dev:integrated": "concurrently \"pnpm build --watch --emptyOutDir=false\" \"pnpm --filter @tryghost/kg-default-nodes dev\" \"pnpm --filter @tryghost/kg-default-transforms dev\"",
-    "dev:multiplayer": "concurrently \"vite\" \"pnpm multiplayer\"",
     "dev:test": "node test/test-server.ts",
-    "multiplayer": "HOST=localhost PORT=1234 npx y-websocket-server",
     "build": "vite build",
     "build:demo": "vite build --config vite.config.demo.ts",
     "preview": "vite preview",
@@ -63,6 +61,8 @@
     "@eslint/compat": "catalog:",
     "@eslint/js": "catalog:",
     "@etchteam/storybook-addon-status": "8.1.0",
+    "@hocuspocus/provider": "catalog:",
+    "@hocuspocus/server": "catalog:",
     "@lexical/clipboard": "catalog:",
     "@lexical/extension": "catalog:",
     "@lexical/headless": "catalog:",
@@ -75,6 +75,7 @@
     "@lexical/selection": "catalog:",
     "@lexical/text": "catalog:",
     "@lexical/utils": "catalog:",
+    "@lexical/yjs": "catalog:",
     "@lezer/highlight": "1.2.5",
     "@mdx-js/rollup": "3.1.1",
     "@playwright/test": "catalog:",
@@ -88,6 +89,7 @@
     "@testing-library/react": "catalog:",
     "@tryghost/color-utils": "catalog:",
     "@tryghost/helpers": "catalog:",
+    "@tryghost/kg-card-fields": "workspace:~",
     "@tryghost/kg-clean-basic-html": "workspace:~",
     "@tryghost/kg-default-nodes": "workspace:~",
     "@tryghost/kg-default-transforms": "workspace:~",
@@ -145,8 +147,8 @@
     "vite": "catalog:",
     "vite-plugin-svgr": "catalog:",
     "vitest": "catalog:",
-    "y-websocket": "3.0.0",
-    "yjs": "13.6.33"
+    "y-protocols": "catalog:",
+    "yjs": "catalog:"
   },
   "nx": {
     "tags": [

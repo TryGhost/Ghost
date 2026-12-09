@@ -1,5 +1,4 @@
 import React from 'react';
-import {$createMissingCardFields, $getCardFieldOf, $getCardFieldValue, $getSelectedCardField, $restrictCardFieldBlocks, CardFieldBlocksNode, getCardFieldDefinitions, isCardFieldElement} from '../utils/card-fields';
 import {
     $createNodeSelection,
     $getNearestNodeFromDOMNode,
@@ -18,49 +17,16 @@ import {
     SELECTION_CHANGE_COMMAND,
     SELECTION_INSERT_CLIPBOARD_NODES_COMMAND
 } from 'lexical';
+import {$getCardFieldValue, $getSelectedCardField, isCardFieldElement} from '../utils/card-fields';
 import {$isKoenigCard} from '@tryghost/kg-default-nodes';
 import {$isListNode} from '@lexical/list';
 import {$selectDecoratorNode} from '../utils/$selectDecoratorNode';
-import {getRegisteredNodeClasses} from '../utils/lexical-internals';
 import {mergeRegister} from '@lexical/utils';
+import {registerCardFields} from '@tryghost/kg-card-fields';
 import {useKoenigSelectedCardContext} from '../context/KoenigSelectedCardContext';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
-import type {CardFieldBehaviour} from '../utils/card-fields';
-import type {Klass, LexicalEditor, LexicalNode} from 'lexical';
 import type {KoenigCard} from '@tryghost/kg-default-nodes';
-
-// Every card with fields gets them as soon as it is in the document, however
-// it was created; see $createMissingCardFields.
-function registerCardFieldCreation(editor: LexicalEditor): () => void {
-    const cardClasses = [...getRegisteredNodeClasses(editor)]
-        .map(([, {klass}]) => klass as Klass<LexicalNode>)
-        .filter(klass => Object.keys(getCardFieldDefinitions(klass)).length > 0);
-
-    return mergeRegister(
-        ...cardClasses.map(klass => editor.registerNodeTransform(klass, (card) => {
-            if ($isKoenigCard(card)) {
-                $createMissingCardFields(card);
-            }
-        })),
-        editor.registerNodeTransform(CardFieldBlocksNode, $restrictCardFieldBlocks)
-    );
-}
-
-// Each behaviour that a field of a registered card declares, registered once
-// on this editor for the nodes of the fields that declare it; see
-// CardFieldBehaviour.
-export function registerCardFieldBehaviours(editor: LexicalEditor): () => void {
-    const behaviours = new Set<CardFieldBehaviour>();
-    for (const [, {klass}] of getRegisteredNodeClasses(editor)) {
-        for (const definition of Object.values(getCardFieldDefinitions(klass))) {
-            definition.behaviours?.forEach(behaviour => behaviours.add(behaviour));
-        }
-    }
-
-    return mergeRegister(...[...behaviours].map((behaviour) => {
-        return behaviour(editor, node => $getCardFieldOf(node)?.definition.behaviours?.includes(behaviour) ?? false);
-    }));
-}
+import type {LexicalEditor, LexicalNode} from 'lexical';
 
 // What Enter does in a field, from the field's definition. Shift+Enter and
 // Ctrl/Cmd+Enter are KoenigBehaviourPlugin's, as is leaving the card.
@@ -295,8 +261,7 @@ export const CardFieldPlugin = () => {
         };
 
         return mergeRegister(
-            registerCardFieldCreation(editor),
-            registerCardFieldBehaviours(editor),
+            registerCardFields(editor),
             registerCardFieldFocus(editor),
             registerCardFieldEnter(editor),
             registerCardFieldPaste(editor),

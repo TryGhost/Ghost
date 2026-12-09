@@ -143,6 +143,12 @@ export interface EditorSessionOptions {
   onLeaveConfirmed?: (leave: EditorLeaveConfirmation) => void;
   /** Keeps local copies of a draft that holds unsaved work. */
   localRevisions?: LocalRevisionWriter;
+  /**
+   * Whether the body is a document shared with other editors, which the server
+   * loads and saves. A session never sends a shared body or counts it as unsaved.
+   * Read each time it is asked: a post can stop being shared while it is open.
+   */
+  sharedBody?: () => boolean;
 }
 
 /** The state React renders, published together after a session change. */
@@ -223,6 +229,15 @@ export interface EditorSession {
   dispatchRevert: () => Promise<SaveCompletion>;
   getLiveLexical: () => string | null;
   recordRefetched: (record: EditorRecord) => boolean;
+  /** The title as this session holds it, which a refetch can change while the body is shared. */
+  getLiveTitle: () => string;
+  /**
+   * Takes a later version of the post as the one this session's next save is made
+   * from. Only for a version whose changes this document already has: the server's
+   * save of a body shared with other editors, or a save of other fields that a
+   * refetch is about to bring.
+   */
+  adoptVersion: (updatedAt: string) => void;
   /**
    * Whether `record` is a later version of this post than the one the document was read or saved
    * at. False while a save is out, and for the copy a save whose answer was lost would have left:
@@ -346,6 +361,7 @@ export function createEditorSession({
   onSaveFailed,
   onLeaveConfirmed,
   localRevisions,
+  sharedBody = () => false,
 }: EditorSessionOptions): EditorSession {
   let identity: PersistedIdentity = record
     ? { id: record.id, updatedAt: record.updated_at ?? '' }
@@ -408,7 +424,7 @@ export function createEditorSession({
     }
   }
 
-  const tracker = createChangeTracker({ siteUrl });
+  const tracker = createChangeTracker({ siteUrl, ownsBody: () => !sharedBody() });
   tracker.load(identity.id, live);
 
   const machine = createSlugMachine({
@@ -745,6 +761,12 @@ export function createEditorSession({
         status: request.target.status,
         published_at: request.target.publishedAt,
       };
+      // The server saves a shared body. Sending this editor's copy would write
+      // over what the others typed, and end the room they are in.
+      if (sharedBody()) {
+        delete projection.lexical;
+        delete payload.lexical;
+      }
     }
     // An Author's or Contributor's create is refused unless `authors` names them
     // (core/server/models/relations/authors.js). Updates never resend it.
@@ -1222,6 +1244,16 @@ export function createEditorSession({
     dispatchSchedule: (options) => engine.dispatch('schedule', options),
     dispatchRevert: () => engine.dispatch('revert'),
     getLiveLexical: () => live.lexical,
+    getLiveTitle: () => live.title,
+
+    adoptVersion: (updatedAt) => {
+      if (disposed || identity.id === null || !isLaterToken(updatedAt, identity.updatedAt)) {
+        return;
+      }
+      identity = { id: identity.id, updatedAt };
+      live = { ...live, updated_at: updatedAt };
+      notifyChanged();
+    },
 
     recordRefetched: (next) => {
       if (disposed || identity.id !== next.id) {
@@ -1239,9 +1271,18 @@ export function createEditorSession({
       }
       // Decide against the old saved copy before the refetch replaces it.
       const adoptable = new Set(ADOPTED_KEYS.filter(isAdoptable));
+      // People sharing a body save the title one after another, each through the
+      // posts API. A title this writer has not changed takes the one the others
+      // saved; left as it was it would count as this writer's edit and be saved
+      // back over theirs.
+      const takesTitle = sharedBody() && !tracker.isFieldDirty('title');
       const projection = projectionOf(next);
       tracker.setSaved(next.id, projection);
       adoptFields(projection, (key) => adoptable.has(key));
+      if (takesTitle && live.title !== projection.title) {
+        live = { ...live, title: projection.title };
+        tracker.setLive(identity.id, { title: projection.title });
+      }
       status = next.status ?? status;
       publishedAt = next.published_at ?? null;
       releaseSavedPublishTime();

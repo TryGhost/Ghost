@@ -190,9 +190,7 @@ The port must be an integer between 1 and 65535.
 
 Use `pnpm dev:test` to run the test demo manually on the same configurable port.
 The acceptance runner requires that port to be free, so stop the manual server
-before running tests. For collaboration development, `pnpm dev:multiplayer`
-starts the demo and WebSocket server together; acceptance tests do not start the
-unused WebSocket server.
+before running tests.
 
 The demo's `/#/collaboration` page runs two or three editors on one page, joined
 by an in-memory network in place of a WebSocket server, so it needs no server.

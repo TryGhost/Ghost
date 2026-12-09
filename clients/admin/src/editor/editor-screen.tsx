@@ -1,4 +1,5 @@
 import { getListReturnNavigationState } from '@/shared/virtual-list';
+import { useCollaboration } from './collaboration/use-collaboration';
 import {
   type CSSProperties,
   type MouseEvent,
@@ -207,12 +208,35 @@ function EditorContent({
     setLeaseEnabled(false);
   }
   const leaseTelemetry = useLeaseTelemetry(leaseArm);
+  // What a room asks of the session, which is created after the room is asked for
+  const roomPorts = useRef<{
+    adoptVersion: (updatedAt: string, change: 'body' | 'other') => void;
+    reload: () => Promise<unknown>;
+  } | null>(null);
+  const collaboration = useCollaboration({
+    postId: record?.id,
+    postType,
+    isDraft: record?.status === 'draft',
+    currentUser,
+    onVersion: (updatedAt, change) => roomPorts.current?.adoptVersion(updatedAt, change),
+    onRoomEnded: async () => roomPorts.current?.reload(),
+  });
   const session = useEditorSession({
     postType,
     record,
     siteUrl: cardConfig.siteUrl,
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
+    sharedBody: collaboration.phase === 'joined',
+    saveSharedBody: collaboration.saveNow,
+  });
+  useEffect(() => {
+    roomPorts.current = {
+      adoptVersion: session.adoptVersion,
+      // The room's document is gone, so the stored post replaces whatever this
+      // editor still showed of it
+      reload: () => session.reload({ source: 'room_ended', discardUnsaved: true }),
+    };
   });
   const { discardedLengths, documentFacts, flush, onDiscardingTyping } = leaseTelemetryPorts(
     session,
@@ -233,8 +257,9 @@ function EditorContent({
   // An outdated tab keeps nobody waiting, unless the writer took the lease over to get here.
   const [releasing, setReleasing] = useState<boolean | null>(null);
   // Opening a post does not take it from anyone; the first unsaved edit does.
+  // People in a room edit together, so none of them holds the post against the others
   const presence = usePresence(presenceResource ? [presenceResource] : [], presenceResource, {
-    lease: leaseEnabled,
+    lease: leaseEnabled && collaboration.phase === 'off',
     wantsLease: session.isDirty(),
     releaseLease: releasing === true,
     observer: leaseEnabled ? leaseTelemetry : undefined,
@@ -642,6 +667,7 @@ function EditorContent({
                     isDirty={session.isDirty()}
                     pendingSave={session.pendingSave}
                     record={statusRecord}
+                    sharedBody={collaboration.status}
                     state={session.state}
                     onOpenPublishFlow={offersEmailRetry ? openPublishFlow : undefined}
                     onOpenUpdateFlow={canPublish ? openUpdateFlow : undefined}
@@ -714,6 +740,7 @@ function EditorContent({
                 actionsSlotRef={setBottomBar}
                 autofocusTitle={!record}
                 cardConfig={currentCardConfig}
+                collaboration={collaboration.editor}
                 contentKey={session.contentKey}
                 dimmed={lockShown}
                 excerptError={settingsFieldErrorFor('custom_excerpt', session.settings)}
@@ -721,7 +748,7 @@ function EditorContent({
                 font={editorFont.font}
                 handleRef={postEditorRef}
                 postType={postType}
-                readOnly={editLease.locked}
+                readOnly={editLease.locked || collaboration.phase === 'outdated'}
                 settingsMoving={settingsMoving}
                 showExcerpt={showExcerpt}
                 titleAndFeatureImageHidden={

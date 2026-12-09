@@ -410,6 +410,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const users = require('./server/services/users').default;
   const memberWelcomeEmails = require('./server/services/member-welcome-emails').default;
   const editorPresence = require('./server/services/editor-presence').default;
+  const collaboration = require('./server/services/collaboration').default;
   const segments = require('./server/services/segments').default;
   const domainEvents = require('@tryghost/domain-events');
   const { automationsService } = require('./server/services/automations');
@@ -501,6 +502,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     explorePingService.init(),
     users.init(),
     editorPresence.init(),
+    collaboration.init(),
     machinePaymentsService.init(),
     segments.init(),
   ]);
@@ -838,6 +840,23 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     const jobsService = require('./server/services/jobs-service').init({ knex, config });
 
     await initServices({ ghostServer, config, prometheusClient, jobsService, site });
+
+    if (ghostServer) {
+      // People editing a post together are connected by WebSocket to this endpoint.
+      // It is under the Admin API so that whatever routes the API to Ghost routes it
+      // too. The server's drain on shutdown waits for open sockets, so they are
+      // closed before it starts; the browsers reconnect to whichever process is next.
+      const collaboration = require('./server/services/collaboration').default;
+      ghostServer.onUpgrade(
+        `${config.getSubdir()}/ghost/api/admin/collaboration/ws/`,
+        (request, socket, head) => collaboration.service.handleUpgrade(request, socket, head),
+      );
+      ghostServer.registerPreStopTask(
+        () => collaboration.service.closeSockets(),
+        'Collaboration sockets',
+      );
+      ghostServer.registerCleanupTask(() => collaboration.stop(), 'Collaboration');
+    }
 
     debug('End: Load Ghost Services & Apps');
 

@@ -13,7 +13,8 @@ import moment from 'moment';
 import stoppable from 'stoppable';
 import type { Promisable } from 'type-fest';
 import type * as express from 'express';
-import type * as http from 'node:http';
+import * as http from 'node:http';
+import type { Duplex } from 'node:stream';
 import { promisify } from 'node:util';
 import assert from 'node:assert';
 
@@ -24,6 +25,23 @@ type ServerConfig = {
 };
 
 type StoppableHttpServer = http.Server & stoppable.WithStop;
+
+/** Takes over the socket of an HTTP request that asked to change protocol, such as a WebSocket handshake. */
+export type UpgradeHandler = (request: http.IncomingMessage, socket: Duplex, head: Buffer) => void;
+
+/**
+ * `shouldUpgradeCallback` is in every Node version Ghost supports (22.21 and 24.9
+ * onwards) and not yet in the Node types Ghost builds against.
+ */
+type UpgradeChoiceOptions = http.ServerOptions & {
+  shouldUpgradeCallback?: (request: http.IncomingMessage) => boolean;
+};
+
+/** A request path without its query string or a trailing slash. */
+function upgradePath(url: string | undefined): string {
+  const path = (url ?? '/').split('?')[0];
+  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+}
 
 const debug = createDebug('server');
 
@@ -68,6 +86,9 @@ export class GhostServer {
   /** Tasks that should run at the very start of shutdown. */
   private preStopTasks: Array<{ task: () => void; label: string }> = [];
 
+  /** Handlers for protocol upgrades, by request path. */
+  private upgradeHandlers = new Map<string, UpgradeHandler>();
+
   constructor({
     url,
     env,
@@ -99,7 +120,24 @@ export class GhostServer {
     const { host, port, shutdownTimeout } = this.serverConfig;
 
     return new Promise((resolve, reject) => {
-      const httpServer = rootApp.listen(port, host);
+      // What `rootApp.listen()` does, plus the say over which requests may change
+      // protocol. A request with an `Upgrade` header for any path that has no handler
+      // stays an ordinary request and goes to the app, as every such request did
+      // before there were handlers.
+      const options: UpgradeChoiceOptions = {
+        shouldUpgradeCallback: (request) => this.upgradeHandlers.has(upgradePath(request.url)),
+      };
+      const httpServer = http.createServer(options, rootApp).listen(port, host);
+
+      httpServer.on('upgrade', (request, socket, head) => {
+        const handler = this.upgradeHandlers.get(upgradePath(request.url));
+        if (!handler) {
+          // the handler went away between the check above and this event
+          socket.destroy();
+          return;
+        }
+        handler(request, socket, head);
+      });
 
       httpServer.on('error', (error) => {
         let ghostError;
@@ -227,6 +265,18 @@ export class GhostServer {
       task,
       label: label || `pre-stop task #${this.preStopTasks.length + 1}`,
     });
+  }
+
+  /**
+   * Gives the WebSocket handshakes (or any other protocol upgrade) for one path to a
+   * handler, which owns the socket from then on. Express never sees these requests,
+   * so the handler does its own checks and answers refusals itself.
+   *
+   * The server's drain on shutdown waits for upgraded sockets like any other, so
+   * whoever registers a handler also registers a pre-stop task that closes them.
+   */
+  onUpgrade(path: string, handler: UpgradeHandler) {
+    this.upgradeHandlers.set(upgradePath(path), handler);
   }
 
   /**

@@ -33,6 +33,7 @@ import type { KoenigInstance } from '@/settings/components/koenig-loader';
 import type { PostCardConfig, PostType } from './card-config';
 import { FeatureImage } from './feature-image';
 import { KoenigPostEditor } from './koenig-post-editor';
+import type { KoenigCollaboration } from './collaboration/use-collaboration';
 import { textHasTk } from './tk';
 import { useOnscreenKeyboard } from './use-onscreen-keyboard';
 import type { FeatureImageBinding } from './session/feature-image-binding';
@@ -67,6 +68,8 @@ export interface PostEditorProps {
   onLexicalChange?: (lexical: unknown) => void;
   onSecondaryChange?: (lexical: unknown) => void;
   onSecondaryError?: () => void;
+  /** The room the body is edited in with other people; see use-collaboration.ts. */
+  collaboration?: KoenigCollaboration | 'joining' | null;
   registerEditorApi?: (api: KoenigInstance | null) => void;
   onTkCountChange?: (count: number) => void;
   /** Rendered in the footer after the word count. */
@@ -217,6 +220,7 @@ export function PostEditor({
   onLexicalChange,
   onSecondaryChange,
   onSecondaryError,
+  collaboration,
   registerEditorApi,
   onTkCountChange,
   wordCountAccessory,
@@ -607,6 +611,7 @@ export function PostEditor({
           </div>
           <KoenigPostEditor
             cardConfig={cardConfig}
+            collaboration={collaboration}
             contentKey={contentKey}
             cursorDidExitAtTop={showExcerpt ? focusExcerpt : focusTitle}
             darkMode={darkMode}

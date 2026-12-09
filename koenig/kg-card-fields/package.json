@@ -1,0 +1,68 @@
+{
+  "name": "@tryghost/kg-card-fields",
+  "version": "0.1.0",
+  "description": "The rich-text fields of Koenig cards, shared by the editor and the server",
+  "license": "MIT",
+  "author": "Ghost Foundation",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TryGhost/Ghost.git",
+    "directory": "koenig/kg-card-fields"
+  },
+  "files": [
+    "build",
+    "!build/**/*.tsbuildinfo"
+  ],
+  "sideEffects": false,
+  "main": "build/cjs/index.js",
+  "module": "build/esm/index.js",
+  "types": "build/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./build/esm/index.d.ts",
+      "import": "./build/esm/index.js",
+      "require": "./build/cjs/index.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "tsc --watch --preserveWatchOutput --sourceMap",
+    "build": "tsc && tsc -p tsconfig.cjs.json && echo '{\"type\":\"module\"}' > build/esm/package.json",
+    "test:unit": "NODE_ENV=testing vitest run --coverage",
+    "test:types": "tsc --noEmit",
+    "test": "pnpm run '/^test:/'",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@lexical/extension": "catalog:",
+    "@lexical/headless": "catalog:",
+    "@lexical/html": "catalog:",
+    "@lexical/link": "catalog:",
+    "@lexical/list": "catalog:",
+    "@lexical/rich-text": "catalog:",
+    "@lexical/utils": "catalog:",
+    "@lexical/yjs": "catalog:",
+    "@tryghost/kg-clean-basic-html": "workspace:~",
+    "@tryghost/kg-default-nodes": "workspace:~",
+    "@tryghost/kg-default-transforms": "workspace:~",
+    "lexical": "catalog:"
+  },
+  "devDependencies": {
+    "@eslint/js": "catalog:",
+    "@types/jsdom": "catalog:",
+    "@typescript/native": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "eslint-plugin-ghost": "catalog:",
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:",
+    "yjs": "catalog:"
+  },
+  "peerDependencies": {
+    "yjs": "catalog:"
+  }
+}

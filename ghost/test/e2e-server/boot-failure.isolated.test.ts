@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as http from 'node:http';
 import { promisify } from 'node:util';
 import sinon from 'sinon';
 import supertest from 'supertest';
@@ -10,7 +11,6 @@ const {
 } = require('../../core/server/services/jobs-service/jobs-service');
 const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
-const express = require('express');
 const configUtils = require('../utils/config-utils');
 const notify = require('../../core/server/notify');
 const sentry = require('../../core/shared/sentry');
@@ -38,7 +38,8 @@ describe('Required startup failure', function () {
     const logError = sandbox.stub(logging, 'error');
     sandbox.stub(console, 'error');
     // Retain the real listener even after GhostServer clears its own reference.
-    const listen = sandbox.spy(express.application, 'listen');
+    // GhostServer makes the HTTP server itself, so the spy is on the server's own listen
+    const listen = sandbox.spy(http.Server.prototype, 'listen');
     const exit = sandbox.stub(process, 'exit').callsFake(() => {
       listeningAtExit = listen.firstCall?.returnValue?.listening;
       return undefined as never;

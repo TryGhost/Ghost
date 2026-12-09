@@ -26,7 +26,9 @@ module.exports = {
     content: [
         './src/**/*.{js,jsx,ts,tsx}',
         './demo/**/*.{js,jsx,ts,tsx}',
-        '../kg-unsplash-selector/src/**/*.{js,jsx,ts,tsx}'
+        '../kg-unsplash-selector/src/**/*.{js,jsx,ts,tsx}',
+        // the editor's theme, whose classes are written into saved card HTML
+        '../kg-card-fields/src/theme.ts'
     ],
     darkMode: 'class',
     theme: {

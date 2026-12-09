@@ -143,6 +143,12 @@ const features: Feature[] = [
       "Keep the text fields of editor cards, such as captions and callout text, in the post's main document instead of an editor of their own. Stored posts are unchanged. Applies the next time a post is opened.",
     flag: 'editorCardFields',
   },
+  {
+    title: 'Edit drafts together',
+    description:
+      'Several staff users can open the same draft and edit it at the same time, seeing each other type. Needs "Editor card fields in document". Drafts only; applies the next time a post is opened.',
+    flag: 'editorCollaboration',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {

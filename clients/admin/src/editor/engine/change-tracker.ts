@@ -108,6 +108,13 @@ export interface RevisionProjection {
 
 export interface ChangeTrackerOptions {
   siteUrl?: string;
+  /**
+   * Whether this writer saves the body. It doesn't while the body is a document
+   * shared with other editors, which the server saves: the body then is never a
+   * change of this writer's, whatever the saved copy says. Read each time it is
+   * asked, because a post can stop being shared while it is open.
+   */
+  ownsBody?: () => boolean;
 }
 
 export interface ChangeTracker {
@@ -296,6 +303,7 @@ function firstDifference(live: string, other: string): BodyDifference | null {
 
 export function createChangeTracker(options: ChangeTrackerOptions = {}): ChangeTracker {
   const siteUrl = options.siteUrl ?? '';
+  const ownsBody = options.ownsBody ?? (() => true);
   let postId: PostId = null;
   let idAdopted = false;
   const heldIds = new Set<string>();
@@ -348,7 +356,7 @@ export function createChangeTracker(options: ChangeTrackerOptions = {}): ChangeT
   }
 
   function bodyReason(): ChangeReasonCode | null {
-    if (!saved || !live) {
+    if (!saved || !live || !ownsBody()) {
       return null;
     }
     const scratch = live.lexical;
@@ -582,6 +590,7 @@ export function createChangeTracker(options: ChangeTrackerOptions = {}): ChangeT
         PROJECTION_KEYS.every(
           (key) =>
             key === 'updated_at' ||
+            (key === 'lexical' && !ownsBody()) ||
             sameField(
               key,
               post[key],

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { CollaborationStatus } from './collaboration/use-collaboration';
 import { Text } from '@tryghost/shade/primitives';
 import { Button, buttonVariants } from '@tryghost/shade/components';
 import { cn, formatNumber } from '@tryghost/shade/utils';
@@ -152,10 +153,17 @@ function SaveProblem({
   );
 }
 
+const SHARED_BODY_LABELS: Record<CollaborationStatus, string> = {
+  saved: 'Draft - Saved',
+  saving: 'Draft - Saving…',
+  reconnecting: 'Draft - Reconnecting…',
+};
+
 function StatusBody({
   view,
   timezone,
   isRevealed,
+  sharedBody,
   onOpenPublishFlow,
   onOpenUpdateFlow,
   onRetrySave,
@@ -164,6 +172,7 @@ function StatusBody({
   timezone: string;
   /** Hovered, or focused from the keyboard: shows the details the line otherwise hides. */
   isRevealed: boolean;
+  sharedBody: CollaborationStatus | null;
   onOpenPublishFlow?: () => void;
   onOpenUpdateFlow?: () => void;
   onRetrySave?: () => void;
@@ -174,6 +183,9 @@ function StatusBody({
     case 'saving':
       return <>Saving…</>;
     case 'draft':
+      if (sharedBody) {
+        return <>{view.saved ? SHARED_BODY_LABELS[sharedBody] : 'Draft'}</>;
+      }
       return <>{view.saved ? 'Draft - Saved' : 'Draft'}</>;
     case 'sent':
       return view.failed ? (
@@ -273,6 +285,11 @@ export interface EditorStatusProps {
   onOpenUpdateFlow?: () => void;
   /** Retries the failed save the status line reports. */
   onRetrySave?: () => void;
+  /**
+   * How the body stands while it is a document shared with other editors, which
+   * the server saves: it then speaks for a draft's "Saved", not this tab's saves.
+   */
+  sharedBody?: CollaborationStatus | null;
 }
 
 /**
@@ -287,6 +304,7 @@ export function EditorStatus({
   onOpenPublishFlow,
   onOpenUpdateFlow,
   onRetrySave,
+  sharedBody = null,
 }: EditorStatusProps) {
   const timezone = useSiteTimezone();
   const isSaving = useSavingHold(state.kind === 'saving' || state.kind === 'pending-coalesced');
@@ -346,6 +364,7 @@ export function EditorStatus({
       <span className="min-w-0 break-words">
         <StatusBody
           isRevealed={isRevealed}
+          sharedBody={sharedBody}
           timezone={timezone}
           view={view}
           onOpenPublishFlow={onOpenPublishFlow}

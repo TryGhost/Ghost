@@ -185,6 +185,8 @@ export interface EditorSessionHandle {
    * the dialog is open share it.
    */
   requestReauth: () => Promise<boolean>;
+  /** Takes a later version of the post that a shared body's room reported. */
+  adoptVersion: (updatedAt: string, change: 'body' | 'other') => void;
   reauthSucceeded: () => void;
   reauthAbandoned: () => void;
   /** Resolves once nothing is in flight; `proceed` means leaving loses nothing. */
@@ -201,6 +203,18 @@ export interface UseEditorSessionOptions {
   currentUserId?: string;
   /** Tags for each failed save this session reports, read when it fails. */
   saveFailureTags?: () => Record<string, string | boolean>;
+  /**
+   * The body is a document shared with other editors, which the server saves; see
+   * use-collaboration.ts. The session then never sends or autosaves the body.
+   */
+  sharedBody?: boolean;
+  /**
+   * Has the server save a shared body now, and answers with the post's version
+   * afterwards. Every save the session sends waits for it, so that whatever the
+   * save is for (a setting, publishing) finds the stored body current and is made
+   * from the version that save produced.
+   */
+  saveSharedBody?: () => Promise<string | null>;
 }
 
 /** A page is never sent, so the page write contract has no such status. */
@@ -240,6 +254,11 @@ function isLaterToken(token: string | null | undefined, held: string | null): bo
   return isCollisionToken(token) && isCollisionToken(held) && Date.parse(token) > Date.parse(held);
 }
 
+/** Whether one `updated_at` names a later version than another; any is later than none. */
+function isLaterVersionToken(version: string, than: string | null | undefined): boolean {
+  return !than || Date.parse(version) > Date.parse(than);
+}
+
 /** Whether `cached` is a later version of the same post as `record`. */
 function isLaterVersion(
   cached: EditorRecord | undefined,
@@ -260,6 +279,8 @@ export function useEditorSession({
   siteUrl,
   currentUserId,
   saveFailureTags,
+  sharedBody = false,
+  saveSharedBody,
 }: UseEditorSessionOptions): EditorSessionHandle {
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
@@ -277,6 +298,11 @@ export function useEditorSession({
   const [initialLexical, setInitialLexical] = useState(() => record?.lexical ?? null);
   const [loadedRecord, setLoadedRecord] = useState(record);
   const [contentKey, setContentKey] = useState(0);
+
+  const shared = useRef({ sharedBody, saveSharedBody });
+  useEffect(() => {
+    shared.current = { sharedBody, saveSharedBody };
+  });
 
   const transport = useRef({
     addPost,
@@ -319,6 +345,7 @@ export function useEditorSession({
       currentUserId,
       saveFailureMessage: `Couldn’t save this ${postType}.`,
       autosaveDebounceMs: () => autosaveDebounceMs.current,
+      sharedBody: () => shared.current.sharedBody,
       onIdAcquired: setPersistedId,
       // The loader opens the post again from this entry when the read that reopens
       // it fails; a later version a read put there stays.
@@ -360,8 +387,15 @@ export function useEditorSession({
           });
           return listed('posts', posts[0]);
         },
-        update: async (payload: EditorEditPayload, options: PostWriteOptions) => {
+        update: async (prepared: EditorEditPayload, options: PostWriteOptions) => {
           const current = transport.current;
+          let payload = prepared;
+          if (shared.current.sharedBody) {
+            const version = await shared.current.saveSharedBody?.();
+            if (version && isLaterVersionToken(version, payload.updated_at)) {
+              payload = { ...payload, updated_at: version };
+            }
+          }
           if (current.postType === 'page') {
             const { pages } = await current.editPage({
               page: { ...payload, status: pageStatus(payload.status) },
@@ -496,6 +530,11 @@ export function useEditorSession({
     if (session.recordRefetched(saved)) {
       acceptedRead.current = saved;
       setLoadedRecord(saved);
+      // someone else in the room saved a title this writer hadn't changed
+      if (shared.current.sharedBody) {
+        const liveTitle = session.getLiveTitle();
+        setTitle(liveTitle === DEFAULT_TITLE ? '' : liveTitle);
+      }
     }
   }, [saved, session, state]);
 
@@ -698,7 +737,8 @@ export function useEditorSession({
 
   const onLexicalChange = useCallback(
     (lexical: unknown) => {
-      if (session.patchLexical(lexical, epoch)) {
+      // a shared body is saved by the server as it changes
+      if (session.patchLexical(lexical, epoch) && !shared.current.sharedBody) {
         session.dispatchAutosave();
       }
     },
@@ -736,6 +776,22 @@ export function useEditorSession({
       resolve(signedIn);
     }
   }, []);
+  // A room told this editor the post has a later version. The session takes it as
+  // its own; when the change was to other fields than the body, the post is read
+  // again so the screen shows them.
+  const adoptVersion = useCallback(
+    (updatedAt: string, change: 'body' | 'other') => {
+      session.adoptVersion(updatedAt);
+      if (change === 'other' && persistedId) {
+        void queryClient.invalidateQueries({
+          queryKey: editorRead(postType, persistedId).queryKey,
+          exact: true,
+        });
+      }
+    },
+    [persistedId, postType, queryClient, session],
+  );
+
   const requestReauth = useCallback(
     () =>
       new Promise<boolean>((resolve) => {
@@ -825,6 +881,7 @@ export function useEditorSession({
       dispatchPublish,
       reauthOpen,
       requestReauth,
+      adoptVersion,
       reauthSucceeded,
       reauthAbandoned,
       leaveRequested: session.leaveRequested,
@@ -863,6 +920,7 @@ export function useEditorSession({
       reauthAbandoned,
       reauthSucceeded,
       requestReauth,
+      adoptVersion,
     ],
   );
 }

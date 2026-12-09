@@ -76,7 +76,6 @@ function ClientEditor({client, content}: {client: CollaborationClient; content: 
                 fileUploader={fileUploader}
                 initialEditorState={content}
                 isTKEnabled={true}
-                multiplayerDebug={false}
                 multiplayerDocId="collaboration-demo"
                 multiplayerProviderFactory={client.link.createProvider}
                 multiplayerUsername={client.name}

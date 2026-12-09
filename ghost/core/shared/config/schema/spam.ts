@@ -84,6 +84,9 @@ export const spam = knownKeys('spam', {
   presence_leave_block: limiter(
     'Editor presence leave requests per staff user, counted in process memory.',
   ),
+  collaboration_ticket_block: limiter(
+    'Tickets to edit a post with others per staff user, counted in process memory.',
+  ),
   staff_invite_block: limiter('Staff invitations sent, across the whole site.'),
   member_email_update: limiter('Member email change requests per member, across IP addresses.'),
   email_preview_block: limiter('Test newsletter sends, across the whole site.'),

@@ -1,6 +1,7 @@
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import VideoCardIcon from '../assets/icons/kg-card-type-video.svg?react';
 import {VideoNode as BaseVideoNode, normalizeCardWidth} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {VideoNodeComponent} from './VideoNodeComponent';
 import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
@@ -8,7 +9,7 @@ import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_VIDEO_COMMAND = createCommand();
 
-export class VideoNode extends withCardFields(BaseVideoNode, {caption: captionField()}) {
+export class VideoNode extends withCardFields(BaseVideoNode, {caption: captionField(CARD_FIELDS.video.caption)}) {
     // transient properties used to control node behaviour
     __triggerFileDialog = false;
     __initialFile = null;

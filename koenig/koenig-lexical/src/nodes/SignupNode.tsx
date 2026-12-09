@@ -1,23 +1,20 @@
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import MINIMAL_NODES from './MinimalNodes';
 import SignupCardIcon from '../assets/icons/kg-card-type-signup.svg?react';
 import SignupNodeComponent from './SignupNodeComponent';
 import {$isCardFieldEmpty} from '../utils/card-fields';
 import {SignupNode as BaseSignupNode, type CardWidth, normalizeCardWidth} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {createCommand} from 'lexical';
 import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_SIGNUP_COMMAND = createCommand();
 
-// one paragraph of text, saved without its <p>
-const SIGNUP_TEXT = {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true};
-
 // Enter moves down the card's three fields and then leaves the card
 export class SignupNode extends withCardFields(BaseSignupNode, {
     // the heading is bold already
-    header: {...SIGNUP_TEXT, enter: {focusField: 'subheader'}, hiddenFormats: ['bold']},
-    subheader: {...SIGNUP_TEXT, enter: {focusField: 'disclaimer'}},
-    disclaimer: {...SIGNUP_TEXT, enter: 'leaveCard'}
+    header: {...CARD_FIELDS.signup.header, enter: {focusField: 'subheader'}, hiddenFormats: ['bold']},
+    subheader: {...CARD_FIELDS.signup.header, enter: {focusField: 'disclaimer'}},
+    disclaimer: {...CARD_FIELDS.signup.disclaimer, enter: 'leaveCard'}
 }) {
 
     static kgMenu = {

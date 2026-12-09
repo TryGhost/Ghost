@@ -453,6 +453,20 @@ module.exports = function apiRoutes() {
     http(api.presence.leave),
   );
 
+  // ## Collaboration
+  router.post(
+    '/collaboration/tickets',
+    mw.authAdminApi,
+    shared.middleware.rateLimiting.collaborationTicketLimiter,
+    http(api.collaboration.createTicket),
+  );
+  router.post(
+    '/collaboration/save',
+    mw.authAdminApi,
+    shared.middleware.rateLimiting.collaborationTicketLimiter,
+    http(api.collaboration.save),
+  );
+
   // ## Tinybird
   router.get('/tinybird/token', mw.authAdminApi, http(api.tinybird.token));
 

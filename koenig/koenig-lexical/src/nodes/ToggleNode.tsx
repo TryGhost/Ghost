@@ -1,9 +1,8 @@
-import BASIC_NODES from './BasicNodes';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import MINIMAL_NODES from './MinimalNodes';
 import ToggleCardIcon from '../assets/icons/kg-card-type-toggle.svg?react';
 import {$isCardFieldEmpty} from '../utils/card-fields';
 import {ToggleNode as BaseToggleNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {ToggleNodeComponent} from './ToggleNodeComponent';
 import {createCommand} from 'lexical';
 import {withCardFields} from '../utils/withCardFields';
@@ -11,8 +10,8 @@ import {withCardFields} from '../utils/withCardFields';
 export const INSERT_TOGGLE_COMMAND = createCommand();
 
 export class ToggleNode extends withCardFields(BaseToggleNode, {
-    heading: {nodes: MINIMAL_NODES, html: {firstChildInnerContent: true, allowBr: true}, singleParagraph: true, enter: {focusField: 'content'}},
-    content: {nodes: BASIC_NODES, html: {allowBr: true}}
+    heading: {...CARD_FIELDS.toggle.heading, enter: {focusField: 'content'}},
+    content: CARD_FIELDS.toggle.content
 }) {
     static kgMenu = [{
         label: 'Toggle',

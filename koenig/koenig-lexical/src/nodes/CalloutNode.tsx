@@ -1,7 +1,7 @@
 import CalloutCardIcon from '../assets/icons/kg-card-type-callout.svg?react';
 import KoenigCardWrapper from '../components/KoenigCardWrapper';
-import MINIMAL_NODES from './MinimalNodes';
 import {CalloutNode as BaseCalloutNode} from '@tryghost/kg-default-nodes';
+import {CARD_FIELDS} from '@tryghost/kg-card-fields';
 import {CalloutNodeComponent} from './CalloutNodeComponent';
 import {createCommand} from 'lexical';
 import {withCardFields} from '../utils/withCardFields';
@@ -9,7 +9,7 @@ import {withCardFields} from '../utils/withCardFields';
 export const INSERT_CALLOUT_COMMAND = createCommand();
 
 export class CalloutNode extends withCardFields(BaseCalloutNode, {
-    calloutText: {nodes: MINIMAL_NODES, html: {allowBr: true}, singleParagraph: true, enter: 'leaveCard'}
+    calloutText: {...CARD_FIELDS.callout.calloutText, enter: 'leaveCard'}
 }) {
     static kgMenu = [{
         label: 'Callout',
