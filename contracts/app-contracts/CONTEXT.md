@@ -243,8 +243,9 @@ bridge refuses or rewrites until it does, with a plain check in
 is deleted when that lands. The checks cover the parameters that email a post
 or take HTML as its content, those that re-render a post or convert it to
 Lexical, code injection and mobiledoc in a post, page or tag write, and the
-scopes a post's includes and sorts need. A related object needs its own scope,
-and how a post performed needs `post:read_stats`. When an app names no
+scopes a post's includes and sorts need. A related object needs no scope, as
+Ghost returns only the fields that name it to an app without `read` on its
+resource, and how a post performed needs `post:read_stats`. When an app names no
 `include` on a post or page request, the bridge names the includes it may
 have, as Ghost's defaults include how a post performed. It does so whatever
 `fields` says, as Ghost honours `fields` only on a read, and only when it

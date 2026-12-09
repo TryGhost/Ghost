@@ -19,8 +19,6 @@ import { isRecord, type FetchMethod } from './rules.ts';
  * - Publishing: a write can publish, unpublish or schedule a post, or change who can read it
  *   (`visibility`, `tiers`), without the publisher confirming. Publishing a scheduled post
  *   that has a newsletter sends its email.
- * - Staff emails: `GET /users/` returns every staff user's email, and so does `authors` on
- *   every post. The bridge adds `authors` to post and page requests that name no `include`.
  * - Filters: `filter` is sent as written. It can filter on related objects the app has no
  *   scope for (`tags.visibility:internal` without `tag:read`) and can be used to guess at
  *   `authors.email`.
