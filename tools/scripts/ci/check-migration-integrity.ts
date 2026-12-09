@@ -185,8 +185,7 @@ function checkOrphanedFolders(safeVersion: SafeVersion): string | null {
   if (orphaned.length > 0) {
     return (
       `Migration folders exceed package.json version (${safeVersion.raw}, safe: ${safeVersion.safe}): ${orphaned.join(', ')}\n` +
-      'Run `pnpm gx generate migration <slug>` from the repository root (tools/gx/create-migration.ts handles the version bump automatically), ' +
-      'or manually bump package.json to the next minor rc.'
+      'Unreleased migrations belong in versions/next. Move the migrations in these folders there and delete the folders.'
     );
   }
   return null;
