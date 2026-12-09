@@ -36,16 +36,16 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@lexical/list": "0.13.1",
-    "@lexical/rich-text": "0.13.1",
-    "@lexical/utils": "0.13.1",
+    "@lexical/list": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
+    "@lexical/utils": "0.54.0",
     "@tryghost/kg-default-nodes": "workspace:~",
-    "lexical": "0.13.1"
+    "lexical": "0.54.0"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
-    "@lexical/headless": "0.13.1",
-    "@lexical/link": "0.13.1",
+    "@lexical/headless": "0.54.0",
+    "@lexical/link": "0.54.0",
     "@typescript/native": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "eslint-plugin-ghost": "catalog:",
