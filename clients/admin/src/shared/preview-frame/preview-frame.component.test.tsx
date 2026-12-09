@@ -73,6 +73,19 @@ function probes(): Probe[] {
   return received;
 }
 
+// The places on the page a frame has told Admin it was scrolled to
+function scrollReports(): number[] {
+  const reported: number[] = [];
+  const listener = (event: MessageEvent<{ type?: string; y?: number } | null>) => {
+    if (event.data?.type === 'scroll' && typeof event.data.y === 'number') {
+      reported.push(event.data.y);
+    }
+  };
+  window.addEventListener('message', listener);
+  onTestFinished(() => window.removeEventListener('message', listener));
+  return reported;
+}
+
 function configureRenderer(embedPreviewUrl: string | undefined) {
   const config = configResponse();
   config.config.security = { embedPreviewUrl };
@@ -646,15 +659,13 @@ describe('IframeBuffering', () => {
 
   it('shows the next page once it has loaded, where the last one was scrolled to', async () => {
     const received = probes();
+    const reported = scrollReports();
     const tall = '<div style="height: 5000px"></div>';
     const first = { html: page(tall, 'window.scrollTo(0, 400);'), pageUrl: SITE_URL };
     const screen = await renderInApp(<IframeBuffering content={first} siteUrl={SITE_URL} />);
 
     await expect.poll(() => received.length).toBe(1);
-    // The helper reports scrolling a moment after it stops
-    await new Promise((resolve) => {
-      setTimeout(resolve, 400);
-    });
+    await expect.poll(() => reported).toContain(400);
 
     const second = { html: page(tall), pageUrl: SITE_URL };
     await screen.rerender(
@@ -807,6 +818,7 @@ describe('IframeBuffering', () => {
 
   it("keeps the place on the page it's showing when new content is for the same page", async () => {
     const received = probes();
+    const reported = scrollReports();
     const tall = '<div style="height: 5000px"></div>';
     const content = (extra = '') => ({ html: page(tall, extra), pageUrl: `${SITE_URL}a/` });
     const buffering = (document: { html: string; pageUrl: string }) => (
@@ -814,9 +826,7 @@ describe('IframeBuffering', () => {
     );
     const screen = await renderInApp(buffering(content('window.scrollTo(0, 400);')));
     await expect.poll(() => received.length).toBe(1);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 400);
-    });
+    await expect.poll(() => reported).toContain(400);
 
     await screen.rerender(<InAppProviders>{buffering(content())}</InAppProviders>);
 
