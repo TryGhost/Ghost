@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHookWithProviders } from '../../../src/test/test-utils';
 import { useGetPrivateSiteGrant } from '../../../src/api/private-site-grants';
+import { useEditSettings, useRegenerateAccessCode } from '../../../src/api/settings';
 import { APIError } from '../../../src/utils/errors';
 import { withMockFetch } from '../../utils/mock-fetch';
 
@@ -71,6 +72,44 @@ describe('useGetPrivateSiteGrant', () => {
       vi.setSystemTime(NOW + 31_000);
       await result.current();
       expect(mock.calls).toHaveLength(2);
+    });
+  });
+
+  it.each([
+    [
+      'settings are saved',
+      () => {
+        const { mutateAsync } = useEditSettings();
+        return () => mutateAsync([{ key: 'password', value: 'new-code' }]);
+      },
+    ],
+    [
+      'the access code is regenerated',
+      () => {
+        const { mutateAsync } = useRegenerateAccessCode();
+        return () => mutateAsync(null);
+      },
+    ],
+  ])('requests a new grant once %s', async (_name, useSave) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+
+    await withMockFetch(grantResponse('grant-1', NOW + 10 * 60_000), async (mock) => {
+      const { result } = renderHookWithProviders(
+        () => ({ getGrant: useGetPrivateSiteGrant(), save: useSave() }),
+        { queryClient: new QueryClient() },
+      );
+
+      await result.current.getGrant();
+      await result.current.getGrant();
+      expect(mock.calls).toHaveLength(1);
+
+      await result.current.save();
+      await result.current.getGrant();
+      expect(mock.calls.map((call: [string]) => call[0].replace(/\?.*$/, ''))).toEqual([
+        'http://localhost:3000/ghost/api/admin/settings/private_site_grants/',
+        expect.stringMatching(/\/settings\/(?:access_code\/regenerate\/)?$/),
+        'http://localhost:3000/ghost/api/admin/settings/private_site_grants/',
+      ]);
     });
   });
 
