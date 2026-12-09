@@ -66,8 +66,8 @@ describe('Admin 7 frame top bar', () => {
     });
     await renderAdminApp('/tags', framed());
 
-    await expect.element(adminFrameScreen.stat('Members')).toHaveTextContent(/1,000/);
-    await expect.element(adminFrameScreen.stat('MRR')).toHaveTextContent(/\$937/);
+    await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/1,000/);
+    await expect.element(adminFrameScreen.stat('MRR')).toMatchTextContent(/\$937/);
     // Only the current totals are needed, so only today's history is asked for
     expect(memberCount.lastRequest?.url).toContain('date_from=');
   });
@@ -87,7 +87,7 @@ describe('Admin 7 frame top bar', () => {
       }),
     );
 
-    await expect.element(adminFrameScreen.stat('Members')).toHaveTextContent(/5/);
+    await expect.element(adminFrameScreen.stat('Members')).toMatchTextContent(/5/);
     await expect.element(adminFrameScreen.stat('MRR')).not.toBeInTheDocument();
     expect(mrr.requests).toHaveLength(0);
   });
@@ -100,7 +100,7 @@ describe('Admin 7 frame top bar', () => {
     fakeTinybirdPipe('api_active_visitors', [{ active_visitors: 12 }]);
     await renderAdminApp('/tags', framed({ boot: webAnalyticsBootOverrides() }));
 
-    await expect.element(adminFrameScreen.stat('Online')).toHaveTextContent(/12 Online/i);
+    await expect.element(adminFrameScreen.stat('Online')).toMatchTextContent(/12 Online/i);
   });
 
   it('leaves Online out when web analytics is off', async () => {

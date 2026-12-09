@@ -229,7 +229,7 @@ describe('Checkout settings', () => {
     const type = page.getByRole('dialog', { name: 'New custom field' }).getByRole('combobox', {
       name: 'Type',
     });
-    await expect.element(type).toHaveTextContent('Phone');
+    await expect.element(type).toMatchTextContent('Phone');
     await expect.element(type).toBeDisabled();
   });
 
@@ -327,7 +327,7 @@ describe('Checkout settings', () => {
     await page.getByRole('option', { name: 'Add custom field' }).click();
     await expect.element(form.getByLabelText('Name')).toHaveValue('Phone');
     await form.getByRole('button', { name: 'Save' }).click();
-    await expect.element(picker).toHaveTextContent('Phone');
+    await expect.element(picker).toMatchTextContent('Phone');
 
     await picker.click();
     await page.getByRole('option', { name: 'Add custom field' }).click();
@@ -486,7 +486,7 @@ describe('Checkout settings', () => {
 
     await expect
       .element(form.getByRole('alert'))
-      .toHaveTextContent('An unexpected error occurred, please try again.');
+      .toMatchTextContent('An unexpected error occurred, please try again.');
     expect(form.getByText(/ER_LOCK_DEADLOCK/).all()).toHaveLength(0);
   });
 
@@ -587,7 +587,7 @@ describe('Checkout settings', () => {
     await expect.element(name).toBeVisible();
 
     finishSaving();
-    await expect.element(picker).toHaveTextContent('Work phone');
+    await expect.element(picker).toMatchTextContent('Work phone');
   });
 
   // Enter saves the form only from where a name is typed. On a button it does what the button
@@ -612,7 +612,7 @@ describe('Checkout settings', () => {
     await userEvent.keyboard('{Enter}');
 
     await expect.element(form).not.toBeInTheDocument();
-    await expect.element(picker).toHaveTextContent('Select...');
+    await expect.element(picker).toMatchTextContent('Select...');
     expect(createApi.requests).toHaveLength(0);
   });
 
@@ -765,13 +765,13 @@ describe('Checkout settings', () => {
     it('allows purchases in every country once "All countries" is chosen', async () => {
       const { modal, saveApi } = await openEverySetting();
       const countries = modal.getByRole('combobox', { name: 'Allow purchases in' });
-      await expect.element(countries).toHaveTextContent('United Kingdom');
+      await expect.element(countries).toMatchTextContent('United Kingdom');
 
       await countries.click();
       await page.getByRole('option', { name: 'All countries' }).click();
       // A single answer, so the list closes.
       await expect.element(page.getByRole('listbox')).not.toBeInTheDocument();
-      await expect.element(countries).toHaveTextContent('All countries');
+      await expect.element(countries).toMatchTextContent('All countries');
 
       await modal.getByRole('button', { name: 'Save' }).click();
       await expect.poll(() => saveApi.lastRequest?.body).toBeDefined();
@@ -791,7 +791,7 @@ describe('Checkout settings', () => {
       await userEvent.fill(page.getByPlaceholder('Search countries...'), 'Canada');
       await page.getByRole('option', { name: 'Canada', exact: true }).click();
       await userEvent.keyboard('{Escape}');
-      await expect.element(countries).toHaveTextContent('Canada');
+      await expect.element(countries).toMatchTextContent('Canada');
 
       await modal.getByRole('button', { name: 'Save' }).click();
       await expect
@@ -808,7 +808,7 @@ describe('Checkout settings', () => {
       await countries.click();
       await page.getByRole('option', { name: 'All countries' }).click();
       await userEvent.keyboard('{Escape}');
-      await expect.element(countries).toHaveTextContent('United Kingdom');
+      await expect.element(countries).toMatchTextContent('United Kingdom');
 
       await modal.getByRole('button', { name: 'Save' }).click();
       await expect

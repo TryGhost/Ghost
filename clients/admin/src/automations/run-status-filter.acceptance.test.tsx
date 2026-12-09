@@ -57,7 +57,7 @@ describe('Automation run status filtering', () => {
     );
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(entries()).toHaveTextContent('1,432');
+    await expect.element(entries()).toMatchTextContent('1,432');
     for (const [label, status] of [
       ['Completed', 'completed'],
       ['Stopped', 'exited_early'],
@@ -65,23 +65,23 @@ describe('Automation run status filtering', () => {
     ]) {
       await statusCard(label).click();
       await expect.element(statusCard(label)).toHaveAttribute('aria-pressed', 'true');
-      await expect.element(runsRegion()).toHaveTextContent(`${status} member`);
+      await expect.element(runsRegion()).toMatchTextContent(`${status} member`);
       await expect.element(statusCard('Completed')).toHaveAccessibleDescription('1,260');
     }
     await statusCard('In progress').click();
     await expect.element(statusCard('In progress')).toHaveAttribute('aria-pressed', 'false');
-    await expect.element(entries()).toHaveTextContent('1,432');
+    await expect.element(entries()).toMatchTextContent('1,432');
     await expect(runsRegion().getByText('Noah Bennett', { exact: true })).toHaveCount(1);
     expect(summary.requests).toHaveLength(1);
     expect(all.requests).toHaveLength(2);
     await close();
     await open();
-    await expect.element(entries()).toHaveTextContent('1,432');
+    await expect.element(entries()).toMatchTextContent('1,432');
     expect(summary.requests).toHaveLength(1);
     // Returning to a previous filter must fetch again rather than reuse its old result.
     await statusCard('Completed').click();
-    await expect.element(entries()).toHaveTextContent('1,432');
-    await expect.element(runsRegion()).toHaveTextContent('completed member');
+    await expect.element(entries()).toMatchTextContent('1,432');
+    await expect.element(runsRegion()).toMatchTextContent('completed member');
     expect(summary.requests).toHaveLength(1);
     expect(filteredRequests[1].requests).toHaveLength(2);
   });
@@ -106,7 +106,7 @@ describe('Automation run status filtering', () => {
     );
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(runsRegion()).toHaveTextContent('Noah Bennett');
+    await expect.element(runsRegion()).toMatchTextContent('Noah Bennett');
     await expect.element(entries().getByRole('figure')).toBeInTheDocument();
     const height = runsRegion().element().getBoundingClientRect().height;
     const chart = entries().getByRole('figure').element();
@@ -114,9 +114,9 @@ describe('Automation run status filtering', () => {
       await statusCard('Completed').click();
       await expect
         .element(runsRegion().getByRole('status'))
-        .toHaveTextContent('Updating automation runs');
+        .toMatchTextContent('Updating automation runs');
       await expect.element(runsRegion()).toHaveAttribute('aria-busy', 'true');
-      await expect.element(runsRegion()).toHaveTextContent('Noah Bennett');
+      await expect.element(runsRegion()).toMatchTextContent('Noah Bennett');
       expect(runsRegion().element().getBoundingClientRect().height).toBeCloseTo(height, 0);
       expect(entries().getByRole('figure').element()).toBe(chart);
       await expect.element(statusCard('Completed')).toHaveAccessibleDescription('1,260');
@@ -124,8 +124,8 @@ describe('Automation run status filtering', () => {
     } finally {
       finish();
     }
-    await expect.element(runsRegion()).toHaveTextContent('Filtered member');
-    await expect.element(runsRegion()).not.toHaveTextContent('Noah Bennett');
+    await expect.element(runsRegion()).toMatchTextContent('Filtered member');
+    await expect.element(runsRegion()).not.toMatchTextContent('Noah Bennett');
     await expect.element(runsRegion()).toHaveAttribute('aria-busy', 'false');
     await expect.element(runsRegion().getByRole('status')).not.toBeInTheDocument();
   });
@@ -148,10 +148,10 @@ describe('Automation run status filtering', () => {
     await expect.element(statusCard('Completed')).toHaveFocus();
     await userEvent.keyboard(' ');
     await expect.element(statusCard('Completed')).toHaveAttribute('aria-pressed', 'true');
-    await expect.element(runsRegion()).toHaveTextContent('Keyboard member');
+    await expect.element(runsRegion()).toMatchTextContent('Keyboard member');
     await userEvent.keyboard('{Enter}');
     await expect.element(statusCard('Completed')).toHaveAttribute('aria-pressed', 'false');
-    await expect.element(runsRegion().getByRole('status')).toHaveTextContent('No members yet');
+    await expect.element(runsRegion().getByRole('status')).toMatchTextContent('No members yet');
   });
 
   it('allows zero-count cards to show no matches and clear the filter', async () => {
@@ -171,12 +171,12 @@ describe('Automation run status filtering', () => {
     });
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('0');
+    await expect.element(statusCard('Completed')).toMatchTextContent('0');
     await statusCard('Completed').click();
-    await expect.element(runsRegion().getByRole('status')).toHaveTextContent('No members match');
+    await expect.element(runsRegion().getByRole('status')).toMatchTextContent('No members match');
     await expect.element(statusCard('Completed')).toHaveAttribute('aria-pressed', 'true');
     await statusCard('Completed').click();
-    await expect.element(runsRegion().getByRole('status')).toHaveTextContent('No members yet');
+    await expect.element(runsRegion().getByRole('status')).toMatchTextContent('No members yet');
   });
 
   it('refetches a failed filter on reselection and supports explicit retry while idle', async () => {
@@ -194,9 +194,9 @@ describe('Automation run status filtering', () => {
     await renderAdminApp('/automations/first', flags);
     await open();
     await statusCard('Completed').click();
-    await expect.element(runsRegion().getByRole('alert')).toHaveTextContent('Could not load runs');
+    await expect.element(runsRegion().getByRole('alert')).toMatchTextContent('Could not load runs');
     await statusCard('Completed').click();
-    await expect.element(runsRegion().getByRole('status')).toHaveTextContent('No members yet');
+    await expect.element(runsRegion().getByRole('status')).toMatchTextContent('No members yet');
     await statusCard('Completed').click();
     await expect.element(runsRegion().getByRole('alert')).toBeVisible();
     expect(request.requests).toHaveLength(2);
@@ -206,7 +206,7 @@ describe('Automation run status filtering', () => {
       filteredRunsResponse('completed', 'Recovered member'),
     );
     await runsRegion().getByRole('button', { name: 'Retry' }).click();
-    await expect.element(runsRegion()).toHaveTextContent('Recovered member');
+    await expect.element(runsRegion()).toMatchTextContent('Recovered member');
     expect(retry.requests).toHaveLength(1);
     await expect.element(statusCard('Completed')).toHaveAttribute('aria-pressed', 'true');
   });

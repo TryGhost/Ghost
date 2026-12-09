@@ -1632,15 +1632,15 @@ jobs:
           path: ${{ steps.app_name.outputs.root }}/playwright-report
           retention-days: 30
 
-      # Vitest Browser Mode apps (e.g. clients/admin) save failure screenshots
-      # into __screenshots__/ directories next to the specs, not a
-      # playwright-report; upload them so failures are debuggable from CI.
+      # Vitest 5 saves failure screenshots under its hidden artifact directory,
+      # not a playwright-report; upload them so failures are debuggable from CI.
       - name: Upload failure screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.app_name.outputs.name }}-failure-screenshots-${{ matrix.shardIndex }}
-          path: ${{ steps.app_name.outputs.root }}/**/__screenshots__/**
+          path: ${{ steps.app_name.outputs.root }}/.vitest/attachments/failure-screenshots
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 30
 

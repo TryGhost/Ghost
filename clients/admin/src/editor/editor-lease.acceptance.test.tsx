@@ -263,7 +263,7 @@ describe('Post editor lease', () => {
       await sidebar.getByRole('button', { name: 'Take over' }).click();
       await expect
         .element(takeoverDialog())
-        .toHaveTextContent(
+        .toMatchTextContent(
           'Taking over will stop Alex from editing, and they may lose unsaved content.',
         );
       await confirmTakeover();
@@ -359,10 +359,10 @@ describe('Post editor lease', () => {
       await expect.element(card()).not.toBeInTheDocument();
 
       await avatar().click();
-      await expect.element(card()).toHaveTextContent('Alex Smith is editing this post.');
+      await expect.element(card()).toMatchTextContent('Alex Smith is editing this post.');
       await expect
         .element(card())
-        .not.toHaveTextContent(
+        .not.toMatchTextContent(
           'Taking over will stop Alex from editing, and they may lose unsaved content.',
         );
     });
@@ -478,7 +478,7 @@ describe('Post editor lease', () => {
 
       await userEvent.keyboard('x');
 
-      await expect.element(card()).toHaveTextContent('Alex Smith is editing this post.');
+      await expect.element(card()).toMatchTextContent('Alex Smith is editing this post.');
       await expect.element(editorScreen.titleInput()).toHaveValue('Published example');
     });
 
@@ -494,7 +494,7 @@ describe('Post editor lease', () => {
       await card().getByRole('button', { name: 'Take over' }).click();
       await expect
         .element(takeoverDialog())
-        .toHaveTextContent(
+        .toMatchTextContent(
           'Taking over will stop Alex from editing, and they may lose unsaved content.',
         );
       expect(asked(polls.requests)).not.toContain('take');
@@ -515,7 +515,7 @@ describe('Post editor lease', () => {
       expect(reads.requests.length).toBeGreaterThan(readsBefore);
       await expect
         .element(card().getByRole('status'))
-        .toHaveTextContent('You’re now editing this post.');
+        .toMatchTextContent('You’re now editing this post.');
       // Reloading the editor can return focus to its new writing surface.
       editorScreen.titleInput().element().focus();
       await expect.element(editorScreen.titleInput()).toHaveFocus();
@@ -527,13 +527,13 @@ describe('Post editor lease', () => {
       });
       await expect
         .element(card().getByRole('status'))
-        .toHaveTextContent('You’re now editing this post.');
+        .toMatchTextContent('You’re now editing this post.');
       await expect.element(card()).not.toBeInTheDocument();
       const editing = page.getByRole('button', { name: 'You are editing this post', exact: true });
       await userEvent.hover(editing);
       await expect
         .element(page.getByRole('tooltip'))
-        .toHaveTextContent('You are editing this post.');
+        .toMatchTextContent('You are editing this post.');
     });
 
     it('shows success while the previous editor remains present', async () => {
@@ -550,7 +550,7 @@ describe('Post editor lease', () => {
 
       await expect
         .element(card(), { timeout: 14_000 })
-        .toHaveTextContent('You’re now editing this post.');
+        .toMatchTextContent('You’re now editing this post.');
       await expect.element(card()).toBeVisible();
       await expect
         .element(page.getByRole('button', { name: 'You are editing this post', exact: true }))
@@ -611,7 +611,7 @@ describe('Post editor lease', () => {
 
       await expect.element(editorScreen.titleInput()).toHaveValue('Saved by Alex');
       await expect.poll(canvasLocked).toBe(false);
-      await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Alex’s caption');
+      await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Alex’s caption');
       expect(editorScreen.scrollPane().scrollTop).toBe(1200);
     });
 
@@ -760,7 +760,7 @@ describe('Post editor lease', () => {
     await expect.poll(canvasLocked, { timeout: 7_000 }).toBe(false);
     await expect
       .element(card().getByRole('status'))
-      .toHaveTextContent('You’re now editing this post.');
+      .toMatchTextContent('You’re now editing this post.');
   });
 
   it('puts back what was typed, and locks, when someone else began a moment earlier', async () => {
@@ -777,8 +777,8 @@ describe('Post editor lease', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('Published example');
     await expect.poll(canvasLocked).toBe(true);
     // Said without being asked, since the writer saw their words go.
-    await expect.element(card()).toHaveTextContent('Alex Smith is editing this post.');
-    await expect.element(card()).toHaveTextContent('so what you typed was not kept');
+    await expect.element(card()).toMatchTextContent('Alex Smith is editing this post.');
+    await expect.element(card()).toMatchTextContent('so what you typed was not kept');
   });
 
   it('keeps the first edit, and offers a reload, when the post had moved on unseen', async () => {
@@ -795,7 +795,7 @@ describe('Post editor lease', () => {
     const notice = page.getByTestId(editorLeaseOutdated);
     await expect
       .element(notice)
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Someone saved a newer version of this post. Your unsaved changes are from an older one.',
       );
     await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
@@ -902,8 +902,8 @@ describe('Post editor lease', () => {
       state.other = OTHER_USER;
       pollNow();
       // Said without being asked.
-      await expect.element(card()).toHaveTextContent('Alex Smith took over editing this post.');
-      await expect.element(card()).toHaveTextContent('Your unsaved changes are still here.');
+      await expect.element(card()).toMatchTextContent('Alex Smith took over editing this post.');
+      await expect.element(card()).toMatchTextContent('Your unsaved changes are still here.');
       return { reads, polls, state };
     }
 
@@ -924,9 +924,11 @@ describe('Post editor lease', () => {
 
       await userEvent.hover(avatar());
 
-      await expect.element(card()).toHaveTextContent('Alex Smith is editing this post.');
-      await expect.element(card()).not.toHaveTextContent('Alex Smith took over editing this post.');
-      await expect.element(card()).toHaveTextContent('Your unsaved changes are still here.');
+      await expect.element(card()).toMatchTextContent('Alex Smith is editing this post.');
+      await expect
+        .element(card())
+        .not.toMatchTextContent('Alex Smith took over editing this post.');
+      await expect.element(card()).toMatchTextContent('Your unsaved changes are still here.');
       await expect.element(card().getByRole('button', { name: 'Copy content' })).toBeVisible();
     });
 
@@ -952,7 +954,7 @@ describe('Post editor lease', () => {
       const notice = page.getByTestId(editorLeaseOutdated);
       await expect
         .element(notice, { timeout: 8_000 })
-        .toHaveTextContent(
+        .toMatchTextContent(
           'Someone saved a newer version of this post. Your unsaved changes are from an older one.',
         );
       expect(canvasLocked()).toBe(true);
@@ -1040,7 +1042,7 @@ describe('Post editor lease', () => {
     await expect.poll(() => polls.requests.length).toBeGreaterThan(0);
     expect(canvasLocked()).toBe(false);
     await userEvent.type(editorScreen.body(), ' and more');
-    await expect.element(editorScreen.body()).toHaveTextContent('First words and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words and more');
     answer();
   });
 

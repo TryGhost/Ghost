@@ -38,7 +38,7 @@ describe('Posts list filters', () => {
     await renderAdminApp('/posts?type=draft');
 
     await expect.element(postsListScreen.filterBar()).toBeVisible();
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Draft posts');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Draft posts');
   });
 
   it('searches tags by name before selecting a post filter', async () => {
@@ -60,7 +60,7 @@ describe('Posts list filters', () => {
     await expect(tagsApi).toHaveSentFilter("tags.name:~'Halloween'");
     await expect(postsListScreen.filterValueOption('News')).toHaveCount(0);
     await postsListScreen.filterValueOption('Halloween').click();
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Halloween');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Halloween');
     await expect.poll(currentRoute).toBe('/posts?tag=halloween');
   });
 
@@ -75,7 +75,7 @@ describe('Posts list filters', () => {
     await renderAdminApp('/posts?tag=engineering');
 
     // The URL carries a slug; the chip has to read as the tag's name.
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Engineering');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Engineering');
   });
 
   // Isolated behind a slug-matching endpoint like the tag case: `fakeUsers`
@@ -88,14 +88,14 @@ describe('Posts list filters', () => {
     });
     await renderAdminApp('/posts?author=ada');
 
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Ada Lovelace');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Ada Lovelace');
   });
 
   it('hydrates several types into one chip', async () => {
     fakePosts([]);
     await renderAdminApp('/posts?type=draft,published');
 
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('2 selected');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('2 selected');
     await expect.poll(currentRoute).toBe('/posts?type=draft,published');
   });
 
@@ -117,7 +117,7 @@ describe('Posts list filters', () => {
     await postsListScreen.addFilterButton().click();
     await postsListScreen.filterFieldOption('Featured').click();
 
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent(/Post\s*is\s*Featured/);
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent(/Post\s*is\s*Featured/);
     await expect.poll(currentRoute).toBe('/posts?type=published&featured=true');
   });
 
@@ -136,8 +136,8 @@ describe('Posts list filters', () => {
     fakePosts([]);
     await renderAdminApp('/posts?type=featured');
 
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Featured');
-    await expect.element(postsListScreen.filterBar()).not.toHaveTextContent('Unknown');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Featured');
+    await expect.element(postsListScreen.filterBar()).not.toMatchTextContent('Unknown');
     await expect.poll(currentRoute).toBe('/posts?type=featured');
   });
 
@@ -150,8 +150,8 @@ describe('Posts list filters', () => {
     fakeAdminEndpoint('GET', /^\/tags\/\?.*slug/, { tags: [] });
     await renderAdminApp('/posts?tag=deleted-tag');
 
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Unknown tag');
-    await expect.element(postsListScreen.filterBar()).not.toHaveTextContent('Select');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Unknown tag');
+    await expect.element(postsListScreen.filterBar()).not.toMatchTextContent('Select');
     await expect.poll(currentRoute).toBe('/posts?tag=deleted-tag');
   });
 
@@ -159,7 +159,7 @@ describe('Posts list filters', () => {
     fakePosts([]);
     await renderAdminApp('/posts?type=bogus');
 
-    await expect.element(postsListScreen.filterBar()).toHaveTextContent('Unknown type');
+    await expect.element(postsListScreen.filterBar()).toMatchTextContent('Unknown type');
     await expect.poll(currentRoute).toBe('/posts?type=bogus');
   });
 
@@ -182,14 +182,14 @@ describe('Posts list filters', () => {
       fakePosts([post({ title: 'One', status: 'published' })]);
       await renderAdminApp('/posts');
 
-      await expect.element(postsListScreen.sortButton()).toHaveTextContent('Newest first');
+      await expect.element(postsListScreen.sortButton()).toMatchTextContent('Newest first');
     });
 
     it('names the order from the URL', async () => {
       fakePosts([post({ title: 'One', status: 'published' })]);
       await renderAdminApp('/posts?order=updated_at+desc');
 
-      await expect.element(postsListScreen.sortButton()).toHaveTextContent('Recently updated');
+      await expect.element(postsListScreen.sortButton()).toMatchTextContent('Recently updated');
     });
 
     it('writes the chosen order to the URL', async () => {

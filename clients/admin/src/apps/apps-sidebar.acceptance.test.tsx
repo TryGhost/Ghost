@@ -385,7 +385,7 @@ describe('Apps in the sidebar', () => {
     await appsScreen.sidebarLink().hover();
     await expect.poll(() => getComputedStyle(pin.element().parentElement!).opacity).toBe('0');
     await pin.hover();
-    await expect.element(page.getByRole('tooltip')).toHaveTextContent('Only 3 apps fit');
+    await expect.element(page.getByRole('tooltip')).toMatchTextContent('Only 3 apps fit');
     // Playwright won't click a disabled control unless forced
     await pin.click({ force: true });
     await expect.poll(listedApps).toEqual(['App 1', 'App 2', 'App 3', 'App 4']);
