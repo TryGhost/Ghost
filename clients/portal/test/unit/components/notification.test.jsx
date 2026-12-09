@@ -21,6 +21,7 @@ describe('Notification', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
   });
 
   test('remounts notification content when notification count changes', async () => {
@@ -253,5 +254,32 @@ describe('Notification', () => {
       expect(getByText('Gift could not be redeemed')).toBeInTheDocument();
       expect(getByText('This gift has expired.')).toBeInTheDocument();
     });
+  });
+
+  test('opens sign-in in the site page when retry is clicked after a failed sign-in', async () => {
+    NotificationParser.mockReturnValue({ type: 'signin', status: 'error', autoHide: false });
+    vi.stubGlobal('location', { href: 'https://example.com/post/' });
+
+    const { getByText } = render(
+      <AppContext.Provider
+        value={{
+          site: { url: 'https://example.com/', title: 'Example Site' },
+          member: null,
+          brandColor: '#000000',
+          showPopup: false,
+          doAction: vi.fn(),
+          notification: null,
+        }}
+      >
+        <Notification />
+      </AppContext.Provider>,
+    );
+
+    await waitFor(() => {
+      expect(getByText('Click here to retry')).toBeInTheDocument();
+    });
+    fireEvent.click(getByText('Click here to retry'));
+
+    expect(window.location.href).toBe('https://example.com/#/portal/signin');
   });
 });

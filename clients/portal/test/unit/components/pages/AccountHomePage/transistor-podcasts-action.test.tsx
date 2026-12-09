@@ -1,3 +1,5 @@
+import { fireEvent } from '@testing-library/react';
+import { vi } from 'vitest';
 import { render } from '../../../../utils/test-utils';
 import TransistorPodcastsAction from '../../../../../src/components/pages/AccountHomePage/components/transistor-podcasts-action';
 
@@ -49,11 +51,32 @@ describe('TransistorPodcastsAction', () => {
     expect(link.getAttribute('href')).toBe(`https://partner.transistor.fm/ghost/${TEST_UUID}`);
   });
 
-  test('Manage link opens in the parent browsing context', () => {
-    const { getByText } = setup({ hasPodcasts: true, memberUuid: TEST_UUID });
-    const link = getByText('Manage');
-    expect(link.getAttribute('target')).toBe('_parent');
-    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  describe('Manage link click', () => {
+    beforeEach(() => {
+      vi.stubGlobal('location', { href: 'https://example.com/' });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    test('opens the Transistor URL in the site page on a plain click', () => {
+      const { getByText } = setup({ hasPodcasts: true, memberUuid: TEST_UUID });
+
+      fireEvent.click(getByText('Manage'));
+
+      expect(window.location.href).toBe(`https://partner.transistor.fm/ghost/${TEST_UUID}`);
+    });
+
+    test('leaves a modified click to the browser', () => {
+      const { getByText } = setup({ hasPodcasts: true, memberUuid: TEST_UUID });
+      const link = getByText('Manage');
+      link.addEventListener('click', (e) => e.preventDefault());
+
+      fireEvent.click(link, { metaKey: true });
+
+      expect(window.location.href).toBe('https://example.com/');
+    });
   });
 
   test('Manage link uses a custom https URL template', () => {
