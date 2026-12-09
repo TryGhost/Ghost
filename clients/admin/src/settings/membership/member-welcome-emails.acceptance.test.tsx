@@ -2,7 +2,6 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent, type Locator } from 'vitest/browser';
 
 import {
-  PREVIEW_RENDERER_ORIGIN,
   configResponse,
   currentRoute,
   fakeAdminEndpoint,
@@ -232,7 +231,8 @@ describe('Member welcome emails', () => {
       await expect.element(previewFrame).toBeVisible();
       await expect(settingsScreen.welcomeEmailPreviewLoading()).toHaveCount(0);
       const iframe = previewFrame.element() as HTMLIFrameElement;
-      expect(iframe.dataset.renderer).toBe(PREVIEW_RENDERER_ORIGIN);
+      // On another origin, so its document isn't available here
+      expect(iframe.contentDocument).toBeNull();
 
       // Measured independently, the same email in a frame on Admin's origin
       const documentHeight = await measureDocumentHeight(longEmail, iframe.clientWidth);

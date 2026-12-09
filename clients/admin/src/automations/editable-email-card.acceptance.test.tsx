@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
-  PREVIEW_RENDERER_ORIGIN,
   fakeAdminEndpoint,
   renderAdminApp,
   servePreviewRenderer,
@@ -250,7 +249,8 @@ describe('Editable email cards', () => {
     await expect.element(previewFrame).toBeVisible();
     await expect(page.getByTestId('email-preview-loading')).toHaveCount(0);
     const iframe = previewFrame.element() as HTMLIFrameElement;
-    expect(iframe.dataset.renderer).toBe(PREVIEW_RENDERER_ORIGIN);
+    // On another origin, so its document isn't available here
+    expect(iframe.contentDocument).toBeNull();
     await expect.poll(() => iframe.clientHeight).toBeGreaterThan(600);
 
     // A link opens in a new tab, as from an email
