@@ -85,6 +85,7 @@
     "Copied": "Đã sao chép",
     "Copy": "Sao chép",
     "Copy link": "Sao chép liên kết",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Không thể tạo phiên cổng thanh toán Stripe",
     "Could not create Stripe checkout session": "Không thể tạo phiên thanh toán Stripe",
     "Could not sign in. Login link expired.": "Không thể đăng nhập. Liên kết đăng nhập hết hạn.",

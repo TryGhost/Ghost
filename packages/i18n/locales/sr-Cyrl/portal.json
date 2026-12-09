@@ -87,6 +87,7 @@
     "Copied": "",
     "Copy": "",
     "Copy link": "",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Није могуће креирати сесију Stripe портала наплате",
     "Could not create Stripe checkout session": "Није могуће креирати сесију плаћања помоћу Stripe-а",
     "Could not sign in. Login link expired.": "Није могуће пријавити се. Линк за пријаву је истекао.",

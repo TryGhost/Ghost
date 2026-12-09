@@ -87,6 +87,7 @@
     "Copied": "",
     "Copy": "",
     "Copy link": "",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "",
     "Could not create Stripe checkout session": "No s'ha pogut crear una sessió de pagament amb Stripe",
     "Could not sign in. Login link expired.": "No s'ha pogut iniciar sessió. L'enllaç d'inici de sessió ha expirat.",

@@ -124,7 +124,8 @@ const CopyIcon = () => (
 
 /** The gift link with Copy, as on the gift success page. */
 const ShareLink = ({ link }: { link: string }) => {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
+  const copied = copyState === 'copied';
   return (
     <div className="gh-portal-gift-checkout-section">
       <div className="gh-portal-gift-success-link">
@@ -133,17 +134,25 @@ const ShareLink = ({ link }: { link: string }) => {
         </span>
         <button
           className={'gh-portal-gift-success-copy' + (copied ? ' is-copied' : '')}
+          disabled={copyState === 'copying' || copied}
           type="button"
-          onClick={() => {
-            copyTextToClipboard(link);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
+          onClick={async () => {
+            setCopyState('copying');
+            if (!(await copyTextToClipboard(link))) {
+              setCopyState('failed');
+              return;
+            }
+            setCopyState('copied');
+            setTimeout(() => setCopyState('idle'), 2000);
           }}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? t('Copied') : t('Copy')}
         </button>
       </div>
+      {copyState === 'failed' && (
+        <p role="status">{t('Could not copy the gift link. Select and copy the link manually.')}</p>
+      )}
     </div>
   );
 };

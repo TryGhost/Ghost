@@ -270,3 +270,17 @@ test('marks a date change as immediate only when the buyer clicks Send now', asy
     }),
   );
 });
+
+test('leaves Copy available and explains manual copying when clipboard access fails', async () => {
+  const { findByRole, getByRole, queryByRole } = setup({
+    gift: { ...scheduledGift, state: 'bounced', link: 'https://example.com/gift/token' },
+    timezone: 'Europe/London',
+  });
+  fireEvent.click(getByRole('button', { name: 'Copy' }));
+
+  expect(await findByRole('status')).toHaveTextContent(
+    'Could not copy the gift link. Select and copy the link manually.',
+  );
+  expect(queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
+  expect(getByRole('button', { name: 'Copy' })).toBeEnabled();
+});

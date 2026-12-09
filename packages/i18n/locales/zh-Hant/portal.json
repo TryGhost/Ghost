@@ -85,6 +85,7 @@
     "Copied": "已複製",
     "Copy": "複製",
     "Copy link": "複製連結",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "無法建立 Stripe 帳務管理入口連線",
     "Could not create Stripe checkout session": "無法建立 Stripe 結帳的連線",
     "Could not sign in. Login link expired.": "無法登入。登入連結已過期。",

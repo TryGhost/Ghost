@@ -85,6 +85,7 @@
     "Copied": "已复制",
     "Copy": "复制",
     "Copy link": "复制链接",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "无法创建 Stripe 账单门户会话",
     "Could not create Stripe checkout session": "无法创建 Stripe 结账会话",
     "Could not sign in. Login link expired.": "无法登录。登录链接已过期。",

@@ -86,6 +86,7 @@
     "Copied": "Kopiert",
     "Copy": "Kopieren",
     "Copy link": "Link kopieren",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Es ist nicht möglich, eine Stripe-Abrechnungssitzung zu erstellen",
     "Could not create Stripe checkout session": "Zahlungsabwicklung über Stripe konnte nicht ausgeführt werden",
     "Could not sign in. Login link expired.": "Anmeldung nicht möglich. Der Anmelde-Link ist abgelaufen.",

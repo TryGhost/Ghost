@@ -88,6 +88,7 @@
     "Copied": "",
     "Copy": "",
     "Copy link": "",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "",
     "Could not create Stripe checkout session": "Не удалось создать сеанс оформления заказа через Stripe",
     "Could not sign in. Login link expired.": "Не удалось войти. Срок действия ссылки для входа истёк.",

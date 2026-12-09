@@ -86,6 +86,7 @@
     "Copied": "Αντιγράφηκε",
     "Copy": "Αντιγραφή",
     "Copy link": "Αντιγραφή συνδέσμου",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Δεν ήταν δυνατή η δημιουργία μιας συνεδρίας χρέωσης Stripe",
     "Could not create Stripe checkout session": "Δεν ήταν δυνατή η διεκπεραίωση της πληρωμής μέσω του Stripe",
     "Could not sign in. Login link expired.": "Δεν ήταν δυνατή η σύνδεση. Ο σύνδεσμος σύνδεσης έχει λήξει.",

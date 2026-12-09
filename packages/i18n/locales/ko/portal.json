@@ -85,6 +85,7 @@
     "Copied": "복사됨",
     "Copy": "복사",
     "Copy link": "링크 복사",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Stripe 결제 포털 세션을 생성할 수 없었어요",
     "Could not create Stripe checkout session": "Stripe 결제 세션을 생성할 수 없었어요",
     "Could not sign in. Login link expired.": "로그인할 수 없어요. 로그인 링크가 만료되었어요.",

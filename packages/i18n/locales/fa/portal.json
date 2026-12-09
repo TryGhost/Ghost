@@ -86,6 +86,7 @@
     "Copied": "کپی شد",
     "Copy": "کپی",
     "Copy link": "کپی پیوند",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "ایجاد نشست پورتال صورتحساب Stripe ناموفق بود",
     "Could not create Stripe checkout session": "ایجاد نشست پرداخت Stripe ناموفق بود",
     "Could not sign in. Login link expired.": "ورود انجام نشد. پیوند ورود منقضی شده است.",

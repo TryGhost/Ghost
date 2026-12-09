@@ -86,6 +86,7 @@
     "Copied": "Kopierad",
     "Copy": "Kopiera",
     "Copy link": "Kopiera länk",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Kunde inte skapa förbindelse med Stripes fakturaportal",
     "Could not create Stripe checkout session": "Kunde inte skapa session för Stripe-utcheckning",
     "Could not sign in. Login link expired.": "Kunde inte logga in. Inloggningslänken har slutat gälla.",

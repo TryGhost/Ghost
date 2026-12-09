@@ -90,6 +90,7 @@
     "Copied": "",
     "Copy": "",
     "Copy link": "",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "",
     "Could not create Stripe checkout session": "Stripe تعذر إنشاء جلسة دفع ",
     "Could not sign in. Login link expired.": ".تعذر تسجيل الدخول. رابط تسجيل الدخول منتهي الصلاحية",

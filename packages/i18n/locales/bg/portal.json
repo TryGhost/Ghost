@@ -86,6 +86,7 @@
     "Copied": "Копирано",
     "Copy": "Копиране",
     "Copy link": "Копирай линка",
+    "Could not copy the gift link. Select and copy the link manually.": "",
     "Could not create Stripe billing portal session": "Неуспешна сесия с платежната система Stripe",
     "Could not create Stripe checkout session": "Неуспешен опит за плащане чрез Stripe",
     "Could not sign in. Login link expired.": "Неуспешно влизане. Линкът е с изтекла валидност.",

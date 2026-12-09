@@ -93,6 +93,7 @@
     "Copy": "Button label to copy text to clipboard",
     "Copy link": "Button that copies a link to the clipboard: the post URL in the Portal share modal, or a link to a single comment in the comments menu",
     "Could not copy link": "Shown in the comments menu when copying a link to a comment fails",
+    "Could not copy the gift link. Select and copy the link manually.": "Portal gift delivery management: shown beside the gift link when the clipboard is unavailable.",
     "Could not create Stripe billing portal session": "Error message in Portal's data-attributes handler when the Stripe billing portal fails to open via a theme [data-members-manage-billing] element",
     "Could not create Stripe checkout session": "An error message indicating a problem with Stripe",
     "Could not sign in. Login link expired.": "Message when a login link has expired",
