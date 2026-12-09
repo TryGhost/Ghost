@@ -98,7 +98,7 @@ const WebOverview: React.FC<WebOverviewProps> = ({
                 </div>
               ) : (
                 <GhAreaChart
-                  className={'aspect-auto h-[240px] w-full'}
+                  className={'aspect-auto h-[240px] w-full analytics-phone:compact-chart-gutter'}
                   color="var(--chart-blue)"
                   data={chartData || []}
                   id="visitors"

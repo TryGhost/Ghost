@@ -113,7 +113,9 @@ const Kpis: React.FC<KpisProps> = ({ data, range }) => {
           </DropdownMenu>
           <div className="my-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
             <GhAreaChart
-              className={'-mb-3 aspect-auto h-[16vw] max-h-[320px] min-h-[180px] w-full'}
+              className={
+                '-mb-3 aspect-auto h-[16vw] max-h-[320px] min-h-[180px] w-full analytics-phone:compact-chart-gutter'
+              }
               color={currentMetric.color}
               data={chartData}
               id={currentMetric.dataKey}

@@ -288,7 +288,8 @@ const GrowthKPIs: React.FC<{
     );
   }
 
-  const areaChartClassname = '-mb-3 h-[16vw] max-h-[320px] w-full min-h-[180px]';
+  const areaChartClassname =
+    '-mb-3 h-[16vw] max-h-[320px] w-full analytics-phone:compact-chart-gutter min-h-[180px]';
 
   return (
     <Tabs defaultValue={validatedInitialTab} variant="kpis">

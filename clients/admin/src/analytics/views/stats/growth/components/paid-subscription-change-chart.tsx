@@ -427,7 +427,7 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
         {hasData ? (
           <div>
             <ChartContainer
-              className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[260px]"
+              className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[260px] analytics-phone:compact-chart-gutter"
               config={paidChangeChartConfig}
             >
               <Recharts.BarChart data={paidChangeChartData} stackOffset="sign">
