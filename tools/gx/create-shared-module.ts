@@ -154,6 +154,23 @@ function wireTypeScript(file: string, text: string, name: string) {
   ) {
     unexpected(file, 'valid TypeScript');
   }
+  if (file !== PACK) {
+    const namesInUse = new RegExp(
+      `\\b(?:${camel}|${pascal}|${pascal}Dependencies|${camel}Interface)\\b`,
+    );
+    // Check the original token text, including quoted keys, but not comments between tokens.
+    function checkName(node: ts.Node) {
+      if (ts.isToken(node)) {
+        const match = namesInUse.exec(node.getText(source));
+        if (match) {
+          throw new Error(`${file} already uses the name ${match[0]}. Choose another module name.`);
+        }
+      } else if (!ts.isJSDoc(node)) {
+        node.getChildren(source).forEach(checkName);
+      }
+    }
+    checkName(source);
+  }
   const additions: [number, string][] = [];
   function identifier(node: ts.Node | undefined, label: string) {
     return node && ts.isIdentifier(node) && node.text === label;
@@ -510,7 +527,6 @@ export function createSharedModule({ name, rootDir }: { name: string; rootDir: s
 }
 
 function generate(name: string, rootDir: string) {
-  const { camel, pascal } = names(name);
   for (const dir of [`${SHARED}/${name}`, `${TESTS}/${name}`]) {
     if (lstatSync(path.join(rootDir, dir), { throwIfNoEntry: false })) {
       throw new Error(`Shared module or test path already exists: ${dir}`);
@@ -528,14 +544,6 @@ function generate(name: string, rootDir: string) {
     }),
   );
   const read = (file: string) => inputs[file]!.source;
-  // The new names go into files that already declare others, so refuse a clash.
-  for (const file of [BOOTSTRAP, SITE_DEPENDENCIES, LEGACY_REGISTRY]) {
-    for (const identifier of [camel, pascal, `${pascal}Dependencies`, `${camel}Interface`]) {
-      if (new RegExp(`\\b${identifier}\\b`).test(read(file))) {
-        throw new Error(`${file} already uses the name ${identifier}. Choose another module name.`);
-      }
-    }
-  }
   // Work out and format every file before writing, so a failure leaves the checkout untouched.
   const files = templates(name);
   const ignored = spawnSync('git', ['check-ignore', '--', ...Object.keys(files)], {
