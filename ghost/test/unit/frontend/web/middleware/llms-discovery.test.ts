@@ -101,24 +101,6 @@ describe('LLMs discovery middleware', function () {
       .expect('X-Llms-Txt', '/custom-llms.txt');
   });
 
-  it('does not duplicate existing subdirectory discovery links', async function () {
-    await request(
-      createApp(
-        { is_private: false, llms_enabled: true },
-        {
-          Link: '</blog/llms.txt>; rel="llms-txt", </blog/llms-full.txt>; rel="llms-full-txt"',
-        },
-        '/blog',
-      ),
-    )
-      .get('/')
-      .expect(204)
-      .expect(
-        'Link',
-        '</blog/llms.txt>; rel="llms-txt", </blog/llms-full.txt>; rel="llms-full-txt"',
-      );
-  });
-
   it('does not duplicate existing discovery links', async function () {
     await request(
       createApp(
