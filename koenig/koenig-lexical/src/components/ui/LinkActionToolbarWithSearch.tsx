@@ -48,10 +48,12 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
 
             // the format toolbar goes below the selection when there's no room above it;
             // sit below the format toolbar then, rather than on top of it
+            let formatToolbarBelow = false;
             const formatToolbarElement = formatToolbarRef?.current;
             if (formatToolbarElement) {
                 const formatToolbarRect = formatToolbarElement.getBoundingClientRect();
                 if (formatToolbarRect.top > rangeRect.top) {
+                    formatToolbarBelow = true;
                     top = Math.max(top, formatToolbarRect.bottom + 10);
                 }
             }
@@ -69,7 +71,9 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
             const toolbarMaxHeight = (window.innerHeight / 100 * 30) + 54;
             const toolbarRect = toolbarElement.getBoundingClientRect();
 
-            if (scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
+            // near the end of the document the results would run past it, so go above the
+            // selection instead; unless the format toolbar already found no room up there
+            if (!formatToolbarBelow && scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
                 toolbarElement.style.top = `${rangeRect.top - toolbarRect.height - 55}px`;
             }
         });
@@ -85,6 +89,10 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
         const scrollElement = getScrollParent(anchorElem);
 
         window.addEventListener('resize', updateLinkToolbarPosition);
+        // the format toolbar follows the visual viewport, and this sits below it when flipped
+        const visualViewport = window.visualViewport;
+        visualViewport?.addEventListener('resize', updateLinkToolbarPosition);
+        visualViewport?.addEventListener('scroll', updateLinkToolbarPosition);
         if (scrollElement) {
             scrollElement.addEventListener('scroll', updateLinkToolbarPosition);
         }
@@ -95,6 +103,8 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
 
         return () => {
             window.removeEventListener('resize', updateLinkToolbarPosition);
+            visualViewport?.removeEventListener('resize', updateLinkToolbarPosition);
+            visualViewport?.removeEventListener('scroll', updateLinkToolbarPosition);
             if (scrollElement) {
                 scrollElement.removeEventListener('scroll', updateLinkToolbarPosition);
             }

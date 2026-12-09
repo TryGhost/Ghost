@@ -222,6 +222,42 @@ test.describe('Floating format toolbar', async () => {
             expect(before).toBeGreaterThan(1);
         });
 
+        test('keeps the link search on screen for a flipped selection near the end of the document', async function () {
+            await typeTextThenScroll();
+
+            // scroll to the end, then put a line at the top of the screen and select from it
+            // down to the middle, where results below would run past the end of the document
+            const {start, end} = await page.evaluate(() => {
+                const scroller = document.querySelector('.h-full.overflow-auto');
+                scroller.scrollTop = scroller.scrollHeight;
+                const lines = Array.from(document.querySelectorAll('.koenig-lexical [data-lexical-text]'));
+                const first = lines.find(line => line.getBoundingClientRect().bottom > 0);
+                scroller.scrollTop -= 4 - first.getBoundingClientRect().top;
+                const last = lines.find(line => line.getBoundingClientRect().bottom > window.innerHeight * 0.7);
+                const rect = el => el.getBoundingClientRect();
+                return {
+                    start: {x: rect(first).left + 1, y: (rect(first).top + rect(first).bottom) / 2},
+                    end: {x: rect(last).right - 1, y: (rect(last).top + rect(last).bottom) / 2}
+                };
+            });
+            await page.mouse.move(start.x, start.y);
+            await page.mouse.down();
+            await page.mouse.move(end.x, end.y, {steps: 5});
+            await page.mouse.up();
+            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+
+            await page.click('[data-kg-floating-toolbar] [data-kg-toolbar-button="link"] button');
+            await expect(page.getByTestId('link-input')).toBeVisible();
+
+            const {formatToolbar, linkToolbar} = await page.evaluate(() => {
+                const format = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
+                const link = document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect();
+                return {formatToolbar: {bottom: format.bottom}, linkToolbar: {top: link.top}};
+            });
+            expect(linkToolbar.top).toBeGreaterThanOrEqual(formatToolbar.bottom);
+            expect(linkToolbar.top).toBeLessThan(1000);
+        });
+
         test('keeps the link search below a format toolbar that flipped below the selection', async function () {
             await typeTextThenScroll();
             await scrollFirstLineTo(4);
