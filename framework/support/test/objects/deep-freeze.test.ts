@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { deepFreeze } from '../../../core/shared/deep-freeze';
+import { describe, it } from 'vitest';
+import { deepFreeze } from '../../src/objects/index.ts';
 
 describe('deepFreeze', function () {
   it('freezes nested objects and arrays', function () {

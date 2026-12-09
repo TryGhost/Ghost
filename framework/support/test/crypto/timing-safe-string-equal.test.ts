@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { timingSafeStringEqual } from '../../../core/shared/timing-safe-string-equal';
+import { describe, it } from 'vitest';
+import { timingSafeStringEqual } from '../../src/crypto/index.ts';
 
 describe('timingSafeStringEqual', function () {
   const digest = 'a'.repeat(64);

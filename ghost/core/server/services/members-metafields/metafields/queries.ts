@@ -1,4 +1,4 @@
-import { unreachable } from '../../../lib/unreachable';
+import { unreachable } from '#support/errors';
 import type { Knex } from 'knex';
 import knexify from '@tryghost/mongo-knex';
 import { z } from 'zod';

@@ -27,7 +27,7 @@ const debug = require('@tryghost/debug')('ghost_head');
 const { styles: templateStyles } = require('./tpl/styles');
 const { getFrontendAppConfig, getDataAttributes } = require('../utils/frontend-apps');
 const labs = require('../../shared/labs');
-const { memoize } = require('../../shared/memoize');
+const { memoize } = require('#support/memo');
 const { getMarkdownUrl } = require('../services/llms/markdown');
 const { isPurchasableEntry, isMachinePaymentsEnabled } = require('../../shared/machine-payments');
 

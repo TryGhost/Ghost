@@ -1,4 +1,4 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
 /**
  * Compares a value Ghost computed (an HMAC digest, say) with one taken from a

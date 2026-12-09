@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { errify } from '../../../core/shared/errify';
+import { describe, it } from 'vitest';
+import { errify } from '../../src/errors/index.ts';
 
 const assertError = (value: unknown, expectedMessage: string) => {
   assert(value instanceof Error);

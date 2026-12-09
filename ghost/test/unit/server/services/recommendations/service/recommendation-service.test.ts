@@ -8,7 +8,7 @@ import {
   RecommendationMetadata,
   RecommendationMetadataService,
 } from '../../../../../../core/server/services/recommendations/service';
-import { InMemoryRepository } from '../../../../../../core/server/lib/in-memory-repository';
+import { InMemoryRepository } from '../../../../../utils/in-memory-repository';
 import { InMemoryRecommendationRepository } from './in-memory-recommendation-repository';
 import sinon from 'sinon';
 import { createLoggingFake } from '../../../../../utils/logging-utils';

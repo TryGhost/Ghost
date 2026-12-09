@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
 import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
-import { fireAndForget } from '../../../core/shared/fire-and-forget';
+import { fireAndForget } from '../../src/async/index.ts';
 
 describe('fireAndForget', function () {
   describe('synchronous results', function () {

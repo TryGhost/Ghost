@@ -2,7 +2,7 @@ import errors from '@tryghost/errors';
 import { z } from 'zod';
 import { MEMBER_ACCESS, MemberAccessSchema, type MemberAccess } from '@tryghost/metafield-types';
 import type { Principal } from '../../auth/principal';
-import { unreachable } from '../../lib/unreachable';
+import { unreachable } from '#support/errors';
 
 // Re-exported so the rest of the service imports the access vocabulary from one place. What each
 // caller can read and write is decided by each namespace's access.
