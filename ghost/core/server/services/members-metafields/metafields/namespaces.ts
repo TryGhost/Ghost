@@ -71,17 +71,22 @@ export interface NamespaceGrant {
   grant: Grant;
 }
 
-/** What one requester is granted of the fields in each namespace. */
-export interface Grants {
-  /** Each namespace someone owns, with what the requester is granted there. */
-  owned: NamespaceGrant[];
-  /** Every namespace nobody owns. */
-  unowned: Grant;
-}
-
 export interface Namespaces {
-  /** The registration of a namespace someone owns. Nobody owns any other, so no field can be defined there. */
+  /**
+   * The registration of a namespace someone owns. Nobody owns any other, so no field can be
+   * defined there and nobody reaches a field stored there.
+   */
   owned(namespace: Namespace): NamespaceRegistration;
+  /**
+   * Registers a namespace while Ghost runs, as an app's will be when it is installed. Refuses a
+   * namespace already registered, as two owners can't share one.
+   */
+  register(registration: NamespaceRegistration): void;
+  /**
+   * Takes a namespace's registration away, as uninstalling its app will. Its fields stay stored,
+   * and nobody reaches them until it is registered again.
+   */
+  unregister(namespace: Namespace): void;
   /** The namespaces unavailable right now, whose fields read as archived. */
   unavailable(): Namespace[];
   /**
@@ -92,8 +97,11 @@ export interface Namespaces {
   assertChangeable(requester: Requester, namespace: Namespace): Promise<void>;
   /** Refuses adding `adding` fields to the `held` the namespace already has. */
   assertRoom(namespace: Namespace, held: number, adding: number): Promise<void>;
-  /** What `requester` may read in each namespace. */
-  readable(requester: Requester): Grants;
+  /**
+   * What `requester` may read in each registered namespace. Nobody reads a field in a namespace
+   * nobody registered, so none is listed.
+   */
+  readable(requester: Requester): NamespaceGrant[];
   /** Whether `requester` may read `field`, by its namespace's grant, whatever the field's status. */
   canRead(
     requester: Requester,
@@ -117,15 +125,9 @@ export interface Namespaces {
 export function createNamespaces(
   registrations: readonly NamespaceRegistration[],
   {
-    unowned,
     definitionLimit,
     storesMemberLevel,
   }: {
-    /**
-     * What parties reach the fields of a namespace nobody owns. Nobody can define a field in one,
-     * but a field can still be stored there, as an app's is.
-     */
-    unowned: readonly PartyGrant[];
     /** How many fields each namespace may hold, counted for each namespace alone. */
     definitionLimit: CountLimit;
     /** Whether each definition stores a member's level, laid over its namespace's. */
@@ -135,22 +137,28 @@ export function createNamespaces(
   const byNamespace = new Map(
     registrations.map((registration) => [registration.namespace, registration]),
   );
-  const unownedPolicy: Policy = { owner: null, grants: unowned };
-  const policyOf = (namespace: Namespace): Policy => byNamespace.get(namespace) ?? unownedPolicy;
 
-  // The owner reaches every field, another party what it is granted, a member each field's own
-  // level where the resource stores one, and anyone else nothing.
-  const grantFor = (policy: Policy, requester: Requester, needs: readonly Level[]): Grant => {
+  // In a registered namespace, the owner reaches every field, another party what it is granted, a
+  // member each field's own level where the resource stores one, and anyone else nothing. Nobody
+  // reaches a field in a namespace nobody registered.
+  const grantFor = (
+    registration: NamespaceRegistration | undefined,
+    requester: Requester,
+    needs: readonly Level[],
+  ): Grant => {
+    if (!registration) {
+      return NONE;
+    }
     if (requester.kind === 'member') {
       return storesMemberLevel ? { fields: 'by stored level', levels: needs } : NONE;
     }
     if (!isParty(requester)) {
       return NONE;
     }
-    if (policy.owner && isSameParty(policy.owner, requester)) {
+    if (isSameParty(registration.owner, requester)) {
       return ALL;
     }
-    const granted = policy.grants.find(({ party }) => isSameParty(party, requester));
+    const granted = registration.grants.find(({ party }) => isSameParty(party, requester));
     return needs.includes(granted?.level ?? MEMBER_ACCESS.none) ? ALL : NONE;
   };
 
@@ -168,26 +176,36 @@ export function createNamespaces(
   return {
     owned,
 
+    register(registration) {
+      if (byNamespace.has(registration.namespace)) {
+        throw new errors.IncorrectUsageError({
+          message: `The "${registration.namespace}" namespace is already registered.`,
+        });
+      }
+      byNamespace.set(registration.namespace, registration);
+    },
+
+    unregister(namespace) {
+      byNamespace.delete(namespace);
+    },
+
     readable(requester) {
-      return {
-        owned: registrations.map((registration) => ({
-          namespace: registration.namespace,
-          grant: grantFor(registration, requester, READS),
-        })),
-        unowned: grantFor(unownedPolicy, requester, READS),
-      };
+      return [...byNamespace.values()].map((registration) => ({
+        namespace: registration.namespace,
+        grant: grantFor(registration, requester, READS),
+      }));
     },
 
     canRead(requester, field) {
-      return reaches(grantFor(policyOf(field.namespace), requester, READS), field);
+      return reaches(grantFor(byNamespace.get(field.namespace), requester, READS), field);
     },
 
     canWrite(requester, field) {
-      return reaches(grantFor(policyOf(field.namespace), requester, WRITES), field);
+      return reaches(grantFor(byNamespace.get(field.namespace), requester, WRITES), field);
     },
 
     unavailable() {
-      return registrations
+      return [...byNamespace.values()]
         .filter(({ limits }) => limits.some(makesUnavailable))
         .map(({ namespace }) => namespace);
     },
@@ -235,9 +253,6 @@ export function createNamespaces(
     },
   };
 }
-
-/** Who owns a namespace, if anyone, and what it grants other parties. */
-type Policy = Pick<NamespaceRegistration, 'grants'> & { owner: Party | null };
 
 const ALL: Grant = { fields: 'all' };
 const NONE: Grant = { fields: 'none' };
