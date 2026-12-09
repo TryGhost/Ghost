@@ -3,6 +3,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const DomainEvents = require('@tryghost/domain-events');
+const { GHOST } = require('../../../members-metafields');
 const {
   SubscriptionActivatedEvent,
   MemberCreatedEvent,
@@ -1243,7 +1244,7 @@ module.exports = class MemberRepository {
       // Read as Ghost itself, as what it finds is what the site's webhooks are sent.
       const previousMetafields = await this._metafieldValues.getValuesFor(
         member.id,
-        { kind: 'internal' },
+        GHOST,
         transacting,
       );
       // require: false so concurrent deletes don't throw "No Rows Deleted"

@@ -252,19 +252,15 @@ function declarations() {
     });
     route('POST /members/metafields/:namespace', {
       handler: api.membersMetafields.add,
-      permission: 'member_custom_field:add',
     });
     route('PUT /members/metafields/:namespace', {
       handler: api.membersMetafields.reorder,
-      permission: 'member_custom_field:edit',
     });
     route('PUT /members/metafields/:namespace/:key', {
       handler: api.membersMetafields.edit,
-      permission: 'member_custom_field:edit',
     });
     route('DELETE /members/metafields/:namespace/:key', {
       handler: api.membersMetafields.destroy,
-      permission: 'member_custom_field:destroy',
     });
 
     // ## Apps

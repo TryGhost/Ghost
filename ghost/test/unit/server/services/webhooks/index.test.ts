@@ -352,9 +352,9 @@ describe('Webhooks service root', function () {
       events.emit('member.added', memberModel(), {});
 
       const body = JSON.parse((await received).body);
-      // Read as Ghost itself, which reaches every field, as staff do.
+      // Read as Ghost, which reaches every field, as staff do.
       sinon.assert.calledOnceWithExactly(readMetafieldsForMember, 'member-id', {
-        kind: 'internal',
+        kind: 'ghost',
       });
       assert.equal(body.member.current.email, 'member@example.com');
       assert.deepEqual(body.member.current.metafields, { custom: { favourite_colour: 'teal' } });

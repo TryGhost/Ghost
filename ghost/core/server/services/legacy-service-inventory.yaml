@@ -3768,7 +3768,7 @@ services:
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/callers.ts
+          - core/server/services/members-metafields/requesters.ts
           - core/server/services/members-metafields/metafields/schema.ts
           - core/server/services/members-metafields/config.ts
           - core/server/services/members-metafields/metafields/definitions-service.ts
@@ -3792,7 +3792,7 @@ services:
           namespace as archived. Service
           bindings are undefined before init; class methods depend on their receiver. Namespaces
           resolves a namespace's registration (owner, limits and access policy), refuses what it doesn't
-          allow and says what each caller may read and write in each namespace. Definitions
+          allow and says what each requester may read and write in each namespace. Definitions
           exposes asynchronous CRUD/reorder; values
           exposes synchronous unwrapWire plus asynchronous read/plan/apply/feed methods; bindings exposes asynchronous
           bind/remove/planning, which of a set of ports are bound and the field each names, and
@@ -3800,7 +3800,7 @@ services:
           rules and provenance; they do not pin the root export shape or init return timing.
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/callers.ts
+          - core/server/services/members-metafields/requesters.ts
           - core/server/services/members-metafields/write-origin.ts
           - core/server/services/members-metafields/metafields/namespaces.ts
           - core/server/services/members-metafields/metafields/definitions-service.ts

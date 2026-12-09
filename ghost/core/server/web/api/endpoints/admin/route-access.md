@@ -132,10 +132,10 @@ access token, an integration's Admin API key and an app come with in
 | GET | `/members/metafields/:namespace` | `member_custom_field:browse` | | controller | yes | yes | | |
 | GET | `/members/metafields/:namespace/:key` | `member_custom_field:read` | | controller | yes | yes | | |
 | GET | `/members/metafields/:namespace/:key/values` | `member:browse` | | standard check | yes | yes | | |
-| POST | `/members/metafields/:namespace` | `member_custom_field:add` | | controller | yes | yes | | |
-| PUT | `/members/metafields/:namespace` | `member_custom_field:edit` | | controller | yes | yes | | |
-| PUT | `/members/metafields/:namespace/:key` | `member_custom_field:edit` | | controller | yes | yes | | |
-| DELETE | `/members/metafields/:namespace/:key` | `member_custom_field:destroy` | | controller | yes | yes | | |
+| POST | `/members/metafields/:namespace` | `member_custom_field:add` | | standard check | yes | yes | | |
+| PUT | `/members/metafields/:namespace` | `member_custom_field:edit` | | standard check | yes | yes | | |
+| PUT | `/members/metafields/:namespace/:key` | `member_custom_field:edit` | | standard check | yes | yes | | |
+| DELETE | `/members/metafields/:namespace/:key` | `member_custom_field:destroy` | | standard check | yes | yes | | |
 | POST | `/apps/installations/preview` | `app_installation:add` | | standard check | yes | | | |
 | GET | `/apps/installations` | `app_installation:browse` | | standard check | yes | | | |
 | POST | `/apps/installations` | `app_installation:add` | | standard check | yes | | | |

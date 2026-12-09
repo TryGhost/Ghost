@@ -123,10 +123,7 @@ export class MemberAccountService {
   async read(memberId: string): Promise<Record<string, unknown> | null> {
     // As the member rather than as staff: how much of the extra fields a publisher
     // defines is answered depends on which side of Ghost is asking.
-    return this.#memberBREADService.read(
-      { id: memberId },
-      { metafieldsFor: { kind: 'member', memberId } },
-    );
+    return this.#memberBREADService.read({ id: memberId }, { metafieldsFor: { kind: 'member' } });
   }
 
   /** Apply what a member asked to change about themselves, and say what they now hold. */
@@ -140,7 +137,6 @@ export class MemberAccountService {
         ? []
         : await this.#metafieldValues.planWrite(this.#metafieldValues.unwrapWire(data.metafields), {
             kind: 'member',
-            memberId,
           });
 
     // Saved through the members service, like a staff edit, so the change reaches webhooks.

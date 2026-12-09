@@ -5,7 +5,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const labs = require('../../../shared/labs');
 const membersService = require('../../services/members');
-const { callerOf } = require('../../services/members-metafields');
+const { requesterOf } = require('../../services/members-metafields');
 const { namesSegment } = require('../../services/segments/models');
 
 const tpl = require('@tryghost/tpl');
@@ -111,7 +111,7 @@ const controller = {
     async query(frame) {
       const member = await membersService.api.memberBREADService.read(frame.data, {
         ...frame.options,
-        metafieldsFor: callerOf(frame.options.context),
+        metafieldsFor: requesterOf(frame.options.context),
       });
 
       if (!member) {
@@ -148,7 +148,7 @@ const controller = {
       }
       const member = await membersService.api.memberBREADService.add(frame.data.members[0], {
         ...frame.options,
-        metafieldsFor: callerOf(frame.options.context),
+        metafieldsFor: requesterOf(frame.options.context),
       });
 
       return member;
@@ -172,7 +172,7 @@ const controller = {
     async query(frame) {
       const member = await membersService.api.memberBREADService.edit(frame.data.members[0], {
         ...frame.options,
-        metafieldsFor: callerOf(frame.options.context),
+        metafieldsFor: requesterOf(frame.options.context),
       });
 
       return member;
@@ -249,7 +249,7 @@ const controller = {
       }
       const model = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: callerOf(frame.options.context) },
+        { metafieldsFor: requesterOf(frame.options.context) },
       );
       if (!model) {
         throw new errors.NotFoundError({
@@ -292,7 +292,7 @@ const controller = {
       });
       const model = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: callerOf(frame.options.context) },
+        { metafieldsFor: requesterOf(frame.options.context) },
       );
       if (!model) {
         throw new errors.NotFoundError({
@@ -535,7 +535,7 @@ const controller = {
       // Get the member first to retrieve their email
       const member = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: callerOf(frame.options.context) },
+        { metafieldsFor: requesterOf(frame.options.context) },
       );
 
       if (!member) {
