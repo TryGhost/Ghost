@@ -156,7 +156,9 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
               }
             }
           }
+          assert.equal(lacking.length, owner.length);
           for (const [index, item] of lacking.entries()) {
+            assert.equal(item.id, (owner[index] as Resource).id);
             for (const field of fields) {
               if (named && Object.hasOwn(owner[index] as Resource, field)) {
                 const ownerField = (owner[index] as Resource)[field];
