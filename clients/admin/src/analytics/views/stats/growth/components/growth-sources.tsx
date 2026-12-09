@@ -1,14 +1,26 @@
+import {
+  AnalyticsSheetContent as SheetContent,
+  AnalyticsSheetHeader as SheetHeader,
+} from '@/shared/analytics/compact-data-list';
+import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
 import React, { useState } from 'react';
 import SortButton from '@/analytics/views/stats/components/sort-button';
 import SourceIcon from '@/shared/analytics/source-icon';
+import { GrowthSortControl } from './growth-table';
+import {
+  GrowthMetricCell,
+  compactGrowthRow,
+  compactGrowthSource,
+  compactGrowthTable,
+} from '@/shared/analytics/growth-table';
+import { Inline } from '@tryghost/shade/primitives';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import {
   Button,
   EmptyIndicator,
   Sheet,
-  SheetContent,
   SheetDescription,
-  SheetHeader,
   SheetTitle,
   SheetTrigger,
   Skeleton,
@@ -20,7 +32,7 @@ import {
   TableHeader,
   TableRow,
 } from '@tryghost/shade/components';
-import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { getFaviconDomain, getSymbol } from '@tryghost/admin-x-framework';
 import {
   useMembersTrackSources,
@@ -59,13 +71,20 @@ const GrowthSourcesTableBody: React.FC<GrowthSourcesTableProps> = ({
   // Data is already sorted by the backend, so we just need to apply limit if specified
   const displayData = limit ? data.slice(0, limit) : data;
   const paidMembersEnabled = usePaidMembersEnabled();
+  const mobile = useFeatureFlag('admin7Mobile');
 
   return (
     <TableBody>
       {displayData.map((row) => (
-        <TableRow key={row.source} className="last:border-none">
-          <TableCell className="font-medium">
-            <div className="flex items-center gap-2">
+        <TableRow key={row.source} className={cn('last:border-none', mobile && compactGrowthRow)}>
+          <TableCell
+            className={cn(
+              'font-medium',
+              mobile &&
+                'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:[overflow-wrap:anywhere] max-lg:@max-[800px]/growth:whitespace-normal',
+            )}
+          >
+            <Inline align="center" className={mobile ? compactGrowthSource : undefined} gap="sm">
               <SourceIcon
                 defaultSourceIconUrl={defaultSourceIconUrl}
                 displayName={row.displayName}
@@ -78,20 +97,20 @@ const GrowthSourcesTableBody: React.FC<GrowthSourcesTableProps> = ({
               ) : (
                 <span>{row.displayName}</span>
               )}
-            </div>
+            </Inline>
           </TableCell>
-          <TableCell className="text-right font-mono text-sm">
+          <GrowthMetricCell label="Free members">
             +{formatNumber(row.free_members)}
-          </TableCell>
+          </GrowthMetricCell>
           {paidMembersEnabled && (
             <>
-              <TableCell className="text-right font-mono text-sm">
+              <GrowthMetricCell label="Paid members">
                 +{formatNumber(row.paid_members)}
-              </TableCell>
-              <TableCell className="text-right font-mono text-sm">
+              </GrowthMetricCell>
+              <GrowthMetricCell label="MRR impact">
                 +{currencySymbol}
                 {formatNumber(centsToDollars(row.mrr))}
-              </TableCell>
+              </GrowthMetricCell>
             </>
           )}
         </TableRow>
@@ -118,6 +137,7 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
   const { site } = useAnalyticsData();
   const { data: mrrHistoryResponse } = useMrrHistory();
   const paidMembersEnabled = usePaidMembersEnabled();
+  const mobile = useFeatureFlag('admin7Mobile');
   const membersTrackSources = useMembersTrackSources();
 
   // Use external sort state if provided, otherwise use internal state
@@ -252,7 +272,7 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
             >
               <Sheet>
                 <SheetTrigger asChild>
-                  <Button variant="outline">
+                  <Button className={mobile ? mobileAnalyticsViewAll : undefined} variant="outline">
                     View all <LucideIcon.TableOfContents />
                   </Button>
                 </SheetTrigger>
@@ -261,9 +281,20 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
                     <SheetTitle>{title}</SheetTitle>
                     <SheetDescription>{description}</SheetDescription>
                   </SheetHeader>
-                  <div className="group/datalist">
-                    <Table>
-                      <TableHeader>
+                  <div className={cn('group/datalist', mobile && '@container/growth')}>
+                    {mobile && (
+                      <Inline className="mb-4 lg:hidden" justify="end">
+                        <GrowthSortControl
+                          paidMembersEnabled={paidMembersEnabled}
+                          setSortBy={setSortBy}
+                          sortBy={sortBy}
+                        />
+                      </Inline>
+                    )}
+                    <Table className={mobile ? compactGrowthTable : undefined}>
+                      <TableHeader
+                        className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}
+                      >
                         <TableRow>
                           <TableHead>Source</TableHead>
                           <TableHead className="w-[110px] text-right">

@@ -94,7 +94,7 @@ catalog:
   '@storybook/react-vite': 10.6.10
   '@tailwindcss/postcss': 4.3.5
   '@tailwindcss/vite': 4.3.5
-  '@tanstack/react-query': 5.108.4
+  '@tanstack/react-query': 5.108.5
   '@tanstack/react-virtual': 3.14.32
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 6.9.1
@@ -182,16 +182,16 @@ catalog:
   i18next: 26.7.2
   ipaddr.js: 2.5.0
   jiti: 2.7.0
-  jose: 6.2.19
+  jose: 6.3.0
   js-yaml: 4.3.2
   jsdom: 30.0.1
   jsonc-parser: 3.3.1
   jsonrepair: 3.15.0
-  inquirer: 14.3.1
+  inquirer: 14.3.2
   jsonwebtoken: 9.0.3
   juice: 11.1.1
   knex: 3.3.0
-  knex-migrator: 6.4.3
+  knex-migrator: 6.5.1
   libphonenumber-js: 1.13.18
   lodash: 4.18.1
   lru-cache: 11.5.4
@@ -264,7 +264,7 @@ catalog:
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  knip: 6.51.1
+  knip: 6.52.0
   lint-staged: 17.6.3
   secretlint: 14.1.0
   execa: 10.2.1

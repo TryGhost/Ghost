@@ -17,6 +17,16 @@ import {
   EmptyIndicator,
   NavbarActions,
   SkeletonTable,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Sheet,
+  SheetTrigger,
+  SheetContent,
+  SheetTitle,
+  SheetClose,
   Table,
   TableBody,
   TableCell,
@@ -27,10 +37,13 @@ import {
 } from '@tryghost/shade/components';
 import {
   LucideIcon,
+  cn,
   formatDisplayDate,
   formatNumber,
   formatPercentage,
 } from '@tryghost/shade/utils';
+import { Inline, Stack } from '@tryghost/shade/primitives';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Navigate, useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
 import {
   useEmailTrackClicks,
@@ -71,6 +84,7 @@ const NewsletterTableRows: React.FC<{
   sortBy: TopNewslettersOrder;
 }> = React.memo(({ range, selectedNewsletterId, shouldFetchStats, sortBy }) => {
   const navigate = useNavigate();
+  const mobile = useFeatureFlag('admin7Mobile');
   const { settings } = useAnalyticsData();
 
   const siteTimezone = getSiteTimezone(settings);
@@ -121,50 +135,140 @@ const NewsletterTableRows: React.FC<{
     return sortedStats.length > 0 ? (
       <>
         {sortedStats.map((post) => (
-          <TableRow key={post.post_id} className="last:border-none [&>td]:py-2.5">
-            <TableCell className="font-medium">
-              <div className="group/link inline-flex items-center gap-2">
+          <TableRow
+            key={post.post_id}
+            className={cn(
+              'last:border-none [&>td]:py-2.5',
+              mobile &&
+                '@max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-3 @max-[680px]/newsletters:gap-x-4 @max-[680px]/newsletters:py-4 @max-[680px]/newsletters:first:pt-2 @max-[680px]/newsletters:last:pb-0 @max-[680px]/newsletters:hover:bg-transparent @max-[680px]/newsletters:[&>td]:p-0',
+            )}
+          >
+            <TableCell
+              className={cn(
+                'font-medium',
+                mobile &&
+                  'min-w-0 pl-0 @max-[680px]/newsletters:col-span-full @max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-[minmax(0,1fr)_auto] @max-[680px]/newsletters:items-start @max-[680px]/newsletters:gap-x-3',
+              )}
+            >
+              <div
+                className={cn(
+                  'group/link inline-flex items-center gap-2',
+                  mobile && 'w-full min-w-0',
+                )}
+              >
                 {post.post_id ? (
                   <RowPrimaryAction asChild>
                     <Button
-                      className="h-auto p-0 text-left whitespace-normal hover:underline!"
+                      className={cn(
+                        'h-auto p-0 text-left whitespace-normal hover:underline!',
+                        mobile &&
+                          'block min-w-0 font-semibold wrap-anywhere @max-[680px]/newsletters:hover:no-underline!',
+                      )}
                       title="View post analytics"
                       variant="link"
                       onClick={() => {
                         navigate(`/posts/analytics/${post.post_id}/`);
                       }}
                     >
-                      {post.post_title}
+                      {mobile ? (
+                        <span className="line-clamp-2">{post.post_title}</span>
+                      ) : (
+                        post.post_title
+                      )}
                     </Button>
                   </RowPrimaryAction>
                 ) : (
                   <>{post.post_title}</>
                 )}
               </div>
+              {mobile && (
+                <span className="text-right text-sm font-normal whitespace-nowrap text-muted-foreground @[680px]/newsletters:hidden">
+                  {formatDisplayDate(post.send_date, siteTimezone)}
+                </span>
+              )}
             </TableCell>
-            <TableCell className="text-sm whitespace-nowrap">
+            <TableCell
+              className={cn(
+                'text-sm whitespace-nowrap',
+                mobile && 'hidden @[680px]/newsletters:table-cell',
+              )}
+            >
               {formatDisplayDate(post.send_date, siteTimezone)}
             </TableCell>
-            <TableCell className="text-right font-mono text-sm">
+            <TableCell
+              className={cn(
+                'text-right font-mono text-sm',
+                mobile && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
+              )}
+            >
+              {mobile && (
+                <span className="mb-0.5 block font-sans text-muted-foreground @[680px]/newsletters:hidden">
+                  Sent
+                </span>
+              )}
               {formatNumber(post.sent_to)}
             </TableCell>
             {emailTrackOpensEnabled && (
-              <TableCell className="text-right font-mono text-sm">
-                <span className="group-hover:hidden">{formatPercentage(post.open_rate)}</span>
-                <span className="hidden group-hover:visible! group-hover:block!">
+              <TableCell
+                className={cn(
+                  'text-right font-mono text-sm',
+                  mobile && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
+                )}
+              >
+                {mobile && (
+                  <span className="mb-0.5 block font-sans text-muted-foreground @[680px]/newsletters:hidden">
+                    Opens
+                  </span>
+                )}
+                <span
+                  className={
+                    mobile ? '@[680px]/newsletters:group-hover:hidden' : 'group-hover:hidden'
+                  }
+                >
+                  {formatPercentage(post.open_rate)}
+                </span>
+                <span
+                  className={
+                    mobile
+                      ? 'hidden @[680px]/newsletters:group-hover:block!'
+                      : 'hidden group-hover:visible! group-hover:block!'
+                  }
+                >
                   {formatNumber(post.total_opens)}
                 </span>
               </TableCell>
             )}
 
             {emailTrackClicksEnabled && (
-              <TableCell className="text-right font-mono text-sm">
+              <TableCell
+                className={cn(
+                  'text-right font-mono text-sm',
+                  mobile && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
+                )}
+              >
                 {isClicksLoading ? (
                   <span className="inline-block h-4 w-8 animate-pulse rounded bg-gray-200"></span>
                 ) : (
                   <>
-                    <span className="group-hover:hidden">{formatPercentage(post.click_rate)}</span>
-                    <span className="hidden group-hover:visible! group-hover:block!">
+                    {mobile && (
+                      <span className="mb-0.5 block font-sans text-muted-foreground @[680px]/newsletters:hidden">
+                        Clicks
+                      </span>
+                    )}
+                    <span
+                      className={
+                        mobile ? '@[680px]/newsletters:group-hover:hidden' : 'group-hover:hidden'
+                      }
+                    >
+                      {formatPercentage(post.click_rate)}
+                    </span>
+                    <span
+                      className={
+                        mobile
+                          ? 'hidden @[680px]/newsletters:group-hover:block!'
+                          : 'hidden group-hover:visible! group-hover:block!'
+                      }
+                    >
                       {formatNumber(post.total_clicks)}
                     </span>
                   </>
@@ -188,6 +292,7 @@ const NewsletterTableRows: React.FC<{
     );
   }, [
     sortedStats,
+    mobile,
     isClicksLoading,
     navigate,
     emailTrackClicksEnabled,
@@ -212,6 +317,7 @@ const NewsletterTableHeader: React.FC<{
   setSortBy: (sort: TopNewslettersOrder) => void;
   range: number;
 }> = React.memo(({ sortBy, setSortBy, range }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   // Memoize the card header content since it only depends on range
   const cardHeaderContent = useMemo(
     () => (
@@ -226,30 +332,33 @@ const NewsletterTableHeader: React.FC<{
   const emailTrackOpensEnabled = useEmailTrackOpens();
 
   return (
-    <TableHeader>
+    <TableHeader className={mobile ? '@max-[680px]/newsletters:hidden' : undefined}>
       <TableRow>
-        <TableHead className="min-w-[320px]" variant="cardhead">
-          {cardHeaderContent}
+        <TableHead
+          className={mobile ? 'pl-0' : 'min-w-[320px]'}
+          variant={mobile ? 'default' : 'cardhead'}
+        >
+          {mobile ? 'Newsletter' : cardHeaderContent}
         </TableHead>
-        <TableHead className="w-[65px]">
+        <TableHead className={cn('w-[65px]', mobile && 'w-[100px]')}>
           <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="date desc">
             Date
           </SortButton>
         </TableHead>
-        <TableHead className="w-[90px] text-right">
+        <TableHead className={cn('w-[90px] text-right', mobile && 'w-[65px]')}>
           <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="sent_to desc">
             Sent
           </SortButton>
         </TableHead>
         {emailTrackOpensEnabled && (
-          <TableHead className="w-[90px] text-right">
+          <TableHead className={cn('w-[90px] text-right', mobile && 'w-[72px]')}>
             <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="open_rate desc">
               Opens
             </SortButton>
           </TableHead>
         )}
         {emailTrackClicksEnabled && (
-          <TableHead className="w-[90px] text-right">
+          <TableHead className={cn('w-[90px] text-right', mobile && 'w-[72px]')}>
             <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="click_rate desc">
               Clicks
             </SortButton>
@@ -269,13 +378,95 @@ const TopNewslettersTable: React.FC<{
   shouldFetchStats: boolean;
 }> = React.memo(({ range, selectedNewsletterId, shouldFetchStats }) => {
   const [sortBy, setSortBy] = useState<TopNewslettersOrder>('open_rate desc');
+  const mobile = useFeatureFlag('admin7Mobile');
+  const opensEnabled = useEmailTrackOpens();
+  const clicksEnabled = useEmailTrackClicks();
+  const sortOptions: { value: TopNewslettersOrder; label: string }[] = [
+    { value: 'date desc', label: 'Newest first' },
+    { value: 'sent_to desc', label: 'Most sent' },
+    ...(opensEnabled ? [{ value: 'open_rate desc' as const, label: 'Highest open rate' }] : []),
+    ...(clicksEnabled ? [{ value: 'click_rate desc' as const, label: 'Highest click rate' }] : []),
+  ];
 
   return (
-    <Card className="w-full max-w-full overflow-x-auto" data-testid="top-newsletters-card">
-      <CardContent>
-        <Table>
+    <Card
+      className={cn(
+        'w-full max-w-full overflow-x-auto',
+        mobile && '@container/newsletters overflow-x-visible',
+      )}
+      data-testid="top-newsletters-card"
+    >
+      {mobile && (
+        <CardHeader className="@max-[400px]/newsletters:p-4">
+          <Inline align="start" gap="sm" justify="between">
+            <div className="min-w-0 space-y-1.5">
+              <CardTitle>Top newsletters</CardTitle>
+              <CardDescription>
+                Your best performing newsletters {getPeriodText(range)}
+              </CardDescription>
+            </div>
+            <Sheet>
+              <SheetTrigger asChild>
+                <Button
+                  aria-label="Sort newsletters"
+                  className="shrink-0 items-start justify-end hover:bg-transparent @[400px]/newsletters:hidden"
+                  size="icon"
+                  variant="ghost"
+                >
+                  <LucideIcon.ArrowUpDown className="size-4" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent aria-describedby={undefined} side="bottom">
+                <SheetTitle className="pr-6">Sort newsletters</SheetTitle>
+                <Stack gap="none">
+                  {sortOptions.map((option) => (
+                    <SheetClose key={option.value} asChild>
+                      <Button
+                        aria-pressed={sortBy === option.value}
+                        className="h-auto justify-between py-3"
+                        variant="ghost"
+                        onClick={() => setSortBy(option.value)}
+                      >
+                        {option.label}
+                        {sortBy === option.value && <LucideIcon.Check className="size-4" />}
+                      </Button>
+                    </SheetClose>
+                  ))}
+                </Stack>
+              </SheetContent>
+            </Sheet>
+            <Select
+              value={sortBy}
+              onValueChange={(value) => setSortBy(value as TopNewslettersOrder)}
+            >
+              <SelectTrigger
+                aria-label="Sort newsletters"
+                className="h-auto w-fit shrink-0 gap-1.5 p-0 hover:bg-transparent @max-[400px]/newsletters:hidden @[680px]/newsletters:hidden"
+                showChevron={false}
+                variant="ghost"
+              >
+                <LucideIcon.ArrowUpDown className="size-4" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {sortOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Inline>
+        </CardHeader>
+      )}
+      <CardContent
+        className={
+          mobile ? '@max-[400px]/newsletters:px-4 @max-[400px]/newsletters:pb-4' : undefined
+        }
+      >
+        <Table className={mobile ? 'table-fixed @max-[680px]/newsletters:block' : undefined}>
           <NewsletterTableHeader range={range} setSortBy={setSortBy} sortBy={sortBy} />
-          <TableBody>
+          <TableBody className={mobile ? '@max-[680px]/newsletters:block' : undefined}>
             <NewsletterTableRows
               range={range}
               selectedNewsletterId={selectedNewsletterId}
