@@ -4,8 +4,6 @@ import type { Condition } from '../../lib/filters';
 import { booted, requesterOf, changedForMembers } from '../../services/members-metafields';
 import { fieldRoute, namespaceRoute } from '../../services/members-metafields/serializers';
 
-const permissionsService = require('../../auth/permissions');
-
 interface MemberMetafieldOptions {
   namespace: string;
   key: string;
@@ -28,21 +26,18 @@ type WriteFrame = Frame<{
 
 // Reading a definition needs no permission. A definition says only that the site collects
 // a shoe size, and every signed-in member is already shown the whole list, so there is
-// nothing here to keep from staff. With `permissions: true` the framework would check against
-// the Bookshelf model named after the resource; these fields have no Bookshelf model, so each
-// writing handler asks the permissions service directly.
+// nothing here to keep from staff.
 
 /**
- * Whether the request may manage definitions at all, which takes the custom fields permission
- * whichever namespace it names. Whether the party it speaks for may manage that namespace is the
- * namespace's owner's to say, which the definitions service decides. The namespace is settled
- * first, so a request for one nobody registered is told so rather than sent after a permission
- * that wouldn't help.
+ * Managing definitions takes the custom fields permission, checked the standard way, whichever
+ * namespace the route names. Whether the party the request speaks for may manage that namespace is
+ * the namespace's owner's to say, which the definitions service decides once the permission
+ * allows the request, so a role without it learns nothing about which namespaces exist.
  */
-async function canManage(frame: ReadFrame, action: 'add' | 'edit' | 'destroy', key?: string) {
-  booted().namespaces.owned(namespaceRoute(frame.options).namespace);
-  return permissionsService.canThis(frame.options.context)[action].member_custom_field(key);
-}
+const managing = (method: 'add' | 'edit' | 'destroy') => ({
+  docName: 'member_custom_field',
+  method,
+});
 
 const noCacheInvalidation = { cacheInvalidate: false };
 
@@ -93,9 +88,7 @@ const controller = {
     headers: noCacheInvalidation,
     options: ['namespace'],
     validation: { options: { namespace: { required: true } } },
-    permissions(frame: WriteFrame) {
-      return canManage(frame, 'add');
-    },
+    permissions: managing('add'),
     query(frame: WriteFrame) {
       return booted().definitions.add(
         requesterOf(frame.options.context),
@@ -110,9 +103,7 @@ const controller = {
     headers: noCacheInvalidation,
     options: ['namespace'],
     validation: { options: { namespace: { required: true } } },
-    permissions(frame: WriteFrame) {
-      return canManage(frame, 'edit');
-    },
+    permissions: managing('edit'),
     query(frame: WriteFrame) {
       return booted().definitions.reorder(
         requesterOf(frame.options.context),
@@ -127,9 +118,7 @@ const controller = {
     headers: noCacheInvalidation,
     options: ['namespace', 'key'],
     validation: { options: { namespace: { required: true }, key: { required: true } } },
-    permissions(frame: WriteFrame) {
-      return canManage(frame, 'edit', frame.options.key);
-    },
+    permissions: managing('edit'),
     async query(frame: WriteFrame) {
       const field = fieldRoute(frame.options);
       const edited = await booted().definitions.edit(
@@ -156,9 +145,7 @@ const controller = {
     headers: noCacheInvalidation,
     options: ['namespace', 'key'],
     validation: { options: { namespace: { required: true }, key: { required: true } } },
-    permissions(frame: WriteFrame) {
-      return canManage(frame, 'destroy', frame.options.key);
-    },
+    permissions: managing('destroy'),
     async query(frame: WriteFrame) {
       const field = fieldRoute(frame.options);
       // Deleting a field deletes its bindings, and tiers list to anyone a requirement only while

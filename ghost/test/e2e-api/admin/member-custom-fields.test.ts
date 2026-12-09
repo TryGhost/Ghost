@@ -3113,15 +3113,18 @@ describe('Member Custom Fields Admin API', function () {
         .expectStatus(403);
     });
 
-    it('answers for the namespace before it answers for the caller', async function () {
-      // Nobody can define a field here, so the namespace is the reason and the role is
-      // beside the point. Answering 403 would send this caller after a permission that
-      // would not have helped them.
-      const { body } = await agent
-        .post('members/metafields/shopify/')
-        .body({ members_metafields: [{ name: 'Topic', type: 'short_text' }] })
-        .expectStatus(422);
-      assert.match(body.errors[0].context, /shopify/);
+    // The role is refused before any namespace is asked, so the refusal can't tell it which
+    // namespaces exist.
+    it('refuses a role without permission alike whether or not the namespace exists', async function () {
+      const refusal = async (namespace: string) => {
+        const { body } = await agent
+          .post(`members/metafields/${namespace}/`)
+          .body({ members_metafields: [{ name: 'Topic', type: 'short_text' }] })
+          .expectStatus(403);
+        const [{ type, message, context }] = body.errors;
+        return { type, message, context };
+      };
+      assert.deepEqual(await refusal('shopify'), await refusal('custom'));
     });
   });
 
