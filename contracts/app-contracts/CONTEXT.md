@@ -201,10 +201,10 @@ _Avoid_: init, boot, launch
 **App session**:
 One run of an installed app in Admin, as App Installations defines it: it
 starts when Admin opens the app's page, and is pinned to the installation's
-revision at that point. Each document in the frame joins it over a channel of
-its own when Admin answers the document's hello. Admin ends the app session
-when the installation's revision changes, so an app never runs against an
-unapproved revision, and every call fails once it has ended. Not the staff
+session revision at that point. Each document in the frame joins it over a
+channel of its own when Admin answers the document's hello. Admin ends the app
+session when the session revision changes, so an app never runs against an
+unapproved manifest, and every call fails once it has ended. Not the staff
 user's sign-in session.
 _Avoid_: session, connection, login, token
 

@@ -22,7 +22,7 @@ export type Site = Readonly<StartContext['site']>;
  */
 export type User = Readonly<StartContext['user']>;
 
-/** The session with Admin: the installation's revision when the session started. */
+/** The session with Admin: the installation's session revision when the session started. */
 export type Session = Readonly<StartContext['session']>;
 
 /**
@@ -111,11 +111,11 @@ export interface Ghost {
   readonly user: User;
   /** The theme Admin shows now. `mode` is always `light` or `dark`. */
   readonly theme: Readonly<Theme>;
-  /** The installation's revision when this session started. */
+  /** The installation's session revision when this session started. */
   readonly session: Session;
   /**
    * The permission keys the app was approved for on this site. They don't change while the
-   * session lasts. Check here before offering something the app can't do: Ghost refuses a call
+   * session lasts: a change to them ends it. Check here before offering something the app can't do: Ghost refuses a call
    * none of them covers with a `403` whose code is `APP_SCOPE_REQUIRED`, and Admin rejects an
    * `include` or `order` that needs a scope the app lacks as `blocked`.
    */
