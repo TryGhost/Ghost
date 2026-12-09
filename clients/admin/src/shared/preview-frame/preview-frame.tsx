@@ -183,6 +183,14 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     let rendered = false;
     let renders = 0;
     let html: string | null = null;
+    // A frame fails once, however many ways it does before its listener goes
+    let frameFailed = false;
+    const failFrame = () => {
+      if (!frameFailed) {
+        frameFailed = true;
+        fail();
+      }
+    };
 
     const handleMessage = (event: MessageEvent) => {
       if (!iframe.contentWindow || event.source !== iframe.contentWindow) {
@@ -194,11 +202,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
         event.origin === rendererOrigin ? rendererReadySchema.safeParse(event.data) : null;
       if (ready?.success) {
         if (renders >= MAX_RENDERS) {
-          // Fails once; the page can keep asking
-          if (renders === MAX_RENDERS) {
-            fail();
-          }
-          renders += 1;
+          failFrame();
           return;
         }
         renders += 1;
@@ -237,7 +241,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
           // Ghost on a private network, which browsers don't let a public page load from
           const resources = message.stylesheets + message.scripts;
           if (resources > 0 && message.failedStylesheets + message.failedScripts >= resources) {
-            fail();
+            failFrame();
             return;
           }
           loadedRef.current = true;
@@ -262,7 +266,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     // The renderer can be blocked, offline, or not serve this version yet
     const timeout = window.setTimeout(() => {
       if (!rendered) {
-        fail();
+        failFrame();
       }
     }, RENDERER_TIMEOUT);
 
