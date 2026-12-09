@@ -638,6 +638,32 @@ describe('PreviewFrame', () => {
     expect(onNavigate).not.toHaveBeenCalled();
   });
 
+  it("follows none of the page's navigate messages when links open in a new tab", async () => {
+    const received = probes();
+    const onNavigate = vi.fn();
+    const navigateLater = `setInterval(function () {
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');
+    }, 100);`;
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page(addressHolder(`${SITE_URL}about/`), navigateLater),
+          pageUrl: SITE_URL,
+        }}
+        interactive={true}
+        linksInNewTab={true}
+        siteUrl={SITE_URL}
+        onNavigate={onNavigate}
+      />,
+    );
+    await expect.poll(() => received.length).toBe(1);
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
+    });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
   it('stays as interactive as it was made, for its life', async () => {
     const received = probes();
     const onNavigate = vi.fn();

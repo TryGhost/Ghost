@@ -294,7 +294,7 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
         case 'navigate':
           // The page can send this whatever the helper does with clicks, so Admin checks
           // interactivity itself
-          if (fixedInteractive) {
+          if (fixedInteractive && !fixedOptions.linksInNewTab) {
             handlers.current.onNavigate?.(message.url);
           }
           break;
