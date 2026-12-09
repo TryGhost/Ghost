@@ -125,7 +125,8 @@ Act on the verdict:
 - **Changes needed:** send the blocking findings to the worker and check the
   fix as in section 4. Then convene a new pair on the new head, unless every
   blocking finding was about wording: check that fix as the `review-council`
-  skill describes, and report the PR as ready to merge.
+  skill describes. If it passes, report the PR as ready to merge while it is
+  still verified and its head is the commit you checked.
 - **A recommendation:** follow it, and tell your director what was decided and
   why. A change to an issue still needs their approval.
 - **Not agreed:** take both positions to your director with your own
