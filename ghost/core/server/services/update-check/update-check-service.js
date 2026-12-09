@@ -297,6 +297,10 @@ class UpdateCheckService {
         dismissible: Object.hasOwn(message, 'dismissible') ? message.dismissible : true,
         top: !!message.top,
         message: message.content,
+        // Ghost checks these against its own version, so a notice shows only while it applies.
+        ...(notification.custom
+          ? { versionRange: message.version }
+          : { releaseVersion: notification.version }),
       };
 
       debug('Add Custom Notification', toAdd);

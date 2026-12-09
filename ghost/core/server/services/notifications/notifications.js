@@ -21,6 +21,15 @@ const sanitizeMessage = (message) => {
   return sanitizeNotificationHtml(message);
 };
 
+// The update check has sent `custom` as 0 or 1, so only whether it is truthy counts.
+const withBooleanCustom = (notification) =>
+  Object.hasOwn(notification, 'custom')
+    ? { ...notification, custom: Boolean(notification.custom) }
+    : notification;
+
+// Only the versions a re-sent notice covers change; its content stays as first stored.
+const UPDATABLE_FIELDS = ['versionRange', 'releaseVersion', 'createdAtVersion'];
+
 class Notifications {
   /**
    *
@@ -55,6 +64,9 @@ class Notifications {
       // Sanitising on read protects installs with notifications that were
       // persisted before write-side sanitisation was introduced.
       notification.message = sanitizeMessage(notification.message);
+      if (Object.hasOwn(notification, 'custom')) {
+        notification.custom = Boolean(notification.custom);
+      }
     });
 
     return allNotifications;
@@ -82,12 +94,40 @@ class Notifications {
     }
   }
 
+  /**
+   * Whether a notice covers this Ghost version, from the versions the update check sent with it.
+   * Matches the update check, which compares the version without any pre-release part.
+   *
+   * @returns {boolean|undefined} undefined when the notice carries no versions
+   */
+  appliesToVersion(notification) {
+    const version = semver.coerce(ghostVersion.full)?.version;
+    if (!version) {
+      return undefined;
+    }
+    // A sent range decides alone; an empty or invalid one matches nothing.
+    if (typeof notification.versionRange === 'string') {
+      return (
+        notification.versionRange !== '' && semver.satisfies(version, notification.versionRange)
+      );
+    }
+    if (semver.valid(notification.releaseVersion)) {
+      return semver.gt(notification.releaseVersion, version);
+    }
+    return undefined;
+  }
+
   browse({ user }) {
     let allNotifications = this.fetchAllNotifications();
     allNotifications = _.orderBy(allNotifications, 'addedAt', 'desc');
     const blogVersion = semver.clean(ghostVersion.full);
 
     allNotifications = allNotifications.filter((notification) => {
+      const applies = this.appliesToVersion(notification);
+      if (applies !== undefined) {
+        return applies && !this.wasSeen(notification, user);
+      }
+
       if (notification.createdAtVersion && !this.wasSeen(notification, user)) {
         return semver.gte(semver.clean(notification.createdAtVersion), blogVersion);
       } else {
@@ -137,72 +177,84 @@ class Notifications {
     return allNotifications;
   }
 
-  add({ notifications }) {
-    const defaults = {
-      dismissible: true,
-      location: 'bottom',
-      status: 'alert',
-      id: ObjectId().toHexString(),
-      createdAtVersion: ghostVersion.full,
-    };
-
-    const overrides = {
-      seen: false,
-      addedAt: moment().toDate(),
-    };
-
-    const notificationsToCheck = notifications;
-    let notificationsToAdd = [];
+  add({ notifications: sentNotifications }) {
+    const notifications = sentNotifications.map(withBooleanCustom);
+    for (const notification of notifications) {
+      if (typeof notification.message !== 'string') {
+        throw new errors.ValidationError({
+          message: tpl(messages.invalidNotificationMessage),
+        });
+      }
+    }
 
     const allNotifications = this.fetchAllNotifications();
+    const notificationsToAdd = [];
+    const byId = new Map(allNotifications.map((stored) => [stored.id, stored]));
+    let changed = false;
 
-    notificationsToCheck.forEach((notification) => {
-      const isDuplicate = allNotifications.find((n) => {
-        return n.id === notification.id;
-      });
-
-      if (!isDuplicate) {
-        if (typeof notification.message !== 'string') {
-          throw new errors.ValidationError({
-            message: tpl(messages.invalidNotificationMessage),
-          });
-        }
-
-        const notificationToAdd = Object.assign({}, defaults, notification, overrides);
-        notificationToAdd.message = sanitizeMessage(notificationToAdd.message);
-        notificationsToAdd.push(notificationToAdd);
+    // Each notice is stored once per ID, so one sent twice, even in one batch, updates the first.
+    for (const notification of notifications) {
+      const hasId = notification.id !== undefined && notification.id !== null;
+      const existing = hasId ? byId.get(notification.id) : undefined;
+      if (existing) {
+        changed = this.updateResent(existing, notification) || changed;
+        continue;
       }
-    });
 
-    const hasReleaseNotification = notificationsToCheck.find((notification) => {
-      return !notification.custom;
-    });
-
-    // CASE: remove any existing release notifications if a new release notification comes in
-    if (hasReleaseNotification) {
-      _.remove(allNotifications, (el) => {
-        return !el.custom;
-      });
+      const added = Object.assign(
+        {
+          dismissible: true,
+          location: 'bottom',
+          status: 'alert',
+          createdAtVersion: ghostVersion.full,
+        },
+        notification,
+        {
+          id: notification.id ?? ObjectId().toHexString(),
+          seen: false,
+          addedAt: moment().toDate(),
+        },
+      );
+      added.message = sanitizeMessage(added.message);
+      byId.set(added.id, added);
+      notificationsToAdd.push(added);
     }
 
-    // CASE: nothing to add, skip
-    if (!notificationsToAdd.length) {
-      return { allNotifications, notificationsToAdd };
+    // A release replaces the stored ones, keeping any that is sent again.
+    const sentReleaseIds = new Set(
+      notifications.filter((n) => n.custom === false).map((n) => n.id),
+    );
+    if (sentReleaseIds.size) {
+      const replaced = _.remove(
+        allNotifications,
+        (stored) => stored.custom === false && !sentReleaseIds.has(stored.id),
+      );
+      changed = changed || replaced.length > 0;
     }
 
-    const releaseNotificationsToAdd = notificationsToAdd.filter((notification) => {
-      return !notification.custom;
-    });
+    return {
+      allNotifications,
+      notificationsToAdd,
+      changed: changed || notificationsToAdd.length > 0,
+    };
+  }
 
-    // CASE: reorder notifications before save
-    if (releaseNotificationsToAdd.length > 1) {
-      notificationsToAdd = notificationsToAdd.filter((notification) => {
-        return notification.custom;
-      });
-      notificationsToAdd.push(_.orderBy(releaseNotificationsToAdd, 'created_at', 'desc')[0]);
+  /**
+   * A notice sent again takes the versions it now covers, keeping its content and who dismissed
+   * it. It was sent on this version, so one without versions applies to this one.
+   *
+   * @returns {boolean} whether anything changed
+   */
+  updateResent(stored, notification) {
+    const sent = { ...notification, createdAtVersion: ghostVersion.full };
+    let changed = false;
+    for (const field of UPDATABLE_FIELDS) {
+      if (Object.hasOwn(sent, field) && stored[field] !== sent[field]) {
+        stored[field] = sent[field];
+        changed = true;
+      }
     }
-
-    return { allNotifications, notificationsToAdd };
+    return changed;
   }
 
   /**

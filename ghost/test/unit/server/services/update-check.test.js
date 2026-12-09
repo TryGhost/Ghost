@@ -253,6 +253,7 @@ describe('Update Check', function () {
       const notification = {
         id: 1,
         custom: 0,
+        version: '999.9.0',
         messages: [
           {
             id: crypto.randomUUID(),
@@ -307,6 +308,8 @@ describe('Update Check', function () {
       assert.equal(targetNotification.top, notification.messages[0].top);
       assert.equal(targetNotification.type, 'info');
       assert.equal(targetNotification.message, notification.messages[0].content);
+      assert.equal(targetNotification.releaseVersion, '999.9.0');
+      assert.equal(targetNotification.versionRange, undefined);
     });
 
     it('preserves custom flag value from update check response', async function () {
@@ -337,6 +340,39 @@ describe('Update Check', function () {
       assert.equal(notificationsAPIAddStub.callCount, 1);
       const targetNotification = notificationsAPIAddStub.args[0][0].notifications[0];
       assert.equal(targetNotification.custom, 0);
+    });
+
+    it('stores the version range of a custom notification', async function () {
+      const notificationsAPIAddStub = sinon.stub().resolves();
+
+      const updateCheckService = new UpdateCheckService({
+        api: {
+          notifications: {
+            add: notificationsAPIAddStub,
+          },
+        },
+        config: {},
+        request: requestStub,
+      });
+
+      await updateCheckService.createCustomNotification({
+        custom: true,
+        version: 'all-test-advisory',
+        messages: [
+          {
+            id: crypto.randomUUID(),
+            version: '<=6.19.0',
+            content: '<p>Critical security update available.</p>',
+            dismissible: false,
+            top: true,
+            type: 'error',
+          },
+        ],
+      });
+
+      const targetNotification = notificationsAPIAddStub.args[0][0].notifications[0];
+      assert.equal(targetNotification.versionRange, '<=6.19.0');
+      assert.equal(targetNotification.releaseVersion, undefined);
     });
 
     it('not create a notification if the check response has no messages', async function () {
