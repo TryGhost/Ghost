@@ -643,7 +643,7 @@ async function initBackgroundServices({ config }) {
     () => require('./server/services/gifts/jobs').scheduleGiftReminderJob(jobsService),
     () => require('./server/services/members/jobs').scheduleTokenCleanupJob(jobsService),
     () => require('./server/services/members/jobs').scheduleExpiredCompCleanupJob(jobsService),
-    () => require('./server/services/signing-keys').default.extras.scheduleCheckJob(jobsService),
+    () => require('./server/services/signing-keys').default.service.scheduleCheckJob(jobsService),
     () => require('./server/auth/better-auth/cleanup').scheduleClearExpiredJob(jobsService),
     () => require('./server/services/stripe/jobs').schedulePendingCheckoutsCleanupJob(jobsService),
     () => require('./server/services/email-analytics/jobs').scheduleRecurringJobs(),

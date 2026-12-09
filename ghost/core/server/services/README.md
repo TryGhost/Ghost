@@ -630,10 +630,9 @@ its controller, return them as one object with a declared type, as
 `.service` returns that same object for the life of the process, and consumers
 may hold on to it. Don't replace it or its members after `init()`.
 
-Keep the service's state on the instance. An extra that needs the ready
-instance reads it through the root's `service` getter, as
-[signing keys](signing-keys/index.ts) does, rather than keeping a second
-module variable with its own guard.
+Keep the service's state on the instance, as
+[signing keys](signing-keys/signing-key-service.ts) keeps the jobs service and
+whether it scheduled its check, rather than in module variables beside the root.
 
 ### Startup work and boot order
 

@@ -2518,7 +2518,7 @@ services:
           - core/server/services/email-analytics/jobs/email-analytics-job-scheduler.ts
           - core/server/services/gifts/jobs/index.js
           - core/server/services/members/jobs/index.js
-          - core/server/services/signing-keys/index.ts
+          - core/server/services/signing-keys/signing-key-service.ts
           - core/server/services/update-check/index.js
           - core/server/services/tinybird-sync/tinybird-sync-service.ts
         tests:
@@ -8799,16 +8799,6 @@ followUps:
         the subscription and refreshes before the root can support stop or restart.
   signing-keys:
     futureHome: core/server/auth/signing-keys
-    extras:
-      scheduleCheckJob:
-        purpose: Attach the jobs backend and register recurring checks for an active or subsequent key rotation.
-        callers:
-          - core/boot.js
-        timing: Background boot after signing-key readiness and jobs startup; initialization alone does not register jobs.
-        dependencies:
-          - A ready signing-key instance and the supplied jobs backend.
-        failurePolicy: Registration errors propagate to background boot, which logs and continues; a later explicit call can retry.
-        destination: A declared domain jobs contribution or shared background-activation interface, preserving the rotation callback.
     lifecycle:
       - >-
         Characterize retry after a partially completed initial check. Concurrent publication
@@ -8816,8 +8806,9 @@ followUps:
         recovery when earlier rotation steps committed before a later step failed.
       - >-
         Characterize scheduling failure after a rotation commits, concurrent registration and
-        recurrence restoration across jobs restart. The module keeps scheduled after shutdown
-        and has no wrapper reset; do not infer custom backend behavior from the default backend.
+        recurrence restoration across jobs restart. The retained service keeps its scheduled
+        flag after shutdown and has no reset; do not infer custom backend behavior from the
+        default backend.
       - >-
         Decide ownership/drain of rotations and shared public-key cache lifetime during an
         in-process restart. Existing integration tests use injected keys and class instances,
