@@ -19,7 +19,7 @@
 import { beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 
 const crypto = require('crypto');
-const chalk = require('chalk');
+const chalk = require('chalk').default;
 
 // Register tsx's CommonJS hook so test files (and the Ghost server code they
 // pull in) can require() .ts sources. Scoped here rather than a global

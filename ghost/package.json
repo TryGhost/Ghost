@@ -158,7 +158,7 @@
     "bson-objectid": "catalog:",
     "cache-manager": "4.1.0",
     "cache-manager-ioredis": "2.1.0",
-    "chalk": "4.1.2",
+    "chalk": "catalog:",
     "cheerio": "catalog:",
     "chrono-node": "catalog:",
     "clsx": "catalog:",
