@@ -22,6 +22,10 @@ afterEach(async () => {
   overlayFrame?.remove();
   overlayFrame = undefined;
   window.name = '';
+  // The overlay document's stylesheet hides the page's elements, which then can't take focus.
+  for (const style of document.head.querySelectorAll('style')) {
+    style.remove();
+  }
   await settle();
   vi.restoreAllMocks();
 });
