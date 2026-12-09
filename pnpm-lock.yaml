@@ -664,8 +664,8 @@ catalogs:
       specifier: 6.4.3
       version: 6.4.3
     knip:
-      specifier: 6.51.1
-      version: 6.51.1
+      specifier: 6.52.0
+      version: 6.52.0
     libphonenumber-js:
       specifier: 1.13.18
       version: 1.13.18
@@ -914,7 +914,7 @@ importers:
         version: 9.1.7
       knip:
         specifier: 'catalog:'
-        version: 6.51.1(@clack/prompts@1.7.0)
+        version: 6.52.0(@clack/prompts@1.7.0)
       lint-staged:
         specifier: 'catalog:'
         version: 17.6.3
@@ -12796,8 +12796,8 @@ packages:
       tedious:
         optional: true
 
-  knip@6.51.1:
-    resolution: {integrity: sha512-708u8ARC50tYA/dwMrLFWwD7LeD/FQOX7uO8p2Ms9pY0xHSUtpinClv5laFTPj9dig1uHOrHKNAexOA6bADl0w==}
+  knip@6.52.0:
+    resolution: {integrity: sha512-GAYxjBb/id8DnnXigY3sPDdl+933Gf3urGPcrH6eHWEVThtHDSl6MrrOfn8lnnmJ+0a8903FqTDbZQsKwskKYg==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
 
@@ -24741,7 +24741,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  knip@6.51.1(@clack/prompts@1.7.0):
+  knip@6.52.0(@clack/prompts@1.7.0):
     dependencies:
       formatly: 0.12.3(@clack/prompts@1.7.0)
       get-tsconfig: 4.14.3
