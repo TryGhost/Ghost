@@ -98,11 +98,11 @@ export function MultiSelectDropdown({placeholder = '', items = [], availableItem
     };
 
     const selectedItems = items.map(item => ({name: item, label: item}));
-    const nonSelectedItems = availableItems.map(item => ({name: item, label: item as React.ReactNode})).filter(
+    const nonSelectedItems = availableItems.map((item): DropdownItem => ({name: item, label: item})).filter(
         ai => !selectedItems.some(ii => ii.name === ai.name)
     );
 
-    const filteredItems: DropdownItem[] = nonSelectedItems.filter(item => item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
+    const filteredItems = nonSelectedItems.filter(item => item.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()));
     let prefixItem = '';
     const defaultSelected = filteredItems[0];
 
