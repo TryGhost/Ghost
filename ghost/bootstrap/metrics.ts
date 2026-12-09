@@ -6,7 +6,7 @@ import { registerLegacyMetrics } from './legacy-metrics-bridge';
 /**
  * The options `@tryghost/metrics` 3.8.0's main entry point builds its
  * instance from, found the same way: the `loggingrc` in the process root (the
- * nearest directory with a `package.json` above the working directory, or its
+ * nearest directory with a `package.json` at or above the working directory, or its
  * `current` link), or none if that cannot be found or fails to load. When
  * Ghost starts from `ghost/` or an install whose `current` link points at it,
  * that is `ghost/loggingrc.js`.

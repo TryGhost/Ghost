@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const ghostRoot = path.join(__dirname, '../../..');
 const fixture = path.join(ghostRoot, 'test/utils/fixtures/metrics-composition.ts');
-// Resolved from Ghost, so the fixture can run from a working directory outside it.
+// Resolved from Ghost, so the fixture can also run from another package root.
 const tsx = pathToFileURL(require.resolve('tsx', { paths: [ghostRoot] })).href;
 
 // Each case runs in a fresh process: the metrics instance is per thread and
@@ -92,7 +92,8 @@ describe('Bootstrap metrics composition', function () {
 
       assert.equal(result.legacyIsProvided, true);
       assert.deepEqual(result.provided, compose(['transport', 'reference'], root).provided);
-      // Ghost's own config, and so ghost/loggingrc.js, is not read.
+      // Metrics is not built from Ghost's config or ghost/loggingrc.js, which the
+      // logger still reads in this process.
       assert.deepEqual(result.provided.transports, []);
       assert.deepEqual(result.provided.metadata, {});
     });

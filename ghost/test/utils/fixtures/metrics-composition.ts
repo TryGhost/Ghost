@@ -1,8 +1,9 @@
 // Composes metrics in a fresh process the way boot does, through bootstrap
 // after config and the logger, then reports how the instance is configured and
 // what the legacy import and the tracer got. Run with `--conditions=source` and
-// tsx's loader, from any working directory: metrics reads the `loggingrc` of
-// the process root. Pass `reference` to do what boot did before bootstrap
+// tsx's loader, from ghost/ or from another package root whose `package.json`
+// has a valid version, which Ghost's version check needs: metrics reads the
+// `loggingrc` of the process root. Pass `reference` to do what boot did before bootstrap
 // provided metrics instead, load @tryghost/metrics after the logger and let it
 // build its own instance; `transport` to configure an Elasticsearch metrics
 // transport in Ghost's config; and `early` to load @tryghost/metrics before

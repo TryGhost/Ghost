@@ -91,7 +91,7 @@ registered instances, and there is one accessor file per instance, such as
   must reject that.
 
 Boot registers an instance at the phase where it becomes valid. The adapter
-manager is registered in step 0, right after the logger, because
+manager is registered in step 0, after the logger and metrics, because
 `core/app.js` loads every model before the database is ready and some Core code
 captures adapters when it loads. The limit service and the mail module are
 registered together with `registerShared()` in the shared phase of
