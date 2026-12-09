@@ -90,7 +90,7 @@ export function Dropdown({value, menu, onChange, dataTestId}: DropdownProps) {
             </button>
             {open && (
                 <DropdownContainer>
-                    <KeyboardSelection<DropdownItem>
+                    <KeyboardSelection
                         defaultSelected={selectedItem}
                         getItem={getItem}
                         items={menu}
