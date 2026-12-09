@@ -159,11 +159,52 @@ test.describe('Floating format toolbar', async () => {
             await focusEditor(page);
             await page.keyboard.type(TEXT);
 
-            // iOS double-tap: the touch ends first, the word selection follows
-            await touchEnd();
-            await selectBackwards(page, 'five'.length);
+            // the selection must count as following the touch however slow the runner is,
+            // so hold the page's clock still; timers keep running
+            await page.evaluate(() => {
+                const now = Date.now();
+                window.__realDateNow = Date.now;
+                Date.now = () => now;
+            });
 
-            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+            try {
+                // iOS double-tap: the touch ends first, the word selection follows
+                await touchEnd();
+                await selectBackwards(page, 'five'.length);
+
+                await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+            } finally {
+                await page.evaluate(() => {
+                    Date.now = window.__realDateNow;
+                    delete window.__realDateNow;
+                });
+            }
+        });
+
+        test('waits for mouseup on a mouse selection that follows a touch', async function () {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+            await touchEnd();
+
+            const {left, right, y} = await page.evaluate(() => {
+                const textNode = document.querySelector('.koenig-lexical [data-lexical-text]').firstChild;
+                const start = textNode.textContent.indexOf('two');
+                const range = document.createRange();
+                range.setStart(textNode, start);
+                range.setEnd(textNode, start + 'two three'.length);
+                const rect = range.getBoundingClientRect();
+                return {left: rect.left, right: rect.right, y: (rect.top + rect.bottom) / 2};
+            });
+
+            await page.mouse.move(left + 1, y);
+            await page.mouse.down();
+            await page.mouse.move(right - 1, y, {steps: 5});
+
+            const toolbar = page.locator('[data-kg-floating-toolbar]');
+            await expect(toolbar).toHaveCSS('opacity', '0');
+
+            await page.mouse.up();
+            await expect(toolbar).toHaveCSS('opacity', '1');
         });
     });
 

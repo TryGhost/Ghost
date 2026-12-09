@@ -89,12 +89,23 @@ export function FloatingFormatToolbar({
             toggle(e);
         };
 
+        // a mouse press after a touch (e.g. on a touchscreen laptop) starts a mouse
+        // selection, which must wait for mouseup as usual; pointerType tells a real
+        // mouse apart from the compatibility mouse events a touch also fires
+        const onPointerDown = (e) => {
+            if (e.pointerType === 'mouse') {
+                lastTouchEndRef.current = 0;
+            }
+        };
+
         document.addEventListener('mouseup', toggle); // desktop
         document.addEventListener('touchend', onTouchEnd); // mobile
+        document.addEventListener('pointerdown', onPointerDown);
 
         return () => {
             document.removeEventListener('mouseup', toggle); // desktop
             document.removeEventListener('touchend', onTouchEnd); // mobile
+            document.removeEventListener('pointerdown', onPointerDown);
         };
     }, [editor, showToolbarIfHidden]);
 
