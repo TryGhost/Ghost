@@ -21,6 +21,7 @@ const limiters = {
 
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
+import { coreAuthDeps } from '../../utils/better-auth-deps';
 
 const isSQLite = ['sqlite3', 'better-sqlite3'].includes(knex.client.config.client);
 
@@ -50,6 +51,7 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
       getRequestOrigin: (headers) =>
         legacySession.getOriginOfRequest({ headers: Object.fromEntries(headers) } as never),
       apps: false,
+      ...coreAuthDeps,
     });
   }
 

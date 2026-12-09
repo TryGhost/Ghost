@@ -2,6 +2,9 @@ import { defineModule } from '#support/module';
 import { createAuth, type CreateAuthDeps, type GhostAuth } from './create-auth';
 
 export type { CreateAuthDeps, GhostAuth } from './create-auth';
+export type { DeviceVerificationCode } from './plugins/device-verification';
+export type { StaffStatuses } from './plugins/staff-lifecycle';
+export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
 
 /**
  * Staff authentication under `auth:engine: better-auth`, as a shared module: bootstrap gathers its

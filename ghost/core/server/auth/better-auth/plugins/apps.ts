@@ -21,16 +21,41 @@ import {
   reconcileAppUserClient,
   type AppClientOwner,
 } from './app-clients';
-import { APP_TOKEN_PREFIX } from '../../app-token-prefix';
-import { appTokenRequestSchema, type AppTokenRefusal, type ValidatedAppToken } from '../app-tokens';
+
+/** An app user token for an app session, bound to the staff session it was issued in. */
+export const appTokenRequestSchema = z.object({
+  installationId: z.string(),
+  userId: z.string(),
+  sessionId: z.string(),
+  /** The provider checks no scopes, so these must be the installation's approved ones */
+  scopes: z.array(z.string()).readonly(),
+});
+
+export type AppTokenRequest = z.infer<typeof appTokenRequestSchema>;
+
+/**
+ * Why no token was issued: the installation's client is missing or disabled, the user is gone,
+ * or the staff session is gone, unverified, expired or another user's.
+ */
+export type AppTokenRefusal = 'client_unavailable' | 'user_not_found' | 'session_unavailable';
+
+/** Who an app token acts for, in which installation, and the staff session it's bound to. */
+export interface ValidatedAppToken {
+  installationId: string;
+  userId: string;
+  /** Verified and unexpired, as validation found it */
+  session: { id: string; expiresAt: Date; origin: string | null };
+}
 
 export type AppProviderOptions = {
   /** Better Auth's `baseURL`: the admin origin */
   adminOrigin: string;
+  /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
+  appTokenPrefix: string;
 };
 
 /** The provider's options, shared with the test that compares client rows with its own. */
-export function appProviderOptions({ adminOrigin }: AppProviderOptions) {
+export function appProviderOptions({ adminOrigin, appTokenPrefix }: AppProviderOptions) {
   // No client can reach the authorize endpoint, so neither page is ever shown
   const adminPage = `${adminOrigin}/ghost/`;
   return {
@@ -44,7 +69,7 @@ export function appProviderOptions({ adminOrigin }: AppProviderOptions) {
     grantTypes: [],
     // Provider-wide; ID tokens are only for apps
     idTokenExpiresIn: 300,
-    prefix: { opaqueAccessToken: APP_TOKEN_PREFIX },
+    prefix: { opaqueAccessToken: appTokenPrefix },
     // Clients are written by Ghost; nobody manages them through the provider's endpoints
     clientPrivileges: () => false,
   } satisfies OAuthOptions<Scope[]>;

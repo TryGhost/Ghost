@@ -1,7 +1,9 @@
 import errors from '@tryghost/errors';
-import { z } from 'zod';
-import type { GhostAuth } from './create-auth';
+import type { oauthProvider } from '@better-auth/oauth-provider';
+import type { AppTokenRequest, AppTokenRefusal, GhostAuth, ValidatedAppToken } from './index';
 import { getBetterAuth } from '../../../legacy-registry/better-auth';
+
+export type { AppTokenRequest, AppTokenRefusal, ValidatedAppToken };
 
 /** What an installation's OAuth client is kept in step with. */
 export interface AppTokenInstallation {
@@ -9,17 +11,6 @@ export interface AppTokenInstallation {
   active: boolean;
   scopes: readonly string[];
 }
-
-/** An app user token for an app session, bound to the staff session it was issued in. */
-export const appTokenRequestSchema = z.object({
-  installationId: z.string(),
-  userId: z.string(),
-  sessionId: z.string(),
-  /** The provider checks no scopes, so these must be the installation's approved ones */
-  scopes: z.array(z.string()).readonly(),
-});
-
-export type AppTokenRequest = z.infer<typeof appTokenRequestSchema>;
 
 /** An app user token issued at app session start or renewal. */
 export interface IssuedAppToken {
@@ -29,25 +20,11 @@ export interface IssuedAppToken {
 }
 
 /**
- * Why no token was issued: the installation's client is missing or disabled, the user is gone,
- * or the staff session is gone, unverified, expired or another user's.
- */
-export type AppTokenRefusal = 'client_unavailable' | 'user_not_found' | 'session_unavailable';
-
-/**
  * Whether app tokens can be issued here. The legacy engine runs no OAuth provider. Under
  * Better Auth the provider is registered at boot, only when the `apps` flag is on, so
  * turning the flag on needs a restart.
  */
 export type AppTokensAvailability = 'ready' | 'legacy_engine' | 'needs_restart';
-
-/** Who an app token acts for, in which installation, and the staff session it's bound to. */
-export interface ValidatedAppToken {
-  installationId: string;
-  userId: string;
-  /** Verified and unexpired, as validation found it */
-  session: { id: string; expiresAt: Date; origin: string | null };
-}
 
 /**
  * App tokens, as the app installations service and the Admin API use them. Nothing here names
@@ -130,7 +107,7 @@ export function createAppTokens(deps: AppTokensDeps): AppTokens {
 }
 
 /** The OAuth provider plugin's id. */
-export const APP_PROVIDER_ID = 'oauth-provider';
+const APP_PROVIDER_ID = 'oauth-provider' satisfies ReturnType<typeof oauthProvider>['id'];
 
 /** What app tokens need from a Better Auth instance. */
 export function appTokensAuth(auth: GhostAuth): ReturnType<AppTokensDeps['getAuth']> {

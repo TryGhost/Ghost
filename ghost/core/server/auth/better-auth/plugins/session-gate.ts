@@ -3,8 +3,7 @@ import { createAuthMiddleware } from 'better-auth/api';
 import { constantTimeEqual, makeSignature } from 'better-auth/crypto';
 import { ROUTES } from '../routes';
 import { allowsUnverifiedSession, recordUnverifiedSession } from './device-verification';
-import { isActiveStaffStatus } from '../../../../shared/staff-status';
-import { staffStatus } from './staff-lifecycle';
+import { staffStatus, type StaffStatuses } from './staff-lifecycle';
 import {
   type CookiePair,
   cookieHeaders,
@@ -85,7 +84,7 @@ async function revokeSessionCopies(ctx: Ctx, copies: CookiePair[]) {
  * session cookie is narrowed to its one live copy first, or the request runs
  * anonymous; sign-out instead revokes every signed copy at once.
  */
-export const ghostSessionGate = () =>
+export const ghostSessionGate = ({ staffStatuses }: { staffStatuses: StaffStatuses }) =>
   ({
     id: 'ghost-session-gate',
     hooks: {
@@ -124,7 +123,7 @@ export const ghostSessionGate = () =>
               return;
             }
 
-            if (!isActiveStaffStatus(staffStatus(found.user))) {
+            if (!staffStatuses.isActive(staffStatus(found.user))) {
               await ctx.context.internalAdapter.deleteSession(token);
               return { context: { headers: withoutSessionCookie(ctx) } };
             }

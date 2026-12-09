@@ -3,8 +3,8 @@ import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
-import type { GhostAuth } from './create-auth';
-import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from './create-auth';
+import type { GhostAuth } from './index';
+import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from '../admin-cookies';
 import { DEVICE_VERIFICATION_ERROR_CODES } from './plugins/device-verification';
 import { STAFF_LIFECYCLE_ERROR_CODES } from './plugins/staff-lifecycle';
 
