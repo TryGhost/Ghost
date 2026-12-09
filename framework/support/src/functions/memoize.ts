@@ -5,7 +5,7 @@
 // from mutable state needs real invalidation, which this deliberately does not
 // have.
 
-import * as errors from '@tryghost/errors';
+import errors from '@tryghost/errors';
 import { LRUCache } from 'lru-cache';
 
 /** A keyed memoized function. `reset()` empties it. */

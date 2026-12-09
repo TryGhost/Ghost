@@ -74,7 +74,9 @@ consumers can be typed as `ReadonlyMap`.
 `errify(value)` returns `value` when it is an `Error` and otherwise wraps it in
 one: `null` and `undefined` give an empty message, an object with a `message`
 property gives that property as a string, and anything else gives its string
-form, or `[object Object]` when it cannot be converted.
+form. When converting to a string throws, the message is the value's
+`Object.prototype.toString` tag instead, such as `[object Object]` for an object
+or `[object Array]` for an array.
 
 `unreachable(value, what)` throws an `InternalServerError` naming `what` and
 the value. Call it where the types rule a value out, such as the `default` of
@@ -96,9 +98,16 @@ for values derived from state that changes: it has no invalidation.
 
 `camelKeys(row)` and `snakeKeys(model)` map an object's top-level keys between
 `snake_case` and `camelCase`. Values are copied by reference and keep their
-types; the `CamelKeys<T>` and `SnakeKeys<T>` types, built on `SnakeToCamel` and
-`CamelToSnake`, describe the result. Staying flat keeps branded primitives and
-nested shapes as they are.
+types, and the `CamelKeys<T>` and `SnakeKeys<T>` types, built on `SnakeToCamel`
+and `CamelToSnake`, describe the result. Staying flat keeps branded primitives
+and nested shapes as they are.
+
+`camelKeys()` converts only an underscore followed by a lowercase letter, so
+`member_id` becomes `memberId` but `line_2` stays `line_2`. The `CamelKeys` type
+drops every underscore and types that key as `line2`, so the type is only right
+for keys where each underscore comes before a lowercase letter. `snakeKeys()`
+puts an underscore before each uppercase letter and leaves digits alone, as
+`SnakeKeys` does, so `line2` stays `line2`.
 
 `deepFreeze(value)` freezes a plain-data tree in place and returns it typed
 read-only. It leaves an already-frozen subtree alone, so use it only on a
