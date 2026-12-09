@@ -12,15 +12,21 @@ describe('LLMs discovery middleware', function () {
   function createApp(
     settings: Settings = {},
     existingHeaders: Record<string, string> = {},
+    subdir = '',
   ): Express {
     const settingsCache = {
       get(key: keyof Settings) {
         return settings[key];
       },
     };
+    const urlUtils = {
+      getSubdir() {
+        return subdir;
+      },
+    };
     const app = express();
 
-    app.use(createLlmsDiscovery({ settingsCache }));
+    app.use(createLlmsDiscovery({ settingsCache, urlUtils }));
     app.use((_req, res) => {
       for (const [name, value] of Object.entries(existingHeaders)) {
         res.setHeader(name, value);
@@ -37,6 +43,17 @@ describe('LLMs discovery middleware', function () {
       .expect(204)
       .expect('Link', '</llms.txt>; rel="llms-txt", </llms-full.txt>; rel="llms-full-txt"')
       .expect('X-Llms-Txt', '/llms.txt');
+  });
+
+  it('prefixes discovery paths with the subdirectory', async function () {
+    await request(createApp({ is_private: false, llms_enabled: true }, {}, '/blog'))
+      .get('/')
+      .expect(204)
+      .expect(
+        'Link',
+        '</blog/llms.txt>; rel="llms-txt", </blog/llms-full.txt>; rel="llms-full-txt"',
+      )
+      .expect('X-Llms-Txt', '/blog/llms.txt');
   });
 
   it('adds discovery headers when llms_enabled is unset', async function () {
@@ -81,6 +98,24 @@ describe('LLMs discovery middleware', function () {
         '</feed/>; rel="alternate", </llms.txt>; rel="llms-txt", </llms-full.txt>; rel="llms-full-txt"',
       )
       .expect('X-Llms-Txt', '/custom-llms.txt');
+  });
+
+  it('does not duplicate existing subdirectory discovery links', async function () {
+    await request(
+      createApp(
+        { is_private: false, llms_enabled: true },
+        {
+          Link: '</blog/llms.txt>; rel="llms-txt", </blog/llms-full.txt>; rel="llms-full-txt"',
+        },
+        '/blog',
+      ),
+    )
+      .get('/')
+      .expect(204)
+      .expect(
+        'Link',
+        '</blog/llms.txt>; rel="llms-txt", </blog/llms-full.txt>; rel="llms-full-txt"',
+      );
   });
 
   it('does not duplicate existing discovery links', async function () {
