@@ -407,20 +407,23 @@ describe('sentry', function () {
         }
       });
 
-      it('preserves a database TLS failure through the pool and error handler', async function () {
+      it('preserves a database TLS failure after rebuilding the pool during boot', async function () {
         const connectionPath = localRequire.resolve('../../../core/server/data/db/connection');
         const originalConnection = localRequire.cache[connectionPath];
         configUtils.set({ database: { client: 'mysql2', connection: {} } });
         delete localRequire.cache[connectionPath];
         const db: Knex = localRequire(connectionPath);
         try {
+          // Settings.populateDefaults rebuilds the pool on every boot.
+          await db.destroy();
+          await db.initialize();
           const failure = Object.assign(new Error('self-signed certificate in certificate chain'), {
             code: 'HANDSHAKE_SSL_ERROR',
             fatal: true,
           });
           failure.stack =
             'Error: self-signed certificate in certificate chain\n    at TLSSocket.onConnectSecure (node:_tls_wrap:1679:34)';
-          sinon.stub(db.client, 'acquireRawConnection').rejects(failure);
+          sinon.stub(db.client.driver, 'createConnection').throws(failure);
 
           await assert.rejects(db.raw('select 1'), (error: Error) => {
             assert.equal(error, failure);
