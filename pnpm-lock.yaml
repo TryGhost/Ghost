@@ -607,8 +607,8 @@ catalogs:
       specifier: 11.4.1
       version: 11.4.1
     glob:
-      specifier: 14.0.7
-      version: 14.0.7
+      specifier: 14.0.8
+      version: 14.0.8
     globals:
       specifier: 17.15.0
       version: 17.15.0
@@ -1458,7 +1458,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 14.0.7
+        version: 14.0.8
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@1.8.0)
@@ -1897,7 +1897,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 14.0.7
+        version: 14.0.8
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@1.8.0)
@@ -2635,7 +2635,7 @@ importers:
         version: link:../packages/adapters/storage-base
       glob:
         specifier: 'catalog:'
-        version: 14.0.7
+        version: 14.0.8
       got:
         specifier: 'catalog:'
         version: 16.2.0
@@ -4374,7 +4374,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       glob:
         specifier: 'catalog:'
-        version: 14.0.7
+        version: 14.0.8
       i18next-parser:
         specifier: 9.4.0
         version: 9.4.0(supports-color@10.2.2)
@@ -12002,8 +12002,8 @@ packages:
     resolution: {integrity: sha512-fqZVj22LtFJkHODT+M4N1RJQ3TjnnQhfE9GwZI8qXscYarnhpip70poMldRnP8ipQ/w0B621kOhfc53/J9bd/A==}
     engines: {node: '>=10.13.0'}
 
-  glob@14.0.7:
-    resolution: {integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==}
+  glob@14.0.8:
+    resolution: {integrity: sha512-w68coPgTFGTQL94gtdcEn5pStLRCySYfa4ixIAjvGPBt5mAsLGc4idY61sWUiy8SO3EfZ10UPzAgcnSikzYh7g==}
     engines: {node: 18 || 20 || >=22}
 
   glob@7.2.3:
@@ -17836,7 +17836,7 @@ snapshots:
 
   '@joshwooding/vite-plugin-react-docgen-typescript@0.7.0(@typescript/typescript6@6.0.2)(vite@8.1.6(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
-      glob: 14.0.7
+      glob: 14.0.8
       react-docgen-typescript: 2.4.0(@typescript/typescript6@6.0.2)
       vite: 8.1.6(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.0)
     optionalDependencies:
@@ -18224,7 +18224,7 @@ snapshots:
   '@npmcli/map-workspaces@3.0.6':
     dependencies:
       '@npmcli/name-from-folder': 2.0.0
-      glob: 14.0.7
+      glob: 14.0.8
       minimatch: 11.0.10
       read-package-json-fast: 3.0.2
 
@@ -18233,7 +18233,7 @@ snapshots:
   '@npmcli/package-json@5.2.1(bluebird@3.7.2)':
     dependencies:
       '@npmcli/git': 5.0.8(bluebird@3.7.2)
-      glob: 14.0.7
+      glob: 14.0.8
       hosted-git-info: 7.0.2
       json-parse-even-better-errors: 3.0.2
       normalize-package-data: 6.0.2
@@ -19650,7 +19650,7 @@ snapshots:
       '@sentry/cli': 2.58.6(supports-color@10.2.2)
       dotenv: 16.4.7
       find-up: 5.0.0
-      glob: 14.0.7
+      glob: 14.0.8
       magic-string: 0.30.21
     transitivePeerDependencies:
       - encoding
@@ -19663,7 +19663,7 @@ snapshots:
       '@sentry/core': 10.77.1
       dotenv: 17.4.2
       find-up: 5.0.0
-      glob: 14.0.7
+      glob: 14.0.8
       magic-string: 0.30.21
     optionalDependencies:
       rollup: 4.62.2
@@ -24155,7 +24155,7 @@ snapshots:
       - bare-abort-controller
       - react-native-b4a
 
-  glob@14.0.7:
+  glob@14.0.8:
     dependencies:
       minimatch: 11.0.10
       minipass: 7.1.3
@@ -24858,7 +24858,7 @@ snapshots:
     dependencies:
       config-chain: 1.1.13
       editorconfig: 3.0.2
-      glob: 14.0.7
+      glob: 14.0.8
       js-cookie: 3.0.8
       nopt: 10.0.1
     optional: true
@@ -27725,7 +27725,7 @@ snapshots:
 
   rimraf@5.0.10:
     dependencies:
-      glob: 14.0.7
+      glob: 14.0.8
 
   rolldown-plugin-dts@0.27.11(@typescript/typescript6@6.0.2)(@volar/typescript@2.4.28(@typescript/typescript6@6.0.2))(oxc-resolver@11.24.2)(rolldown@1.1.5):
     dependencies:
@@ -28861,7 +28861,7 @@ snapshots:
       concat-stream: 2.0.0
       debug: 4.4.3(supports-color@10.2.2)
       extend: 3.0.2
-      glob: 14.0.7
+      glob: 14.0.8
       ignore: 6.0.2
       is-empty: 1.2.0
       is-plain-obj: 4.1.0
