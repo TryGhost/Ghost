@@ -169,7 +169,9 @@ preference. It also lists Ghost(Pro) with Settings, moves Help and Feedback to
 the account menu and runs the member map full bleed. On desktop, except for
 Contributors, the admin sits in a frame whose top bar holds the Ghost and View
 site places, search and the site's numbers (Online, Members and MRR, for staff
-with admin access), so View site and search leave the sidebar. The frame closes
+with admin access), so View site and search leave the sidebar. Ghost leads home,
+which in the frame is Posts for Editors, Super Editors and Authors, whose home
+is otherwise View site. The frame closes
 around the editor and automation editor, and its sides retract on View site. Inside the frame, list pages show their title
 large above a sticky header that takes it over as the page scrolls: Admin's
 layout turns this on through Shade's `PageChromeProvider`.

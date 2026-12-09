@@ -5,7 +5,6 @@ import {
   PostsPage,
   SegmentPage,
   SidebarPage,
-  SitePage,
 } from '@/admin-pages';
 import { Locator, Page } from '@playwright/test';
 import {
@@ -243,8 +242,8 @@ test.describe('Ghost Admin - Members Saved Views', () => {
 
       await loginPage.goto();
       await loginPage.signIn(ghostAccountSuperEditor.email, ghostAccountSuperEditor.password);
-      // A Super Editor lands on View site, which has no sidebar with admin7Design on.
-      await new SitePage(superEditorPage).waitForPageToFullyLoad();
+      // Wait out the post-signin redirect so it can't override the navigation below.
+      await loginPage.waitForStaffHome();
       await membersPage.goto();
       await expectListed(membersPage.memberNames, ['Vera Reader', 'Pete Press']);
 

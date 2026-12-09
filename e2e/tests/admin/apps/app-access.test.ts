@@ -1,4 +1,4 @@
-import { AppsPage, LoginPage, SitePage } from '@/admin-pages';
+import { AppsPage, LoginPage } from '@/admin-pages';
 import { expect, test, withIsolatedPage } from '@/helpers/playwright';
 
 const INSTALLATIONS_API = '/ghost/api/admin/apps/installations/';
@@ -35,8 +35,8 @@ test.describe('Ghost Admin - App access', () => {
         const loginPage = new LoginPage(editorPage);
         await loginPage.goto();
         await loginPage.signIn(ghostAccountEditor.email, ghostAccountEditor.password);
-        // An Editor lands on View site, which has no sidebar with admin7Design on.
-        await new SitePage(editorPage).waitForPageToFullyLoad();
+        // Wait out the post-signin redirect so it can't override the navigation below.
+        await loginPage.waitForStaffHome();
 
         const appsPage = new AppsPage(editorPage);
         await appsPage.gotoInstallLink(fixtureApp.manifestUrl);
