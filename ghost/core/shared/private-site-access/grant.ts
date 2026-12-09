@@ -14,7 +14,7 @@ export type Grant = {
 };
 
 const NONCE_FORMAT = /^[0-9a-f]{32}$/;
-const EXPIRY_FORMAT = /^\d{1,15}$/;
+const EXPIRY_FORMAT = /^[1-9]\d{0,14}$/;
 
 function canSign({ accessCode, secret }: GrantKeys): boolean {
   return Boolean(secret) && accessCode.trim().length > 0;

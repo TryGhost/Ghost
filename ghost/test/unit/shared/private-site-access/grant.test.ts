@@ -70,6 +70,7 @@ describe('Private site grant', function () {
       `${grant}.`,
       `${expiry}.${nonce}`,
       `x${expiry}.${nonce}.${signature}`,
+      `0${grant}`,
       `${expiry}.${nonce.toUpperCase()}.${signature}`,
       `${expiry}.${nonce}.${signature.slice(1)}`,
       `${expiry}:${nonce}:${signature}`,
