@@ -30,9 +30,14 @@ export function privateSiteUrl(siteUrl: string, pageUrl: string, grant: string):
  * The address for a frame that shows `pageUrl` on the site, with the `onLoad` the frame calls. On
  * a private site the frame's first page goes through /private/ with a grant, and the address is
  * undefined until the grant arrives. Once that page has loaded, the site's session is set, so
- * later pages in the same frame use their own address.
+ * later pages in the same frame use their own address. A caller that replaces its frame passes a
+ * new `frameKey` with it: the new frame then loads the page at its own address too, or, when the
+ * old one never loaded, through /private/ with a new grant.
  */
-export function useSiteFrameUrl(pageUrl: string | undefined): {
+export function useSiteFrameUrl(
+  pageUrl: string | undefined,
+  frameKey?: string,
+): {
   src: string | undefined;
   onLoad: () => void;
 } {
@@ -41,13 +46,20 @@ export function useSiteFrameUrl(pageUrl: string | undefined): {
   const isPrivate = useIsPrivateSite();
   const getSiteAccess = useSiteAccess();
   // `open` once the frame needs nothing more to show the site's pages at their own address
-  const [frame, setFrame] = useState<{ pageUrl: string; src: string; open: boolean }>();
+  const [frame, setFrame] = useState<{
+    pageUrl: string;
+    src: string;
+    open: boolean;
+    frameKey?: string;
+  }>();
   const framedPage = frame?.pageUrl;
   const open = frame?.open ?? false;
 
-  // An open frame takes each new page at its own address
-  if (open && pageUrl && framedPage !== pageUrl) {
-    setFrame({ pageUrl, src: pageUrl, open });
+  // An open frame, or a new frame after it, takes each new page at its own address
+  if (open && pageUrl && (framedPage !== pageUrl || frame?.frameKey !== frameKey)) {
+    setFrame({ pageUrl, src: pageUrl, open, frameKey });
+  } else if (frame && !open && frame.frameKey !== frameKey) {
+    setFrame(undefined);
   }
 
   useEffect(() => {
@@ -61,14 +73,19 @@ export function useSiteFrameUrl(pageUrl: string | undefined): {
       }
       setFrame(
         access.kind === 'grant'
-          ? { pageUrl, src: privateSiteUrl(siteUrl, pageUrl, access.grant), open: false }
-          : { pageUrl, src: pageUrl, open: true },
+          ? {
+              pageUrl,
+              src: privateSiteUrl(siteUrl, pageUrl, access.grant),
+              open: false,
+              frameKey,
+            }
+          : { pageUrl, src: pageUrl, open: true, frameKey },
       );
     });
     return () => {
       current = false;
     };
-  }, [framedPage, getSiteAccess, isPrivate, open, pageUrl, siteUrl]);
+  }, [frameKey, framedPage, getSiteAccess, isPrivate, open, pageUrl, siteUrl]);
 
   const onLoad = useCallback(() => {
     setFrame((current) => (current && !current.open ? { ...current, open: true } : current));

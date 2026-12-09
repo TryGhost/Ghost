@@ -366,6 +366,37 @@ describe('Post preview modal', () => {
       .toHaveAttribute('src', `${siteUrl}p/post-uuid/?member_status=anonymous`);
   });
 
+  it('keeps previewing the post on a private site after switching to mobile', async () => {
+    await previewViewport(1183, 844);
+    const siteUrl = String(siteResponse().site.url);
+    const siteOrigin = new URL(siteUrl).origin;
+    installBootOverrides(privateSiteBoot());
+    const grants = fakePrivateSiteGrant('grant-1');
+    fakePreviewWorld();
+    await fakeFrameOrigin(
+      siteOrigin,
+      `<script>parent.postMessage({ previewLoaded: location.href }, '*');</script>`,
+    );
+    const loaded: string[] = [];
+    const onMessage = (event: MessageEvent<{ previewLoaded?: string } | null>) => {
+      if (event.origin === siteOrigin && event.data?.previewLoaded) {
+        loaded.push(event.data.previewLoaded);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    onTestFinished(() => window.removeEventListener('message', onMessage));
+    await renderPreviewModal({ previewUrl: `${siteUrl}p/post-uuid/` });
+    await expect.poll(() => loaded).toHaveLength(1);
+    expect(new URL(loaded[0]).pathname).toBe('/private/');
+
+    await previewScreen.mobileToggle().click();
+
+    // The new frame opens the post with the session the first one started
+    await expect.poll(() => loaded).toHaveLength(2);
+    expect(loaded[1]).toBe(`${siteUrl}p/post-uuid/?member_status=free`);
+    expect(grants.requests).toHaveLength(1);
+  });
+
   it('previews as a public visitor', async () => {
     fakePreviewWorld();
     await renderPreviewModal();

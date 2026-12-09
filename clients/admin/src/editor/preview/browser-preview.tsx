@@ -43,7 +43,11 @@ function useFrameEscape(onEscape: () => void) {
 
 export function BrowserPreview({ previewUrl, audience, device, onEscape }: BrowserPreviewProps) {
   const onFrameLoad = useFrameEscape(onEscape);
-  const frame = useSiteFrameUrl(previewUrl ? browserPreviewUrl(previewUrl, audience) : undefined);
+  // Each device has a frame of its own, as the frame's wrapper changes with it
+  const frame = useSiteFrameUrl(
+    previewUrl ? browserPreviewUrl(previewUrl, audience) : undefined,
+    device,
+  );
 
   if (!previewUrl) {
     return (
