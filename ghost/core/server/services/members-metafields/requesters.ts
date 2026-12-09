@@ -58,8 +58,8 @@ export function requesterOfPrincipal(principal: PrincipalRead): Requester {
 
 /**
  * What an API request's context says about who made it: the principal auth resolved, Ghost's own
- * internal context, the member signed in on the Members API, which resolves no principal, and the
- * older fields auth fills from the principal, for a context Ghost's own code built without one.
+ * internal context, a member named without a principal, as by an unsubscribe link, and the older
+ * fields auth fills from the principal, for a context Ghost's own code built without one.
  */
 const RequestContext = z
   .object({

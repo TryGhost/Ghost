@@ -108,7 +108,8 @@ _Avoid_: authentication, permission check when the whole decision is meant
 **Principal**:
 Whoever made a request, worked out once from its credential. Every request a
 principal resolver runs on has exactly one. Some routes don't run one, such as
-the Admin API's `GET /site` and the Members API.
+the Admin API's `GET /site`. The Members API runs none either, but a route that
+reads the member's session names a member principal when there is one.
 _Avoid_: actor, caller, identity, current user
 
 **Kind**:
@@ -143,9 +144,10 @@ on its own.
 _Avoid_: impersonating, on behalf of
 
 **Member principal**:
-A member, identified to the Content API by a members token. It also names the
-Content API key sent beside the token, if any. It is granted nothing, so it may
-do only what an anonymous request may.
+A member, identified to the Content API by a members token, or to the Members
+API by their session. On the Content API it also names the Content API key sent
+beside the token, if any. It is granted nothing, so it may do only what an
+anonymous request may.
 
 **Internal**:
 Ghost's own code acting with no request behind it. It is allowed everything.

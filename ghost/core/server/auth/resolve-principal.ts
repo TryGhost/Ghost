@@ -106,6 +106,19 @@ export function fromMembersToken(
   next();
 }
 
+export function applyMemberSession(
+  req: AuthenticatedRequest,
+  member: { email: string } | null | undefined,
+): void {
+  if (member) {
+    applyPrincipal(req, {
+      kind: 'member',
+      method: 'member_session',
+      member: memberView(member.email),
+    });
+  }
+}
+
 /**
  * Under the legacy engine, runs the session middleware only when no key was
  * verified, so a cookie's user never replaces a key's caller, as under better-auth.
