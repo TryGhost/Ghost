@@ -129,7 +129,7 @@ describe('database automations repository', function () {
 
   describe('add', function () {
     it('saves a new active automation with actions and edges', async function () {
-      const repo = createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: null });
+      const repo = createDatabaseAutomationsRepository({ knex });
       const actions = [1, 2].map((wait_hours) => ({
         id: ObjectId().toHexString(),
         type: 'wait' as const,
@@ -338,7 +338,7 @@ describe('database automations repository', function () {
   describe('fetchAndLockSteps', function () {
     it("returns each step once with the automation's current selected tiers", async function () {
       const selectedAutomationId = await insertAutomation({ triggerTierIds: selectedTierIds });
-      const repo = createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: null });
+      const repo = createDatabaseAutomationsRepository({ knex });
       const api = createApi();
       for (const memberId of [ObjectId().toHexString(), ObjectId().toHexString()]) {
         await insertMember(memberId);
@@ -367,7 +367,7 @@ describe('database automations repository', function () {
         [...selectedTierIds].sort(),
       );
 
-      await repo.finishStepAndEnqueueNext(first.steps[0]);
+      await api.finishStepAndEnqueueNext(first.steps[0]);
       await knex('automation_trigger_rules')
         .where({ automation_id: selectedAutomationId, product_id: selectedTierIds[0] })
         .delete();

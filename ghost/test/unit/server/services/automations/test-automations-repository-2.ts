@@ -26,6 +26,7 @@ export const createTestAutomationsRepository2 = (
       'findAutomationMemberEnrollments',
       'findEmailRecipientForClick',
       'findFirstActionRevisions',
+      'findNextActionRevision',
       'getMemberEnrollments',
       'getNumberOfAutomations',
       'hasActiveLabelAddedTrigger',
