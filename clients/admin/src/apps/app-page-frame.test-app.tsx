@@ -63,7 +63,7 @@ export interface TestAppHooks {
   opacity(selector: string): number | null;
   holdSlides(): void;
   slides(): TestAppSlide[];
-  seek(time: number): TestAppSlidePoint;
+  seek(time: number): Promise<TestAppSlidePoint>;
   endSlides(): void;
   settle(): Promise<void>;
   scroll(): { x: number; y: number };
@@ -114,10 +114,14 @@ const hooks: TestAppHooks = {
       const { duration, easing } = animation.effect!.getTiming();
       return { duration: Number(duration), easing: easing ?? '', from: slideOffset(animation)! };
     }),
-  seek(time) {
+  async seek(time) {
     for (const animation of held) {
       animation.currentTime = time;
     }
+    // Let ResizeObserver fit the title and the browser paint the held position.
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    });
     return {
       column: rectOf('#column')!,
       backdrop: rectOf('#backdrop')!,
