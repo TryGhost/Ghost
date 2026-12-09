@@ -54,7 +54,7 @@ const NewsletterSelect: React.FC<NewsletterSelectProps> = ({ newsletters, compac
     return (
       <AnalyticsOptionSheet
         options={activeNewsletters.map(({ id, name }) => ({ value: id, label: name }))}
-        title="Newsletter"
+        title="Newsletters"
         trigger={
           <PageHeader.Action
             label={`Newsletter, ${current ?? 'Select a newsletter'}`}

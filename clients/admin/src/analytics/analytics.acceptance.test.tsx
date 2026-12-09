@@ -906,7 +906,7 @@ describe('Analytics newsletters', () => {
           expect(bounds.right).toBeLessThanOrEqual(width);
         }
         await newsletterButton.click();
-        const newsletters = page.getByRole('dialog', { name: 'Newsletter', exact: true });
+        const newsletters = page.getByRole('dialog', { name: 'Newsletters', exact: true });
         await expect
           .element(newsletters.getByRole('button', { name: 'Weekly Digest', pressed: true }))
           .toBeVisible();
