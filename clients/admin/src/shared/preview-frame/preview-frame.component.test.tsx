@@ -328,11 +328,12 @@ describe('PreviewFrame', () => {
         onScroll={onScroll}
       />
     );
+    // Leaves after the helper has said the page loaded, which it does from a timer set at load
     const screen = await renderInApp(
       frameWith(
         'first',
         addressHolder(`${otherOrigin}/next/`),
-        `setTimeout(function () { location.href = ${ADDRESS}; }, 100);`,
+        `setTimeout(function () { location.href = ${ADDRESS}; }, 0);`,
       ),
     );
 
