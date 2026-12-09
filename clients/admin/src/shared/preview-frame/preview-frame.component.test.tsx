@@ -9,6 +9,7 @@ import {
   fakeAdminEndpoint,
   fakeFrameFile,
   fakeFrameOrigin,
+  holdFrameLoads,
   renderInApp,
   siteResponse,
 } from '@test-utils/acceptance';
@@ -269,7 +270,8 @@ describe('PreviewFrame', () => {
     window.addEventListener('message', listener);
     onTestFinished(() => window.removeEventListener('message', listener));
     // Holds up loading the page, so a command can be sent while it's loading
-    await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+    await fakeFrameOrigin('https://slow.example', '<!doctype html>');
+    const releasePage = await holdFrameLoads('https://slow.example');
     const content = `<div style="height: 5000px"></div><iframe src="https://slow.example/"></iframe>
       <script>setInterval(function () {
         for (var t = window.parent; ; t = t.parent) { t.postMessage({at: window.scrollY}, '*'); if (t === t.parent) break; }
@@ -291,6 +293,7 @@ describe('PreviewFrame', () => {
     await expect.poll(() => positions.length).toBeGreaterThan(0);
     expect(onLoad).not.toHaveBeenCalled();
     handle.current!.send({ type: 'scroll-to', y: 900 });
+    await releasePage();
     await expect.poll(() => onLoad.mock.calls.length).toBe(1);
     await expect.poll(() => positions.at(-1)).toBe(400);
     expect(positions).not.toContain(900);

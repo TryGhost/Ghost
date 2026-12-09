@@ -73,6 +73,7 @@ const fakeFrameOrigin: BrowserCommand<[origin: string, html: string, delayMs?: n
         setTimeout(resolve, delayMs);
       });
     }
+    await heldFrameLoads.get(page)?.get(fakedOrigin)?.held;
     try {
       await route.fulfill({ contentType: 'text/html', body: html });
     } catch {
@@ -81,6 +82,26 @@ const fakeFrameOrigin: BrowserCommand<[origin: string, html: string, delayMs?: n
   };
   await page.route(matcher, handler);
   frameFakes.set(page, [...(frameFakes.get(page) ?? []), { matcher, handler }]);
+};
+
+// The pages `fakeFrameOrigin` holds back until the spec releases them, by origin
+type FrameLoadHold = { held: Promise<void>; release: () => void };
+const heldFrameLoads = new WeakMap<BrowserPage, Map<string, FrameLoadHold>>();
+
+const holdFrameLoads: BrowserCommand<[origin: string]> = ({ page }, origin) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const holds = heldFrameLoads.get(page) ?? new Map<string, FrameLoadHold>();
+  holds.set(new URL(origin).origin, { held, release });
+  heldFrameLoads.set(page, holds);
+};
+
+const releaseFrameLoads: BrowserCommand<[origin: string]> = ({ page }, origin) => {
+  const heldOrigin = new URL(origin).origin;
+  heldFrameLoads.get(page)?.get(heldOrigin)?.release();
+  heldFrameLoads.get(page)?.delete(heldOrigin);
 };
 
 const failFrameOrigin: BrowserCommand<[origin: string]> = async ({ page }, origin) => {
@@ -253,6 +274,10 @@ const postFrameForm: BrowserCommand<[origin: string, action: string]> = async (
 };
 
 const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page }) => {
+  for (const { release } of heldFrameLoads.get(page)?.values() ?? []) {
+    release();
+  }
+  heldFrameLoads.delete(page);
   const fakes = frameFakes.get(page) ?? [];
   frameFakes.delete(page);
   await Promise.all(fakes.map(({ matcher, handler }) => page.unroute(matcher, handler)));
@@ -402,8 +427,10 @@ export default defineConfig({
         fakeFrameFile,
         fakeFrameOrigin,
         guardFrameNavigations,
+        holdFrameLoads,
         holdModuleLoads,
         postFrameForm,
+        releaseFrameLoads,
         releaseModuleLoads,
         reloadFrame,
         resetModuleRoutes,

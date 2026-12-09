@@ -115,6 +115,7 @@ export {
   failFrameOrigin,
   fakeFrameFile,
   fakeFrameOrigin,
+  holdFrameLoads,
   postFrameForm,
   reloadFrame,
 } from './frames';
