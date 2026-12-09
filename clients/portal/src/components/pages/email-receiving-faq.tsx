@@ -9,6 +9,10 @@ import { t } from '../../utils/i18n';
 export default function EmailReceivingPage() {
   const { brandColor, doAction, site, lastPage, member, pageData } = useContext(AppContext);
 
+  if (!member) {
+    throw new TypeError('This page requires an authenticated member');
+  }
+
   const supportAddressEmail = getSupportAddress({ site });
   const supportAddress = `mailto:${supportAddressEmail}`;
   const defaultNewsletterSenderEmail = getDefaultNewsletterSender({ site });
@@ -45,14 +49,12 @@ export default function EmailReceivingPage() {
 
         <p>
           <Interpolate
-            string={t(
-              `The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.`,
-            )}
             mapping={{
               memberEmail: <strong>{member.email}</strong>,
               button: (
                 <button
                   className="gh-portal-btn-text"
+                  type="button"
                   onClick={() =>
                     doAction('switchPage', {
                       lastPage: 'emailReceivingFAQ',
@@ -62,6 +64,9 @@ export default function EmailReceivingPage() {
                 />
               ),
             }}
+            string={t(
+              `The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.`,
+            )}
           />
         </p>
 
@@ -77,12 +82,12 @@ export default function EmailReceivingPage() {
 
         <p>
           <Interpolate
-            string={t(
-              `In your email client add {senderEmail} to your contacts list. This signals to your mail provider that emails sent from this address should be trusted.`,
-            )}
             mapping={{
               senderEmail: <strong>{defaultNewsletterSenderEmail}</strong>,
             }}
+            string={t(
+              `In your email client add {senderEmail} to your contacts list. This signals to your mail provider that emails sent from this address should be trusted.`,
+            )}
           />
         </p>
 
@@ -90,12 +95,12 @@ export default function EmailReceivingPage() {
 
         <p>
           <Interpolate
-            string={t(
-              `If you have a corporate or government email account, reach out to your IT department and ask them to allow emails to be received from {senderEmail}`,
-            )}
             mapping={{
               senderEmail: <strong>{defaultNewsletterSenderEmail}</strong>,
             }}
+            string={t(
+              `If you have a corporate or government email account, reach out to your IT department and ask them to allow emails to be received from {senderEmail}`,
+            )}
           />
         </p>
 
@@ -103,21 +108,23 @@ export default function EmailReceivingPage() {
 
         <p>
           <Interpolate
-            string={t(
-              `If you've completed all these checks and you're still not receiving emails, you can reach out to get support by contacting {supportAddress}.`,
-            )}
             mapping={{
               supportAddress: (
                 <a
                   href={supportAddress}
                   onClick={() => {
-                    supportAddress && window.open(supportAddress);
+                    if (supportAddress) {
+                      window.open(supportAddress);
+                    }
                   }}
                 >
                   {supportAddressEmail}
                 </a>
               ),
             }}
+            string={t(
+              `If you've completed all these checks and you're still not receiving emails, you can reach out to get support by contacting {supportAddress}.`,
+            )}
           />
         </p>
       </div>

@@ -71,13 +71,13 @@ export default function EmailSuppressedPage() {
       </div>
 
       <ActionButton
-        dataTestId={'resubscribe-email'}
-        classes="gh-portal-confirm-button"
-        onClick={handleSubmit}
-        disabled={isRunning}
         brandColor={brandColor}
-        label={t('Re-enable emails')}
+        classes="gh-portal-confirm-button"
+        dataTestId={'resubscribe-email'}
+        disabled={isRunning}
         isRunning={isRunning}
+        label={t('Re-enable emails')}
+        onClick={handleSubmit}
       />
     </div>
   );

@@ -3,7 +3,7 @@ import EmailSuppressedPage from '../../../../src/components/pages/email-suppress
 
 const setup = () => {
   const { mockDoActionFn, ...utils } = render(<EmailSuppressedPage />);
-  const resubscribeBtn = utils.queryByRole('button', { name: 'Re-enable emails' });
+  const resubscribeBtn = utils.getByRole('button', { name: 'Re-enable emails' });
   const title = utils.queryByText('Emails disabled');
 
   return {

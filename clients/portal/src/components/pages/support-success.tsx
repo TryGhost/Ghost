@@ -48,7 +48,7 @@ const SupportSuccess = () => {
 
       <div className="gh-portal-signup-header">
         {site.icon ? (
-          <img className="gh-portal-signup-logo" src={site.icon} alt={site.title} />
+          <img alt={site.title} className="gh-portal-signup-logo" src={site.icon} />
         ) : (
           <div className="gh-tips-and-donations-icon-success">
             <ConfettiIcon />
@@ -59,23 +59,24 @@ const SupportSuccess = () => {
       <p className="gh-portal-text-center">{successDescription}</p>
 
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={() => doAction('switchPage', { page: 'signup' })}
-        disabled={false}
         brandColor={brandColor}
-        label={buttonLabel}
-        isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
+        disabled={false}
+        isRunning={false}
+        label={buttonLabel}
+        style={{ width: '100%' }}
+        tabIndex={3}
+        onClick={() => doAction('switchPage', { page: 'signup' })}
       />
 
       <div className="gh-portal-signup-message">
         <div>{t('Already a member?')}</div>
         <button
+          className="gh-portal-btn gh-portal-btn-link"
           data-test-button="signin-switch"
           data-testid="signin-switch"
-          className="gh-portal-btn gh-portal-btn-link"
           style={{ color: brandColor }}
+          type="button"
           onClick={() => doAction('switchPage', { page: 'signin' })}
         >
           <span>{t('Sign in')}</span>
