@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
-import { fakeAdminEndpoint, renderAdminApp } from '@test-utils/acceptance';
+import { fakeAdminEndpoint, label as buildLabel, renderAdminApp } from '@test-utils/acceptance';
+import { buildTriggerRules } from './utils/trigger-rules';
 import {
   flags,
   detail,
@@ -53,6 +54,29 @@ describe('Recorded trigger, wait, and outcome cards', () => {
     }
     await page.getByRole('button', { name: 'Hide automation sidebar' }).click();
     await expect.element(card('Waited 3 days')).toBeVisible();
+  });
+
+  it('names the entry card after a label added trigger', async () => {
+    setup();
+    const spring = buildLabel({ name: 'Spring ebook' });
+    fakeAdminEndpoint('GET', '/automations/first/', {
+      automations: [
+        {
+          ...detail('first'),
+          trigger_rules: buildTriggerRules({ triggerType: 'label_added', labelId: spring.id }),
+        },
+      ],
+    });
+    fakeAdminEndpoint('GET', `/labels/${spring.id}/`, { labels: [spring] });
+    respond(history('a'));
+    await renderAdminApp('/automations/first', {
+      ...flags,
+      labs: { ...flags.labs, automationsLeadMagnets: true },
+    });
+    await open();
+    await select();
+    await expect.element(card('Label added')).toBeVisible();
+    await expect(card('Signed up')).toHaveCount(0);
   });
 
   it('keeps history headings and timestamps separate on a tablet', async () => {
