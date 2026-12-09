@@ -34,11 +34,11 @@ const controller = {
     },
     permissions: true,
     async query(frame) {
-      const { allNotifications, notificationsToAdd } = notifications.add({
+      const { allNotifications, notificationsToAdd, changed } = notifications.add({
         notifications: frame.data.notifications,
       });
 
-      if (notificationsToAdd.length) {
+      if (changed) {
         await settingsBREADService.edit(
           [
             {
@@ -49,8 +49,9 @@ const controller = {
           ],
           internalContext,
         );
-        return notificationsToAdd;
       }
+
+      return notificationsToAdd.length ? notificationsToAdd : undefined;
     },
   },
 

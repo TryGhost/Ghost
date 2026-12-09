@@ -8,6 +8,8 @@ type Notification = {
   seenBy?: unknown;
   addedAt?: unknown;
   createdAtVersion?: unknown;
+  versionRange?: unknown;
+  releaseVersion?: unknown;
 };
 
 module.exports = {
@@ -30,6 +32,8 @@ module.exports = {
       delete notification.seenBy;
       delete notification.addedAt;
       delete notification.createdAtVersion;
+      delete notification.versionRange;
+      delete notification.releaseVersion;
     });
 
     frame.response = {
