@@ -388,6 +388,42 @@ describe('PreviewFrame', () => {
     expect(received[0].origin).toBe(RENDERER_ORIGIN);
   });
 
+  it('gives each render of a page that runs none of its own scripts a new nonce', async () => {
+    // Reports the nonce of each page it's sent, and asks again once by reloading
+    await fakeFrameOrigin(
+      RENDERER_ORIGIN,
+      `<!doctype html><script>
+        addEventListener('message', function (event) {
+          if (!event.data || event.data.type !== 'kg-embed-render') { return; }
+          var nonce = (/<script nonce="([^"]+)"/.exec(event.data.html) || [])[1];
+          for (var t = window.parent; ; t = t.parent) { t.postMessage({nonce: nonce}, '*'); if (t === t.parent) break; }
+          if (window.name !== 'reloaded') { window.name = 'reloaded'; location.reload(); }
+        });
+        parent.postMessage({type: 'kg-embed-ready', version: 2, token: 'token'}, '*');
+      </script>`,
+    );
+    const nonces: string[] = [];
+    const listener = (event: MessageEvent<{ nonce?: string } | null>) => {
+      if (event.data && 'nonce' in event.data) {
+        nonces.push(String(event.data.nonce));
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    await renderInApp(
+      <PreviewFrame
+        document={{ html: page(), pageUrl: SITE_URL }}
+        siteUrl={SITE_URL}
+        withoutScripts={true}
+      />,
+    );
+
+    await expect.poll(() => nonces.length, { timeout: 8000 }).toBe(2);
+    expect(nonces[0]).toMatch(/^[A-Za-z0-9+/=]{24}$/);
+    expect(nonces[1]).toMatch(/^[A-Za-z0-9+/=]{24}$/);
+    expect(nonces[0]).not.toBe(nonces[1]);
+  });
+
   it('renders a page at most five times, however often it reloads or asks to be rendered, then shows an error', async () => {
     const renders: number[] = [];
     const listener = (event: MessageEvent<{ render?: number } | null>) => {
