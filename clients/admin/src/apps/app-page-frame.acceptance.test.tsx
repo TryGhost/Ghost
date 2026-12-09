@@ -170,7 +170,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
 
   describe('list page titles', () => {
     for (const [mode, width, docked] of [
-      ['full', 801, false],
+      ['full', 1600, true],
       ['compact', 1024, false],
       ['full', 1380, false],
       ['compact', 1600, false],
@@ -198,6 +198,35 @@ describe('An app’s page beneath Admin’s chrome', () => {
         expect(title.height).toBeCloseTo(native.height, 0);
       });
     }
+
+    it('collapses and restores the title as navigation takes room from an app and from Posts', async () => {
+      await page.viewport(1050, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await openApp('compact', await shadeAppPage({ listPage: true }));
+      const heading = '[data-large-title]';
+      for (const surface of ['app', 'Posts']) {
+        if (surface === 'Posts') {
+          window.location.hash = '#/posts';
+        }
+        const large = () =>
+          surface === 'app'
+            ? inApp('rect', heading).then((rect) => rect !== null)
+            : Boolean(document.querySelector(heading));
+        await expect.poll(large).toBe(true);
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(large).toBe(false);
+        const compactTitle = '[data-page-header="title"]';
+        if (surface === 'app') {
+          await expect.poll(() => inApp('opacity', compactTitle)).toBe(1);
+        } else {
+          await expect
+            .element(page.getByRole('heading', { name: 'Posts', exact: true }))
+            .toBeVisible();
+        }
+        await userEvent.keyboard('{Control>}b{/Control}');
+        await expect.poll(large).toBe(true);
+      }
+    });
 
     it('keeps the compact title in classic Admin on desktop', async () => {
       allowUnhandledRequests();
@@ -240,6 +269,8 @@ describe('An app’s page beneath Admin’s chrome', () => {
         .toBe(0);
       await expect.poll(() => inApp('opacity', heading)).toBe(0);
       await expect.poll(() => inApp('opacity', '[data-page-header="title"]')).toBe(1);
+      await userEvent.wheel(appsScreen.frame(), { delta: { y: -450 } });
+      await expect.poll(() => inApp('opacity', heading)).toBe(1);
       await page.viewport(800, 720);
       onTestFinished(() => page.viewport(1280, 720));
       await expect.poll(() => inApp('rect', heading)).toBeNull();

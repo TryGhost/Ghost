@@ -109,7 +109,7 @@ Open sheets from the right or the bottom. Admin's navigation is to the left of t
 
 Leave `admin7Design` at its default. It mirrors Admin's `admin7Design` Labs flag while Admin 7 rolls out; an app always gets the Admin 7 design.
 
-Inside a `Container size="page"`, a `ListPage` with a `PageHeader.Title` lines up with Posts. Where Admin shows a large title, the app does too, and the sticky header takes it over as the page scrolls. `ShadeApp` supplies this automatically. Classic Admin, narrow screens and apps using an older Admin or SDK keep the compact title.
+Inside a `Container size="page"`, a `ListPage` with a `PageHeader.Title` lines up with Posts. In Admin 7, both show the large title when the page has more than 800px available beside the navigation. Pinning the navigation can bring the title back into the header. A docked panel also reduces the width used to size the title. On wider pages the sticky header takes over the title as the page scrolls. `ShadeApp` handles this using the existing app safe area.
 
 Don't use `Sidebar`. It's Admin's own navigation, which sits beside the app, so in an app it renders nothing and logs an error.
 

@@ -32,19 +32,17 @@ export function useHasSafeArea(): boolean {
   );
 }
 
-/** The SDK sets the page measurements where Admin has room for a desktop list title. */
-export function useAppPageLayout() {
+// Classic and mobile Admin reserve no lateral room for floating navigation.
+export function useAppSafeAreaLeft(): number | undefined {
   return React.useSyncExternalStore(
     subscribeToRootStyle,
-    () => {
-      if (!hasSafeArea()) {
-        return 'standalone';
-      }
-      return document.documentElement.style.getPropertyValue('--ghost-page-area-width')
-        ? 'large'
-        : 'compact';
-    },
-    () => 'standalone',
+    () =>
+      hasSafeArea()
+        ? parseFloat(
+            document.documentElement.style.getPropertyValue('--ghost-safe-area-inset-left'),
+          ) || 0
+        : undefined,
+    () => undefined,
   );
 }
 

@@ -419,13 +419,6 @@ body.react-admin {
   overflow: hidden; /* Prevent body scroll */
 }
 
-/* Resolve the viewport-based calculation to CSS pixels for the app's layout message. */
-@property --page-area-width {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 0px;
-}
-
 /* The Admin 7 frame's insets (see AdminFrame), registered so they transition
    as lengths rather than flip */
 @property --admin-frame-top {

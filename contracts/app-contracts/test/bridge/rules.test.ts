@@ -182,20 +182,6 @@ describe('a safe area', () => {
 describe('a layout', () => {
   const check = holds(isLayout);
 
-  it('accepts desktop page measurements and refuses incomplete or invalid lengths', () => {
-    const pageChrome = { areaWidth: 785.5, contentWidth: 1080, gutter: 16 };
-    check({ ...context.layout, pageChrome }, true);
-    for (const invalid of [
-      null,
-      {},
-      { ...pageChrome, areaWidth: NaN },
-      { ...pageChrome, contentWidth: '1080px' },
-      { ...pageChrome, gutter: -1 },
-    ]) {
-      check({ ...context.layout, pageChrome: invalid }, false);
-    }
-  });
-
   it('has a safe area for the page, and for the overlay', () => {
     check(context.layout, true);
     check({ ...context.layout, somethingNew: true }, true);

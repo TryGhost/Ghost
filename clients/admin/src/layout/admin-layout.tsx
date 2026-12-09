@@ -8,7 +8,7 @@ import {
   SidebarInset,
   SidebarProvider,
 } from '@tryghost/shade/components';
-import { PageChromeProvider } from '@tryghost/shade/page-templates';
+import { PageChromeProvider, useResponsivePageChrome } from '@tryghost/shade/page-templates';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { isContributorUser } from '@tryghost/admin-x-framework/api/users';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
@@ -285,9 +285,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     return () => fade.cancel();
   }, [settingsNavigation]);
 
-  // Inside the full frame, list pages show their title large above their
-  // sticky header (Shade's ListPage)
-  const pageChrome = React.useMemo(() => ({ largeTitles: frameMode === 'full' }), [frameMode]);
+  const pageChrome = useResponsivePageChrome(mainRef, frameMode === 'full');
 
   // Crossing into or out of a full-screen screen inside the frame is no view
   // transition (ScreenTransitionProvider): the frame closes or opens around
@@ -407,8 +405,6 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             hasMobilePageSpacing && 'mobile-page-spacing',
             sidebarVisible ? pageChromeClassName : 'min-h-0',
             floatingSidebar &&
-              'large-page-titles [--page-area-width:calc(100vw_-_2_*_var(--admin-frame-side)_-_var(--floating-sidebar-gap))]',
-            floatingSidebar &&
               (sidebarPinned ? pinnedPageChromeClassName : compactPageChromeClassName),
             isSettingsRoute && 'min-h-0',
             // Once the bezels have retracted around it
@@ -416,6 +412,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
               '[&_[data-view-site-preview]]:animate-[admin-frame-fade-in_500ms_ease-out_520ms_both]',
             'screen-exit-content',
           )}
+          data-responsive-page={frameMode === 'full' ? 'admin' : undefined}
         >
           <ActivityPubHostLayoutProvider value={sidebarVisible ? networkPageChrome : undefined}>
             {/* Only on Settings routes with their navigation: the floating

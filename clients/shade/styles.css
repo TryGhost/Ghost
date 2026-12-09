@@ -217,9 +217,9 @@ html.theme-switching *::after {
 /* A page's large title (e.g. a list page's, ListPage with large titles on):
    the space above it and its size grow with the window.
    - space: 28px at 600px tall, 100px from 900px. Admin follows the space beside
-     the page's content instead (large-page-titles below).
+     the page's content instead (responsive page below).
    - size: 28px at 800px wide, 44px from 1380px. Admin follows the page area's
-     width instead (large-page-titles below).
+     width instead (responsive page below).
    - size, a step down: 8/11 of it (32px at most, not under 20px), for titles
      that can run long, like a post's */
 :root {
@@ -228,41 +228,70 @@ html.theme-switching *::after {
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
 }
 
-/* The desktop title follows the width beside the navigation, even when the app
-   is framed and its own viewport is narrower than Admin's. Using the viewport
-   keeps fixed descendants free of a size container. */
-.large-page-titles {
-  --large-title-space: clamp(
-    var(--page-gutter),
-    calc((var(--page-area-width) - var(--content-width)) / 2 + var(--page-gutter)),
-    100px
-  );
-  --large-title-size: clamp(28px, calc(0.04 * var(--page-area-width) - 12px), 44px);
-  --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
+/* Both page surfaces query their content box, inside navigation and safe-area padding. */
+[data-responsive-page] {
+  container: ghost-page / inline-size;
 }
 
-.list-page-chrome [data-list-page='list-page'],
-.list-page-chrome [data-list-page='header'] {
+[data-responsive-page='admin']:has([data-list-page='list-page']) {
+  padding-inline: var(--page-safe-end, 0px);
+  --list-safe-end: var(--page-safe-end, 0px);
+}
+
+[data-responsive-page='app'] {
+  --list-safe-end: var(--ghost-safe-area-inset-right, 0px);
+}
+
+/* Resolve the width on a direct child, before a header or table establishes its own container. */
+@property --page-area-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+[data-responsive-page] > * {
+  --page-area-width: 100cqi;
+  --list-gutter: 16px;
+  --list-content-width: 1080px;
+  --large-title-size: clamp(28px, calc(0.04 * var(--page-area-width) - 12px), 44px);
+  --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
+  --large-title-space: clamp(
+    var(--list-gutter),
+    calc((var(--page-area-width) - var(--list-content-width)) / 2 + var(--list-gutter)),
+    100px
+  );
+}
+
+@container ghost-page (min-width: 1024px) {
+  [data-responsive-page] > * {
+    --list-gutter: 40px;
+  }
+}
+
+@container ghost-page (min-width: 1380px) {
+  [data-responsive-page] > * {
+    --list-content-width: 1280px;
+  }
+}
+
+[data-responsive-page] .max-w-page:has([data-list-page='list-page']) {
+  max-width: calc(
+    var(--list-content-width) - 2 * min(var(--list-gutter), var(--list-safe-end, 0px))
+  );
+}
+
+[data-responsive-page] [data-list-page='list-page'] {
+  --list-page-gutter: max(0px, calc(var(--list-gutter) - var(--list-safe-end, 0px)));
+}
+
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='list-page'],
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
   padding-inline: var(--list-page-gutter, var(--page-gutter));
 }
 
-.list-page-chrome [data-list-page='header'] {
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
   margin-inline: calc(-1 * var(--list-page-gutter, var(--page-gutter)));
   padding-top: 28px;
-}
-
-.app-page-chrome {
-  --page-area-width: var(--ghost-page-area-width);
-  --content-width: var(--ghost-page-content-width);
-  --page-gutter: var(--ghost-page-gutter);
-  /* The unpinned circle's clearance already includes the page gutter on both
-     sides. The pinned sidebar leaves the right inset at zero. */
-  --app-gutter-inset: min(var(--page-gutter), var(--ghost-safe-area-inset-right, 0px));
-  --list-page-gutter: calc(var(--page-gutter) - var(--app-gutter-inset));
-}
-
-.app-page-chrome .max-w-page:has([data-list-page='list-page']) {
-  max-width: calc(var(--content-width) - 2 * var(--app-gutter-inset));
 }
 
 /* A list page's large title handing over to its sticky header as the page

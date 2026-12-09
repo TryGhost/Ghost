@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type RefObject,
+} from 'react';
 
 export interface PageChrome {
   /**
@@ -16,6 +24,27 @@ export const PageChromeProvider = PageChromeContext.Provider;
 
 export function usePageChrome(): PageChrome {
   return useContext(PageChromeContext);
+}
+
+/**
+ * Switch the heading itself (including its accessible name) when the page's content box
+ * has room. Both the native page and the app have already reserved space for navigation.
+ */
+export function useResponsivePageChrome(surface: RefObject<HTMLElement | null>, enabled: boolean) {
+  const inherited = usePageChrome();
+  const [largeTitles, setLargeTitles] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = surface.current;
+    if (!element || !enabled || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(([entry]) => setLargeTitles(entry.contentRect.width > 800));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [surface, enabled]);
+
+  return useMemo(() => (enabled ? { largeTitles } : inherited), [enabled, largeTitles, inherited]);
 }
 
 /*
