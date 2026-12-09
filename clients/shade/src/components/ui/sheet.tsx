@@ -7,6 +7,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
 
 import { overlayTint, useHostedModal, useModalOpen } from '@/lib/app-overlay';
+import { useHasSafeArea } from '@/lib/safe-area';
 import { cn } from '@/lib/utils';
 import { keepOpenOnToast } from '@/lib/toast-press';
 import { ShadeScope } from '@/shade-scope';
@@ -74,7 +75,8 @@ const SheetContent = React.forwardRef<
   );
   // An app's frame sits right of Admin's navigation, so a left sheet would open against it, and
   // a sheet from the top isn't a pattern Admin uses.
-  const refused = inApp && (side === 'left' || side === 'top');
+  const hasAppSafeArea = useHasSafeArea();
+  const refused = (inApp || hasAppSafeArea) && (side === 'left' || side === 'top');
   const reported = React.useRef(false);
   React.useEffect(() => {
     if (refused && !reported.current) {

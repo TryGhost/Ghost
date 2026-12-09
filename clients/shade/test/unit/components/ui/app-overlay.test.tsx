@@ -244,8 +244,9 @@ describe('a dialog in an app’s overlay', () => {
   );
 
   it.each(['left', 'top'] as const)(
-    'refuses a %s sheet in an app that gives ShadeApp no overlay too',
+    'refuses a %s sheet opened before the safe area arrives without an overlay',
     async (side) => {
+      setSafeArea(document, undefined);
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       render(
         <ShadeApp darkMode={false}>
@@ -258,8 +259,12 @@ describe('a dialog in an app’s overlay', () => {
         </ShadeApp>,
       );
 
-      await waitFor(() => expect(error).toHaveBeenCalled());
-      expect(screen.queryByTestId('refused')).toBeNull();
+      expect(await screen.findByTestId('refused')).toBeTruthy();
+      await act(async () => setSafeArea(document, '0px'));
+      await waitFor(() => expect(screen.queryByTestId('refused')).toBeNull());
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining(`a sheet can't open from the ${side}`),
+      );
       error.mockRestore();
     },
   );
