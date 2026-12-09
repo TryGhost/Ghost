@@ -7,9 +7,10 @@ import AccountMain from './components/account-main';
 import { isSigninAllowed } from '../../../utils/helpers';
 
 export default class AccountHomePage extends React.Component {
-  static contextType = AppContext;
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
 
-  componentDidMount() {
+  override componentDidMount() {
     const { member, site } = this.context;
 
     if (!isSigninAllowed({ site })) {
@@ -26,12 +27,12 @@ export default class AccountHomePage extends React.Component {
     }
   }
 
-  handleSignout(e) {
+  handleSignout(e: React.MouseEvent<HTMLButtonElement>) {
     e.preventDefault();
     this.context.doAction('signout');
   }
 
-  render() {
+  override render() {
     const { member, site } = this.context;
     const supportAddress = getSupportAddress({ site });
     if (!member) {

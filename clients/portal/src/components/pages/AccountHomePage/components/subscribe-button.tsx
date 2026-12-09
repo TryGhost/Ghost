@@ -21,12 +21,12 @@ const SubscribeButton = () => {
   };
   return (
     <ActionButton
+      brandColor={brandColor}
       dataTestId={'view-plans'}
       isRunning={isRunning}
       label={t('View plans')}
-      onClick={() => openPlanPage()}
-      brandColor={brandColor}
       style={{ width: '100%' }}
+      onClick={() => openPlanPage()}
     />
   );
 };

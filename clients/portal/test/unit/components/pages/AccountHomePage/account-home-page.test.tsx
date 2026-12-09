@@ -1,17 +1,16 @@
 import { render, fireEvent } from '../../../../utils/test-utils';
+import type { ContextOverrides } from '../../../../utils/test-utils';
 import AccountHomePage from '../../../../../src/components/pages/AccountHomePage/account-home-page';
 import { site } from '../../../../../src/utils/fixtures';
 import { getSiteData, getNewslettersData } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides?: ContextOverrides) => {
   const { mockDoActionFn, ...utils } = render(<AccountHomePage />, {
     overrideContext: {
       ...overrides,
     },
   });
-  const logoutBtn = utils.queryByRole('button', { name: 'logout' });
   return {
-    logoutBtn,
     mockDoActionFn,
     utils,
   };
@@ -20,16 +19,16 @@ const setup = (overrides) => {
 describe('Account Home Page', () => {
   test('renders', () => {
     const siteData = getSiteData({ commentsEnabled: 'off' });
-    const { logoutBtn, utils } = setup({ site: siteData });
-    expect(logoutBtn).toBeInTheDocument();
+    const { utils } = setup({ site: siteData });
+    expect(utils.getByRole('button', { name: 'logout' })).toBeInTheDocument();
     expect(utils.queryByText("You're currently not receiving emails")).not.toBeInTheDocument();
     expect(utils.queryByText('Email newsletter')).toBeInTheDocument();
   });
 
   test('can call signout', () => {
-    const { mockDoActionFn, logoutBtn } = setup();
+    const { mockDoActionFn, utils } = setup();
 
-    fireEvent.click(logoutBtn);
+    fireEvent.click(utils.getByRole('button', { name: 'logout' }));
     expect(mockDoActionFn).toHaveBeenCalledWith('signout');
   });
 
@@ -39,10 +38,7 @@ describe('Account Home Page', () => {
     expect(utils.queryByText('Update your preferences')).toBeInTheDocument();
     expect(utils.queryByText("You're currently not receiving emails")).not.toBeInTheDocument();
 
-    const manageBtn = utils.queryByText('Manage')?.closest('section');
-    expect(manageBtn).toHaveAttribute('role', 'button');
-
-    fireEvent.click(manageBtn);
+    fireEvent.click(utils.getByRole('button', { name: /^Emails/ }));
     expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', {
       lastPage: 'accountHome',
       page: 'accountEmail',
@@ -51,8 +47,8 @@ describe('Account Home Page', () => {
 
   test('hides Newsletter toggle if newsletters are disabled', () => {
     const siteData = getSiteData({ editorDefaultEmailRecipients: 'disabled' });
-    const { logoutBtn, utils } = setup({ site: siteData });
-    expect(logoutBtn).toBeInTheDocument();
+    const { utils } = setup({ site: siteData });
+    expect(utils.getByRole('button', { name: 'logout' })).toBeInTheDocument();
     expect(utils.queryByText('Email newsletter')).not.toBeInTheDocument();
   });
 

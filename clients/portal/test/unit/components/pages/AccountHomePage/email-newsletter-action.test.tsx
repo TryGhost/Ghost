@@ -1,4 +1,5 @@
 import { render, fireEvent } from '../../../../utils/test-utils';
+import type { ContextOverrides } from '../../../../utils/test-utils';
 import EmailNewsletterAction from '../../../../../src/components/pages/AccountHomePage/components/email-newsletter-action';
 import {
   getSiteData,
@@ -6,7 +7,7 @@ import {
   getNewslettersData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const renderRow = ({ member } = {}) => {
+const renderRow = ({ member }: Pick<ContextOverrides, 'member'> = {}) => {
   const site = getSiteData({ newsletters: getNewslettersData({ numOfNewsletters: 1 }) });
   return render(<EmailNewsletterAction />, {
     overrideContext: { site, member: member ?? getMemberData() },
@@ -47,8 +48,8 @@ describe('EmailNewsletterAction', () => {
   });
 
   test('keyboard activation toggles the subscription', () => {
-    const { getByText, mockDoActionFn } = renderRow();
-    const row = getByText('Email newsletter').closest('section');
+    const { getByRole, mockDoActionFn } = renderRow();
+    const row = getByRole('button', { name: /^Email newsletter/ });
 
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(mockDoActionFn).toHaveBeenCalledWith(
@@ -68,10 +69,9 @@ describe('EmailNewsletterAction', () => {
   });
 
   test('clicking the inner switch does not double-fire the row toggle', () => {
-    const { container, mockDoActionFn } = renderRow();
-    const switchSpan = container.querySelector('[data-testid="default-newsletter-toggle"]');
+    const { getByTestId, mockDoActionFn } = renderRow();
 
-    fireEvent.click(switchSpan);
+    fireEvent.click(getByTestId('default-newsletter-toggle'));
 
     const updateCalls = mockDoActionFn.mock.calls.filter(
       (call) => call[0] === 'updateNewsletterPreference',

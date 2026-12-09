@@ -7,7 +7,7 @@ type PortalContext = {
     portal_button_style?: string;
     portal_button_signup_text?: string | null;
   };
-  member: { avatar_image?: string | null } | null;
+  member: { avatar_image?: string | null; email?: string; newsletters?: unknown[] } | null;
   offers: unknown[];
   action: string;
   actionErrorMessage: string | null;

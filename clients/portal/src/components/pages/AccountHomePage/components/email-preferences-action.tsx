@@ -63,9 +63,9 @@ function EmailPreferencesAction() {
         {renderEmailNotice()}
       </div>
       <span
+        aria-hidden="true"
         className="gh-portal-list-action"
         data-test-button="manage-newsletters"
-        aria-hidden="true"
       >
         {t('Manage')}
       </span>
