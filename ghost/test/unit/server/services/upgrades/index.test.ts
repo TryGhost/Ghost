@@ -4,7 +4,8 @@ import upgrades from '../../../../../core/server/services/upgrades';
 import { UpgradeService } from '../../../../../core/server/services/upgrades/upgrade-service';
 import { createLoggingFake } from '../../../../utils/logging-utils';
 
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 
 describe('Upgrades service root', function () {
   const sandbox = sinon.createSandbox();
@@ -19,9 +20,9 @@ describe('Upgrades service root', function () {
   });
 
   it('constructs one service backed by the configured adapter', async function () {
-    await upgrades.init({ logging });
+    await upgrades.init({ adapterManager, logging });
     const service = upgrades.service;
-    await upgrades.init({ logging });
+    await upgrades.init({ adapterManager, logging });
 
     assert.ok(service instanceof UpgradeService);
     assert.equal(upgrades.service, service);
@@ -29,7 +30,7 @@ describe('Upgrades service root', function () {
   });
 
   it('logs an adapter failure through the logger boot passes', async function () {
-    await upgrades.init({ logging });
+    await upgrades.init({ adapterManager, logging });
     sandbox
       .stub(adapterManager, 'getAdapter')
       .withArgs('upgrade')

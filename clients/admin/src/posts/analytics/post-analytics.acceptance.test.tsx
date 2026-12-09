@@ -1172,6 +1172,25 @@ describe('Post analytics newsletter', () => {
       boot: webAnalyticsBootOverrides(),
       labs: { admin7Mobile: true, admin7Design: false },
     });
+    const ringSelector = '.recharts-radial-bar-background-sector';
+    await expect
+      .poll(() =>
+        Array.from(document.querySelectorAll<SVGTSpanElement>('svg tspan'))
+          .filter((label) => label.ownerSVGElement?.querySelector(ringSelector))
+          .map((label) => label.textContent),
+      )
+      .toEqual(expect.arrayContaining(['Sent', 'Open rate', 'Click rate']));
+    for (const ring of document.querySelectorAll<SVGGraphicsElement>(ringSelector)) {
+      const bounds = ring.getBoundingClientRect();
+      const svg = ring.ownerSVGElement!;
+      const chart = svg.getBoundingClientRect();
+      const column = svg.closest('[data-chart]')!.parentElement!.getBoundingClientRect();
+      expect(bounds.left).toBeGreaterThanOrEqual(chart.left - 1);
+      expect(bounds.right).toBeLessThanOrEqual(chart.right + 1);
+      expect(chart.left).toBeGreaterThanOrEqual(column.left - 1);
+      expect(chart.right).toBeLessThanOrEqual(column.right + 1);
+    }
+
     for (const id of ['newsletter-clicks-card', 'newsletter-feedback-card']) {
       const card = page.getByTestId(id);
       await expect.element(card).toBeVisible();

@@ -153,7 +153,7 @@ test('adds the module to SiteDependencies and SharedDependencies', () => {
 test('registers the module in registerShared(), which boot and the test setups call', () => {
   const root = fixture();
   createSharedModule({ name, rootDir: root });
-  const source = read(root, 'ghost/core/composition/index.ts');
+  const source = read(root, 'ghost/core/legacy-registry/index.ts');
   assert.match(
     source,
     new RegExp(String.raw`type Registered = Pick<\s*SiteDependencies,[^>]*'${camel}'\s*>`),
@@ -202,7 +202,7 @@ test('wires another module after one whose long name the formatter wraps', () =>
   createSharedModule({ name: long.name, rootDir: root });
   // The formatter has spread the long module's register() call over several lines.
   assert.match(
-    read(root, 'ghost/core/composition/index.ts'),
+    read(root, 'ghost/core/legacy-registry/index.ts'),
     new RegExp(String.raw`register\(\n\s+'${long.camel}',`),
   );
   const { created, edited } = createSharedModule({ name, rootDir: root });
@@ -238,7 +238,7 @@ function assertWired(root: string, moduleName: string) {
   assert.match(read(root, 'ghost/bootstrap/shared.ts'), new RegExp(`modules\\.${key}\\.start`));
   assert.match(read(root, 'ghost/core/site-dependencies.ts'), new RegExp(`readonly ${key}:`));
   assert.match(
-    read(root, 'ghost/core/composition/index.ts'),
+    read(root, 'ghost/core/legacy-registry/index.ts'),
     new RegExp(`register\\(\\s*'${key}'`),
   );
   assert.ok(read(root, 'ghost/scripts/pack.mts').includes(`'shared/${moduleName}/index.js'`));
@@ -367,14 +367,27 @@ test('rejects invalid and reserved names without changing files', () => {
   assert.equal(existsSync(path.join(root, 'ghost/shared/new')), false);
 });
 
+test('wires a module whose names appear only in comments', () => {
+  const root = fixture();
+  const file = 'ghost/bootstrap/shared.ts';
+  writeFileSync(path.join(root, file), `// ${camel}\n/** ${pascal} */\n${read(root, file)}`);
+  createSharedModule({ name, rootDir: root });
+  assertWired(root, name);
+});
+
 test('refuses an existing module, test or clashing name without changing files', () => {
   const root = fixture();
   mkdirSync(path.join(root, 'ghost/shared/existing'));
   writeFileSync(path.join(root, 'ghost/shared/existing/index.ts'), 'keep');
   mkdirSync(path.join(root, 'ghost/test/unit/shared/test-only'));
+  const file = 'ghost/bootstrap/shared.ts';
+  writeFileSync(path.join(root, file), `${read(root, file)}\nconst marker = '/* ${camel} */';\n`);
   const before = snapshot(root);
   assert.throws(() => createSharedModule({ name: 'existing', rootDir: root }), /already exists/);
   assert.throws(() => createSharedModule({ name: 'test-only', rootDir: root }), /already exists/);
+  assert.throws(() => createSharedModule({ name, rootDir: root }), /already uses the name/);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+  assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
   // SiteDependencies already holds the logger as logging.
   assert.throws(
     () => createSharedModule({ name: 'logging', rootDir: root }),

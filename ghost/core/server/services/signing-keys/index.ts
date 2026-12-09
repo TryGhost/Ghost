@@ -11,6 +11,8 @@ let scheduled = false;
 // Set by create. schedule() logs only once the service exists, so create has set it by then.
 let logger: SiteDependencies['logging'];
 
+// Transitional: exists until boot stops scheduling the check through extras.
+// Delete when no caller uses scheduleCheckJob through the root.
 const extras = { scheduleCheckJob };
 
 // Runs after settings init so the key rows exist. Building the service reads nothing; `start`

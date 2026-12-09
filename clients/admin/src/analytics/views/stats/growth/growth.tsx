@@ -230,7 +230,7 @@ const Growth: React.FC = () => {
         loadingComponent={<></>}
       >
         <Card data-testid="total-members-card">
-          <CardContent>
+          <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
             <GrowthKPIs
               chartData={chartData}
               currencySymbol={currencySymbol}
@@ -242,7 +242,7 @@ const Growth: React.FC = () => {
           </CardContent>
         </Card>
         {paidMembersEnabled && currentKpiTab === 'paid-members' && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)] analytics-phone:gap-4">
             <PaidMembersChangeChart
               dateFrom={dateFrom}
               isLoading={isPageLoading}

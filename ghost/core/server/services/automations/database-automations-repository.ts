@@ -47,7 +47,7 @@ import {
   type DatabaseDate,
 } from '../../lib/db-types/date';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
-import { getLimitService } from '../../../composition/limits';
+import { getLimitService } from '../../../legacy-registry/limits';
 import { lockAutomationLimit } from './automation-limit';
 import type { ExclusifyUnion, ReadonlyDeep } from 'type-fest';
 import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';

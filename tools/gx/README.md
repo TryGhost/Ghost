@@ -97,7 +97,7 @@ interface and dependencies type, a README and a unit test. It starts the module
 in `startShared()`, adds it to `SiteDependencies` and `registerShared()`, lists
 its compiled entry in `requiredFiles` in `ghost/scripts/pack.mts`, and adds a
 row to the module index. It refuses an existing module or test folder and a
-name that `shared.ts`, the site dependencies or the bridge already use, and
+name that `shared.ts`, the site dependencies or the legacy registry already use, and
 writes nothing if it cannot identify the declarations or index table to edit.
 The checkout lock coordinates runs of this generator only. Avoid editing the
 wiring files while it runs; the five replacements are not one crash-atomic write.
@@ -133,6 +133,9 @@ entrypoints share Core's option validation and normalization; their environment
 setup and logging stay separate. See the [shared-tool pattern](../README.md#tools-needed-in-a-checkout-and-an-installed-release).
 
 ## REPL and date shifting
+
+The REPL registers the dependencies its models still read through the legacy registry.
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
 
 Run `pnpm gx repl` for an interactive shell with `models`/`m` and `knex`/`k`.
 Clearing the REPL restores those bindings; exiting closes the connection.

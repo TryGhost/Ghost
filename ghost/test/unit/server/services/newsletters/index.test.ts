@@ -7,8 +7,8 @@ const mail = require('../../../../../core/server/lib/mail');
 const sentry = require('../../../../../core/shared/sentry');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const newsletters = require('../../../../../core/server/services/newsletters').default;
-const { getLimitService } = require('../../../../../core/composition/limits');
-const { getSenderPolicy } = require('../../../../../core/composition/mail');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
+const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 
 describe('Newsletters Service', function () {
   const logging = createLoggingFake();

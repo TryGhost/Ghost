@@ -9,7 +9,7 @@ const { stringMatching } = matchers;
 const sinon = require('sinon');
 const assert = require('node:assert/strict');
 const models = require('../../../core/server/models');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const { SSOBase } = require('@tryghost/adapter-base-sso');
 
 describe('SSO API', function () {

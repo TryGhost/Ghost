@@ -85,7 +85,7 @@ Once a capability lives in a shared module, new code uses the module: it
 receives the module's public interface from boot, and does not build or
 configure the capability itself. Legacy code that cannot be given it yet,
 such as a model, reads it through the
-[composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+[legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
 as the user model reads the limit service today.
 
 Better Auth is a shared module that still lives in Core, in
@@ -146,12 +146,18 @@ module does not import the domain.
 
 Two commands check some of the rules above. `pnpm lint:boundaries` checks
 imports. It scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`,
-`clients`, `framework` and `contracts`, clients' tests and the `test/` folders
-in `ghost/shared` and `ghost/bootstrap` included; `ghost/test/` and tooling such as `tools/gx` are not scanned. It also checks the folders of
-`ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
+`clients`, `framework` and `contracts`, including clients' tests and `test/`
+folders under `ghost/shared/`, `ghost/bootstrap/` and `ghost/core/server/services/`.
+The default scan does not start
+from `ghost/test/`, `tools/gx` or `ghost/MigratorConfig.mts`; review imports there.
+A module's own unit tests may import its implementation. The check also inspects
+the folders of `ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
 runs the `ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`. The
 [dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
 say how the scan treats type-only imports.
+
+The shared-module rules below describe `ghost/shared/`. Until Better Auth moves
+there, its Core entry point has a [documented exception](../../ghost/bootstrap/README.md#better-auth).
 
 | Rule                                                                      | Checked by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -260,7 +266,7 @@ these phases fully yet.
 - **When legacy code stops reaching composed instances.** Code that cannot be
   given its dependencies yet, such as models, API validators and middleware,
   reads them through the
-  [composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge),
+  [legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
   and each reader is recorded in `.dependency-cruiser-known-violations.json`,
   which should only shrink by code-owner review. Which refactors remove those
   readers is open.

@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
-import adapterManager from '../../services/adapter-manager';
+import { getAdapterManager } from '../../../legacy-registry/adapter-manager';
 import createSessionService from './session-service';
 import type { Req } from './session-service';
 import { sessionFromToken } from './session-from-token';
@@ -12,6 +12,7 @@ import * as errors from '@tryghost/errors';
 import moment from 'moment';
 import url from 'node:url';
 
+const adapterManager = getAdapterManager();
 const settingsCache = require('../../../shared/settings-cache');
 const { GhostMailer } = require('../../lib/mail');
 const { t } = require('../../../shared/i18n');

@@ -98,16 +98,16 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
 
   return (
     <Card className="group/card" data-testid="latest-post">
-      <CardHeader>
+      <CardHeader className="analytics-phone:p-4">
         <CardTitle className="flex items-baseline justify-between leading-snug font-medium text-muted-foreground">
           Latest post performance
         </CardTitle>
         <CardDescription className="hidden">How your last post did</CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-6 px-0 lg:flex-row xl:grid xl:grid-cols-3">
+      <CardContent className="flex flex-col gap-6 px-0 lg:flex-row xl:grid xl:grid-cols-3 analytics-phone:gap-4 analytics-phone:pb-4">
         {isLoading && (
           <>
-            <div className="flex w-full items-center gap-6 px-6 xl:col-span-2">
+            <div className="flex w-full items-center gap-6 px-6 xl:col-span-2 analytics-phone:gap-4 analytics-phone:px-4">
               <div className="w-full max-w-[232px] grow">
                 <Skeleton className="aspect-[16/10] rounded-md" />
               </div>
@@ -116,7 +116,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
                 <Skeleton className="w-1/2" />
               </div>
             </div>
-            <div className="flex flex-col items-stretch gap-2 px-6">
+            <div className="flex flex-col items-stretch gap-2 px-6 analytics-phone:px-4">
               <div className="grid grid-cols-2 gap-5">
                 <div>
                   <Skeleton className="w-3/4" />
@@ -140,7 +140,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
         )}
         {!isLoading && latestPostStats && metricsToShow ? (
           <>
-            <div className="flex flex-col gap-6 px-6 transition-all md:flex-row md:items-start xl:col-span-2">
+            <div className="flex flex-col gap-6 px-6 transition-all md:flex-row md:items-start xl:col-span-2 analytics-phone:gap-4 analytics-phone:px-4">
               {latestPostStats.feature_image && (
                 <div
                   className="aspect-[16/10] w-full min-w-[100px] rounded-sm bg-cover bg-center sm:max-w-[170px] lg:max-w-[170px] xl:max-w-[232px]"
@@ -169,7 +169,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
                   )}
                   <div className="mt-0.5">{getPostStatusText(latestPostStats)}</div>
                 </div>
-                <div className="mt-6 flex items-center gap-2">
+                <div className="mt-6 flex items-center gap-2 analytics-phone:mt-4">
                   {!latestPostStats.email_only && (
                     <PostShareModal
                       author={
@@ -216,8 +216,8 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
               </div>
             </div>
 
-            <div className="flex w-full flex-col items-stretch gap-2 px-6 lg:-ml-4 lg:pr-6 lg:pl-0 xl:h-full xl:max-w-none">
-              <div className="grid grid-cols-2 gap-6 lg:border-l lg:pl-10 xl:h-full">
+            <div className="flex w-full flex-col items-stretch gap-2 px-6 lg:-ml-4 lg:pr-6 lg:pl-0 xl:h-full xl:max-w-none analytics-phone:px-4">
+              <div className="grid grid-cols-2 gap-6 lg:border-l lg:pl-10 xl:h-full analytics-phone:gap-4">
                 {/* Web metrics - only for published posts */}
                 {metricsToShow.showWebMetrics && webAnalytics && (
                   <div
@@ -334,7 +334,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
                   New post
                 </Button>
               }
-              className="w-full pb-10 xl:col-span-3"
+              className="w-full pb-10 xl:col-span-3 analytics-phone:px-4 analytics-phone:pb-4"
               description={`Once it's live, you can track performance here`}
               title="Publish your first post"
             >

@@ -24,7 +24,7 @@ const membersService = require('../../../core/server/services/members') as {
 };
 const {
   getLimitService,
-}: typeof import('../../../core/composition/limits') = require('../../../core/composition/limits');
+}: typeof import('../../../core/legacy-registry/limits') = require('../../../core/legacy-registry/limits');
 // Read when a test runs: boot registers the limit service after this file loads.
 const limits = {
   isLimited: (name: string) => getLimitService().isLimited(name),

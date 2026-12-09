@@ -1,4 +1,4 @@
-import { InMemoryRepository } from '../../../../../../core/server/lib/in-memory-repository';
+import { InMemoryRepository } from '../../../../../utils/in-memory-repository';
 import {
   Recommendation,
   RecommendationRepository,
