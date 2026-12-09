@@ -673,6 +673,13 @@ async function initBackgroundServices({ config }) {
   const milestonesService = require('./server/services/milestones');
   milestonesService.initAndRun();
 
+  // Make sure every site has the default member label
+  const models = require('./server/models');
+  const existingLabel = await models.Label.findOne({ name: 'New member' });
+  if (!existingLabel) {
+    await models.Label.add({ name: 'New member' });
+  }
+
   debug('End: initBackgroundServices');
 }
 
