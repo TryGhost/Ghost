@@ -1,9 +1,12 @@
 // Composes metrics in a fresh process the way boot does, through bootstrap
-// after config and the logger, then reports what the legacy import and the
-// tracer got, beside an instance built the way `@tryghost/metrics` builds its
-// own. Run from ghost/ with `--conditions=source --import=tsx`; pass
-// `transport` to configure an Elasticsearch metrics transport, and `early` to
-// load @tryghost/metrics before bootstrap provides it, as an early import would.
+// after config and the logger, then reports how the instance is configured and
+// what the legacy import and the tracer got. Run with `--conditions=source` and
+// tsx's loader, from any working directory: metrics reads the `loggingrc` of
+// the process root. Pass `reference` to do what boot did before bootstrap
+// provided metrics instead, load @tryghost/metrics after the logger and let it
+// build its own instance; `transport` to configure an Elasticsearch metrics
+// transport in Ghost's config; and `early` to load @tryghost/metrics before
+// bootstrap provides it, as an early import would.
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { GhostMetrics } from '@tryghost/metrics';
@@ -51,6 +54,10 @@ async function main() {
   const { provideLogger } = ghostRequire('./bootstrap/logging');
   const { provideMetrics } = ghostRequire('./bootstrap/metrics');
   provideLogger();
+  if (process.argv.includes('reference')) {
+    process.stdout.write(JSON.stringify({ provided: describeMetrics(ghostRequire('@tryghost/metrics')) }));
+    return;
+  }
   if (early !== undefined) {
     try {
       provideMetrics();
@@ -81,13 +88,6 @@ async function main() {
     setImmediate(resolve);
   });
 
-  // What `require('@tryghost/metrics')` built before bootstrap provided it:
-  // the same class, from the `loggingrc` beside the process root.
-  const { getProcessRoot } = ghostRequire('@tryghost/root-utils');
-  const reference = new metricsFactory.GhostMetrics(
-    ghostRequire(path.join(getProcessRoot(), 'loggingrc')),
-  );
-
   process.stdout.write(
     JSON.stringify({
       builtBeforeBoot,
@@ -95,7 +95,6 @@ async function main() {
       legacyIsProvided: ghostRequire('@tryghost/metrics') === metrics,
       tracerShipped: shipped.map((entry) => (entry as { name: string }).name),
       provided: describeMetrics(metrics),
-      reference: describeMetrics(reference),
     }),
   );
 }

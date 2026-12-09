@@ -115,7 +115,8 @@ Built on the side-effect-free `@tryghost/metrics/factory` entry point.
 
 Ghost's metrics composition lives in
 [`ghost/bootstrap/metrics.ts`](../../ghost/bootstrap/metrics.ts), which builds
-the instance from `ghost/loggingrc.js` and decides how Ghost shares it.
+the instance from the process root's `loggingrc` and decides how Ghost shares
+it.
 
 ## Develop
 
