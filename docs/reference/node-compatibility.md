@@ -60,6 +60,7 @@ Node.js or Ghost-CLI cell means that value did not change in that release.
 | 2026-11-06   | >= 6.76.0     | `^22.23.4 \|\| ^24.22.1`               |                   | Bumped Node.js minimums to security releases   |
 | 2026-11-11   | >= 6.77.0     | `^22.23.5 \|\| ^24.22.3`               |                   | Bumped Node.js minimums to security releases   |
 | 2026-12-08   | >= 6.81.0     | `^22.23.5 \|\| ^24.22.3 \|\| ^26.13.1` |                   | Added Node.js 26                               |
+| 2026-12-09   | >= 6.82.1     | `^22.24.0 \|\| ^24.24.0 \|\| ^26.15.0` |                   | Bumped Node.js minimums to security releases   |
 
 ## Ghost-CLI Node.js compatibility
 
