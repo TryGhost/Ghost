@@ -47,10 +47,12 @@ const EMBED_RENDERER_HEADERS: Record<string, string> = {
  * any other HTTP request to that hostname. Requests for other hostnames pass through, as do
  * WebSocket upgrades, which don't reach middleware.
  */
-export function embedRendererMiddleware(
-  dir = EMBED_RENDERER_DIR,
-): (req: IncomingMessage, res: ServerResponse, next: () => void) => void {
-  const serve = sirv(dir, {
+export function embedRendererMiddleware(): (
+  req: IncomingMessage,
+  res: ServerResponse,
+  next: () => void,
+) => void {
+  const serve = sirv(EMBED_RENDERER_DIR, {
     dev: true,
     setHeaders: (res) => {
       for (const [name, value] of Object.entries(EMBED_RENDERER_HEADERS)) {
