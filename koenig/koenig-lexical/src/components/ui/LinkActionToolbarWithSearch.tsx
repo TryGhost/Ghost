@@ -74,13 +74,32 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
 
             if (formatToolbarRect) {
                 // there was no room above the selection for the format toolbar, so there is none
-                // for this either: keep it on screen, below the format toolbar if it fits there
-                // and above it otherwise
+                // for this either: keep it on screen, below the format toolbar if it fits there,
+                // above it if it fits there instead, and otherwise on the roomier side with the
+                // results shortened to fit
                 const visibleBounds = getVisibleBounds(anchorElem);
-                if (top + toolbarMaxHeight > visibleBounds.bottom) {
-                    top = formatToolbarRect.top - toolbarRect.height - 10;
+                const results = toolbarElement.querySelector('ul');
+                if (results) {
+                    results.style.maxHeight = '';
                 }
-                toolbarElement.style.top = `${Math.max(top, visibleBounds.top)}px`;
+                const height = toolbarElement.getBoundingClientRect().height;
+                const spaceBelow = visibleBounds.bottom - top;
+                const aboveBottom = formatToolbarRect.top - 10;
+                const spaceAbove = aboveBottom - visibleBounds.top;
+
+                if (height > spaceBelow && height <= spaceAbove) {
+                    top = aboveBottom - height;
+                } else if (height > spaceBelow) {
+                    const space = Math.max(spaceBelow, spaceAbove);
+                    if (results) {
+                        const otherHeight = height - results.getBoundingClientRect().height;
+                        results.style.maxHeight = `${Math.max(0, space - otherHeight)}px`;
+                    }
+                    if (spaceAbove > spaceBelow) {
+                        top = visibleBounds.top;
+                    }
+                }
+                toolbarElement.style.top = `${top}px`;
             } else if (scrollContainer.scrollTop + toolbarRect.top + toolbarMaxHeight > scrollContainer.scrollHeight) {
                 // near the end of the document the results would run past it, so go above the selection
                 toolbarElement.style.top = `${rangeRect.top - toolbarRect.height - 55}px`;

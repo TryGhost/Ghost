@@ -247,7 +247,7 @@ test.describe('Floating format toolbar', async () => {
             await expect(page.getByTestId('link-input-listOption').first()).toBeVisible();
         }
 
-        async function expectLinkSearchOnScreenClearOfFormatToolbar() {
+        async function expectLinkSearchOnScreenClearOfFormatToolbar(visibleBottom = 1000) {
             await expect.poll(async () => {
                 const {format, link} = await page.evaluate(() => {
                     const formatRect = document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect();
@@ -258,11 +258,52 @@ test.describe('Floating format toolbar', async () => {
                     };
                 });
                 return {
-                    onScreen: link.top >= 0 && link.bottom <= 1000,
+                    onScreen: link.top >= 0 && link.bottom <= visibleBottom + 0.5,
                     clearOfFormatToolbar: link.top >= format.bottom || link.bottom <= format.top
                 };
             }).toEqual({onScreen: true, clearOfFormatToolbar: true});
         }
+
+        // a short scroll container stands in for the area left above an on-screen keyboard
+        async function withEditorHeight(height, run) {
+            await page.evaluate((h) => {
+                document.querySelector('.h-full.overflow-auto').style.height = `${h}px`;
+            }, height);
+            try {
+                await run();
+            } finally {
+                await page.evaluate(() => {
+                    document.querySelector('.h-full.overflow-auto').style.height = '';
+                });
+            }
+        }
+
+        test('keeps the link search below the format toolbar when it fits in a short visible area', async function () {
+            await typeTextThenScroll();
+            await withEditorHeight(400, async () => {
+                await scrollFirstLineTo(4);
+                await selectWordWithMouse('three');
+                await openLinkSearch();
+
+                await expectLinkSearchOnScreenClearOfFormatToolbar(400);
+                const {formatBottom, linkTop} = await page.evaluate(() => ({
+                    formatBottom: document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect().bottom,
+                    linkTop: document.querySelector('[data-testid="link-input"]').closest('.fixed').getBoundingClientRect().top
+                }));
+                expect(linkTop).toBeGreaterThanOrEqual(formatBottom);
+            });
+        });
+
+        test('shortens the link search results when neither side of the format toolbar has room', async function () {
+            await typeTextThenScroll();
+            await withEditorHeight(220, async () => {
+                await scrollFirstLineTo(4);
+                await selectWordWithMouse('three');
+                await openLinkSearch();
+
+                await expectLinkSearchOnScreenClearOfFormatToolbar(220);
+            });
+        });
 
         test('keeps the link search on screen when the format toolbar is pinned to the bottom', async function () {
             await typeTextThenScroll();
