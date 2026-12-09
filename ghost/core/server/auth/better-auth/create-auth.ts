@@ -55,8 +55,11 @@ export type CreateAuthDeps = {
   isStaffDeviceVerificationEnabled(): boolean;
   /** The `require_email_mfa` setting */
   isEmailMfaRequired(): boolean;
-  /** Emails a device verification code */
-  sendDeviceVerificationCode(message: DeviceVerificationCode): Promise<void>;
+  /**
+   * Emails a device verification code. A property, not a method: a method is checked
+   * bivariantly, so a sender that needs more than the plugin sends would still compile.
+   */
+  sendDeviceVerificationCode: (message: DeviceVerificationCode) => Promise<void>;
   /** The legacy session's origin rule (Origin, else Referer, else the admin URL) */
   getRequestOrigin(headers: Headers): string | null;
   /**
