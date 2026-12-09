@@ -126,7 +126,7 @@ reviews:
           problem. Identify the file, its caller or runtime, and the required correction.
           Otherwise pass. Do not request unrelated moves or repeat findings from automated
           checks.
-      - name: 'Startup work is safe with two Ghosts'
+      - name: 'Multi-process boot safety'
         mode: 'error'
         uses_linked_issues: false
         instructions: |
