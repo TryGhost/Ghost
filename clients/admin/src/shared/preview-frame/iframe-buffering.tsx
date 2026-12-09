@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { cn } from '@tryghost/shade/utils';
 import PreviewFrame, { type PreviewDocument, type PreviewFrameHandle } from './preview-frame';
 
 type IframeBufferingProps = {
@@ -177,7 +178,10 @@ const IframeBuffering: React.FC<IframeBufferingProps> = ({
           <PreviewFrame
             key={slot.id}
             ref={frames[index]}
-            className={`${className} ${visibleIndex !== index ? 'z-10 opacity-0' : 'z-20 opacity-100'}`}
+            className={cn(
+              className,
+              visibleIndex !== index ? 'z-10 opacity-0' : 'z-20 opacity-100',
+            )}
             document={slot.document}
             interactive={interactive}
             scrollY={slot.scrollY}
