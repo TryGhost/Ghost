@@ -576,6 +576,14 @@ describe('New automation', () => {
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
       expect(createAutomation.requests).toHaveLength(0);
 
+      await button('Show automation sidebar').click();
+      await expect
+        .element(
+          page.getByText('Members stop early if they unsubscribe or leave the segment.', {
+            exact: true,
+          }),
+        )
+        .toBeVisible();
       await picker.click();
       await expect
         .element(page.getByRole('option', { name: vips.name, exact: true }))
@@ -588,6 +596,14 @@ describe('New automation', () => {
       await page.getByRole('option', { name: locals.name, exact: true }).click();
       await expect.element(picker).toHaveTextContent(locals.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
+      await expect
+        .element(
+          page.getByText(
+            `Members stop early if they unsubscribe or leave the ${locals.name} segment.`,
+            { exact: true },
+          ),
+        )
+        .toBeVisible();
 
       await button(action).click();
       if (action === 'Publish') {
