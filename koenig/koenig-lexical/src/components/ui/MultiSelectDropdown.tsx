@@ -94,7 +94,7 @@ export function MultiSelectDropdown({placeholder = '', items = [], availableItem
     };
 
     const selectedItems = items.map(item => ({name: item, label: item}));
-    const nonSelectedItems = availableItems.map((item): DropdownItem => ({name: item, label: item})).filter(
+    const nonSelectedItems: DropdownItem[] = availableItems.map(item => ({name: item, label: item})).filter(
         ai => !selectedItems.some(ii => ii.name === ai.name)
     );
 
@@ -147,7 +147,7 @@ export function MultiSelectDropdown({placeholder = '', items = [], availableItem
             {open && !!filteredItems.length && (
                 <DropdownContainer>
                     {prefixItem}
-                    <KeyboardSelection<DropdownItem>
+                    <KeyboardSelection
                         defaultSelected={defaultSelected}
                         getItem={getItem}
                         items={filteredItems}
