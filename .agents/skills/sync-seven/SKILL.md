@@ -18,13 +18,15 @@ progress there, do not push, clean up as step 8 says, and go to the
 ## Steps
 
 1. **Fetch.** `git fetch origin main seven`.
-2. **Check whether there is anything to do.** If
-   `git merge-base --is-ancestor origin/main origin/seven` succeeds, stop:
-   `seven` is already current.
-3. **Record the starting point.** Note the SHA that `git rev-parse origin/seven`
-   prints. It is `<old>` in the commands below: type it out each time, because
-   a shell variable may not last from one command to the next. Do not fetch
-   again after this step.
+2. **Check whether there is anything to do.** Run
+   `git merge-base --is-ancestor origin/main origin/seven`. If it exits 0,
+   stop: `seven` is already current. Exit 1 means `seven` is behind: continue.
+   Any other exit status is an error: stop.
+3. **Record the starting point.** Note the two SHAs that
+   `git rev-parse origin/seven origin/main` prints. The first is `<old>` in the
+   commands below: type it out each time, because a shell variable may not last
+   from one command to the next. The second is the `main` SHA for the report.
+   Do not fetch again after this step.
 4. **Rebase in a temporary worktree**, on a detached HEAD, so the checkout you
    started in keeps its branch and files and no local `seven` branch is made or
    moved. If `../sync-seven` is left over from an earlier run, remove it first
@@ -41,52 +43,55 @@ progress there, do not push, clean up as step 8 says, and go to the
    Steps 5 to 7 run in that worktree: change into it in each command if your
    shell does not keep its directory.
 
-5. **Resolve only the known conflicts**, with the commands below, run in the
-   temporary worktree. Each writes the file from the three versions in the
-   index, so it needs no editor: `:1:` is the common base, `:2:` is `main` and
-   `:3:` is the `seven` commit being replayed. Run each block as one command.
+5. **Resolve only the known conflicts.** Each time the rebase pauses, list the
+   conflicted files with `git diff --name-only --diff-filter=U`. A conflict in
+   any file other than the two below is not yours to resolve: stop.
+
+   Resolve those two with the commands below, run in the temporary worktree.
+   Each writes the file from the three versions in the index, so it needs no
+   editor: `:1:` is the common base, `:2:` is `main` and `:3:` is the `seven`
+   commit being replayed. Run each block as one command: it ends at the first
+   command that fails, and must exit 0.
    - `ghost/package.json`: `main` bumps `version` on every release. Keep
      `main`'s file with `seven`'s `version`:
 
      ```bash
-     f=ghost/package.json
-     git merge-file -p --theirs --object-id :2:$f :1:$f :3:$f > $f
-     git diff HEAD -- $f | grep '^[+-][^+-]'
+     f=ghost/package.json &&
+       git merge-file -p --theirs --object-id :2:$f :1:$f :3:$f > $f &&
+       git diff HEAD -- $f | grep '^[+-][^+-]'
      ```
 
-     The last command must print two lines and no more: `main`'s `version`
-     line removed, and the `version` line of
-     `git show <old>:ghost/package.json` added.
+     The block must print two lines and no more: `main`'s `version` line
+     removed, and the `version` line of `git show <old>:ghost/package.json`
+     added.
 
    - `ghost/core/shared/labs.js`: `main` adds flags where `seven` moves its
      `admin7*` keys from `PRIVATE_FEATURES` to `GA_FEATURES`. Keep `main`'s
      lines as they are, then `seven`'s keys:
 
      ```bash
-     f=ghost/core/shared/labs.js
-     git merge-file -p --union --object-id :2:$f :1:$f :3:$f > $f
-     grep -oE "^ +'[A-Za-z0-9_]+',$" $f | sort | uniq -d
-     diff <(git diff HEAD -- $f | grep '^[+-][^+-]' | sort) \
-       <(git show --format= REBASE_HEAD -- $f | grep '^[+-][^+-]' | sort)
+     f=ghost/core/shared/labs.js &&
+       git merge-file -p --union --object-id :2:$f :1:$f :3:$f > $f &&
+       grep -oE "^ +'[A-Za-z0-9_]+',$" $f | sort | uniq -d &&
+       diff <(git diff HEAD -- $f | grep '^[+-][^+-]' | sort) \
+         <(git show --format= REBASE_HEAD -- $f | grep '^[+-][^+-]' | sort)
      ```
 
-     The last two commands must print nothing: no flag is listed twice, and
-     the file differs from `main`'s by the lines the replayed commit adds and
-     removes.
+     The block must print nothing: no flag is listed twice, and the file
+     differs from `main`'s by the lines the replayed commit adds and removes.
 
-   If a command fails or prints anything else, the conflict is not the known
-   one: stop. Otherwise `git add` the file and run
+   If a block exits with another status or prints anything else, the conflict
+   is not the known one: stop. Otherwise `git add` the file and run
    `GIT_EDITOR=true git rebase --continue`, which keeps the commit message
    without opening an editor.
 
    A commit whose change is now on `main` has nothing left to apply: drop it
    with `git rebase --skip`. Git drops an identical patch by itself.
 
-   A conflict in any other file is not yours to resolve: stop.
-
-6. **Install and test.** Run `pnpm bootstrap` in the new worktree. Then list
-   the files `seven` changes with `git diff --name-only origin/main HEAD` and
-   run, each once:
+6. **Install and test.** Run `pnpm bootstrap` in the new worktree. It
+   succeeded if it exits 0, whatever warnings it prints. Run nothing it
+   suggests, such as approving packages. Then list the files `seven` changes
+   with `git diff --name-only origin/main HEAD` and run, each once:
    - every test file in that list
    - for each other file under `ghost/core/`, the unit test at the same path
      under `ghost/test/unit/`, if there is one: `ghost/core/shared/labs.js`
@@ -113,9 +118,16 @@ progress there, do not push, clean up as step 8 says, and go to the
    git push --force-with-lease=seven:<old> origin HEAD:seven
    ```
 
-   A rejected push means `seven` moved after step 3. Stop. Do not fetch and
-   push again, and never push with `--force` or a lease without the SHA: the
-   next run starts from the new `seven`.
+   The push prints a `Bypassed rule violations` notice for `seven`, naming its
+   rules: changes go through a pull request, and no force-push. That is
+   expected. The push succeeded if it exits 0 and prints
+   `+ <old>...<new> HEAD -> seven (forced update)`.
+
+   A rejection that says `stale info` means `seven` moved after step 3: stop,
+   and the next run starts from the new `seven`. A rejection that names those
+   rules means the account running the skill may not bypass them: stop and
+   report that. Do not fetch and push again, and never push with `--force` or a
+   lease without the SHA.
 
 8. **Clean up**, whether you pushed or stopped. Go back to the checkout you
    started in and run `git worktree remove --force ../sync-seven`.
