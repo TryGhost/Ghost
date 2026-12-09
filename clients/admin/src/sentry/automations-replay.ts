@@ -50,7 +50,7 @@ export function createAutomationsReplay(
 
   const maybeStartRecording = () => {
     // Without a body there is nothing to carry the mask, so a recording would capture
-    // Automations unmasked if a body appeared later; a later route update retries
+    // Automations unmasked if a body appeared later; the body observer retries
     if (
       !shouldStartRecording ||
       !isAutomationsPath(currentPathname) ||
@@ -79,6 +79,17 @@ export function createAutomationsReplay(
   // Mask direct loads before Replay records its initial buffer
   updateMask();
 
+  const bodyObserver = new MutationObserver(() => {
+    if (!document.body) {
+      return;
+    }
+    updateMask();
+    if (initialCheckDone) {
+      maybeStartRecording();
+    }
+  });
+  bodyObserver.observe(document.documentElement, { childList: true });
+
   // Replay initialises deferred from Sentry.init(); starting earlier would add a second recorder
   const initialCheck = setTimeout(() => {
     initialCheckDone = true;
@@ -97,6 +108,7 @@ export function createAutomationsReplay(
     },
     dispose() {
       clearTimeout(initialCheck);
+      bodyObserver.disconnect();
       document.body?.removeAttribute(AUTOMATIONS_MASK_ATTRIBUTE);
     },
   };

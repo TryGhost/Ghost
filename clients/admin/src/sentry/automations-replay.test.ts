@@ -201,6 +201,42 @@ describe('createAutomationsReplay', () => {
     expect(maskWhenRecordingStarted).toBe('true');
   });
 
+  it('masks and starts recording when the body returns after the deferred check', async () => {
+    const replay = fakeReplay();
+    const body = document.body;
+    body.remove();
+
+    try {
+      automationsReplay = createAutomationsReplay(replay, true, '/automations');
+      await vi.runAllTimersAsync();
+      expect(replay.stop).not.toHaveBeenCalled();
+    } finally {
+      document.documentElement.append(body);
+    }
+    await vi.runAllTimersAsync();
+
+    expect(document.body.getAttribute(MASK)).toBe('true');
+    expect(replay.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops watching for the body on dispose', async () => {
+    const replay = fakeReplay();
+    const body = document.body;
+    body.remove();
+
+    try {
+      automationsReplay = createAutomationsReplay(replay, true, '/automations');
+      await vi.runAllTimersAsync();
+      automationsReplay.dispose();
+    } finally {
+      document.documentElement.append(body);
+    }
+    await vi.runAllTimersAsync();
+
+    expect(document.body.hasAttribute(MASK)).toBe(false);
+    expect(replay.stop).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a member route', true, '/members/abc123'],
     ['an unsampled Automations route', false, '/automations'],
