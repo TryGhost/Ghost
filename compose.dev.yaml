@@ -187,7 +187,7 @@ services:
         condition: service_healthy
 
   stripe:
-    image: stripe/stripe-cli:latest@sha256:099112e9c983d83b493e3fae60aa344e3a52e711df0a5ee963d714f77a375a28
+    image: stripe/stripe-cli:latest@sha256:60f4e41970222f31cb5898c96fbdfa40eff9691abd9a72e46baaf5dbb0a8771b
     container_name: ghost-dev-stripe
     entrypoint: ['/entrypoint.sh']
     profiles: ['stripe']
