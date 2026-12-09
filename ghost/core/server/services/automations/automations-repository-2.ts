@@ -105,10 +105,11 @@ type EmailRecipientClickRow = {
 };
 
 type NextActionRevisionRow = {
-  automation_id: string;
   action_id: string;
   automation_action_revision_id: string;
 } & ({ type: 'wait'; wait_hours: number } | { type: 'send_email' });
+
+type FirstActionRevisionRow = NextActionRevisionRow & { automation_id: string };
 
 /**
  * Data storage abstraction for automations.
@@ -164,7 +165,13 @@ export type AutomationsRepository2<Connection> = {
           labelId: string;
         }
     >,
-  ) => Promisable<NextActionRevisionRow[]>;
+  ) => Promisable<FirstActionRevisionRow[]>;
+
+  /** Find the latest revision of the next action, if its automation is active. */
+  findNextActionRevision: (
+    connection: Connection,
+    sourceActionId: string,
+  ) => Promisable<NextActionRevisionRow | null>;
 
   /** Find every automation a member has entered, regardless of run progress. */
   getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;
@@ -189,7 +196,11 @@ export type AutomationsRepository2<Connection> = {
   ) => Promisable<void>;
 
   /** Increment the number of emails sent for this revision. */
-  incrementEmailSentCount: (connection: Connection, revisionId: string) => Promisable<void>;
+  incrementEmailSentCount: (
+    connection: Connection,
+    revisionId: string,
+    count: number,
+  ) => Promisable<void>;
 
   /** Insert automation actions. */
   insertActions: (
@@ -197,10 +208,10 @@ export type AutomationsRepository2<Connection> = {
     toInsert: ReadonlyArray<ActionToInsert>,
   ) => Promisable<void>;
 
-  /** Insert an automated email recipient. */
-  insertEmailRecipient: (
+  /** Insert automated email recipients. */
+  insertEmailRecipients: (
     connection: Connection,
-    toInsert: Readonly<EmailRecipientToInsert>,
+    toInsert: ReadonlyArray<EmailRecipientToInsert>,
   ) => Promisable<void>;
 
   /** Insert automation run steps. Typically coupled with the insertion of an equal number of runs. */
@@ -239,6 +250,12 @@ export type AutomationsRepository2<Connection> = {
     automatedEmailRecipientIds: readonly string[],
   ) => Promisable<Set<string>>;
 
+  /** Lock the steps still pending and locked by their runner, and return their IDs. */
+  lockOwnedRunSteps: (
+    connection: Connection,
+    steps: ReadonlyArray<LockedRunStep>,
+  ) => Promisable<Set<string>>;
+
   /**
    * Set the email's "clicked" timestamp. Returns whether a recipient was
    * updated.
@@ -257,18 +274,18 @@ export type AutomationsRepository2<Connection> = {
   ) => Promisable<void>;
 
   /**
-   * Update a step and clear its lock, but only if it is still pending and
-   * locked by this runner. Returns whether the step was updated.
+   * Update steps and clear their locks, but only those still pending and
+   * locked by their runner. Returns the number of steps updated.
    *
-   * This stops a runner that lost its lock from changing the step. For
+   * This stops a runner that lost its lock from changing a step. For
    * example: runner A locks a step, the lock goes stale, runner B reclaims it,
    * and then runner A finishes. Runner A must not update the step.
    */
-  updateLockedRunStep: (
+  updateLockedRunSteps: (
     connection: Connection,
-    step: LockedRunStep,
+    steps: ReadonlyArray<LockedRunStep>,
     changes: LockedRunStepUpdate,
-  ) => Promisable<boolean>;
+  ) => Promisable<number>;
 
   /** Run a function within a repository connection. */
   withConnection: <ReturnT>(fn: (connection: Connection) => ReturnT) => ReturnT;

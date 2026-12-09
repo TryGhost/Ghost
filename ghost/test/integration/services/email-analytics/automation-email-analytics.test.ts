@@ -20,7 +20,7 @@ const { Queries }: typeof import('../../../../core/server/services/email-analyti
 const { getAutomations }: typeof import('../../../../core/server/services/email-analytics') =
   loadCommonJS('../../../../core/server/services/email-analytics');
 const {
-  recordEmailSent: persistEmailSent,
+  recordEmailsSent: persistEmailsSent,
 }: typeof import('../../../../core/server/services/automations/automations-api') = loadCommonJS(
   '../../../../core/server/services/automations/automations-api',
 );
@@ -253,17 +253,19 @@ describe('Automation email analytics', function () {
   }) {
     const member = await createMember();
     const step = await createRunStep({ revision, member });
-    await persistEmailSent({
-      automationActionRevisionId: revision.id,
-      automationRunStepId: step.id,
-      mailgunMessageId,
-      memberEmail: member.email,
-      memberId: member.id,
-      memberName: member.name,
-      memberUuid: member.uuid,
-      trackClicks,
-      trackOpens,
-    });
+    await persistEmailsSent([
+      {
+        automationActionRevisionId: revision.id,
+        automationRunStepId: step.id,
+        mailgunMessageId,
+        memberEmail: member.email,
+        memberId: member.id,
+        memberName: member.name,
+        memberUuid: member.uuid,
+        trackClicks,
+        trackOpens,
+      },
+    ]);
     const recipient = await knex<Recipient>('automated_email_recipients')
       .where('mailgun_message_id', mailgunMessageId)
       .first();
@@ -494,17 +496,19 @@ describe('Automation email analytics', function () {
         recipientEmail: member.email,
         domain: 'mg.example.com',
       });
-      await persistEmailSent({
-        automationActionRevisionId: revision.id,
-        automationRunStepId: step.id,
-        mailgunMessageId,
-        memberEmail: member.email,
-        memberId: member.id,
-        memberName: member.name,
-        memberUuid: member.uuid,
-        trackClicks: true,
-        trackOpens: true,
-      });
+      await persistEmailsSent([
+        {
+          automationActionRevisionId: revision.id,
+          automationRunStepId: step.id,
+          mailgunMessageId,
+          memberEmail: member.email,
+          memberId: member.id,
+          memberName: member.name,
+          memberUuid: member.uuid,
+          trackClicks: true,
+          trackOpens: true,
+        },
+      ]);
       const recipient = await knex<Recipient>('automated_email_recipients')
         .where({ automation_run_step_id: step.id })
         .first();

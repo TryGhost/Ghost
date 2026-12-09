@@ -65,10 +65,7 @@ const fakeWaitHoursMultiplier = parseFakeWaitHoursMultiplier(
   config.get('automations:fakeWaitHoursMultiplier'),
 );
 
-const repository = createDatabaseAutomationsRepository({
-  knex,
-  fakeWaitHoursMultiplier,
-});
+const repository = createDatabaseAutomationsRepository({ knex });
 
 // NOTE: We are transitioning to this new API. This will be removed soon. See NY-1704.
 const automationsApi2 = createAutomationsApi2({
@@ -502,11 +499,8 @@ export async function fetchAndLockSteps(
   return await repository.fetchAndLockSteps(...args);
 }
 
-export async function finishStepAndEnqueueNext(
-  ...args: Parameters<AutomationsRepository['finishStepAndEnqueueNext']>
-) {
-  return await repository.finishStepAndEnqueueNext(...args);
-}
+export const finishStepsAndEnqueueNext =
+  automationsApi2.finishStepsAndEnqueueNext.bind(automationsApi2);
 
 export const markStepTerminal = automationsApi2.markStepTerminal.bind(automationsApi2);
 
@@ -514,7 +508,7 @@ export const deferStep = automationsApi2.deferStep.bind(automationsApi2);
 
 export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
 
-export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
+export const recordEmailsSent = automationsApi2.recordEmailsSent.bind(automationsApi2);
 
 export async function getAutomatedEmailRecipientsByMailgunIds(
   ...args: Parameters<AutomationsRepository['getAutomatedEmailRecipientsByMailgunIds']>

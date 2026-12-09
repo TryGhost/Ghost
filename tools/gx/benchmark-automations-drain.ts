@@ -114,7 +114,7 @@ async function loadRuntime() {
     repository: createDatabaseAutomationsRepository2({ knex }),
   });
   const automationsApi: Parameters<typeof poll>[0]['automationsApi'] = {
-    ...createDatabaseAutomationsRepository({ knex, fakeWaitHoursMultiplier: 1 }),
+    ...createDatabaseAutomationsRepository({ knex }),
     ...automationsApi2,
   };
 

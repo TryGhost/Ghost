@@ -47,10 +47,12 @@ describe('automations API', function () {
     it.each([true, false])(
       'handles an active step when the update returns %s',
       async function (updated) {
-        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
+        const updateLockedRunSteps = vi.fn<Repository['updateLockedRunSteps']>(() =>
+          Number(updated),
+        );
         const repository = createTestAutomationsRepository2({
           isAutomationActiveForRunStep: (_, id) => id === step.id,
-          updateLockedRunStep,
+          updateLockedRunSteps,
         });
         const api = createApi({ repository });
 
@@ -58,7 +60,7 @@ describe('automations API', function () {
           method === 'retryStep' ? updated : undefined,
         );
 
-        expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+        expect(updateLockedRunSteps).toHaveBeenCalledExactlyOnceWith(expect.anything(), [step], {
           status: 'pending',
           started_at: null,
           finished_at: null,
@@ -70,17 +72,17 @@ describe('automations API', function () {
     );
 
     it('ends the step if the automation is inactive', async function () {
-      const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => true);
+      const updateLockedRunSteps = vi.fn<Repository['updateLockedRunSteps']>(() => 1);
       const repository = createTestAutomationsRepository2({
         isAutomationActiveForRunStep: () => false,
-        updateLockedRunStep,
+        updateLockedRunSteps,
       });
       const api = createApi({ repository });
 
       await expect(api[method](step, readyAt)).resolves.toBe(
         method === 'retryStep' ? false : undefined,
       );
-      expect(updateLockedRunStep).toHaveBeenCalledExactlyOnceWith(expect.anything(), step, {
+      expect(updateLockedRunSteps).toHaveBeenCalledExactlyOnceWith(expect.anything(), [step], {
         status: 'automation disabled',
         finished_at: expect.any(Date),
         updated_at: expect.any(Date),
@@ -100,6 +102,239 @@ describe('automations API', function () {
   });
 
   alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
+
+  alphabeticalDescribe('finishStepsAndEnqueueNext', function () {
+    const now = new Date('2026-01-02T03:04:05Z');
+    const HOUR_MS = 60 * 60 * 1000;
+    const buildStep = (id: string, actionId: string, priority: number) => ({
+      id,
+      locked_by: 'lock-id',
+      action_id: actionId,
+      automation_run_id: `run-for-${id}`,
+      priority,
+    });
+
+    let calls: string[];
+
+    beforeEach(function () {
+      vi.useFakeTimers();
+      vi.setSystemTime(now);
+      calls = [];
+    });
+
+    afterEach(function () {
+      vi.useRealTimers();
+    });
+
+    const createRepository = ({
+      ownedIds,
+      nextActions,
+    }: {
+      ownedIds: string[];
+      nextActions: ReadonlyMap<string, Awaited<ReturnType<Repository['findNextActionRevision']>>>;
+    }) =>
+      createTestAutomationsRepository2({
+        lockOwnedRunSteps: vi.fn<Repository['lockOwnedRunSteps']>((_, steps) => {
+          calls.push(`lockOwnedRunSteps ${steps.map((step) => step.id).join(',')}`);
+          return new Set(ownedIds);
+        }),
+        updateLockedRunSteps: vi.fn<Repository['updateLockedRunSteps']>((_, steps) => {
+          calls.push(`updateLockedRunSteps ${steps.map((step) => step.id).join(',')}`);
+          return steps.length;
+        }),
+        findNextActionRevision: vi.fn<Repository['findNextActionRevision']>((_, actionId) => {
+          calls.push(`findNextActionRevision ${actionId}`);
+          return nextActions.get(actionId) ?? null;
+        }),
+        insertRunSteps: vi.fn<Repository['insertRunSteps']>(() => {
+          calls.push('insertRunSteps');
+        }),
+        withTransaction: async (fn) => {
+          calls.push('begin');
+          const result = await createTestAutomationsRepository2().withTransaction(fn);
+          calls.push('commit');
+          return result;
+        },
+      });
+
+    it('finishes owned steps and enqueues their next steps, each with its own priority', async function () {
+      const steps = [
+        buildStep('step-1', 'wait-action', 10),
+        buildStep('step-2', 'email-action', 20),
+        buildStep('step-3', 'wait-action', 30),
+        buildStep('step-4', 'last-action', 10),
+      ];
+      const repository = createRepository({
+        ownedIds: ['step-1', 'step-2', 'step-3', 'step-4'],
+        nextActions: new Map([
+          [
+            'wait-action',
+            {
+              action_id: 'email-action',
+              automation_action_revision_id: 'email-revision',
+              type: 'send_email',
+            },
+          ],
+          [
+            'email-action',
+            {
+              action_id: 'wait-action-2',
+              automation_action_revision_id: 'wait-revision',
+              type: 'wait',
+              wait_hours: 3,
+            },
+          ],
+        ]),
+      });
+
+      const result = await createApi({
+        repository,
+        fakeWaitHoursMultiplier: 1000,
+      }).finishStepsAndEnqueueNext(steps);
+
+      const waitReadyAt = new Date(now.getTime() + 3 * 1000);
+      expect(result).toEqual(
+        new Map([
+          ['step-1', now],
+          ['step-2', waitReadyAt],
+          ['step-3', now],
+          ['step-4', null],
+        ]),
+      );
+      expect(calls).toEqual([
+        'begin',
+        'lockOwnedRunSteps step-1,step-2,step-3,step-4',
+        'updateLockedRunSteps step-1,step-2,step-3,step-4',
+        'findNextActionRevision wait-action',
+        'findNextActionRevision email-action',
+        'findNextActionRevision last-action',
+        'insertRunSteps',
+        'commit',
+      ]);
+      expect(vi.mocked(repository.updateLockedRunSteps).mock.calls[0][2]).toStrictEqual({
+        status: 'finished',
+        finished_at: now,
+        updated_at: now,
+      });
+      const inserted = vi.mocked(repository.insertRunSteps).mock.calls[0][1];
+      expect(inserted).toEqual([
+        {
+          id: expect.any(String),
+          created_at: now,
+          updated_at: now,
+          automation_run_id: 'run-for-step-1',
+          automation_action_revision_id: 'email-revision',
+          ready_at: now,
+          priority: 10,
+        },
+        {
+          id: expect.any(String),
+          created_at: now,
+          updated_at: now,
+          automation_run_id: 'run-for-step-2',
+          automation_action_revision_id: 'wait-revision',
+          ready_at: waitReadyAt,
+          priority: 20,
+        },
+        {
+          id: expect.any(String),
+          created_at: now,
+          updated_at: now,
+          automation_run_id: 'run-for-step-3',
+          automation_action_revision_id: 'email-revision',
+          ready_at: now,
+          priority: 30,
+        },
+      ]);
+      expect(inserted.every((step) => ObjectId.isValid(step.id))).toBe(true);
+    });
+
+    it('uses real hours for waits without a fake multiplier', async function () {
+      const repository = createRepository({
+        ownedIds: ['step-1'],
+        nextActions: new Map([
+          [
+            'email-action',
+            {
+              action_id: 'wait-action',
+              automation_action_revision_id: 'wait-revision',
+              type: 'wait',
+              wait_hours: 2,
+            },
+          ],
+        ]),
+      });
+
+      const result = await createApi({ repository }).finishStepsAndEnqueueNext([
+        buildStep('step-1', 'email-action', 10),
+      ]);
+
+      expect(result.get('step-1')).toEqual(new Date(now.getTime() + 2 * HOUR_MS));
+    });
+
+    it('neither finishes nor enqueues steps another runner has reclaimed', async function () {
+      const repository = createRepository({
+        ownedIds: ['step-2'],
+        nextActions: new Map([
+          [
+            'wait-action',
+            {
+              action_id: 'email-action',
+              automation_action_revision_id: 'email-revision',
+              type: 'send_email',
+            },
+          ],
+        ]),
+      });
+
+      const result = await createApi({ repository }).finishStepsAndEnqueueNext([
+        buildStep('step-1', 'wait-action', 10),
+        buildStep('step-2', 'wait-action', 10),
+      ]);
+
+      expect(result).toEqual(new Map([['step-2', now]]));
+      expect(vi.mocked(repository.updateLockedRunSteps).mock.calls[0][1]).toEqual([
+        buildStep('step-2', 'wait-action', 10),
+      ]);
+      expect(
+        vi.mocked(repository.insertRunSteps).mock.calls[0][1].map((step) => step.automation_run_id),
+      ).toEqual(['run-for-step-2']);
+    });
+
+    it('does nothing for no steps', async function () {
+      const repository = createRepository({ ownedIds: [], nextActions: new Map() });
+
+      await expect(createApi({ repository }).finishStepsAndEnqueueNext([])).resolves.toEqual(
+        new Map(),
+      );
+      expect(calls).toEqual([]);
+    });
+
+    it('rejects without committing when the next steps cannot be enqueued', async function () {
+      const failure = new Error('Could not enqueue');
+      const repository = createRepository({
+        ownedIds: ['step-1'],
+        nextActions: new Map([
+          [
+            'wait-action',
+            {
+              action_id: 'email-action',
+              automation_action_revision_id: 'email-revision',
+              type: 'send_email',
+            },
+          ],
+        ]),
+      });
+      vi.mocked(repository.insertRunSteps).mockRejectedValue(failure);
+
+      await expect(
+        createApi({ repository }).finishStepsAndEnqueueNext([
+          buildStep('step-1', 'wait-action', 10),
+        ]),
+      ).rejects.toBe(failure);
+      expect(calls).not.toContain('commit');
+    });
+  });
 
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation IDs from the repository', async function () {
@@ -157,16 +392,18 @@ describe('automations API', function () {
     it.each([true, false])(
       'finishes the locked step with its status and returns %s when the repository does',
       async function (updated) {
-        const updateLockedRunStep = vi.fn<Repository['updateLockedRunStep']>(() => updated);
-        const repository = createTestAutomationsRepository2({ updateLockedRunStep });
+        const updateLockedRunSteps = vi.fn<Repository['updateLockedRunSteps']>(() =>
+          Number(updated),
+        );
+        const repository = createTestAutomationsRepository2({ updateLockedRunSteps });
 
         await expect(
           createApi({ repository }).markStepTerminal(step, 'member unsubscribed'),
         ).resolves.toBe(updated);
 
-        expect(updateLockedRunStep).toHaveBeenCalledOnce();
-        const [, lockedStep, changes] = updateLockedRunStep.mock.calls[0];
-        expect(lockedStep).toEqual(step);
+        expect(updateLockedRunSteps).toHaveBeenCalledOnce();
+        const [, lockedSteps, changes] = updateLockedRunSteps.mock.calls[0];
+        expect(lockedSteps).toEqual([step]);
         // Completion only: no started_at or ready_at changes.
         expect(changes).toStrictEqual({
           status: 'member unsubscribed',
@@ -725,7 +962,7 @@ describe('automations API', function () {
     });
   });
 
-  alphabeticalDescribe('recordEmailSent', function () {
+  alphabeticalDescribe('recordEmailsSent', function () {
     const now = new Date('2026-01-02T03:04:05Z');
     const options = {
       automationActionRevisionId: 'revision-id',
@@ -747,11 +984,13 @@ describe('automations API', function () {
       vi.setSystemTime(now);
       calls = [];
       repository = createTestAutomationsRepository2({
-        incrementEmailSentCount: vi.fn<Repository['incrementEmailSentCount']>(() => {
-          calls.push('incrementEmailSentCount');
-        }),
-        insertEmailRecipient: vi.fn<Repository['insertEmailRecipient']>(() => {
-          calls.push('insertEmailRecipient');
+        incrementEmailSentCount: vi.fn<Repository['incrementEmailSentCount']>(
+          (_, revisionId, count) => {
+            calls.push(`incrementEmailSentCount ${revisionId} ${count}`);
+          },
+        ),
+        insertEmailRecipients: vi.fn<Repository['insertEmailRecipients']>(() => {
+          calls.push('insertEmailRecipients');
         }),
         withTransaction: async (fn) => {
           calls.push('begin');
@@ -767,32 +1006,74 @@ describe('automations API', function () {
     });
 
     it('counts the send before recording its recipient in one transaction', async function () {
-      await createApi({ repository }).recordEmailSent(options);
+      await createApi({ repository }).recordEmailsSent([options]);
 
-      expect(calls).toEqual(['begin', 'incrementEmailSentCount', 'insertEmailRecipient', 'commit']);
-      const [connection, revisionId] = vi.mocked(repository.incrementEmailSentCount).mock.calls[0];
-      expect(revisionId).toBe('revision-id');
-      const [insertConnection, recipient] = vi.mocked(repository.insertEmailRecipient).mock
+      expect(calls).toEqual([
+        'begin',
+        'incrementEmailSentCount revision-id 1',
+        'insertEmailRecipients',
+        'commit',
+      ]);
+      const [connection] = vi.mocked(repository.incrementEmailSentCount).mock.calls[0];
+      const [insertConnection, recipients] = vi.mocked(repository.insertEmailRecipients).mock
         .calls[0];
       expect(insertConnection).toBe(connection);
-      expect(recipient).toEqual({
-        id: expect.any(String),
-        created_at: now,
-        updated_at: now,
-        member_id: 'member-id',
-        member_uuid: '00000000-0000-4000-8000-000000000001',
-        member_email: 'member@example.com',
-        member_name: 'Test Member',
-        automation_action_revision_id: 'revision-id',
-        automation_run_step_id: 'step-id',
-        mailgun_message_id: 'mailgun-message-id',
-        track_clicks: true,
-        track_opens: false,
-      });
-      expect(ObjectId.isValid(recipient.id)).toBe(true);
+      expect(recipients).toEqual([
+        {
+          id: expect.any(String),
+          created_at: now,
+          updated_at: now,
+          member_id: 'member-id',
+          member_uuid: '00000000-0000-4000-8000-000000000001',
+          member_email: 'member@example.com',
+          member_name: 'Test Member',
+          automation_action_revision_id: 'revision-id',
+          automation_run_step_id: 'step-id',
+          mailgun_message_id: 'mailgun-message-id',
+          track_clicks: true,
+          track_opens: false,
+        },
+      ]);
+      expect(ObjectId.isValid(recipients[0].id)).toBe(true);
     });
 
-    it('waits for the sent count update before inserting the recipient', async function () {
+    it('counts each revision once, in ID order, then records every recipient together', async function () {
+      const sent = [
+        { ...options, automationActionRevisionId: 'revision-b', automationRunStepId: 'step-1' },
+        { ...options, automationActionRevisionId: 'revision-a', automationRunStepId: 'step-2' },
+        { ...options, automationActionRevisionId: 'revision-b', automationRunStepId: 'step-3' },
+      ];
+
+      await createApi({ repository }).recordEmailsSent(sent);
+
+      expect(calls).toEqual([
+        'begin',
+        'incrementEmailSentCount revision-a 1',
+        'incrementEmailSentCount revision-b 2',
+        'insertEmailRecipients',
+        'commit',
+      ]);
+      const recipients = vi.mocked(repository.insertEmailRecipients).mock.calls[0][1];
+      expect(
+        recipients.map((recipient) => [
+          recipient.automation_run_step_id,
+          recipient.automation_action_revision_id,
+        ]),
+      ).toEqual([
+        ['step-1', 'revision-b'],
+        ['step-2', 'revision-a'],
+        ['step-3', 'revision-b'],
+      ]);
+      expect(new Set(recipients.map((recipient) => recipient.id)).size).toBe(3);
+    });
+
+    it('does nothing when nothing was sent', async function () {
+      await createApi({ repository }).recordEmailsSent([]);
+
+      expect(calls).toEqual([]);
+    });
+
+    it('waits for the sent count update before inserting the recipients', async function () {
       const count = Promise.withResolvers<void>();
       const countStarted = Promise.withResolvers<void>();
       vi.mocked(repository.incrementEmailSentCount).mockImplementation(() => {
@@ -800,33 +1081,33 @@ describe('automations API', function () {
         return count.promise;
       });
 
-      const pending = createApi({ repository }).recordEmailSent(options);
+      const pending = createApi({ repository }).recordEmailsSent([options]);
       try {
         await countStarted.promise;
         await vi.advanceTimersByTimeAsync(0);
-        expect(repository.insertEmailRecipient).not.toHaveBeenCalled();
+        expect(repository.insertEmailRecipients).not.toHaveBeenCalled();
       } finally {
         count.resolve();
       }
       await pending;
-      expect(repository.insertEmailRecipient).toHaveBeenCalledOnce();
+      expect(repository.insertEmailRecipients).toHaveBeenCalledOnce();
     });
 
     it('records recipients without a Mailgun message ID or member name', async function () {
       const { mailgunMessageId: _mailgunMessageId, ...withoutMailgunId } = options;
 
-      await createApi({ repository }).recordEmailSent({ ...withoutMailgunId, memberName: null });
+      await createApi({ repository }).recordEmailsSent([{ ...withoutMailgunId, memberName: null }]);
 
-      const recipient = vi.mocked(repository.insertEmailRecipient).mock.calls[0][1];
+      const [recipient] = vi.mocked(repository.insertEmailRecipients).mock.calls[0][1];
       expect(recipient).not.toHaveProperty('mailgun_message_id');
       expect(recipient.member_name).toBeNull();
     });
 
-    it('rejects when the recipient cannot be recorded', async function () {
+    it('rejects when the recipients cannot be recorded', async function () {
       const failure = new Error('Could not record recipient');
-      vi.mocked(repository.insertEmailRecipient).mockRejectedValue(failure);
+      vi.mocked(repository.insertEmailRecipients).mockRejectedValue(failure);
 
-      await expect(createApi({ repository }).recordEmailSent(options)).rejects.toBe(failure);
+      await expect(createApi({ repository }).recordEmailsSent([options])).rejects.toBe(failure);
       expect(calls).not.toContain('commit');
     });
   });

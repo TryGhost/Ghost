@@ -193,6 +193,91 @@ describe('database automations repository', function () {
     return { repository: fixture.repository, fixture, ids, earlier, laterEvent, getRecipient };
   };
 
+  // Two pending steps in one run, locked by the same runner.
+  const useLockedRunStepsFixture = () => {
+    const startedAt = new Date('2026-01-05T00:00:00Z');
+    const lockedAt = new Date('2026-01-05T00:00:01Z');
+    const changedAt = new Date('2026-01-06T00:00:00Z');
+    const retryAt = new Date('2026-01-07T00:00:00Z');
+    let automationId: string;
+    let actionId: string;
+    let revisionId: string;
+    let memberId: string;
+    let runId: string;
+    let step: LockedRunStep;
+    let otherStepId: string;
+
+    const getStep = async (id: string) => {
+      const row = await knex('automation_run_steps').where({ id }).first();
+      const toDate = (value: DatabaseDate | null) =>
+        value === null ? null : fromDatabaseDate(value);
+      return {
+        status: row.status,
+        locked_by: row.locked_by,
+        locked_at: toDate(row.locked_at),
+        started_at: toDate(row.started_at),
+        finished_at: toDate(row.finished_at),
+        ready_at: toDate(row.ready_at),
+        updated_at: toDate(row.updated_at),
+        step_attempts: row.step_attempts,
+      };
+    };
+
+    beforeEach(async function () {
+      const automation = createAutomation();
+      const action = createAction(automation.id);
+      const revision = createRevision(action.id);
+      const member = createMember(ObjectId().toHexString());
+      const run = createRun(automation.id, member.id);
+      const lockedStep = {
+        ...createRunStep(run.id, revision.id),
+        status: 'pending',
+        locked_by: 'runner-lock',
+        locked_at: lockedAt,
+        started_at: startedAt,
+        step_attempts: 1,
+      };
+      // Same lock and run, so only the step ID distinguishes it.
+      const otherStep = { ...lockedStep, id: ObjectId().toHexString() };
+      automationId = automation.id;
+      actionId = action.id;
+      revisionId = revision.id;
+      memberId = member.id;
+      runId = run.id;
+      step = { id: lockedStep.id, locked_by: lockedStep.locked_by };
+      otherStepId = otherStep.id;
+      await knex('automations').insert(automation);
+      await knex('members').insert(member);
+      await knex('automation_actions').insert(action);
+      await knex('automation_action_revisions').insert(revision);
+      await knex('automation_runs').insert(run);
+      await knex('automation_run_steps').insert([lockedStep, otherStep]);
+    });
+
+    afterEach(async function () {
+      await knex('automation_run_steps').where('automation_run_id', runId).delete();
+      await knex('automation_runs').where('id', runId).delete();
+      await knex('automation_action_revisions').where('id', revisionId).delete();
+      await knex('automation_actions').where('id', actionId).delete();
+      await knex('automations').where('id', automationId).delete();
+      await knex('members').where('id', memberId).delete();
+    });
+
+    return {
+      startedAt,
+      lockedAt,
+      changedAt,
+      retryAt,
+      getStep,
+      get step() {
+        return step;
+      },
+      get otherStepId() {
+        return otherStepId;
+      },
+    };
+  };
+
   beforeAll(async function () {
     await dbUtils.reset({ truncate: true });
     await testUtils.setup('default')();
@@ -799,6 +884,94 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('findNextActionRevision', function () {
+    const repository = createDatabaseAutomationsRepository2({ knex });
+    let automationId: string;
+    let actionIds: string[];
+
+    const insertAction = async (
+      type: 'wait' | 'send_email',
+      revisions: Partial<ReturnType<typeof createRevision>>[] = [{}],
+    ) => {
+      const action = { ...createAction(automationId), type };
+      actionIds.push(action.id);
+      await knex('automation_actions').insert(action);
+      const rows = revisions.map((overrides) => ({
+        ...createRevision(action.id),
+        wait_hours: type === 'wait' ? 1 : null,
+        ...overrides,
+      }));
+      await knex('automation_action_revisions').insert(rows);
+      return { actionId: action.id, revisionIds: rows.map((row) => row.id) };
+    };
+
+    const connect = async (sourceActionId: string, targetActionId: string) => {
+      await knex('automation_action_edges').insert({
+        source_action_id: sourceActionId,
+        target_action_id: targetActionId,
+      });
+    };
+
+    beforeEach(async function () {
+      automationId = ObjectId().toHexString();
+      actionIds = [];
+      await knex('automations').insert(createAutomation(automationId));
+    });
+
+    afterEach(async function () {
+      await knex('automation_action_edges').whereIn('source_action_id', actionIds).delete();
+      await knex('automation_action_revisions').whereIn('action_id', actionIds).delete();
+      await knex('automation_actions').whereIn('id', actionIds).delete();
+      await knex('automations').where('id', automationId).delete();
+    });
+
+    it('returns the latest revision of the next action', async function () {
+      const email = await insertAction('send_email');
+      const wait = await insertAction('wait', [
+        { wait_hours: 24 },
+        { wait_hours: 72, created_at: later },
+      ]);
+      const last = await insertAction('send_email');
+      await connect(email.actionId, wait.actionId);
+      await connect(wait.actionId, last.actionId);
+
+      await expect(repository.findNextActionRevision(knex, email.actionId)).resolves.toEqual({
+        action_id: wait.actionId,
+        automation_action_revision_id: wait.revisionIds[1],
+        type: 'wait',
+        wait_hours: 72,
+      });
+      await expect(repository.findNextActionRevision(knex, wait.actionId)).resolves.toEqual({
+        action_id: last.actionId,
+        automation_action_revision_id: last.revisionIds[0],
+        type: 'send_email',
+        wait_hours: null,
+      });
+    });
+
+    it('returns null for the last action or a deleted next action', async function () {
+      const first = await insertAction('wait');
+      const deleted = await insertAction('send_email');
+      await connect(first.actionId, deleted.actionId);
+      await knex('automation_actions').where('id', deleted.actionId).update({ deleted_at: later });
+
+      await expect(repository.findNextActionRevision(knex, first.actionId)).resolves.toBeNull();
+      await expect(repository.findNextActionRevision(knex, deleted.actionId)).resolves.toBeNull();
+    });
+
+    it.each(['inactive', 'archived'])(
+      'returns null when the automation is %s',
+      async function (status) {
+        const first = await insertAction('wait');
+        const next = await insertAction('send_email');
+        await connect(first.actionId, next.actionId);
+        await knex('automations').where('id', automationId).update({ status });
+
+        await expect(repository.findNextActionRevision(knex, first.actionId)).resolves.toBeNull();
+      },
+    );
+  });
+
   alphabeticalDescribe('getMemberEnrollments', function () {
     it('returns automation enrollments for the requested member', async function () {
       const repository = createDatabaseAutomationsRepository2({ knex });
@@ -944,13 +1117,13 @@ describe('database automations repository', function () {
           .where('id', fixture.revisionIds[0])
           .update({ email_sent_count: count });
 
-        await repository.incrementEmailSentCount(knex, fixture.revisionIds[0]);
+        await repository.incrementEmailSentCount(knex, fixture.revisionIds[0], 3);
 
         const rows = await knex('automation_action_revisions')
           .whereIn('id', fixture.revisionIds)
           .select('id', 'email_sent_count');
         expect(rows.find((row) => row.id === fixture.revisionIds[0])?.email_sent_count).toBe(
-          (count ?? 0) + 1,
+          (count ?? 0) + 3,
         );
         expect(rows.find((row) => row.id === fixture.revisionIds[1])?.email_sent_count).toBeNull();
       },
@@ -1014,7 +1187,7 @@ describe('database automations repository', function () {
     });
   });
 
-  alphabeticalDescribe('insertEmailRecipient', function () {
+  alphabeticalDescribe('insertEmailRecipients', function () {
     const fixture = useEmailClickFixture();
     const { repository } = fixture;
 
@@ -1047,7 +1220,7 @@ describe('database automations repository', function () {
     it('inserts a recipient with its tracking settings and timestamps', async function () {
       const recipient = createRecipientToInsert();
 
-      await repository.insertEmailRecipient(knex, recipient);
+      await repository.insertEmailRecipients(knex, [recipient]);
 
       expect(await findRecipient(recipient.id)).toEqual({
         ...recipient,
@@ -1068,13 +1241,29 @@ describe('database automations repository', function () {
         track_opens: false,
       };
 
-      await repository.insertEmailRecipient(knex, recipient);
+      await repository.insertEmailRecipients(knex, [recipient]);
 
       expect(await findRecipient(recipient.id)).toMatchObject({
         mailgun_message_id: null,
         member_name: null,
         track_clicks: 0,
         track_opens: 0,
+      });
+    });
+
+    it('inserts several recipients together, with and without Mailgun message IDs', async function () {
+      const withId = { ...createRecipientToInsert(), mailgun_message_id: 'first-message-id' };
+      const { mailgun_message_id: _mailgunMessageId, ...withoutId } = createRecipientToInsert();
+
+      await repository.insertEmailRecipients(knex, [withId, withoutId]);
+      await repository.insertEmailRecipients(knex, []);
+
+      expect(await findRecipient(withId.id)).toMatchObject({
+        mailgun_message_id: 'first-message-id',
+      });
+      expect(await findRecipient(withoutId.id)).toMatchObject({
+        mailgun_message_id: null,
+        automation_run_step_id: fixture.stepId,
       });
     });
 
@@ -1086,8 +1275,8 @@ describe('database automations repository', function () {
 
       await expect(
         repository.withTransaction(async (trx) => {
-          await repository.incrementEmailSentCount(trx, fixture.revisionIds[0]);
-          await repository.insertEmailRecipient(trx, recipient);
+          await repository.incrementEmailSentCount(trx, fixture.revisionIds[0], 1);
+          await repository.insertEmailRecipients(trx, [recipient]);
         }),
       ).rejects.toThrow(/foreign key/i);
 
@@ -1418,6 +1607,72 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('lockOwnedRunSteps', function () {
+    const repository = createDatabaseAutomationsRepository2({ knex });
+    const fixture = useLockedRunStepsFixture();
+
+    it('returns only the steps still pending and locked by their runner', async function () {
+      const finished = { id: fixture.otherStepId, locked_by: fixture.step.locked_by };
+      await knex('automation_run_steps').where('id', finished.id).update({ status: 'finished' });
+
+      await expect(
+        repository.withTransaction((trx) =>
+          repository.lockOwnedRunSteps(trx, [
+            fixture.step,
+            finished,
+            { id: ObjectId().toHexString(), locked_by: fixture.step.locked_by },
+          ]),
+        ),
+      ).resolves.toEqual(new Set([fixture.step.id]));
+      await expect(
+        repository.withTransaction((trx) =>
+          repository.lockOwnedRunSteps(trx, [{ ...fixture.step, locked_by: 'stale-runner-lock' }]),
+        ),
+      ).resolves.toEqual(new Set());
+      await expect(repository.lockOwnedRunSteps(knex, [])).resolves.toEqual(new Set());
+    });
+
+    it('matches each step against its own runner', async function () {
+      await knex('automation_run_steps')
+        .where('id', fixture.otherStepId)
+        .update({ locked_by: 'other-runner-lock' });
+
+      await expect(
+        repository.withTransaction((trx) =>
+          repository.lockOwnedRunSteps(trx, [
+            fixture.step,
+            { id: fixture.otherStepId, locked_by: 'other-runner-lock' },
+          ]),
+        ),
+      ).resolves.toEqual(new Set([fixture.step.id, fixture.otherStepId]));
+    });
+
+    it('locks the requested steps, and no others, until the transaction ends', async function () {
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        if (!trx.isCompleted()) {
+          await trx.rollback();
+        }
+      });
+
+      await repository.lockOwnedRunSteps(trx, [fixture.step]);
+
+      // Use `NOWAIT` to immediately fail if another transaction holds a row's lock.
+      const lockWithoutWaiting = (id: string) =>
+        repository.withTransaction((otherTrx) =>
+          otherTrx('automation_run_steps').where('id', id).forUpdate().noWait().first(),
+        );
+      await expect(lockWithoutWaiting(fixture.step.id)).rejects.toMatchObject({
+        code: 'ER_LOCK_NOWAIT',
+      });
+      await expect(lockWithoutWaiting(fixture.otherStepId)).resolves.toBeDefined();
+
+      await trx.commit();
+
+      await expect(lockWithoutWaiting(fixture.step.id)).resolves.toBeDefined();
+    });
+  });
+
   alphabeticalDescribe('setEmailRecipientClickedAt', function () {
     const fixture = useEmailClickFixture();
     const { repository, findEmailRecipientForClick } = fixture;
@@ -1524,88 +1779,23 @@ describe('database automations repository', function () {
     });
   });
 
-  alphabeticalDescribe('updateLockedRunStep', function () {
+  alphabeticalDescribe('updateLockedRunSteps', function () {
     const repository = createDatabaseAutomationsRepository2({ knex });
-    const startedAt = new Date('2026-01-05T00:00:00Z');
-    const lockedAt = new Date('2026-01-05T00:00:01Z');
-    const changedAt = new Date('2026-01-06T00:00:00Z');
-    const retryAt = new Date('2026-01-07T00:00:00Z');
-    let automationId: string;
-    let actionId: string;
-    let revisionId: string;
-    let memberId: string;
-    let runId: string;
-    let step: LockedRunStep;
-    let otherStepId: string;
-
-    const getStep = async (id: string) => {
-      const row = await knex('automation_run_steps').where({ id }).first();
-      const toDate = (value: DatabaseDate | null) =>
-        value === null ? null : fromDatabaseDate(value);
-      return {
-        status: row.status,
-        locked_by: row.locked_by,
-        locked_at: toDate(row.locked_at),
-        started_at: toDate(row.started_at),
-        finished_at: toDate(row.finished_at),
-        ready_at: toDate(row.ready_at),
-        updated_at: toDate(row.updated_at),
-        step_attempts: row.step_attempts,
-      };
-    };
-
-    beforeEach(async function () {
-      const automation = createAutomation();
-      const action = createAction(automation.id);
-      const revision = createRevision(action.id);
-      const member = createMember(ObjectId().toHexString());
-      const run = createRun(automation.id, member.id);
-      const lockedStep = {
-        ...createRunStep(run.id, revision.id),
-        status: 'pending',
-        locked_by: 'runner-lock',
-        locked_at: lockedAt,
-        started_at: startedAt,
-        step_attempts: 1,
-      };
-      // Same lock and run, so only the step ID distinguishes it.
-      const otherStep = { ...lockedStep, id: ObjectId().toHexString() };
-      automationId = automation.id;
-      actionId = action.id;
-      revisionId = revision.id;
-      memberId = member.id;
-      runId = run.id;
-      step = { id: lockedStep.id, locked_by: lockedStep.locked_by };
-      otherStepId = otherStep.id;
-      await knex('automations').insert(automation);
-      await knex('members').insert(member);
-      await knex('automation_actions').insert(action);
-      await knex('automation_action_revisions').insert(revision);
-      await knex('automation_runs').insert(run);
-      await knex('automation_run_steps').insert([lockedStep, otherStep]);
-    });
-
-    afterEach(async function () {
-      await knex('automation_run_steps').where('automation_run_id', runId).delete();
-      await knex('automation_runs').where('id', runId).delete();
-      await knex('automation_action_revisions').where('id', revisionId).delete();
-      await knex('automation_actions').where('id', actionId).delete();
-      await knex('automations').where('id', automationId).delete();
-      await knex('members').where('id', memberId).delete();
-    });
+    const fixture = useLockedRunStepsFixture();
+    const { startedAt, lockedAt, changedAt, retryAt, getStep } = fixture;
 
     it('marks only this locked step terminal, clearing its lock and keeping its start and ready times', async function () {
-      const otherBefore = await getStep(otherStepId);
+      const otherBefore = await getStep(fixture.otherStepId);
 
       await expect(
-        repository.updateLockedRunStep(knex, step, {
+        repository.updateLockedRunSteps(knex, [fixture.step], {
           status: 'member unsubscribed',
           finished_at: changedAt,
           updated_at: changedAt,
         }),
-      ).resolves.toBe(true);
+      ).resolves.toBe(1);
 
-      expect(await getStep(step.id)).toEqual({
+      expect(await getStep(fixture.step.id)).toEqual({
         status: 'member unsubscribed',
         locked_by: null,
         locked_at: null,
@@ -1615,7 +1805,7 @@ describe('database automations repository', function () {
         updated_at: changedAt,
         step_attempts: 1,
       });
-      expect(await getStep(otherStepId)).toEqual(otherBefore);
+      expect(await getStep(fixture.otherStepId)).toEqual(otherBefore);
     });
 
     it.each([
@@ -1625,7 +1815,7 @@ describe('database automations repository', function () {
       'returns a locked step to the queue on $name',
       async function ({ changes, expectedStepAttempts }) {
         await expect(
-          repository.updateLockedRunStep(knex, step, {
+          repository.updateLockedRunSteps(knex, [fixture.step], {
             status: 'pending',
             started_at: null,
             finished_at: null,
@@ -1633,9 +1823,9 @@ describe('database automations repository', function () {
             updated_at: changedAt,
             ...changes,
           }),
-        ).resolves.toBe(true);
+        ).resolves.toBe(1);
 
-        expect(await getStep(step.id)).toEqual({
+        expect(await getStep(fixture.step.id)).toEqual({
           status: 'pending',
           locked_by: null,
           locked_at: null,
@@ -1652,11 +1842,11 @@ describe('database automations repository', function () {
       ['is no longer pending', { status: 'finished', finished_at: lockedAt }],
       ['was reclaimed by another runner', { locked_by: 'other-runner-lock' }],
     ])('does not update a step that %s', async function (_, takenOver) {
-      await knex('automation_run_steps').where('id', step.id).update(takenOver);
-      const before = await getStep(step.id);
+      await knex('automation_run_steps').where('id', fixture.step.id).update(takenOver);
+      const before = await getStep(fixture.step.id);
 
       await expect(
-        repository.updateLockedRunStep(knex, step, {
+        repository.updateLockedRunSteps(knex, [fixture.step], {
           status: 'pending',
           started_at: null,
           finished_at: null,
@@ -1664,16 +1854,60 @@ describe('database automations repository', function () {
           updated_at: changedAt,
           step_attempts: 0,
         }),
-      ).resolves.toBe(false);
+      ).resolves.toBe(0);
       await expect(
-        repository.updateLockedRunStep(knex, step, {
+        repository.updateLockedRunSteps(knex, [fixture.step], {
           status: 'failed',
           finished_at: changedAt,
           updated_at: changedAt,
         }),
-      ).resolves.toBe(false);
+      ).resolves.toBe(0);
 
-      expect(await getStep(step.id)).toEqual(before);
+      expect(await getStep(fixture.step.id)).toEqual(before);
+    });
+
+    it('updates only the steps each runner still owns and returns how many', async function () {
+      const reclaimed = { id: fixture.otherStepId, locked_by: fixture.step.locked_by };
+      await knex('automation_run_steps')
+        .where('id', reclaimed.id)
+        .update({ locked_by: 'other-runner-lock' });
+      const reclaimedBefore = await getStep(reclaimed.id);
+
+      await expect(
+        repository.updateLockedRunSteps(knex, [fixture.step, reclaimed], {
+          status: 'finished',
+          finished_at: changedAt,
+          updated_at: changedAt,
+        }),
+      ).resolves.toBe(1);
+
+      expect(await getStep(fixture.step.id)).toMatchObject({
+        status: 'finished',
+        locked_by: null,
+        finished_at: changedAt,
+      });
+      expect(await getStep(reclaimed.id)).toEqual(reclaimedBefore);
+    });
+
+    it('updates steps held by different runners', async function () {
+      await knex('automation_run_steps')
+        .where('id', fixture.otherStepId)
+        .update({ locked_by: 'other-runner-lock' });
+
+      await expect(
+        repository.updateLockedRunSteps(
+          knex,
+          [fixture.step, { id: fixture.otherStepId, locked_by: 'other-runner-lock' }],
+          { status: 'finished', finished_at: changedAt, updated_at: changedAt },
+        ),
+      ).resolves.toBe(2);
+      await expect(
+        repository.updateLockedRunSteps(knex, [], {
+          status: 'finished',
+          finished_at: changedAt,
+          updated_at: changedAt,
+        }),
+      ).resolves.toBe(0);
     });
   });
 

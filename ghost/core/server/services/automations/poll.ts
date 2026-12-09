@@ -65,6 +65,7 @@ type EmailSendResult = { emailSend: EmailSend } & (
 );
 
 type MemberModel = {
+  id: string;
   get(key: 'name'): string | null;
   get(key: 'email' | 'status' | 'uuid'): string;
   get(key: 'enable_updates_and_announcements'): boolean | null;
@@ -77,10 +78,14 @@ type MemberModel = {
 };
 
 type PollOptions = {
-  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
+  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps'> &
     Pick<
       AutomationsApi2<unknown>,
-      'deferStep' | 'markStepTerminal' | 'recordEmailSent' | 'retryStep'
+      | 'deferStep'
+      | 'finishStepsAndEnqueueNext'
+      | 'markStepTerminal'
+      | 'recordEmailsSent'
+      | 'retryStep'
     >;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
@@ -255,16 +260,66 @@ const handleStepExecutionFailure = async ({
   return null;
 };
 
+type MembersById = ReadonlyMap<string, MemberModel>;
+
+/**
+ * For paid_subscription_changed triggers, only the destination rules determine whether the run continues.
+ * Other trigger types have no 'from' rules, so this filter leaves them unchanged.
+ */
+const getRulesToCheck = (step: AutomationStepToRun) =>
+  step.automation_trigger_rules.filter((rule) => rule.direction !== 'from');
+
+/** Does this step need its member? Steps that fail the earlier checks don't. */
+const needsMember = (
+  step: AutomationStepToRun,
+): step is AutomationStepToRun & { member_id: string } =>
+  step.automation_status === 'active' &&
+  step.step_attempts <= MAX_ATTEMPTS &&
+  Boolean(step.member_id);
+
+/** Loads the members of these steps, with the relations their checks need, in one query. */
+const loadMembers = async (steps: readonly AutomationStepToRun[]): Promise<MembersById> => {
+  const memberIds = new Set<string>();
+  const relations = new Set<string>();
+  for (const step of steps) {
+    if (!needsMember(step)) {
+      continue;
+    }
+    memberIds.add(step.member_id);
+    if (step.type === 'send_email') {
+      relations.add('newsletters');
+    }
+    for (const rule of getRulesToCheck(step)) {
+      if (rule.scope === 'specific_paid_tier') {
+        relations.add('products');
+      }
+      if (rule.trigger_type === 'label_added') {
+        relations.add('labels');
+      }
+    }
+  }
+
+  if (memberIds.size === 0) {
+    return new Map();
+  }
+
+  const members: { models: MemberModel[] } = await Member.where('id', 'in', [
+    ...memberIds,
+  ]).fetchAll({ withRelated: [...relations] });
+  return new Map(members.models.map((member) => [member.id, member]));
+};
+
 /**
  * Runs the checks every step must pass, such as "is this automation still active?".
  *
  * If checks fail, updates the step and returns null.
  *
- * If checks succeed, updates the step and returns the associated member model.
+ * If checks succeed, returns the associated member model.
  */
 const checkStep = async (
   automationsApi: PollOptions['automationsApi'],
   step: AutomationStepToRun,
+  loadingMembers: Promise<MembersById>,
 ): Promise<MemberModel | null> => {
   if (step.automation_status !== 'active') {
     await automationsApi.markStepTerminal(step, 'automation disabled');
@@ -281,25 +336,10 @@ const checkStep = async (
     return null;
   }
 
-  // For paid_subscription_changed triggers, only the destination rules determine whether the run continues.
-  // Other trigger types have no 'from' rules, so this filter leaves them unchanged.
-  const rulesToCheck = step.automation_trigger_rules.filter((rule) => rule.direction !== 'from');
+  const rulesToCheck = getRulesToCheck(step);
   const labelRule = rulesToCheck.find((rule) => rule.trigger_type === 'label_added');
 
-  const memberRelationsToLoad: string[] = [];
-  if (step.type === 'send_email') {
-    memberRelationsToLoad.push('newsletters');
-  }
-  if (rulesToCheck.some((rule) => rule.scope === 'specific_paid_tier')) {
-    memberRelationsToLoad.push('products');
-  }
-  if (labelRule) {
-    memberRelationsToLoad.push('labels');
-  }
-  const member = (await Member.findOne(
-    { id: step.member_id },
-    { withRelated: memberRelationsToLoad },
-  )) as MemberModel | null;
+  const member = (await loadingMembers).get(step.member_id);
 
   if (!member) {
     // It's possible that the member was deleted between the time the step was fetched and now, though it's
@@ -350,17 +390,7 @@ const checkStep = async (
   return member;
 };
 
-const finishStep = async (
-  automationsApi: PollOptions['automationsApi'],
-  step: AutomationStepToRun,
-): Promise<Date | null> => {
-  let nextReadyAt: Date | null;
-  try {
-    nextReadyAt = await automationsApi.finishStepAndEnqueueNext(step);
-  } catch (err) {
-    return await handleStepExecutionFailure({ automationsApi, err, step });
-  }
-
+const logStepCompleted = (step: AutomationStepToRun): void => {
   logging.info(
     {
       system: {
@@ -370,8 +400,57 @@ const finishStep = async (
     },
     `[AUTOMATIONS] Completed automation step ${step.id}`,
   );
+};
 
-  return nextReadyAt;
+const finishStep = async (
+  automationsApi: PollOptions['automationsApi'],
+  step: AutomationStepToRun,
+): Promise<Date | null> => {
+  let finished: Map<string, Date | null>;
+  try {
+    finished = await automationsApi.finishStepsAndEnqueueNext([step]);
+  } catch (err) {
+    return await handleStepExecutionFailure({ automationsApi, err, step });
+  }
+
+  logStepCompleted(step);
+
+  return finished.get(step.id) ?? null;
+};
+
+/** Finishes steps together, or one at a time if that fails; returns their next poll times. */
+const finishSteps = async (
+  automationsApi: PollOptions['automationsApi'],
+  steps: readonly AutomationStepToRun[],
+): Promise<(Date | null)[]> => {
+  if (steps.length === 0) {
+    return [];
+  }
+
+  let finished: Map<string, Date | null>;
+  try {
+    finished = await automationsApi.finishStepsAndEnqueueNext(steps);
+  } catch (err) {
+    logging.error(
+      {
+        err,
+        system: {
+          event: 'automations.poll.batch_finish_failed',
+          step_count: steps.length,
+        },
+      },
+      `[AUTOMATIONS] Failed to finish ${steps.length} automation steps together; finishing them one at a time`,
+    );
+    return await Promise.all(
+      steps.map((step) => runStepFn(step, () => finishStep(automationsApi, step))),
+    );
+  }
+
+  for (const step of steps) {
+    logStepCompleted(step);
+  }
+
+  return [...finished.values()];
 };
 
 /**
@@ -382,19 +461,19 @@ const finishStep = async (
 const processWaitSteps = async (
   automationsApi: PollOptions['automationsApi'],
   steps: readonly WaitStep[],
+  loadingMembers: Promise<MembersById>,
 ): Promise<Date | null> => {
-  const nextReadyAts = await Promise.all(
+  const checkedSteps: WaitStep[] = [];
+  await Promise.all(
     steps.map((step) =>
       runStepFn(step, async () => {
-        const member = await checkStep(automationsApi, step);
-        if (!member) {
-          return null;
+        if (await checkStep(automationsApi, step, loadingMembers)) {
+          checkedSteps.push(step);
         }
-        return await finishStep(automationsApi, step);
       }),
     ),
   );
-  return dateMin(...nextReadyAts);
+  return dateMin(...(await finishSteps(automationsApi, checkedSteps)));
 };
 
 /**
@@ -420,12 +499,13 @@ const hasUpdatesAndAnnouncementsEnabled = (member: MemberModel): boolean => {
 const prepareEmailSend = async (
   automationsApi: PollOptions['automationsApi'],
   step: SendEmailStep,
+  loadingMembers: Promise<MembersById>,
 ): Promise<
   | { emailSend: null; retryAt: null }
   | { emailSend: EmailSend; retryAt: null }
   | { emailSend: null; retryAt: Date }
 > => {
-  const member = await checkStep(automationsApi, step);
+  const member = await checkStep(automationsApi, step, loadingMembers);
   if (!member) {
     return { emailSend: null, retryAt: null };
   }
@@ -462,6 +542,7 @@ const prepareEmailSend = async (
 const prepareEmailSends = async (
   automationsApi: PollOptions['automationsApi'],
   steps: readonly SendEmailStep[],
+  loadingMembers: Promise<MembersById>,
 ): Promise<{ emailSends: EmailSend[]; retryAts: Date[] }> => {
   const emailSends: EmailSend[] = [];
   const retryAts: Date[] = [];
@@ -469,7 +550,7 @@ const prepareEmailSends = async (
   await Promise.all(
     steps.map((step) =>
       runStepFn(step, async () => {
-        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step);
+        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step, loadingMembers);
         if (retryAt) {
           retryAts.push(retryAt);
         }
@@ -483,57 +564,108 @@ const prepareEmailSends = async (
   return { emailSends, retryAts };
 };
 
-const recordEmailSent = async (
+type SentEmail = EmailSendResult & { sent: true };
+
+const toRecordEmailSentOptions = ({
+  emailSend: { step, memberId, member },
+  toRecord,
+}: SentEmail): RecordEmailSentOptions => ({
+  automationActionRevisionId: step.automation_action_revision_id,
+  automationRunStepId: step.id,
+  memberEmail: member.email,
+  memberId,
+  memberName: member.name,
+  memberUuid: member.uuid,
+  ...toRecord,
+});
+
+const logRecipientPersistenceFailed = (err: unknown, { emailSend }: SentEmail): void => {
+  logging.error(
+    {
+      err,
+      system: {
+        event: 'automations.poll.recipient_persistence_failed',
+        member_id: emailSend.memberId,
+        step_id: emailSend.step.id,
+      },
+    },
+    `[AUTOMATIONS] Failed to record automated email recipient for step ${emailSend.step.id}`,
+  );
+};
+
+/** Records sent emails together, or one at a time if that fails. */
+const recordEmailsSent = async (
   automationsApi: PollOptions['automationsApi'],
-  { step, memberId, member }: EmailSend,
-  options: Pick<RecordEmailSentOptions, 'mailgunMessageId' | 'trackClicks' | 'trackOpens'>,
+  sentEmails: readonly SentEmail[],
 ): Promise<void> => {
+  if (sentEmails.length === 0) {
+    return;
+  }
+
   try {
-    await automationsApi.recordEmailSent({
-      automationActionRevisionId: step.automation_action_revision_id,
-      automationRunStepId: step.id,
-      memberEmail: member.email,
-      memberId,
-      memberName: member.name,
-      memberUuid: member.uuid,
-      ...options,
-    });
+    await automationsApi.recordEmailsSent(sentEmails.map(toRecordEmailSentOptions));
+    return;
   } catch (err) {
+    const [only, ...rest] = sentEmails;
+    if (only && rest.length === 0) {
+      logRecipientPersistenceFailed(err, only);
+      return;
+    }
     logging.error(
       {
         err,
         system: {
-          event: 'automations.poll.recipient_persistence_failed',
-          member_id: memberId,
-          step_id: step.id,
+          event: 'automations.poll.batch_recipient_persistence_failed',
+          step_count: sentEmails.length,
         },
       },
-      `[AUTOMATIONS] Failed to record automated email recipient for step ${step.id}`,
+      `[AUTOMATIONS] Failed to record ${sentEmails.length} automated email recipients together; recording them one at a time`,
     );
   }
+
+  await Promise.all(
+    sentEmails.map(async (sentEmail) => {
+      try {
+        await automationsApi.recordEmailsSent([toRecordEmailSentOptions(sentEmail)]);
+      } catch (err) {
+        logRecipientPersistenceFailed(err, sentEmail);
+      }
+    }),
+  );
 };
 
-/**
- * If an email sent successfully, record that. If the email didn't succeed, mark the step failed.
- *
- * Returns the next time we should poll for this step.
- */
-const settleEmailStep = async (
+/** Records and finishes sent emails' steps, retries unsent ones; returns their next poll times. */
+const settleEmailSendResults = async (
   automationsApi: PollOptions['automationsApi'],
-  emailSendResult: EmailSendResult,
-): Promise<Date | null> => {
-  const { step } = emailSendResult.emailSend;
-  if (emailSendResult.sent) {
-    await recordEmailSent(automationsApi, emailSendResult.emailSend, emailSendResult.toRecord);
-    return await finishStep(automationsApi, step);
-  } else {
-    return await handleStepExecutionFailure({
-      automationsApi,
-      err: emailSendResult.err,
-      step,
-    });
-  }
+  sendResults: readonly EmailSendResult[],
+): Promise<(Date | null)[]> => {
+  const sentEmails = sendResults.filter((result): result is SentEmail => result.sent);
+
+  const settleUnsent = Promise.all(
+    sendResults.flatMap((result) =>
+      result.sent
+        ? []
+        : [
+            runStepFn(result.emailSend.step, () =>
+              handleStepExecutionFailure({
+                automationsApi,
+                err: result.err,
+                step: result.emailSend.step,
+              }),
+            ),
+          ],
+    ),
+  );
+
+  await recordEmailsSent(automationsApi, sentEmails);
+  const finished = await finishSteps(
+    automationsApi,
+    sentEmails.map(({ emailSend }) => emailSend.step),
+  );
+
+  return [...(await settleUnsent), ...finished];
 };
+
 /**
  * Chunk email sends into batches. Each batch corresponds to one Mailgun call.
  */
@@ -636,11 +768,7 @@ const sendEmails = async ({
   }
 
   const settle = (sendResults: readonly EmailSendResult[]) =>
-    Promise.all(
-      sendResults.map((sendResult) =>
-        runStepFn(sendResult.emailSend.step, () => settleEmailStep(automationsApi, sendResult)),
-      ),
-    );
+    settleEmailSendResults(automationsApi, sendResults);
 
   const markAllFailed = async (err: unknown) => ({
     nextReadyAts: await settle(emailSends.map((emailSend) => ({ emailSend, sent: false, err }))),
@@ -705,6 +833,7 @@ const processEmailSteps = async ({
   memberWelcomeEmailService,
   scheduleAutomationEmailAnalyticsJob,
   steps,
+  loadingMembers,
   isEmailVerificationRequired,
 }: Readonly<
   Pick<
@@ -713,9 +842,9 @@ const processEmailSteps = async ({
     | 'memberWelcomeEmailService'
     | 'scheduleAutomationEmailAnalyticsJob'
     | 'isEmailVerificationRequired'
-  > & { steps: readonly SendEmailStep[] }
+  > & { steps: readonly SendEmailStep[]; loadingMembers: Promise<MembersById> }
 >): Promise<Date | null> => {
-  const { emailSends, retryAts } = await prepareEmailSends(automationsApi, steps);
+  const { emailSends, retryAts } = await prepareEmailSends(automationsApi, steps, loadingMembers);
 
   const sent = await sendEmails({
     automationsApi,
@@ -781,15 +910,21 @@ export const poll = async ({
 
   const { emails, waits } = groupByStepType(steps);
 
+  // Each step that needs its member awaits this. If loading fails, those steps
+  // fail as they would if each had loaded its own member.
+  const loadingMembers = loadMembers(steps);
+  loadingMembers.catch(() => {});
+
   const [emailReadyAt, waitReadyAt] = await Promise.all([
     processEmailSteps({
       automationsApi,
       memberWelcomeEmailService,
       scheduleAutomationEmailAnalyticsJob,
       steps: emails,
+      loadingMembers,
       isEmailVerificationRequired,
     }),
-    processWaitSteps(automationsApi, waits),
+    processWaitSteps(automationsApi, waits, loadingMembers),
   ]);
 
   const nextPollAt = dateMin(nextStepReadyAt, fullClaimPollAt, waitReadyAt, emailReadyAt);
