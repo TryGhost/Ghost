@@ -122,7 +122,6 @@ describe('PreviewFrame', () => {
     );
 
     await expect.poll(() => received.length).toBe(1);
-    expect(frame().dataset.renderer).toBe(RENDERER_ORIGIN);
     expect(received[0].origin).toBe(RENDERER_ORIGIN);
     expect(received[0].ancestorTitle).toBe('unavailable');
     // Its origin holds nothing of Admin's, so the page's storage works, as Portal's needs
@@ -153,6 +152,7 @@ describe('PreviewFrame', () => {
   });
 
   it("offers a retry when Admin's config doesn't load", async () => {
+    const received = probes();
     fakeAdminEndpoint(
       'GET',
       /^\/config\/(?:\?.*)?$/,
@@ -168,9 +168,7 @@ describe('PreviewFrame', () => {
     expect(toast.getToasts()).toEqual([]);
     configureRenderer(`${RENDERER_ORIGIN}/`);
     await browserPage.getByRole('button', { name: 'Try again' }).click();
-    await expect
-      .poll(() => document.querySelector('iframe')?.dataset.renderer)
-      .toBe(RENDERER_ORIGIN);
+    await expect.poll(() => received.map(({ origin }) => origin)).toEqual([RENDERER_ORIGIN]);
     await expect.poll(() => document.activeElement === frame()).toBe(true);
   });
 

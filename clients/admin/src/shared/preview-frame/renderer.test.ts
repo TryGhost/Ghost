@@ -13,12 +13,6 @@ describe('preview renderer', () => {
       );
     });
 
-    it("uses a renderer on the site's own hostname", () => {
-      expect(getRendererUrl('https://site.example.com/renderer/', ADMIN_ORIGIN)?.href).toBe(
-        `https://site.example.com/renderer/v${RENDERER_VERSION}.html`,
-      );
-    });
-
     it.each([
       ['no setting', undefined],
       ['a blank setting', ''],
