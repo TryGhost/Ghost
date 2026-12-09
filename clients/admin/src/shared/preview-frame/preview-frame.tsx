@@ -302,7 +302,12 @@ const PreviewFrame = forwardRef<PreviewFrameHandle, PreviewFrameProps>(function 
     // Which renderer to use isn't known without the config, which may load another time
     onRetry = () => {
       focusFrameRef.current = true;
-      void refetchConfig();
+      void refetchConfig().then(({ data }) => {
+        // No frame came, so none that comes later takes focus
+        if (!getRendererUrl(data?.config.security?.embedPreviewUrl, window.location.origin)) {
+          focusFrameRef.current = false;
+        }
+      });
     };
   }
 
