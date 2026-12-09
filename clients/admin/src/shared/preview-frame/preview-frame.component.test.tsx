@@ -810,21 +810,27 @@ describe('IframeBuffering', () => {
 
   it('keeps the place on a page just shown when its next content was waiting for it', async () => {
     const received = probes();
-    const late: number[] = [];
-    const listener = (event: MessageEvent<{ lateScroll?: number } | null>) => {
-      if (typeof event.data?.lateScroll === 'number') {
-        late.push(event.data.lateScroll);
+    const reported = scrollReports();
+    const positions: number[] = [];
+    const listener = (event: MessageEvent<{ at?: number } | null>) => {
+      if (typeof event.data?.at === 'number') {
+        positions.push(event.data.at);
       }
     };
     window.addEventListener('message', listener);
     onTestFinished(() => window.removeEventListener('message', listener));
     // Holds up loading the page it's in, so that page is still loading when the one before is
     // scrolled
-    await fakeFrameOrigin('https://slow.example', '<!doctype html>', 2000);
+    await fakeFrameOrigin('https://slow.example', '<!doctype html>');
+    const releaseNext = await holdFrameLoads('https://slow.example');
     const tall = '<div style="height: 5000px"></div>';
-    const reportLater = `<script>addEventListener('load', function () { setTimeout(function () {
-      for (var t = window.parent; ; t = t.parent) { t.postMessage({lateScroll: window.scrollY}, '*'); if (t === t.parent) break; }
-    }, 800); });</script>`;
+    // The reader scrolls the page
+    const scrollable = `<script>addEventListener('message', function (event) {
+      if (event.data && typeof event.data.scrollPage === 'number') { window.scrollTo(0, event.data.scrollPage); }
+    });</script>`;
+    const reportPosition = `<script>setInterval(function () {
+      for (var t = window.parent; ; t = t.parent) { t.postMessage({at: window.scrollY}, '*'); if (t === t.parent) break; }
+    }, 50);</script>`;
     const buffering = (document: { html: string; pageUrl: string }) => (
       <IframeBuffering content={document} resetsScrollOnNewPage={true} siteUrl={SITE_URL} />
     );
@@ -834,23 +840,27 @@ describe('IframeBuffering', () => {
     // b, then new content for b (eg, a settings change), which waits for the first to show
     await screen.rerender(
       <InAppProviders>
-        {buffering({
-          html: page(tall, 'setTimeout(function () { window.scrollTo(0, 300); }, 600);'),
-          pageUrl: `${SITE_URL}b/`,
-        })}
+        {buffering({ html: page(`${tall}${scrollable}`), pageUrl: `${SITE_URL}b/` })}
       </InAppProviders>,
     );
     await screen.rerender(
       <InAppProviders>
         {buffering({
-          html: page(`${tall}<iframe src="https://slow.example/"></iframe>${reportLater}`),
+          html: page(`${tall}<iframe src="https://slow.example/"></iframe>${reportPosition}`),
           pageUrl: `${SITE_URL}b/`,
         })}
       </InAppProviders>,
     );
+    const shownFrame = () =>
+      Array.from(document.querySelectorAll('iframe')).find(
+        (iframe) => iframe.dataset.visible === 'true',
+      );
+    await expect.poll(() => shownFrame()?.dataset.pageUrl).toBe(`${SITE_URL}b/`);
+    shownFrame()!.contentWindow!.postMessage({ scrollPage: 300 }, '*');
+    await expect.poll(() => reported).toContain(300);
+    await releaseNext();
 
-    await expect.poll(() => late, { timeout: 10000 }).toHaveLength(1);
-    expect(late[0]).toBe(300);
+    await expect.poll(() => positions.at(-1)).toBe(300);
   });
 
   it("keeps the place on the page it's showing when new content is for the same page", async () => {
