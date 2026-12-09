@@ -146,5 +146,5 @@ describe.skipIf(!isBetterAuth || !REPORT)('What Ghost reads to answer an app', f
     writeFileSync(REPORT as string, `${sections.join('\n')}\n`);
     // eslint-disable-next-line no-console -- the report is what this test is for
     console.log(`SQL capture report: ${REPORT}\n${sections[4]}`);
-  }, 300_000);
+  }, 30_000);
 });

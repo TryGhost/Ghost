@@ -37,9 +37,10 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
 };
 
 const RUNS = Number(process.env.APP_NONINTERFERENCE_RUNS ?? 40);
-const SEED = process.env.APP_NONINTERFERENCE_SEED
-  ? Number(process.env.APP_NONINTERFERENCE_SEED)
-  : undefined;
+// Fixed, so a run that fails fails again; set the variable to try other cases
+const SEED = Number(process.env.APP_NONINTERFERENCE_SEED ?? 4141);
+// A run reads a route a few times around a change, which takes well under a second
+const PROPERTY_TIMEOUT = 10_000 + RUNS * 1_000;
 
 // Routes a property can call any number of times without changing what the next call reads
 const READ_ROUTES = LISTED_ROUTES.filter(
@@ -462,9 +463,13 @@ describe.skipIf(!isBetterAuth)(
       );
     }
 
-    it('returns the same response, totals and order whatever the hidden data', async function () {
-      await check(false);
-    }, 600_000);
+    it(
+      'returns the same response, totals and order whatever the hidden data',
+      async function () {
+        await check(false);
+      },
+      PROPERTY_TIMEOUT,
+    );
 
     // Counts and relations are what rows a reader can't see would change, so every read route is
     // read with the scopes it needs before and after every row hidden from them is gone. Routes
@@ -489,7 +494,7 @@ describe.skipIf(!isBetterAuth)(
           filled.map((table): Mutation => ({ kind: 'delete rows', table })),
         );
       }
-    }, 120_000);
+    }, 30_000);
 
     // No check refuses a filter or an order on a field an app can't read yet, so this property
     // fails within a few dozen runs. It runs only when asked, until that check exists.
@@ -501,7 +506,8 @@ describe.skipIf(!isBetterAuth)(
         }
         await check(true);
       },
-      600_000,
+      // Finding the keys tries every name on every list route, which takes about a minute
+      120_000 + PROPERTY_TIMEOUT,
     );
 
     const posts: Request = {

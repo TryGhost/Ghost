@@ -237,5 +237,5 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       ([asked, columns]) => `${asked} holds ${[...columns].join(', ')}`,
     );
     assert.deepEqual([...failures, ...report], []);
-  }, 300_000);
+  }, 30_000);
 });
