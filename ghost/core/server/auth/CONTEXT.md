@@ -146,8 +146,10 @@ _Avoid_: impersonating, on behalf of
 **Member principal**:
 A member, identified to the Content API by a members token, or to the Members
 API by their session. On the Content API it also names the Content API key sent
-beside the token, if any. It is granted nothing, so it may do only what an
-anonymous request may.
+beside the token, if any. It is granted only `member_metafield:read` and
+`member_metafield:edit`, for the metafields on the record the API has settled
+as theirs. No route's permission check asks for either key, so it is refused
+wherever an anonymous request is.
 
 **Internal**:
 Ghost's own code acting with no request behind it. It is allowed everything.
@@ -202,7 +204,8 @@ user is granted what their role gives, a staff access token what its staff
 user is, and an integration what its Admin API key's role gives. An app acting
 for a staff user is granted what that user is. An app acting on its own is
 granted exactly its scopes, but is refused on the Admin API and by `canThis`
-until scopes are enforced.
+until scopes are enforced. A member principal is granted the
+`member_metafield` keys.
 
 **Owner**:
 The one staff user who is granted every permission key.
@@ -214,6 +217,13 @@ only narrow what is granted, except for an app acting on its own, whose scopes
 are also its grant. Either way, a scoped principal never does more than its
 scopes allow.
 _Avoid_: permission, grant
+
+**Holds**:
+A principal holds a permission key when it is granted the key and its scopes
+allow it. Internal holds every key. A holds check asks it without naming the
+principal: `holdsAsMember` asks what any member holds, where no request names
+one.
+_Avoid_: has, owns
 
 **Scoped**:
 A principal that has scopes. A principal without any is limited only by what

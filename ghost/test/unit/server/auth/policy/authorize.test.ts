@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { authorize, scopeRefusal } from '../../../../../core/server/auth/policy/authorize';
-import { capabilities } from '../../../../../core/server/auth/policy/capabilities';
+import {
+  capabilities,
+  holds,
+  holdsAsMember,
+} from '../../../../../core/server/auth/policy/capabilities';
 import { rowRules } from '../../../../../core/server/auth/policy/rules';
 import {
   FINER_SCOPES,
@@ -100,11 +104,19 @@ describe('Authorization policy', function () {
       assert.equal(capabilities(integration('Owner')).granted.size, 0);
     });
 
-    it('grants a content key, an anonymous request and a member nothing', function () {
+    it('grants a content key and an anonymous request nothing', function () {
       assert.equal(capabilities(integration(null)).granted.size, 0);
       assert.equal(capabilities({ kind: 'anonymous' }).granted.size, 0);
-      assert.equal(capabilities(memberToken).granted.size, 0);
-      assert.equal(capabilities(memberSession).granted.size, 0);
+    });
+
+    it('grants a member only the metafields on their own record', function () {
+      for (const principal of [memberToken, memberSession]) {
+        assert.deepEqual(
+          capabilities(principal).granted,
+          new Set(['member_metafield:read', 'member_metafield:edit']),
+        );
+        assert.equal(capabilities(principal).scopes, 'unlimited');
+      }
     });
 
     it('grants an app with no user exactly its scopes', function () {
@@ -294,6 +306,7 @@ describe('Authorization policy', function () {
       for (const principal of [memberToken, memberSession]) {
         await assert.rejects(authorize(principal, 'browse', 'post'), noPermission);
         await assert.rejects(authorize(principal, 'edit', 'post'), noPermission);
+        await assert.rejects(authorize(principal, 'browse', 'member'), noPermission);
       }
     });
 
@@ -403,6 +416,45 @@ describe('Authorization policy', function () {
 
     it('has no row rules yet', function () {
       assert.deepEqual(Object.keys(rowRules), []);
+    });
+  });
+
+  describe('holds', function () {
+    it('holds a key a member is granted, and none it is not', function () {
+      for (const principal of [memberToken, memberSession]) {
+        assert(holds(principal, 'member_metafield:read'));
+        assert(holds(principal, 'member_metafield:edit'));
+        assert(!holds(principal, 'post:browse'));
+        assert(!holds(principal, 'member:browse'));
+      }
+    });
+
+    it('holds as any member exactly what a signed-in member holds', function () {
+      for (const key of [
+        'member_metafield:read',
+        'member_metafield:edit',
+        'member:browse',
+      ] as const) {
+        assert.equal(holdsAsMember(key), holds(memberSession, key), key);
+      }
+    });
+
+    it('holds a granted key only while the scopes allow it', function () {
+      assert(holds(user(['Administrator']), 'member:browse'));
+      assert(!holds(user(['Administrator'], ['tag:read']), 'member:browse'));
+      assert(!holds(user(['Editor']), 'member:browse'));
+    });
+
+    it('holds an app’s approved scopes when it acts on its own', function () {
+      const app = appPrincipal(null, ['shop:manage']);
+      assert(holds(app, 'shop:manage'));
+      assert(!holds(app, 'member:browse'));
+    });
+
+    it('holds every key for internal code and none for an anonymous request', function () {
+      assert(holds({ kind: 'internal' }, 'member_custom_field:edit'));
+      assert(holds({ kind: 'internal' }, 'shop:manage'));
+      assert(!holds({ kind: 'anonymous' }, 'member_metafield:read'));
     });
   });
 });

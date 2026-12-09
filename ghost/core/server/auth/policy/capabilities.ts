@@ -1,7 +1,7 @@
 import { permissions as permissionData } from '../permissions/permissions-data';
 import * as rolePermissions from '../permissions/role-permissions';
 import type { Principal, RoleView, Scopes } from '../principal';
-import { finerScopesOf } from './scopes';
+import { finerScopesOf, missingScope } from './scopes';
 
 /** An `object_type:action` key, such as `post:edit`. */
 export type Capability = `${string}:${string}`;
@@ -24,6 +24,10 @@ const ALL: ReadonlySet<Capability> = new Set(
 );
 
 const NONE: ReadonlySet<Capability> = new Set();
+
+const MEMBER_GRANTS: ReadonlySet<Capability> = new Set(
+  permissionData.member_metafield.map((action) => capabilityKey('member_metafield', action)),
+);
 
 // Grants are code, so each role's keys are built once at import
 const byRole = new Map<string, ReadonlySet<Capability>>(
@@ -80,8 +84,9 @@ function granted(principal: Principal): ReadonlySet<Capability> {
     case 'internal':
       return ALL;
     case 'anonymous':
-    case 'member':
       return NONE;
+    case 'member':
+      return MEMBER_GRANTS;
     case 'user':
       return staffGrants(names(principal.user.roles));
     // A legacy key takes its integration role's grants, with no Owner bypass
@@ -138,4 +143,21 @@ export function capabilities(principal: Principal): Capabilities {
   }
 
   return result;
+}
+
+/** Whether a key is held, asked without naming who holds it. */
+export type HoldsCheck = (key: Capability) => boolean;
+
+/** What any member holds, for a question about members that no request is behind. */
+export const holdsAsMember: HoldsCheck = (key) => MEMBER_GRANTS.has(key);
+
+/** What internal code holds: every key. */
+export const holdsAsInternal: HoldsCheck = () => true;
+
+export function holds(principal: Principal, key: Capability): boolean {
+  if (principal.kind === 'internal') {
+    return true;
+  }
+  const held = capabilities(principal);
+  return held.granted.has(key) && missingScope(held.scopes, [key]) === undefined;
 }
