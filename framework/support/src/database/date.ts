@@ -8,10 +8,11 @@ export type DatabaseDate = z.input<typeof databaseDateInput>;
 /**
  * The date strings the codec reads: `YYYY-MM-DD`, optionally followed by a space or `T` and
  * `HH:MM:SS`; after the time, a fraction of 1 to 9 digits; then `Z` or `±HH:MM`. A signed six-digit
- * year, as `toISOString()` writes it, is read in the form with `T` only.
+ * year, which `toISOString()` writes only before year 0 and after 9999, is read in the form with `T`
+ * only, and with a plus sign only after 9999.
  */
 const DATABASE_DATE =
-  /^(?:(\d{4})|([+-]\d{6})(?=-\d{2}-\d{2}T))-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/;
+  /^(?:(\d{4})|(\+(?!00)\d{6}|-\d{6})(?=-\d{2}-\d{2}T))-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/;
 
 const invalidDatabaseDate = () =>
   new errors.InternalServerError({ message: 'Invalid database date' });
@@ -93,7 +94,10 @@ const parseDatabaseDate = (date: DatabaseDate): Date => {
 
 const pad = (value: number, length = 2) => String(value).padStart(length, '0');
 
-/** A year as four digits at least, and with a minus sign before year 0: `0099`, `10000`, `-0001`. */
+/**
+ * A year as four digits at least, and with a minus sign before year 0: `0099`, `10000`, `-0001`, as
+ * the test "a Date before year 0" pins.
+ */
 const formatYear = (year: number) => (year < 0 ? `-${pad(-year, 4)}` : pad(year, 4));
 
 // Raw Knex queries need this UTC datetime format for consistent MySQL and SQLite behavior.

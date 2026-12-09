@@ -98,8 +98,9 @@ pass the values in.
   `fromDatabaseDate(date)` returns it as a new `Date`. Both take a `Date`, epoch
   milliseconds or a string: `YYYY-MM-DD`, optionally followed by a space or `T`
   and `HH:MM:SS`, a fraction of 1 to 9 digits, cut to milliseconds, and `Z` or
-  `±HH:MM`. A string without an offset is UTC. A signed six-digit year, as
-  `toISOString()` writes it, is read in the form with `T`. Anything else throws
+  `±HH:MM`. A string without an offset is UTC. A signed six-digit year, which
+  `toISOString()` writes before year 0 and after 9999, is read in the form with
+  `T`, and with a plus sign only after 9999. Anything else throws
   an `InternalServerError`. The category parses and formats these itself,
   without a date library.
 - `DbDate` reads a datetime column as a `Date` from any of those inputs, and

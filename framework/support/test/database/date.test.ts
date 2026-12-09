@@ -21,9 +21,9 @@ const codecPath = fileURLToPath(new URL('../../src/database/date.ts', import.met
 /**
  * Strings the codec reads, from the forms it keeps: `YYYY-MM-DD`, then optionally a space or `T`
  * and `HH:MM:SS`, a fraction of 1 to 9 digits cut to milliseconds, and `Z` or `±HH:MM`; and the
- * signed six-digit years `toISOString()` writes, in the form with `T`. A string without an offset
- * is UTC. `databaseDate` is what `toDatabaseDate` writes and `date` the instant the readers
- * return. `droppedStrings` lists the looser forms the codec rejects.
+ * signed six-digit years `toISOString()` writes, before year 0 and after 9999, in the form with
+ * `T`. A string without an offset is UTC. `databaseDate` is what `toDatabaseDate` writes and
+ * `date` the instant the readers return. `droppedStrings` lists the looser forms the codec rejects.
  */
 const acceptedStrings = [
   {
@@ -270,9 +270,13 @@ const droppedStrings = [
   '2020-01-01 12:34:56+23:60',
   '2020-01-01 12:34:56+24:70',
   '2020-01-01 12:34:56 ',
-  // A signed year without a time, and year -000000, which `toISOString()` never writes
+  // A signed year without a time, and years `toISOString()` never writes signed: -000000 and
+  // +000000 to +009999
   '+010000-01-01',
   '-000000-01-01T00:00:00Z',
+  '+000000-01-01T00:00:00Z',
+  '+002020-01-01T00:00:00Z',
+  '+009999-12-31T23:59:59Z',
 ];
 
 /** Epoch milliseconds and Dates, which `DbDate` and the functions read and `DbDateText` rejects. */
