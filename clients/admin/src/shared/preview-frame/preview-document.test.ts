@@ -37,6 +37,17 @@ describe('preparePreviewDocument', () => {
     expect(doc.querySelector('base + script')?.textContent).toContain(JSON.stringify(ADMIN_ORIGIN));
   });
 
+  it('takes no base from inside a <noscript>, which the frame reads as text', () => {
+    const doc = parse(
+      preparePreviewDocument(
+        '<html><head><noscript><base href="/noscript/"></noscript></head><body><noscript><base href="/also-noscript/"></noscript><base href="/blog/"></body></html>',
+        { pageUrl: 'https://example.com/about/', adminOrigin: ADMIN_ORIGIN },
+      ),
+    );
+
+    expect(doc.querySelector('base')?.getAttribute('href')).toBe('https://example.com/blog/');
+  });
+
   it("falls back to the page's address for a base the browser wouldn't use", () => {
     const doc = parse(
       preparePreviewDocument('<html><head><base href="data:,x"></head></html>', {

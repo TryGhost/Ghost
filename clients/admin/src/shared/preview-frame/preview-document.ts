@@ -436,10 +436,12 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
 export function preparePreviewDocument(html: string, options: PreviewOptions): string {
   // The page runs at the renderer's address, so its links and files resolve against a base. A
   // base of the page's own, wherever it sits, is resolved against the page's address, as it would
-  // be on the site. Through the prototype, as an element with a name can shadow the document's own
-  // properties.
-  const pageBase = Document.prototype.querySelector
-    .call(new DOMParser().parseFromString(html, 'text/html'), 'base[href]')
+  // be on the site. Read in a template, whose contents load nothing, where a `<noscript>` and what's
+  // in it stay together. The frame reads a `<noscript>` as text, so a base in one isn't the page's.
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const pageBase = Array.from(template.content.querySelectorAll('base[href]'))
+    .find((base) => !base.closest('noscript'))
     ?.getAttribute('href');
   let baseUrl = options.pageUrl;
   if (pageBase) {

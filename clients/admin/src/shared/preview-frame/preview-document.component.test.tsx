@@ -303,6 +303,20 @@ describe('the preview helper', () => {
       .toEqual([`${SITE}/blog/post/`, `${SITE}/top/`, `${SITE}/svg/`]);
   });
 
+  it('takes no base from inside a <noscript>', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><head><noscript><base href="/noscript/"></noscript></head><body>
+        <a id="relative" href="post/">Post</a>
+      </body></html>`,
+      { interactive: true },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    click(frame, 'relative');
+
+    await expect.poll(() => navigations(messages)).toEqual([`${SITE}/about/post/`]);
+  });
+
   it('follows SVG links written with xlink:href, and links inside a shadow root', async () => {
     const { frame, messages, loaded } = load(
       `<!doctype html><html><body>
