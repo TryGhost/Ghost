@@ -29,7 +29,9 @@ export const LegacyEmbedSignupPreview: React.FC<EmbedSignupPreviewProps> = ({
 
       iframe.dataset.previewLayout = style;
 
-      const docString = getEmbedSignupDocument(backgroundColorRef.current, htmlRef.current);
+      const docString = getEmbedSignupDocument(backgroundColorRef.current, htmlRef.current, {
+        inert: false,
+      });
 
       iframeDoc.open();
       iframeDoc.write(docString);

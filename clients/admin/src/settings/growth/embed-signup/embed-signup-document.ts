@@ -13,7 +13,7 @@ export type EmbedSignupPreviewProps = {
 export function getEmbedSignupDocument(
   backgroundColor: string,
   html: string,
-  { inert = false }: { inert?: boolean } = {},
+  { inert }: { inert: boolean },
 ): string {
   return `
             <html>
