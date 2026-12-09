@@ -97,7 +97,7 @@ interface and dependencies type, a README and a unit test. It starts the module
 in `startShared()`, adds it to `SiteDependencies` and `registerShared()`, lists
 its compiled entry in `requiredFiles` in `ghost/scripts/pack.mts`, and adds a
 row to the module index. It refuses an existing module or test folder and a
-name that `shared.ts`, the site dependencies or the bridge already use, and
+name that `shared.ts`, the site dependencies or the legacy registry already use, and
 writes nothing if it cannot identify the declarations or index table to edit.
 The checkout lock coordinates runs of this generator only. Avoid editing the
 wiring files while it runs; the five replacements are not one crash-atomic write.

@@ -191,14 +191,9 @@ A package that publishes type declarations and no JavaScript, such as
 type-only label. `typesOnlyPackages` in the config names these packages so the
 service rules skip them.
 
-The `legacy-registry-accessors` rule covers all of Ghost Core: no file other than
-`core/boot.js` imports `ghost/core/legacy-registry/`, except the file and accessor
-pairs recorded in `.dependency-cruiser-known-violations.json`. Outside Core,
-the test setup, `ghost/MigratorConfig.mts` and `gx repl` also register,
-because they load models without booting Ghost. `MigratorConfig.mts` registers
-only the adapter manager, because nothing `knex-migrator` runs checks a limit.
-The rule checks imports only, so it does not see code that reads the registry's
-`globalThis` slot directly.
+The [legacy registry guide](../../ghost/bootstrap/README.md#the-legacy-registry)
+explains which Core imports `legacy-registry-accessors` rejects and how to
+retire a recorded reader.
 
 Each known-violations entry is transitional; the JSON file stays.
 Transitional: exists until its import is fixed. Delete when the scan no longer reports that pair.
@@ -207,16 +202,11 @@ Shared modules under `ghost/shared/` have their own rules. The
 [application layers guide](../codebase/application-layers.md#checked-rules-and-review-judgments)
 states them and says which rule checks each.
 
-`pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, legacy registry accessors, shared modules and
-imports of `core/server/services/adapter-manager`, which
-`adapter-manager-re-export` checks, code outside services is not checked by
-these rules yet. Apply the same rules when you change it.
+`pnpm gx services report` groups the remaining service violations by those
+decisions. The service allowlist does not classify every package Core imports.
+Outside services, rules such as `specialist-dependencies` still restrict
+particular imports; apply the [stateless rule](#import-only-what-is-stateless)
+by review where no check covers it.
 
-Framework code in `framework/` has its own rules: it depends on no Ghost code
-and no contract, Support does not depend on Foundation, and only Ghost's
-bootstrap and the adapter validation CLI import Foundation at runtime. The
-same scan checks them, including Support's stateless rule for the instances and
-I/O modules named here; see
-[`framework/README.md`](../../framework/README.md#checks) for the rules and for
-what is left to review.
+The [framework guide](../../framework/README.md#checks) describes the rules
+for Support and Foundation and what is left to review.

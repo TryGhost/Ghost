@@ -169,10 +169,10 @@ time a module has such a reader:
    read it: add a function to
    [`core/legacy-registry/index.ts`](../core/legacy-registry/index.ts) that registers it
    alone, as `registerLimits()` does for `gx repl`, call it there, and name it in
-   that file's opening comment. For `repl.ts`, also add the module to
-   `startShared` and the new function to the fake composition in
-   [`tools/gx/test/interactive.test.ts`](../../tools/gx/test/interactive.test.ts),
-   which runs the real `repl.ts` against them.
+   that file's opening comment. For `repl.ts`, update both fixtures in the
+   [interactive test](../../tools/gx/test/interactive.test.ts): return the module
+   from bootstrap's `startShared()` and export the registration function from
+   the legacy registry.
 
 Each reader calls the accessor when it uses the module, never when its file
 loads, and is recorded in

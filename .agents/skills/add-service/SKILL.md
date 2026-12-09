@@ -153,10 +153,9 @@ Commit with the repository commit skill, then run on the committed result:
 pnpm gx services verify <name>
 ```
 
-It needs a clean tree on a branch that contains the fetched `origin/main`. It
-repeats the checks above, runs the full unit suite and confirms a boot test
-fails when boot stops waiting for this root's `init()`. Run it again after
-every rebase or fix.
+Run it on a clean tree containing the fetched `origin/main` and repeat it after
+every rebase or fix. The [gx guide](../../../tools/gx/README.md#service-migration-reports)
+lists its checks, including the boot test mutation.
 
 Fix failures in the service rather than disabling a check. Report the commands
 you ran and anything still failing.

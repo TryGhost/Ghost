@@ -146,12 +146,18 @@ module does not import the domain.
 
 Two commands check some of the rules above. `pnpm lint:boundaries` checks
 imports. It scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`,
-`clients`, `framework` and `contracts`, clients' tests and the `test/` folders
-in `ghost/shared` and `ghost/bootstrap` included; `ghost/test/` and tooling such as `tools/gx` are not scanned. It also checks the folders of
-`ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
+`clients`, `framework` and `contracts`, including clients' tests and `test/`
+folders under `ghost/shared/`, `ghost/bootstrap/` and `ghost/core/server/services/`.
+The default scan does not start
+from `ghost/test/`, `tools/gx` or `ghost/MigratorConfig.mts`; review imports there.
+A module's own unit tests may import its implementation. The check also inspects
+the folders of `ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
 runs the `ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`. The
 [dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
 say how the scan treats type-only imports.
+
+The shared-module rules below describe `ghost/shared/`. Until Better Auth moves
+there, its Core entry point has a [documented exception](../../ghost/bootstrap/README.md#better-auth).
 
 | Rule                                                                      | Checked by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

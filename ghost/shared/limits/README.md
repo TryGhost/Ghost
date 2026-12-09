@@ -9,10 +9,8 @@ checks limits with that instance.
 
 ## Public interface
 
-Import from the module's root, [`index.ts`](index.ts). The other files are its
-private implementation: the `shared-modules-through-index` rule in
-`pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module. See the [import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
+Import from [`index.ts`](index.ts), following the
+[shared module import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
@@ -77,16 +75,6 @@ through `Model.add`, which checks no limit, and no migration calls a model
 method that checks one. Register the limits there if a migration or fixture
 ever reaches a limit check.
 
-The module receives every runtime dependency as an argument. It imports no
-Ghost Core, bootstrap or domain code, and another shared module only through
-that module's `index.ts`. Only bootstrap and other shared modules import it at
-runtime; other code may import its types, from `index.ts` only.
-`pnpm lint:boundaries` enforces this with the
-`shared-modules-receive-dependencies`, `shared-modules-started-by-bootstrap`
-and `shared-modules-through-index` rules, in `ghost/core`, `ghost/bootstrap`,
-`ghost/shared` and `ghost/bin`. Ghost's tests and tooling such as `tools/gx`
-are not scanned.
-
 ## Consumption
 
 A `defineService` root receives the limit service from boot as `limits`, and
@@ -115,10 +103,8 @@ const { getLimitService } = require('../../legacy-registry/limits');
 await getLimitService().errorIfWouldGoOverLimit('staff');
 ```
 
-Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`legacy-registry-accessors`. The check compares against that file, so the list
-should only shrink, by code-owner review of it. Remove a file's entry when it
-receives the limit service as an argument. See [Working in transitional code](../../../docs/codebase/direction.md#working-in-transitional-code).
+Follow the [legacy accessor guide](../README.md#legacy-through-a-legacy-registry-accessor)
+when adding or retiring a reader.
 
 ## Test
 
