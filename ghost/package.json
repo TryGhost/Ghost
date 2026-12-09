@@ -223,7 +223,7 @@
     "nodemailer": "catalog:",
     "on-headers": "1.1.0",
     "otplib": "12.0.1",
-    "papaparse": "5.5.4",
+    "papaparse": "5.7.1",
     "path-match": "1.2.4",
     "probability-distributions": "0.9.1",
     "probe-image-size": "7.4.0",
