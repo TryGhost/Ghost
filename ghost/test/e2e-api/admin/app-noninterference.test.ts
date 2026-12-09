@@ -16,6 +16,7 @@ import {
   removeAppTokens,
   scopesFor,
   seedRelations,
+  unreadableColumns,
   appTokens,
   captureStatements,
   readsIn,
@@ -200,9 +201,10 @@ function mutationsFor(request: Request): fc.Arbitrary<Mutation[]> {
     },
   );
   // A filter or order on a hidden column shows only when that column changes, which a uniform
-  // draw over hundreds of columns rarely hits
+  // draw over hundreds of columns rarely hits. A column a filter or order names counts as hidden
+  // even where a list's default order may sort by it.
   const keyReads = [request.filter, request.order?.key].flatMap((key) => key?.reads ?? []);
-  const named = hidden.filter(({ table, column }) =>
+  const named = unreadableColumns(request.scopes).filter(({ table, column }) =>
     keyReads.some((read) => read.table === table && read.column === column),
   );
   if (!named.length) {
@@ -586,6 +588,26 @@ describe.skipIf(!isBetterAuth)(
             { kind: 'delete rows', table: 'members_feedback' },
           ]),
         { message: /^posts\/\?order=sentiment\S* changed with hidden data:/ },
+      );
+    });
+
+    // A list's default order may sort by when its rows were created, but a filter or sort the app
+    // sends reads the field it names. Closed by the filter and sort check in BER-4141 refusing a
+    // filter on a staff user's private fields.
+    it('returns the same staff for a filter on when they were created', async function () {
+      const filter = { key: 'created_at', reads: [{ table: 'users', column: 'created_at' }] };
+      await assert.rejects(
+        () =>
+          property({ ...staff, filter }, [
+            {
+              kind: 'set',
+              table: 'users',
+              column: 'created_at',
+              to: 'value',
+              value: '2030-01-01 00:00:00',
+            },
+          ]),
+        { message: /^users\/\?filter=created_at\S* changed with hidden data:/ },
       );
     });
 

@@ -327,16 +327,23 @@ export const AUTHORITY = new Set([
   'permissions_users',
 ]);
 
+/** Columns a reader may not read, which no filter or order it sends may depend on. */
+export function unreadableColumns(scopes: readonly string[]): Column[] {
+  const { canRead } = readsFor(scopes);
+  return DATA_COLUMNS.filter(
+    ({ table, column }) => !AUTHORITY.has(table) && !canRead(table, column),
+  );
+}
+
 /**
- * Columns a reader may not read, leaving out the timestamps of rows it can count: a list may be
- * sorted by when its rows were created or updated, though the reader can't read either.
+ * Columns a reader may not read and no response may depend on, leaving out the timestamps of rows
+ * it can count: a list's default order may sort by when its rows were created or updated, though
+ * the reader can't read either.
  */
 export function hiddenColumns(scopes: readonly string[]): Column[] {
-  const { canRead, canCount } = readsFor(scopes);
-  return DATA_COLUMNS.filter(
+  const { canCount } = readsFor(scopes);
+  return unreadableColumns(scopes).filter(
     ({ table, column }) =>
-      !AUTHORITY.has(table) &&
-      !canRead(table, column) &&
       !(canCount(table) && (column === 'created_at' || column === 'updated_at')),
   );
 }
