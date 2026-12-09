@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import validator from '@tryghost/validator';
+import type { EditDeliveryInput } from './gift-delivery-input-schema';
 import { addDays, daysBetween, localDateOf, resolveTimeZone, startOfLocalDay } from '#support/time';
 import { GIFT_MAX_SCHEDULE_DAYS, GIFT_SEND_HOUR } from './constants';
 import type { Gift, GiftStatus } from './gift';
@@ -85,14 +85,9 @@ export interface OpenGiftView {
 
 export type BuyerGiftView = OpenGiftView | FinishedGiftView;
 
-export interface EditDeliveryInput {
-  recipient_email?: string;
-  /** Publication-local yyyy-MM-dd. Today means "send now". */
-  delivery_date?: string;
-}
-
 interface BuyerGift {
-  gift: Gift & { status: BuyerGiftStatus };
+  gift: Gift;
+  status: BuyerGiftStatus;
   delivery: GiftDeliveryData | null;
 }
 
@@ -154,7 +149,9 @@ export class GiftBuyerService {
     const { gift } = buyerGift;
     const state = this.stateOf(buyerGift);
     if (state === 'closed' || state === 'with_buyer') {
-      const finished: FinishedGiftView = { state, status: gift.status };
+      const status =
+        state === 'closed' && buyerGift.status === 'purchased' ? 'expired' : buyerGift.status;
+      const finished: FinishedGiftView = { state, status };
       return finished;
     }
 
@@ -172,24 +169,19 @@ export class GiftBuyerService {
    * working.
    */
   async editDelivery(id: string, input: EditDeliveryInput): Promise<BuyerGiftView> {
-    const recipientEmail = input.recipient_email?.trim();
-    if (recipientEmail !== undefined && !validator.isEmail(recipientEmail)) {
-      throw new errors.ValidationError({
-        message: 'Enter a valid email address',
-        property: 'recipient_email',
-      });
-    }
+    const recipientEmail = input.recipient_email;
 
     await this.deps.giftRepository.transaction(async (transacting) => {
       // The gift's row lock comes first, as in every gift flow, and the
       // delivery is read with a locking read, as it decides what is written.
-      const { gift, delivery } = await this.load(id, { transacting, forUpdate: true });
-      if (!delivery || this.stateOf({ gift, delivery }) !== 'scheduled') {
+      const buyerGift = await this.load(id, { transacting, forUpdate: true });
+      const { gift, delivery } = buyerGift;
+      if (!delivery || this.stateOf(buyerGift) !== 'scheduled') {
         throw notChangeable();
       }
       const scheduledAt =
         input.delivery_date !== undefined
-          ? this.resolveDeliveryDate(input.delivery_date, gift.purchasedAt)
+          ? this.resolveDeliveryDate(input.delivery_date, gift.purchasedAt, input.send_now === true)
           : undefined;
 
       if (recipientEmail !== undefined || scheduledAt !== undefined) {
@@ -225,11 +217,11 @@ export class GiftBuyerService {
       throw new errors.NotFoundError({ message: 'Gift not found.', code: 'GIFT_NOT_FOUND' });
     }
     const delivery = await this.deps.giftDeliveryRepository.getByGiftId(id, options);
-    return { gift: gift as BuyerGift['gift'], delivery };
+    return { gift, status: gift.status, delivery };
   }
 
-  private stateOf({ gift, delivery }: BuyerGift): BuyerGiftView['state'] {
-    if (gift.status !== 'purchased') {
+  private stateOf({ gift, status, delivery }: BuyerGift): BuyerGiftView['state'] {
+    if (status !== 'purchased' || gift.isPastClaimDeadline()) {
       return 'closed';
     }
     if (!delivery || delivery.status === 'cancelled') {
@@ -257,7 +249,7 @@ export class GiftBuyerService {
   private toOpenView(
     id: string,
     state: OpenGiftState,
-    { gift, delivery }: BuyerGift,
+    { gift, status, delivery }: BuyerGift,
     tierName: string,
   ): OpenGiftView {
     const zone = this.siteZone();
@@ -278,7 +270,7 @@ export class GiftBuyerService {
       today: localDateOf(Date.now(), zone),
       // The calendar's last day: a year from the purchase, not from today.
       max_delivery_date: this.latestDeliveryDay(gift.purchasedAt),
-      status: gift.status,
+      status,
       sent_at: iso(delivery?.emailSentAt),
       link: state === 'scheduled' ? null : `${siteUrl}/gift/${gift.token}`,
       expires_at: iso(gift.expiresAt),
@@ -306,11 +298,18 @@ export class GiftBuyerService {
    * is on its way. This buyer's receipt gives the old day, and perhaps the old
    * address, so they are told once it has gone.
    */
-  private resolveDeliveryDate(date: string, purchasedAt: Date | null): Date {
+  private resolveDeliveryDate(date: string, purchasedAt: Date | null, sendNow: boolean): Date {
     const zone = this.siteZone();
     const now = new Date();
     const today = localDateOf(now.getTime(), zone);
 
+    if ((date === today) !== sendNow) {
+      throw new errors.ValidationError({
+        message: 'The site date changed. Reopen the link to confirm the delivery date.',
+        code: 'GIFT_DELIVERY_DAY_CHANGED',
+        property: 'delivery_date',
+      });
+    }
     if (!isCalendarDate(date) || daysBetween(today, date) < 0) {
       throw new errors.ValidationError({
         message: 'Choose today or a later date',

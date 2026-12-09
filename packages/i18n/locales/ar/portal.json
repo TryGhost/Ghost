@@ -282,6 +282,7 @@
     "Thanks for the feedback!": "شكرا لمشاركتك رأيك!",
     "That didn't go to plan": "لم تسر الامور على ما يرام",
     "The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.": "عنوان البريد الالكتروني الذي نملكه لك هو {memberEmail} — إذا لم يكن صحيحًا، يمكنك تحديثه في <button>منطقة إعدادات الحساب</button>.",
+    "The site date changed. Reopen this link to confirm the delivery date.": "",
     "There was a problem submitting your feedback. Please try again a little later.": "",
     "There was an error cancelling your subscription, please try again.": ".حدث خطأ أثناء إلغاء الاشتراك، يرجى المحاولة مرة أخرى",
     "There was an error continuing your subscription, please try again.": ".حدث خطأ أثناء الاشتراك، يرجى المحاولة مرة أخرى",

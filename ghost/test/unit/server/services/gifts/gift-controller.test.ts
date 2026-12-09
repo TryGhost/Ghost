@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import errors from '@tryghost/errors';
 import sinon from 'sinon';
+import { signGiftManageKey } from '../../../../../core/server/services/gifts/gift-manage-link';
 import { GiftController } from '../../../../../core/server/services/gifts/gift-controller';
 
 describe('GiftController', function () {
@@ -19,12 +20,61 @@ describe('GiftController', function () {
         tier: { id: 'tier_1', name: 'Gold', description: null, benefits: [] },
       }),
     };
+    const buyerService = { read: sinon.stub(), editDelivery: sinon.stub().resolves() };
     const controller = new GiftController({
+      buyerService,
+      getManageSecret: () => 'test-secret',
       service: service as any,
     });
 
-    return { controller, service };
+    return { controller, service, buyerService };
   }
+
+  describe('editing delivery', function () {
+    const giftId = 'gift_1';
+    const options = { gift_id: giftId, key: signGiftManageKey(giftId, 'test-secret') };
+
+    for (const [field, value] of [
+      ['recipient_email', 42],
+      ['recipient_email', 'invalid'],
+      ['delivery_date', 42],
+      ['send_now', 'true'],
+    ] as const) {
+      it(`rejects invalid ${field} (${value}) before delegation`, async function () {
+        const { controller, buyerService } = createController();
+        await assert.rejects(
+          controller.editDelivery({ options, data: { gifts: [{ [field]: value }] } }),
+          {
+            errorType: 'ValidationError',
+            property: field,
+          },
+        );
+        sinon.assert.notCalled(buyerService.editDelivery);
+      });
+    }
+
+    it('accepts a partial update and normalizes its email address', async function () {
+      const { controller, buyerService } = createController();
+      await controller.editDelivery({
+        options,
+        data: { gifts: [{ recipient_email: '  new@example.com  ' }] },
+      });
+      sinon.assert.calledOnceWithExactly(buyerService.editDelivery, giftId, {
+        recipient_email: 'new@example.com',
+      });
+    });
+
+    it('returns not found for an invalid key, even when the body is invalid', async function () {
+      const { controller, buyerService } = createController();
+      await assert.rejects(
+        controller.editDelivery({ options: { ...options, key: 'wrong' }, data: { gifts: [] } }),
+        {
+          code: 'GIFT_NOT_FOUND',
+        },
+      );
+      sinon.assert.notCalled(buyerService.editDelivery);
+    });
+  });
 
   it('maps anonymous redemption reads to the module interface', async function () {
     const { controller, service } = createController();

@@ -279,6 +279,7 @@
     "Thanks for the feedback!": "Merci pour votre retour !",
     "That didn't go to plan": "Cela n’a pas fonctionné comme prévu",
     "The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.": "L'adresse e-mail qui nous a été indiquée est {memberEmail} — si celle-ci est incorrecte, vous pouvez la modifier dans les <button>paramètres de compte</button>.",
+    "The site date changed. Reopen this link to confirm the delivery date.": "",
     "There was a problem submitting your feedback. Please try again a little later.": "Un problème est survenu lors de la soumission de votre commentaire. Veuillez réessayer un peu plus tard.",
     "There was an error cancelling your subscription, please try again.": "Une erreur s'est produite lors de l'annulation de votre abonnement, veuillez réessayer.",
     "There was an error continuing your subscription, please try again.": "Une erreur s'est produite lors de la prolongation de votre abonnement, veuillez réessayer.",

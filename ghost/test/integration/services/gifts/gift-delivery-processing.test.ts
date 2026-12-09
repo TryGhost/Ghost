@@ -1,3 +1,4 @@
+import type { EditDeliveryInput } from '../../../../core/server/services/gifts/gift-delivery-input-schema';
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { SendGiftDeliveryEvent } from '../../../../core/server/services/gifts/events/send-gift-delivery-event';
@@ -176,7 +177,7 @@ describe('Gift delivery processing', function () {
         key: signGiftManageKey(gift.id, settingsHelpers.getMembersValidationKey()),
       };
       const read = () => gifts.controller.getDelivery({ options });
-      const save = (changes: { recipient_email?: string; delivery_date?: string }) =>
+      const save = (changes: EditDeliveryInput) =>
         gifts.controller.editDelivery({ options, data: { gifts: [changes] } });
 
       return { read, save };
@@ -187,7 +188,11 @@ describe('Gift delivery processing', function () {
       const { read, save } = await createScheduledGift();
       const { today } = await read();
 
-      const saved = await save({ recipient_email: 'corrected@example.com', delivery_date: today });
+      const saved = await save({
+        recipient_email: 'corrected@example.com',
+        delivery_date: today,
+        send_now: true,
+      });
       assert.ok(['sending', 'sent'].includes(saved.state), saved.state);
       // The claim window runs from the day it is sent: the end of that day, 365 days on.
       assert.equal(

@@ -268,10 +268,10 @@ const DatePicker = ({
   hasError = false,
   // Shown in place of the date while the value sits on `min` — the gift flow
   // reads today as "Now" rather than a date.
-  minLabel = null,
+  minLabel = /** @type {string | null} */ (null),
   // Shown in place of any other date, the same way: lets a page write the
   // date as gift checkout does ("24 Dec 2026") rather than the browser's format.
-  valueLabel = null,
+  valueLabel = /** @type {string | null} */ (null),
   ariaLabel,
 }) => {
   const { locale: siteLocale = 'en', dir = 'ltr' } = useContext(AppContext);

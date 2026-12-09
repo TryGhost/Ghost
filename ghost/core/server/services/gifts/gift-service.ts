@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { GiftEmailSchema, GiftDeliveryDateSchema } from './gift-delivery-input-schema';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import type { Knex } from 'knex';
@@ -17,6 +18,7 @@ import type { GiftCadence } from './gift-schema';
 import type { Condition } from '../../lib/filters';
 import tpl from '@tryghost/tpl';
 import {
+  GIFT_EMAIL_MAX_LENGTH,
   GIFT_MAX_SCHEDULE_DAYS,
   GIFT_REMINDER_FLOOR_DAYS,
   GIFT_REMINDER_LEAD_DAYS,
@@ -34,7 +36,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const GIFT_REMINDER_LEAD_MS = GIFT_REMINDER_LEAD_DAYS * MS_PER_DAY;
 const GIFT_REMINDER_FLOOR_MS = GIFT_REMINDER_FLOOR_DAYS * MS_PER_DAY;
 const GIFT_NAME_MAX_LENGTH = 191;
-const GIFT_EMAIL_MAX_LENGTH = 191;
 const GIFT_CHECKOUT_MESSAGE_MAX_LENGTH = 250;
 const GIFT_CHECKOUT_RETENTION_DAYS = 30;
 
@@ -231,7 +232,6 @@ const EmptyCheckoutStringSchema = z.preprocess(
 );
 
 const RequiredCheckoutStringSchema = (max: number) => z.string().trim().min(1).max(max);
-const CheckoutBuyerEmailSchema = z.string().trim().email().max(GIFT_EMAIL_MAX_LENGTH);
 
 const GiftCheckoutDeliverySchema = z.discriminatedUnion('deliveryMethod', [
   z.object({
@@ -244,16 +244,10 @@ const GiftCheckoutDeliverySchema = z.discriminatedUnion('deliveryMethod', [
   }),
   z.object({
     deliveryMethod: z.literal('email'),
-    recipientEmail: z.string().trim().email().max(GIFT_EMAIL_MAX_LENGTH),
+    recipientEmail: GiftEmailSchema,
     recipientName: NullableCheckoutStringSchema(GIFT_NAME_MAX_LENGTH),
     personalMessage: NullableCheckoutStringSchema(GIFT_CHECKOUT_MESSAGE_MAX_LENGTH),
-    deliveryDate: z
-      .string()
-      .trim()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .nullable()
-      .optional()
-      .default(null),
+    deliveryDate: GiftDeliveryDateSchema.nullable().optional().default(null),
     buyerName: RequiredCheckoutStringSchema(GIFT_NAME_MAX_LENGTH),
   }),
 ]);
@@ -323,7 +317,7 @@ export class GiftService {
   }
 
   async startCheckout(input: StartGiftCheckoutInput): Promise<{ url: string }> {
-    const parsedBuyerEmail = CheckoutBuyerEmailSchema.safeParse(input.buyer.email);
+    const parsedBuyerEmail = GiftEmailSchema.safeParse(input.buyer.email);
     if (!parsedBuyerEmail.success) {
       throw new errors.BadRequestError({
         message: 'Bad Request.',

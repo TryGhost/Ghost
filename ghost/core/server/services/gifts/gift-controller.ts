@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
 import { GiftService } from './gift-service';
+import { EditDeliveryBodySchema } from './gift-delivery-input-schema';
 import type { GiftBuyerService } from './gift-buyer-service';
 import { isValidGiftManageKey } from './gift-manage-link';
 
@@ -19,13 +20,13 @@ type Frame = {
 
 /** The buyer's private delivery details link, from their receipt. */
 type ManageFrame = {
-  data?: { gifts?: Array<{ recipient_email?: string; delivery_date?: string }> };
+  data?: unknown;
   options: { gift_id: string; key: string };
 };
 
 export class GiftController {
   private readonly service: GiftService;
-  private readonly buyerService: GiftBuyerService | null;
+  private readonly buyerService: Pick<GiftBuyerService, 'read' | 'editDelivery'> | null;
   private readonly getManageSecret: () => string | null;
 
   constructor({
@@ -34,7 +35,7 @@ export class GiftController {
     getManageSecret = () => null,
   }: {
     service: GiftService;
-    buyerService?: GiftBuyerService | null;
+    buyerService?: GiftController['buyerService'];
     getManageSecret?: () => string | null;
   }) {
     this.service = service;
@@ -42,7 +43,7 @@ export class GiftController {
     this.getManageSecret = getManageSecret;
   }
 
-  private assertManageKey({ gift_id: id, key }: ManageFrame['options']): GiftBuyerService {
+  private assertManageKey({ gift_id: id, key }: ManageFrame['options']) {
     // A wrong key reads as a missing gift, so links can't be probed.
     if (!this.buyerService || !isValidGiftManageKey(id, key, this.getManageSecret())) {
       throw new errors.NotFoundError({
@@ -58,11 +59,22 @@ export class GiftController {
   }
 
   async editDelivery(frame: ManageFrame) {
-    const changes = frame.data?.gifts?.[0] ?? {};
-    return this.assertManageKey(frame.options).editDelivery(frame.options.gift_id, {
-      recipient_email: changes.recipient_email,
-      delivery_date: changes.delivery_date,
-    });
+    const buyerService = this.assertManageKey(frame.options);
+    const parsed = EditDeliveryBodySchema.safeParse(frame.data);
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[2];
+      const message =
+        field === 'recipient_email'
+          ? 'Enter a valid email address'
+          : field === 'delivery_date'
+            ? 'Choose today or a later date'
+            : 'Invalid gift delivery details';
+      throw new errors.ValidationError({
+        message,
+        property: typeof field === 'string' ? field : 'gifts',
+      });
+    }
+    return buyerService.editDelivery(frame.options.gift_id, parsed.data.gifts[0]);
   }
 
   async getRedeemable(frame: Frame) {

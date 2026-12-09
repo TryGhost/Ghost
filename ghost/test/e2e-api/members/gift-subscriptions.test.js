@@ -1199,11 +1199,23 @@ describe('Gift Subscriptions', function () {
       const { body: before } = await membersAgent.get(url).expectStatus(200);
       assert.equal(before.gifts[0].state, 'scheduled');
 
+      const { body: rejected } = await membersAgent
+        .put(url)
+        .body({ gifts: [{ delivery_date: before.gifts[0].today }] })
+        .expectStatus(422);
+      assert.equal(rejected.errors[0].code, 'GIFT_DELIVERY_DAY_CHANGED');
+      assert.equal(rejected.errors[0].property, 'delivery_date');
+      mockManager.assert.sentEmailCount(0);
+
       await membersAgent
         .put(url)
         .body({
           gifts: [
-            { recipient_email: 'corrected@example.com', delivery_date: before.gifts[0].today },
+            {
+              recipient_email: 'corrected@example.com',
+              delivery_date: before.gifts[0].today,
+              send_now: true,
+            },
           ],
         })
         .expectStatus(200);

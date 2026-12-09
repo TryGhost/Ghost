@@ -392,6 +392,7 @@
     "The email address we have for you is {memberEmail} — if that's not correct, you can update it in your <button>account settings area</button>.": "Email receiving FAQ",
     "The link expires on {expiresAt} and can only be redeemed once.": "Body copy under the gift link in the gift purchase confirmation email. {expiresAt} is a formatted date and is wrapped in <strong> tags in the HTML version",
     "The linked comment is no longer available.": "A notice shown when a permalink targets a comment that has been hidden or deleted",
+    "The site date changed. Reopen this link to confirm the delivery date.": "Portal gift delivery management: asks the buyer to reopen the receipt link when the selected date and the current site date no longer match their intent to send now or schedule.",
     "There was a problem submitting your feedback. Please try again a little later.": "An error message for when submitting feedback has failed",
     "There was an error cancelling your subscription, please try again.": "error message",
     "There was an error continuing your subscription, please try again.": "error message",

@@ -182,6 +182,14 @@ describe('GiftBuyerService', function () {
       });
     }
 
+    it('returns only the expired status for a bounced gift before cleanup', async function () {
+      gift = buildGift({ status: 'purchased', expiresAt: new Date(NOW.getTime() - 1) });
+      delivery = buildGiftDelivery({ status: 'sent', outcome: 'permanent_failed' });
+
+      assert.deepEqual(await service.read('gift_1'), { state: 'closed', status: 'expired' });
+      sinon.assert.notCalled(tiersService.api.read);
+    });
+
     it('treats a missing gift and an unpaid checkout as not found', async function () {
       const notFound = { errorType: 'NotFoundError', code: 'GIFT_NOT_FOUND' };
 
@@ -210,7 +218,7 @@ describe('GiftBuyerService', function () {
     });
 
     it('changes only the address when no day is picked', async function () {
-      await service.editDelivery('gift_1', { recipient_email: '  new@example.com ' });
+      await service.editDelivery('gift_1', { recipient_email: 'new@example.com' });
 
       sinon.assert.calledOnceWithExactly(
         giftDeliveryRepository.updatePending,
@@ -221,13 +229,6 @@ describe('GiftBuyerService', function () {
       sinon.assert.notCalled(giftRepository.update);
       sinon.assert.calledOnceWithExactly(giftDeliveryService.dispatchForGift, { giftId: 'gift_1' });
       assert.ok(giftDeliveryService.dispatchForGift.calledAfter(giftRepository.transaction));
-    });
-
-    it('refuses an invalid email address', async function () {
-      await assert.rejects(service.editDelivery('gift_1', { recipient_email: 'not-an-email' }), {
-        errorType: 'ValidationError',
-      });
-      sinon.assert.notCalled(giftRepository.transaction);
     });
 
     it('sends at 9:00 site time on a future day, re-anchoring the expiry by the checkout rule', async function () {
@@ -258,8 +259,18 @@ describe('GiftBuyerService', function () {
       assert.equal(changes.scheduledAt.toISOString(), '2026-03-28T09:00:00.000Z');
     });
 
-    it('sends now when today is picked, with the claim window running from now', async function () {
-      await service.editDelivery('gift_1', { delivery_date: '2026-03-01' });
+    it('does not send immediately when a scheduled date rolls into today', async function () {
+      await assert.rejects(service.editDelivery('gift_1', { delivery_date: '2026-03-01' }), {
+        code: 'GIFT_DELIVERY_DAY_CHANGED',
+        property: 'delivery_date',
+      });
+      sinon.assert.notCalled(giftDeliveryRepository.updatePending);
+      sinon.assert.notCalled(giftRepository.update);
+      sinon.assert.notCalled(giftDeliveryService.dispatchForGift);
+    });
+
+    it('sends now when explicitly requested for today, with the claim window running from now', async function () {
+      await service.editDelivery('gift_1', { delivery_date: '2026-03-01', send_now: true });
 
       const changes = giftDeliveryRepository.updatePending.firstCall.args[1];
       assert.equal(changes.scheduledAt.toISOString(), NOW.toISOString());

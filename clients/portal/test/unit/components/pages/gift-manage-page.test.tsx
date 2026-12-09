@@ -1,26 +1,8 @@
 import { fireEvent, render, waitFor } from '../../../utils/test-utils';
-import GiftManagePage from '../../../../src/components/pages/gift-manage-page';
+import GiftManagePage, { type OpenGift } from '../../../../src/components/pages/gift-manage-page';
 import { testSite } from '../../../../src/utils/fixtures';
 
-interface BuyerGift {
-  id: string;
-  state: string;
-  tier_name: string;
-  cadence: string;
-  duration: number;
-  buyer_name: string | null;
-  recipient_name: string | null;
-  recipient_email: string | null;
-  delivery_date: string | null;
-  today: string;
-  max_delivery_date: string;
-  status: string;
-  sent_at: string | null;
-  link: string | null;
-  expires_at: string | null;
-}
-
-const scheduledGift: BuyerGift = {
+const scheduledGift: OpenGift = {
   id: 'gift_1',
   state: 'scheduled',
   tier_name: 'Supporter',
@@ -38,7 +20,7 @@ const scheduledGift: BuyerGift = {
   expires_at: '2027-12-24T10:59:59.000Z',
 };
 
-function setup({ gift, timezone }: { gift: BuyerGift; timezone: string }) {
+function setup({ gift, timezone }: { gift: OpenGift; timezone: string }) {
   const updateDelivery = vi.fn();
   const utils = render(<GiftManagePage />, {
     overrideContext: {
@@ -268,4 +250,23 @@ describe('GiftManagePage when the gift ends as it is saved', () => {
     expect(await findByText('This gift can no longer be changed')).toBeInTheDocument();
     expect(card?.textContent).toBe(shown);
   });
+});
+
+test('marks a date change as immediate only when the buyer clicks Send now', async () => {
+  const { container, getByRole, updateDelivery } = setup({
+    gift: scheduledGift,
+    timezone: 'Europe/London',
+  });
+  updateDelivery.mockResolvedValue({ gifts: [{ ...scheduledGift, state: 'sending' }] });
+  const dateInput = container.querySelector('#gift-delivery-date') as HTMLInputElement;
+  fireEvent.change(dateInput, { target: { value: scheduledGift.today } });
+  fireEvent.click(getByRole('button', { name: 'Send now' }));
+
+  await waitFor(() =>
+    expect(updateDelivery).toHaveBeenCalledWith({
+      id: 'gift_1',
+      key: 'signed-key',
+      changes: { delivery_date: scheduledGift.today, send_now: true },
+    }),
+  );
 });
