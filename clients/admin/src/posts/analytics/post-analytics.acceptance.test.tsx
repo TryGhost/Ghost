@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { focusManager } from '@tanstack/react-query';
 
 import {
@@ -144,6 +144,49 @@ function seedEmptyPostAnalyticsWorld() {
 }
 
 describe('Post analytics overview', () => {
+  it.each([320, 390])(
+    'keeps mobile navigation and post actions on one row at %spx',
+    async (width) => {
+      await page.viewport(width, 850);
+      onTestFinished(() => page.viewport(1280, 800));
+      const title = 'A field guide to growing a newsletter your readers look forward to';
+      seedPostAnalyticsWorld({ title });
+      fakeAdminStats.memberCount();
+      fakeAdminStats.subscriptions();
+      fakeAdminStats.topPostViews();
+      fakeAdminStats.post(POST_ID);
+      await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+        boot: webAnalyticsBootOverrides(),
+        labs: { admin7Mobile: true, admin7Design: false },
+      });
+      const parentCrumb = page.getByRole('button', { name: 'Analytics', exact: true });
+      const menu = page.getByRole('button', { name: 'More post actions' });
+      const share = page.getByRole('button', { name: 'Share', exact: true }).first();
+      const heading = page.getByRole('heading', { name: title, exact: true });
+      await expect.element(heading).toBeVisible();
+      const crumbBounds = parentCrumb.element().getBoundingClientRect();
+      for (const control of [menu, share]) {
+        const bounds = control.element().getBoundingClientRect();
+        expect((bounds.top + bounds.bottom) / 2).toBeCloseTo(
+          (crumbBounds.top + crumbBounds.bottom) / 2,
+          0,
+        );
+        expect(bounds.right).toBeLessThanOrEqual(width);
+      }
+      expect(heading.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        crumbBounds.bottom,
+      );
+      await menu.click();
+      await expect.element(page.getByRole('menuitem', { name: 'Edit post' })).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await share.click();
+      await expect.element(page.getByRole('dialog')).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await parentCrumb.click();
+      await expect.poll(currentRoute).toMatch(/^\/analytics\/?$/);
+    },
+  );
+
   it('shows sending progress and refreshes newsletter figures when sending finishes', async () => {
     const postOverrides = {
       email: { id: EMAIL_ID, email_count: 0, opened_count: 0, status: 'submitting' },

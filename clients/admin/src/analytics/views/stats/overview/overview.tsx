@@ -1,4 +1,3 @@
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import LatestPost from './components/latest-post';
 import OverviewKPIs from './components/overview-kpis';
 import React, { useMemo } from 'react';
@@ -10,7 +9,6 @@ import { ALL_AUDIENCES } from '@/shared/analytics/constants';
 import { type GhAreaChartDataItem } from '@tryghost/shade/patterns';
 import { H3 } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
-import { NavbarActions } from '@tryghost/shade/components';
 import {
   centsToDollars,
   formatQueryDate,
@@ -243,11 +241,7 @@ const Overview: React.FC = () => {
 
   return (
     <StatsLayout>
-      <StatsHeader>
-        <NavbarActions>
-          <DateRangeSelect excludeRanges={['today']} />
-        </NavbarActions>
-      </StatsHeader>
+      <StatsHeader excludeRanges={['today']} />
       <StatsView isLoading={isPageLoading} loadingComponent={<></>}>
         <OverviewKPIs
           currencySymbol={currencySymbol}
