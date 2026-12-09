@@ -101,7 +101,12 @@ export async function issueTestAppToken(
 ): Promise<{ token: string; session: { id: string; setCookies: string[] } }> {
   const { appTokens } = require('../../core/server/auth');
   const session = await createTestStaffSession(knex, userId);
-  await appTokens.reconcileClient({ id: installationId, active: true, scopes: clientScopes });
+  await appTokens.reconcileClient({
+    id: installationId,
+    active: true,
+    scopes: clientScopes,
+    sessionRevision: 0,
+  });
   const issued = await appTokens.issue({
     installationId,
     userId,

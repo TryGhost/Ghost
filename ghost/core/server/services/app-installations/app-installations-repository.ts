@@ -125,9 +125,16 @@ export interface AddedRow {
   iconDataUrl: string | null;
 }
 
-/** Every write to an installation moves its revision on, which ends its app sessions. */
-function nextRevision(db: Knex | Knex.Transaction) {
-  return { revision: db.raw('?? + 1', ['revision']), updated_at: toDatabaseDate(new Date()) };
+/**
+ * Every write to an installation moves its revision on. One that ends its app sessions moves
+ * its session revision on too.
+ */
+function nextRevision(db: Knex | Knex.Transaction, { endsSessions }: { endsSessions: boolean }) {
+  return {
+    revision: db.raw('?? + 1', ['revision']),
+    ...(endsSessions ? { session_revision: db.raw('?? + 1', ['session_revision']) } : {}),
+    updated_at: toDatabaseDate(new Date()),
+  };
 }
 
 /**
@@ -172,14 +179,14 @@ class LockedInstallation {
    * Makes a manifest the approved manifest and lets go of any pending one. Suspended only
    * means changes are waiting for approval, so with none left it's active.
    */
-  async activate(manifestId: string): Promise<void> {
+  async activate(manifestId: string, { endsSessions }: { endsSessions: boolean }): Promise<void> {
     await this.trx(INSTALLATIONS)
       .where({ id: this.id })
       .update({
         status: 'active',
         manifest_id: manifestId,
         pending_manifest_id: null,
-        ...nextRevision(this.trx),
+        ...nextRevision(this.trx, { endsSessions }),
       });
   }
 
@@ -190,7 +197,11 @@ class LockedInstallation {
   async suspend(manifestId: string): Promise<void> {
     await this.trx(INSTALLATIONS)
       .where({ id: this.id })
-      .update({ status: 'suspended', pending_manifest_id: manifestId, ...nextRevision(this.trx) });
+      .update({
+        status: 'suspended',
+        pending_manifest_id: manifestId,
+        ...nextRevision(this.trx, { endsSessions: true }),
+      });
   }
 }
 
@@ -428,6 +439,7 @@ export class AppInstallationsRepository {
       manifest_id: manifestId,
       pending_manifest_id: null,
       revision: 0,
+      session_revision: 0,
       manifest_url: loaded.manifestUrl,
       manifest: loaded.serialised,
       icon_data_url: iconDataUrl,
@@ -508,7 +520,7 @@ export class AppInstallationsRepository {
         // In the same update as `status`, so the two always agree.
         current_app_id: null,
         status: 'uninstalled',
-        ...nextRevision(transacting),
+        ...nextRevision(transacting, { endsSessions: true }),
       });
     return ended > 0;
   }

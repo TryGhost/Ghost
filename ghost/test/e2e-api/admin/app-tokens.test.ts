@@ -750,12 +750,14 @@ describe.skipIf(!isBetterAuth)('App tokens on the Admin API', function () {
       it(`refuses an app ${name} for itself`, async function () {
         const id = await installation(['post:browse']);
         const { token } = await tokenFor(id, { clientScopes: ['post:browse'] });
-        const { revision } = await knex()('app_installations').where({ id }).first();
+        const { session_revision: sessionRevision } = await knex()('app_installations')
+          .where({ id })
+          .first();
 
         const { body } = await agent
           .post(path(id))
           .header('Authorization', bearer(token))
-          .body({ app_tokens: [{ revision }] })
+          .body({ app_tokens: [{ session_revision: sessionRevision }] })
           .expectStatus(403);
 
         assert.equal(body.errors[0].type, 'NoPermissionError');

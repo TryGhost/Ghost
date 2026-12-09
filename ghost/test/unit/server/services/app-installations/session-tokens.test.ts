@@ -25,7 +25,13 @@ const principal: Principal = {
 };
 
 const installationAt = (status: Installation['status'], id = 'installation-id', revision = 2) =>
-  ({ id, status, revision, manifest: { scopes: ['post:browse'] } }) as Installation;
+  ({
+    id,
+    status,
+    revision,
+    session_revision: revision,
+    manifest: { scopes: ['post:browse'] },
+  }) as Installation;
 
 type Read =
   | Installation['status']
@@ -271,11 +277,16 @@ describe('App session tokens', function () {
       const sessionTokens = new AppSessionTokens({
         appTokens: {
           availability: () => 'ready',
-          reconcileClient: async ({ id, active, scopes }) => {
+          reconcileClient: async ({ id, active, scopes, sessionRevision }) => {
             const stall = stalled;
             stalled = undefined;
             await stall;
-            await reconcileAppUserClient(adapter as never, { installationId: id, active, scopes });
+            await reconcileAppUserClient(adapter as never, {
+              installationId: id,
+              active,
+              scopes,
+              sessionRevision,
+            });
           },
           issue: async () => {
             if (!client || client.disabled !== false) {
@@ -297,8 +308,17 @@ describe('App session tokens', function () {
       });
       return {
         sessionTokens,
-        commit(change: Partial<Installation>) {
-          installation = { ...installation!, ...change, revision: installation!.revision + 1 };
+        /** A change of status ends the sessions, as suspending and approving do. */
+        commit(
+          change: Partial<Installation>,
+          { endsSessions = 'status' in change }: { endsSessions?: boolean } = {},
+        ) {
+          installation = {
+            ...installation!,
+            ...change,
+            revision: installation!.revision + 1,
+            session_revision: installation!.session_revision + (endsSessions ? 1 : 0),
+          };
           return { ...installation };
         },
         uninstall() {
@@ -350,9 +370,50 @@ describe('App session tokens', function () {
       await stale;
       assert.equal(isValid(token.access_token), false);
 
-      const renewed = await sessionTokens.renew('installation-id', approved.revision, principal);
+      const renewed = await sessionTokens.renew(
+        'installation-id',
+        approved.session_revision,
+        principal,
+      );
 
       assert.equal(isValid(renewed.access_token), true);
+    });
+
+    it('renews a session after a change that leaves it running, such as a new description', async function () {
+      const { sessionTokens, commit, isValid } = site();
+      const started = commit({});
+      await sessionTokens.keepClientInStep('installation-id');
+      const token = await sessionTokens.issue(started, staff);
+      assert.ok(token);
+
+      commit({ icon_data_url: 'data:image/png;base64,AA==' });
+      await sessionTokens.keepClientInStep('installation-id');
+
+      assert.equal(isValid(token.access_token), true);
+      const renewed = await sessionTokens.renew(
+        'installation-id',
+        started.session_revision,
+        principal,
+      );
+      assert.equal(isValid(renewed.access_token), true);
+    });
+
+    it("deletes an active installation's tokens and ends its sessions when it moves", async function () {
+      const { sessionTokens, commit, isValid, clientDisabled } = site();
+      const started = commit({});
+      await sessionTokens.keepClientInStep('installation-id');
+      const token = await sessionTokens.issue(started, staff);
+      assert.ok(token);
+
+      commit({ manifest_url: 'https://moved.example.com/manifest.json' }, { endsSessions: true });
+      await sessionTokens.keepClientInStep('installation-id');
+
+      assert.equal(clientDisabled(), false);
+      assert.equal(isValid(token.access_token), false);
+      await assert.rejects(
+        sessionTokens.renew('installation-id', started.session_revision, principal),
+        { statusCode: 409, code: 'APP_SESSION_ENDED' },
+      );
     });
 
     it('disables the client and deletes its tokens once the installation is uninstalled', async function () {

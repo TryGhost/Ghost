@@ -34,7 +34,7 @@ describe('App tokens', function () {
 
     assert.equal(tokens.availability(), 'legacy_engine');
     assert.equal(await tokens.validate('ghost_app_x'), null);
-    await tokens.reconcileClient({ id: 'abc', active: true, scopes: [] });
+    await tokens.reconcileClient({ id: 'abc', active: true, scopes: [], sessionRevision: 0 });
     await assert.rejects(
       tokens.issue({ installationId: 'abc', userId: 'user-id', sessionId: 's', scopes: [] }),
       { statusCode: 500 },
@@ -51,7 +51,7 @@ describe('App tokens', function () {
 
     assert.equal(tokens.availability(), 'needs_restart');
     assert.equal(await tokens.validate('ghost_app_x'), null);
-    await tokens.reconcileClient({ id: 'abc', active: true, scopes: [] });
+    await tokens.reconcileClient({ id: 'abc', active: true, scopes: [], sessionRevision: 0 });
     await assert.rejects(tokens.issue(request), {
       statusCode: 500,
       message: 'App tokens are unavailable (needs_restart), so none can be issued.',
@@ -67,10 +67,15 @@ describe('App tokens', function () {
       const tokens = betterAuthTokens({ reconcileAppClient });
 
       assert.equal(tokens.availability(), 'ready');
-      await tokens.reconcileClient({ id: 'abc', active: false, scopes: ['posts'] });
+      await tokens.reconcileClient({
+        id: 'abc',
+        active: false,
+        scopes: ['posts'],
+        sessionRevision: 0,
+      });
 
       sinon.assert.calledOnceWithExactly(reconcileAppClient, {
-        body: { installationId: 'abc', active: false, scopes: ['posts'] },
+        body: { installationId: 'abc', active: false, scopes: ['posts'], sessionRevision: 0 },
       });
     });
 
