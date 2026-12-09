@@ -147,8 +147,8 @@ without starting Ghost.
 `defineService` roots take the manager from `site`. Legacy roots and other Core
 code read it through the registry's
 [`getAdapterManager()`](../core/legacy-registry/adapter-manager.ts), each file
-recorded under `legacy-registry-accessors` until it receives its adapters from
-boot (PLA-666).
+recorded under `legacy-registry-accessors` until it stops importing the
+accessor because boot passes it the manager or its adapters (PLA-666).
 
 ## Shared modules
 
@@ -258,7 +258,7 @@ have no exceptions. These do, and each says when it goes:
   in `.dependency-cruiser-known-violations.json`. Remove a pair when its file
   receives the instance as an argument; see
   [the legacy registry](#the-legacy-registry). Among them, the adapter
-  manager's readers go once they receive their adapters from boot (PLA-666);
+  manager's readers go once boot passes them the manager or their adapters (PLA-666);
   see [Adapters](#adapters).
 - **Better Auth is a shared module that still lives in Core.** The
   shared-module rules name its `index.ts` explicitly and check it only in
