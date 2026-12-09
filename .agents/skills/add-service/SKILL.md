@@ -119,11 +119,7 @@ The generator leaves [boot.js](../../../ghost/core/boot.js) to you.
 - **Two Ghosts.** Two Ghost processes can start together for one site and
   share its database. Work in `create` or `start` that writes, calls an
   external service, sends or schedules must be correct when both run it at
-  once. An in-memory flag does not guard it. For a write, make it harmless to
-  repeat, or lock a row first and decide from locking reads, as
-  [row locking](../../../docs/codebase/database.md#row-locking) requires. For
-  a send or an external call, claim the row under a locking read and commit
-  the claim before sending, or pass a key the other system dedupes on.
+  once. An in-memory flag does not guard it.
 
 ## 5. Test and check
 
