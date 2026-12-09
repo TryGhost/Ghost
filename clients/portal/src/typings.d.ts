@@ -13,3 +13,5 @@ declare module '*.css?inline' {
   const styles: string;
   export default styles;
 }
+
+declare const REACT_APP_VERSION: string;

@@ -154,6 +154,31 @@ describe('Members Service Middleware', function () {
         .expect('Location', 'https://custom.com/paid/');
     });
 
+    it("carries Portal's journey to a welcome page on the site", async function () {
+      membersService.ssr.exchangeTokenForSession.resolves({
+        subscriptions: [
+          {
+            status: 'active',
+            tier: {
+              welcome_page_url: '/welcome/',
+            },
+          },
+        ],
+      });
+      const journey =
+        'portal_journey=0af7651916cd43dd8448eb211c80319c.sign_up_paid.theme_button.1796750000000';
+
+      await request(app)
+        .get('/members')
+        .query({
+          token: 'test',
+          action: 'signup',
+          r: `https://site.com/blah/?stripe=success&${journey}&other=1`,
+        })
+        .expect(302)
+        .expect('Location', `https://site.com/blah/welcome/?success=true&action=signup&${journey}`);
+    });
+
     it('redirects member to referrer param path on signin if it is on the site', async function () {
       // Fake token handling failure
       membersService.ssr.exchangeTokenForSession.resolves({});

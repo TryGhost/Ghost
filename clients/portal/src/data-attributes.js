@@ -3,6 +3,8 @@ import { getCheckoutSessionDataFromPlanAttribute, getUrlHistory } from './utils/
 import { HumanReadableError, chooseBestErrorMessage } from './utils/errors';
 import { t } from './utils/i18n';
 import { fetchWithEdgeChallenge } from './utils/edge-challenge';
+import { journey } from './telemetry';
+import { refusalIn } from './telemetry/failures';
 
 function displayErrorIfElementExists(errorEl, message) {
   if (errorEl) {
@@ -75,7 +77,9 @@ export async function formSubmitHandler({
   }
 
   const wantsOTC = emailType === 'signin' && form?.dataset?.membersOtc === 'true';
+  const journeyName = emailType === 'signin' ? 'sign_in' : 'sign_up_free';
 
+  journey.submit(journeyName, 'theme_form');
   form.classList.add('loading');
   const urlHistory = getUrlHistory();
   const reqBody = {
@@ -115,11 +119,12 @@ export async function formSubmitHandler({
 
     const magicLinkRes = await fetchWithEdgeChallenge(`${siteUrl}/members/api/send-magic-link/`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...journey.traceHeaders(siteUrl) },
       body: JSON.stringify({ ...reqBody, integrityToken }),
     });
 
     if (magicLinkRes.ok) {
+      journey.handOff(journeyName, 'email');
       form.classList.add('success');
 
       let responseBody;
@@ -146,11 +151,13 @@ export async function formSubmitHandler({
       }
     } else {
       const e = await HumanReadableError.fromApiResponse(magicLinkRes);
+      journey.fail(journeyName, e);
       const errorMessage = chooseBestErrorMessage(e, t('Failed to send magic link email'));
       displayErrorIfElementExists(errorEl, errorMessage);
       form.classList.add('error'); // Ensure error state is set here
     }
   } catch (err) {
+    journey.fail(journeyName, err);
     handleError(err, form, errorEl);
   } finally {
     // Always let the visitor submit again, including after a network error or a blocked or
@@ -192,6 +199,8 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
   if (urlHistory) {
     metadata.urlHistory = urlHistory;
   }
+  const journeyName = member ? 'upgrade' : 'sign_up_paid';
+  journey.submit(journeyName, 'theme_button');
 
   return fetch(`${siteUrl}/members/api/session`, {
     credentials: 'same-origin',
@@ -207,6 +216,7 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...journey.traceHeaders(siteUrl),
         },
         body: JSON.stringify({
           ...requestData,
@@ -215,14 +225,16 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
           cancelUrl: checkoutCancelUrl,
           metadata,
         }),
-      }).then(function (res) {
+      }).then(async function (res) {
         if (!res.ok) {
+          journey.fail(journeyName, await refusalIn(res));
           throw new Error(t('Could not create Stripe checkout session'));
         }
         return res.json();
       });
     })
     .then(function (responseBody) {
+      journey.handOff(journeyName, 'stripe');
       if (responseBody.url) {
         return window.location.assign(responseBody.url);
       }
@@ -238,6 +250,7 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
         });
     })
     .catch(function (err) {
+      journey.fail(journeyName, err);
       console.error(err);
       el.addEventListener('click', clickHandler);
       el.classList.remove('loading');

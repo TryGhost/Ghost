@@ -1,9 +1,10 @@
 import { t } from './i18n';
 
 export class HumanReadableError extends Error {
-  constructor(message, { code, property, details } = {}) {
+  constructor(message, { code, type, property, details } = {}) {
     super(message);
     this.code = code ?? null;
+    this.type = type ?? null;
     // Which part of the request the server refused, when it says (e.g. a custom field).
     this.property = property ?? null;
     // Every refusal, when the site refused more than one thing at once. The first of
@@ -67,6 +68,7 @@ function fromErrorsJSON(json) {
 
   return new HumanReadableError(error.message, {
     code: error.code,
+    type: error.type,
     property: error.property,
     details: error.details,
   });

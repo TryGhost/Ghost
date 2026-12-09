@@ -18,6 +18,8 @@ import { refusedAnswer } from './utils/tier-requirements';
 import { t } from './utils/i18n';
 import { clearGiftFormState } from './components/pages/gift/form-state';
 import { restoreGiftEntryRoute } from './components/pages/gift/navigation';
+import { journey } from './telemetry';
+import { signUpJourney } from './telemetry/reader';
 
 const CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION = 'CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION';
 
@@ -145,6 +147,7 @@ async function signout({ api, state }) {
 }
 
 async function signin({ data, api, state }) {
+  journey.submit('sign_in');
   try {
     const integrityToken = await api.member.getIntegrityToken();
     const payload = {
@@ -154,6 +157,7 @@ async function signin({ data, api, state }) {
       includeOTC: true,
     };
     const { otc_ref: otcRef, inboxLinks } = await api.member.sendMagicLink(payload);
+    journey.handOff('sign_in', 'email');
     return {
       page: 'magiclink',
       lastPage: 'signin',
@@ -165,6 +169,7 @@ async function signin({ data, api, state }) {
       },
     };
   } catch (e) {
+    journey.fail('sign_in', e);
     return {
       action: 'signin:failed',
       popupNotification: createPopupNotification({
@@ -210,7 +215,7 @@ async function verifyOTC({ data, api }) {
     const response = await api.member.verifyOTC({ ...data, integrityToken });
 
     if (response.redirectUrl) {
-      return window.location.assign(response.redirectUrl);
+      return window.location.assign(journey.returnUrl(response.redirectUrl));
     } else {
       return {
         action: 'verifyOTC:failed',
@@ -226,10 +231,12 @@ async function verifyOTC({ data, api }) {
 }
 
 async function signup({ data, state, api }) {
+  const journeyName = signUpJourney(data?.plan, Boolean(state.member));
   try {
     let { plan, tierId, cadence, email, name, newsletters, offerId } = data;
     name = name?.trim();
 
+    journey.submit(journeyName);
     let inboxLinks;
     if (plan.toLowerCase() === 'free') {
       const integrityToken = await api.member.getIntegrityToken();
@@ -239,6 +246,7 @@ async function signup({ data, state, api }) {
         ...data,
         name,
       }));
+      journey.handOff(journeyName, 'email');
     } else {
       // An existing (logged-in) member starting a paid checkout is upgrading, not signing up,
       // so flag it as an upgrade to suppress the signup email.
@@ -256,6 +264,7 @@ async function signup({ data, state, api }) {
         offerId,
         metadata,
       });
+      journey.handOff(journeyName, 'stripe');
       return {
         page: 'loading',
       };
@@ -272,6 +281,7 @@ async function signup({ data, state, api }) {
   } catch (e) {
     if (e.code === CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION) {
       if (state.member) {
+        journey.fail(journeyName, e);
         return {
           action: 'signup:failed',
           popupNotification: createPopupNotification({
@@ -285,6 +295,7 @@ async function signup({ data, state, api }) {
         };
       }
 
+      journey.handOff(journeyName, 'email');
       return {
         page: 'magiclink',
         lastPage: 'signin',
@@ -296,6 +307,7 @@ async function signup({ data, state, api }) {
       };
     }
 
+    journey.fail(journeyName, e);
     const message = chooseBestErrorMessage(e, t('Failed to sign up, please try again'));
     return {
       action: 'signup:failed',
@@ -394,6 +406,7 @@ async function redeemGift({ data, state, api }) {
 }
 
 async function checkoutPlan({ data, state, api }) {
+  journey.submit('upgrade');
   try {
     let { plan, offerId, tierId, cadence } = data;
     if (!tierId || !cadence) {
@@ -408,7 +421,9 @@ async function checkoutPlan({ data, state, api }) {
         checkoutType: 'upgrade',
       },
     });
+    journey.handOff('upgrade', 'stripe');
   } catch (e) {
+    journey.fail('upgrade', e);
     return {
       action: 'checkoutPlan:failed',
       popupNotification: createPopupNotification({
@@ -500,6 +515,7 @@ function placeAnswerRefusal({ property, message }, asked) {
 
 async function updateSubscription({ data, state, api }) {
   const { plan, planId, subscriptionId, cancelAtPeriodEnd, answers, asked = [] } = data;
+  journey.submit('change_tier');
   try {
     const { tierId, cadence } = getProductCadenceFromPrice({ site: state?.site, priceId: planId });
 
@@ -514,6 +530,7 @@ async function updateSubscription({ data, state, api }) {
       planId,
       answers,
     });
+    journey.end('change_tier', { result: 'success' });
     const member = await api.member.sessionData();
     const action = 'updateSubscription:success';
     return {
@@ -531,6 +548,7 @@ async function updateSubscription({ data, state, api }) {
       member,
     };
   } catch (e) {
+    journey.fail('change_tier', e);
     const refusal = refusalOf(
       e,
       (refused) => placeAnswerRefusal(refused, asked),
