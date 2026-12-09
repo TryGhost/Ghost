@@ -127,7 +127,7 @@ reviews:
           Otherwise pass. Do not request unrelated moves or repeat findings from automated
           checks.
       - name: 'Startup work is safe with two Ghosts'
-        mode: 'warning'
+        mode: 'error'
         uses_linked_issues: false
         instructions: |
           One site can be served by two Ghost processes that share a database and
