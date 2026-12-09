@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DbCount } from './count';
+import { DbCount } from './count.ts';
 
 const rawUpdateResult = z.union([
   z.tuple([z.object({ affectedRows: DbCount })]).rest(z.unknown()),

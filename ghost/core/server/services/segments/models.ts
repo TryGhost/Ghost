@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import type { ActionVerb } from '../../lib/action-log/kinds';
-import { maxBytes } from '../../lib/db-types/text';
+import { maxBytes } from '#support/database';
 import {
   type Condition,
   type ParsedFilter,

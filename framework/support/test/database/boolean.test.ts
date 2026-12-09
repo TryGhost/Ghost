@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { DbBoolean } from '../../../../../core/server/lib/db-types/boolean';
+import { describe, it } from 'vitest';
+import { DbBoolean } from '../../src/database/index.ts';
 
 describe('DbBoolean', function () {
   describe('decode', function () {
@@ -8,7 +9,7 @@ describe('DbBoolean', function () {
       assert.strictEqual(DbBoolean.decode(1), true);
     });
 
-    it('reads the booleans MySQL returns', function () {
+    it('reads boolean inputs', function () {
       assert.strictEqual(DbBoolean.decode(false), false);
       assert.strictEqual(DbBoolean.decode(true), true);
     });

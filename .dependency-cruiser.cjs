@@ -63,8 +63,6 @@ const serviceDependencyAllowlist = [
   '^(node:)?vm$', // Bounded script execution for caller-owned regex matching with a timeout.
   '^(node:)?(assert/strict|stream|stream/promises|buffer|timers/promises)$', // Node's in-memory primitives: assertions, streams, buffers and timers; no I/O of their own.
   '^ghost/core/server/lib/db-types/date\\.ts$', // Database date codec.
-  '^ghost/core/server/lib/db-types/boolean\\.ts$', // Database boolean codec.
-  '^ghost/core/server/lib/db-types/json\\.ts$', // Database JSON codec.
   '^ghost/core/server/lib/common/to-plain\\.ts$', // Bookshelf/plain-object normalization; no application instances or captured state.
   '^ghost/core/server/lib/link-replacer\\.ts$', // HTML link rewriting with caller-owned callbacks; no retained state or application dependencies.
   '^ghost/core/server/lib/mailgun/mailgun-recipient-variables\\.ts$', // Converts supplied replacement tokens and values into Mailgun recipient variables; no client, config or I/O.
@@ -85,11 +83,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/db-errors\\.ts$', // Recognises the errors a database rejects a write with.
   '^ghost/core/server/lib/changes\\.ts$', // Base classes a service extends to declare the changes it reports; they hold data only, no application instances.
   '^ghost/core/server/lib/first-error\\.ts$', // Reads a thrown array of errors, as model validation throws, as its first error.
-  '^ghost/core/server/lib/db-types/count\\.ts$', // Database count codec.
-  '^ghost/core/server/lib/db-types/text\\.ts$', // Byte-length check and fitted-string codec for text columns.
   '^ghost/core/server/lib/db-types/attribution\\.ts$', // The attribution columns' shape, each value fitted to its column.
-  '^ghost/core/server/lib/db-types/affected-rows\\.ts$', // Database affected-rows codec.
-  '^ghost/core/server/lib/db-types/object-id\\.ts$', // Database ObjectId codec.
   '^ghost/core/server/lib/mailgun/mailgun-message-id\\.ts$', // Mailgun message ID normalisation; no client.
   '^ghost/core/server/lib/mailgun/mailgun-error\\.ts$', // Mailgun error class; no client.
   '^#support/async$|^framework/support/(src|build)/async/index\\.(ts|js)$', // Support's async helpers: a concurrency-limited pool, a wrapper so a caller's calls do not overlap, a timer class the caller builds and owns, and a runner that discards a caller's function's result or error.
@@ -98,6 +92,7 @@ const serviceDependencyAllowlist = [
   '^#support/errors$|^framework/support/(src|build)/errors/index\\.(ts|js)$', // Support's error helpers: turning any thrown value into an Error, and throwing for a value its type rules out.
   '^#support/objects$|^framework/support/(src|build)/objects/index\\.(ts|js)$', // Support's object helpers: flat camelCase and snake_case key mapping, and freezing a plain-data tree.
   '^#support/crypto$|^framework/support/(src|build)/crypto/index\\.(ts|js)$', // Support's constant-time string comparison.
+  '^#support/database$|^framework/support/(src|build)/database/index\\.(ts|js)$', // Support's database column codecs and checks; no connection.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.

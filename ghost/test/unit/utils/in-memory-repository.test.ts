@@ -1,6 +1,6 @@
 import assert from 'assert/strict';
-import { parseCondition } from '../../../../core/server/lib/filters';
-import { InMemoryRepository } from '../../../utils/in-memory-repository';
+import { parseCondition } from '../../../core/server/lib/filters';
+import { InMemoryRepository } from '../../utils/in-memory-repository';
 
 type SimpleEntity = {
   id: string;
