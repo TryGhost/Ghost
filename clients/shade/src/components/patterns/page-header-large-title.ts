@@ -1,4 +1,4 @@
-import { createContext } from 'react';
+import { createContext, useLayoutEffect } from 'react';
 
 export interface PageHeaderLargeTitle {
   /** Where the title renders large, above the page's header; null until it has mounted. */
@@ -14,3 +14,46 @@ export interface PageHeaderLargeTitle {
  * title renders as usual.
  */
 export const PageHeaderLargeTitleContext = createContext<PageHeaderLargeTitle | null>(null);
+
+/** The normal header row's flex layout reserves the gap and space used by its actions.
+ * Fit the large heading into the same column, keeping its natural width for measurement. */
+export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement | null) {
+  useLayoutEffect(() => {
+    const column = compact?.closest<HTMLElement>('[data-page-header="left"]');
+    if (!title || !column || !compact) {
+      return;
+    }
+    const fit = () => {
+      const room = column.clientWidth;
+      if (!room) {
+        return;
+      }
+      title.style.removeProperty('--title-wrap-width');
+      const natural = title.offsetWidth;
+      if (!natural) {
+        return;
+      }
+      const minimum =
+        parseFloat(getComputedStyle(compact).fontSize) /
+        parseFloat(getComputedStyle(title).fontSize);
+      const scale = Math.min(1, Math.max(minimum, room / natural));
+      if (natural * scale > room) {
+        title.style.setProperty('--title-wrap-width', `${room / scale}px`);
+      }
+      title.style.setProperty('--title-scale', String(scale));
+    };
+    fit();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
+    observer?.observe(column);
+    observer?.observe(title);
+    const changes = new MutationObserver(fit);
+    changes.observe(title, { subtree: true, childList: true, characterData: true });
+    const fonts = title.ownerDocument.fonts;
+    fonts?.addEventListener('loadingdone', fit);
+    return () => {
+      changes.disconnect();
+      observer?.disconnect();
+      fonts?.removeEventListener('loadingdone', fit);
+    };
+  }, [title, compact]);
+}

@@ -1,5 +1,4 @@
 import * as React from 'react';
-import { applyPageWidth } from '@/components/page-templates/large-page-title';
 import { getFloatingSidebarTiming } from '@/components/ui/floating-sidebar-metrics';
 
 const SLIDING_ATTRIBUTE = 'data-ghost-safe-area-sliding';
@@ -25,14 +24,6 @@ function pageStart(app: HTMLElement) {
     (page) => page.getClientRects().length > 0 && getComputedStyle(page).visibility === 'visible',
   );
   if (list) {
-    if (app.hasAttribute('data-responsive-page')) {
-      // The old and new gutters must resolve within this frame, before ResizeObserver runs.
-      const style = getComputedStyle(app);
-      applyPageWidth(
-        app,
-        app.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
-      );
-    }
     return list.getBoundingClientRect().left + parseFloat(getComputedStyle(list).paddingLeft);
   }
   const column = app.querySelector(PAGE_COLUMN_SELECTOR);

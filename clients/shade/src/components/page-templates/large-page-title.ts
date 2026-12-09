@@ -8,6 +8,8 @@ import {
   type RefObject,
 } from 'react';
 
+import { ADMIN_FRAME_BEZEL } from '@/components/ui/floating-sidebar-metrics';
+
 export interface PageChrome {
   /**
    * List pages show their title large above a sticky header that takes it
@@ -26,40 +28,43 @@ export function usePageChrome(): PageChrome {
   return useContext(PageChromeContext);
 }
 
-export function applyPageWidth(element: HTMLElement, width: number) {
-  element.style.setProperty('--page-area-width', `${width}px`);
-  element.style.setProperty('--list-gutter', width >= 1024 ? '40px' : '16px');
-  element.style.setProperty('--list-content-width', width >= 1380 ? '1280px' : '1080px');
-}
-
 /**
- * Switch the heading itself (including its accessible name) when the page's content box
- * has room. Both the native page and the app have already reserved space for navigation.
+ * The title follows the width inside navigation. The list gutter and column cap
+ * follow the whole page viewport, so pinning navigation doesn't change the grid.
  */
-export function useResponsivePageChrome(surface: RefObject<HTMLElement | null>, enabled: boolean) {
+export function useResponsivePageChrome(
+  surface: RefObject<HTMLElement | null>,
+  enabled: boolean,
+  pageViewport?: RefObject<HTMLElement | null>,
+) {
   const inherited = usePageChrome();
-  const [largeTitles, setLargeTitles] = useState(false);
 
   useLayoutEffect(() => {
     const element = surface.current;
-    if (!element || !enabled || typeof ResizeObserver === 'undefined') {
+    if (!element || !enabled) {
       return;
     }
-    const observer = new ResizeObserver(([entry]) => {
-      const width = entry.contentRect.width;
-      applyPageWidth(element, width);
-      setLargeTitles(width > 800);
-    });
-    observer.observe(element);
+    const viewport = pageViewport?.current ?? element.ownerDocument.documentElement;
+    const update = () => {
+      const width = viewport.clientWidth;
+      // Admin's grid breakpoints include the bezel on either side of the page.
+      const gridWidth = width + 2 * ADMIN_FRAME_BEZEL;
+      element.style.setProperty('--list-viewport-width', `${width}px`);
+      element.style.setProperty('--list-gutter', gridWidth >= 1024 ? '40px' : '16px');
+      element.style.setProperty('--list-content-width', gridWidth >= 1380 ? '1280px' : '1080px');
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
+    observer?.observe(viewport);
     return () => {
-      observer.disconnect();
-      element.style.removeProperty('--page-area-width');
+      observer?.disconnect();
+      element.style.removeProperty('--list-viewport-width');
       element.style.removeProperty('--list-gutter');
       element.style.removeProperty('--list-content-width');
     };
-  }, [surface, enabled]);
+  }, [surface, enabled, pageViewport]);
 
-  return useMemo(() => (enabled ? { largeTitles } : inherited), [enabled, largeTitles, inherited]);
+  return useMemo(() => (enabled ? { largeTitles: true } : inherited), [enabled, inherited]);
 }
 
 /*

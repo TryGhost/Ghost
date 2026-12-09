@@ -4,6 +4,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   TINYBIRD_SITE_UUID,
   currentRoute,
+  currentUserResponse,
   fakeAdminEndpoint,
   fakeAdminStats,
   fakeAnalyticsOverview,
@@ -219,6 +220,28 @@ describe('Analytics overview', () => {
       }
     },
   );
+
+  it('keeps the framed Analytics header when navigation leaves a narrow page', async () => {
+    await page.viewport(950, 800);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedAnalyticsWorld();
+    seedTopPostsViews();
+    const me = currentUserResponse();
+    me.users[0].accessibility = JSON.stringify({
+      navigation: { menu: { visible: true, mode: 'compact' } },
+    });
+    await renderAdminApp('/analytics', {
+      labs: { admin7Design: true },
+      boot: { ...webAnalyticsBootOverrides(), browseMe: { response: me } },
+    });
+
+    const title = page.getByRole('heading', { name: 'Analytics', exact: true });
+    await expect.element(title).toHaveAttribute('data-large-title');
+    const list = title.element().closest('[data-list-page="list-page"]')!;
+    await expect.element(analyticsScreen.uniqueVisitorsValue()).toHaveTextContent('250');
+    expect(list.querySelector('[title^="Active visitors"]')).toBeNull();
+    expect(title.element().closest('[data-list-page="list-page"]')).toBe(list);
+  });
 
   it('re-queries Tinybird when the date range changes', async () => {
     const { kpisApi } = seedAnalyticsWorld();

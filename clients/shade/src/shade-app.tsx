@@ -56,12 +56,7 @@ const ShadeApp: React.FC<ShadeAppProps> = ({
   // `clsx` leaves Admin's `className` as written.
   const appClassName =
     safeAreaLeft !== undefined
-      ? cn(
-          'shade',
-          SAFE_AREA_PADDING,
-
-          className,
-        )
+      ? cn('shade', SAFE_AREA_PADDING, className)
       : clsx('shade', className);
   const toasts = useOverlayToasts(overlay);
 

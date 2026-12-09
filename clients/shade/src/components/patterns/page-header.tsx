@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { ListFilter } from 'lucide-react';
-import { PageHeaderLargeTitleContext } from './page-header-large-title';
+import { PageHeaderLargeTitleContext, useListTitleFit } from './page-header-large-title';
 
 type PropsWithChildrenAndClassName = React.PropsWithChildren & {
   className?: string;
@@ -228,6 +228,9 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
   const largeTitle = React.useContext(PageHeaderLargeTitleContext);
+  const [largeHeading, setLargeHeading] = React.useState<HTMLHeadingElement | null>(null);
+  const [compact, setCompact] = React.useState<HTMLHeadingElement | null>(null);
+  useListTitleFit(largeHeading, compact);
   const registerLargeTitle = largeTitle?.registerTitle;
   React.useLayoutEffect(() => registerLargeTitle?.(), [registerLargeTitle]);
 
@@ -265,6 +268,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     return (
       <>
         <H1
+          ref={setCompact}
           aria-hidden="true"
           className={cn(
             'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
@@ -279,7 +283,9 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
             <Stack data-page-header="large-title" gap="none">
               {aboveChildren}
               <H1
+                ref={setLargeHeading}
                 className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
+                data-fit-title=""
                 data-large-title=""
                 // Inline, over Text's own line height
                 style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}

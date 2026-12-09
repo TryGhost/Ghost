@@ -49,6 +49,9 @@ export function getFloatingSidebarTiming(
       };
 }
 
+/** The desktop frame sits this far inside each side of the window. */
+export const ADMIN_FRAME_BEZEL = 8;
+
 /**
  * The capsule's distance from the viewport's top and left edges, and the gap
  * between the pinned panel and the content, in pixels.

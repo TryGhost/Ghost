@@ -105,6 +105,8 @@ const compactPageChromeClassName = [
  */
 const pinnedPageChromeClassName = '[--page-bleed-start:var(--floating-sidebar-gap)]';
 
+const largeTitleClassName =
+  'large-page-titles [--page-area-width:calc(100vw_-_2_*_var(--admin-frame-side)_-_var(--floating-sidebar-gap))]';
 // The inset is the scrollport: its padding box is what clips. It stays put
 // while the page inside it slides, so a backdrop never shows an edge.
 const backdropInsetClassName = [
@@ -231,6 +233,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   // cleanups, so on dismissal inert is cleared before the overlay's cleanup
   // restores focus — focus() on a still-inert element is a silent no-op.
   const sidebarRef = React.useRef<HTMLDivElement>(null);
+  const pageViewport = React.useRef<HTMLDivElement>(null);
   const mainRef = React.useRef<HTMLElement>(null);
   const contributorMenuRef = React.useRef<HTMLDivElement>(null);
 
@@ -285,7 +288,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
     return () => fade.cancel();
   }, [settingsNavigation]);
 
-  const pageChrome = useResponsivePageChrome(mainRef, frameMode === 'full');
+  const pageChrome = useResponsivePageChrome(mainRef, frameMode === 'full', pageViewport);
 
   // Crossing into or out of a full-screen screen inside the frame is no view
   // transition (ScreenTransitionProvider): the frame closes or opens around
@@ -404,6 +407,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             'flex-1 focus:outline-hidden',
             hasMobilePageSpacing && 'mobile-page-spacing',
             sidebarVisible ? pageChromeClassName : 'min-h-0',
+            floatingSidebar && largeTitleClassName,
             floatingSidebar &&
               (sidebarPinned ? pinnedPageChromeClassName : compactPageChromeClassName),
             isSettingsRoute && 'min-h-0',
@@ -470,6 +474,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   // the viewport: the panel's, and in the frame its bezels and the panel's.
   const page = (
     <div
+      ref={pageViewport}
       className={cn(
         'h-full w-[max(100%,calc(100vw_-_var(--side-panel-width)_-_3_*_var(--admin-frame-side)))]',
         // Keeps the page's own stacking (sticky headers are z-50) under the

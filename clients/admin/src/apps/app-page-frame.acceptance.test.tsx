@@ -42,6 +42,7 @@ async function shadeAppPage({
   listPage = false,
   inactiveList = false,
   noTitle = false,
+  episodeActions = false,
 } = {}) {
   const rootScroll = listPage && tall ? 'html { overflow-y: scroll; }' : '';
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
@@ -49,7 +50,7 @@ async function shadeAppPage({
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle })};</script>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle, episodeActions })};</script>`,
     `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}${rootScroll}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
@@ -195,6 +196,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
         const selector = '[data-large-title]';
         await expect.poll(() => inApp('rect', selector)).not.toBeNull();
         await settleTransitions();
+        await inApp('settleTitle');
         const title = (await inApp('rect', selector))!;
         await expect.poll(() => inApp('opacity', selector)).toBe(1);
         const frame = appsScreen.frame().element().getBoundingClientRect();
@@ -209,7 +211,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
       });
     }
 
-    it('collapses and restores the title as navigation takes room from an app and from Posts', async () => {
+    it('keeps a short title at its original size when the navigation pins in the app and Posts', async () => {
       await page.viewport(1050, 720);
       onTestFinished(() => page.viewport(1280, 720));
       await openApp('compact', await shadeAppPage({ listPage: true }));
@@ -218,24 +220,40 @@ describe('An app’s page beneath Admin’s chrome', () => {
         if (surface === 'Posts') {
           window.location.hash = '#/posts';
         }
-        const large = () =>
+        const height = async () =>
           surface === 'app'
-            ? inApp('rect', heading).then((rect) => rect !== null)
-            : Boolean(document.querySelector(heading));
-        await expect.poll(large).toBe(true);
+            ? (await inApp('rect', heading))?.height
+            : document.querySelector(heading)?.getBoundingClientRect().height;
+        await expect.poll(height).toBeGreaterThan(0);
+        const before = await height();
         await userEvent.keyboard('{Control>}b{/Control}');
-        await expect.poll(large).toBe(false);
-        const compactTitle = '[data-page-header="title"]';
-        if (surface === 'app') {
-          await expect.poll(() => inApp('opacity', compactTitle)).toBe(1);
-        } else {
-          await expect
-            .element(page.getByRole('heading', { name: 'Posts', exact: true }))
-            .toBeVisible();
-        }
+        await expect.poll(sidebarScreen.floatingState).toBe('pinned');
+        await settleTransitions();
+        expect(await height()).toBe(before);
         await userEvent.keyboard('{Control>}b{/Control}');
-        await expect.poll(large).toBe(true);
+        await expect.poll(sidebarScreen.floatingState).toBe('closed');
       }
+    });
+
+    it('animates a longer title just enough to fit beside its actions and restores it when room returns', async () => {
+      await page.viewport(1050, 720);
+      onTestFinished(() => page.viewport(1280, 720));
+      await openApp('compact', await shadeAppPage({ listPage: true, episodeActions: true }));
+      const title = () => inApp('rect', '[data-large-title]');
+      await expect.poll(title).not.toBeNull();
+      const before = (await title())!;
+      const transitions = await inApp('titleScaleTransitions');
+      await userEvent.keyboard('{Control>}b{/Control}');
+      await expect.poll(() => inApp('titleScaleTransitions')).toBeGreaterThan(transitions);
+      const overlaps = async () => {
+        const heading = (await title())!;
+        const actions = (await inApp('rect', '[data-page-header="actions"]'))!;
+        return heading.left + heading.width > actions.left - 1;
+      };
+      await expect.poll(overlaps).toBe(false);
+      expect((await title())!.width).toBeLessThan(before.width);
+      await userEvent.keyboard('{Control>}b{/Control}');
+      await expect.poll(async () => (await title())!.width).toBeCloseTo(before.width, 0);
     });
 
     it('keeps the compact title in classic Admin on desktop', async () => {
@@ -269,7 +287,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
       },
     );
 
-    it('hands the title to the sticky header on scroll and keeps it compact on narrow screens', async () => {
+    it('hands the title to the sticky header on scroll and uses the compact header in mobile Admin', async () => {
       await openApp('full', await shadeAppPage({ listPage: true, tall: true }));
       const heading = '[data-large-title]';
       await expect.poll(() => inApp('rect', heading)).not.toBeNull();

@@ -231,21 +231,78 @@ html.theme-switching *::after {
 [data-responsive-page='admin']:has([data-list-page='list-page']) {
   padding-inline: var(--page-safe-end, 0px);
   --list-safe-end: var(--page-safe-end, 0px);
+  --list-nav-width: var(--floating-sidebar-gap, 0px);
 }
 
 [data-responsive-page='app'] {
   --list-safe-end: var(--ghost-safe-area-inset-right, 0px);
+  --list-nav-width: max(0px, calc(var(--ghost-safe-area-inset-left, 0px) - var(--list-safe-end)));
 }
 
-/* The page's content box is inside the native navigation or the app's safe-area padding. */
-[data-responsive-page] {
-  --large-title-size: clamp(28px, calc(0.04 * var(--page-area-width) - 12px), 44px);
+/* Admin's title scale and vertical spacing. A framed list uses the whole pane
+   for its normal type size and the space beside navigation for its top margin. */
+.large-page-titles {
+  --title-viewport: var(--page-area-width);
+  --title-page-area: var(--page-area-width);
+  --title-column: var(--content-width);
+  --title-gutter: var(--page-gutter);
+}
+
+[data-responsive-page] [data-list-page='list-page'] {
+  --title-viewport: var(--list-viewport-width, 100vw);
+  --title-page-area: calc(var(--title-viewport) - var(--list-nav-width, 0px));
+  --title-column: var(--list-content-width);
+  --title-gutter: var(--list-gutter);
+}
+
+.large-page-titles,
+[data-responsive-page] [data-list-page='list-page'] {
+  --large-title-size: clamp(28px, calc(0.04 * var(--title-viewport) - 12px), 44px);
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
   --large-title-space: clamp(
-    var(--list-gutter),
-    calc((var(--page-area-width) - var(--list-content-width)) / 2 + var(--list-gutter)),
+    var(--title-gutter),
+    calc((var(--title-page-area) - var(--title-column)) / 2 + var(--title-gutter)),
     100px
   );
+}
+
+/* Keep the title's baseline as it scales. The slot clips its unscaled layout box
+   so a long heading can't add a horizontal scrollbar. */
+[data-large-title-header] [data-page-header='main']:has(.large-title-header-title) {
+  flex-wrap: wrap;
+}
+[data-large-title-header] [data-page-header='left']:has(.large-title-header-title) {
+  flex: 1 1 auto;
+  max-inline-size: 100%;
+}
+.large-title-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-fit-title] {
+  inline-size: max-content;
+  max-inline-size: var(--title-wrap-width, none);
+  scale: var(--title-scale, 1);
+  transform-origin: left center;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-fit-title]:dir(rtl) {
+  transform-origin: right center;
+}
+[data-list-page='large-title'] > :first-child {
+  overflow-x: clip;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-fit-title] {
+    transition:
+      scale 240ms ease-out,
+      font-size 240ms ease-out;
+  }
+  [data-responsive-page] [data-list-page='large-title'] {
+    transition: padding-top 240ms ease-out;
+  }
 }
 
 [data-responsive-page] .max-w-page:has([data-list-page='list-page']) {
