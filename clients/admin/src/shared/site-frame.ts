@@ -3,4 +3,4 @@
  * search need, but not navigate Admin's tab. Popups open as ordinary pages.
  */
 export const SITE_FRAME_SANDBOX =
-  'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads';
+  'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation';
