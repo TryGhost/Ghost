@@ -6,6 +6,7 @@ export const SETTINGS_SECTION_ORDER = [
   'publish-date',
   'tags',
   'access',
+  'episode',
   'excerpt',
   'authors',
   'template',

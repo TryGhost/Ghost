@@ -30,6 +30,8 @@ import type { PostCardConfig, PostType } from '@/editor/card-config';
 import { settingsFieldErrorFor } from '@/editor/session/settings-fields';
 import type { EditorSessionHandle } from '@/editor/session/use-editor-session';
 import { AccessSection } from './access-section';
+import { EpisodeSection } from '@/podcasts/episode-section';
+import { useConcept } from '@/podcasts/store';
 import { PublishDateSection } from './publish-date-section';
 import { AuthorsSection } from './authors-section';
 import { CodeInjectionSection } from './code-injection-section';
@@ -204,6 +206,7 @@ export function PostSettingsSidebar({
   const canTag = !!currentUser && !isContributorUser(currentUser);
   // The authors field is hidden from Authors and Contributors alike.
   const canCreditOthers = !!currentUser && !isAuthorOrContributor(currentUser);
+  const concept = useConcept();
   const subviews = useSubviewController();
   const [focusing, setFocusing] = useState<SettingsFieldReveal | null>(null);
 
@@ -239,6 +242,10 @@ export function PostSettingsSidebar({
     access: canManagePost ? (
       <MemoAccessSection disabled={locked && lockShown} postType={postType} session={session} />
     ) : null,
+    episode:
+      postType === 'post' && concept !== 'app' ? (
+        <EpisodeSection visibility={session.settings.visibility} />
+      ) : null,
     authors: canCreditOthers ? (
       <MemoAuthorsSection
         currentUser={currentUser}

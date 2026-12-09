@@ -1,3 +1,4 @@
+import { PODCAST_SETTINGS_KEYWORDS, getConcept } from '@/podcasts/store';
 import GhostLogo from '@/settings/assets/images/orb-pink.png';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -750,6 +751,15 @@ const Sidebar: React.FC = () => {
                     keywords={visibility.emailKeywords}
                     navid={['enable-newsletters', 'default-recipients', 'newsletters', 'mailgun']}
                     title="Newsletters"
+                    onClick={handleSectionClick}
+                  />
+                )}
+                {getConcept() !== 'app' && (
+                  <NavItem
+                    icon={<LucideIcon.Podcast />}
+                    keywords={PODCAST_SETTINGS_KEYWORDS}
+                    navid="podcasts"
+                    title="Podcasts"
                     onClick={handleSectionClick}
                   />
                 )}

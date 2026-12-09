@@ -11,6 +11,7 @@ import { searchKeywords as membershipSearchKeywords } from '@/settings/membershi
 import { searchKeywords as siteSearchKeywords } from '@/settings/site/search-keywords';
 
 import { useGlobalData } from '@/settings/providers/global-data-context';
+import { PODCAST_SETTINGS_KEYWORDS, getConcept } from '@/podcasts/store';
 import {
   type SettingsSectionVisibility,
   useSettingsSectionVisibility,
@@ -190,6 +191,13 @@ export function settingsGroupItems(
         title: 'Welcome emails',
         icon: LucideIcon.MailPlus,
         keywords: membershipSearchKeywords.memberEmails,
+      },
+      // PROTOTYPE: podcast settings, in the two core concepts.
+      getConcept() !== 'app' && {
+        navid: 'podcasts',
+        title: 'Podcasts',
+        icon: LucideIcon.Podcast,
+        keywords: PODCAST_SETTINGS_KEYWORDS,
       },
     ],
     'search-social': [

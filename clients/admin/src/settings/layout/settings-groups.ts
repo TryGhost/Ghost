@@ -60,6 +60,7 @@ export const SETTINGS_GROUPS: readonly SettingsGroupDefinition[] = [
       'emails',
       'memberemails',
       'mailgun',
+      'podcasts',
     ],
   },
   {

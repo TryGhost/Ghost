@@ -15,6 +15,8 @@ import History from '@/settings/advanced/history';
 import Integrations from '@/settings/advanced/integrations';
 import Labs from '@/settings/advanced/labs';
 import MemberEmails from '@/settings/membership/member-emails';
+import { PodcastSettingsGroup } from '@/podcasts/podcast-settings-group';
+import { useConcept } from '@/podcasts/store';
 import MigrationTools from '@/settings/advanced/migration-tools';
 import Navigation from '@/settings/site/navigation';
 import Network from '@/settings/growth/network';
@@ -43,6 +45,7 @@ import type { SettingsGroupId } from './settings-groups';
 /** The cards of one settings group, in the order its navigation lists them. */
 const SettingsGroupContent: React.FC<{ group: SettingsGroupId }> = ({ group }) => {
   const visibility = useSettingsSectionVisibility();
+  const podcastConcept = useConcept();
 
   switch (group) {
     case 'general':
@@ -94,6 +97,7 @@ const SettingsGroupContent: React.FC<{ group: SettingsGroupId }> = ({ group }) =
           {visibility.welcomeEmails && (
             <MemberEmails keywords={membershipSearchKeywords.memberEmails} />
           )}
+          {podcastConcept !== 'app' && <PodcastSettingsGroup />}
         </>
       );
     case 'search-social':

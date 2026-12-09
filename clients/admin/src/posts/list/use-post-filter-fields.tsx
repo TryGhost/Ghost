@@ -16,6 +16,7 @@ import { usePostTagValueSource } from '@/shared/filter-sources/use-post-tag-valu
 import type { FilterFieldConfig, ValueSource } from '@tryghost/shade/patterns';
 import type { PostResource } from '@/posts/list/post-resource';
 import type { User } from '@tryghost/admin-x-framework/api/users';
+import { PODCAST_FILTER_FIELD, useConcept, usePodcastState } from '@/podcasts/store';
 
 /**
  * The Shade field config for the posts/pages filter bar.
@@ -158,7 +159,7 @@ export function usePostFilterFields(
   const authorValueSource = usePostAuthorValueSource();
   const tagValueSource = usePostTagValueSource();
 
-  return buildPostFilterFields({
+  const fields = buildPostFilterFields({
     resource,
     authorValueSource,
     tagValueSource,
@@ -166,4 +167,24 @@ export function usePostFilterFields(
     isAuthorOrContributor: Boolean(currentUser && isAuthorOrContributor(currentUser)),
     params,
   });
+
+  // THROWAWAY PROTOTYPE: in "Core: in Posts" a post can belong to a podcast, so
+  // Posts gains a Podcast filter beside Tag and Author.
+  const podcastConcept = useConcept();
+  const { activeShows } = usePodcastState();
+  if (resource !== 'posts' || podcastConcept !== 'core-posts') {
+    return fields;
+  }
+  return [
+    ...fields,
+    {
+      key: PODCAST_FILTER_FIELD,
+      label: 'Podcast',
+      type: 'multiselect',
+      icon: <LucideIcon.Podcast className="size-4" />,
+      operators: IS_ANY_OF,
+      defaultOperator: TYPE_OPERATOR,
+      options: activeShows.map((show) => ({ value: show.id, label: show.name })),
+    },
+  ];
 }

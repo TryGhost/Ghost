@@ -58,6 +58,15 @@ import {
 } from './card-config';
 import { EditorHeaderActions, type OpenFlow } from './editor-header-actions';
 import { type EditorReturn, readEditorReturn } from './editor-return';
+import {
+  getAccessAppliedFor,
+  getEditorOrigin,
+  getPendingEpisodeTitle,
+  setAccessAppliedFor,
+  setEditorOrigin,
+  setPendingEpisodeTitle,
+  usePodcastState,
+} from '@/podcasts/store';
 import { EditorLoading } from './editor-loading';
 import { ScreenEntranceProvider } from '@/layout/screen-entrance-provider';
 import { useScreenEntrance } from '@/layout/screen-transition';
@@ -121,6 +130,11 @@ function EditorHeader({
   if (editorReturn) {
     backLabel = editorReturn.kind === 'analytics' ? 'Analytics' : 'Back';
   }
+  // PROTOTYPE: a post opened from one of the podcast lists goes back to that list.
+  const prototypeOrigin = !editorReturn && postType === 'post' ? getEditorOrigin() : null;
+  if (prototypeOrigin) {
+    backLabel = prototypeOrigin === '/podcasts' ? 'Podcasts' : 'Posts';
+  }
 
   return (
     <Grid
@@ -138,6 +152,18 @@ function EditorHeader({
       >
         {editorReturn ? (
           <AdminLink to={editorReturn.to} onClick={onBack}>
+            <LucideIcon.ArrowLeft />
+          </AdminLink>
+        ) : prototypeOrigin ? (
+          <AdminLink
+            to={prototypeOrigin}
+            onClick={(event) => {
+              onBack?.(event);
+              if (!event.defaultPrevented) {
+                setEditorOrigin(null);
+              }
+            }}
+          >
             <LucideIcon.ArrowLeft />
           </AdminLink>
         ) : (
@@ -214,6 +240,44 @@ function EditorContent({
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
   });
+  // PROTOTYPE: an episode opened from a list arrives with its title. Typing it in
+  // and leaving the field saves the post as a draft, so the header's status,
+  // Preview and Publish show as they do for any saved post.
+  const seededTitle = useRef<string | null>(null);
+  const {
+    title: boundTitle,
+    onTitleChange: seedTitleChange,
+    onTitleBlur: seedTitleBlur,
+  } = session.bind;
+  useEffect(() => {
+    const pending = getPendingEpisodeTitle();
+    if (record || postType !== 'post' || !pending) {
+      return;
+    }
+    setPendingEpisodeTitle(null);
+    seededTitle.current = pending;
+    seedTitleChange(pending);
+  }, [postType, record, seedTitleChange]);
+  useEffect(() => {
+    if (seededTitle.current !== null && boundTitle === seededTitle.current) {
+      seededTitle.current = null;
+      seedTitleBlur();
+    }
+  }, [boundTitle, seedTitleBlur]);
+  // PROTOTYPE: a post takes its podcast's access when the podcast is chosen, so the
+  // podcast decides who hears an episode by default and the post can still override it.
+  const { episodeShowId, show: episodeShow } = usePodcastState();
+  const episodePaidOnly = !!episodeShow.paidOnly;
+  const { editSettings } = session;
+  useEffect(() => {
+    if (postType !== 'post' || episodeShowId === getAccessAppliedFor()) {
+      return;
+    }
+    setAccessAppliedFor(episodeShowId);
+    if (episodeShowId) {
+      editSettings({ visibility: episodePaidOnly ? 'paid' : 'public', tiers: [] });
+    }
+  }, [editSettings, episodePaidOnly, episodeShowId, postType]);
   const { discardedLengths, documentFacts, flush, onDiscardingTyping } = leaseTelemetryPorts(
     session,
     leaseTelemetry,
@@ -716,6 +780,7 @@ function EditorContent({
                 cardConfig={currentCardConfig}
                 contentKey={session.contentKey}
                 dimmed={lockShown}
+                episodeVisibility={liveVisibility}
                 excerptError={settingsFieldErrorFor('custom_excerpt', session.settings)}
                 featureImage={featureImage}
                 font={editorFont.font}

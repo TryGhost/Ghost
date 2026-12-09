@@ -23,6 +23,7 @@ import type { CompletionFailure } from '@/editor/publish/completion-message';
 import type { ConfirmStatus, PublishFlow } from '@/editor/publish/use-publish-flow';
 import type { PublishFlowPost } from '@/editor/publish/flow-post';
 import type { PublishOptionsState } from '@/editor/publish/publish-options';
+import { feedSummary, usePodcastState } from '@/podcasts/store';
 
 export interface ConfirmStepProps {
   post: PublishFlowPost;
@@ -52,6 +53,8 @@ export function ConfirmStep({
   const { count } = useMembersCount(state.fullRecipientFilter, {
     requestOptions: EDITOR_REQUEST_OPTIONS,
   });
+  const podcast = usePodcastState();
+  const isEpisode = podcast.episodeShowId !== null && post.displayName === 'post';
   const publishType = confirmPublishType(captured);
   const showNewsletterName = !state.onlyDefaultNewsletter && state.newsletter?.name;
   const recipients = recipientsConfirmLabel({
@@ -118,6 +121,13 @@ export function ConfirmStep({
         ) : null}
         {captured.willPublish && captured.skipsEmail ? (
           <> It won’t be sent as a newsletter, because no recipients are selected.</>
+        ) : null}
+        {isEpisode ? (
+          <>
+            {' '}
+            The episode will go out on <strong>{podcast.show.name}</strong>:{' '}
+            {feedSummary(post.visibility, podcast.previewMinutes).toLowerCase()}.
+          </>
         ) : null}
       </Text>
 

@@ -5,6 +5,7 @@ import { useEmailSendingStatus, useRetryEmail } from '@tryghost/admin-x-framewor
 import { postEmailResponseSchema, publishedPostCountResponseSchema } from './api-response-schemas';
 import { LimitCheckError, createPublishOptions } from './publish-options';
 import { reportPublishFailure } from './report-publish-failure';
+import { isEmailFaked } from '@/podcasts/store';
 import {
   CompletionFailureError,
   DROPPED_MESSAGE,
@@ -28,6 +29,15 @@ import type {
   PublishUserInput,
 } from './publish-options';
 import type { SaveCompletion } from '@/editor/engine/save-engine';
+
+/** PROTOTYPE: the same publish or schedule, with nothing left that would send an email. */
+function withoutEmail<T extends { options: object }>(command: T): T {
+  const options: Record<string, unknown> = { ...command.options };
+  delete options.emailOnly;
+  delete options.newsletter;
+  delete options.emailSegment;
+  return { ...command, options };
+}
 
 export type PublishStep = 'options' | 'confirm' | 'complete' | 'email-error';
 export type ConfirmStatus = 'idle' | 'running' | 'success' | 'failure';
@@ -599,7 +609,11 @@ export function usePublishFlow({
 
     setPublishInFlight(true);
     try {
-      completion = await dispatch(command);
+      // PROTOTYPE: with no real email sending, the post is published or scheduled
+      // without its email, and the flow still reports the email as sent.
+      completion = await dispatch(
+        isEmailFaked() && 'options' in command ? withoutEmail(command) : command,
+      );
     } catch (error) {
       if (activeRef.current) {
         publishRunningRef.current = false;

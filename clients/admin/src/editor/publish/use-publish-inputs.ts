@@ -1,3 +1,4 @@
+import { setEmailFaked } from '@/podcasts/store';
 import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useBrowseNewsletters } from '@tryghost/admin-x-framework/api/newsletters';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
@@ -107,10 +108,14 @@ export function assemblePublishInputs(boundaryData: {
     stringSetting(settings, 'mailgun_base_url'),
   );
 
+  setEmailFaked(!(configuredInSettings || configData.config.mailgunIsConfigured === true));
+
   return {
     site: {
       membersEnabled: stringSetting(settings, 'members_signup_access') !== 'none',
-      mailgunConfigured: configuredInSettings || configData.config.mailgunIsConfigured === true,
+      // PROTOTYPE: email always reads as set up, so an episode can be shown going out
+      // as a newsletter. Where it is not really set up, the publish drops the email.
+      mailgunConfigured: true,
       editorDefaultEmailRecipients: defaultRecipients.data,
       editorDefaultEmailRecipientsFilter: stringSetting(
         settings,

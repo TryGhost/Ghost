@@ -32,8 +32,9 @@ import type {
   PublishType,
 } from '@/editor/publish/publish-options';
 import type { PublishFlowPost } from '@/editor/publish/flow-post';
+import { feedSummary, usePodcastState } from '@/podcasts/store';
 
-type Section = 'publishType' | 'emailRecipients' | 'publishAt';
+type Section = 'publishType' | 'emailRecipients' | 'podcastFeed' | 'publishAt';
 
 export interface OptionsStepProps {
   post: PublishFlowPost;
@@ -116,6 +117,10 @@ export function OptionsStep({
   onRetryLimits,
 }: OptionsStepProps) {
   const [openSection, setOpenSection] = useState<Section | null>(null);
+  // PROTOTYPE: the podcast feed as a third destination.
+  const podcast = usePodcastState();
+  const isEpisode = podcast.episodeShowId !== null && post.displayName === 'post';
+  const gated = !!post.visibility && post.visibility !== 'public';
   // A schedule typed but refused keeps the writer here rather than reviewing the time held.
   const refusedEntry = useRefusedEntry();
   const toggle = (section: Section) => () =>
@@ -228,6 +233,33 @@ export function OptionsStep({
               .join(' ')}
             disabled
           />
+        ) : null}
+
+        {isEpisode ? (
+          <PublishSetting
+            icon={<LucideIcon.Podcast className="size-4" />}
+            open={openSection === 'podcastFeed'}
+            testId="publish-setting-podcast-feed"
+            title={
+              <>
+                Episode {podcast.episodeNumber} of {podcast.show.name}
+                <span className="font-normal text-text-secondary">
+                  {' · '}
+                  {gated ? 'private feed' : 'public feed'}
+                </span>
+              </>
+            }
+            onToggle={toggle('podcastFeed')}
+          >
+            <Stack gap="sm">
+              <Text size="sm">{feedSummary(post.visibility, podcast.previewMinutes)}.</Text>
+              <Text size="sm" tone="secondary">
+                {gated
+                  ? 'Members who have added their private feed get the full episode in their podcast app. Everyone else gets the preview and a link to subscribe.'
+                  : 'Everyone following the show in Apple Podcasts, Spotify or any other app gets the full episode.'}
+              </Text>
+            </Stack>
+          </PublishSetting>
         ) : null}
 
         <PublishSetting
