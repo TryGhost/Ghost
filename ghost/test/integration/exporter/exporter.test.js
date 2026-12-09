@@ -98,6 +98,8 @@ describe('Exporter', function () {
       'post_gift_links',
       'post_revisions',
       'posts',
+      'posts_metafield_values',
+      'posts_metafields',
       'posts_authors',
       'posts_meta',
       'posts_products',

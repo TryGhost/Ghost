@@ -41,6 +41,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     './server/auth': { isBetterAuth },
     './server/services/gift-links': { default: giftLinks },
     './server/services/members-metafields': { init() {} },
+    './server/services/posts-metafields': { default: { init() {} } },
     './server/services/app-installations': { default: appInstallations },
     './server/services/export-requests': { default: exportRequests },
     './server/services/invites': { default: invites },

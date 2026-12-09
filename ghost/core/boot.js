@@ -175,6 +175,9 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   memberMetafieldsService.init();
   debug('End: Member Metafields Service');
 
+  const postsMetafields = require('./server/services/posts-metafields').default;
+  await postsMetafields.init();
+
   // App installations service: knex-backed, wired once the DB is ready.
   debug('Begin: App Installations Service');
   const appInstallationsService = require('./server/services/app-installations').default;

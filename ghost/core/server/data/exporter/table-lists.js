@@ -57,6 +57,8 @@ const BACKUP_TABLES = [
   'members_subscription_created_events',
   'members_newsletters',
   'members_metafield_values',
+  'posts_metafield_values',
+  'posts_metafields',
   'mentions',
   'comments',
   'comment_likes',

@@ -206,6 +206,64 @@ const schema = {
     '@@INDEXES@@': [['type', 'status', 'updated_at']],
     '@@UNIQUE_CONSTRAINTS@@': [['slug', 'type']],
   },
+  // Throwaway spike: posts as a second resource with metafields, shaped like the members tables
+  // minus what only members have (a per-field member level and port bindings).
+  posts_metafields: {
+    id: { type: 'string', maxlength: 24, nullable: false, primary: true },
+    namespace: { type: 'string', maxlength: 191, nullable: false, pattern: '^[a-z0-9_]+$' },
+    key: { type: 'string', maxlength: 191, nullable: false, pattern: '^[a-z0-9_]+$' },
+    name: { type: 'string', maxlength: 191, nullable: false },
+    type: {
+      type: 'string',
+      maxlength: 50,
+      nullable: false,
+      validations: {
+        isIn: [['short_text', 'long_text', 'list', 'address', 'phone']],
+      },
+    },
+    settings: { type: 'text', maxlength: 16777215, fieldtype: 'medium', nullable: true },
+    status: {
+      type: 'string',
+      maxlength: 50,
+      nullable: false,
+      defaultTo: 'active',
+      validations: { isIn: [['active', 'archived']] },
+    },
+    sort_order: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
+    created_at: { type: 'dateTime', nullable: false },
+    updated_at: { type: 'dateTime', nullable: true },
+    '@@UNIQUE_CONSTRAINTS@@': [
+      ['namespace', 'key'],
+      ['namespace', 'name'],
+    ],
+  },
+  posts_metafield_values: {
+    metafield_namespace: { type: 'string', maxlength: 191, nullable: false },
+    metafield_key: { type: 'string', maxlength: 191, nullable: false },
+    post_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: false,
+      references: 'posts.id',
+      cascadeDelete: true,
+    },
+    path: { type: 'string', maxlength: 191, nullable: false, defaultTo: '' },
+    value_text: { type: 'text', maxlength: 65535, nullable: false },
+    written_by_type: { type: 'string', maxlength: 50, nullable: false },
+    written_by_id: { type: 'string', maxlength: 24, nullable: true },
+    created_at: { type: 'dateTime', nullable: false },
+    updated_at: { type: 'dateTime', nullable: true },
+    '@@PRIMARY_KEY@@': ['metafield_namespace', 'metafield_key', 'path', 'post_id'],
+    '@@INDEXES@@': [['post_id']],
+    '@@FOREIGN_KEYS@@': [
+      {
+        columns: ['metafield_namespace', 'metafield_key'],
+        references: { table: 'posts_metafields', columns: ['namespace', 'key'] },
+        constraintName: 'posts_metafield_values_metafield_foreign',
+        cascadeDelete: true,
+      },
+    ],
+  },
   posts_meta: {
     id: { type: 'string', maxlength: 24, nullable: false, primary: true },
     post_id: {

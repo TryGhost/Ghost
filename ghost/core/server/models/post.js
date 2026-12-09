@@ -23,6 +23,11 @@ const { setIsRoles } = require('./role-utils');
 const { filterNamesSegment } = require('../services/segments/models');
 const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
+const { POSTS_RESOURCE } = require('../services/posts-metafields/resource');
+const {
+  createMetafieldsFilterTransformer,
+  metafieldsRelation,
+} = require('../services/members-metafields/metafields/filter');
 const { alias, aliasWith, builder: f, defaultTo, enforce } = require('../lib/filters');
 
 let segmentBindings;
@@ -354,6 +359,7 @@ Post = ghostBookshelf.Model.extend(
 
     filterRelations: function filterRelations() {
       return {
+        metafields: metafieldsRelation(POSTS_RESOURCE),
         tags: {
           tableName: 'tags',
           type: 'manyToMany',
@@ -1257,7 +1263,14 @@ Post = ghostBookshelf.Model.extend(
     },
   },
   {
-    filterTransforms: [primaryTag, primaryAuthor, relationKeys, publishedForPublic, postsByDefault],
+    filterTransforms: [
+      primaryTag,
+      primaryAuthor,
+      createMetafieldsFilterTransformer(),
+      relationKeys,
+      publishedForPublic,
+      postsByDefault,
+    ],
 
     allowedFormats: ['mobiledoc', 'lexical', 'html', 'plaintext'],
 
