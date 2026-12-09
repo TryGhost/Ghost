@@ -97,8 +97,8 @@ service.
   Two Ghost processes can start together for one site and share its database:
   startup work (a `boot.js` step, a root's `create` or `start`, a legacy
   `init()`, a recurring job) that writes, calls an external service, sends or
-  schedules must be correct when both run it at once. An in-memory flag does
-  not guard it.
+  schedules must be correct when both run it at once. See
+  [startup work](ghost/core/server/services/README.md#startup-work-and-boot-order).
   Before adding an import, check the
   [dependency rules](docs/practices/dependencies.md).
 - **Shared modules:** follow [`ghost/shared/README.md`](ghost/shared/README.md)
