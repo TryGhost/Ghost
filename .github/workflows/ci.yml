@@ -191,13 +191,14 @@ jobs:
               - 'tools/scripts/lib/**'
               - 'tools/scripts/test/check-contracts.test.ts'
               - '.github/workflows/ci.yml'
-            # Workspaces in Ghost's production closure that core leaves out;
-            # with core, what job_pack builds the Ghost-CLI archive from.
+            # packages/ and contracts/ hold workspaces in Ghost's production
+            # closure that core leaves out; with core, job_pack's inputs.
             pack:
               - 'packages/**'
               - 'contracts/**'
               - '!**/test/**'
               - '!**/*.md'
+              - '!**/*.mdx'
             core:
               - *shared
               - '!.github/CODEOWNERS'
