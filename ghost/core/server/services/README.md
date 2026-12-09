@@ -651,10 +651,6 @@ database, calls an external service, sends or schedules must be correct when
 two processes run it at once, whether it sits in `create`, a `start` hook, an
 `init()` function, a recurring job, or code those call. A module variable or
 other in-memory flag does not guard it, because each process has its own.
-[Stripe's webhook manager](stripe/README.md#webhook-manager) and scheduling's
-[queue rebuilds](../adapters/scheduling/README.md#queue-rebuilds) describe how
-two existing steps handle it. Each has a limit: row locks exist only on MySQL,
-not SQLite, and a scheduler dedupes on a key only when its adapter declares it.
 
 Initialize a root after everything its `create` callback and `start` hook
 read. Say what it needs in a comment above `defineService` and keep that order
