@@ -161,6 +161,22 @@ export class GiftDeliveryService {
     return { recipientEmail: delivery.recipientEmail, scheduledAt: delivery.scheduledAt };
   }
 
+  // Tells the buyer when a scheduled gift email is going out more than an
+  // hour after the time they picked.
+  private async notifyBuyerOfLateDelivery(delivery: GiftDeliveryData, gift: Gift): Promise<void> {
+    const lateBy = delivery.scheduledAt ? Date.now() - delivery.scheduledAt.getTime() : 0;
+    if (lateBy < 60 * 60 * 1000 || !gift.buyerEmail || !gift.expiresAt) {
+      return;
+    }
+
+    await this.deps.giftEmailService.sendDeliveryFailureNotification({
+      buyerEmail: gift.buyerEmail,
+      recipientEmail: delivery.recipientEmail,
+      token: gift.token,
+      expiresAt: gift.expiresAt,
+    });
+  }
+
   async recoverPending(batchSize = 1000): Promise<GiftDeliveryRecoveryResult> {
     const result: GiftDeliveryRecoveryResult = {
       sentCount: 0,
@@ -187,6 +203,7 @@ export class GiftDeliveryService {
           const { delivery, gift } = deliveries[nextIndex];
           nextIndex += 1;
           try {
+            await this.notifyBuyerOfLateDelivery(delivery, gift);
             const deliveryResult = await this.send(delivery.id, gift);
             result[`${deliveryResult}Count`] += 1;
           } catch (err) {
