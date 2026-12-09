@@ -7,7 +7,7 @@ const isObject = require('lodash/isObject');
 const isEqual = require('lodash/isEqual');
 const merge = require('lodash/merge');
 const get = require('lodash/get');
-const { memoize } = require('#support/functions');
+const { memoize } = require('#support/memo');
 
 class I18n {
   /**

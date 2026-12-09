@@ -1372,7 +1372,7 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'framework/support/src/errors/index.ts',
     'framework/support/build/errors/index.js',
     'framework/support/src/objects/index.ts',
-    'framework/support/src/security/index.ts',
+    'framework/support/src/crypto/index.ts',
     'ghost/core/server/lib/member-signup-contexts.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',

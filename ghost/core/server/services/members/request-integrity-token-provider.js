@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { timingSafeStringEqual } = require('#support/security');
+const { timingSafeStringEqual } = require('#support/crypto');
 
 class RequestIntegrityTokenProvider {
   #themeSecret;

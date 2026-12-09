@@ -97,7 +97,7 @@ const serviceDependencyAllowlist = [
   '^#support/time$|^framework/support/(src|build)/time/index\\.(ts|js)$', // Support's time helpers: the current Unix time and calendar dates in IANA timezones.
   '^#support/errors$|^framework/support/(src|build)/errors/index\\.(ts|js)$', // Support's error helpers: turning any thrown value into an Error, and throwing for a value its type rules out.
   '^#support/objects$|^framework/support/(src|build)/objects/index\\.(ts|js)$', // Support's object helpers: flat camelCase and snake_case key mapping, and freezing a plain-data tree.
-  '^#support/security$|^framework/support/(src|build)/security/index\\.(ts|js)$', // Support's constant-time string comparison.
+  '^#support/crypto$|^framework/support/(src|build)/crypto/index\\.(ts|js)$', // Support's constant-time string comparison.
   '^ghost/core/server/lib/member-signup-contexts\\.ts$', // Member signup context constants and one predicate.
   '^ghost/core/server/lib/slug\\.ts$', // What a slug is, and minting slugs people type, such as custom field keys and segment slugs, from names; no application instances.
   '^ghost/core/server/lib/filters/index\\.ts$', // Parses filter text, rewrites the parsed filter with caller-supplied steps and compiles it onto the caller's query builder; no application instances or I/O.

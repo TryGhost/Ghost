@@ -30,11 +30,11 @@ same package exports.
 | ------------- | ------------------------------------------------------------------------------------------------------------ |
 | `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`               |
 | `collections` | `AutoFillingMap`                                                                                             |
+| `crypto`      | `timingSafeStringEqual()`                                                                                    |
 | `errors`      | `errify()`, `unreachable()`                                                                                  |
-| `functions`   | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
+| `memo`        | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
 | `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                       |
 | `objects`     | `camelKeys()`, `snakeKeys()`, `deepFreeze()`; types `CamelKeys`, `SnakeKeys`, `CamelToSnake`, `SnakeToCamel` |
-| `security`    | `timingSafeStringEqual()`                                                                                    |
 | `service`     | `defineService()`; type `ServiceLifecycle`                                                                   |
 | `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()`     |
 
@@ -69,6 +69,15 @@ missing value with `compute(key)` on first use, like the
 that its creator owns: `delete()` and `clear()` invalidate entries, and
 consumers can be typed as `ReadonlyMap`.
 
+### Crypto
+
+`timingSafeStringEqual(expected, provided)` compares a value the caller
+computed, such as an HMAC digest, with one from a request, without the time it
+takes revealing how much of it matched. A `provided` value that is not a
+string, such as a repeated query parameter that arrives as an array, never
+matches. Strings of different lengths return `false` at once: the values it
+is meant for have a fixed, public length.
+
 ### Errors
 
 `errify(value)` turns a caught value into an `Error`. It returns an `Error` as
@@ -84,7 +93,7 @@ the union fails to compile. At runtime it throws an `InternalServerError` that
 names `what` and shows the value. If showing the value throws, that error is
 thrown instead.
 
-### Functions
+### Memo
 
 `memoize(compute, key, { max })` memoizes a pure function of immutable
 arguments against the string `key(...args)` returns. It keeps at most `max`
@@ -111,15 +120,6 @@ types can differ from the runtime keys.
 `deepFreeze(value)` freezes a plain-data tree in place and returns it typed
 read-only. A subtree that is already frozen is left as it is, children
 included.
-
-### Security
-
-`timingSafeStringEqual(expected, provided)` compares a value the caller
-computed, such as an HMAC digest, with one from a request, without the time it
-takes revealing how much of it matched. A `provided` value that is not a
-string, such as a repeated query parameter that arrives as an array, never
-matches. Strings of different lengths return `false` at once: the values it
-is meant for have a fixed, public length.
 
 ### Time
 
