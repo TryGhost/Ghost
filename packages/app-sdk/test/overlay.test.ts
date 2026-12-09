@@ -496,9 +496,12 @@ describe('the overlay', () => {
     await vi.waitFor(() => expect(overlayWindow.document.activeElement).toBe(button));
 
     // As Firefox and WebKit do with focus moved into a frame that has only just become visible.
+    // Then paint: run every frame queued so far, and the frames they queue. Focusing the
+    // overlay's window can queue another refocus, so the count isn't fixed.
     button?.blur();
-    frames.shift()?.(0);
-    frames.shift()?.(0);
+    while (frames.length > 0) {
+      frames.shift()?.(0);
+    }
 
     expect(overlayWindow.document.activeElement).toBe(button);
     hold.setOpen(false);
