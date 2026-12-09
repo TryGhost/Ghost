@@ -408,6 +408,74 @@
       ],
     },
 
+    // Test, lint, format and type-definition tooling never ships in Ghost's
+    // runtime code, so a green CI run is enough to merge it, and it doesn't
+    // need one PR (one ~200 runner-minute CI run and one production deploy)
+    // per update. Over six weeks these were 35 of 168 Renovate PRs. One
+    // weekend PR takes the week's non-major updates together. Majors keep
+    // their own PRs and dashboard approval. Trade-off: one update that needs
+    // a fix holds the whole group until someone fixes or drops it.
+    //
+    // Placed after the pairing and Lint stack rules so it takes their
+    // non-major updates (the jest/supertest/sinon pairs move together here);
+    // the type packages whose runtime ships keep pairing with it. Before the
+    // react17/tailwind3 catalog rules, so those lanes keep their own PRs.
+    // Overrides stay out: they change resolution workspace-wide and need
+    // review.
+    {
+      description: 'Weekly group for non-major test, lint and type tooling updates',
+      matchDatasources: ['npm'],
+      matchDepTypes: ['!pnpm.overrides'],
+      matchUpdateTypes: ['minor', 'patch'],
+      matchPackageNames: [
+        // Test runners and helpers
+        'vitest',
+        '@vitest/**',
+        'vitest-browser-react',
+        '@playwright/test',
+        'playwright',
+        '@testing-library/**',
+        'msw',
+        'nock',
+        'jest',
+        'supertest',
+        'sinon',
+        // Type definitions
+        '@types/**',
+        '!@types/react',
+        '!@types/react-dom',
+        '!@types/express',
+        '!@types/dockerode',
+        '!@types/nodemailer',
+        // Lint and format
+        'eslint',
+        '@eslint/**',
+        'eslint-plugin-*',
+        '!eslint-plugin-storybook',
+        'typescript-eslint',
+        '@typescript-eslint/**',
+        'globals',
+        'oxlint',
+        'oxfmt',
+        '@oxlint/**',
+        'prettier',
+        'stylelint',
+        'html-validate',
+        'markdownlint-cli2',
+        'remark-cli',
+        'remark-validate-links',
+        // Repo checks and hooks
+        'knip',
+        'dependency-cruiser',
+        'lint-staged',
+        'shell-quote',
+        'secretlint',
+        '@secretlint/**',
+      ],
+      groupName: 'Test and lint tooling',
+      schedule: ['* * * * 0,6'],
+    },
+
     // Split the broad shared TryGhost group into smaller logical lanes so
     // failures in one area (e.g. email rendering) don't block unrelated
     // internal package updates from merging.
