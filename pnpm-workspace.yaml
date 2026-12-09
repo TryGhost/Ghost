@@ -184,7 +184,7 @@ catalog:
   jiti: 2.7.0
   jose: 6.3.0
   js-yaml: 4.3.2
-  jsdom: 30.0.1
+  jsdom: 30.1.3
   jsonc-parser: 3.3.1
   jsonrepair: 3.15.0
   inquirer: 14.3.2
