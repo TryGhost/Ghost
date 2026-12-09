@@ -51,12 +51,14 @@ a document, a test's name or the PR description. Confirm that:
 
 - the diff from the reviewed head to the new head changes only the wording the
   verdict named, and nothing that runs;
-- each statement the verdict named is now true of the code, and so is the rest
-  of the PR description if the fix edited it.
+- the fix resolves each blocking finding for the reason the verdict gave, and
+  each statement it named is now true of the code;
+- the PR description, which that diff does not show, is still true of the code
+  if the fix edited it.
 
 Then report the PR with both heads: the one the council reviewed and the one
-you checked. A fix that leaves a named statement untrue goes back to whoever
-made it. A fix that changes anything else needs a new pair.
+you checked. A fix that leaves a blocking finding unresolved goes back to
+whoever made it. A diff that changes anything else needs a new pair.
 
 ## Review as a council member
 
