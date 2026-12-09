@@ -328,7 +328,7 @@ describe('Unit: frontend/services/llms/service', function () {
       return browsePosts(options);
     };
 
-    const service = createService({ api });
+    const service = createService({ api, urlUtils: createSubdirUrlUtils() });
 
     const llmsFullTxt = await service.getLlmsFullTxt();
 
@@ -336,7 +336,10 @@ describe('Unit: frontend/services/llms/service', function () {
     assert.match(llmsFullTxt, /### Post 499/);
     assert.doesNotMatch(llmsFullTxt, /### Post 500/);
     assert.match(llmsFullTxt, /Includes the latest 500 public posts/);
-    assert.match(llmsFullTxt, /Use `\/sitemap\.xml` for the complete archive of public content/);
+    assert.match(
+      llmsFullTxt,
+      /Use `\/blog\/sitemap\.xml` for the complete archive of public content/,
+    );
   });
 
   it('computes fresh output on every call (no cache)', async function () {
@@ -603,24 +606,6 @@ describe('Unit: frontend/services/llms/service', function () {
 
     assert.match(llmsFullTxt, /Truncated after 5 MiB\. Use `\/blog\/sitemap\.xml`/);
     assert.ok(Buffer.byteLength(llmsFullTxt, 'utf8') <= 1024);
-  });
-
-  it('points the recent posts footer at the sitemap under the subdirectory', async function () {
-    const posts = Array.from({ length: 501 }, (_, index) => ({
-      id: `post-${index}`,
-      title: `Post ${index}`,
-      slug: `post-${index}`,
-      plaintext: `Post ${index} body`,
-      type: 'post',
-    }));
-    const urlMap = Object.fromEntries(
-      posts.map((post) => [post.id, `https://example.com/blog/${post.slug}/`]),
-    );
-    const service = createService({ posts, urlMap, urlUtils: createSubdirUrlUtils() });
-
-    const llmsFullTxt = await service.getLlmsFullTxt();
-
-    assert.match(llmsFullTxt, /Includes the latest 500 public posts\. Use `\/blog\/sitemap\.xml`/);
   });
 
   it('includes the .md discoverability line in llms-full.txt', async function () {
