@@ -2,7 +2,7 @@ import React from 'react';
 
 interface KeyboardSelectionProps<T> {
     items: T[];
-    getItem: (item: T, selected: boolean, onMouseOver?: () => void, scrollIntoView?: boolean) => React.ReactNode;
+    getItem: (item: T, selected: boolean) => React.ReactNode;
     onSelect: (item: T) => void;
     defaultSelected?: T;
 }
