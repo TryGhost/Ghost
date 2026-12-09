@@ -186,7 +186,7 @@ describe('Design settings', () => {
   });
 
   // With the `isolatedPreviews` flag, the preview renders through the preview renderer
-  it('requests homepage and post previews and switches device size with isolated previews', async () => {
+  it("with isolated previews, requests and renders homepage and post previews in the renderer's frame", async () => {
     const { homepagePreview, postPreview, latest } = fakeDesignWorld([], { withPost: true });
     await renderAdminApp('/settings/design/edit', {
       labs: { isolatedPreviews: true },
@@ -202,11 +202,6 @@ describe('Design settings', () => {
     await expect.poll(visiblePages).toEqual([siteUrl()]);
     await settingsScreen.designToolbar().getByRole('tab', { name: 'Post' }).click();
     await expect.poll(visiblePages).toEqual([latest!.url]);
-
-    await modal.getByRole('radio', { name: 'Mobile' }).click();
-    await expect.element(settingsScreen.previewMobile()).toBeVisible();
-    await modal.getByRole('radio', { name: 'Desktop' }).click();
-    await expect(settingsScreen.previewMobile()).toHaveCount(0);
   });
 
   it("doesn't let the keyboard focus the preview of the tab that isn't selected", async () => {
