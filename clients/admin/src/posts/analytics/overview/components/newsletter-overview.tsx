@@ -1,3 +1,10 @@
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+} from '@/shared/analytics/compact-data-list';
 import React, { useMemo } from 'react';
 import PendingSendEmpty from '@/posts/analytics/email-sending-status/pending-send-empty';
 import {
@@ -8,15 +15,10 @@ import {
   CardHeader,
   CardTitle,
   type ChartConfig,
-  DataList,
-  DataListBar,
-  DataListBody,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   Separator,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
 import { KpiCardHeader, KpiCardHeaderLabel, KpiCardHeaderValue } from '@tryghost/shade/patterns';

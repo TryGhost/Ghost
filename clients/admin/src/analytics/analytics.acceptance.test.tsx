@@ -143,6 +143,47 @@ describe('Analytics overview', () => {
     await expect.element(analyticsScreen.mrrValue()).toHaveTextContent(/^\$0$/);
   });
 
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [390, false],
+    [1440, true],
+    [1440, false],
+  ] as const)(
+    'keeps Top posts spacing consistent at %spx (mobile flag: %s)',
+    async (width, mobile) => {
+      await page.viewport(width, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedAnalyticsWorld();
+      seedTopPostsViews();
+      await renderAdminApp('/analytics', {
+        labs: { admin7Mobile: mobile, admin7Design: false },
+        boot: webAnalyticsBootOverrides(),
+      });
+      const card = analyticsScreen.topPostsCard();
+      await expect.element(card).toHaveTextContent('A Popular Post');
+      const action = card.getByRole('button', { name: /^A Popular Post/ }).element();
+      const row = action.closest('.group')!;
+      const header = card.element().firstElementChild!;
+      const metric = card
+        .getByRole('link', { name: 'Web traffic', exact: true })
+        .element()
+        .querySelector('[id$="-web-value"]')!;
+      const compact = mobile && width < 640;
+      expect(getComputedStyle(header).paddingLeft).toBe(compact ? '16px' : '24px');
+      expect(getComputedStyle(row).paddingTop).toBe(compact ? '8px' : '16px');
+      expect(getComputedStyle(row).paddingBottom).toBe(compact ? '0px' : '16px');
+      expect(getComputedStyle(metric).paddingRight).toBe(compact ? '0px' : '8px');
+      if (compact) {
+        expect(
+          Math.abs(metric.getBoundingClientRect().right - row.getBoundingClientRect().right),
+        ).toBeLessThan(1);
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+      }
+    },
+  );
+
   it.each([false, true])(
     'renders the seeded KPIs and top posts with admin7Design %s',
     async (admin7Design) => {
@@ -290,6 +331,73 @@ describe('Analytics overview', () => {
 });
 
 describe('Analytics web traffic', () => {
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [1440, false],
+    [1440, true],
+    [390, false],
+  ] as const)('fits traffic lists at %spx (mobile: %s)', async (width, mobile) => {
+    await page.viewport(width, 1000);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedAnalyticsWorld();
+    seedTopPostsViews();
+    fakeTinybirdPipe(
+      'api_top_sources',
+      Array.from({ length: 12 }, (_, i) => ({
+        source:
+          i === 0 ? 'A newsletter with a particularly long source name' : `Example source ${i}`,
+        visits: 100 - i * 3,
+      })),
+    );
+    fakeTinybirdPipe(
+      'api_top_locations',
+      ['US', 'GB', 'DE', 'CA', 'FR', 'AU', 'JP', 'NL', 'NZ', 'AE', 'ZA', 'KR'].map(
+        (location, i) => ({ location, visits: 100 - i * 3 }),
+      ),
+    );
+    fakeAdminStats.topContent(
+      Array.from({ length: 7 }, (_, i) => ({
+        pathname: `/post-${i}/`,
+        title:
+          i === 0
+            ? 'A particularly long post title that should wrap comfortably on a small screen'
+            : `Example post ${i}`,
+        visits: 100 - i * 3,
+        post_id: LATEST_POST_ID,
+        post_type: 'post',
+      })),
+    );
+    await renderAdminApp('/analytics/web', {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Mobile: mobile, admin7Design: false },
+    });
+    for (const id of ['top-content-card', 'top-sources-card', 'visitors-card']) {
+      const card = page.getByTestId(id);
+      await expect.element(card).toBeVisible();
+      await expect
+        .poll(() => card.element().querySelectorAll('[data-type="value-perc"]').length)
+        .toBeGreaterThan(0);
+      const percentage = card.element().querySelector('[data-type="value-perc"]')!;
+      if (mobile && width < 1024) {
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+        expect(getComputedStyle(percentage).display).toBe('none');
+      } else {
+        expect(getComputedStyle(percentage).visibility).toBe('hidden');
+        expect(getComputedStyle(percentage).opacity).toBe('0');
+      }
+    }
+    const sources = page.getByTestId('top-sources-card');
+    await sources.getByRole('button', { name: 'View all', exact: true }).click();
+    const sheet = page.getByRole('dialog');
+    await expect.element(sheet).toHaveTextContent('Example source 11');
+    await expect.element(sheet).toHaveClass(mobile && width <= 800 ? 'border-t' : 'border-l');
+    if (mobile && width < 1024) {
+      expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
+    }
+  });
+
   it('stays on the Web route while settings load, then renders seeded analytics', async () => {
     const boot = webAnalyticsBootOverrides();
     const settings = boot.browseSettings?.response;
@@ -468,6 +576,170 @@ describe('Analytics web traffic', () => {
 });
 
 describe('Analytics growth', () => {
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [1440, true],
+    [320, false],
+    [1440, false],
+    [390, false],
+  ] as const)(
+    'keeps Growth metrics and sorting accessible at %spx (mobile flag: %s)',
+    async (width, mobile) => {
+      await page.viewport(width, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedAnalyticsWorld();
+      fakeAdminStats.topPosts([
+        {
+          post_id: LATEST_POST_ID,
+          attribution_url: '/attack-of-the-clones/',
+          attribution_type: 'post',
+          attribution_id: LATEST_POST_ID,
+          title: 'A longer post title that still leaves room for every growth metric',
+          free_members: 30,
+          paid_members: 5,
+          mrr: 500,
+          published_at: `${daysAgo(3)}T10:00:00.000Z`,
+        },
+      ]);
+      const sources = fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, {
+        stats: Array.from({ length: 21 }, (_, i) => ({
+          source: `Source ${i + 1}`,
+          signups: 30,
+          paid_conversions: 5,
+          mrr: 500,
+        })),
+        meta: {},
+      });
+      await renderAdminApp('/analytics/growth', {
+        boot: webAnalyticsBootOverrides(),
+        labs: { admin7Mobile: mobile, admin7Design: false },
+      });
+      const card = analyticsScreen.topContentCard();
+      await expect.element(card).toHaveTextContent('A longer post title');
+      const publishedPrefix = card.getByText('Published on', { exact: true });
+      if (mobile && width < 1440) {
+        await expect.element(publishedPrefix).not.toBeVisible();
+      } else {
+        await expect.element(publishedPrefix).toBeVisible();
+      }
+
+      if (mobile) {
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+      }
+      if (mobile && width < 400) {
+        const trigger = card.getByRole('button', { name: 'Sort growth' });
+        const triggerElement = trigger.element();
+        await trigger.click();
+        const sheet = page.getByRole('dialog', { name: 'Sort growth' });
+        await expect
+          .poll(() => getComputedStyle(triggerElement).backgroundColor)
+          .toBe('rgba(0, 0, 0, 0)');
+        const selectedOption = sheet.getByRole('button', { name: 'Most free members' });
+        await selectedOption.hover();
+        expect(getComputedStyle(selectedOption.element()).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+
+        await sheet.getByRole('button', { name: 'Most paid members' }).click();
+        expect(sheet).not.toBeInTheDocument();
+      } else if (mobile && width === 820) {
+        const trigger = card.getByRole('combobox', { name: 'Sort growth' });
+        const triggerElement = trigger.element();
+        await trigger.click();
+        await expect
+          .poll(() => getComputedStyle(triggerElement).backgroundColor)
+          .toBe('rgba(0, 0, 0, 0)');
+        await page.getByRole('option', { name: 'Most paid members' }).click();
+      } else {
+        expect(card.getByRole('combobox', { name: 'Sort growth' })).not.toBeInTheDocument();
+        await card.getByRole('button', { name: 'Paid members', exact: true }).click();
+      }
+      await card.getByRole('tab', { name: 'Sources', exact: true }).click();
+      await expect.element(card).toHaveTextContent('Source 1');
+      await expect
+        .poll(() =>
+          sources.requests.some(
+            ({ url }) => new URL(url).searchParams.get('order') === 'paid_conversions desc',
+          ),
+        )
+        .toBe(true);
+      if (mobile) {
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+      }
+      await card.getByRole('button', { name: 'View all' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Top sources' });
+      await expect.element(dialog).toHaveTextContent('Source 21');
+      if (width >= 1024) {
+        expect(getComputedStyle(dialog.element().querySelector('thead')!).display).toBe(
+          'table-header-group',
+        );
+        expect(getComputedStyle(dialog.element().querySelector('tbody tr')!).display).toBe(
+          'table-row',
+        );
+        expect(
+          dialog.getByRole('button', { name: 'Sort growth', exact: true }),
+        ).not.toBeInTheDocument();
+      }
+      if (mobile && width < 1024) {
+        await dialog.getByRole('button', { name: 'Sort growth' }).click();
+        const sortSheet = page.getByRole('dialog', { name: 'Sort growth' });
+        await sortSheet.getByRole('button', { name: 'Most free members' }).click();
+        expect(sortSheet).not.toBeInTheDocument();
+        await expect.element(dialog).toBeVisible();
+        await expect
+          .poll(() =>
+            sources.requests.some(
+              ({ url }) => new URL(url).searchParams.get('order') === 'signups desc',
+            ),
+          )
+          .toBe(true);
+      }
+
+      if (mobile && width < 1024) {
+        expect(dialog.element().scrollWidth).toBeLessThanOrEqual(dialog.element().clientWidth);
+      }
+    },
+  );
+
+  it('shows only free-member metrics when paid memberships are disabled', async () => {
+    await page.viewport(320, 900);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedAnalyticsWorld();
+    fakeAdminStats.topPosts([
+      {
+        post_id: LATEST_POST_ID,
+        attribution_url: '/post/',
+        title: 'Free publication',
+        free_members: 30,
+      },
+    ]);
+    fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, {
+      stats: [{ source: 'Direct', signups: 30, paid_conversions: 0, mrr: 0 }],
+      meta: {},
+    });
+    const boot = webAnalyticsBootOverrides();
+    await renderAdminApp('/analytics/growth', {
+      labs: { admin7Mobile: true, admin7Design: false },
+      boot: {
+        ...boot,
+        browseSettings: {
+          response: settingsResponse({
+            settings: { web_analytics_enabled: true, paid_members_enabled: false },
+          }),
+        },
+      },
+    });
+    const card = analyticsScreen.topContentCard();
+    await expect.element(card).toHaveTextContent('Free publication');
+    await expect.element(card).toHaveTextContent('+30');
+    await expect.element(card).not.toHaveTextContent('Paid members');
+    expect(card.getByRole('button', { name: 'Sort growth' })).not.toBeInTheDocument();
+    await card.getByRole('tab', { name: 'Sources', exact: true }).click();
+    await expect.element(card).toHaveTextContent('Direct');
+    await expect.element(card).toHaveTextContent('+30');
+    await expect.element(card).not.toHaveTextContent('MRR impact');
+  });
+
   it('renders the seeded member growth and top content', async () => {
     seedAnalyticsWorld();
     fakeAdminStats.topPosts([
@@ -494,37 +766,93 @@ describe('Analytics growth', () => {
     await expect.element(analyticsScreen.topContentCard()).toHaveTextContent('+30');
   });
 
-  it('shows No conversions across the top content tabs when nothing converted', async () => {
-    seedEmptyAnalyticsWorld();
-    seedZeroMemberHistory();
-    fakeAdminStats.topPosts();
-    fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, { stats: [], meta: {} });
-    await renderAdminApp('/analytics/growth', { boot: webAnalyticsBootOverrides() });
+  it.each([false, true])(
+    'shows No conversions across the top content tabs (mobile flag: %s)',
+    async (mobile) => {
+      await page.viewport(320, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedEmptyAnalyticsWorld();
+      seedZeroMemberHistory();
+      fakeAdminStats.topPosts();
+      fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, { stats: [], meta: {} });
+      await renderAdminApp('/analytics/growth', {
+        boot: webAnalyticsBootOverrides(),
+        labs: { admin7Mobile: mobile, admin7Design: false },
+      });
 
-    const contentCard = analyticsScreen.topContentCard();
-    await expect
-      .element(contentCard)
-      .toHaveTextContent('Which posts or pages drove the most growth in the last 30 days');
-    await expect.element(contentCard).toHaveTextContent('No conversions');
+      const contentCard = analyticsScreen.topContentCard();
+      await expect
+        .element(contentCard)
+        .toHaveTextContent('Which posts or pages drove the most growth in the last 30 days');
+      await expect.element(contentCard).toHaveTextContent('No conversions');
+      if (mobile) {
+        const cardBounds = contentCard.element().getBoundingClientRect();
+        const emptyBounds = contentCard
+          .getByRole('heading', { name: 'No conversions in the last 30 days' })
+          .element()
+          .getBoundingClientRect();
+        expect(
+          Math.abs(
+            (emptyBounds.left + emptyBounds.right) / 2 - (cardBounds.left + cardBounds.right) / 2,
+          ),
+        ).toBeLessThan(1);
+      }
 
-    await analyticsScreen.topContentTab('Posts').click();
-    await expect
-      .element(contentCard)
-      .toHaveTextContent('Which posts drove the most growth in the last 30 days');
-    await expect.element(contentCard).toHaveTextContent('No conversions');
+      await analyticsScreen.topContentTab('Posts').click();
+      await expect
+        .element(contentCard)
+        .toHaveTextContent('Which posts drove the most growth in the last 30 days');
+      await expect.element(contentCard).toHaveTextContent('No conversions');
+      if (mobile) {
+        const cardBounds = contentCard.element().getBoundingClientRect();
+        const emptyBounds = contentCard
+          .getByRole('heading', { name: 'No conversions in the last 30 days' })
+          .element()
+          .getBoundingClientRect();
+        expect(
+          Math.abs(
+            (emptyBounds.left + emptyBounds.right) / 2 - (cardBounds.left + cardBounds.right) / 2,
+          ),
+        ).toBeLessThan(1);
+      }
 
-    await analyticsScreen.topContentTab('Pages').click();
-    await expect
-      .element(contentCard)
-      .toHaveTextContent('Which pages drove the most growth in the last 30 days');
-    await expect.element(contentCard).toHaveTextContent('No conversions');
+      await analyticsScreen.topContentTab('Pages').click();
+      await expect
+        .element(contentCard)
+        .toHaveTextContent('Which pages drove the most growth in the last 30 days');
+      await expect.element(contentCard).toHaveTextContent('No conversions');
+      if (mobile) {
+        const cardBounds = contentCard.element().getBoundingClientRect();
+        const emptyBounds = contentCard
+          .getByRole('heading', { name: 'No conversions in the last 30 days' })
+          .element()
+          .getBoundingClientRect();
+        expect(
+          Math.abs(
+            (emptyBounds.left + emptyBounds.right) / 2 - (cardBounds.left + cardBounds.right) / 2,
+          ),
+        ).toBeLessThan(1);
+      }
 
-    await analyticsScreen.topContentTab('Sources').click();
-    await expect
-      .element(contentCard)
-      .toHaveTextContent('Which sources drove the most growth in the last 30 days');
-    await expect.element(contentCard).toHaveTextContent('No conversions');
-  });
+      await analyticsScreen.topContentTab('Sources').click();
+      await expect
+        .element(contentCard)
+        .toHaveTextContent('Which sources drove the most growth in the last 30 days');
+      await expect.element(contentCard).toHaveTextContent('No conversions');
+      if (mobile) {
+        const cardBounds = contentCard.element().getBoundingClientRect();
+        const emptyBounds = contentCard
+          .getByRole('heading', { name: 'No conversions in the last 30 days' })
+          .element()
+          .getBoundingClientRect();
+        expect(
+          Math.abs(
+            (emptyBounds.left + emptyBounds.right) / 2 - (cardBounds.left + cardBounds.right) / 2,
+          ),
+        ).toBeLessThan(1);
+      }
+    },
+  );
 });
 
 describe('Analytics newsletters', () => {
