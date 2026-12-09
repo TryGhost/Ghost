@@ -3,6 +3,7 @@ import assert from 'node:assert';
 
 import {
   checkInitScripts,
+  checkNewMigrationPlacements,
   checkNextFolderCollision,
   nextMigrationsFolder,
 } from '../ci/check-migration-integrity.ts';
@@ -131,6 +132,95 @@ describe('checkNextFolderCollision', () => {
     // After a promotion by hand to 7.0.0-rc.0, earlier unreleased migrations are in 6.83.
     assert.strictEqual(
       checkNextFolderCollision(['6.82', '6.83', 'next'], true, '7.0.0-rc.0'),
+      null,
+    );
+  });
+});
+
+describe('checkNewMigrationPlacements', () => {
+  const VERSIONS = 'ghost/core/server/data/migrations/versions';
+  const safe = { major: 6, minor: 82, raw: '6.82.1-rc.0', safe: '6.82' };
+  const published = { major: 6, minor: 82, tag: 'v6.82.0' };
+  const check = (...entries: string[][]) =>
+    checkNewMigrationPlacements(safe, published, nameStatus(...entries));
+
+  it('passes a new migration in next', () => {
+    assert.strictEqual(check(['A', `${VERSIONS}/next/2026-01-01-00-00-00-add-column.ts`]), null);
+  });
+
+  it('flags a new migration in a released folder', () => {
+    assert.match(
+      check(['A', `${VERSIONS}/6.82/2026-01-01-00-00-00-add-column.ts`]) ?? '',
+      /added outside versions\/next:\n {2}.*\/6\.82\/2026-01-01-00-00-00-add-column\.ts\n\n.*versions\/next/,
+    );
+  });
+
+  it('flags a new migration in a numbered folder that is not released yet', () => {
+    assert.match(
+      check(['A', `${VERSIONS}/6.83/2026-01-01-00-00-00-add-column.ts`]) ?? '',
+      /added outside versions\/next/,
+    );
+  });
+
+  it('passes a migration moved from next into a folder that is not released yet', () => {
+    assert.strictEqual(check(['R100', `${VERSIONS}/next/a.ts`, `${VERSIONS}/6.83/a.ts`]), null);
+    assert.strictEqual(check(['D', `${VERSIONS}/next/a.ts`], ['A', `${VERSIONS}/6.83/a.ts`]), null);
+  });
+
+  it('flags a migration moved from next into a released folder', () => {
+    assert.match(
+      check(['R100', `${VERSIONS}/next/a.ts`, `${VERSIONS}/6.82/a.ts`]) ?? '',
+      /moved from versions\/next into already-released version folders:\n {2}.*\/6\.82\/a\.ts\n\nLast published version is v6\.82\.0/,
+    );
+  });
+
+  it('flags a new migration beside a different file that left next', () => {
+    assert.match(
+      check(['D', `${VERSIONS}/next/a.ts`], ['A', `${VERSIONS}/6.83/b.ts`]) ?? '',
+      /added outside versions\/next/,
+    );
+  });
+
+  it('flags a new migration in a folder that is not named major.minor', () => {
+    for (const folder of ['6.83.0', '7', '6.83-members', 'nextt']) {
+      assert.match(
+        check(['A', `${VERSIONS}/${folder}/a.ts`]) ?? '',
+        /added outside versions\/next/,
+        folder,
+      );
+    }
+    assert.match(check(['A', `${VERSIONS}/a.ts`]) ?? '', /added outside versions\/next/);
+    assert.match(
+      check(['R100', `${VERSIONS}/next/a.ts`, `${VERSIONS}/6.83.0/a.ts`]) ?? '',
+      /added outside versions\/next/,
+    );
+  });
+
+  it('passes a dot file beside the version folders', () => {
+    assert.strictEqual(check(['A', `${VERSIONS}/.gitkeep`]), null);
+    assert.strictEqual(check(['A', `${VERSIONS}/next/.gitkeep`]), null);
+  });
+
+  it('passes a migration moved from a numbered folder into next', () => {
+    assert.strictEqual(check(['R100', `${VERSIONS}/6.83/a.ts`, `${VERSIONS}/next/a.ts`]), null);
+  });
+
+  it('passes a .js to .ts conversion in a released folder', () => {
+    assert.strictEqual(check(['D', `${VERSIONS}/6.80/a.js`], ['A', `${VERSIONS}/6.80/a.ts`]), null);
+  });
+
+  it('falls back to the package version when no tag resolves', () => {
+    const moved = nameStatus(['R100', `${VERSIONS}/next/a.ts`, `${VERSIONS}/6.81/a.ts`]);
+    assert.match(
+      checkNewMigrationPlacements(safe, null, moved) ?? '',
+      /every folder below 6\.82\/ is already released/,
+    );
+    assert.strictEqual(
+      checkNewMigrationPlacements(
+        safe,
+        null,
+        nameStatus(['R100', `${VERSIONS}/next/a.ts`, `${VERSIONS}/6.82/a.ts`]),
+      ),
       null,
     );
   });

@@ -123,8 +123,7 @@ function addedMigrations(nameStatus: string): string[] {
 }
 
 /**
- * Resolve the last published stable version from git tags (matching the logic
- * used by tools/gx/create-migration.ts). Returns null if no stable tag is
+ * Resolve the last published stable version from git tags. Returns null if no stable tag is
  * found (e.g. a shallow checkout without tags).
  */
 function getLastPublishedMinor(): PublishedVersion | null {
@@ -194,71 +193,81 @@ function checkOrphanedFolders(safeVersion: SafeVersion): string | null {
 }
 
 /**
- * Check 3: New migration files in this PR must be placed in a folder that is
- * strictly greater than the last published stable version's minor.
+ * Check 3: New migration files in this PR must be in `versions/next`. A
+ * release moves them into a numbered folder, so a pull request that adds a
+ * file to a numbered folder either targets a released version, where
+ * knex-migrator skips it for anyone already past that version, or makes a
+ * second place for unreleased migrations.
  *
- * knex-migrator filters migrations by the installed Ghost version's
- * major.minor — so a migration added to a folder that's already been published
- * (e.g. dropping a 6.35/ migration into a PR after v6.35.0 has shipped) will
- * be silently skipped for any user who has already migrated past 6.35.
+ * A file moved out of `versions/next` under the same name may go into a
+ * numbered folder that is not released yet. The release asks for that move by
+ * hand when a migration was recorded under an earlier folder than the one it
+ * would use, such as after a promotion to a new major.
  *
- * This mirrors tools/gx/create-migration.ts, which always targets at
- * least lastPublishedMinor + 1 when picking the folder for a new migration.
- *
- * Falls back to the package.json safe version as a floor if the last published
- * tag can't be resolved (e.g. a checkout without tags), which is the looser
- * pre-patch-RC check.
+ * "Released" is at or below the last published tag. Without tags, such as in a
+ * shallow checkout, it falls back to below the package version, which is looser.
  */
-function checkStalePlacements(
+export function checkNewMigrationPlacements(
   safeVersion: SafeVersion,
   lastPublishedMinor: PublishedVersion | null,
   nameStatus: string,
 ): string | null {
-  const newFiles = addedMigrations(nameStatus);
+  const nextPrefix = `${MIGRATIONS_PATH}/next/`;
+  const movedOutOfNext = new Set(
+    parseNameStatus(nameStatus)
+      .filter(
+        ([status, from]) =>
+          (status === 'D' || status.startsWith('R')) && from.startsWith(nextPrefix),
+      )
+      .map(([, from]) => recordedName(path.posix.basename(from))),
+  );
 
-  if (newFiles.length === 0) {
-    return null;
-  }
+  const misplaced: string[] = [];
+  const stale: string[] = [];
 
-  const stale: { file: string; folder: string }[] = [];
-
-  for (const file of newFiles) {
-    // Extract the version folder from the path
+  for (const file of addedMigrations(nameStatus)) {
     // e.g. ghost/core/server/data/migrations/versions/6.27/some-migration.js → 6.27
-    const relativePath = file.replace(MIGRATIONS_PATH + '/', '');
-    const folderName = relativePath.split('/')[0] ?? '';
-    const folderVersion = parseVersionFolder(folderName);
-
-    if (!folderVersion) {
+    const folderName = file.replace(MIGRATIONS_PATH + '/', '').split('/')[0] ?? '';
+    // knex-migrator skips dot files, and reads every other name here as a version folder.
+    if (folderName === 'next' || folderName.startsWith('.')) {
       continue;
     }
 
-    // A migration is stale if it's in a folder at or below lastPublishedMinor
-    // (i.e. already shipped). When lastPublishedMinor is unavailable, fall
-    // back to safeVersion - any folder strictly below safe is still wrong.
-    const isStale = lastPublishedMinor
+    // A name that is not `major.minor`, such as `6.83.0` or a misspelt `next`, is no place
+    // for a migration either: the checks here and the release only know `major.minor`.
+    const folderVersion = parseVersionFolder(folderName);
+    if (!folderVersion || !movedOutOfNext.has(recordedName(path.posix.basename(file)))) {
+      misplaced.push(`  ${file}`);
+      continue;
+    }
+
+    const isReleased = lastPublishedMinor
       ? compareVersions(folderVersion, lastPublishedMinor) <= 0
       : compareVersions(folderVersion, safeVersion) < 0;
-
-    if (isStale) {
-      stale.push({ file, folder: folderName });
+    if (isReleased) {
+      stale.push(`  ${file}`);
     }
   }
 
-  if (stale.length > 0) {
-    const fileList = stale.map((s) => `  ${s.file} (in ${s.folder}/)`).join('\n');
-    const versionContext = lastPublishedMinor
-      ? `Last published version is ${lastPublishedMinor.tag}, so new migrations must be in a folder above ${lastPublishedMinor.major}.${lastPublishedMinor.minor}/.`
-      : `The current package version is ${safeVersion.raw} (safe: ${safeVersion.safe}), so new migrations should be in the ${safeVersion.safe}/ folder.`;
-    return (
-      `New migration(s) added to already-released version folders:\n${fileList}\n\n` +
-      `${versionContext}\n` +
-      'Migrations in older folders will not run for users who have already migrated past that version.\n' +
-      'Run `pnpm gx generate migration <slug>` from the repository root to create new migrations in the correct folder.'
+  const errors: string[] = [];
+  if (misplaced.length > 0) {
+    errors.push(
+      `New migration(s) added outside versions/next:\n${misplaced.join('\n')}\n\n` +
+        'New migrations belong in versions/next, and the next release moves them into a numbered folder.\n' +
+        'Run `pnpm gx generate migration <slug>` from the repository root to create them there.',
     );
   }
-
-  return null;
+  if (stale.length > 0) {
+    const versionContext = lastPublishedMinor
+      ? `Last published version is ${lastPublishedMinor.tag}, so every folder up to ${lastPublishedMinor.major}.${lastPublishedMinor.minor}/ is already released.`
+      : `The current package version is ${safeVersion.raw} (safe: ${safeVersion.safe}), so every folder below ${safeVersion.safe}/ is already released.`;
+    errors.push(
+      `Migration(s) moved from versions/next into already-released version folders:\n${stale.join('\n')}\n\n` +
+        `${versionContext}\n` +
+        'Migrations in those folders will not run for users who have already migrated past that version.',
+    );
+  }
+  return errors.length > 0 ? errors.join('\n\n') : null;
 }
 
 /**
@@ -370,7 +379,7 @@ function prNameStatus(baseSha: string, compareSha: string): string {
 
 /**
  * Entry point. Runs the orphaned-folder check unconditionally and the
- * stale-placement and init checks when PR_BASE_SHA / PR_COMPARE_SHA env vars are
+ * new migration placement and init checks when PR_BASE_SHA / PR_COMPARE_SHA env vars are
  * present. Aggregates failures into a single thrown error so the CI job
  * reports every problem at once.
  */
@@ -397,7 +406,7 @@ function main() {
     errors.push(collisionError);
   }
 
-  // Check 3: Stale placements (needs git context, only on PRs).
+  // Check 3: New migration placements (needs git context, only on PRs).
   // `pull_request.base.sha` (PR_BASE_SHA) freezes when the event fires and goes
   // stale as the base branch moves on; prefer the live tip of the base ref,
   // which this job's workflow fetches right before running.
@@ -414,16 +423,18 @@ function main() {
 
   if (baseSha && compareSha) {
     const nameStatus = prNameStatus(baseSha, compareSha);
-    const staleError = checkStalePlacements(safeVersion, lastPublishedMinor, nameStatus);
-    if (staleError) {
-      errors.push(staleError);
+    const placementError = checkNewMigrationPlacements(safeVersion, lastPublishedMinor, nameStatus);
+    if (placementError) {
+      errors.push(placementError);
     }
     const initError = checkInitScripts(nameStatus);
     if (initError) {
       errors.push(initError);
     }
   } else {
-    console.log('No PR context (PR_BASE_SHA not set). Skipping stale placement and init checks.');
+    console.log(
+      'No PR context (PR_BASE_SHA not set). Skipping new migration placement and init checks.',
+    );
   }
 
   if (errors.length > 0) {
