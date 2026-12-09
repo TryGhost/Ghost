@@ -1706,7 +1706,8 @@ jobs:
           trust-lockfile: 'true'
 
       # The suites run once, as on GitHub runners: a retry would hide a flaky
-      # spec. Admin's runs as its four shard targets, so each gets a worker.
+      # spec, so a failed task is never run again. Admin's runs as its four
+      # shard targets, so each gets a worker.
       # A worker's container reports the host's cores, so Playwright Test's
       # "100%" of them would start 16 workers on 4 vCPUs: the Playwright Test
       # suites get the 4 a GitHub runner gives them. Vitest's take no
@@ -1728,17 +1729,35 @@ jobs:
             fi
           done
 
+          # "Unable to complete a run." means Nx Cloud ran no task (see
+          # job_nx_cloud), so only that is tried again. With no browsers on this
+          # runner there is no local fallback.
+          run_nx() {
+            local log
+            log=$(mktemp)
+            for wait in 30 90 none; do
+              timeout 30m pnpm nx run-many "$@" 2>&1 | tee "$log"
+              [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
+              grep -q 'Unable to complete a run\.' "$log" || return 1
+              [ "$wait" = none ] && break
+              echo "::warning::Nx Cloud couldn't run nx run-many $*; trying again in ${wait}s"
+              sleep "$wait"
+            done
+            echo "::error::Nx Cloud couldn't run nx run-many $* after 3 tries"
+            return 1
+          }
+
           pids=()
           if [ -n "$PW_APPS" ]; then
-            timeout 30m pnpm nx run-many -t test:acceptance -p "$PW_APPS" -- --workers=4 &
+            run_nx -t test:acceptance -p "$PW_APPS" -- --workers=4 &
             pids+=($!)
           fi
           if [ -n "$VITEST_APPS" ]; then
-            timeout 30m pnpm nx run-many -t test:acceptance -p "$VITEST_APPS" &
+            run_nx -t test:acceptance -p "$VITEST_APPS" &
             pids+=($!)
           fi
           if [[ ",${PLAYWRIGHT_PROJECTS}," == *",@tryghost/admin,"* ]]; then
-            timeout 30m pnpm nx run-many -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 test:acceptance:shard-4 -p @tryghost/admin &
+            run_nx -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 test:acceptance:shard-4 -p @tryghost/admin &
             pids+=($!)
           fi
 
