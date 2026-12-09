@@ -110,6 +110,7 @@ const Newsletter: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
   const ITEMS_PER_PAGE = 10;
   const { chartSize } = useResponsiveChartSize();
+  const compactCharts = mobile && chartSize === 'sm';
   const emailTrackClicksEnabled = useEmailTrackClicks();
   const emailTrackOpensEnabled = useEmailTrackOpens();
   const { hasNewsletterAnalytics, isNewsletterDataHidden, isStatusLoading } =
@@ -348,7 +349,7 @@ const Newsletter: React.FC = () => {
       <PostAnalyticsHeader currentTab="Newsletter" />
       <PostAnalyticsContent>
         <div
-          className={`grid grid-cols-1 gap-6 ${shouldShowFeedback && showClicksCard && 'lg:grid-cols-2'}`}
+          className={`grid grid-cols-1 gap-6 analytics-phone:gap-4 ${shouldShowFeedback && showClicksCard && 'lg:grid-cols-2'}`}
         >
           <Card className={shouldShowFeedback && showClicksCard ? 'lg:col-span-2' : ''}>
             <CardHeader className="hidden">
@@ -358,7 +359,7 @@ const Newsletter: React.FC = () => {
               </CardDescription>
             </CardHeader>
             {isLoading && !isNewsletterDataHidden ? (
-              <CardContent className="h-[25vw] p-6">
+              <CardContent className="h-[25vw] p-6 analytics-phone:p-4">
                 <BarChartLoadingIndicator />
               </CardContent>
             ) : (
@@ -450,15 +451,16 @@ const Newsletter: React.FC = () => {
                   title="Your newsletter is being sent"
                 >
                   <div
-                    className={`mx-auto grid grid-cols-1 items-center justify-center gap-4 transition-all md:gap-0 ${chartHeaderClass === 'grid-cols-2' && 'md:grid-cols-2'} ${chartHeaderClass === 'grid-cols-3' && 'md:grid-cols-3'}`}
+                    className={`mx-auto grid grid-cols-1 items-center justify-center gap-4 transition-all md:gap-0 ${compactCharts ? '[&>div]:px-4 md:[&>div]:px-2' : ''} ${chartHeaderClass === 'grid-cols-2' && 'md:grid-cols-2'} ${chartHeaderClass === 'grid-cols-3' && 'md:grid-cols-3'}`}
                   >
                     <div
                       className={`relative border-r-0 px-6 ${(emailTrackOpensEnabled || emailTrackClicksEnabled) && 'md:border-r'}`}
                     >
                       <NewsletterRadialChart
-                        className={chartClass}
+                        className={cn(chartClass, compactCharts && 'md:aspect-square')}
                         config={sentChartConfig}
                         data={sentChartData}
+                        fitToContainer={compactCharts}
                         percentageLabel="Sent"
                         percentageValue={formatPercentage(1)}
                         size={chartSize}
@@ -469,7 +471,7 @@ const Newsletter: React.FC = () => {
 
                     {emailTrackOpensEnabled && (
                       <div
-                        className={`group/block relative border-r-0 px-6 transition-all hover:bg-muted/25 ${emailTrackClicksEnabled && 'md:border-r'}`}
+                        className={`group/block relative border-r-0 px-6 transition-all hover:bg-muted/25 analytics-phone:hover:bg-transparent ${emailTrackClicksEnabled && 'md:border-r'}`}
                       >
                         <BlockTooltip
                           avgValue={formatPercentage(averageStats.openedRate)}
@@ -477,9 +479,10 @@ const Newsletter: React.FC = () => {
                           value={formatPercentage(stats.openedRate)}
                         />
                         <NewsletterRadialChart
-                          className={chartClass}
+                          className={cn(chartClass, compactCharts && 'md:aspect-square')}
                           config={openedChartConfig}
                           data={openedChartData}
+                          fitToContainer={compactCharts}
                           percentageLabel="Open rate"
                           percentageValue={formatPercentage(stats.openedRate)}
                           size={chartSize}
@@ -490,16 +493,17 @@ const Newsletter: React.FC = () => {
                     )}
 
                     {emailTrackClicksEnabled && (
-                      <div className="group/block relative px-6 transition-all hover:bg-muted/25">
+                      <div className="group/block relative px-6 transition-all hover:bg-muted/25 analytics-phone:hover:bg-transparent">
                         <BlockTooltip
                           avgValue={formatPercentage(averageStats.clickedRate)}
                           dataColor="var(--chart-teal)"
                           value={formatPercentage(stats.clickedRate)}
                         />
                         <NewsletterRadialChart
-                          className={chartClass}
+                          className={cn(chartClass, compactCharts && 'md:aspect-square')}
                           config={clickedChartConfig}
                           data={clickedChartData}
+                          fitToContainer={compactCharts}
                           percentageLabel="Click rate"
                           percentageValue={formatPercentage(stats.clickedRate)}
                           size={chartSize}
@@ -534,7 +538,7 @@ const Newsletter: React.FC = () => {
                 </HTable>
               </div>
               {isLoading ? (
-                <CardContent className="p-6 pt-0">
+                <CardContent className="p-6 pt-0 analytics-phone:px-4 analytics-phone:pb-4">
                   <Separator />
                   <SkeletonTable className="mt-6" />
                 </CardContent>
@@ -649,7 +653,7 @@ const Newsletter: React.FC = () => {
                       </DataListBody>
                     </DataList>
                   ) : (
-                    <div className="py-20 text-center text-sm text-gray-700">
+                    <div className="py-20 text-center text-sm text-gray-700 analytics-phone:px-4 analytics-phone:py-12">
                       You have no links in your post.
                     </div>
                   )}

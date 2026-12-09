@@ -43,7 +43,7 @@ const Growth: React.FC = () => {
   const siteUrl = site.url;
   const siteIcon = site.icon;
 
-  let containerClass = 'flex flex-col items-stretch gap-6';
+  let containerClass = 'flex flex-col items-stretch gap-6 analytics-phone:gap-4';
   let cardClass = '';
   if (!paidMembersEnabled) {
     containerClass = 'grid grid-cols-1 border rounded-md';
@@ -59,7 +59,10 @@ const Growth: React.FC = () => {
             <Card className={cardClass}>
               <CardContent className="grid grid-cols-3 p-0">
                 {Array.from({ length: 3 }, (_, i) => (
-                  <div key={i} className="h-[98px] gap-1 border-r px-6 py-5 last:border-r-0">
+                  <div
+                    key={i}
+                    className="h-[98px] gap-1 border-r px-6 py-5 last:border-r-0 analytics-phone:px-4"
+                  >
                     <Skeleton className="w-2/3" />
                     <Skeleton className="h-7 w-12" />
                   </div>
@@ -67,11 +70,11 @@ const Growth: React.FC = () => {
               </CardContent>
             </Card>
             <Card className={cardClass}>
-              <CardHeader>
+              <CardHeader className="analytics-phone:p-4">
                 <CardTitle>Top sources</CardTitle>
                 <CardDescription>Where did your growth come from?</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
                 <Separator />
                 <SkeletonTable className="pt-6" />
               </CardContent>
@@ -88,7 +91,7 @@ const Growth: React.FC = () => {
                 <div
                   className={`flex flex-col md:grid md:items-stretch ${paidMembersEnabled ? 'md:grid-cols-3' : 'md:grid-cols-1'}`}
                 >
-                  <KpiCard className="grow">
+                  <KpiCard className="grow analytics-phone:border-r-0 analytics-phone:p-4">
                     <KpiCardMoreButton
                       onClick={() => {
                         navigateToMembers(`signup:'${postId}'+conversion:-'${postId}'`);
@@ -110,7 +113,7 @@ const Growth: React.FC = () => {
                   </KpiCard>
                   {paidMembersEnabled && (
                     <>
-                      <KpiCard className="grow">
+                      <KpiCard className="grow analytics-phone:border-r-0 analytics-phone:p-4">
                         <KpiCardMoreButton
                           onClick={() => {
                             navigateToMembers(`conversion:'${postId}'`);
@@ -130,7 +133,7 @@ const Growth: React.FC = () => {
                           <KpiCardValue>{formatNumber(totals?.paid_members || 0)}</KpiCardValue>
                         </KpiCardContent>
                       </KpiCard>
-                      <KpiCard className="grow">
+                      <KpiCard className="grow analytics-phone:border-r-0 analytics-phone:p-4">
                         <KpiCardLabel>
                           <LucideIcon.Coins strokeWidth={1.5} />
                           MRR

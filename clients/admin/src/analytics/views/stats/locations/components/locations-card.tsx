@@ -253,7 +253,7 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
       </CardHeader>
       <CardContent className="p-0">
         <div className="flex flex-col lg:grid lg:grid-cols-2 lg:items-stretch">
-          <div className="svg-map-container relative mx-auto w-full max-w-[740px] px-8 py-12 [&_.svg-map]:stroke-background">
+          <div className="svg-map-container relative mx-auto w-full max-w-[740px] px-8 py-12 analytics-phone:px-4 analytics-phone:py-6 [&_.svg-map]:stroke-background">
             <SVGMap
               locationClassName={getLocationClassName}
               map={worldMap}

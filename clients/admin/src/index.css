@@ -8,6 +8,29 @@
 @import './assets/fonts/inter-admin/fonts.css';
 @import './pintura.css';
 
+/* Match the compact Analytics tables while the mobile rollout is enabled. */
+@custom-variant analytics-phone {
+  @variant max-sm {
+    &:where([data-admin7-mobile='true'] *) {
+      @slot;
+    }
+  }
+}
+
+/* Reuse part of the chart's Y-axis gutter as the card's left padding. */
+@utility compact-chart-gutter {
+  margin-left: calc(-1 * --spacing(4));
+  width: calc(100% + --spacing(4));
+}
+
+@utility compact-kpi-selector {
+  @apply px-0 py-3 hover:bg-transparent;
+
+  & :has(> [data-slot='metric-value-number']) {
+    @apply flex-row flex-wrap items-center;
+  }
+}
+
 /* Document root. Shade's spacing and type tokens assume a 10px rem. */
 *,
 *::before,
