@@ -133,8 +133,10 @@ keeps whole, so a record can't stop removing keys unnoticed.
 The API pipeline caches what the output serializers return, under a key with
 no caller in it, so the strip runs after the cache, in `forReader` in
 `../all.js`. The cached response is the same for every reader, and each
-reader's copy is stripped from it. Webhooks call the output serializers
-directly, so they call `forReader` themselves.
+reader's copy is stripped from it. Every Content API reader receives the same
+records, so `after` in `../all.js` strips a Content API response before the
+cache as well, and the cache stores no more than the API returns. Webhooks
+call the output serializers directly, so they call `forReader` themselves.
 
 A relation is a field whose schema is another resource's schema, so a user
 under a post is stripped by the user schema.

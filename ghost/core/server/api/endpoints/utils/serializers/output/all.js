@@ -36,6 +36,12 @@ module.exports = {
 
     if (frame.response) {
       frame.response = removeXBY(frame.response);
+
+      // Every Content API reader receives the same records, so its responses are stripped here
+      // too and a response cache stores no more than the API returns
+      if (utils.isContentAPI(frame)) {
+        frame.response = module.exports.forReader(frame.response, apiConfig, frame);
+      }
     }
   },
 
