@@ -128,6 +128,7 @@ reviews:
           checks.
       - name: 'Startup work is safe with two Ghosts'
         mode: 'warning'
+        uses_linked_issues: false
         instructions: |
           One site can be served by two Ghost processes that share a database and
           start at the same moment, in no fixed order. Check that startup work added
