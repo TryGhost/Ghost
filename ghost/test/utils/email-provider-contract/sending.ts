@@ -200,7 +200,8 @@ export function describeSendingTests({ describe, it, withHarness }: ContractTest
     it(
       'honours a delivery time only when it can schedule delivery',
       withHarness(async (harness) => {
-        const deliveryTime = new Date(Date.now() + 60 * 60 * 1000);
+        // Whole seconds: providers may schedule no more precisely, as Mailgun's RFC 2822 dates
+        const deliveryTime = new Date(Math.floor(Date.now() / 1000) * 1000 + 60 * 60 * 1000);
         const send = harness.provider.sendBatch(batchEmail([ADA]), {
           openTrackingEnabled: false,
           clickTrackingEnabled: false,

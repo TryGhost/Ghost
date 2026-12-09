@@ -17,8 +17,11 @@ export type ProviderEmailEvent = {
   readonly recipientEmail: string;
   /** The newsletter's email id, when the message carried one */
   readonly emailId?: string;
-  /** The message id the send returned, without angle brackets */
-  readonly providerId: string;
+  /**
+   * The message id the send returned, without angle brackets. Null when the provider reported
+   * none; a newsletter event can still be matched by `emailId` and the recipient
+   */
+  readonly providerId: string | null;
   readonly timestamp: Date;
   readonly error: {
     readonly code: number;
