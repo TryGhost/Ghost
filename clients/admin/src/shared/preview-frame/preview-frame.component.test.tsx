@@ -146,7 +146,7 @@ describe('PreviewFrame', () => {
 
     await expect
       .element(browserPage.getByRole('alert'))
-      .toHaveTextContent(/security\.embedPreviewUrl/);
+      .toMatchTextContent(/security\.embedPreviewUrl/);
     expect(browserPage.getByRole('button', { name: 'Try again' }).query()).toBeNull();
     expect(document.querySelector('iframe')).toBeNull();
     expect(onFail).toHaveBeenCalledTimes(1);
@@ -164,7 +164,7 @@ describe('PreviewFrame', () => {
       <PreviewFrame document={{ html: page(), pageUrl: SITE_URL }} siteUrl={SITE_URL} />,
     );
 
-    await expect.element(browserPage.getByRole('alert')).toHaveTextContent(/didn't load/);
+    await expect.element(browserPage.getByRole('alert')).toMatchTextContent(/didn't load/);
     // The frame's own error is the only one shown
     expect(toast.getToasts()).toEqual([]);
     configureRenderer(`${RENDERER_ORIGIN}/`);
@@ -190,7 +190,7 @@ describe('PreviewFrame', () => {
 
       await expect
         .element(browserPage.getByRole('alert'), { timeout: 15_000 })
-        .toHaveTextContent(/didn't load/);
+        .toMatchTextContent(/didn't load/);
       expect(onFail).toHaveBeenCalledTimes(1);
       expect(received).toHaveLength(0);
 
@@ -228,7 +228,7 @@ describe('PreviewFrame', () => {
 
     await expect
       .element(browserPage.getByRole('alert'), { timeout: 8000 })
-      .toHaveTextContent(/didn't load/);
+      .toMatchTextContent(/didn't load/);
     expect(onFail).toHaveBeenCalledTimes(1);
     expect(onLoad).not.toHaveBeenCalled();
   });
@@ -402,7 +402,7 @@ describe('PreviewFrame', () => {
     );
 
     await expect.poll(() => renders.length, { timeout: 8000 }).toBeGreaterThan(0);
-    await expect.element(browserPage.getByRole('alert')).toHaveTextContent(/didn't load/);
+    await expect.element(browserPage.getByRole('alert')).toMatchTextContent(/didn't load/);
     await new Promise((resolve) => {
       setTimeout(resolve, 2000);
     });
