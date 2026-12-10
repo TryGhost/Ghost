@@ -543,6 +543,7 @@ describe('database automations repository', function () {
     let actionIds: string[];
     let tierIds: string[];
     let labelIds: string[];
+    let segmentIds: string[];
 
     const insertAction = async (
       automationId: string,
@@ -639,6 +640,31 @@ describe('database automations repository', function () {
       );
     };
 
+    const insertSegment = async () => {
+      const id = ObjectId().toHexString();
+      segmentIds.push(id);
+      await knex('segments').insert({
+        id,
+        name: `Test segment ${id}`,
+        slug: `segment-${id}`,
+        filter: 'status:free',
+        sort_order: 0,
+        created_at: now,
+        updated_at: now,
+      });
+      return id;
+    };
+
+    const insertSegmentEnteredRule = async (automationId: string, segmentId: string) => {
+      await knex('automation_trigger_rules').insert({
+        id: ObjectId().toHexString(),
+        automation_id: automationId,
+        created_at: now,
+        trigger_type: 'segment_entered',
+        segment_id: segmentId,
+      });
+    };
+
     const findFirstActionRevisions = (memberStatus: 'free' | 'paid', memberTierIds: string[]) =>
       repository.withConnection((connection) =>
         repository.findFirstActionRevisions(connection, {
@@ -727,6 +753,7 @@ describe('database automations repository', function () {
       actionIds = [];
       tierIds = [];
       labelIds = [];
+      segmentIds = [];
     });
 
     afterEach(async function () {
@@ -736,6 +763,7 @@ describe('database automations repository', function () {
       await knex('automations').whereIn('id', automationIds).delete();
       await knex('products').whereIn('id', tierIds).delete();
       await knex('labels').whereIn('id', labelIds).delete();
+      await knex('segments').whereIn('id', segmentIds).delete();
     });
 
     it('uses current trigger rules for matching', async function () {
@@ -852,6 +880,31 @@ describe('database automations repository', function () {
         await repository.findFirstActionRevisions(knex, {
           eventName: 'label_added',
           labelId: ObjectId().toHexString(),
+        }),
+      ).toEqual([]);
+    });
+
+    it('finds segment-entered automations', async function () {
+      const segmentId = await insertSegment();
+      const first = await insertAutomation({ rulesToCreate: 'none' });
+      const inactive = await insertAutomation({ status: 'inactive', rulesToCreate: 'none' });
+      const otherEvent = await insertAutomation();
+      await insertSegmentEnteredRule(first.automation_id, segmentId);
+      await insertSegmentEnteredRule(inactive.automation_id, segmentId);
+      await knex('automation_trigger_rules')
+        .where('automation_id', otherEvent.automation_id)
+        .update({ segment_id: segmentId });
+
+      expect(
+        await repository.findFirstActionRevisions(knex, {
+          eventName: 'segment_entered',
+          segmentId,
+        }),
+      ).toEqual([first]);
+      expect(
+        await repository.findFirstActionRevisions(knex, {
+          eventName: 'segment_entered',
+          segmentId: ObjectId().toHexString(),
         }),
       ).toEqual([]);
     });
