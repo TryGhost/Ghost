@@ -113,7 +113,7 @@ const NotResponding: React.FC<{
             <Button onClick={onRetry}>Try again</Button>
           </>
         }
-        description="Ghost couldn’t reach the app. It might be down, or having a temporary problem. Your site isn’t affected."
+        description="Ghost couldn’t reach the app. It might be down, or having a temporary problem."
         title={`${installation.manifest.name} isn’t responding`}
       >
         <LucideIcon.CloudOff />
@@ -147,8 +147,8 @@ const Unavailable: React.FC<{
   const offersSupport = !failure.unconfirmed;
   const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
   const explanation = failure.unconfirmed
-    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
-    : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
+    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it.`
+    : `Ghost couldn’t load the app${at}. It might be down or misconfigured.`;
   return (
     <Centered testId="app-unavailable">
       <EmptyIndicator
@@ -581,21 +581,19 @@ const SITE_BLOCKS_APPS: Record<
   'new-auth-engine': {
     testId: 'app-needs-new-auth-engine',
     title: 'Apps aren’t available on this site',
-    description:
-      'Apps need Ghost’s new auth engine, which this site doesn’t use yet. Your site isn’t affected.',
+    description: 'Apps need Ghost’s new auth engine, which this site doesn’t use yet.',
     retry: false,
   },
   restart: {
     testId: 'apps-need-restart',
     title: 'Apps aren’t available on this site',
-    description:
-      'Apps were turned on after Ghost started, so they open once Ghost restarts. Your site isn’t affected.',
+    description: 'Apps were turned on after Ghost started, so they open once Ghost restarts.',
     retry: true,
   },
   off: {
     testId: 'apps-turned-off',
     title: 'Apps are turned off on this site',
-    description: 'Apps can’t open while they’re turned off. Your site isn’t affected.',
+    description: 'Apps can’t open while they’re turned off.',
     retry: false,
   },
 };
@@ -644,7 +642,7 @@ const NoAppsAccess: React.FC = () => (
           <Link to="/">Back to Admin</Link>
         </Button>
       }
-      description="Only Administrators and the Owner can open apps. Your site isn’t affected."
+      description="Only Administrators and the Owner can open apps."
       title="You don’t have access to apps"
     >
       <LucideIcon.Lock />
