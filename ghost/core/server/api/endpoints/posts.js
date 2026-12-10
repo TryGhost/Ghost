@@ -1,4 +1,5 @@
 const urlUtils = require('../../../shared/url-utils').default;
+const _ = require('lodash');
 const models = require('../../models');
 const { getCSVExportFileName } = require('./utils/csv-export-filename');
 const metrics = require('@tryghost/metrics');
@@ -8,7 +9,7 @@ const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
 const { posts } = require('./utils/serializers/output/schemas/api-contracts/admin');
 // The fields of a write the permission check reads, for its role and scope rules
-const unsafeAttrs = ['status', 'authors', 'visibility', 'published_at'];
+const unsafeAttrs = ['status', 'authors', 'visibility', 'published_at', 'email_only'];
 const postFilterTransforms = [
   narrow(f.eq('type', 'post')),
   defaultUnless(
@@ -227,7 +228,14 @@ const controller = {
       },
     },
     permissions: {
-      unsafeAttrs,
+      // The newsletter and audience of a send arrive as query options
+      unsafeAttrsObject(frame) {
+        return {
+          ..._.pick(frame.data.posts?.[0], unsafeAttrs),
+          newsletter: frame.options.newsletter,
+          email_segment: frame.options.email_segment,
+        };
+      },
     },
     async query(frame) {
       const model = await postsService.editPost(frame, {
