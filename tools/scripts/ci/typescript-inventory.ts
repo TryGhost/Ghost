@@ -65,7 +65,9 @@ const toolHelpers = new Set([
   'clients/admin/vite.shared.ts',
   'clients/comments-ui/vite-plugin-strip-fingerprinting.ts',
   'koenig/vitest.shared.ts',
+  'packages/i18n/extract.js',
   'packages/i18n/generate-context.js',
+  'packages/i18n/merge-catalog.ts',
 ]);
 
 export function category(file: string): Category {

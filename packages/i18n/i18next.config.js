@@ -1,5 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises';
-
 // Reading locale codes straight from the JSON keeps `pnpm translate` build-free.
 import LOCALE_DATA from './src/locale-data.json' with { type: 'json' };
 
@@ -23,17 +21,6 @@ const namespace = process.env.NAMESPACE;
 // Email templates call the `t` helper as `{{t 'Key'}}` or `(t 'Key')`. i18next-cli
 // only parses JS/TS, so hand it each literal key as a `t('Key')` call.
 const HANDLEBARS_T = /(?:{{|\()t\s+('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g;
-
-// Invisible characters such as U+200C stay escaped in the locale files so they
-// show up in review, as i18next-parser wrote them.
-const INVISIBLE = /[\p{Z}\p{Cc}\p{Cf}]/gu;
-const escapeInvisible = (chr) =>
-  chr < '\x80'
-    ? chr
-    : Array.from(
-        chr.split(''),
-        (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`,
-      ).join('');
 
 // `(opts)`, `opts as T` and similar still pass the variable itself.
 const WRAPPERS = new Set([
@@ -69,17 +56,6 @@ const ghostPlugin = {
       }
       if (expression.type === 'Identifier') {
         expression.value = '';
-      }
-    }
-  },
-  async afterSync(results, _config, { isDryRun }) {
-    if (isDryRun) {
-      return;
-    }
-    for (const { path, updated } of results) {
-      if (updated) {
-        const text = await readFile(path, 'utf8');
-        await writeFile(path, text.replace(INVISIBLE, escapeInvisible));
       }
     }
   },

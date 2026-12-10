@@ -59,11 +59,11 @@
     "lint:translations": "node ./test/i18n.lint.js",
     "lint": "pnpm run '/^lint:/'",
     "translate": "pnpm translate:ghost && pnpm translate:portal && pnpm translate:signup-form && pnpm translate:comments && pnpm translate:search && node generate-context.js",
-    "translate:ghost": "NAMESPACE=ghost i18next-cli extract ${CI:+--ci}",
-    "translate:portal": "NAMESPACE=portal i18next-cli extract ${CI:+--ci}",
-    "translate:signup-form": "NAMESPACE=signup-form i18next-cli extract ${CI:+--ci}",
-    "translate:comments": "NAMESPACE=comments i18next-cli extract ${CI:+--ci}",
-    "translate:search": "NAMESPACE=search i18next-cli extract ${CI:+--ci}"
+    "translate:ghost": "NAMESPACE=ghost node extract.js",
+    "translate:portal": "NAMESPACE=portal node extract.js",
+    "translate:signup-form": "NAMESPACE=signup-form node extract.js",
+    "translate:comments": "NAMESPACE=comments node extract.js",
+    "translate:search": "NAMESPACE=search node extract.js"
   },
   "dependencies": {
     "@tryghost/debug": "catalog:",
