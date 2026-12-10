@@ -84,9 +84,10 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
     await knex()('user_sessions').del();
   });
 
-  // Ghost ignores `fields` on a write, so the answer holds every include the request names
+  // Ghost ignores `fields` on a write, so the answer holds every include the request names. The
+  // app reads posts too, as a write answers an app that doesn't with little more than an id.
   it('answers a write with nothing the app has no scope for, whatever fields it asks for', async function () {
-    const send = await appWith(['post:add', 'post:edit']);
+    const send = await appWith(['post:read', 'post:add', 'post:edit']);
 
     for (const resource of ['posts', 'pages'] as const) {
       for (const query of ['', '?fields=id', '?fields=id,title&formats=lexical']) {

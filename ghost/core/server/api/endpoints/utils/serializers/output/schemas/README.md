@@ -217,6 +217,15 @@ resource:
   enough alone: `post:read_stats` unlocks a newsletter's member counts
   without `newsletter:read`.
 
+### The answer to a write
+
+A scoped reader receives a whole post, page or tag at the top of a response
+only with the resource's `read` or `browse` scope. Without either, it can
+still receive one as the answer to a write. It then receives a post's or
+page's `id`, `updated_at` and `url`, or a tag's `id`, `name` and `slug`. The
+`url` of a post that is neither published nor sent is its preview link, and
+the `url` of a post sent by email only is the web version of its email.
+
 ## How a response is stripped
 
 ### The response schema

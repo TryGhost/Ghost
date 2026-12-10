@@ -138,11 +138,68 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         scopes,
       );
 
+    describe(`The answer to a write of a ${one}`, function () {
+      it('holds its id, updated_at and url for an app that can write it and not read it', async function () {
+        const created = await create(['post:add'], { title: 'Not read back' });
+        assert.equal(created.status, 201, JSON.stringify(created.body));
+        const [written] = created.body[resource];
+        assert.deepEqual(Object.keys(written).sort(), ['id', 'updated_at', 'url']);
+
+        const edited = await edit(['post:edit'], written, { title: 'Nor this' });
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.deepEqual(Object.keys(edited.body[resource][0]).sort(), ['id', 'updated_at', 'url']);
+        assert.equal((await stored(written.id)).get('title'), 'Nor this');
+
+        // Its stats are part of the whole post, so post:read_stats alone brings none
+        const includes = 'tags,authors,tiers,email,count.clicks,count.signups,sentiment';
+        const counted = await answer(
+          agent.put(`${resource}/${written.id}/?include=${includes}`).body({
+            [resource]: [
+              { updated_at: edited.body[resource][0].updated_at, title: 'Nor its stats' },
+            ],
+          }),
+          ['post:edit', 'post:read_stats'],
+        );
+        assert.equal(counted.status, 200, JSON.stringify(counted.body));
+        assert.deepEqual(Object.keys(counted.body[resource][0]).sort(), [
+          'id',
+          'updated_at',
+          'url',
+        ]);
+      });
+
+      it('gives the page that previews it as its url, and its own page once it is published', async function () {
+        const created = await create(['post:add']);
+        const [draft] = created.body[resource];
+        const model = await stored(draft.id);
+        assert.ok(draft.url.endsWith(`/p/${model.get('uuid')}/`), draft.url);
+
+        const published = await edit(['post:edit', 'post:set_status'], draft, {
+          status: 'published',
+        });
+        assert.equal(published.status, 200, JSON.stringify(published.body));
+        const { url } = published.body[resource][0];
+        assert.ok(url.endsWith(`/${model.get('slug')}/`) && !url.includes('/p/'), url);
+      });
+
+      for (const read of ['post:read', 'post:browse']) {
+        it(`holds the ${one} for an app approved for ${read} too`, async function () {
+          const edited = await edit(['post:edit', read], await existing(resource), {
+            title: 'Read back',
+          });
+
+          assert.equal(edited.status, 200, JSON.stringify(edited.body));
+          assert.equal(edited.body[resource][0].title, 'Read back');
+          assert.equal(edited.body[resource][0].status, 'draft');
+        });
+      }
+    });
+
     describe(`The status of a ${one}`, function () {
       it('stays draft for an app approved for post:add alone', async function () {
         const created = await create(['post:add']);
         assert.equal(created.status, 201);
-        assert.equal(created.body[resource][0].status, 'draft');
+        assert.equal((await stored(created.body[resource][0].id)).get('status'), 'draft');
 
         for (const fields of [
           { status: 'published' },
@@ -158,7 +215,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         const created = await create(['post:add', 'post:set_status'], { status: 'published' });
 
         assert.equal(created.status, 201);
-        assert.equal(created.body[resource][0].status, 'published');
+        assert.equal((await stored(created.body[resource][0].id)).get('status'), 'published');
       });
 
       it('is not changed by an app approved for post:edit alone', async function () {
@@ -481,15 +538,12 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         const target = await existing(resource);
         const { id, name, slug } = await existingTag(`Read back on a ${one}`);
 
-        const edited = await edit(['post:edit'], target, { tags: [{ id }] });
+        const edited = await edit(['post:edit', 'post:read'], target, { tags: [{ id }] });
         assert.equal(edited.status, 200, JSON.stringify(edited.body));
-        const [written] = edited.body[resource];
-        assert.equal(written.title, 'Written by staff');
-        assert.deepEqual(written.tags, [{ id, name, slug }]);
+        assert.deepEqual(edited.body[resource][0].tags, [{ id, name, slug }]);
 
-        const withRead = await edit(['post:edit', 'tag:read'], await currentOf(target.id), {
-          tags: [{ id }],
-        });
+        const scopes = ['post:edit', 'post:read', 'tag:read'];
+        const withRead = await edit(scopes, await currentOf(target.id), { tags: [{ id }] });
         assert.equal(withRead.status, 200, JSON.stringify(withRead.body));
         assert.equal(withRead.body[resource][0].tags[0].visibility, 'public');
       });
@@ -1098,6 +1152,24 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       assert.equal((await waitForEmailStatus(email.id)).get('status'), 'submitted');
     });
 
+    it('answers an app that can’t read the post with the web version of an email-only post', async function () {
+      mockManager.mockMailgun();
+      const target = await existing('posts');
+
+      const sent = await edit(
+        sending,
+        target,
+        { status: 'published', email_only: true },
+        `?newsletter=${newsletter().slug}`,
+      );
+
+      assert.equal(sent.status, 200, JSON.stringify(sent.body));
+      const { uuid } = await knex()('posts').where({ id: target.id }).first('uuid');
+      assert.ok(sent.body.posts[0].url.endsWith(`/email/${uuid}/`), sent.body.posts[0].url);
+      const [email] = await emailsOf(target.id);
+      await waitForEmailStatus(email.id);
+    });
+
     it('is not sent again by publishing the post again, which needs post:set_status alone', async function () {
       mockManager.mockMailgun();
       const sent = await edit(
@@ -1140,6 +1212,36 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
     });
   });
+  describe('The answer to a tag write', function () {
+    const createTag = (scopes: readonly string[], name: string) =>
+      answer(agent.post('tags/').body({ tags: [{ name }] }), scopes);
+
+    it('holds its id, name and slug for an app that can write tags and not read them', async function () {
+      const created = await createTag(['tag:add'], 'Not read back');
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      const [tag] = created.body.tags;
+      assert.deepEqual(Object.keys(tag).sort(), ['id', 'name', 'slug']);
+
+      const edited = await answer(
+        agent.put(`tags/${tag.id}/`).body({ tags: [{ description: 'Nor this' }] }),
+        ['tag:edit'],
+      );
+      assert.equal(edited.status, 200, JSON.stringify(edited.body));
+      assert.deepEqual(edited.body.tags, [tag]);
+      const row = await knex()('tags').where({ id: tag.id }).first('description');
+      assert.equal(row.description, 'Nor this');
+    });
+
+    for (const read of ['tag:read', 'tag:browse']) {
+      it(`holds the tag for an app approved for ${read} too`, async function () {
+        const created = await createTag(['tag:add', read], `Read back with ${read}`);
+
+        assert.equal(created.status, 201, JSON.stringify(created.body));
+        assert.equal(created.body.tags[0].visibility, 'public');
+      });
+    }
+  });
+
   describe('The code injection of a tag', function () {
     const head = '<script>staff()</script>';
     const scopes = ['tag:add', 'tag:edit'];

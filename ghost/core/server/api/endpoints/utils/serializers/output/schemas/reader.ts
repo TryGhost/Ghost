@@ -25,6 +25,14 @@ export function holds(reader: Reader, scope: Capability): boolean {
   return missingScope(reader.scopes, [scope]) === undefined;
 }
 
+/**
+ * Whether the reader can read a resource through its own routes, with its `read` or `browse`. A
+ * reader that can't still receives the resource as the answer to a write.
+ */
+export function reads(reader: Reader, resource: string): boolean {
+  return holds(reader, `${resource}:read`) || holds(reader, `${resource}:browse`);
+}
+
 /** Whether the reader has a list of scopes, as an app does, rather than unlimited scopes. */
 export function isScoped(reader: Reader): boolean {
   return reader.scopes !== 'unlimited';

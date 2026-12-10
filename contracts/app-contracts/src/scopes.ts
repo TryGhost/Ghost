@@ -66,9 +66,9 @@ export const APP_SCOPES = {
   'post:set_authors': { resource: 'post', wording: 'Change the authors of posts and pages.' },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
   // A finer scope: Ghost allows it only together with the permission of the route it is used
-  // on. A post's own stats and its email's counts come on any route that gives the post, the
-  // stats routes need `post:read`, and a newsletter's member counts come on the newsletter
-  // routes.
+  // on. A post's own stats and its email's counts come on any route that gives the post to an
+  // app that can read it, the stats routes need `post:read`, and a newsletter's member counts
+  // come on the newsletter routes.
   'post:read_stats': {
     resource: 'post',
     wording:

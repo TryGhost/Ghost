@@ -62,17 +62,17 @@ check `user:read_private` instead, wherever a user appears, and
 `post:read_stats` for a post's own counts, its email's counts and a
 newsletter's member counts:
 
-| Route                            | Permission                 | Finer scope         |
-| -------------------------------- | -------------------------- | ------------------- |
-| One post's stats or feedback     | `post:read`, for that post | `post:read_stats`   |
-| The counts for a batch of posts  | `post:read`                | `post:read_stats`   |
-| A post's own counts and feedback | The route's own            | `post:read_stats`   |
-| The counts of a post's email     | The route's own            | `post:read_stats`   |
-| A newsletter's member counts     | The route's own            | `post:read_stats`   |
-| The posts CSV export             | `post:browse`              | `post:export`       |
-| Bulk delete of posts or pages    | `post:destroy`             | `post:bulk_destroy` |
-| A user on the users endpoints    | The route's own            | `user:read_private` |
-| A user on a post                 | `user:read`                | `user:read_private` |
+| Route                            | Permission                                                   | Finer scope         |
+| -------------------------------- | ------------------------------------------------------------ | ------------------- |
+| One post's stats or feedback     | `post:read`, for that post                                   | `post:read_stats`   |
+| The counts for a batch of posts  | `post:read`                                                  | `post:read_stats`   |
+| A post's own counts and feedback | The route's own, and on a write `post:read` or `post:browse` | `post:read_stats`   |
+| The counts of a post's email     | The route's own, and on a write `post:read` or `post:browse` | `post:read_stats`   |
+| A newsletter's member counts     | The route's own                                              | `post:read_stats`   |
+| The posts CSV export             | `post:browse`                                                | `post:export`       |
+| Bulk delete of posts or pages    | `post:destroy`                                               | `post:bulk_destroy` |
+| A user on the users endpoints    | The route's own                                              | `user:read_private` |
+| A user on a post                 | `user:read`                                                  | `user:read_private` |
 
 Roles hold permissions only, so a staff user, or an integration with no
 scopes, needs only the route's permission; a scoped principal, such as an app,
@@ -174,9 +174,17 @@ holds `user:read_private`. An author that matches no staff user is a change
 of authors, so the write needs `post:set_authors`; with it, Ghost answers `422`
 where an unscoped write falls back to the Owner.
 
-A write answers with the record it wrote, whether or not the principal holds
-the resource's `read`. The resources a post holds come back as a read gives
-them: by `id`, `name` and `slug` without the resource's own `read`.
+A write answers a scoped principal with the whole record only where the
+principal could read it anyway, with the resource's `read` or `browse`.
+Otherwise the answer holds enough to write to the record again: a post's or
+page's `id` and `updated_at`, or a tag's `id`, `name` and `slug`. A post or
+page also comes with its `url`: its page on the site once it is published, the
+web version of its email when it was sent by email only, and until then the
+page that previews it. The site's routes decide a published `url`, which can
+hold the post's date, primary tag or primary author, and is `/404/` while no
+route gives the post. A post's counts are part of the whole record, so a write
+answers with them only where the principal holds `post:read` or `post:browse`
+beside `post:read_stats`.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.

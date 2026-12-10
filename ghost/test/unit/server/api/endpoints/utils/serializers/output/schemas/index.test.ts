@@ -11,7 +11,7 @@ const app = readerOf('admin', {
   method: 'oauth_client_credentials',
   app: { id: 'installation' },
   actingFor: null,
-  scopes: ['user:browse', 'user:read'],
+  scopes: ['post:read', 'tag:read', 'user:browse', 'user:read'],
 });
 
 /** A staff user holding scopes, as staff will once they sign in through OAuth: not an app. */
@@ -28,8 +28,8 @@ const scopedStaff = (scopes: string[]) =>
     },
     scopes,
   });
-const scopedReader = scopedStaff(['tag:read', 'user:read', 'product:browse']);
-const readsPrivate = scopedStaff(['user:browse', 'user:read', 'user:read_private']);
+const scopedReader = scopedStaff(['post:read', 'tag:read', 'user:read', 'product:browse']);
+const readsPrivate = scopedStaff(['post:read', 'user:browse', 'user:read', 'user:read_private']);
 
 const fail = (path: string) => assert.fail(path);
 
@@ -89,7 +89,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
   it("returns a staff user's private details on the users endpoints with user:read_private, and on a post only with user:read as well", function () {
     const stripped = stripToSchema(
       { users: [user()], posts: [{ authors: [user()] }] },
-      responseSchema(scopedStaff(['user:browse', 'user:read_private'])),
+      responseSchema(scopedStaff(['post:read', 'user:browse', 'user:read_private'])),
       fail,
     );
 
@@ -143,6 +143,49 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.equal(stripped.posts[0].new_col, 'value');
     assert.equal(revision.new_rev_col, 'value');
     assert.deepEqual(Object.keys(revision.author), ['id', 'name', 'email']);
+  });
+
+  it('gives a reader that can write a post, page or tag but not read it only what it needs to write again', function () {
+    const written = () => ({
+      posts: [
+        {
+          id: 'post-1',
+          updated_at: '2026-01-01T00:00:00.000Z',
+          url: 'http://localhost/a-post/',
+          title: 'A post',
+          tags: [],
+        },
+      ],
+      pages: [
+        {
+          id: 'page-1',
+          updated_at: '2026-01-01T00:00:00.000Z',
+          url: 'http://localhost/a-page/',
+          title: 'A page',
+        },
+      ],
+      tags: [{ id: 'tag-1', name: 'News', slug: 'news', description: 'All of it' }],
+    });
+    const answer = (...scopes: string[]) =>
+      stripToSchema(written(), responseSchema(scopedStaff(scopes)), (path) => assert.fail(path));
+
+    const blind = answer('post:add', 'post:edit', 'tag:add', 'tag:edit');
+    assert.deepEqual(blind.posts, [
+      { id: 'post-1', updated_at: '2026-01-01T00:00:00.000Z', url: 'http://localhost/a-post/' },
+    ]);
+    assert.deepEqual(blind.pages, [
+      { id: 'page-1', updated_at: '2026-01-01T00:00:00.000Z', url: 'http://localhost/a-page/' },
+    ]);
+    assert.deepEqual(blind.tags, [{ id: 'tag-1', name: 'News', slug: 'news' }]);
+
+    for (const read of ['read', 'browse']) {
+      const reading = answer('post:edit', `post:${read}`, 'tag:edit', `tag:${read}`);
+      assert.deepEqual(reading, written(), read);
+    }
+    assert.deepEqual(
+      stripToSchema(written(), responseSchema(admin), () => {}),
+      written(),
+    );
   });
 
   it('returns a reader with a scope list only the root keys it declares', function () {
@@ -202,7 +245,11 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
       [['email:read'], { ...status, ...emailContent }, true],
       [['post:read_stats', 'email:read'], { ...status, ...delivery, ...emailContent }, true],
     ] as const) {
-      const stripped = stripToSchema(response(), responseSchema(scopedStaff([...scopes])), fail);
+      const stripped = stripToSchema(
+        response(),
+        responseSchema(scopedStaff(['post:read', ...scopes])),
+        fail,
+      );
 
       assert.deepEqual(stripped.emails[0], email, scopes.join());
       assert.deepEqual(
