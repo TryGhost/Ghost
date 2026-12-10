@@ -93,7 +93,8 @@ function NavApp({
 /**
  * Installed apps under an "Apps ›" eyebrow that links to the Apps page. See
  * useSidebarApps for which apps are listed when. Until an app is installed,
- * Browse stands in for them.
+ * Browse stands in for them on a site with a marketplace; a site with neither
+ * has no Apps section.
  */
 function NavApps(props: React.ComponentProps<typeof SidebarGroup>) {
   const { visible, appsActive, browse, apps, canPinMore, setPinned } = useSidebarApps();

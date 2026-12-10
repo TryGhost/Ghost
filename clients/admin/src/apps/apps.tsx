@@ -12,6 +12,7 @@ import type { AppInstallation } from '@tryghost/admin-x-framework/api/app-instal
 import { getErrorMessage } from '@tryghost/admin-x-framework/errors';
 import { BROWSE_ROUTE } from './lib/routes';
 import { useInstalledApps } from './lib/use-app-pins';
+import { useHasMarketplace } from './lib/use-marketplace';
 
 /** Fills the page with what it's given in the middle: a state the list can't show yet. */
 const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -19,11 +20,12 @@ const Centered: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 /**
- * The site's apps, and where the install flow lands. Browse is a link away: from the empty
- * state until something is installed, then from the header.
+ * The site's apps, and where the install flow lands. On a site with a marketplace, Browse is a
+ * link away: from the empty state until something is installed, then from the header.
  */
 export const AppsListing: React.FC = () => {
   const { installations, isLoading, error, pins } = useInstalledApps();
+  const hasMarketplace = useHasMarketplace();
   const [uninstalling, setUninstalling] = useState<AppInstallation | null>(null);
 
   let body: React.ReactNode;
@@ -57,9 +59,11 @@ export const AppsListing: React.FC = () => {
       <Centered>
         <EmptyIndicator
           actions={
-            <Button variant="outline" asChild>
-              <Link to={BROWSE_ROUTE}>Browse apps</Link>
-            </Button>
+            hasMarketplace && (
+              <Button variant="outline" asChild>
+                <Link to={BROWSE_ROUTE}>Browse apps</Link>
+              </Button>
+            )
           }
           description="Apps you install show up here."
           title="No apps yet"
@@ -85,7 +89,7 @@ export const AppsListing: React.FC = () => {
                 </PageHeader.Title>
               </PageHeader.Left>
               {/* Until something is installed, the empty state leads to Browse instead */}
-              {installations.length > 0 && (
+              {hasMarketplace && installations.length > 0 && (
                 <PageHeader.Actions>
                   <PageHeader.ActionGroup>
                     <PageHeader.Action label="Browse apps" asChild>

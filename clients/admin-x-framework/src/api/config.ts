@@ -21,6 +21,8 @@ export type Config = {
   labs: Record<string, boolean>;
   stripeDirect: boolean;
   mail: string;
+  /** The site's config sets up an app as its marketplace, which Admin shows as Browse. */
+  marketplaceIsConfigured?: boolean;
   stats?: JSONObject & {
     endpoint?: string;
     id?: string;

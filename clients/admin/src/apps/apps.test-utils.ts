@@ -12,6 +12,7 @@ import {
   fakeAdminEndpoint,
   fakeFrameOrigin,
 } from '@test-utils/acceptance';
+import { type BootOverrides, composeConfigBootOverrides } from '@test-utils/acceptance/boot';
 
 export const MANIFEST_URL = 'https://podcast.example.com/ghost-app.json';
 export const APP_PAGE_URL = 'https://podcast.example.com/admin';
@@ -191,24 +192,20 @@ export async function fakeAppPage(
 const MARKETPLACE_SESSIONS_PATH = '/apps/slots/marketplace/sessions/';
 
 /**
- * Fakes a site whose config sets up no marketplace: Ghost answers 404 `APP_SLOT_EMPTY`, so Browse
- * shows its own empty state.
+ * The boot overrides for a site whose config sets up a marketplace, so Admin has Browse. Without
+ * them, a site has none.
  */
-export function fakeNoMarketplace() {
-  return fakeAdminEndpoint(
-    'POST',
-    MARKETPLACE_SESSIONS_PATH,
-    () =>
-      new Response(
-        JSON.stringify({
-          errors: [
-            { message: 'No app is set up for the marketplace slot.', code: 'APP_SLOT_EMPTY' },
-          ],
-        }),
-        { status: 404, headers: { 'content-type': 'application/json' } },
-      ),
-  );
-}
+export const withMarketplace = (boot?: BootOverrides): BootOverrides =>
+  composeConfigBootOverrides({ marketplaceIsConfigured: true }, boot);
+
+/** The marketplace's installation, filling the site's `marketplace` slot. */
+export const marketplaceInstallation = () =>
+  installation({
+    id: 'marketplace',
+    slot: 'marketplace',
+    app_id: 'org.example.marketplace',
+    manifest: manifest({ id: 'org.example.marketplace', name: 'Marketplace' }),
+  });
 
 /**
  * Fakes the marketplace at Browse, the installation `marketplace`: Ghost starts an active session

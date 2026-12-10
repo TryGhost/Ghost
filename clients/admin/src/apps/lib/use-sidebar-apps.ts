@@ -5,6 +5,7 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { canSeeApps } from '@/apps/permissions';
 import { isAppLocation } from './app-path';
 import { BROWSE_ROUTE, appRoute } from './routes';
+import { useHasMarketplace } from './use-marketplace';
 import { useInstalledApps } from './use-app-pins';
 
 export interface SidebarApp {
@@ -15,13 +16,16 @@ export interface SidebarApp {
 }
 
 export interface SidebarApps {
-  /** False until the installations have loaded, and if they fail to. */
+  /**
+   * False until the installations have loaded, if they fail to, and on a site with neither a
+   * marketplace nor an installed app, which has nothing to list.
+   */
   visible: boolean;
   /** The eyebrow is the current page: on Apps, and on Browse once Browse isn't listed. */
   appsActive: boolean;
   /**
-   * Browse, listed under the eyebrow only until an app is installed. After that, Browse is
-   * reached from the Apps page.
+   * Browse, listed under the eyebrow only until an app is installed, and only on a site with a
+   * marketplace. After that, Browse is reached from the Apps page.
    */
   browse?: { to: string; isActive: boolean };
   apps: SidebarApp[];
@@ -72,6 +76,7 @@ export function useSidebarApps(): SidebarApps {
   // Any failure just hides the section.
   const { installations, pins } = useInstalledApps({ enabled: visibleToUser });
   const { pathname, search } = useLocation();
+  const hasMarketplace = useHasMarketplace();
 
   const onAppsPage = /^\/apps\/?$/.test(pathname);
   const openId = openInstallationId(pathname, search, installations);
@@ -83,10 +88,10 @@ export function useSidebarApps(): SidebarApps {
     ? [...pinned, ...unpinned]
     : [...pinned, ...unpinned.filter((installation) => installation.id === openId)];
 
-  const visible = visibleToUser && pins.isLoaded;
+  const visible = visibleToUser && pins.isLoaded && (hasMarketplace || installations.length > 0);
   const onBrowsePage = isBrowsePage(pathname);
   const browse =
-    visible && installations.length === 0
+    visible && hasMarketplace && installations.length === 0
       ? { to: BROWSE_ROUTE, isActive: onBrowsePage }
       : undefined;
   return {

@@ -1,68 +1,33 @@
-import React, { useEffect } from 'react';
-import { EmptyIndicator } from '@tryghost/shade/components';
-import { Box, Container } from '@tryghost/shade/primitives';
-import { LucideIcon } from '@tryghost/shade/utils';
-import { useNavigate, useQueryClient } from '@tryghost/admin-x-framework';
+import React from 'react';
+import { Navigate, useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import {
-  appInstallationsDataType,
+  useBrowseAppInstallations,
   useStartSlotSession,
 } from '@tryghost/admin-x-framework/api/app-installations';
 import { AppPage, type AppHost } from './app-page';
 import { AppsGate } from './components/apps-gate';
-import { BrowseHeader } from './components/browse-header';
-import { BROWSE_ROUTE, authorizeRoute } from './lib/routes';
+import { BROWSE_ROUTE, appRoute, authorizeRoute } from './lib/routes';
+import { useHasMarketplace } from './lib/use-marketplace';
+
+const APPS_ROUTE = '/apps';
 
 /**
- * Browse without a marketplace, reached from Apps; its breadcrumb leads back there. The site's
- * config sets no marketplace up, so there are no apps to list.
- */
-export const AppsBrowse: React.FC = () => (
-  <Box className="size-full" data-testid="apps-browse-page">
-    <BrowseHeader />
-    <Container className="px-(--page-gutter) pb-16" size="page">
-      <EmptyIndicator
-        description="Apps you can install will show up here."
-        title="No apps to browse yet"
-      >
-        <LucideIcon.LayoutGrid />
-      </EmptyIndicator>
-    </Container>
-  </Box>
-);
-
-/**
- * Opens Admin's approval page for the app at `manifestUrl` in a new tab, as an OAuth sign-in
- * would. The request comes from the marketplace's frame, so a browser may block the tab; the page
- * then opens in this tab instead, and leads back to Browse. The marketplace learns the app is
- * installed when the publisher comes back to it.
+ * Opens Admin's approval page for the app at `manifestUrl` in place of the marketplace, as an
+ * OAuth sign-in would. Deny comes back to the marketplace's route the publisher was on. An app the
+ * site has from that manifest URL already opens instead, so the marketplace's Open on an
+ * installed app's listing goes straight to it.
  */
 function useOpenAuthorize(): (manifestUrl: string) => boolean {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const { data } = useBrowseAppInstallations();
   return (manifestUrl) => {
-    const url = new URL(window.location.href);
-    url.hash = authorizeRoute(manifestUrl);
-    if (!window.open(url, '_blank')) {
-      navigate(authorizeRoute(manifestUrl));
-    }
+    const installed = data?.app_installations.find(
+      (installation) => installation.manifest_url === manifestUrl,
+    );
+    navigate(installed ? appRoute(installed.id) : authorizeRoute(manifestUrl, pathname));
     return true;
   };
-}
-
-/**
- * Reads the installations again when the publisher comes back to this tab, as after approving an
- * app in the tab the marketplace opened, so the sidebar lists it.
- */
-function useInstallationsOnReturn() {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        void queryClient.invalidateQueries({ queryKey: [appInstallationsDataType] });
-      }
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [queryClient]);
 }
 
 /**
@@ -73,20 +38,24 @@ function useInstallationsOnReturn() {
 const Marketplace: React.FC = () => {
   const { mutateAsync: start } = useStartSlotSession();
   const openInstall = useOpenAuthorize();
-  useInstallationsOnReturn();
   const host: AppHost = {
     adminRoute: BROWSE_ROUTE,
     start: () => start('marketplace'),
     footer: false,
     openInstall,
-    nothingToOpen: <AppsBrowse />,
+    // The config's marketplace went away since Admin loaded it.
+    nothingToOpen: <Navigate to={APPS_ROUTE} replace />,
   };
   return <AppPage host={host} />;
 };
 
+/** Browse is the marketplace: a site whose config sets none up has no Browse, so goes to Apps. */
+const MarketplaceOrApps: React.FC = () =>
+  useHasMarketplace() ? <Marketplace /> : <Navigate to={APPS_ROUTE} replace />;
+
 const Browse: React.FC = () => (
   <AppsGate>
-    <Marketplace />
+    <MarketplaceOrApps />
   </AppsGate>
 );
 

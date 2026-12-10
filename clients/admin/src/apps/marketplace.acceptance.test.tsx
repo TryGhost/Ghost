@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import {
-  type AppFrameResult,
   callAppFrame,
   currentRoute,
   fakeAdminEndpoint,
@@ -15,70 +14,51 @@ import {
   MANIFEST_URL,
   fakeInstallations,
   fakeMarketplace,
-  fakeNoMarketplace,
   fakePreview,
   fakeSessionStart,
   installation,
   labs,
   manifest,
+  marketplaceInstallation,
   preview,
   previewResponse,
+  withMarketplace,
 } from './apps.test-utils';
 
-const MARKETPLACE = installation({
-  id: 'marketplace',
-  slot: 'marketplace',
-  app_id: 'org.example.marketplace',
-  manifest: manifest({ id: 'org.example.marketplace', name: 'Marketplace' }),
-});
+const MARKETPLACE = marketplaceInstallation();
 
-const AUTHORIZE_ROUTE = authorizeRoute(MANIFEST_URL);
+const LISTING_ROUTE = '/apps/browse/com.example.podcast';
+const AUTHORIZE_ROUTE = authorizeRoute(MANIFEST_URL, LISTING_ROUTE);
+const APP_ROUTE = `/apps/${installation().id}`;
 
-const refusal = (result: AppFrameResult<unknown>) =>
-  'error' in result ? result.error : `answered ${JSON.stringify(result.value)}`;
+const marketplaceSite = { labs, boot: withMarketplace() };
+
+/** Asks Admin to install the app at `MANIFEST_URL`, as the marketplace's Install does. */
+const askToInstall = () =>
+  // Admin leaves Browse, so the call may never be answered.
+  void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } }).catch(
+    () => {},
+  );
 
 describe('The marketplace at Browse', () => {
   it('shows the marketplace, which is part of Admin, so has no app footer', async () => {
     fakeInstallations();
     await fakeMarketplace(MARKETPLACE);
 
-    await renderAdminApp('/apps/browse', { labs });
+    await renderAdminApp('/apps/browse', marketplaceSite);
 
     await expect.element(appsScreen.frame()).toBeVisible();
     await expect.element(appsScreen.footer()).not.toBeInTheDocument();
   });
 
-  it('opens Admin’s approval page in a new tab when the marketplace asks to install', async () => {
-    fakeInstallations();
-    await fakeMarketplace(MARKETPLACE);
-    const open = vi.spyOn(window, 'open').mockReturnValue({} as Window);
-    await renderAdminApp('/apps/browse', { labs });
-    await expect.element(appsScreen.frame()).toBeVisible();
-
-    expect(
-      refusal(await callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
-    ).toBe('answered undefined');
-
-    expect(open).toHaveBeenCalledOnce();
-    const [url, target] = open.mock.calls[0];
-    expect(target).toBe('_blank');
-    expect(String(url)).toContain(`#${AUTHORIZE_ROUTE}`);
-    // Browse stays where it was, in the tab that asked.
-    expect(currentRoute()).toBe('/apps/browse');
-  });
-
-  it('opens the approval page in this tab when the browser blocks a new one', async () => {
+  it('opens Admin’s approval page in its place when the marketplace asks to install', async () => {
     fakeInstallations();
     await fakeMarketplace(MARKETPLACE);
     fakePreview(previewResponse(preview()));
-    vi.spyOn(window, 'open').mockReturnValue(null);
-    await renderAdminApp('/apps/browse', { labs });
+    await renderAdminApp(LISTING_ROUTE, marketplaceSite);
     await expect.element(appsScreen.frame()).toBeVisible();
 
-    // Admin may leave Browse before the call returns to the marketplace.
-    void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } }).catch(
-      () => {},
-    );
+    askToInstall();
 
     await expect.poll(currentRoute).toBe(AUTHORIZE_ROUTE);
     await expect
@@ -86,18 +66,16 @@ describe('The marketplace at Browse', () => {
       .toMatchTextContent(/Podcast wants to access/);
   });
 
-  it('reads the installations again when the publisher comes back to Browse', async () => {
-    const installations = fakeInstallations();
+  it('opens the app when the marketplace asks to install one the site has', async () => {
+    fakeInstallations([installation()]);
     await fakeMarketplace(MARKETPLACE);
-    await renderAdminApp('/apps/browse', { labs });
+    fakeSessionStart(installation().id, installation());
+    await renderAdminApp(LISTING_ROUTE, marketplaceSite);
     await expect.element(appsScreen.frame()).toBeVisible();
-    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
 
-    // Approved in the tab the marketplace opened.
-    installations.set([installation()]);
-    document.dispatchEvent(new Event('visibilitychange'));
+    askToInstall();
 
-    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
   });
 
   it('shows the marketplace at Browse when it’s opened by its ID', async () => {
@@ -105,7 +83,7 @@ describe('The marketplace at Browse', () => {
     await fakeMarketplace(MARKETPLACE);
     fakeSessionStart(MARKETPLACE.id, MARKETPLACE);
 
-    await renderAdminApp(`/apps/${MARKETPLACE.id}`, { labs });
+    await renderAdminApp(`/apps/${MARKETPLACE.id}`, marketplaceSite);
 
     await expect.poll(currentRoute).toBe('/apps/browse');
     await expect.element(appsScreen.footer()).not.toBeInTheDocument();
@@ -115,56 +93,89 @@ describe('The marketplace at Browse', () => {
     fakeInstallations();
     await fakeMarketplace(MARKETPLACE);
 
-    await renderAdminApp(`/apps/details/${MARKETPLACE.id}`, { labs });
+    await renderAdminApp(`/apps/details/${MARKETPLACE.id}`, marketplaceSite);
 
     await expect.poll(currentRoute).toBe('/apps/browse');
   });
 });
 
+describe('A site without a marketplace', () => {
+  it('has no Browse, so goes to Apps', async () => {
+    fakeInstallations();
+
+    await renderAdminApp('/apps/browse/com.example.podcast', { labs });
+
+    await expect.poll(currentRoute).toBe('/apps');
+    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect.element(appsScreen.browseAppsLink()).not.toBeInTheDocument();
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+  });
+
+  it('doesn’t link to Browse once apps are installed', async () => {
+    fakeInstallations([installation()]);
+
+    await renderAdminApp('/apps', { labs });
+
+    await expect(appsScreen.rows()).toHaveCount(1);
+    await expect.element(appsScreen.browseAppsLink()).not.toBeInTheDocument();
+  });
+});
+
 describe('Approving an app the marketplace asked to install', () => {
-  it('shows the app and what it can access, and installs the version reviewed', async () => {
+  it('shows the app and what it can access, installs the version reviewed and opens it', async () => {
     const installations = fakeInstallations();
-    fakeNoMarketplace();
     fakePreview(previewResponse(preview({ manifest: manifest({ scopes: ['post:browse'] }) })));
+    fakeSessionStart(installation().id, installation());
     const installApi = fakeAdminEndpoint('POST', '/apps/installations/', () => {
       installations.set([installation()]);
       return { app_installations: [installation()] };
     });
 
-    await renderAdminApp(AUTHORIZE_ROUTE, { labs });
+    await renderAdminApp(AUTHORIZE_ROUTE, marketplaceSite);
 
     const authorize = page.getByTestId('app-authorize-page');
     await expect.element(authorize).toMatchTextContent(/Podcast wants to access/);
-    await expect.element(authorize).toMatchTextContent('By Example Audio');
     await expect.element(page.getByTestId('access-indicator')).toBeVisible();
+    await expect.element(page.getByTestId('app-data-accessed-by')).toBeVisible();
     // A page of its own, without Admin's sidebar.
     await expect.element(page.getByTestId('admin-sidebar')).not.toBeInTheDocument();
 
     await page.getByRole('button', { name: 'Approve' }).click();
 
-    await expect.element(authorize).toMatchTextContent('Podcast is installed');
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
     expect(installApi.requests).toHaveLength(1);
     expect(installApi.requests[0].body).toMatchObject({
       app_installations: [{ manifest_url: MANIFEST_URL, digest: 'digest-1' }],
     });
   });
 
-  it('installs nothing when denied, and goes back to Browse', async () => {
+  it('installs nothing when denied, and goes back to the listing it came from', async () => {
     fakeInstallations();
-    fakeNoMarketplace();
+    await fakeMarketplace(MARKETPLACE);
     fakePreview(previewResponse(preview()));
     const installApi = fakeAdminEndpoint('POST', '/apps/installations/', () => ({
       app_installations: [installation()],
     }));
 
-    await renderAdminApp(AUTHORIZE_ROUTE, { labs });
+    await renderAdminApp(AUTHORIZE_ROUTE, marketplaceSite);
     await page.getByRole('button', { name: 'Deny' }).click();
 
-    await expect.poll(currentRoute).toBe('/apps/browse');
+    await expect.poll(currentRoute).toBe(LISTING_ROUTE);
     expect(installApi.requests).toHaveLength(0);
   });
 
-  it('says the changes are approved when it moves the site’s installation to the app', async () => {
+  it('goes back to Browse when the link names none of its routes', async () => {
+    fakeInstallations();
+    await fakeMarketplace(MARKETPLACE);
+    fakePreview(previewResponse(preview()));
+
+    await renderAdminApp(authorizeRoute(MANIFEST_URL, '/settings'), marketplaceSite);
+    await page.getByRole('button', { name: 'Deny' }).click();
+
+    await expect.poll(currentRoute).toBe('/apps/browse');
+  });
+
+  it('opens the app once it approves moving the site’s installation to it', async () => {
     fakeInstallations([installation({ manifest_url: 'https://old.example.com/ghost-app.json' })]);
     fakePreview(
       previewResponse(
@@ -177,28 +188,26 @@ describe('Approving an app the marketplace asked to install', () => {
         }),
       ),
     );
+    fakeSessionStart(installation().id, installation());
     const approveApi = fakeAdminEndpoint('PUT', '/apps/installations/installation-1/', () => ({
       app_installations: [installation()],
     }));
 
-    await renderAdminApp(AUTHORIZE_ROUTE, { labs });
+    await renderAdminApp(AUTHORIZE_ROUTE, marketplaceSite);
     await page.getByRole('button', { name: 'Approve' }).click();
 
-    await expect
-      .element(page.getByTestId('app-authorize-page'))
-      .toMatchTextContent('Changes to Podcast approved');
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
     expect(approveApi.requests).toHaveLength(1);
   });
 
-  it('says so when the app is already installed', async () => {
+  it('opens the app when the site has it already', async () => {
     fakeInstallations([installation()]);
     fakePreview(previewResponse(preview({ installation: existingOf() })));
+    fakeSessionStart(installation().id, installation());
 
-    await renderAdminApp(AUTHORIZE_ROUTE, { labs });
+    await renderAdminApp(AUTHORIZE_ROUTE, marketplaceSite);
 
-    await expect
-      .element(page.getByTestId('app-authorize-page'))
-      .toMatchTextContent('Podcast is already installed');
+    await expect.poll(currentRoute).toBe(APP_ROUTE);
   });
 });
 

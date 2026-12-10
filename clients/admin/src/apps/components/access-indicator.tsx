@@ -29,7 +29,7 @@ interface AccessIndicatorProps {
 }
 
 /** Whatever the app asks for, for anyone deciding to let it in. */
-const TrustNote: React.FC<{ manifest: AppManifest; reviewingUpdate: boolean }> = ({
+export const TrustNote: React.FC<{ manifest: AppManifest; reviewingUpdate: boolean }> = ({
   manifest,
   reviewingUpdate,
 }) => (
