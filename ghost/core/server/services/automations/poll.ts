@@ -128,6 +128,7 @@ const getExpectedMemberStatus = (
     case 'paid_subscription_changed':
       return rule.scope === 'free' ? 'free' : 'paid';
     case 'label_added':
+    case 'segment_entered':
       return 'any';
     default: {
       const _exhaustive: never = triggerType;
