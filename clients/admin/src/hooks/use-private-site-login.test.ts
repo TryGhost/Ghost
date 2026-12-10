@@ -9,17 +9,9 @@ vi.mock('@tryghost/admin-x-framework/api/settings', async (importOriginal) => ({
 vi.mock('@tryghost/admin-x-framework/api/site', () => ({
   useBrowseSite: vi.fn(),
 }));
-vi.mock('@tryghost/admin-x-framework/api/config', () => ({
-  useBrowseConfig: vi.fn(),
-}));
-vi.mock('@tryghost/admin-x-framework/hooks', () => ({
-  useFeatureFlag: vi.fn(),
-}));
 
 const { useBrowseSettings } = vi.mocked(await import('@tryghost/admin-x-framework/api/settings'));
 const { useBrowseSite } = vi.mocked(await import('@tryghost/admin-x-framework/api/site'));
-const { useBrowseConfig } = vi.mocked(await import('@tryghost/admin-x-framework/api/config'));
-const { useFeatureFlag } = vi.mocked(await import('@tryghost/admin-x-framework/hooks'));
 
 function mockSettings(settings: Record<string, unknown> | undefined) {
   useBrowseSettings.mockReturnValue({
@@ -42,10 +34,6 @@ describe('usePrivateSiteLogin', () => {
     fetchMock.mockReset().mockResolvedValue(new Response(null));
     vi.stubGlobal('fetch', fetchMock);
     mockSiteUrl('https://example.com/blog/');
-    useBrowseConfig.mockReturnValue({ data: { config: {} } } as unknown as ReturnType<
-      typeof useBrowseConfig
-    >);
-    useFeatureFlag.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -107,34 +95,6 @@ describe('usePrivateSiteLogin', () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     mockSettings({ is_private: true, password: 'secret' });
-    rerender();
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-  });
-
-  it('posts nothing with the isolatedPreviews flag', async () => {
-    useFeatureFlag.mockReturnValue(true);
-    mockSettings({ is_private: true, password: 'secret' });
-
-    renderHook(() => usePrivateSiteLogin());
-
-    await new Promise((resolve) => {
-      setTimeout(resolve, 0);
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('waits for config, which holds Labs flags, before deciding', async () => {
-    useBrowseConfig.mockReturnValue({ data: undefined } as unknown as ReturnType<
-      typeof useBrowseConfig
-    >);
-    mockSettings({ is_private: true, password: 'secret' });
-    const { rerender } = renderHook(() => usePrivateSiteLogin());
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    useBrowseConfig.mockReturnValue({ data: { config: {} } } as unknown as ReturnType<
-      typeof useBrowseConfig
-    >);
     rerender();
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

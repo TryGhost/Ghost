@@ -3,7 +3,6 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   fakeAdminEndpoint,
   fakeEditSettings,
-  fakeEndpoint,
   fakeFrameOrigin,
   fakePrivateSiteGrant,
   fakeSettingsScreens,
@@ -146,7 +145,6 @@ describe('Portal settings', () => {
     fakeSettingsScreens();
     fakeTiers([freeTier]);
     const grants = fakePrivateSiteGrant('grant-1');
-    fakeEndpoint('POST', `${siteUrl}private/`, {});
     await fakeFrameOrigin(
       siteOrigin,
       `<script>parent.postMessage({ portalLoaded: location.href }, '*');</script>`,

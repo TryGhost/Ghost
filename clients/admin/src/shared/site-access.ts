@@ -4,7 +4,7 @@ import { useGetPrivateSiteGrant } from '@tryghost/admin-x-framework/api/private-
 
 /**
  * How Admin opens the site's pages: a public site needs nothing, a private one takes a grant.
- * Without a grant, a private site shows its access code page.
+ * Without a grant, a private site's pages open at their own address.
  */
 export type SiteAccess = { kind: 'public' } | { kind: 'grant'; grant: string };
 

@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   fakeEndpoint,
-  fakePrivateSiteGrant,
-  privateSiteBoot,
   renderAdminApp,
   settingsResponse,
   settleRequests,
@@ -38,21 +36,5 @@ describe('Private site login', () => {
 
     await settleRequests();
     expect(privateLogin.requests).toHaveLength(0);
-  });
-
-  describe('with the isolatedPreviews flag', () => {
-    it('leaves the site frontend alone', async () => {
-      const privateLogin = fakeEndpoint('POST', PRIVATE_LOGIN_URL, {});
-      const grants = fakePrivateSiteGrant('grant-1');
-
-      await renderAdminApp('/site', {
-        labs: { isolatedPreviews: true },
-        boot: privateSiteBoot(),
-      });
-
-      await expect.poll(() => grants.requests.length).toBeGreaterThan(0);
-      await settleRequests();
-      expect(privateLogin.requests).toHaveLength(0);
-    });
   });
 });

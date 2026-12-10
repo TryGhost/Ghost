@@ -1,10 +1,14 @@
-import { settingsResponse } from '@tryghost/test-data';
-import { fakeAdminEndpoint, type EndpointCapture } from './worker';
+import { settingsResponse, siteResponse } from '@tryghost/test-data';
+import { fakeAdminEndpoint, fakeEndpoint, type EndpointCapture } from './worker';
 
 type Settings = NonNullable<Parameters<typeof settingsResponse>[0]>['settings'];
 
-/** A `browseSettings` boot override for a site behind an access code, with any other `settings`. */
+/**
+ * A `browseSettings` boot override for a site behind an access code, with any other `settings`.
+ * Also answers the sign-in Admin sends the site as it starts.
+ */
 export function privateSiteBoot(settings: Settings = {}) {
+  fakeEndpoint('POST', `${String(siteResponse().site.url)}private/`, {});
   return {
     browseSettings: {
       response: settingsResponse({

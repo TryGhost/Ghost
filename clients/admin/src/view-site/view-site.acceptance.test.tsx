@@ -1,6 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
-  fakeEndpoint,
   fakeFrameOrigin,
   fakePrivateSiteGrant,
   privateSiteBoot,
@@ -75,10 +74,9 @@ describe('View site', () => {
       expect(grants.requests.length).toBeGreaterThan(0);
     });
 
-    it('opens the homepage at its own address, without signing in, when the grant request fails', async () => {
+    it('opens the homepage at its own address when the grant request fails', async () => {
       await fakeFrameOrigin(SITE_ORIGIN, siteStandIn);
       const grants = fakePrivateSiteGrant(null);
-      const signIn = fakeEndpoint('POST', `${SITE_URL}private/`, {});
       const pages = loadedSitePages();
       await renderAdminApp('/site', { labs: { isolatedPreviews: true }, boot: privateSiteBoot() });
 
@@ -88,14 +86,11 @@ describe('View site', () => {
       expect(loaded.searchParams.get('admin')).toBe('1');
       expect(loaded.searchParams.has('grant')).toBe(false);
       expect(grants.requests.length).toBeGreaterThan(0);
-      await settleRequests();
-      expect(signIn.requests).toHaveLength(0);
     });
 
     it('opens the homepage at its own address without the isolatedPreviews flag', async () => {
       await fakeFrameOrigin(SITE_ORIGIN, siteStandIn);
       const grants = fakePrivateSiteGrant('grant-1');
-      fakeEndpoint('POST', `${SITE_URL}private/`, {});
       const pages = loadedSitePages();
       await renderAdminApp('/site', { labs: { isolatedPreviews: false }, boot: privateSiteBoot() });
 
