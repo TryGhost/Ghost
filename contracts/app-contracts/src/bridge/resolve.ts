@@ -68,20 +68,10 @@ export function checkAdminApiRequest(
 
   // `root.pathname` ends in `/`. Keep that `/` as the start of `pathname`.
   const pathname = url.pathname.slice(root.pathname.length - 1);
-  const blocked = (detail: string) => ({ problem: 'blocked', pathname, detail }) as const;
 
-  const covered = coverServerGaps({
-    method,
-    pathname,
-    query: url.searchParams,
-    approvedScopes,
-  });
-  if ('refused' in covered) {
-    return blocked(covered.refused);
-  }
-
-  if (covered.include !== undefined) {
-    url.searchParams.set('include', covered.include);
+  const refused = coverServerGaps({ method, pathname, query: url.searchParams, approvedScopes });
+  if (refused !== undefined) {
+    return { problem: 'blocked', pathname, detail: refused };
   }
   return { url, pathname };
 }

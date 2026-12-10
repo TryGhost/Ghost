@@ -58,10 +58,17 @@ if (response.status === 403) {
 }
 ```
 
+An `include` is never refused. Ghost returns what your app's scopes cover and
+leaves out the rest, so `/posts/?include=count.clicks` without
+`post:read_stats` resolves with the posts, without their counts. A request
+that names no `include` gets Ghost's default includes, held to your app's
+scopes the same way. A read that asks for `fields` gets those fields and no
+default includes.
+
 `fetch` rejects with the code `blocked` when Admin won't send a request at
-all. Admin checks an `include` or `order` against your app's scopes until
-Ghost does, so `/posts/?include=count.clicks` without `post:read_stats`
-rejects rather than resolving with a `403`.
+all. Admin makes one such check until Ghost does: a sort of posts or pages
+by their stats needs `post:read_stats`, so `/posts/?order=sentiment%20desc`
+without it rejects rather than resolving with a `403`.
 
 `post:add` creates a draft post or page and `post:edit` edits one. A write
 that does more needs the scope for it as well:

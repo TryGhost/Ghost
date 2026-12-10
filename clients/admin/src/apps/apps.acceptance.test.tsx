@@ -2221,13 +2221,9 @@ describe('Managing apps', () => {
      */
     const staffSessionWorks = () => fakeAdminEndpoint('GET', '/users/me/', currentUserResponse());
 
-    // What Admin adds to a post request that names no include, for an app without post:read_stats
-    const DEFAULT_INCLUDE = 'include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter';
-
     it('sends an app’s request with Admin’s headers and the app’s own, and returns the response', async () => {
       await fakeAppPage(postsApp());
-      // The app named no include, so Admin names the ones it may have.
-      const postsApi = fakeAdminEndpoint('GET', `/posts/?limit=5&${DEFAULT_INCLUDE}`, {
+      const postsApi = fakeAdminEndpoint('GET', '/posts/?limit=5', {
         posts: [{ id: 'post-1', title: 'Episode 1' }],
       });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2255,7 +2251,7 @@ describe('Managing apps', () => {
       const renewApi = fakeAdminEndpoint('POST', `/apps/installations/${postsApp().id}/tokens/`, {
         app_tokens: [{ ...SESSION_TOKEN, access_token: 'ghost_app_renewed' }],
       });
-      const postsApi = fakeAdminEndpoint('GET', `/posts/?${DEFAULT_INCLUDE}`, ({ headers }) =>
+      const postsApi = fakeAdminEndpoint('GET', '/posts/', ({ headers }) =>
         headers.authorization === 'Bearer ghost_app_renewed'
           ? { posts: [] }
           : apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
@@ -2285,7 +2281,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        `/posts/?${DEFAULT_INCLUDE}`,
+        '/posts/',
         apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2308,7 +2304,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        `/posts/?${DEFAULT_INCLUDE}`,
+        '/posts/',
         apiError(401, 'Apps are not enabled on this site.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2339,7 +2335,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        `/posts/?${DEFAULT_INCLUDE}`,
+        '/posts/',
         apiError(401, 'The staff user behind the app token is not active.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2357,7 +2353,7 @@ describe('Managing apps', () => {
       // SDK.
       await fakeAppPage(postsApp(), { kind: 'raw' });
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('GET', `/posts/?${DEFAULT_INCLUDE}`, { posts: [] });
+      const postsApi = fakeAdminEndpoint('GET', '/posts/', { posts: [] });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2410,9 +2406,7 @@ describe('Managing apps', () => {
 
     it('sends a write with cards in its content as it is', async () => {
       await fakeAppPage(postsApp());
-      const postsApi = fakeAdminEndpoint('POST', `/posts/?${DEFAULT_INCLUDE}`, ({ body }) => body, {
-        status: 201,
-      });
+      const postsApi = fakeAdminEndpoint('POST', '/posts/', ({ body }) => body, { status: 201 });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2442,7 +2436,7 @@ describe('Managing apps', () => {
       const path = '/posts/';
       fakeAdminEndpoint(
         'GET',
-        `${path}?${DEFAULT_INCLUDE}`,
+        path,
         { errors: [{ type: 'UnauthorizedError', message: 'Invalid token' }] },
         { status: 401 },
       );
@@ -2508,29 +2502,29 @@ describe('Managing apps', () => {
       await expect.element(appsScreen.frame()).toBeVisible();
     });
 
-    it('refuses a request a server-gap check refuses, without sending it', async () => {
+    // Ghost holds a response to the app's scopes, so Admin sends whatever the app includes.
+    it('sends a request with an include the app’s scopes don’t cover, as the app wrote it', async () => {
       await fakeAppPage(postsApp());
-      // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint(
-        'POST',
-        '/posts/?include=authors.roles',
-        ({ body }) => body,
-        {
-          status: 201,
-        },
-      );
+      const path = '/posts/?include=authors.roles,count.clicks';
+      const postsApi = fakeAdminEndpoint('GET', path, { posts: [] });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
-      expect(
-        refusal(
-          await callAppFrame(APP_ORIGIN, 'fetch', {
-            path: '/posts/?include=authors.roles',
-            method: 'POST',
-            body: JSON.stringify({ posts: [{ title: 'Hello' }] }),
-          }),
-        ),
-      ).toBe("blocked: Apps can't include authors.roles on POST /posts/");
+      expect(answer(await callAppFrame(APP_ORIGIN, 'fetch', { path })).status).toBe(200);
+      expect(postsApi.requests).toHaveLength(1);
+    });
+
+    it('refuses a sort by a post’s stats without post:read_stats, without sending it', async () => {
+      await fakeAppPage(postsApp());
+      const path = '/posts/?order=sentiment%20desc';
+      // Faked so that a request that got through is recorded, rather than failing as unhandled.
+      const postsApi = fakeAdminEndpoint('GET', path, { posts: [] });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      expect(refusal(await callAppFrame(APP_ORIGIN, 'fetch', { path }))).toBe(
+        "blocked: This app wasn't approved for post:read_stats, which ordering by sentiment needs",
+      );
       expect(postsApi.requests).toHaveLength(0);
     });
 
@@ -2539,7 +2533,7 @@ describe('Managing apps', () => {
       // As Ghost responds to a path without its trailing `/`.
       const postsApi = fakeAdminEndpoint(
         'GET',
-        `/posts?${DEFAULT_INCLUDE}`,
+        '/posts',
         () => new Response(null, { status: 301, headers: { location: '/ghost/api/admin/posts/' } }),
       );
       await renderAdminApp(APP_ROUTE, { labs });

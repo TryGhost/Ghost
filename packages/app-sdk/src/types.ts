@@ -116,8 +116,8 @@ export interface Ghost {
   /**
    * The permission keys the app was approved for on this site. They don't change while the
    * session lasts: a change to them ends it. Check here before offering something the app can't do: Ghost refuses a call
-   * none of them covers with a `403` whose code is `APP_SCOPE_REQUIRED`, and Admin rejects an
-   * `include` or `order` that needs a scope the app lacks as `blocked`.
+   * none of them covers with a `403` whose code is `APP_SCOPE_REQUIRED`, and Admin rejects a sort
+   * of posts or pages by their stats without `post:read_stats` as `blocked`.
    */
   readonly scopes: Scopes;
   /** The app's route, kept in step with Admin's URL. */

@@ -123,10 +123,10 @@ describe('checking an Admin API request', () => {
 
   it('allows a .. that stays within the root, and checks the route it lands on', () => {
     expect(resolved('/posts/%2e%2e/tags/')).toBe('https://site.example/ghost/api/admin/tags/');
-    expect(check('/tags/%2e%2e/posts/?include=authors.roles', 'POST')).toEqual({
+    expect(check('/tags/%2e%2e/posts/?order=sentiment')).toEqual({
       problem: 'blocked',
       pathname: '/posts/',
-      detail: "Apps can't include authors.roles on POST /posts/",
+      detail: "This app wasn't approved for post:read_stats, which ordering by sentiment needs",
     });
   });
 
@@ -164,7 +164,7 @@ describe('checking an Admin API request', () => {
       'https://site.example/',
       'https://site.example',
     ]) {
-      expect(check('/posts/?include=sentiment', 'POST', new URL(apiRoot)), apiRoot).toMatchObject({
+      expect(check('/posts/?order=sentiment', 'GET', new URL(apiRoot)), apiRoot).toMatchObject({
         problem: 'blocked',
         pathname: '/posts/',
       });
@@ -184,50 +184,15 @@ describe('checking an Admin API request', () => {
   });
 
   it('sends the query as the app wrote it', () => {
-    for (const written of [
-      '?limit=5&filter=tag:news',
-      '?filter=a+b&limit=all',
-      '?limit=5&&page=2&',
-    ]) {
-      const result = check(`/tags/${written}`);
-      expect(result.problem, written).toBeUndefined();
-      expect((result as { url: URL }).url.search, written).toBe(written);
-    }
-  });
-
-  // Ghost reads a repeated parameter as a list, so the bridge checks each value.
-  it('checks every include and order when one repeats', () => {
-    expect(check('/posts/?include=tags&include=sentiment').problem).toBe('blocked');
-    expect(check('/posts/?order=title&order=sentiment%20desc').problem).toBe('blocked');
-  });
-
-  it('runs the checks in server-gaps.ts, and sends the include a check names', () => {
-    const id = '5ddc9141c35e7700383b2937';
-    expect(check(`/posts/${id}/?include=sentiment`, 'PUT')).toMatchObject({
-      problem: 'blocked',
-      detail: "This app wasn't approved for post:read_stats, which including sentiment needs",
-    });
-
-    const sent = check(`/posts/${id}/?formats=lexical`, 'PUT');
-    expect(sent).toMatchObject({ pathname: `/posts/${id}/` });
-    expect((sent as { url: URL }).url.search).toBe(
-      '?formats=lexical&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
-    );
-  });
-
-  // Ghost's server checks what a post write would email or rebuild, so the bridge doesn't.
-  it('sends on the parameters of a post write', () => {
-    const id = '5ddc9141c35e7700383b2937';
-    const sent = check(`/posts/${id}/?newsletter=weekly&email_segment=all&source=html`, 'PUT');
-    expect(sent.problem).toBeUndefined();
-    expect((sent as { url: URL }).url.search).toBe(
-      '?newsletter=weekly&email_segment=all&source=html&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
-    );
-  });
-
-  it('sends a request unchanged on a route no check applies to', () => {
     const id = '5ddc9141c35e7700383b2937';
     for (const [path, method] of [
+      ['/tags/?limit=5&filter=tag:news', 'GET'],
+      ['/tags/?filter=a+b&limit=all', 'GET'],
+      ['/tags/?limit=5&&page=2&', 'GET'],
+      ['/posts/?limit=5&filter=tag:news', 'GET'],
+      ['/posts/?include=tags&include=sentiment,authors.roles', 'GET'],
+      // Ghost's server checks what a post write would email or rebuild, so the bridge doesn't.
+      [`/posts/${id}/?newsletter=weekly&email_segment=all&source=html`, 'PUT'],
       [`/posts/${id}/?newsletter=weekly&include=sentiment`, 'DELETE'],
       ['/tags/?include=count.posts&order=sentiment', 'GET'],
       ['/settings/?source=html', 'PUT'],
@@ -236,6 +201,14 @@ describe('checking an Admin API request', () => {
       expect(result.problem, path).toBeUndefined();
       expect((result as { url: URL }).url.search, path).toBe(`?${path.split('?')[1]}`);
     }
+  });
+
+  it('refuses a request a check in server-gaps.ts refuses, and says why', () => {
+    expect(check('/posts/?limit=5&order=sentiment%20desc')).toEqual({
+      problem: 'blocked',
+      pathname: '/posts/',
+      detail: "This app wasn't approved for post:read_stats, which ordering by sentiment needs",
+    });
   });
 
   it('refuses escaped separators, which a later reader may decode', () => {

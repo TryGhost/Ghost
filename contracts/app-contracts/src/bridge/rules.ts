@@ -105,9 +105,9 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
 /**
  * The codes a refused call carries across the channel. The structured clone that carries an
  * error keeps only its message, so the refusing side puts the code at the start of the
- * message, as in `blocked: Apps can't include authors.roles on GET /posts/`, and the other
- * side parses it back out. Codes are only ever added: an SDK that doesn't know a code treats
- * the whole message as a generic refusal.
+ * message, as in `invalid_path: Expected an Admin API path within the Admin API`, and the
+ * other side parses it back out. Codes are only ever added: an SDK that doesn't know a code
+ * treats the whole message as a generic refusal.
  *
  * The host codes, which Admin refuses the page's calls with:
  *
@@ -115,7 +115,7 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
  * - `invalid_argument`: an argument Admin does not take.
  * - `invalid_path`: a path that is not an Admin API path or a route within the app, or one
  *   the Admin API only responds to with a redirect, such as a path without its trailing `/`.
- * - `blocked`: a request a check in `server-gaps.ts` refuses, such as an include of a post's
+ * - `blocked`: a request a check in `server-gaps.ts` refuses, such as a sort by a post's
  *   stats. A request Ghost's server refuses gets the server's own response, not this code.
  * - `network_error`: Admin could not reach its own API.
  * - `rejected`: anything else; the detail says why.

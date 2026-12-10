@@ -16,8 +16,8 @@ import { HOST_ERROR_CODES, decodeBridgeError, type BridgeErrorCode } from '@tryg
  *   one the Admin API only redirects, such as a path without its trailing `/`.
  * - `unsupported`: This site's version of Ghost doesn't have the call the app made yet. The
  *   SDK knows this from the calls Admin listed when it connected.
- * - `blocked`: Admin refused to send the request, such as an `include` or `order` that needs
- *   a scope the app wasn't approved for. A request Ghost refuses isn't an error: it resolves
+ * - `blocked`: Admin refused to send the request, such as an `order` that needs a scope the
+ *   app wasn't approved for. A request Ghost refuses isn't an error: it resolves
  *   with Ghost's response, such as a `403` whose code is `APP_SCOPE_REQUIRED` or
  *   `APP_NOT_ALLOWED`.
  * - `network_error`: Admin couldn't reach its own API.

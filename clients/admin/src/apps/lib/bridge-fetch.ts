@@ -32,8 +32,8 @@ export function createAdminApiFetch({
   /** The Admin API's root URL, as Admin's own requests use it. */
   apiRoot: URL;
   /**
-   * The scopes in the approved manifest the app session is pinned to. The checks on `include`
-   * and `order` in `server-gaps.ts` read them.
+   * The scopes in the approved manifest the app session is pinned to. The check on `order` in
+   * `server-gaps.ts` reads them.
    */
   approvedScopes: ReadonlySet<AppPermissionKey>;
   ghostVersion?: string;

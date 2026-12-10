@@ -193,6 +193,15 @@ describe('Posts API', function () {
     assert.deepEqual(await browseIds('(featured:true)'), featured);
   });
 
+  it('Can browse with fields, sorted by sentiment', async function () {
+    const { body } = await agent
+      .get('posts/?fields=id&order=sentiment%20desc&limit=all')
+      .expectStatus(200);
+
+    const ids = body.posts.map((post: { id: string }) => post.id);
+    assert.deepEqual(ids.sort(), (await browseIds()).sort());
+  });
+
   it('Can browse with a filter value of one character', async function () {
     const { body } = await agent
       .post('posts/')

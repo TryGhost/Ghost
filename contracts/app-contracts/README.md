@@ -361,25 +361,22 @@ Admin makes the checks the server doesn't make yet, with
 `checkAdminApiRequest({ path, method }, apiRoot, approvedScopes)`, which
 returns the URL to request, or the reason it refused. The checks are plain
 functions in `src/bridge/server-gaps.ts`, each naming the issue that moves it
-to the server. They refuse an include no app may have, and hold the other
-includes and sorts of a post, page or newsletter to the app's scopes. When the
-server takes a check over, the check and its tests are deleted.
+to the server. One is left: a list of posts or pages sorted by their stats
+needs `post:read_stats`. When the server takes a check over, the check and its
+tests are deleted.
 
 The checks parse the query as a URL parser does, so an unusual spelling such
-as `include[]` gets past them. They mark what the server must check, and the
+as `order[]` gets past them. They mark what the server must check, and the
 issue each names makes it safe before apps open to outside developers.
 
-The bridge sends the query as the app wrote it, except on a post or page
-request that names no `include`: there it names the includes the app may have,
-as Ghost's own defaults include how a post performed. It does so whatever
-`fields` says, as Ghost honours `fields` only on a read, and only when it
-parses it as a list, so a write that sends it gets Ghost's defaults. A read
-that asks for some `fields` comes back with those fields and the relations the
-bridge named.
+The bridge sends the query as the app wrote it. It never refuses or changes
+an `include`: Ghost's server returns only what the app's scopes cover,
+whatever a request includes. When a request names no include, the server
+applies its own default includes, except on a read that asks for `fields`.
 
 Tests in Ghost check the bridge against the server.
-`ghost/test/unit/server/app-bridge/fields.test.ts` compares the includes and
-sorts the bridge knows, and the includes it names by default, with Ghost's.
+`ghost/test/unit/server/app-bridge/fields.test.ts` compares the stats the
+bridge refuses a sort by with the ones Ghost sorts posts by.
 `ghost/test/e2e-api/admin/app-bridge-requests.test.ts` sends requests through
 `checkAdminApiRequest` and on to the Admin API with a real token, and fails
 when an answer contains something the app has no scope for.
@@ -389,15 +386,13 @@ import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';
 
 const root = new URL('https://site.example/ghost/api/admin/');
 const approved = new Set(['post:browse', 'post:add']);
-checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved);
-// { url: …/posts/?limit=5&filter=tag%3Anews&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter, pathname: '/posts/' }
+checkAdminApiRequest({ path: '/posts/?limit=5&include=count.clicks' }, root, approved);
+// { url: …/posts/?limit=5&include=count.clicks, pathname: '/posts/' }
 checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
 checkAdminApiRequest({ path: '/db/' }, root, approved);
 // { url: …/db/, pathname: '/db/' }, which Ghost answers with a 403 APP_NOT_ALLOWED
-checkAdminApiRequest({ path: '/posts/?include=authors.roles' }, root, approved);
-// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't include authors.roles on GET /posts/" }
-checkAdminApiRequest({ path: '/posts/?include=sentiment', method: 'POST' }, root, approved);
-// { problem: 'blocked', …, detail: "This app wasn't approved for post:read_stats, which including sentiment needs" }
+checkAdminApiRequest({ path: '/posts/?order=sentiment%20desc' }, root, approved);
+// { problem: 'blocked', pathname: '/posts/', detail: "This app wasn't approved for post:read_stats, which ordering by sentiment needs" }
 ```
 
 ## App routes

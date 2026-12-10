@@ -71,10 +71,14 @@ test.describe('Ghost Admin - App access approval', () => {
     await expect(appPage.app.result).toContainText(
       '"message":"This app was not approved for the tag:browse scope"',
     );
-    // Admin refuses an include of post stats without sending the request.
-    await appPage.app.callAdminApi('/posts/?include=count.clicks');
+    // Admin sends an include of post stats, and Ghost answers without them.
+    await appPage.app.callAdminApi('/posts/?include=count.clicks,sentiment');
+    await expect(appPage.app.result).toHaveText(/^200 \{"posts":/);
+    await expect(appPage.app.result).not.toHaveText(/"count":\{|"sentiment"/);
+    // Admin refuses a sort by post stats without sending the request.
+    await appPage.app.callAdminApi('/posts/?order=sentiment%20desc');
     await expect(appPage.app.result).toHaveText(
-      "blocked: This app wasn't approved for post:read_stats, which including count.clicks needs",
+      "blocked: This app wasn't approved for post:read_stats, which ordering by sentiment needs",
     );
 
     expect(await storedInstallation(page.request, installationId)).toMatchObject({
