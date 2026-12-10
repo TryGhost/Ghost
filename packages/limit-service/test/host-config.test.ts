@@ -170,8 +170,10 @@ describe('The schema and the parse', function () {
     { Staff: { max: 2 } },
     { Staff: undefined, staff: { max: 2 } },
     { custom_integrations: { disabled: true } },
-    { staff: { max: 9007199254740991 } },
+    { staff: { max: 9007199254740992 } },
     { staff: { max: '9007199254740992' } },
+    { staff: { max: 9007199254740994 } },
+    { staff: { max: '9007199254740993' } },
     new Date(0),
     null,
     undefined,
@@ -278,6 +280,13 @@ describe('Parsing host limits', function () {
       [5.5, null, 'count-refused'],
       ['5.5', null, 'count-refused'],
       ['99999999999999999999', null, 'count-refused'],
+      // 2⁵³ is the largest count; the cutoff decides only what happens above it.
+      [2 ** 53 - 1, 2 ** 53 - 1, undefined],
+      [2 ** 53, 2 ** 53, undefined],
+      ['9007199254740992', 2 ** 53, 'count-coerced'],
+      [2 ** 53 + 2, null, 'count-refused'],
+      ['9007199254740993', null, 'count-refused'],
+      [Infinity, null, 'count-refused'],
     ];
     // Both sides of every number above, so a value enforced as 10 cannot pass as one that
     // is not loaded, nor 0 as 1.

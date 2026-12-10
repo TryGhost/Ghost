@@ -185,7 +185,7 @@ Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the
 ### Host configuration
 `hostLimitsSchema` declares the limits configuration the service accepts, and `HostLimits` is
 its type: absent or `null` for no limits, or for each supported name, which kinds it may be,
-a `max` or `maxPeriodic` that is a non-negative safe integer or its digits as text, a `disabled` that is a
+a `max` or `maxPeriodic` that is an integer from 0 to 2⁵³ or its digits as text, a `disabled` that is a
 boolean, `'true'`, `'false'` or `null`, a non-empty `allowlist` of non-empty strings, and an
 `error` that is text or `null`. A field set to `undefined` is one left out. Names the service
 does not know, and fields it does not read, such as `currentCountQuery` or `formatter`, are
@@ -204,8 +204,10 @@ ignored on a limit that loads. `limitLoaded` describes the entry as the host wro
 `Staff` entry is not loaded even when an exact `staff` entry is. Each problem has a `code`;
 depending on the code it also names the `limit`, the `field` (or the conflicting `fields`)
 and a `value` description that quotes only numbers, booleans and short text. Ghost logs each
-problem with the message `HOST_LIMIT_CONFIG_WARNING`, and so does Admin's `useLimiter`;
-Admin's upload check applies the same rules without logging.
+problem with the message `HOST_LIMIT_CONFIG_WARNING`. Admin's `useLimiter` logs the problems
+with the limits its caller asked for. Admin's upload check parses only the `uploads` limit,
+without logging, and leaves to the server a limit whose `currentCountQuery` is empty, which
+servers before these rules do not load.
 
 ### Frontend usage
 In case the limit check is run without direct access to the database you can override `currentCountQuery` functions for each "max" or "maxPeriodic" type of limit. An example use case would be a frontend client running in a browser. A browser client can check the limit data through HTTP request and then provide that data to the limit service. Example code to do exactly that:

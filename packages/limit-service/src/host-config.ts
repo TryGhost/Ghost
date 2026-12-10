@@ -5,10 +5,19 @@ import { z } from 'zod';
 import config from './config.ts';
 import type { LimitConfig, Subscription } from './types.ts';
 
-/** A count a host may set: a non-negative safe integer, or its digits as text, which are read as it. */
+/** The largest count a host may set: 2⁵³, the largest integer a number holds with every smaller one. */
+const MAX_LIMIT_COUNT = 2n ** 53n;
+
+/** A count a host may set: an integer from 0 to `MAX_LIMIT_COUNT`, or its digits as text, which are read as it. */
 const limitCountSchema = z.union([
-  z.int().nonnegative(),
-  z.string().regex(/^\s*\d+\s*$/).transform(Number).pipe(z.int()),
+  z
+    .number()
+    .refine((count) => Number.isInteger(count) && count >= 0 && BigInt(count) <= MAX_LIMIT_COUNT),
+  // Digits are compared before they become a number, which would round those above the cutoff.
+  z
+    .string()
+    .refine((digits) => /^\s*\d+\s*$/.test(digits) && BigInt(digits.trim()) <= MAX_LIMIT_COUNT)
+    .transform(Number),
 ]);
 
 /** Whether a flag is switched off. The text `'true'` and `'false'` are read as booleans, and null as false. */
