@@ -41,12 +41,15 @@ allowBuilds:
   # upload (tools/scripts/build/upload-sentry-sourcemaps.ts) uses the one from its platform
   # optionalDependency.
   '@sentry/cli': false
-  'esbuild@0.25.12 || 0.28.2': true
+  'esbuild@0.28.2': true
   'fsevents@2.3.3': true
   # nx's postinstall only pre-fetches the Nx Cloud client, which nx also fetches
   # on demand when it runs, so no nx version needs approving.
   nx: false
   'sharp@0.35.5': true
+  # @swc/core's postinstall only checks that its platform optionalDependency
+  # installed and otherwise fetches a wasm fallback; i18next-cli uses the binary.
+  '@swc/core': false
   # result of build step not used
   msw: false
   # pulled in via docker-modem, not used
@@ -185,6 +188,7 @@ catalog:
   html-minifier-next: 9.1.3
   html-to-text: 10.0.1
   i18next: 26.7.2
+  i18next-cli: 1.97.0
   ipaddr.js: 2.5.0
   jiti: 2.7.0
   jose: 6.3.0
@@ -350,11 +354,6 @@ overrides:
   'minimatch@>=7.0.0 <11.0.10': ^11.0.10
   # GHSA-37g9-w4hg-h9qr; viem pins ws 8.21.0 exactly
   'ws@>=8.0.0 <8.23.0': ^8.23.1
-  # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
-  'i18next-parser>i18next': 'catalog:'
-  # GHSA-c6wh-w8c3-cv3g has no glob 7 fix; broccoli-plugin (via i18next-parser)
-  # only calls rimraf.sync, which rimraf 6 keeps
-  'broccoli-plugin>rimraf': ^6.1.4
   # routing-related dependencies
   body-parser: 'catalog:'
   express: 'catalog:'
