@@ -327,6 +327,7 @@
     "View plans": "পরিকল্পনা দেখুন",
     "We couldn't deliver your gift": "",
     "We couldn't deliver your gift to {recipientEmail}. Send them the gift link below so they can redeem it.": "",
+    "We couldn't take the payment for your new plan, so your plan hasn't changed. Please try again, or update your billing info.": "",
     "We couldn't unsubscribe you as the email address was not found. Please contact the site owner.": "আমরা আপনাকে আনসাবস্ক্রাইব করতে পারিনি কারণ ইমেল ঠিকানা পাওয়া যায়নি। অনুগ্রহ করে সাইট মালিকের সাথে যোগাযোগ করুন।",
     "We emailed it to {recipientEmail} on {sentDate}.": "",
     "We'd hate to see you leave. How about a special offer to stay?": "",

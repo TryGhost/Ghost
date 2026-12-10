@@ -1060,7 +1060,11 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
      *   cancelAtPeriodEnd?: boolean,
      *   cancellationReason?: string,
      *   answers?: object
-     * }} options */
+     * }} options
+     * @returns {Promise<import('./pending-payment').PendingPayment | null>} The payment a change of
+     * plan waits on, such as one the member's bank asks them to authenticate, or null once the
+     * change is made. A site that doesn't make changes wait on their payment answers with no content.
+     */
     async updateSubscription({
       subscriptionId,
       tierId,
@@ -1110,7 +1114,11 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         );
       }
 
-      return res;
+      if (res.status === 204) {
+        return null;
+      }
+      const { pendingPayment } = await res.json();
+      return pendingPayment;
     },
 
     async offers() {

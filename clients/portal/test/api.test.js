@@ -664,10 +664,9 @@ describe('Portal API subscription update', () => {
     ).rejects.toThrow();
   });
 
-  test('resolves with the response when the change is accepted', async () => {
+  test('resolves with no payment to complete once the change is made', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
-    const accepted = new Response(null, { status: 204 });
-    mockSubscriptionFetch(accepted);
+    mockSubscriptionFetch(new Response(null, { status: 204 }));
 
     await expect(
       ghostApi.member.updateSubscription({
@@ -675,6 +674,29 @@ describe('Portal API subscription update', () => {
         tierId: 'tier_123',
         cadence: 'month',
       }),
-    ).resolves.toBe(accepted);
+    ).resolves.toBeNull();
+  });
+
+  test('resolves with the payment a change waits on', async () => {
+    const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+    const pendingPayment = {
+      status: 'requires_action',
+      clientSecret: 'pi_123_secret_456',
+      publicKey: 'pk_test_123',
+    };
+    mockSubscriptionFetch(
+      new Response(JSON.stringify({ pendingPayment }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await expect(
+      ghostApi.member.updateSubscription({
+        subscriptionId: 'sub_123',
+        tierId: 'tier_123',
+        cadence: 'month',
+      }),
+    ).resolves.toEqual(pendingPayment);
   });
 });
