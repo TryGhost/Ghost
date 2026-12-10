@@ -1,9 +1,9 @@
 import _ from 'lodash';
-import type { HoldsCheck } from '../../auth/policy/capabilities';
 import { z } from 'zod';
 import { isRecordValue } from '@tryghost/metafield-types/structure';
 import { CHECKOUT_PORTS, matchRequirement } from '@tryghost/checkout';
 import {
+  holdsOf,
   refusalError,
   type MemberMetafieldValues,
   type MemberBindings,
@@ -120,13 +120,13 @@ export class MemberAccountService {
     this.#requirements = requirements;
   }
 
-  /** Everything a member is shown about themselves, with the metafields `holds` reaches. */
-  async read(memberId: string, holds: HoldsCheck): Promise<Record<string, unknown> | null> {
-    return this.#memberBREADService.read({ id: memberId }, { metafieldsFor: holds });
+  /** Everything a member is shown about themselves, with the metafields `context` may read. */
+  async read(memberId: string, context: unknown): Promise<Record<string, unknown> | null> {
+    return this.#memberBREADService.read({ id: memberId }, { context });
   }
 
   /** Apply what a member asked to change about themselves, and say what they now hold. */
-  async edit(data: Record<string, unknown>, memberId: string, holds: HoldsCheck) {
+  async edit(data: Record<string, unknown>, memberId: string, context: unknown) {
     // Worked out before the member is touched, so a value the catalog refuses fails
     // the whole request rather than leaving a member renamed with their answers
     // rejected. The write below reconciles subscriptions with Stripe and sends
@@ -136,7 +136,7 @@ export class MemberAccountService {
         ? []
         : await this.#metafieldValues.planWrite(
             this.#metafieldValues.unwrapWire(data.metafields),
-            holds,
+            holdsOf(context),
           );
 
     // Saved through the members service, like a staff edit, so the change reaches webhooks.
@@ -149,7 +149,7 @@ export class MemberAccountService {
     // Read back rather than returning what was written: a member is told what
     // Ghost now holds, which is not always what they sent. Setting the older
     // `subscribed` flag, for one, is stored as a list of newsletters.
-    return this.read(memberId, holds);
+    return this.read(memberId, context);
   }
 
   /**

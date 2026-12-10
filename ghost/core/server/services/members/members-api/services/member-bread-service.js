@@ -390,19 +390,28 @@ module.exports = class MemberBREADService {
   }
 
   /**
+   * The member, with the metafields whoever `options.context` names may read.
+   *
    * @param {object} data
    * @param {object} [options]
-   * @param {import('../../../../auth/policy/capabilities').HoldsCheck | null} options.metafieldsFor
-   *   Who the extra fields a publisher defined are being read for, or null to leave them
-   *   off entirely. Null is not the same as "nobody may see them": it means this caller
-   *   never shows them, so fetching them is two database queries whose results are thrown
-   *   away. Ghost identifies a signed-in reader on every page view of a themed site
-   *   through this method, and that caller renders a member through a fixed list of
-   *   fields which has never included these.
-   *
-   *   Defaults to null, so a caller that does not ask gets none of them.
    */
-  async read(data, { metafieldsFor = null, ...options } = {}) {
+  async read(data, options = {}) {
+    const holds = holdsOf(options.context);
+    const member = await this.readWithoutMetafields(data, options);
+    if (member) {
+      member.metafields = await this.readMetafieldsForMember(member.id, holds);
+    }
+    return member;
+  }
+
+  /**
+   * The member, without metafields, for Ghost's own lookups and for a signed-in reader's
+   * session, which have never shown them.
+   *
+   * @param {object} data
+   * @param {object} [options]
+   */
+  async readWithoutMetafields(data, options = {}) {
     const defaultWithRelated = [
       'labels',
       'stripeSubscriptions',
@@ -462,10 +471,6 @@ module.exports = class MemberBREADService {
 
     const unsubscribeUrl = this.settingsHelpers.createUnsubscribeUrl(member.uuid);
     member.unsubscribe_url = unsubscribeUrl;
-
-    if (metafieldsFor) {
-      member.metafields = await this.readMetafieldsForMember(member.id, metafieldsFor);
-    }
 
     return member;
   }
@@ -550,13 +555,7 @@ module.exports = class MemberBREADService {
     data.email = email;
   }
 
-  /**
-   * @param {object} data
-   * @param {object} [allOptions]
-   * @param {import('../../../../auth/policy/capabilities').HoldsCheck | null} [allOptions.metafieldsFor]
-   *   Who the member added is read back for, as `read` takes it.
-   */
-  async add(data, { metafieldsFor = null, ...options } = {}) {
+  async add(data, options = {}) {
     await this.trimEmail(data, {
       context: 'Attempting to add member with existing email address',
     });
@@ -652,16 +651,10 @@ module.exports = class MemberBREADService {
       await this.memberRepository.setComplimentarySubscription(model, sharedOptions);
     }
 
-    return this.read({ id: model.id }, { ...options, metafieldsFor });
+    return this.read({ id: model.id }, options);
   }
 
-  /**
-   * @param {object} data
-   * @param {object} [allOptions]
-   * @param {import('../../../../auth/policy/capabilities').HoldsCheck | null} [allOptions.metafieldsFor]
-   *   Who the member edited is read back for, as `read` takes it.
-   */
-  async edit(data, { metafieldsFor = null, ...options } = {}) {
+  async edit(data, options = {}) {
     await this.trimEmail(data, {
       memberId: options.id,
       context: 'Attempting to edit member with existing email address',
@@ -722,7 +715,7 @@ module.exports = class MemberBREADService {
       }
     }
 
-    return this.read({ id: model.id }, { ...options, metafieldsFor });
+    return this.read({ id: model.id }, options);
   }
 
   /**
@@ -806,7 +799,7 @@ module.exports = class MemberBREADService {
       );
     }
 
-    return this.read({ id: memberId }, { metafieldsFor: holdsOf(context) });
+    return this.read({ id: memberId }, { context });
   }
 
   /**
@@ -828,7 +821,7 @@ module.exports = class MemberBREADService {
 
     await this.memberRepository.saveCommenting(memberId, updated, 'commenting_enabled', context);
 
-    return this.read({ id: memberId }, { metafieldsFor: holdsOf(context) });
+    return this.read({ id: memberId }, { context });
   }
 
   async logout(options) {

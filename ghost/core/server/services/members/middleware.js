@@ -272,19 +272,13 @@ const authMemberByUuid = async function authMemberByUuid(req, res, next) {
       });
     }
 
-    // Nothing reached through this middleware renders a member's extra fields, so
-    // they are not fetched. It authenticates by a signed link rather than a session,
-    // which makes anything loaded here readable without being signed in.
-    const member = await membersService.api.memberBREADService.read(
-      { uuid },
-      { metafieldsFor: null },
-    );
+    const member = await membersService.api.members.get({ uuid }, { withRelated: ['newsletters'] });
     if (!member) {
       throw new errors.UnauthorizedError({
         message: tpl(messages.invalidUuid),
       });
     }
-    Object.assign(req, { member });
+    Object.assign(req, { member: member.toJSON() });
     res.locals.member = req.member;
     next();
   } catch (err) {
