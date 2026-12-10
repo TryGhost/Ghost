@@ -18,6 +18,7 @@ import {
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { formatNumber } from '@tryghost/shade/utils';
 import { type ReactNode, useState } from 'react';
+import { useSegmentAutomations } from '@/automations/api';
 import { segmentWriteFailure } from './segment-write-failure';
 import { type UsedByPost, UsedIn } from './used-in';
 
@@ -33,6 +34,31 @@ interface UpdateSegmentDialogProps {
 interface ConfirmSegmentUpdateProps extends UpdateSegmentDialogProps {
   usageLoading: boolean;
   children: ReactNode;
+}
+
+function StartsAndStopsAutomations({
+  segment,
+  automations,
+}: {
+  segment: Segment;
+  automations: { id: string; name: string }[];
+}) {
+  if (automations.length === 1) {
+    return (
+      <p>
+        <strong>{segment.name}</strong> is the trigger for the active automation{' '}
+        <strong>{automations[0].name}</strong>. Members who newly match will start this automation,
+        and members who no longer match will stop early.
+      </p>
+    );
+  }
+  return (
+    <p>
+      <strong>{segment.name}</strong> is the trigger for{' '}
+      <strong>{automations.length} active automations</strong>. Members who newly match will start
+      these automations, and members who no longer match will stop early.
+    </p>
+  );
 }
 
 function FollowsTheChange({ posts }: { posts: UsedByPost[] }) {
@@ -105,10 +131,14 @@ function ConfirmSegmentUpdate({
 export function UpdateSegmentDialog(props: UpdateSegmentDialogProps) {
   const usage = useReadSegmentUsage(props.segment.id, { defaultErrorHandler: false, gcTime: 0 });
   const usedBy = usage.data?.segments[0]?.usage?.posts ?? [];
+  const triggers = useSegmentAutomations({ segmentId: props.segment.id, enabled: true });
 
   return (
-    <ConfirmSegmentUpdate {...props} usageLoading={usage.isFetching}>
+    <ConfirmSegmentUpdate {...props} usageLoading={usage.isFetching || triggers.isLoading}>
       {usedBy.length > 0 && <FollowsTheChange posts={usedBy} />}
+      {triggers.automations.length > 0 && (
+        <StartsAndStopsAutomations automations={triggers.automations} segment={props.segment} />
+      )}
     </ConfirmSegmentUpdate>
   );
 }
