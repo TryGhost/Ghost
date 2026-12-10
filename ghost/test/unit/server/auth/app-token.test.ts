@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import type { Request, Response } from 'express';
 import {
   createAppTokenAuthentication,
+  refuseApps,
+  refuseAppToken,
   unlessAppToken,
   type AppTokenDeps,
 } from '../../../../core/server/auth/app-token';
@@ -160,5 +162,57 @@ describe('App token authentication', function () {
     handler({} as never, {} as Response, next);
 
     assert.equal(called, 1);
+  });
+});
+
+const notAllowed = {
+  statusCode: 403,
+  code: 'APP_NOT_ALLOWED',
+  message: 'Apps are not allowed to access this endpoint',
+};
+
+/** The error a middleware passes on for a request, or undefined */
+function errorFrom(
+  middleware: typeof refuseApps,
+  req: Partial<Request & AuthenticatedRequest>,
+): Record<string, unknown> | undefined {
+  let error: Record<string, unknown> | undefined;
+  middleware(req as Request, {} as Response, (err?: unknown) => {
+    error = err as Record<string, unknown> | undefined;
+  });
+  return error;
+}
+
+const refusalOf = (error: Record<string, unknown> | undefined) =>
+  error && { statusCode: error.statusCode, code: error.code, message: error.message };
+
+describe('Refusing any app token, as the legacy engine does', function () {
+  it('refuses a request that carries an app token, valid or not, as APP_NOT_ALLOWED', function () {
+    for (const authorization of ['Bearer ghost_app_abc', 'bearer  GHOST_APP_x y']) {
+      assert.deepEqual(
+        refusalOf(errorFrom(refuseAppToken, { headers: { authorization } })),
+        notAllowed,
+        authorization,
+      );
+    }
+  });
+
+  it('leaves every other request untouched', function () {
+    for (const authorization of [undefined, 'Ghost abc', 'Bearer ghost_pat_abc']) {
+      assert.equal(errorFrom(refuseAppToken, { headers: { authorization } }), undefined);
+    }
+  });
+});
+
+describe('Refusing an app outside the declared routes', function () {
+  it('refuses a request an app token authenticated as APP_NOT_ALLOWED', async function () {
+    const { req } = await run(deps(), 'Bearer ghost_app_abc');
+
+    assert.deepEqual(refusalOf(errorFrom(refuseApps, req)), notAllowed);
+  });
+
+  it('leaves every other request untouched', function () {
+    assert.equal(errorFrom(refuseApps, { headers: {} }), undefined);
+    assert.equal(errorFrom(refuseApps, { headers: {}, auth: { kind: 'anonymous' } }), undefined);
   });
 });

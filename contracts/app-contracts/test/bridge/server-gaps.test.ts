@@ -30,8 +30,8 @@ const refused = (detail: string | RegExp) => ({
   refused: typeof detail === 'string' ? detail : expect.stringMatching(detail),
 });
 
-// A check uses isRoute() to tell which route a request is for, as Ghost's server does.
-// The tests of isRoute() are in app-routes.test.ts.
+// A check uses isRoute() to tell which route a request is for. The tests of isRoute() are in
+// is-route.test.ts.
 describe('matching a request to a route', () => {
   const emailed = (method: FetchMethod, path: string) =>
     sent(`${path}?newsletter=weekly`, { method });

@@ -98,6 +98,25 @@ describe('Admin API key authentication', function () {
     localUtils.API.checkResponse(res.body.users[0], 'user');
   });
 
+  // Each role is checked with role:assign as the response is written, after the route's own check
+  it('Can read the roles it may assign', async function () {
+    const roles = async (query) => {
+      const res = await request
+        .get(localUtils.API.getApiQuery(`roles/${query}`))
+        .set('Origin', config.get('url'))
+        .set('Authorization', `Ghost ${localUtils.getValidAdminToken('/admin/')}`)
+        .expect(200);
+      return res.body.roles.map((role) => role.name);
+    };
+
+    const all = await roles('');
+    assert.ok(all.includes('Owner'));
+    assert.deepEqual(
+      await roles('?permissions=assign'),
+      all.filter((name) => name !== 'Owner'),
+    );
+  });
+
   describe('Host Settings: custom integration limits', function () {
     afterEach(function () {
       configUtils.set('hostSettings:limits', undefined);

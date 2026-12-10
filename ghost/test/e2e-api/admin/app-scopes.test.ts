@@ -11,6 +11,7 @@ import {
 } from '../../utils/e2e-framework';
 
 const models = require('../../../core/server/models');
+const { getSignedAdminToken } = require('../../../core/server/adapters/scheduling/utils');
 const configUtils = require('../../utils/config-utils');
 
 // Apps get tokens from Better Auth's OAuth provider, so they work only under its engine
@@ -55,9 +56,10 @@ function assertNotAllowed(response: { statusCode: number; body: any }, what: str
   );
 }
 
-// The gate's unit tests cover each of its outcomes. These tests show the gate is mounted in the
-// real Admin API, ahead of Better Auth's routes and the rate limiters.
-describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps', function () {
+// The unit tests of the routes' declarations cover each outcome. These tests show an app is
+// refused in the real Admin API wherever no declared route allows it, ahead of Better Auth's
+// routes and the rate limiters.
+describe.skipIf(!isBetterAuth)('An app’s token where no route allows an app', function () {
   let agent: Agent;
   let token: string;
 
@@ -82,12 +84,12 @@ describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps'
     await resetRateLimits();
   });
 
-  it('can call a listed route, so the refusals below aren’t its token’s', async function () {
+  it('can call a route its scopes allow, so the refusals below aren’t its token’s', async function () {
     await agent.get('posts/').header('Authorization', `Bearer ${token}`).expectStatus(200);
   });
 
-  // One route of each kind: no app scope covers the route, the route is deliberately left off
-  // the list, Ghost doesn't route the path, and Better Auth serves the route
+  // One route of each kind: no app scope names the route's permission, the route needs a finer
+  // scope no app can hold, Ghost doesn't route the path, and Better Auth serves the route
   for (const [method, routePath] of [
     ['get', 'members/'],
     ['delete', 'db/'],
@@ -103,6 +105,24 @@ describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps'
       );
     });
   }
+
+  // A valid token in the URL is the scheduler integration's credential, which must not stand in
+  // for the app that sent the request
+  it('is refused a route that reads the token in the URL as APP_NOT_ALLOWED, whatever the URL carries', async function () {
+    const schedulerToken = getSignedAdminToken({
+      publishedAt: new Date().toISOString(),
+      apiUrl: '/admin/',
+      key: await models.Integration.getApiKeyBySlug('ghost-scheduler', 'admin'),
+    });
+    const routePath = `schedules/posts/${fixtureManager.get('posts', 0).id}/`;
+
+    for (const url of [routePath, `${routePath}?token=${schedulerToken}`]) {
+      assertNotAllowed(
+        await agent.put(url).header('Authorization', `Bearer ${token}`),
+        `PUT /${url.replace(schedulerToken, ':token')}`,
+      );
+    }
+  });
 
   // More wrong passwords than the limiter allows one address, more reset emails, and more test
   // emails than the site may send in an hour
@@ -146,8 +166,10 @@ describe.skipIf(!isBetterAuth)('An app’s token on a route not listed for apps'
     assert.notEqual(signIn.statusCode, 403, JSON.stringify(signIn.body));
     await resetRateLimits();
 
-    // The same request without an app's token is counted before it's authenticated, so the
-    // count above would have caught an app's request
+    // The same request from the signed-in Owner is counted once the route's access check lets
+    // the Owner through, so the count above would have caught an app's request that got as far
+    await agent.loginAsOwner();
+    await resetRateLimits();
     await agent.post(`email_previews/posts/${postId}/`).body({ emails: [owner().email] });
     assert.equal((await knex()('rate_limits').select('key')).length, 1);
   });
@@ -162,29 +184,26 @@ describe.skipIf(!isBetterAuth)('An invalid app token', function () {
     agent.clearCookies();
   });
 
-  it('is refused as APP_NOT_ALLOWED on a route not listed for apps', async function () {
+  // The token is read before anything else in the Admin API, so its refusal comes first
+  it('is answered with 401 APP_TOKEN_INVALID, on a route an app may call or not', async function () {
     for (const authorization of ['Bearer ghost_app_made_up', 'bearer  GHOST_APP_x y']) {
-      assertNotAllowed(
-        await agent.post('session/').header('Authorization', authorization).body({}),
-        `POST /session/ with ${authorization}`,
-      );
-      assertNotAllowed(
-        await agent.get('authentication/setup/').header('Authorization', authorization),
-        `GET /authentication/setup/ with ${authorization}`,
-      );
-    }
-  });
-
-  it('is answered with 401 APP_TOKEN_INVALID on a listed route', async function () {
-    for (const authorization of ['Bearer ghost_app_made_up', 'bearer  GHOST_APP_x y']) {
-      const response = await agent.get('posts/').header('Authorization', authorization);
-      assert.equal(response.statusCode, 401, authorization);
-      assert.equal(response.body.errors[0].code, 'APP_TOKEN_INVALID', authorization);
+      for (const [method, routePath] of [
+        ['get', 'posts/'],
+        ['post', 'session/'],
+        ['get', 'authentication/setup/'],
+        ['get', 'no-such-route/'],
+        ['get', 'auth/get-session'],
+      ] as const) {
+        const response = await agent[method](routePath).header('Authorization', authorization);
+        const what = `${method.toUpperCase()} /${routePath} with ${authorization}`;
+        assert.equal(response.statusCode, 401, what);
+        assert.equal(response.body.errors[0].code, 'APP_TOKEN_INVALID', what);
+      }
     }
   });
 });
 
-describe.skipIf(!isBetterAuth)('An app without the scope a route is listed under', function () {
+describe.skipIf(!isBetterAuth)('An app without the scope a route needs', function () {
   let agent: Agent;
   let token: string;
 

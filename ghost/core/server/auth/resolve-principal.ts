@@ -38,6 +38,7 @@ export function principalFromApiKey(
   apiKey: ApiKey,
   user: User | null | undefined,
   method: 'admin_api_key' | 'content_api_key',
+  { godMode = false }: { godMode?: boolean } = {},
 ): Principal {
   // Staff tokens have a user and no integration
   if (apiKey.get('user_id') && user) {
@@ -56,6 +57,7 @@ export function principalFromApiKey(
     method,
     apiKey: apiKeyView(apiKey),
     integration: integration?.id ? integrationView(integration) : null,
+    ...(godMode && method === 'admin_api_key' ? { godMode: true } : {}),
   };
 }
 
@@ -65,7 +67,9 @@ function applyKeyPrincipal(
   apiKey: ApiKey,
   method: 'admin_api_key' | 'content_api_key',
 ) {
-  applyPrincipal(keyed, principalFromApiKey(apiKey, keyed.user, method), {
+  // `?god_mode` lets an integration's Admin API key past its integration scopes, for development
+  const godMode = process.env.NODE_ENV === 'development' && Boolean(keyed.query?.god_mode);
+  applyPrincipal(keyed, principalFromApiKey(apiKey, keyed.user, method, { godMode }), {
     user: keyed.user,
     apiKey,
   });

@@ -17,7 +17,7 @@ const controller = {
 
   read: {
     headers: { cacheInvalidate: false },
-    permissions: { docName: 'products', method: 'read' },
+    permissions: { docName: 'products', method: 'read', finerScope: 'product:stripe_checkout' },
     query(): Promise<StripeCheckoutConfig> {
       return stripeCheckoutConfig.service.config.read();
     },
@@ -25,7 +25,7 @@ const controller = {
 
   edit: {
     headers: { cacheInvalidate: false },
-    permissions: { docName: 'products', method: 'edit' },
+    permissions: { docName: 'products', method: 'edit', finerScope: 'product:stripe_checkout' },
     async query(frame: EditFrame): Promise<StripeCheckoutConfig> {
       const [input] = frame.data.checkout_config;
       const { config } = stripeCheckoutConfig.service;

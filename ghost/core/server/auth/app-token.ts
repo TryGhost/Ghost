@@ -8,6 +8,7 @@ import {
   type Principal,
   type User,
 } from './principal';
+import { appNotAllowed } from './policy/app-refusals';
 import { findActiveStaffUser } from './staff-users';
 import { APP_TOKEN_PREFIX } from './app-token-prefix';
 import type { ValidatedAppToken } from './better-auth/app-tokens';
@@ -44,7 +45,7 @@ function refused(message: string) {
 }
 
 /**
- * Admin API authentication for app tokens, which `gateAppRequests` runs ahead of every route.
+ * Admin API authentication for app tokens, which runs once, ahead of everything in the Admin API.
  * It acts only on `Authorization: Bearer ghost_app_…`; every other request passes untouched. A
  * token that is refused for any reason is an error here, never a fall back to the staff cookie.
  *
@@ -107,7 +108,7 @@ export function createAppTokenAuthentication(deps: AppTokenDeps): RequestHandler
 }
 
 /**
- * The middleware as `gateAppRequests` runs it under the `better-auth` engine. Every dependency is
+ * The middleware as the Admin API runs it under the `better-auth` engine. Every dependency is
  * read per call: the app installations service and Better Auth are built by boot.
  */
 export function appTokenAuthentication(): RequestHandler {
@@ -129,3 +130,20 @@ export function unlessAppToken(handler: RequestHandler): RequestHandler {
     return handler(req, res, next);
   };
 }
+
+/**
+ * Refuses a request that carries an app token, valid or not. The Admin API runs it in place of
+ * app token authentication under the `legacy` engine, which issues apps no tokens.
+ */
+export const refuseAppToken: RequestHandler = function refuseAppToken(req, _res, next) {
+  next(appTokenOf(req.headers?.authorization) ? appNotAllowed() : undefined);
+};
+
+/**
+ * Refuses a request an app token authenticated. It guards what the Admin API serves outside its
+ * declared routes, where nothing says an app may call.
+ */
+export const refuseApps: RequestHandler = function refuseApps(req, _res, next) {
+  const isApp = (req as Request & AuthenticatedRequest).auth?.kind === 'app';
+  next(isApp ? appNotAllowed() : undefined);
+};

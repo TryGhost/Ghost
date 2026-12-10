@@ -471,18 +471,20 @@ exportCSV: {
 
 ### HTTP Wrapper
 
-Wrap controllers for Express routes:
+`http()` wraps a controller method as an Express handler. The Admin API's
+`route()` applies it to each route's `handler`, so Admin API routes don't call
+it themselves:
 
 ```javascript
-const {http} = require('@tryghost/api-framework');
-
-// In routes
-router.get('/posts', http(api.posts.browse));
-router.get('/posts/:id', http(api.posts.read));
-router.post('/posts', http(api.posts.add));
-router.put('/posts/:id', http(api.posts.edit));
-router.delete('/posts/:id', http(api.posts.destroy));
+// In ghost/core/server/web/api/endpoints/admin/routes.js
+route('GET /posts', { handler: api.posts.browse });
+route('GET /posts/:id', { handler: api.posts.read });
+route('POST /posts', { handler: api.posts.add });
+route('PUT /posts/:id', { handler: api.posts.edit });
+route('DELETE /posts/:id', { handler: api.posts.destroy });
 ```
+
+Other routers wrap the method directly, as in `router.get('/posts', http(api.posts.browse))`.
 
 ### Internal API Calls
 

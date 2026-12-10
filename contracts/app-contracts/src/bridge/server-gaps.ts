@@ -1,5 +1,5 @@
 import type { AppPermissionKey } from '../scopes.ts';
-import { isRoute } from '../app-routes.ts';
+import { isRoute } from '../is-route.ts';
 import { isRecord, type FetchMethod } from './rules.ts';
 
 /**

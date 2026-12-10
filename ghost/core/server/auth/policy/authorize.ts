@@ -29,17 +29,32 @@ export function noPermission() {
 }
 
 /**
- * The refusal of a key the principal's scopes don't allow. An app gets one of the refusals in
- * `app-refusals.ts`, with a code of its own. Any other principal gets the generic refusal.
+ * The refusal of a key the principal's scopes don't allow, in the words each kind of principal
+ * has always been refused in. An app gets one of the refusals in `app-refusals.ts`, with a code
+ * of its own.
  */
 export function outOfScope(principal: Principal, key: Capability) {
-  return principal.kind === 'app' ? appOutOfScope(key) : noPermission();
+  if (principal.kind === 'app') {
+    return appOutOfScope(key);
+  }
+  if (principal.kind === 'integration') {
+    return new errors.NoPermissionError({
+      message: 'API tokens do not have permission to access this endpoint',
+      statusCode: 403,
+    });
+  }
+  if (principal.kind === 'user' && principal.method === 'staff_token') {
+    return new errors.NoPermissionError({
+      message: 'Staff tokens are not allowed to access this endpoint',
+    });
+  }
+  return noPermission();
 }
 
 /**
  * The refusal of a principal whose scopes don't allow `key`, or the route's finer scope when it
  * has one, naming the first it lacks. `undefined` when the scopes allow both. The permission
- * stage, the permission hooks and the gate on app requests all use it, so they refuse alike.
+ * stage, the permission hooks and the Admin API's route check all use it, so they refuse alike.
  */
 export function scopeRefusal(principal: Principal, key: Capability, finerScope?: string) {
   const missing = missingScope(capabilities(principal).scopes, scopesNeeded(key, finerScope));

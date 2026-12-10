@@ -7,6 +7,11 @@ import testUtils from '../../../../utils';
 import models = require('../../../../../core/server/models');
 import type permissionsType from '../../../../../core/server/auth/permissions';
 import { toCheckResult } from '../../../../../core/server/auth/permissions/can-this';
+import type { Principal } from '../../../../../core/server/auth/principal';
+import {
+  accessRefusal,
+  type Declaration,
+} from '../../../../../core/server/web/api/endpoints/admin/declared-routes';
 
 // require(), not import: the stubs must patch the instances the models load
 const permissions: typeof permissionsType = require('../../../../../core/server/auth/permissions');
@@ -495,6 +500,15 @@ describe('Permissions', function () {
       sinon.assert.calledOnce(permissibleStub);
     });
 
+    it('refuses a key outside the app scope registry that the app’s stored scopes hold', async function () {
+      const stored = appFor(['member:browse', 'member:*', 'tag:browse'], ['Owner']);
+      await assert.rejects(canThis(stored).browse.member(), {
+        errorType: 'NoPermissionError',
+        code: 'APP_NOT_ALLOWED',
+      });
+      assert.equal(await canThis(stored).browse.tag(), undefined);
+    });
+
     it('needs the finer scope a route names and the action before asking the model', async function () {
       const permissibleStub = sinon.stub(models.Post, 'permissible').resolves();
 
@@ -517,6 +531,98 @@ describe('Permissions', function () {
 
       await canThis(appFor(['post:read', 'post:read_stats'])).read.post('1', {}, 'post:read_stats');
       sinon.assert.calledOnceWithMatch(permissibleStub, '1', 'read');
+    });
+  });
+
+  describe('the scopes a method comes with', function () {
+    const refusalOf = (error: unknown) => {
+      const { statusCode, errorType, code, message } = error as Record<string, unknown>;
+      return { statusCode, errorType, code, message };
+    };
+    const routeFor = (permission: `${string}:${string}`): Declaration => ({
+      method: 'GET',
+      path: '/route',
+      access: { permission, staffCheck: 'standard' },
+      urlToken: false,
+      upload: false,
+    });
+    const scopedToken = {
+      user: '1',
+      principal: { ...staff(['Owner']).principal, method: 'bearer_token', scopes: ['tag:browse'] },
+    };
+    const app = {
+      user: '1',
+      principal: {
+        kind: 'app',
+        method: 'app_user_token',
+        app: { id: 'installation' },
+        actingFor: userView(['Owner']),
+        scopes: ['post:read'],
+      },
+    };
+
+    it('refuses an integration key a key its role grants and its scopes leave out', async function () {
+      await assert.rejects(canThis(integrationKey('Admin Integration')).browse.mention(), {
+        errorType: 'NoPermissionError',
+        message: 'API tokens do not have permission to access this endpoint',
+      });
+      assert.equal(await canThis(integrationKey('Admin Integration')).browse.tag(), undefined);
+    });
+
+    it('holds an integration key in god mode to scopes of its own', async function () {
+      const key = integrationKey('Admin Integration');
+      const godMode = (scopes?: string[]) => ({
+        ...key,
+        principal: { ...key.principal, godMode: true, ...(scopes ? { scopes } : {}) },
+      });
+      assert.equal(await canThis(godMode()).browse.mention(), undefined);
+      assert.equal(await canThis(godMode(['tag:browse'])).browse.tag(), undefined);
+      await assert.rejects(canThis(godMode(['tag:browse'])).browse.mention(), {
+        errorType: 'NoPermissionError',
+        message: 'API tokens do not have permission to access this endpoint',
+      });
+    });
+
+    it('refuses a staff access token a key kept to a staff session, whatever its user’s role', async function () {
+      await assert.rejects(canThis(staffToken(['Owner'])).delete_all_content.db(), {
+        errorType: 'NoPermissionError',
+        message: 'Staff tokens are not allowed to access this endpoint',
+      });
+      assert.equal(await canThis(staff(['Owner'])).delete_all_content.db(), undefined);
+      assert.equal(await canThis(staffToken(['Owner'])).export_content.db(), undefined);
+    });
+
+    it('refuses a staff user’s scoped token a key outside its scopes before asking the model', async function () {
+      const permissibleStub = sinon.stub(models.Post, 'permissible').resolves();
+
+      await assert.rejects(canThis(scopedToken).edit.post({ id: 1 }), {
+        errorType: 'NoPermissionError',
+      });
+      await assert.rejects(canThis(scopedToken).edit.tag({ id: 1 }), {
+        errorType: 'NoPermissionError',
+      });
+      sinon.assert.notCalled(permissibleStub);
+      assert.equal(await canThis(scopedToken).browse.tag(), undefined);
+    });
+
+    it('refuses as the Admin API’s route check does', async function () {
+      for (const [context, action, objectType] of [
+        [integrationKey('Admin Integration'), 'browse', 'mention'],
+        [staffToken(['Owner']), 'delete_all_content', 'db'],
+        [scopedToken, 'edit', 'tag'],
+        [app, 'edit', 'tag'],
+        [app, 'browse', 'member'],
+      ] as const) {
+        const atRoute = accessRefusal(
+          routeFor(`${objectType}:${action}`),
+          context.principal as Principal,
+        );
+        assert.ok(atRoute, `${objectType}:${action}`);
+        await assert.rejects(canThis(context)[action][objectType](), (inPipeline) => {
+          assert.deepEqual(refusalOf(inPipeline), refusalOf(atRoute));
+          return true;
+        });
+      }
     });
   });
 

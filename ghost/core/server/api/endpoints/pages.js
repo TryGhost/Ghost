@@ -214,6 +214,7 @@ const controller = {
     permissions: {
       docName: 'posts',
       method: 'edit',
+      finerScope: 'post:bulk_edit',
     },
     async query(frame) {
       return await postsService.bulkEdit(frame.data.bulk, {
@@ -303,6 +304,7 @@ const controller = {
     permissions: {
       docName: 'posts',
       method: 'add',
+      finerScope: 'post:copy',
     },
     async query(frame) {
       return postsService.copyPost(frame);

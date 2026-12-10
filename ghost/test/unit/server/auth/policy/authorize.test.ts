@@ -47,6 +47,19 @@ const appPrincipal = (roles: string[] | null, scopes: string[] | undefined): Pri
 
 const noPermission = { errorType: 'NoPermissionError' };
 
+type Key = `${string}:${string}`;
+const everyKey = Object.entries(permissionData).flatMap(([objectType, actions]) =>
+  actions.map((action): Key => `${objectType}:${action}`),
+);
+/** The permission keys and finer scopes the principal's scopes allow */
+const allowedKeys = (principal: Principal) =>
+  [...everyKey, ...FINER_SCOPES].filter(capabilities(principal).scopes);
+const unscoped = () => true;
+const only =
+  (...keys: Key[]) =>
+  (key: Key) =>
+    keys.includes(key);
+
 describe('Authorization policy', function () {
   describe('capabilities', function () {
     it('grants Owner every key, unscoped', function () {
@@ -54,7 +67,7 @@ describe('Authorization policy', function () {
       assert(owner.granted.has('db:delete_all_content'));
       assert(owner.granted.has('upgrade:add'));
       assert.equal(owner.granted, capabilities({ kind: 'internal' }).granted);
-      assert.equal(owner.scopes, 'unlimited');
+      assert.deepEqual(allowedKeys(user(['Owner'])), [...everyKey, ...FINER_SCOPES]);
     });
 
     it('grants a staff role its role grants', function () {
@@ -88,67 +101,68 @@ describe('Authorization policy', function () {
     });
 
     it('grants an app with no user exactly its scopes', function () {
-      const app = capabilities(appPrincipal(null, ['post:read']));
-      assert.deepEqual([...app.granted], ['post:read']);
-      assert.deepEqual(app.scopes, new Set(['post:read']));
+      const app = appPrincipal(null, ['post:read']);
+      assert.deepEqual([...capabilities(app).granted], ['post:read']);
+      assert.deepEqual(allowedKeys(app), ['post:read']);
     });
 
     it('grants an app acting for a user that user’s grants, capped by its scopes', function () {
-      const app = capabilities(appPrincipal(['Editor'], ['post:read']));
-      assert.deepEqual(app.granted, capabilities(user(['Editor'])).granted);
-      assert.deepEqual(app.scopes, new Set(['post:read']));
+      const app = appPrincipal(['Editor'], ['post:read']);
+      assert.deepEqual(capabilities(app).granted, capabilities(user(['Editor'])).granted);
+      assert.deepEqual(allowedKeys(app), ['post:read']);
     });
 
     it('expands a wildcard scope to every action of its type', function () {
-      const { scopes } = capabilities(integration(null, ['webhook:*', 'tag:read', 'nope:*']));
+      const scoped = integration(null, ['webhook:*', 'tag:read', 'nope:*']);
       assert.deepEqual(
-        scopes,
+        new Set(allowedKeys(scoped)),
         new Set(['webhook:add', 'webhook:edit', 'webhook:destroy', 'tag:read']),
       );
+      assert.equal(capabilities(scoped).scopes('nope:add'), false);
       assert.deepEqual(
         [...capabilities(appPrincipal(null, ['webhook:*'])).granted],
         ['webhook:add', 'webhook:edit', 'webhook:destroy'],
       );
     });
 
-    it('expands a wildcard scope to the finer scopes of its type too', function () {
+    it('expands a wildcard scope to the finer scopes of its type too, and of no other', function () {
       const { scopes } = capabilities(integration(null, ['post:*']));
       for (const key of FINER_SCOPES) {
-        assert(scopes !== 'unlimited' && scopes.has(key), key);
+        assert.equal(scopes(key), key.startsWith('post:'), key);
       }
     });
 
     it('gives a whole wildcard only; extra fields grant nothing', function () {
-      const { scopes } = capabilities(integration(null, ['post:*:extra', 'post:edit:extra']));
-      assert.deepEqual(scopes, new Set(['post:*:extra', 'post:edit:extra']));
-      assert.equal(missingScope(scopes, ['post:edit']), 'post:edit');
+      const scoped = integration(null, ['post:*:extra', 'post:edit:extra']);
+      assert.deepEqual(allowedKeys(scoped), []);
+      assert.equal(missingScope(capabilities(scoped).scopes, ['post:edit']), 'post:edit');
     });
 
     it('allows an app nothing when its scopes are missing', function () {
-      const actingForOwner = capabilities(appPrincipal(['Owner'], undefined));
-      assert.deepEqual(actingForOwner.scopes, new Set());
+      assert.deepEqual(allowedKeys(appPrincipal(['Owner'], undefined)), []);
       assert.deepEqual(capabilities(appPrincipal(null, undefined)).granted, new Set());
     });
 
     it('grants and allows nothing to a principal of a kind it does not know', function () {
       const unknown = { kind: 'service', user: userView(['Owner']) } as unknown as Principal;
-      assert.deepEqual(capabilities(unknown), { granted: new Set(), scopes: new Set() });
+      assert.deepEqual(capabilities(unknown).granted, new Set());
+      assert.deepEqual(allowedKeys(unknown), []);
     });
 
     it('scopes a token principal by its scopes', function () {
-      assert.deepEqual(capabilities(user(['Owner'], ['tag:edit'])).scopes, new Set(['tag:edit']));
-      assert.deepEqual(capabilities(integration(null, [])).scopes, new Set());
+      assert.deepEqual(allowedKeys(user(['Owner'], ['tag:edit'])), ['tag:edit']);
+      assert.deepEqual(allowedKeys(integration(null, [])), []);
     });
   });
 
   describe('scopes', function () {
-    it('allows everything when unlimited', function () {
-      assert.equal(missingScope('unlimited', ['db:delete_all_content']), undefined);
+    it('lack nothing when the principal has none', function () {
+      assert.equal(missingScope(unscoped, ['db:delete_all_content']), undefined);
     });
 
-    it('allows only listed keys when scoped', function () {
-      assert.equal(missingScope(new Set(['post:read']), ['post:read']), undefined);
-      assert.equal(missingScope(new Set(['post:read']), ['post:edit']), 'post:edit');
+    it('lack every key they don’t allow', function () {
+      assert.equal(missingScope(only('post:read'), ['post:read']), undefined);
+      assert.equal(missingScope(only('post:read'), ['post:edit']), 'post:edit');
     });
 
     it('has no finer scope that is a permission, as roles hold none', function () {
@@ -179,13 +193,13 @@ describe('Authorization policy', function () {
 
     it('names the first key the scopes lack', function () {
       const needed = scopesNeeded('post:read', 'post:read_stats');
-      assert.equal(missingScope('unlimited', needed), undefined);
-      assert.equal(missingScope(new Set(['post:read', 'post:read_stats']), needed), undefined);
-      assert.equal(missingScope(new Set(['post:read']), needed), 'post:read_stats');
-      assert.equal(missingScope(new Set(['post:read_stats']), needed), 'post:read');
-      assert.equal(missingScope(new Set([]), needed), 'post:read_stats');
+      assert.equal(missingScope(unscoped, needed), undefined);
+      assert.equal(missingScope(only('post:read', 'post:read_stats'), needed), undefined);
+      assert.equal(missingScope(only('post:read'), needed), 'post:read_stats');
+      assert.equal(missingScope(only('post:read_stats'), needed), 'post:read');
+      assert.equal(missingScope(only(), needed), 'post:read_stats');
       // A finer scope adds nothing to the permission it goes with
-      assert.equal(missingScope(new Set(['post:read_stats']), ['post:browse']), 'post:browse');
+      assert.equal(missingScope(only('post:read_stats'), ['post:browse']), 'post:browse');
     });
   });
 

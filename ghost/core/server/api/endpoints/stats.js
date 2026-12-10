@@ -72,6 +72,7 @@ function commentsStatsEndpoint(serviceMethod, extraOptions = []) {
     permissions: {
       docName: 'comments',
       method: 'browse',
+      finerScope: 'comment:read_stats',
     },
     cache: commentsStatsCache,
     generateCacheKeyData(frame) {
@@ -101,6 +102,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     options: ['date_from'],
     cache: statsCache,
@@ -123,6 +125,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     options: ['date_from'],
     cache: statsCache,
@@ -145,6 +148,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData() {
@@ -165,6 +169,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData() {
@@ -224,6 +229,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -397,6 +403,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -428,6 +435,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {
@@ -560,6 +568,7 @@ const controller = {
     permissions: {
       docName: 'members',
       method: 'browse',
+      finerScope: 'member:read_stats',
     },
     cache: statsCache,
     generateCacheKeyData(frame) {

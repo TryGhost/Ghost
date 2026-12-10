@@ -13,7 +13,7 @@ const controller = {
 
   add: {
     headers: { cacheInvalidate: false },
-    permissions: { docName: 'products', method: 'edit' },
+    permissions: { docName: 'products', method: 'edit', finerScope: 'product:stripe_checkout' },
     query(frame: AddFrame): Promise<{ url: string }> {
       const [input] = frame.data.checkout_preview;
       return stripeCheckoutConfig.service.previews.add(input);
