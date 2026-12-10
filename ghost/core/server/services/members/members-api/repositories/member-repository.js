@@ -2282,6 +2282,15 @@ module.exports = class MemberRepository {
     );
   }
 
+  /**
+   * Changes a member's subscription in Stripe: its price, or whether it ends with its period.
+   *
+   * A change of price is charged straight away, and the member's bank may ask them to authenticate
+   * that payment (SCA). The price has changed by then, and the subscription is past due until the
+   * payment is made, so the payment is returned for the member's browser to confirm with Stripe.js.
+   *
+   * @returns {Promise<{paymentToAuthenticate: {clientSecret: string, publicKey: string} | null}>}
+   */
   async updateSubscription(data, options) {
     const sharedOptions = {
       transacting: options ? options.transacting : null,
@@ -2327,6 +2336,7 @@ module.exports = class MemberRepository {
     }
 
     let updatedSubscription;
+    let paymentToAuthenticate = null;
     if (data.subscription.price) {
       const subscription = await this._stripeAPIService.getSubscription(
         data.subscription.subscription_id,
@@ -2351,6 +2361,15 @@ module.exports = class MemberRepository {
           updatedSubscription = await this._stripeAPIService.cancelSubscriptionTrial(
             subscription.id,
           );
+        }
+
+        // Read once the changes are made, as ending a trial charges the member too.
+        const clientSecret = await this._stripeAPIService.getPaymentToAuthenticate(subscription.id);
+        if (clientSecret !== null) {
+          paymentToAuthenticate = {
+            clientSecret,
+            publicKey: this._stripeAPIService.getPublicKey(),
+          };
         }
       }
     }
@@ -2385,6 +2404,8 @@ module.exports = class MemberRepository {
         options,
       );
     }
+
+    return { paymentToAuthenticate };
   }
 
   /**

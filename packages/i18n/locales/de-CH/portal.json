@@ -369,6 +369,7 @@
     "your inbox": "Ihre Inbox",
     "Your input helps shape what gets published.": "Ihr Beitrag kann unsere Berichterstattung beeinflussen und mitprägen.",
     "Your name": "Ihr Name",
+    "Your plan was changed, but we could not authenticate your payment. Please update your payment details.": "",
     "Your subscription has been canceled and will expire on {expiryDate}.": "Ihr Abo wurde gekündigt und läuft am {expiryDate} aus.",
     "Your subscription will expire on {expiryDate}": "Ihr Abo endet am {expiryDate}.",
     "Your subscription will renew on {renewalDate}": "Ihr Abo wird am {renewalDate} erneuert.",

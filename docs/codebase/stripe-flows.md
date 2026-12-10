@@ -48,6 +48,36 @@ events for 30 days after that. A daily job deletes the expired ones. The
 Stripe domain keeps pending checkouts in a repository, in
 [`services/stripe/pending-checkouts`](../../ghost/core/server/services/stripe/pending-checkouts/).
 
+## Changing plan
+
+A paid member changes plan from Portal, which asks the members API to update
+their subscription (`PUT /members/api/subscriptions/:id/`).
+
+1. Ghost changes the subscription's price in Stripe, which invoices and charges
+   the member for the change straight away. Ghost then removes any discount
+   and ends any trial.
+2. Ghost reads the subscription's latest invoice and its payment back from
+   Stripe, and links the subscription to the member as it now is.
+3. When the payment is made, or fails, Ghost responds `204`.
+4. When the member's bank wants them to authenticate the payment (Strong
+   Customer Authentication, such as 3D Secure), the payment's status is
+   `requires_action`, and Ghost responds `200` with the payment's
+   `clientSecret` and the site's Stripe `publicKey`.
+5. Portal confirms the payment with Stripe.js (`confirmCardPayment`), which
+   opens the bank's dialog over the page.
+
+The price has changed by step 4, and the subscription is `past_due` until the
+payment is made, so a member who doesn't authenticate is told that their plan
+changed and is still to be paid for. The `customer.subscription.updated`
+webhook brings the subscription's status up to date once they do.
+
+Portal and Ghost are released separately. A Portal that doesn't know about the
+`200` response treats it as the `204` it used to get, and a Ghost that doesn't
+send it never asks Portal to authenticate.
+
+The flow is implemented by `MemberRepository.updateSubscription`,
+`StripeAPI.getPaymentToAuthenticate` and Portal's `updateSubscription` action.
+
 ## Creating a tier
 
 1. Ghost receives a request to create a tier with monthly and yearly prices.

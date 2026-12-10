@@ -664,10 +664,9 @@ describe('Portal API subscription update', () => {
     ).rejects.toThrow();
   });
 
-  test('resolves with the response when the change is accepted', async () => {
+  test('resolves with no payment when the change is accepted with nothing to authenticate', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
-    const accepted = new Response(null, { status: 204 });
-    mockSubscriptionFetch(accepted);
+    mockSubscriptionFetch(new Response(null, { status: 204 }));
 
     await expect(
       ghostApi.member.updateSubscription({
@@ -675,6 +674,57 @@ describe('Portal API subscription update', () => {
         tierId: 'tier_123',
         cadence: 'month',
       }),
-    ).resolves.toBe(accepted);
+    ).resolves.toBeNull();
+  });
+
+  test('resolves with the payment the member has to authenticate', async () => {
+    const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+    const payment = { clientSecret: 'pi_123_secret_456', publicKey: 'pk_test_123' };
+    mockSubscriptionFetch(Response.json(payment));
+
+    await expect(
+      ghostApi.member.updateSubscription({
+        subscriptionId: 'sub_123',
+        tierId: 'tier_123',
+        cadence: 'month',
+      }),
+    ).resolves.toEqual(payment);
+  });
+});
+
+describe('Portal API payment authentication', () => {
+  const payment = { clientSecret: 'pi_123_secret_456', publicKey: 'pk_test_123' };
+
+  /** Stripe.js, whose confirmation of a card payment ends with `outcome`. */
+  const stubStripe = (outcome) => {
+    const confirmCardPayment = vi.fn(() => Promise.resolve(outcome));
+    vi.stubGlobal(
+      'Stripe',
+      vi.fn(() => ({ confirmCardPayment })),
+    );
+    return confirmCardPayment;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('confirms the payment with Stripe.js, using the site’s publishable key', async () => {
+    const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+    const confirmCardPayment = stubStripe({ paymentIntent: { status: 'succeeded' } });
+
+    await ghostApi.member.authenticatePayment(payment);
+
+    expect(window.Stripe).toHaveBeenCalledWith('pk_test_123');
+    expect(confirmCardPayment).toHaveBeenCalledWith('pi_123_secret_456');
+  });
+
+  test('rejects with Stripe’s sentence when the member does not authenticate', async () => {
+    const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
+    stubStripe({ error: { message: 'We are unable to authenticate your payment method.' } });
+
+    await expect(ghostApi.member.authenticatePayment(payment)).rejects.toThrow(
+      'We are unable to authenticate your payment method.',
+    );
   });
 });

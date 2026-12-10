@@ -21,6 +21,7 @@ const {
   StripeProduct,
   StripeSetupIntent,
   StripeSubscription,
+  SubscriptionLatestPayment,
   SubscriptionReference,
   readResponse,
   removeEmailAddresses,
@@ -1157,6 +1158,31 @@ module.exports = class StripeAPI {
       debug(`getSubscription(${id}) -> ${err.type}`);
       throw err;
     }
+  }
+
+  /**
+   * The client secret of the payment that subscription `id`'s latest invoice is waiting on the
+   * member to authenticate, such as with 3D Secure (SCA), or null when it isn't waiting on one.
+   * Stripe.js confirms the payment in the member's browser with the secret.
+   *
+   * @param {string} id
+   *
+   * @returns {Promise<string|null>}
+   */
+  async getPaymentToAuthenticate(id) {
+    await this._rateLimitBucket.throttle();
+    const { latest_invoice: invoice } = readResponse(
+      SubscriptionLatestPayment,
+      await this._stripe.subscriptions.retrieve(id, {
+        expand: ['latest_invoice.payment_intent'],
+      }),
+      `latest payment of subscription ${id}`,
+    );
+    const payment = invoice?.payment_intent;
+    if (payment?.status !== 'requires_action') {
+      return null;
+    }
+    return payment.client_secret;
   }
 
   /**

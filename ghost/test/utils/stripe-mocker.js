@@ -490,6 +490,9 @@ class StripeMocker {
         ],
       },
       customer: customer.id,
+      // Its payment intent is what a retrieve that expands `latest_invoice.payment_intent`
+      // returns, as the mocker returns a subscription the same way whatever is expanded.
+      latest_invoice: null,
       ...overrides,
     };
     this.subscriptions.push(subscription);

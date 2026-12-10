@@ -375,6 +375,11 @@ export class FakeStripeServer extends FakeServer {
         }
       }
 
+      // The fake holds no invoices, so no payment is waiting on the member.
+      if (expand.includes('latest_invoice.payment_intent')) {
+        response.latest_invoice = null;
+      }
+
       this.debug(
         `Returning subscription: ${subscriptionId} (expand: ${expand.join(', ') || 'none'})`,
       );

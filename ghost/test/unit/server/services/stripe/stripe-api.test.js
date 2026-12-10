@@ -621,6 +621,63 @@ describe('StripeAPI', function () {
     });
   });
 
+  describe('getPaymentToAuthenticate', function () {
+    const latestInvoiceOf = (invoice) => {
+      mockStripe = {
+        subscriptions: {
+          retrieve: sinon.stub().resolves({ id: 'sub_123', latest_invoice: invoice }),
+        },
+      };
+      sinon.stub(stripe, 'Stripe').returns(mockStripe);
+      api.configure({
+        secretKey: '',
+      });
+    };
+
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    it('returns the client secret of a payment waiting on the member to authenticate it', async function () {
+      latestInvoiceOf({
+        payment_intent: { status: 'requires_action', client_secret: 'pi_123_secret_456' },
+      });
+
+      assert.equal(await api.getPaymentToAuthenticate('sub_123'), 'pi_123_secret_456');
+      sinon.assert.calledOnceWithExactly(mockStripe.subscriptions.retrieve, 'sub_123', {
+        expand: ['latest_invoice.payment_intent'],
+      });
+    });
+
+    it('returns null for a payment that has been made', async function () {
+      latestInvoiceOf({
+        payment_intent: { status: 'succeeded', client_secret: 'pi_123_secret_456' },
+      });
+
+      assert.equal(await api.getPaymentToAuthenticate('sub_123'), null);
+    });
+
+    it('returns null for a payment that failed', async function () {
+      latestInvoiceOf({
+        payment_intent: { status: 'requires_payment_method', client_secret: 'pi_123_secret_456' },
+      });
+
+      assert.equal(await api.getPaymentToAuthenticate('sub_123'), null);
+    });
+
+    it('returns null for an invoice with nothing to pay', async function () {
+      latestInvoiceOf({ payment_intent: null });
+
+      assert.equal(await api.getPaymentToAuthenticate('sub_123'), null);
+    });
+
+    it('returns null for a subscription with no invoice', async function () {
+      latestInvoiceOf(null);
+
+      assert.equal(await api.getPaymentToAuthenticate('sub_123'), null);
+    });
+  });
+
   describe('updateSubscriptionItemPrice', function () {
     beforeEach(function () {
       mockStripe = {

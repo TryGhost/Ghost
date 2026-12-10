@@ -372,6 +372,7 @@
     "your inbox": "Vaš inbox",
     "Your input helps shape what gets published.": "Vaše učešće pomaže u oblikovanju onoga što će biti objavljeno.",
     "Your name": "Vaše ime",
+    "Your plan was changed, but we could not authenticate your payment. Please update your payment details.": "",
     "Your subscription has been canceled and will expire on {expiryDate}.": "Vaša pretplata je otkazana i isteći će {expiryDate}.",
     "Your subscription will expire on {expiryDate}": "Vaša pretplata ističe {expiryDate}",
     "Your subscription will renew on {renewalDate}": "Vaša pretplata će biti obnovljena {renewalDate}",

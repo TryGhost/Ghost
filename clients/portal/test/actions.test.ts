@@ -854,6 +854,47 @@ describe('updateSubscription action', () => {
     expect(result.action).toBe('updateSubscription:success');
   });
 
+  describe('when the member’s bank wants the payment authenticated', () => {
+    const payment = { clientSecret: 'pi_123_secret_456', publicKey: 'pk_test_123' };
+
+    /** What the action makes of a change of plan whose payment authentication ends this way. */
+    async function changingPlan(authenticatePayment: () => Promise<void>) {
+      const mockApi = {
+        member: {
+          updateSubscription: vi.fn(() => Promise.resolve(payment)),
+          authenticatePayment: vi.fn(authenticatePayment),
+          sessionData: vi.fn(() => Promise.resolve({ email: 'test@example.com' })),
+        },
+      };
+      const result = await ActionHandler({
+        action: 'updateSubscription',
+        data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123' },
+        state: { site: { products: [] } },
+        api: mockApi,
+      });
+      return { result, mockApi };
+    }
+
+    test('tells the member their plan changed once they authenticate it', async () => {
+      const { result, mockApi } = await changingPlan(() => Promise.resolve());
+
+      expect(mockApi.member.authenticatePayment).toHaveBeenCalledWith(payment);
+      expect(result.action).toBe('updateSubscription:success');
+      expect(result.page).toBe('accountHome');
+    });
+
+    test('tells the member their changed plan is unpaid when they do not', async () => {
+      const { result } = await changingPlan(() => Promise.reject(new Error('Not authenticated')));
+
+      expect(result.action).toBe('updateSubscription:failed');
+      expect(result.popupNotification.message).toBe(
+        'Your plan was changed, but we could not authenticate your payment. Please update your payment details.',
+      );
+      // The plan has changed, so the member is shown the subscription as it now is.
+      expect(result.member).toEqual({ email: 'test@example.com' });
+    });
+  });
+
   const SHIPPING = [
     {
       name: 'shipping',

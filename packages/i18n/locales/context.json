@@ -528,6 +528,7 @@
     "Your gift will be sent on {deliveryDate}": "Subject of the buyer confirmation email for a scheduled gift. {deliveryDate} is the publication-calendar delivery date.",
     "Your input helps shape what gets published.": "Descriptive text displayed on the member feedback UI, telling people how their feedback is used",
     "Your name": "Form label for the name input in e.g. signup forms",
+    "Your plan was changed, but we could not authenticate your payment. Please update your payment details.": "Error notification in Portal after a member changes plan and their bank's authentication of the payment (3D Secure / SCA) fails or is abandoned. The plan has changed but remains unpaid.",
     "Your request will be sent to the owner of this site.": "Descriptive text displayed in the report comment modal",
     "Your subscription has been canceled and will expire on {date}. You can resume your subscription via your account settings.": "Shown in the newsletter footer when a member has cancelled their subscription but it hasn't expired yet.",
     "Your subscription has been canceled and will expire on {expiryDate}.": "Banner message shown on Portal account page when a subscription is canceled but still active until the period end",

@@ -372,6 +372,7 @@
     "your inbox": "votre boîte de réception",
     "Your input helps shape what gets published.": "Votre avis aide à améliorer ce qui est publié.",
     "Your name": "Votre nom",
+    "Your plan was changed, but we could not authenticate your payment. Please update your payment details.": "",
     "Your subscription has been canceled and will expire on {expiryDate}.": "Votre abonnement a été résilié et expirera le {expiryDate}.",
     "Your subscription will expire on {expiryDate}": "Votre abonnement expirera le {expiryDate}",
     "Your subscription will renew on {renewalDate}": "Votre abonnement sera renouvelé le {renewalDate}",

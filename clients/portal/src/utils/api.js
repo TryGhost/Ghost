@@ -1060,7 +1060,11 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
      *   cancelAtPeriodEnd?: boolean,
      *   cancellationReason?: string,
      *   answers?: object
-     * }} options */
+     * }} options
+     * @returns {Promise<{clientSecret: string, publicKey: string} | null>} The payment for the
+     *   change that the member's bank wants them to authenticate, for `authenticatePayment`, or
+     *   null when there's none. A site on an older Ghost never returns one.
+     */
     async updateSubscription({
       subscriptionId,
       tierId,
@@ -1110,7 +1114,25 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         );
       }
 
-      return res;
+      if (res.status === 204) {
+        return null;
+      }
+      const { clientSecret, publicKey } = await res.json();
+      return { clientSecret, publicKey };
+    },
+
+    /**
+     * Has the member authenticate a payment with their bank, such as with 3D Secure (SCA), in the
+     * dialog Stripe.js opens over the page. Rejects, with Stripe's own sentence, when they don't.
+     *
+     * @param {{clientSecret: string, publicKey: string}} payment
+     */
+    async authenticatePayment({ clientSecret, publicKey }) {
+      const stripe = window.Stripe(publicKey);
+      const { error } = await stripe.confirmCardPayment(clientSecret);
+      if (error) {
+        throw new Error(error.message);
+      }
     },
 
     async offers() {

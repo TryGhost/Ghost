@@ -240,6 +240,27 @@ export const SubscriptionReference = z
 export type SubscriptionReference = z.output<typeof SubscriptionReference>;
 
 /**
+ * A subscription with its latest invoice and that invoice's payment expanded, which is how Ghost
+ * learns that a charge it caused, such as for a change of plan, is waiting on the member. An
+ * invoice with nothing to pay has no payment intent.
+ */
+export const SubscriptionLatestPayment = z
+  .object({
+    latest_invoice: z
+      .object({
+        payment_intent: z
+          .object({ status: z.string(), client_secret: z.string().nullable() })
+          .loose()
+          .nullable(),
+      })
+      .loose()
+      .nullable(),
+  })
+  .loose();
+
+export type SubscriptionLatestPayment = z.output<typeof SubscriptionLatestPayment>;
+
+/**
  * A setup intent from a checkout that saves a member's new card: the card, and the Stripe customer
  * Ghost created the checkout for. Setup intents from older Ghost versions also name the
  * subscription to put the card on. Both are Ghost's own metadata, which a setup intent Ghost

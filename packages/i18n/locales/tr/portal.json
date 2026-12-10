@@ -369,6 +369,7 @@
     "your inbox": "gelen kutunuz",
     "Your input helps shape what gets published.": "Yorumun yayımlanan içeriklerin şekillenmesine yardımcı olur.",
     "Your name": "Adın",
+    "Your plan was changed, but we could not authenticate your payment. Please update your payment details.": "",
     "Your subscription has been canceled and will expire on {expiryDate}.": "Aboneliğin iptal edildi ve {expiryDate} tarihinde sona erecek.",
     "Your subscription will expire on {expiryDate}": "Aboneliğiniz {expiryDate} tarihinde sona erecek",
     "Your subscription will renew on {renewalDate}": "Aboneliğiniz {renewalDate} tarihinde yenilenecek",

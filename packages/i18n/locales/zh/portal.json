@@ -366,6 +366,7 @@
     "your inbox": "您的收件箱",
     "Your input helps shape what gets published.": "您的建议将使我们变得更好。",
     "Your name": "您的姓名",
+    "Your plan was changed, but we could not authenticate your payment. Please update your payment details.": "",
     "Your subscription has been canceled and will expire on {expiryDate}.": "您的订阅已取消，将于 {expiryDate} 到期。",
     "Your subscription will expire on {expiryDate}": "您的订阅将在{expiryDate}到期",
     "Your subscription will renew on {renewalDate}": "您的订阅将在{renewalDate}续费",

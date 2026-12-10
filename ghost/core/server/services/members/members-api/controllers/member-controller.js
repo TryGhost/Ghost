@@ -145,6 +145,8 @@ module.exports = class MemberController {
       }
 
       let email;
+      // The payment for a change of plan that the member's bank wants them to authenticate.
+      let paymentToAuthenticate = null;
       try {
         if (!identity) {
           throw new errors.BadRequestError({
@@ -182,13 +184,13 @@ module.exports = class MemberController {
 
         const stripePrice = await this._paymentsService.getPriceForTierCadence(tier, cadence);
 
-        await this._changePlan({
+        ({ paymentToAuthenticate } = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: tierId, type: tier.type },
           price: stripePrice.id,
           answers,
-        });
+        }));
       } else if (ghostPriceId !== undefined) {
         const price = await this._StripePrice.findOne({
           id: ghostPriceId,
@@ -207,13 +209,13 @@ module.exports = class MemberController {
           return res.end('Tier is archived.');
         }
 
-        await this._changePlan({
+        ({ paymentToAuthenticate } = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: product.id, type: product.get('type') },
           price: priceId,
           answers,
-        });
+        }));
       } else if (cancelAtPeriodEnd !== undefined) {
         await this._memberRepository.updateSubscription({
           email,
@@ -251,6 +253,15 @@ module.exports = class MemberController {
         }
       }
 
+      if (paymentToAuthenticate) {
+        // The plan has changed, and stays unpaid until the member authenticates the payment, which
+        // their browser does by confirming it with Stripe.js.
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+        });
+        return res.end(JSON.stringify(paymentToAuthenticate));
+      }
+
       res.writeHead(204);
       res.end();
     } catch (err) {
@@ -284,6 +295,8 @@ module.exports = class MemberController {
    * @param {{id: string, type: string}} change.tier The tier they're changing to.
    * @param {string} change.price The Stripe price they're changing to.
    * @param {unknown} change.answers
+   * @returns {Promise<{paymentToAuthenticate: {clientSecret: string, publicKey: string} | null}>}
+   *   What `MemberRepository.updateSubscription` returns for the change.
    */
   async _changePlan({ email, subscriptionId, tier, price, answers }) {
     return this._tracking.tierChange({ answered: answers !== undefined }, async (attempt) => {
@@ -314,7 +327,7 @@ module.exports = class MemberController {
               throw err instanceof errors.ValidationError ? new AnswersRefused(err) : err;
             });
 
-      await changing();
+      const changed = await changing();
       await this._account.saveAnswers(member.id, plans).catch((err) => {
         attempt.answersNotSaved();
         logging.error({
@@ -324,6 +337,7 @@ module.exports = class MemberController {
           subscription_id: subscriptionId,
         });
       });
+      return changed;
     });
   }
 

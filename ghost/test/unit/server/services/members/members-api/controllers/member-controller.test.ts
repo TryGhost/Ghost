@@ -27,18 +27,20 @@ describe('MemberController', function () {
         }),
       };
 
+      const updateSubscription = sinon
+        .mock('updateSubscription')
+        .once()
+        .withArgs({
+          email: 'fake@email.com',
+          subscription: {
+            subscription_id: 'subscription_id',
+            price: 'stripe_price_id',
+          },
+        });
+      updateSubscription.resolves({ paymentToAuthenticate: null });
       const memberRepository = {
         getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
-        updateSubscription: sinon
-          .mock('updateSubscription')
-          .once()
-          .withArgs({
-            email: 'fake@email.com',
-            subscription: {
-              subscription_id: 'subscription_id',
-              price: 'stripe_price_id',
-            },
-          }),
+        updateSubscription,
       };
 
       const tier = {
@@ -89,13 +91,46 @@ describe('MemberController', function () {
         },
       };
       const res = {
-        writeHead() {},
-        end() {},
+        writeHead: sinon.spy(),
+        end: sinon.spy(),
       };
 
       await controller.updateSubscription(req, res);
 
       memberRepository.updateSubscription.verify();
+      sinon.assert.calledOnceWithExactly(res.writeHead, 204);
+    });
+
+    it('Responds with the payment the member has to authenticate for the change of plan', async function () {
+      const paymentToAuthenticate = { clientSecret: 'pi_123_secret_456', publicKey: 'pk_test_123' };
+      const controller = new MemberController({
+        tracking,
+        memberRepository: {
+          getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
+          updateSubscription: sinon.fake.resolves({ paymentToAuthenticate }),
+        },
+        tiersService: { api: { read: sinon.fake.resolves({ id: 'tier_id', status: 'active' }) } },
+        paymentsService: {
+          getPriceForTierCadence: sinon.fake.resolves({ id: 'stripe_price_id' }),
+        },
+      });
+      const res = {
+        writeHead: sinon.spy(),
+        end: sinon.spy(),
+      };
+
+      await controller.updateSubscription(
+        {
+          body: { identity: 'token', tierId: 'tier_id', cadence: 'yearly' },
+          params: { id: 'subscription_id' },
+        },
+        res,
+      );
+
+      sinon.assert.calledOnceWithExactly(res.writeHead, 200, {
+        'Content-Type': 'application/json',
+      });
+      assert.deepEqual(JSON.parse(res.end.firstCall.args[0]), paymentToAuthenticate);
     });
 
     it('Does not update a subscription when no member is stored under the token address', async function () {

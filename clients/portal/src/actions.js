@@ -505,7 +505,7 @@ async function updateSubscription({ data, state, api }) {
 
     // The answers to what the new tier requires ride along, checked before the plan changes, so
     // a member whose answers are refused stays on their plan to correct them.
-    await api.member.updateSubscription({
+    const payment = await api.member.updateSubscription({
       planName: plan,
       tierId,
       cadence,
@@ -514,6 +514,29 @@ async function updateSubscription({ data, state, api }) {
       planId,
       answers,
     });
+    if (payment) {
+      // The member's bank wants them to authenticate the payment for the change (SCA). The plan
+      // has changed by now, so one who doesn't is shown it, and told it's still to be paid for.
+      try {
+        await api.member.authenticatePayment(payment);
+      } catch {
+        return {
+          action: 'updateSubscription:failed',
+          fieldErrors: {},
+          popupNotification: createPopupNotification({
+            type: 'updateSubscription:failed',
+            autoHide: false,
+            closeable: true,
+            state,
+            status: 'error',
+            message: t(
+              'Your plan was changed, but we could not authenticate your payment. Please update your payment details.',
+            ),
+          }),
+          member: await api.member.sessionData(),
+        };
+      }
+    }
     const member = await api.member.sessionData();
     const action = 'updateSubscription:success';
     return {
