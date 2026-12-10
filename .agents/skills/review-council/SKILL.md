@@ -66,11 +66,12 @@ Ready and the branch is then rebased onto a newer base, confirm that:
 
 - the PR's diff against its base adds and removes the same lines before and
   after the rebase, and each change sits where it did: the same file, the same
-  function or section, and the same branch of its logic. The lines around a
-  change may differ only because the new base changed them. Compare the two
-  diffs themselves: `git range-diff` leaves out merge commits, so it can miss a
-  changed conflict resolution. If you cannot tell that a change sits where it
-  did, convene a new pair;
+  function or section, the same branch of its logic, and the same order
+  relative to the code it runs with. The lines around a change may differ only
+  because the new base changed them. Compare the two diffs themselves:
+  `git range-diff` leaves out merge commits, so it can miss a changed conflict
+  resolution. If the new base reordered, moved or removed code a change runs
+  with, or you cannot tell that a change sits where it did, convene a new pair;
 - the PR is verified again at the new head, and its description is still true
   of the code.
 
