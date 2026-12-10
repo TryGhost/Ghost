@@ -35,6 +35,16 @@ const escapeInvisible = (chr) =>
         (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`,
       ).join('');
 
+// `(opts)`, `opts as T` and similar still pass the variable itself.
+const WRAPPERS = new Set([
+  'ParenthesisExpression',
+  'TsAsExpression',
+  'TsSatisfiesExpression',
+  'TsNonNullExpression',
+  'TsConstAssertion',
+  'TsTypeAssertion',
+]);
+
 const ghostPlugin = {
   name: 'ghost',
   onLoad(code, filePath) {
@@ -53,8 +63,12 @@ const ghostPlugin = {
       return;
     }
     for (const arg of node.arguments.slice(1, 3)) {
-      if (arg.expression.type === 'Identifier') {
-        arg.expression = { ...arg.expression, value: '' };
+      let expression = arg.expression;
+      while (WRAPPERS.has(expression.type)) {
+        expression = expression.expression;
+      }
+      if (expression.type === 'Identifier') {
+        expression.value = '';
       }
     }
   },
