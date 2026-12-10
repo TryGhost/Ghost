@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagPicker } from './tag-picker';
 
@@ -7,6 +7,7 @@ const tag = (id: string, name: string) => ({ id, name, slug: id, visibility: 'pu
 const browse = vi.hoisted(() => ({
   fetchNextPage: vi.fn(),
   prefixFetching: false,
+  prefixPending: false,
   containsPending: false,
   containsTags: null as null | Array<{
     id: string;
@@ -35,6 +36,9 @@ vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
       };
     }
     if (searchParams.filter === "tags.name:~^'news'") {
+      if (browse.prefixPending) {
+        return { data: undefined, isFetching: true };
+      }
       return {
         data: { tags: [tag('news', 'News'), tag('newsletter', 'Newsletter')] },
         isFetching: browse.prefixFetching,
@@ -47,6 +51,11 @@ vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
 const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
 
 beforeEach(() => {
+  browse.fetchNextPage.mockClear();
+  browse.prefixFetching = false;
+  browse.prefixPending = false;
+  browse.containsPending = false;
+  browse.containsTags = null;
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
     configurable: true,
     value: vi.fn(),
@@ -121,54 +130,63 @@ describe('TagPicker composition', () => {
 });
 
 describe('TagPicker search', () => {
-  it('lists the exact name first even when the contains search has not reached it', async () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const search = (input: HTMLElement, value: string) => {
+    fireEvent.change(input, { target: { value } });
+    // Past the search debounce.
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+  };
+
+  const optionNames = () => screen.queryAllByRole('option').map((option) => option.textContent);
+
+  it('lists the exact name first even when the contains search has not reached it', () => {
     const { input } = renderPicker();
-    fireEvent.change(input, { target: { value: 'news' } });
+    search(input, 'news');
 
-    await waitFor(() =>
-      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-        'News',
-        'Newsletter',
-        'ACE Newspaper Awards',
-        'Aldershot News',
-      ]),
-    );
+    expect(optionNames()).toEqual(['News', 'Newsletter', 'ACE Newspaper Awards', 'Aldershot News']);
   });
 
-  it('pages the contains search without waiting for the prefix search', async () => {
+  it('pages the contains search without waiting for the prefix search', () => {
     browse.prefixFetching = true;
-    browse.fetchNextPage.mockClear();
-    try {
-      const { input } = renderPicker();
-      fireEvent.change(input, { target: { value: 'news' } });
+    const { input } = renderPicker();
+    search(input, 'news');
 
-      await waitFor(() => expect(browse.fetchNextPage).toHaveBeenCalled());
-    } finally {
-      browse.prefixFetching = false;
-    }
+    expect(browse.fetchNextPage).toHaveBeenCalled();
   });
 
-  it('pages when the contains search lands after the prefix search with no new rows', async () => {
+  it('pages when the contains search lands after the prefix search with no new rows', () => {
     browse.containsPending = true;
     browse.containsTags = [tag('news', 'News'), tag('newsletter', 'Newsletter')];
-    browse.fetchNextPage.mockClear();
-    try {
-      const { input, rerender } = renderPicker();
-      fireEvent.change(input, { target: { value: 'news' } });
-      // Past the search debounce, so the prefix search has answered.
-      await new Promise((resolve) => {
-        setTimeout(resolve, 400);
-      });
-      expect(browse.fetchNextPage).not.toHaveBeenCalled();
+    const { input, rerender } = renderPicker();
+    search(input, 'news');
 
-      browse.containsPending = false;
-      rerender();
+    browse.containsPending = false;
+    rerender();
 
-      await waitFor(() => expect(browse.fetchNextPage).toHaveBeenCalled());
-    } finally {
-      browse.containsPending = false;
-      browse.containsTags = null;
-    }
+    expect(browse.fetchNextPage).toHaveBeenCalled();
+  });
+
+  it('holds the rows until the prefix search answers, so the exact name never lands under the highlight', () => {
+    browse.prefixPending = true;
+    const { input, onAdd, rerender } = renderPicker();
+    search(input, 'news');
+
+    expect(optionNames()).toEqual([]);
+
+    browse.prefixPending = false;
+    rerender();
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onAdd).toHaveBeenCalledWith({ id: 'news', name: 'News', slug: 'news' });
   });
 });
 

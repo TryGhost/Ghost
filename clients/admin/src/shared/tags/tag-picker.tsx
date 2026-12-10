@@ -87,9 +87,14 @@ export function TagPicker({
   // The search above lists names that contain the term A to Z, so on a site with
   // many tags an exact match can sit pages down. Names that start with the term
   // put it first, so one small page of them always carries it.
-  const { data: prefixData, isFetching: isFetchingPrefix } = useBrowseTags({
+  const prefixEnabled = debouncedTerm !== '' && (!deferSearch || open);
+  const {
+    data: prefixData,
+    isFetching: isFetchingPrefix,
+    isError: prefixFailed,
+  } = useBrowseTags({
     filter: {},
-    enabled: debouncedTerm !== '' && (!deferSearch || open),
+    enabled: prefixEnabled,
     defaultErrorHandler,
     requestOptions,
     searchParams: {
@@ -98,15 +103,13 @@ export function TagPicker({
       filter: `tags.name:~^${escapeNqlString(debouncedTerm)}`,
     },
   });
-  // The picker checks whether to page only when its row count changes, so the
-  // prefix rows wait for the contains page: shown first, they could leave the
-  // count unchanged when that page lands and paging would never start.
-  const tags = rankTags(
-    [...(data ? (prefixData?.tags ?? []) : []), ...(data?.tags ?? [])],
-    debouncedTerm,
-  );
-  // Paging waits only for the list it pages: the prefix page can land later and,
-  // adding no new rows, would never prompt the picker to check its end again.
+  // Rows wait for both searches: the picker re-checks its end only when the row
+  // count changes, and the highlight is a position that rows landing late would move.
+  const prefixAnswered = !prefixEnabled || prefixData !== undefined || prefixFailed;
+  // Ranked by what is typed now, which the rows are narrowed by during the debounce.
+  const tags = data && prefixAnswered ? rankTags(prefixData?.tags ?? [], data.tags, term) : [];
+  // Paging waits only for the list it pages: a prefix read ending later can leave
+  // the row count unchanged, so the picker would never check its end again.
   const containsSettled = !isFetching && term === debouncedTerm;
   // Create waits for both, or a term still being searched would offer to create
   // a tag that already exists.
