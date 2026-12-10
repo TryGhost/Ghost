@@ -4,7 +4,6 @@ import { auth } from './schema/auth';
 import { database } from './schema/database';
 import { explore } from './schema/explore';
 import { httpUrl } from './schema/primitives';
-import { prometheus } from './schema/prometheus';
 import { spam } from './schema/spam';
 import { updateCheck } from './schema/update-check';
 import { makePathsAbsolute } from './utils';
@@ -137,7 +136,6 @@ const configShape = z.looseObject({
   // Feature config, one file per area in ./schema. See SCHEMA.md.
   auth,
   explore,
-  prometheus,
   spam,
   updateCheck,
 });
