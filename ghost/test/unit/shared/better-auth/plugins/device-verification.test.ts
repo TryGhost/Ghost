@@ -11,9 +11,9 @@ import {
   ghostDeviceVerification,
   verifiesNewSession,
   type DeviceVerificationCode,
-} from '../../../../../../core/server/auth/better-auth/plugins/device-verification';
-import { ghostSessionGate } from '../../../../../../core/server/auth/better-auth/plugins/session-gate';
-import { staffStatuses } from '../../../../../utils/better-auth-deps';
+} from '../../../../../shared/better-auth/plugins/device-verification';
+import { ghostSessionGate } from '../../../../../shared/better-auth/plugins/session-gate';
+import { staffStatuses } from '../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 

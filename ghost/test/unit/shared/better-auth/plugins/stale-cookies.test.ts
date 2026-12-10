@@ -3,7 +3,7 @@ import { betterAuth } from 'better-auth/minimal';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
-import { ghostStaleCookies } from '../../../../../../core/server/auth/better-auth/plugins/stale-cookies';
+import { ghostStaleCookies } from '../../../../../shared/better-auth/plugins/stale-cookies';
 
 type Row = Record<string, unknown>;
 

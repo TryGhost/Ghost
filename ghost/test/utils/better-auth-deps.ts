@@ -1,4 +1,4 @@
-import type { CreateAuthDeps } from '../../core/server/auth/better-auth';
+import type { CreateAuthDeps } from '../../shared/better-auth';
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from '../../core/server/auth/admin-cookies';
 import { APP_TOKEN_PREFIX } from '../../core/server/auth/app-token-prefix';
 import { CLIENT_IP_HEADER } from '../../core/server/auth/better-auth/client-ip';

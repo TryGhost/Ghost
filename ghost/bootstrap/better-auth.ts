@@ -1,8 +1,8 @@
 import * as security from '@tryghost/security';
-import type { CreateAuthDeps, GhostAuth } from '../core/server/auth/better-auth';
+import type { CreateAuthDeps, GhostAuth } from '../shared/better-auth';
 import { provideLogger } from './logging';
 
-type BetterAuthModule = typeof import('../core/server/auth/better-auth').betterAuth;
+type BetterAuthModule = typeof import('../shared/better-auth').betterAuth;
 
 // The Better Auth module this thread starts, on globalThis under a Symbol.for
 // key, as in shared.ts: a source and a compiled copy of this file each load
@@ -96,9 +96,8 @@ function betterAuthDependencies(): CreateAuthDeps {
  * A failed setup fails boot.
  */
 export function startBetterAuth(): Promise<GhostAuth> {
-  // Transitional: exists until the Better Auth shared module moves to ghost/shared/ (PLA-704).
-  // Delete when bootstrap can import the module from there instead of Core.
-  const module = ((globalThis as ModuleSlot)[moduleKey] ??=
-    require('../core/server/auth/better-auth').betterAuth as BetterAuthModule);
+  // Required here, not imported, so that under legacy nothing loads Better Auth
+  const module = ((globalThis as ModuleSlot)[moduleKey] ??= require('../shared/better-auth')
+    .betterAuth as BetterAuthModule);
   return module.start(betterAuthDependencies());
 }

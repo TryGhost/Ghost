@@ -101,7 +101,7 @@ contracts, and only with the scope each route is listed under. `gateAppRequests`
 refuses every other route (`web/api/endpoints/admin/gate-app-requests.ts`). To
 let apps call a new route, add the route under the scope that its controller
 checks. A test fails if a listed route checks a different permission or finer
-scope. See [App tokens](better-auth/README.md#app-tokens) for the whole flow.
+scope. See [App tokens](../../../shared/better-auth/README.md#app-tokens) for the whole flow.
 
 The [previous inventory audit](https://github.com/TryGhost/Ghost/tree/2700a443fe1ff989630efbdb5e8355f066959bbf/ghost/core/server/services/legacy-service-inventory.yaml#L5789)
 records its contracts and open coverage gaps. Injecting models into

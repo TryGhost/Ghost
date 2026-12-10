@@ -3,7 +3,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import type { Knex } from 'knex';
-import { createAuth } from '../../../../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../../../../shared/better-auth/create-auth';
 import {
   BODY_SIZE_LIMIT,
   betterAuthRouter,

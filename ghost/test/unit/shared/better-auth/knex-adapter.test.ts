@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
-import { createKnexAdapter } from '../../../../../core/server/auth/better-auth/knex-adapter';
+import { createKnexAdapter } from '../../../../shared/better-auth/knex-adapter';
 
 // Creating the adapter runs no queries
 const fakeKnex = () => ({}) as Knex;

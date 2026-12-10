@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { betterAuth } from 'better-auth/minimal';
 import { memoryAdapter } from 'better-auth/adapters/memory';
-import { ghostSso } from '../../../../../../core/server/auth/better-auth/plugins/sso';
-import { ghostStaffLifecycle } from '../../../../../../core/server/auth/better-auth/plugins/staff-lifecycle';
-import { staffStatuses } from '../../../../../utils/better-auth-deps';
+import { ghostSso } from '../../../../../shared/better-auth/plugins/sso';
+import { ghostStaffLifecycle } from '../../../../../shared/better-auth/plugins/staff-lifecycle';
+import { staffStatuses } from '../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 

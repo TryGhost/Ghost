@@ -5,7 +5,7 @@ import {
   createAppTokens,
   type AppTokensDeps,
 } from '../../../../../core/server/auth/better-auth/app-tokens';
-import type { GhostAuth } from '../../../../../core/server/auth/better-auth/create-auth';
+import type { GhostAuth } from '../../../../../shared/better-auth';
 
 type AppApi = ReturnType<AppTokensDeps['getAuth']>['api'];
 

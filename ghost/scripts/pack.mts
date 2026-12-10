@@ -328,6 +328,9 @@ const requiredFiles = [
   'shared/limits/index.js',
   // tsc's output: bootstrap builds Ghost's mail policy from it, and the prune drops its source.
   'shared/mail/index.js',
+  // tsc's output: bootstrap starts Better Auth from it, only under its engine, so a legacy
+  // smoke test would not notice it missing.
+  'shared/better-auth/index.js',
   // tsc's output: the prune drops MigratorConfig.mts, and Ghost-CLI migrates with this.
   'MigratorConfig.mjs',
   'scripts/prune.mts',

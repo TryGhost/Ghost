@@ -6,7 +6,7 @@ import {
   CLIENT_IP_HEADER,
   setClientIPHeader,
 } from '../../../../../core/server/auth/better-auth/client-ip';
-import { createAuth } from '../../../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../../../shared/better-auth/create-auth';
 import { normalizeIP } from '../../../../../core/server/web/shared/middleware/api/backoff-limiter';
 import { coreAuthDeps } from '../../../../utils/better-auth-deps';
 

@@ -182,7 +182,7 @@ There are none. The service checks apply to this directory only, so every
 `defineService` root lives here. Boundary lint (`service-roots-in-services`)
 rejects a runtime import of `defineService` from anywhere but a service root.
 
-[Better Auth](../auth/better-auth/index.ts) is not a service root. It is a
+[Better Auth](../../../shared/better-auth/index.ts) is not a service root. It is a
 `defineModule` shared module, built only under `auth:engine: better-auth`, that
 bootstrap starts and boot registers with the legacy registry (see
 [Better Auth in bootstrap](../../../bootstrap/README.md#better-auth)).

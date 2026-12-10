@@ -195,10 +195,10 @@ user.
 ## Not this
 
 - **Principal**, **anonymous**, **scopes** and permissions are defined in
-  [Authentication and Authorization](../CONTEXT.md). Better Auth ends where a
+  [Authentication and Authorization](../../core/server/auth/CONTEXT.md). Better Auth ends where a
   session becomes a principal.
 - **Active** and **Suspended** here are staff statuses. An installation's are
-  defined in [App Installations](../../services/app-installations/CONTEXT.md),
+  defined in [App Installations](../../core/server/services/app-installations/CONTEXT.md),
   and so is an **app session**, which is not a session here.
 - Magic links, passkeys and **Team SSO** (staff signing in through their own
   organization's identity provider) aren't built yet. Plain "SSO" means the

@@ -195,9 +195,11 @@ accessor because boot passes it the manager or its adapters (PLA-666).
 
 ## Shared modules
 
-[`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
+[`shared.ts`](shared.ts) starts limits and mail, two of the `defineModule`
 modules under `ghost/shared/` that its [index](../shared/README.md) lists.
-`startShared()` starts each one with the config, database, logger and getters
+Better Auth, the other, starts on its own through `startBetterAuth()`, after
+settings and only under its engine; see [Better Auth](#better-auth).
+`startShared()` starts each of limits and mail with the config, database, logger and getters
 it needs and resolves with their public interfaces, such as
 `{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, copies the returned
@@ -218,9 +220,8 @@ for callers, see [use a shared module](../shared/README.md#use-a-shared-module).
 
 ### Better Auth
 
-[Better Auth](../core/server/auth/better-auth/README.md) is a shared module
-that still lives in Core, in `core/server/auth/better-auth/`, until PLA-704
-moves its directory to `ghost/shared/`. [`better-auth.ts`](better-auth.ts) gathers its
+[Better Auth](../shared/better-auth/README.md) is a shared module that
+bootstrap starts on its own, outside `startShared()`. [`better-auth.ts`](better-auth.ts) gathers its
 dependencies from settings, config and the database and starts it with
 `startBetterAuth()`, a separate member of `composition` because it runs at a
 different phase: `core/boot.js` calls it in `initCore` after settings, which
@@ -233,21 +234,8 @@ Every call in a thread returns the instance the first call built, kept on
 `globalThis` like the shared modules. A failed setup fails boot, and the next
 start in that thread fails the same way, because `defineModule` keeps the
 instance it created and Better Auth's setup cannot be retried on it.
-
-Until PLA-704, the shared-module rules in `pnpm lint:boundaries` check Better
-Auth only in part, because they match `ghost/shared/`:
-
-- `define-module-in-shared-roots` names its `index.ts` as its one exception,
-  so that file may call `defineModule`.
-- `shared-modules-started-by-bootstrap` also protects its `index.ts`: only
-  bootstrap imports it at runtime, and other code imports its types.
-- `shared-modules-through-index` does not check it. Core already reaches the
-  module's files only through type imports of its `index.ts`, as the rule
-  will require once they move. The Core files that stay beside them, listed
-  in its [README](../core/server/auth/better-auth/README.md), are not part of
-  the module.
-- `shared-modules-receive-dependencies` does not check it. The module's files
-  already import no Core code: bootstrap passes in the Core values they use.
+`startBetterAuth()` requires the module inside the function, so that under
+legacy nothing loads Better Auth.
 
 ## What belongs here
 
@@ -306,10 +294,6 @@ have no exceptions. These do, and each says when it goes:
   [the legacy registry](#the-legacy-registry). Among them, the adapter
   manager's readers go once boot passes them the manager or their adapters (PLA-666);
   see [Adapters](#adapters).
-- **Better Auth is a shared module that still lives in Core.** The
-  shared-module rules name its `index.ts` explicitly and check it only in
-  part. Those entries go when PLA-704 moves it to `ghost/shared/`; see
-  [Better Auth](#better-auth).
 
 The [legacy logging bridge](#logging) and the
 [legacy metrics bridge](#metrics) are not import exceptions, but they exist for

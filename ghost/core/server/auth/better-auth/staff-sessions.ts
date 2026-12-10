@@ -1,4 +1,4 @@
-import type { GhostAuth } from './index';
+import type { GhostAuth } from '../../../../shared/better-auth';
 import { sessionCookies } from './session-controller';
 import { getBetterAuth } from '../../../legacy-registry/better-auth';
 

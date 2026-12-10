@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import type { BetterAuthPlugin } from 'better-auth';
 import type { Knex } from 'knex';
-import {
-  createAuth,
-  type CreateAuthDeps,
-} from '../../../../../core/server/auth/better-auth/create-auth';
-import { coreAuthDeps } from '../../../../utils/better-auth-deps';
+import { createAuth, type CreateAuthDeps } from '../../../../shared/better-auth/create-auth';
+import { coreAuthDeps } from '../../../utils/better-auth-deps';
 
 const SESSION_MAX_AGE_MS = 15552000000;
 
