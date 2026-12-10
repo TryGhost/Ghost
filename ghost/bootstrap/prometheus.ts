@@ -26,7 +26,12 @@ export function providePrometheusClient(): PrometheusClient | null {
     const {
       PrometheusClient: Client,
     }: { PrometheusClient: typeof PrometheusClient } = require('@tryghost/prometheus-metrics');
-    const client = new Client({ pushgateway: config.get('prometheus:pushgateway') });
+    const pushgateway = config.get('prometheus:pushgateway');
+    // The client takes `enabled` as required; a block without it has always
+    // meant no pushing.
+    const client = new Client({
+      pushgateway: pushgateway && { ...pushgateway, enabled: pushgateway.enabled ?? false },
+    });
     client.init();
     slot[clientKey] = client;
   }
