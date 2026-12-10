@@ -5,8 +5,8 @@ import { memoryAdapter } from 'better-auth/adapters/memory';
 import { createAuthEndpoint } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
 import { z } from 'zod';
-import { ghostStaffLifecycle } from '../../../../../../core/server/auth/better-auth/plugins/staff-lifecycle';
-import { staffStatuses } from '../../../../../utils/better-auth-deps';
+import { ghostStaffLifecycle } from '../../../../../shared/better-auth/plugins/staff-lifecycle';
+import { staffStatuses } from '../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 

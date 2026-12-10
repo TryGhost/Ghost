@@ -3,7 +3,7 @@ import { AppSessionTokens } from '../../../../../core/server/services/app-instal
 import type { Installation } from '../../../../../core/server/services/app-installations/codec';
 import type { AppTokens } from '../../../../../core/server/auth/better-auth/app-tokens';
 import type { Principal } from '../../../../../core/server/auth/principal';
-import { reconcileAppUserClient } from '../../../../../core/server/auth/better-auth/plugins/app-clients';
+import { reconcileAppUserClient } from '../../../../../shared/better-auth/plugins/app-clients';
 
 const principal: Principal = {
   kind: 'user',

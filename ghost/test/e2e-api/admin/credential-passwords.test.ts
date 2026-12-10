@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as security from '@tryghost/security';
-import { BASE_PATH, createAuth } from '../../../core/server/auth/better-auth/create-auth';
+import { BASE_PATH, createAuth } from '../../../shared/better-auth/create-auth';
 import { PASSWORD_PLACEHOLDER } from '../../../core/server/auth/better-auth/credential-password';
 import { coreAuthDeps } from '../../utils/better-auth-deps';
 

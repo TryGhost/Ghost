@@ -4,7 +4,7 @@
 import type { Logger } from '#foundation/logging';
 import type { Metrics } from '#foundation/metrics';
 import type { PrometheusClient } from '@tryghost/prometheus-metrics';
-import type { GhostAuth } from './server/auth/better-auth';
+import type { GhostAuth } from '../shared/better-auth';
 import type { GhostAdapterManager, SharedDependencies } from './site-dependencies';
 
 /**

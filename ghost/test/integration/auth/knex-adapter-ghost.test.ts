@@ -3,20 +3,20 @@ import * as security from '@tryghost/security';
 import { twoFactor } from 'better-auth/plugins';
 import type { BetterAuthOptions } from 'better-auth/types';
 import { knex } from '../../../core/server/data/db';
-import { createKnexAdapter } from '../../../core/server/auth/better-auth/knex-adapter';
+import { createKnexAdapter } from '../../../shared/better-auth/knex-adapter';
 import {
   generateGhostId,
   ghostCreateDefaults,
   ghostModelOptions,
   ghostTwoFactorSchema,
   ghostVirtualColumns,
-} from '../../../core/server/auth/better-auth/ghost-models';
+} from '../../../shared/better-auth/ghost-models';
 
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
 
 // Ghost-specific adapter behaviour Better Auth's suite can't cover (PLA-597),
-// against Ghost's real tables. See core/server/auth/better-auth/README.md.
+// against Ghost's real tables. See shared/better-auth/README.md.
 
 const isSQLite = ['sqlite3', 'better-sqlite3'].includes(knex.client.config.client);
 

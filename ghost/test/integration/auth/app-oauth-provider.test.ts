@@ -8,24 +8,21 @@ import ObjectId from 'bson-objectid';
 import { knex } from '../../../core/server/data/db';
 import config from '../../../core/shared/config';
 import urlUtils from '../../../core/shared/url-utils';
-import { createAuth } from '../../../core/server/auth/better-auth/create-auth';
-import {
-  APP_OAUTH_MOUNTED_PATHS,
-  appOAuthPlugins,
-} from '../../../core/server/auth/better-auth/plugins/apps';
-import { createKnexAdapter } from '../../../core/server/auth/better-auth/knex-adapter';
+import { createAuth } from '../../../shared/better-auth/create-auth';
+import { APP_OAUTH_MOUNTED_PATHS, appOAuthPlugins } from '../../../shared/better-auth/plugins/apps';
+import { createKnexAdapter } from '../../../shared/better-auth/knex-adapter';
 import {
   generateGhostId,
   ghostJwtSchema,
   ghostModelOptions,
   ghostOAuthProviderSchema,
-} from '../../../core/server/auth/better-auth/ghost-models';
-import { appProviderOptions } from '../../../core/server/auth/better-auth/plugins/apps';
+} from '../../../shared/better-auth/ghost-models';
+import { appProviderOptions } from '../../../shared/better-auth/plugins/apps';
 import {
   APP_SESSION_GRANT,
   appClientId,
   appUserClient,
-} from '../../../core/server/auth/better-auth/plugins/app-clients';
+} from '../../../shared/better-auth/plugins/app-clients';
 import { APP_TOKEN_PREFIX } from '../../../core/server/auth/app-token-prefix';
 import { appTokensAuth, createAppTokens } from '../../../core/server/auth/better-auth/app-tokens';
 

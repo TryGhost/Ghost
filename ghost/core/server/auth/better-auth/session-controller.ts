@@ -3,7 +3,11 @@ import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
-import type { DeviceVerificationErrorCodes, GhostAuth, StaffLifecycleErrorCodes } from './index';
+import type {
+  DeviceVerificationErrorCodes,
+  GhostAuth,
+  StaffLifecycleErrorCodes,
+} from '../../../../shared/better-auth';
 import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from '../admin-cookies';
 
 // The plugins' codes this controller maps. Each is checked against its own key in the module's

@@ -88,12 +88,6 @@ such as a model, reads it through the
 [legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry),
 as the user model reads the limit service today.
 
-Better Auth is a shared module that still lives in Core, in
-`ghost/core/server/auth/better-auth/`, until PLA-704 moves it to
-`ghost/shared/`. The shared-module checks name its `index.ts` as an exception
-and check it only in part; the [bootstrap guide](../../ghost/bootstrap/README.md#better-auth)
-says which.
-
 The [shared modules index](../../ghost/shared/README.md) gives the steps to add
 a shared module and to move code onto one.
 
@@ -155,9 +149,6 @@ the folders of `ghost/shared/` and the runtime imports between their files. `pnp
 runs the `ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`. The
 [dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
 say how the scan treats type-only imports.
-
-The shared-module rules below describe `ghost/shared/`. Until Better Auth moves
-there, its Core entry point has a [documented exception](../../ghost/bootstrap/README.md#better-auth).
 
 | Rule                                                                      | Checked by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -1,4 +1,4 @@
-import type { GhostAuth } from '../server/auth/better-auth';
+import type { GhostAuth } from '../../shared/better-auth';
 import { read } from './index';
 
 /**

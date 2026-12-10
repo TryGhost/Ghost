@@ -1,7 +1,7 @@
 # Better Auth migration plan
 
 Status: Phases 0 and 1 done; Phase 2 next. Findings and settled decisions are
-in the [Better Auth README](../../ghost/core/server/auth/better-auth/README.md#phase-0-findings).
+in the [Better Auth README](../../ghost/shared/better-auth/README.md#phase-0-findings).
 
 This plan moves Ghost's staff authentication onto
 [Better Auth](https://www.better-auth.com) without changing the wire contract of
@@ -196,7 +196,7 @@ the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. 
 
 ### 3.1 The Better Auth instance
 
-Built once at boot by `auth/better-auth/create-auth.ts`, as the `create` of a
+Built once at boot by `ghost/shared/better-auth/create-auth.ts`, as the `create` of a
 shared module that bootstrap starts, with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
 built only when `auth:engine` is `better-auth`. Under `legacy` boot does not
 build or validate it. From Phase 2 the legacy engine keeps passwords in
@@ -232,7 +232,7 @@ Built-in plugins:
 
 ### 3.2 The Knex adapter
 
-`auth/better-auth/knex-adapter.ts`, built with `createAdapterFactory`. It takes
+`ghost/shared/better-auth/knex-adapter.ts`, built with `createAdapterFactory`. It takes
 a Knex instance and imports nothing else from Ghost, so it can become a package
 or an upstream contribution later (Better Auth has no Knex adapter).
 
@@ -251,7 +251,7 @@ or an upstream contribution later (Better Auth has no Knex adapter).
 
 ### 3.3 Ghost plugins
 
-Each is a `BetterAuthPlugin` in `auth/better-auth/plugins/`, with a client
+Each is a `BetterAuthPlugin` in `ghost/shared/better-auth/plugins/`, with a client
 counterpart in `clients/admin-x-framework` where the browser needs one.
 Server-only endpoints use `createAuthEndpoint.serverOnly()`. Ghost operations
 that make several Better Auth writes open them with `runWithTransaction` from
@@ -758,7 +758,7 @@ in its first week.
 1. Adapter: minimal Knex adapter passing Better Auth's adapter suite on MySQL,
    including ObjectIds, dates, booleans, JSON, transactions and the virtual
    `users` fields (§4.3).
-2. Confirm APIs and record exact names in `auth/better-auth/README.md`:
+2. Confirm APIs and record exact names in `ghost/shared/better-auth/README.md`:
    `SERVER_ONLY`, `returnHeaders`, cookie attributes with a path,
    `additionalFields` with `input: false`, `ctx.context.newSession`,
    `internalAdapter.createSession`, `apiKey` custom getter and `permissions`.
@@ -1140,9 +1140,10 @@ support impersonation via `impersonatedBy`.
 
 New (under `ghost/core/server` unless stated):
 
-- `auth/better-auth/create-auth.ts`, `knex-adapter.ts`, `errors.ts`, `README.md`
-- `auth/better-auth/plugins/staff-lifecycle.ts`, `device-verification.ts`,
-  `api-keys.ts`, `sso.ts`
+- `ghost/shared/better-auth/create-auth.ts`, `knex-adapter.ts`, `errors.ts`,
+  `README.md`, the shared module
+- `ghost/shared/better-auth/plugins/staff-lifecycle.ts`,
+  `device-verification.ts`, `api-keys.ts`, `sso.ts`
 - `auth/principal.ts`, `auth/resolve-principal.ts`
 - `auth/policy/scopes.ts`, `token-policy.ts`, `capabilities.ts`,
   `authorize.ts`, `rules/`

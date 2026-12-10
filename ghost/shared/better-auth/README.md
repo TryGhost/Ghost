@@ -2,7 +2,7 @@
 
 Staff authentication on [Better Auth](https://www.better-auth.com), behind the
 `auth:engine` config key. See the
-[migration plan](../../../../../docs/plans/better-auth-migration.md)
+[migration plan](../../../docs/plans/better-auth-migration.md)
 for the design.
 
 ## Engine
@@ -14,20 +14,23 @@ passwords in `user_accounts` (see [Passwords](#passwords)). Under
 `defineModule` whose synchronous `create` is `createAuth()` and whose `start`
 waits for Better Auth's own setup, so that a bad setup fails boot. Bootstrap
 gathers its dependencies and starts it
-([`bootstrap/better-auth.ts`](../../../../bootstrap/better-auth.ts)), and boot
+([`bootstrap/better-auth.ts`](../../bootstrap/better-auth.ts)), and boot
 registers the instance with the legacy registry. Readers call `getBetterAuth()` from
-[`legacy-registry/better-auth.ts`](../../../legacy-registry/better-auth.ts), which throws
+[`legacy-registry/better-auth.ts`](../../core/legacy-registry/better-auth.ts), which throws
 when nothing is registered, as under legacy. It is not a `defineService` root.
-See [Working in transitional code](../../../../../docs/codebase/direction.md#working-in-transitional-code) for the registry convention.
+See [Working in transitional code](../../../docs/codebase/direction.md#working-in-transitional-code) for the registry convention.
 
-The module is `index.ts` and the files it imports. `app-tokens.ts`,
-`cleanup.ts`, `clear-expired-auth-rows-job.ts`, `client-ip.ts`,
-`credential-password.ts`, `session-controller.ts`, `staff-sessions.ts` and
-`stripe-connect-state.ts` are Core code that uses Better Auth, and stay in Core
-when PLA-704 moves the module to `ghost/shared/`.
+The module is `index.ts` and the files it imports, in `ghost/shared/better-auth/`.
+`app-tokens.ts`, `cleanup.ts`, `clear-expired-auth-rows-job.ts`,
+`client-ip.ts`, `credential-password.ts`, `session-controller.ts`,
+`staff-sessions.ts` and `stripe-connect-state.ts` are Core code that uses
+Better Auth, in
+[`core/server/auth/better-auth/`](../../core/server/auth/better-auth/). They
+import only the module's types; Core receives the instance from the legacy
+registry.
 
 Better Auth needs MySQL. On SQLite the config schema
-([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns
+([`shared/config/schema.ts`](../../core/shared/config/schema.ts)) turns
 `better-auth` into `legacy` with a warning, so everything that reads
 `auth:engine` sees the engine in use. SQLite installs stay on legacy until 7.0
 drops SQLite.

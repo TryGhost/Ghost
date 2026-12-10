@@ -1,6 +1,11 @@
 import errors from '@tryghost/errors';
 import type { oauthProvider } from '@better-auth/oauth-provider';
-import type { AppTokenRequest, AppTokenRefusal, GhostAuth, ValidatedAppToken } from './index';
+import type {
+  AppTokenRequest,
+  AppTokenRefusal,
+  GhostAuth,
+  ValidatedAppToken,
+} from '../../../../shared/better-auth';
 import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 export type { AppTokenRequest, AppTokenRefusal, ValidatedAppToken };

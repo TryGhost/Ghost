@@ -4,8 +4,8 @@ import { memoryAdapter } from 'better-auth/adapters/memory';
 import { createAuthEndpoint, sessionMiddleware } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
 import { makeSignature } from 'better-auth/crypto';
-import { ghostSessionGate } from '../../../../../../core/server/auth/better-auth/plugins/session-gate';
-import { staffStatuses } from '../../../../../utils/better-auth-deps';
+import { ghostSessionGate } from '../../../../../shared/better-auth/plugins/session-gate';
+import { staffStatuses } from '../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 

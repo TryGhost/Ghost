@@ -649,12 +649,7 @@ module.exports = {
       severity: 'error',
       from: { path: '^ghost/', pathNot: '^ghost/(bootstrap|shared)/' },
       to: {
-        path: [
-          '^ghost/shared/',
-          // Better Auth's module root, a shared module still in Core. PLA-704
-          // moves it to ghost/shared/better-auth/, which the line above covers.
-          '^ghost/core/server/auth/better-auth/index\\.ts$',
-        ],
+        path: '^ghost/shared/',
         dependencyTypesNot: ['type-only', 'type-import'],
       },
     },
@@ -689,12 +684,7 @@ module.exports = {
       severity: 'error',
       from: {
         path: '^ghost/',
-        pathNot: [
-          '^ghost/shared/[^/]+/index\\.ts$',
-          // Better Auth is a shared module still in Core. PLA-704 removes this
-          // exception when it moves the directory to ghost/shared/better-auth/.
-          '^ghost/core/server/auth/better-auth/index\\.ts$',
-        ],
+        pathNot: '^ghost/shared/[^/]+/index\\.ts$',
       },
       to: {
         path: '^#support/module$|^@tryghost/support/module$|^framework/support/(src|build)/module/',
@@ -901,7 +891,7 @@ module.exports = {
       comment:
         "Invalid import of a value from the root of better-auth, which loads its Kysely adapter that Ghost doesn't use. Import it from a subpath, such as better-auth/api or @better-auth/core/context.",
       severity: 'error',
-      from: { path: '^ghost/core/' },
+      from: { path: '^ghost/(core|shared)/' },
       to: {
         path: '(^|/)node_modules/better-auth/dist/index\\.mjs$',
         dependencyTypesNot: ['type-only', 'type-import'],

@@ -4,7 +4,7 @@ import {
   appClientOwnerOf,
   appUserClient,
   reconcileAppUserClient,
-} from '../../../../../../core/server/auth/better-auth/plugins/app-clients';
+} from '../../../../../shared/better-auth/plugins/app-clients';
 
 describe('appClientOwnerOf', function () {
   const installationId = '6745a1b2c3d4e5f6a7b8c9d0';

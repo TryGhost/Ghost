@@ -4,7 +4,7 @@ import sinon from 'sinon';
 import { knex } from '../../../core/server/data/db';
 import config from '../../../core/shared/config';
 import urlUtils from '../../../core/shared/url-utils';
-import { createAuth } from '../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../shared/better-auth/create-auth';
 import legacySession from '../../../core/server/auth/session';
 
 // Never blocks; the rate limits have their own tests

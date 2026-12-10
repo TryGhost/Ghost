@@ -4,8 +4,8 @@ import { jwt } from 'better-auth/plugins';
 import {
   ghostJwtSchema,
   ghostOAuthProviderSchema,
-} from '../../../../../core/server/auth/better-auth/ghost-models';
-import schema from '../../../../../core/server/data/schema/schema';
+} from '../../../../shared/better-auth/ghost-models';
+import schema from '../../../../core/server/data/schema/schema';
 
 type Column = { nullable?: boolean; defaultTo?: unknown };
 type DeclaredField = { required?: boolean };

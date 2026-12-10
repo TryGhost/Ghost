@@ -3,7 +3,7 @@ import {
   rateLimitStorage,
   type Limiter,
   type Limiters,
-} from '../../../../../core/server/auth/better-auth/rate-limit';
+} from '../../../../shared/better-auth/rate-limit';
 
 const RULE = { window: 10, max: 3 };
 
