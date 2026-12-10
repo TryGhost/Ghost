@@ -563,7 +563,7 @@ describe('MemberBreadService', function () {
 
     it('returns a member', async function () {
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.id, memberModelJSON.id);
       assert.equal(member.email, memberModelJSON.email);
@@ -595,7 +595,7 @@ describe('MemberBreadService', function () {
       });
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.deepEqual(member.subscriptions, subscriptionsJSON);
     });
@@ -609,7 +609,10 @@ describe('MemberBreadService', function () {
       memberRepositoryStub.get.resolves(memberModelStub);
 
       const memberBreadService = getService();
-      await memberBreadService.read({ id: MEMBER_ID }, { withRelated: ['email_recipients'] });
+      await memberBreadService.readWithoutMetafields(
+        { id: MEMBER_ID },
+        { withRelated: ['email_recipients'] },
+      );
 
       const passedWithRelated = memberRepositoryStub.get.lastCall.args[1].withRelated;
 
@@ -659,7 +662,7 @@ describe('MemberBreadService', function () {
       });
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.deepEqual(member.subscriptions, [subscriptionsJSON[0]]);
     });
@@ -737,7 +740,7 @@ describe('MemberBreadService', function () {
       memberRepositoryStub.isActiveSubscriptionStatus = sinon.stub().returns(true);
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       // Ensure only 2 subscriptions are returned
       assert.equal(member.subscriptions.length, 2);
@@ -837,7 +840,7 @@ describe('MemberBreadService', function () {
       memberRepositoryStub.isActiveSubscriptionStatus = sinon.stub().returns(true);
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.subscriptions.length, 1);
       assert.equal(member.subscriptions[0].subscription_id, subscriptionsJSON[0].subscription_id);
@@ -882,7 +885,7 @@ describe('MemberBreadService', function () {
       };
 
       const memberBreadService = getService({ giftService: giftServiceStub });
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.subscriptions.length, 1);
 
@@ -943,7 +946,7 @@ describe('MemberBreadService', function () {
       };
 
       const memberBreadService = getService({ giftService: giftServiceStub });
-      await memberBreadService.read({ id: MEMBER_ID });
+      await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       sinon.assert.notCalled(giftServiceStub.service.getMemberPresentations);
     });
@@ -958,7 +961,7 @@ describe('MemberBreadService', function () {
         .resolves(attributionData);
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.deepEqual(member.attribution, attributionData);
     });
@@ -970,7 +973,7 @@ describe('MemberBreadService', function () {
       });
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.deepEqual(member.email_suppression, {
         suppressed: true,
@@ -980,7 +983,7 @@ describe('MemberBreadService', function () {
 
     it('returns a member with an unsubscribe url', async function () {
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(
         member.unsubscribe_url,
@@ -1030,7 +1033,7 @@ describe('MemberBreadService', function () {
       });
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.subscriptions.length, 1);
       assert.ok(
@@ -1110,7 +1113,7 @@ describe('MemberBreadService', function () {
         offersAPI: offersAPIStub,
       });
 
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.subscriptions.length, 1);
       const nextPayment = member.subscriptions[0].next_payment;
@@ -1213,7 +1216,7 @@ describe('MemberBreadService', function () {
         offersAPI: offersAPIStub,
       });
 
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.subscriptions.length, 1);
 
@@ -1261,7 +1264,7 @@ describe('MemberBreadService', function () {
       });
 
       const memberBreadService = getService();
-      const member = await memberBreadService.read({ id: MEMBER_ID });
+      const member = await memberBreadService.readWithoutMetafields({ id: MEMBER_ID });
 
       assert.equal(member.subscriptions.length, 1);
       assert.equal(member.subscriptions[0].offer, null);

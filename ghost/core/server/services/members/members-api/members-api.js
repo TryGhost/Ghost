@@ -317,12 +317,12 @@ module.exports = function MembersAPI({
     }
 
     // A member saved with a padded email before trimming is found by the token's email first.
-    let member = !oldEmail && email !== tokenEmail ? await getMemberIdentityData(tokenEmail) : null;
+    let member = !oldEmail && email !== tokenEmail ? await users.getByEmail(tokenEmail) : null;
     // The lookup also matches addresses that differ in accents or `ß`; only the member stored
     // under this address (ignoring case) is its member. The row is kept to check signups below.
     const lookupEmail = oldEmail || email;
-    const found = await memberBREADService.read({ email: lookupEmail }, { metafieldsFor: null });
-    member ??= found && isSameEmailAddress(found.email, lookupEmail) ? found : null;
+    const found = await users.get({ email: lookupEmail });
+    member ??= found && isSameEmailAddress(found.get('email'), lookupEmail) ? found : null;
 
     if (member) {
       if (oldEmail && (!type || type === 'updateEmail')) {
@@ -340,7 +340,7 @@ module.exports = function MembersAPI({
       }
 
       await MemberLoginEvent.add({ member_id: member.id });
-      return getMemberIdentityData(member.email);
+      return getMemberIdentityData(member.get('email'));
     }
 
     // Note: old tokens can still have a missing type (we can remove this after a couple of weeks)
@@ -401,7 +401,7 @@ module.exports = function MembersAPI({
   }
 
   async function getMemberIdentityData(email) {
-    const member = await memberBREADService.read({ email }, { metafieldsFor: null });
+    const member = await memberBREADService.readWithoutMetafields({ email });
     // The lookup also matches addresses that differ in accents or `ß`; only the member stored
     // under this address (ignoring case) is its member.
     if (!member || !isSameEmailAddress(member.email, email)) {
@@ -420,7 +420,7 @@ module.exports = function MembersAPI({
   }
 
   async function getMemberIdentityDataFromTransientId(transientId) {
-    return memberBREADService.read({ transient_id: transientId }, { metafieldsFor: null });
+    return memberBREADService.readWithoutMetafields({ transient_id: transientId });
   }
 
   async function cycleTransientId(memberId) {

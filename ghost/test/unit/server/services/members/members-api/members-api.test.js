@@ -7,6 +7,12 @@ const MemberBREADService = require('../../../../../../core/server/services/membe
 const DomainEvents = require('@tryghost/domain-events');
 const { staticSigningKeys } = require('../../../../../utils/signing-keys');
 
+// A member row as the repository returns it.
+const memberModel = ({ id, email }) => ({
+  id,
+  get: (key) => (key === 'email' ? email : undefined),
+});
+
 describe('MembersAPI', function () {
   const privateKey =
     '-----BEGIN RSA PRIVATE KEY-----\nMIICWwIBAAKBgQCea7oriNoFgxnY/JgFDpNRlxLMVIapfoMQTCJMWkH9pDYoAq/8GF6q0yTd\nn5+AS7TGasCjgNGW6miEbBDBaQy8hS8hWqhaRKY6Sy8/11KyAC8y5cs+QW4dFY2JvnXO6UpE\nFaTtHR7oAtTSZJ9D9i/FN+2wAoO/4193Leoqqw1dJwIDAQABAoGAeqejo5M4Yi4n9AVV2gx3\n6SLTrhn/jPljllmr8HutPilGuOGjycZAfXguwdyVjKqQ01LRxYW2QGdK9sQIkQa5kXjzTtLa\ndtHYcplk0rTTsdjbvZ31AKNTNYn5s+PhGGb0Gc9n8co18K75ol8VPG8lpXjUUCWsb2xcV7wA\nQuHkOukCQQD7TluL8I4tHXzREIW3OZeLTyRlPEIn5cDdPPEIHrAIu4WJ50zAbkMH7W4HBmWf\ntafxSgWcRsdMIZn//wZV3goLAkEAoWE6/LgKgowSouIjbRdekw7QPZMvN2LUV0a0GZHpSA2K\nzzyvOsW1dU9EO+WhCpdfoikuxWiPtN+byAe2sbBG1QJALuKgm8wmim488jhV6ig5iMkcLjL+\n2Li5sc0D3xLynr51nJPlsuUfZmQ6qd7cqN5YVeEMiOp/lkmSlLs8sFp7nwJAKEkFWKD4vq4I\n2PBqt4jl6v//q99aIhFhwIe93cQ23+3BgQo9FAbWzXoEJo+kK+itzuVI766ycQyA7uY+DQ1c\nIQJAER3D4lsY5wnE+01eqk8NfF7TO+u4ezWs/rmNyn3hapskgV0xqn+FanXeVJ5K7B3AzabR\na4/tLo88gWEfcow6WQ==\n-----END RSA PRIVATE KEY-----\n';
@@ -110,7 +116,7 @@ describe('MembersAPI', function () {
     sinon.stub(MemberRepository.prototype, 'get');
     sinon.stub(MemberRepository.prototype, 'update');
     sinon.stub(MemberRepository.prototype, 'create');
-    sinon.stub(MemberBREADService.prototype, 'read');
+    sinon.stub(MemberBREADService.prototype, 'readWithoutMetafields');
 
     tokenData = {
       email: 'jamie@example.com',
@@ -149,8 +155,8 @@ describe('MembersAPI', function () {
       email: 'jamie@example.com',
     };
 
-    MemberBREADService.prototype.read.onFirstCall().resolves(existingMember);
-    MemberBREADService.prototype.read.onSecondCall().resolves(existingMember);
+    MemberRepository.prototype.get.resolves(memberModel(existingMember));
+    MemberBREADService.prototype.readWithoutMetafields.resolves(existingMember);
 
     const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
 
@@ -159,12 +165,12 @@ describe('MembersAPI', function () {
       'magic-token',
       undefined,
     );
-    sinon.assert.calledTwice(MemberBREADService.prototype.read);
-    sinon.assert.calledWithExactly(
-      MemberBREADService.prototype.read.firstCall,
-      { email: 'jamie@example.com' },
-      { metafieldsFor: null },
-    );
+    sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
+      email: 'jamie@example.com',
+    });
+    sinon.assert.calledOnceWithExactly(MemberBREADService.prototype.readWithoutMetafields, {
+      email: 'jamie@example.com',
+    });
     sinon.assert.calledOnceWithExactly(memberLoginEvent.add, { member_id: 'member_1' });
     sinon.assert.calledOnceWithExactly(giftRedeem, {
       token: 'gift-token-123',
@@ -182,8 +188,8 @@ describe('MembersAPI', function () {
       email: 'jamie@example.com',
     };
 
-    MemberBREADService.prototype.read.onFirstCall().resolves(null);
-    MemberBREADService.prototype.read.onSecondCall().resolves(createdMember);
+    MemberRepository.prototype.get.resolves(null);
+    MemberBREADService.prototype.readWithoutMetafields.resolves(createdMember);
     MemberRepository.prototype.create.resolves(createdMember);
 
     const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
@@ -212,7 +218,7 @@ describe('MembersAPI', function () {
     };
     const redemptionError = new Error('Gift redeem failed');
 
-    MemberBREADService.prototype.read.resolves(existingMember);
+    MemberRepository.prototype.get.resolves(memberModel(existingMember));
     giftRedeem.rejects(redemptionError);
 
     await assert.rejects(
@@ -233,8 +239,8 @@ describe('MembersAPI', function () {
 
     beforeEach(function () {
       delete tokenData.giftToken;
-      MemberBREADService.prototype.read.resolves(storedMember);
-      MemberRepository.prototype.get.resolves({ id: 'member_1' });
+      MemberRepository.prototype.get.resolves(memberModel(storedMember));
+      MemberBREADService.prototype.readWithoutMetafields.resolves(storedMember);
     });
 
     it('does not sign in as the stored member with a sign-in link for another spelling', async function () {
@@ -256,8 +262,7 @@ describe('MembersAPI', function () {
       sinon.assert.notCalled(memberLoginEvent.add);
       sinon.assert.notCalled(MemberRepository.prototype.create);
       // The address is looked up once
-      sinon.assert.calledOnce(MemberBREADService.prototype.read);
-      sinon.assert.notCalled(MemberRepository.prototype.get);
+      sinon.assert.calledOnce(MemberRepository.prototype.get);
     });
 
     it('signs in with a link for the stored address in another case', async function () {
@@ -311,35 +316,41 @@ describe('MembersAPI', function () {
     beforeEach(function () {
       tokenData.email = '\u2003jamie@example.com';
       delete tokenData.giftToken;
+      sinon.stub(MemberRepository.prototype, 'getByEmail').resolves(null);
     });
 
     it('signs in the member with the trimmed email', async function () {
       const existingMember = { id: 'member_1', email: 'jamie@example.com' };
-      MemberBREADService.prototype.read.onFirstCall().resolves(null);
-      MemberBREADService.prototype.read.resolves(existingMember);
+      MemberRepository.prototype.get.resolves(memberModel(existingMember));
+      MemberBREADService.prototype.readWithoutMetafields.resolves(existingMember);
 
       const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
 
-      sinon.assert.calledWithExactly(
-        MemberBREADService.prototype.read.secondCall,
-        { email: 'jamie@example.com' },
-        { metafieldsFor: null },
-      );
+      sinon.assert.calledOnceWithExactly(MemberRepository.prototype.get, {
+        email: 'jamie@example.com',
+      });
+      sinon.assert.calledOnceWithExactly(MemberBREADService.prototype.readWithoutMetafields, {
+        email: 'jamie@example.com',
+      });
       sinon.assert.notCalled(MemberRepository.prototype.create);
       assert.equal(result, existingMember);
     });
 
     it('signs in a member saved with the padded email before emails were trimmed', async function () {
       const legacyMember = { id: 'member_1', email: '\u2003jamie@example.com' };
-      MemberBREADService.prototype.read.resolves(legacyMember);
+      MemberRepository.prototype.getByEmail.resolves(memberModel(legacyMember));
+      MemberRepository.prototype.get.resolves(memberModel(legacyMember));
+      MemberBREADService.prototype.readWithoutMetafields.resolves(legacyMember);
 
       const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
 
-      sinon.assert.calledWithExactly(
-        MemberBREADService.prototype.read.firstCall,
-        { email: '\u2003jamie@example.com' },
-        { metafieldsFor: null },
+      sinon.assert.calledOnceWithExactly(
+        MemberRepository.prototype.getByEmail,
+        '\u2003jamie@example.com',
       );
+      sinon.assert.calledOnceWithExactly(MemberBREADService.prototype.readWithoutMetafields, {
+        email: '\u2003jamie@example.com',
+      });
       sinon.assert.notCalled(MemberRepository.prototype.create);
       assert.equal(result, legacyMember);
     });
@@ -347,19 +358,16 @@ describe('MembersAPI', function () {
     it('creates the member with the trimmed email and reads it back', async function () {
       tokenData.type = 'signup';
       const createdMember = { id: 'member_2', email: 'jamie@example.com' };
-      MemberBREADService.prototype.read.onFirstCall().resolves(null);
-      MemberBREADService.prototype.read.onSecondCall().resolves(null);
-      MemberBREADService.prototype.read.onThirdCall().resolves(createdMember);
+      MemberRepository.prototype.get.resolves(null);
+      MemberBREADService.prototype.readWithoutMetafields.resolves(createdMember);
       MemberRepository.prototype.create.resolves(createdMember);
 
       const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
 
       assert.equal(MemberRepository.prototype.create.firstCall.args[0].email, 'jamie@example.com');
-      sinon.assert.calledWithExactly(
-        MemberBREADService.prototype.read.thirdCall,
-        { email: 'jamie@example.com' },
-        { metafieldsFor: null },
-      );
+      sinon.assert.calledOnceWithExactly(MemberBREADService.prototype.readWithoutMetafields, {
+        email: 'jamie@example.com',
+      });
       assert.equal(result, createdMember);
     });
 
@@ -368,8 +376,8 @@ describe('MembersAPI', function () {
       tokenData.oldEmail = 'old@example.com';
       const member = { id: 'member_1', email: 'old@example.com' };
       const changedMember = { id: 'member_1', email: 'jamie@example.com' };
-      MemberBREADService.prototype.read.onFirstCall().resolves(member);
-      MemberBREADService.prototype.read.onSecondCall().resolves(changedMember);
+      MemberRepository.prototype.get.resolves(memberModel(member));
+      MemberBREADService.prototype.readWithoutMetafields.resolves(changedMember);
 
       const result = await membersAPI.getMemberDataFromMagicLinkToken('magic-token');
 
@@ -378,11 +386,9 @@ describe('MembersAPI', function () {
         { email: 'jamie@example.com' },
         { id: 'member_1' },
       );
-      sinon.assert.calledWithExactly(
-        MemberBREADService.prototype.read.secondCall,
-        { email: 'jamie@example.com' },
-        { metafieldsFor: null },
-      );
+      sinon.assert.calledOnceWithExactly(MemberBREADService.prototype.readWithoutMetafields, {
+        email: 'jamie@example.com',
+      });
       assert.equal(result, changedMember);
     });
 
@@ -390,7 +396,8 @@ describe('MembersAPI', function () {
       tokenData.email = undefined;
 
       assert.equal(await membersAPI.getMemberDataFromMagicLinkToken('magic-token'), null);
-      sinon.assert.notCalled(MemberBREADService.prototype.read);
+      sinon.assert.notCalled(MemberRepository.prototype.get);
+      sinon.assert.notCalled(MemberBREADService.prototype.readWithoutMetafields);
     });
   });
 });

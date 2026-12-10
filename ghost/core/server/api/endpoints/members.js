@@ -5,7 +5,6 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const labs = require('../../../shared/labs');
 const membersService = require('../../services/members');
-const { holdsOf } = require('../../services/members-metafields');
 const { namesSegment } = require('../../services/segments/models');
 
 const tpl = require('@tryghost/tpl');
@@ -109,10 +108,7 @@ const controller = {
     },
     permissions: true,
     async query(frame) {
-      const member = await membersService.api.memberBREADService.read(frame.data, {
-        ...frame.options,
-        metafieldsFor: holdsOf(frame.options.context),
-      });
+      const member = await membersService.api.memberBREADService.read(frame.data, frame.options);
 
       if (!member) {
         throw new errors.NotFoundError({
@@ -146,10 +142,10 @@ const controller = {
         logging.warn(tpl(messages.notSendingWelcomeEmail));
         frame.options.send_email = false;
       }
-      const member = await membersService.api.memberBREADService.add(frame.data.members[0], {
-        ...frame.options,
-        metafieldsFor: holdsOf(frame.options.context),
-      });
+      const member = await membersService.api.memberBREADService.add(
+        frame.data.members[0],
+        frame.options,
+      );
 
       return member;
     },
@@ -170,10 +166,10 @@ const controller = {
     },
     permissions: true,
     async query(frame) {
-      const member = await membersService.api.memberBREADService.edit(frame.data.members[0], {
-        ...frame.options,
-        metafieldsFor: holdsOf(frame.options.context),
-      });
+      const member = await membersService.api.memberBREADService.edit(
+        frame.data.members[0],
+        frame.options,
+      );
 
       return member;
     },
@@ -249,7 +245,7 @@ const controller = {
       }
       const model = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: holdsOf(frame.options.context) },
+        { context: frame.options.context },
       );
       if (!model) {
         throw new errors.NotFoundError({
@@ -292,7 +288,7 @@ const controller = {
       });
       const model = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: holdsOf(frame.options.context) },
+        { context: frame.options.context },
       );
       if (!model) {
         throw new errors.NotFoundError({
@@ -535,7 +531,7 @@ const controller = {
       // Get the member first to retrieve their email
       const member = await membersService.api.memberBREADService.read(
         { id: frame.options.id },
-        { metafieldsFor: holdsOf(frame.options.context) },
+        { context: frame.options.context },
       );
 
       if (!member) {
@@ -554,10 +550,7 @@ const controller = {
       }
 
       // Update the member to re-enable email
-      await membersService.api.memberBREADService.edit(
-        { email_disabled: false },
-        { id: frame.options.id },
-      );
+      await membersService.api.members.update({ email_disabled: false }, { id: frame.options.id });
 
       return null;
     },
