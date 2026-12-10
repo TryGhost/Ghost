@@ -1,4 +1,3 @@
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
 import GrowthKPIs from './components/growth-kpis';
 import GrowthSources from './components/growth-sources';
@@ -25,7 +24,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyIndicator,
-  NavbarActions,
   Skeleton,
   Table,
   TableBody,
@@ -219,11 +217,7 @@ const Growth: React.FC = () => {
 
   return (
     <StatsLayout>
-      <StatsHeader>
-        <NavbarActions>
-          <DateRangeSelect />
-        </NavbarActions>
-      </StatsHeader>
+      <StatsHeader />
       <StatsView
         data={isPageLoading ? undefined : chartData}
         isLoading={false}

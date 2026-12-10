@@ -856,6 +856,81 @@ describe('Analytics growth', () => {
 });
 
 describe('Analytics newsletters', () => {
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [1440, true],
+    [390, false],
+  ] as const)(
+    'places the newsletter and date selectors at %spx (mobile flag: %s)',
+    async (width, mobile) => {
+      await page.viewport(width, 850);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedAnalyticsWorld();
+      fakeNewsletters([
+        newsletter({
+          id: 'newsletter-weekly',
+          name: 'Weekly Digest',
+          sort_order: 0,
+          status: 'active',
+        }),
+        newsletter({
+          id: 'newsletter-monthly',
+          name: 'Handcrafted questioner',
+          sort_order: 1,
+          status: 'active',
+        }),
+      ]);
+      fakeAdminStats.newsletterSubscribers();
+      fakeAdminStats.newsletterBasic();
+      fakeAdminStats.newsletterClicks();
+      await renderAdminApp('/analytics/newsletters', {
+        labs: { admin7Mobile: mobile, admin7Design: false },
+      });
+      const compact = mobile && width <= 800;
+      const newsletterButton = page.getByRole(compact ? 'button' : 'combobox', {
+        name: /^Newsletter\b/,
+      });
+      const dateButton = page.getByRole(compact ? 'button' : 'combobox', { name: /^Date range/ });
+      await expect.element(newsletterButton).toBeVisible();
+      await expect.element(dateButton).toBeVisible();
+      if (compact) {
+        await expect.element(newsletterButton).toHaveAccessibleName('Newsletter, Weekly Digest');
+        await expect.element(dateButton).toHaveAccessibleName('Date range, Last 30 days');
+        const heading = page.getByRole('heading', { name: 'Analytics', exact: true }).element();
+        const row = heading.getBoundingClientRect();
+        for (const button of [newsletterButton, dateButton]) {
+          const bounds = button.element().getBoundingClientRect();
+          expect((bounds.top + bounds.bottom) / 2).toBeCloseTo((row.top + row.bottom) / 2, 0);
+          expect(bounds.right).toBeLessThanOrEqual(width);
+        }
+        await newsletterButton.click();
+        const newsletters = page.getByRole('dialog', { name: 'Newsletters', exact: true });
+        await expect
+          .element(newsletters.getByRole('button', { name: 'Weekly Digest', pressed: true }))
+          .toBeVisible();
+        await newsletters.getByRole('button', { name: 'Handcrafted questioner' }).click();
+        await expect.element(newsletters).not.toBeInTheDocument();
+        await expect
+          .element(newsletterButton)
+          .toHaveAccessibleName('Newsletter, Handcrafted questioner');
+        await dateButton.click();
+        const period = page.getByRole('dialog', { name: 'Period', exact: true });
+        await expect
+          .element(period.getByRole('button', { name: 'Last 30 days', pressed: true }))
+          .toBeVisible();
+        await period.getByRole('button', { name: 'Last 7 days' }).click();
+        await expect.element(period).not.toBeInTheDocument();
+        await expect.element(dateButton).toHaveAccessibleName('Date range, Last 7 days');
+      } else {
+        await expect.element(newsletterButton).toHaveTextContent('Weekly Digest');
+        await expect.element(dateButton).toHaveTextContent('Last 30 days');
+        expect(dateButton.element().closest('[data-navbar="navbar-actions"]')).toBeTruthy();
+      }
+    },
+  );
+
   it.each([320, 820, 1440])('sorts top newsletters at %spx with the mobile flag', async (width) => {
     await page.viewport(width, 1000);
     seedAnalyticsWorld();
