@@ -50,9 +50,10 @@ afterEach(async () => {
 async function started(
   exports: Partial<HostExports> = hostExports(),
   context: StartContext = startContext(),
+  featureNames: readonly string[] = [],
 ) {
   frame();
-  admin = new FakeAdmin(exports);
+  admin = new FakeAdmin(exports, featureNames);
   const connecting = sdk.connect();
   admin.connect();
   await admin.start(context);
@@ -375,6 +376,26 @@ describe('when Admin refuses a call', () => {
       code: 'rejected',
       message: 'Ghost refused open',
     });
+  });
+
+  // `install` was added after `open`, so Admin lists it on its own.
+  const install = { install: { manifest_url: 'https://app.example.com/manifest.json' } };
+
+  it('refuses to open an install for an Admin that does not list it', async () => {
+    const host = hostExports();
+    const { ghost } = await started(host);
+    await expect(ghost.open(install)).rejects.toMatchObject({
+      code: 'unsupported',
+      message: "This site's Ghost doesn't support open({ install }) yet",
+    });
+    expect(host.open).not.toHaveBeenCalled();
+  });
+
+  it('opens an install for an Admin that lists it', async () => {
+    const host = hostExports();
+    const { ghost } = await started(host, startContext(), ['open.install']);
+    await ghost.open(install);
+    expect(host.open).toHaveBeenCalledWith(install);
   });
 
   it('rejects a call missing from the calls Admin listed as unsupported', async () => {

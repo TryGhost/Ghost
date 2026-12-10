@@ -221,7 +221,8 @@ _Avoid_: URL, location, deep link
 
 **Place**:
 A named destination in Admin an app can send the publisher to, such as a post,
-a page, a member or the apps list. Places are named rather than given as paths
+a page, a member, the apps list, or an install review, which Admin opens only
+for its marketplace. Places are named rather than given as paths
 or URLs, so an app can only open what Admin chooses to offer.
 _Avoid_: route, link, URL
 

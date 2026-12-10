@@ -93,7 +93,11 @@ export class FakeAdmin {
   readonly channel = new MessageChannel();
   readonly thread: ThreadMessagePort<AppExports, Partial<HostExports>>;
 
-  constructor(readonly exports: Partial<HostExports> = hostExports()) {
+  constructor(
+    readonly exports: Partial<HostExports> = hostExports(),
+    /** Names Admin lists beside its exports, such as a newer place's. */
+    readonly featureNames: readonly string[] = [],
+  ) {
     this.thread = new ThreadMessagePort<AppExports, Partial<HostExports>>(this.channel.port1, {
       exports,
     });
@@ -103,7 +107,10 @@ export class FakeAdmin {
   /** Answers the hello: hands the page its end of the channel and lists Admin's exports. */
   connect(options: { source?: unknown; origin?: string } = {}) {
     postToPage({
-      data: { type: CONNECT_MESSAGE_TYPE, exports: Object.keys(this.exports) },
+      data: {
+        type: CONNECT_MESSAGE_TYPE,
+        exports: [...Object.keys(this.exports), ...this.featureNames],
+      },
       ...options,
       ports: [this.channel.port2],
     });
