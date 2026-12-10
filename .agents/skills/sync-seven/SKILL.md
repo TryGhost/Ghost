@@ -61,9 +61,8 @@ progress there, do not push, clean up as step 8 says, and go to the
        git diff HEAD -- $f | grep '^[+-][^+-]'
      ```
 
-     The block must print two lines and no more: `main`'s `version` line
-     removed, and the `version` line of `git show <old>:ghost/package.json`
-     added.
+     The block must print two lines and no more, both `version` lines:
+     `main`'s removed and `seven`'s 7.x one added.
 
    - `ghost/core/shared/labs.js`: `main` adds flags where `seven` moves its
      `admin7*` keys from `PRIVATE_FEATURES` to `GA_FEATURES`. Keep `main`'s
@@ -88,10 +87,10 @@ progress there, do not push, clean up as step 8 says, and go to the
    A commit whose change is now on `main` has nothing left to apply: drop it
    with `git rebase --skip`. Git drops an identical patch by itself.
 
-6. **Install and test.** Run `pnpm bootstrap` in the new worktree. It
-   succeeded if it exits 0, whatever warnings it prints. Run nothing it
-   suggests, such as approving packages. Then list the files `seven` changes
-   with `git diff --name-only origin/main HEAD` and run, each once:
+6. **Install and test.** Run `pnpm bootstrap` in the new worktree. Like the
+   tests below, it succeeded if it exits 0, whatever warnings it prints. Run
+   nothing it suggests, such as approving packages. Then list the files `seven`
+   changes with `git diff --name-only origin/main HEAD` and run, each once:
    - every test file in that list
    - for each other file under `ghost/core/`, the unit test at the same path
      under `ghost/test/unit/`, if there is one: `ghost/core/shared/labs.js`
