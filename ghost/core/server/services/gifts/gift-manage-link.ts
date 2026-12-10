@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { timingSafeStringEqual } from '../../../shared/timing-safe-string-equal';
+import { timingSafeStringEqual } from '#support/crypto';
 
 // The buyer's private delivery details link. Its key is signed with the
 // members link secret (as unsubscribe links are), so nobody can guess the
