@@ -1,18 +1,19 @@
-# Nx Cloud workers for the Nx Cloud jobs in .github/workflows/ci.yml, which
-# start them with `nx-cloud start-workers --workers <entry>`. Nx Cloud reads
+# Nx Cloud workers for job_nx_cloud in .github/workflows/ci.yml, which
+# starts them with `nx-cloud start-workers --workers <entry>`. Nx Cloud reads
 # this file at the commit being built.
 # The org shares 25 concurrent workers across all runs.
 worker-templates:
-  # job_nx_cloud: lint, typecheck and unit tests. A run starts with one worker
+  # job_nx_cloud's lint, typecheck and unit tests. A run starts with one worker
   # and Nx Cloud adds more only when the work left after cache hits needs them.
   default:
     small: 1 ghost-linux-large
     medium: 2 ghost-linux-large
     large: 4 ghost-linux-large
-  # job_nx_cloud_acceptance: the apps' browser acceptance suites, each on a
-  # worker to itself (parallelism: false in nx.json). A fixed count, because
-  # Admin's four shards need four workers at once however small the rest of
-  # the run is; the other apps, usually cache hits, follow them.
+  # job_nx_cloud's app browser acceptance suites, in their own CI Pipeline
+  # Execution, each on a worker to itself (parallelism: false in nx.json).
+  # A fixed count, because Admin's four shards need four workers at once
+  # however small the rest of the run is; the other apps, usually cache hits,
+  # follow them.
   # fail-after: 0 lets every suite finish after one fails, as the
   # GitHub-runner matrix does: by default the first failure stops the workers.
   acceptance:
