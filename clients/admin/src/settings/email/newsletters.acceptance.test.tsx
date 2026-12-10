@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 import {
   browseResponse,
@@ -162,8 +162,13 @@ describe('Newsletter settings', () => {
       const updated = {
         ...designNewsletter,
         layout: 'card',
+        card_color: '#f4f1ea',
+        card_corners: 'square',
         content_width: 'narrow',
+        line_spacing: 'loose',
+        divider_style: 'dots',
         show_byline: false,
+        show_view_in_browser: false,
         body_font_category: 'mono' as const,
       };
       fakeNewsletterWorld([designNewsletter, archivedNewsletter]);
@@ -174,15 +179,27 @@ describe('Newsletter settings', () => {
       await modal.getByRole('tab', { name: 'Content' }).click();
       await modal.getByRole('button', { name: 'Title section' }).click();
       await modal.getByLabelText('Show byline').click();
+      await modal.getByLabelText('Show View in browser').click();
 
       await modal.getByRole('tab', { name: 'Design' }).click();
       await expect(modal.getByText('Card corners', { exact: true })).toHaveCount(0);
       await modal.getByRole('radio', { name: 'Card' }).click();
       await expect.element(modal.getByText('Card corners', { exact: true })).toBeVisible();
+      await modal.getByRole('button', { name: 'Card color' }).click();
+      await page.getByRole('textbox', { name: 'Hex color' }).fill('#f4f1ea');
+      await userEvent.keyboard('{Escape}');
+      await modal
+        .getByLabelText('Card corners', { exact: true })
+        .getByRole('radio', { name: 'Squared' })
+        .click();
       await modal.getByRole('combobox', { name: 'Content width' }).click();
       await settingsScreen.selectOption('Narrow').click();
       await modal.getByTestId('body-font-select').click();
       await settingsScreen.selectOption('System mono').click();
+
+      await modal.getByRole('button', { name: 'Body', exact: true }).click();
+      await modal.getByRole('radio', { name: 'Loose' }).click();
+      await modal.getByRole('radio', { name: 'Three dots' }).click();
       await modal.getByRole('button', { name: 'Save', exact: true }).click();
 
       await expect.element(modal.getByRole('button', { name: 'Saved' })).toBeVisible();
@@ -191,8 +208,13 @@ describe('Newsletter settings', () => {
           {
             id: activeNewsletter.id,
             layout: 'card',
+            card_color: '#f4f1ea',
+            card_corners: 'square',
             content_width: 'narrow',
+            line_spacing: 'loose',
+            divider_style: 'dots',
             show_byline: false,
+            show_view_in_browser: false,
             body_font_category: 'mono',
           },
         ],
