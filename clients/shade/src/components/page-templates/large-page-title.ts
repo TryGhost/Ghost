@@ -45,6 +45,9 @@ export function useResponsivePageChrome(
       return;
     }
     const viewport = pageViewport?.current ?? element.ownerDocument.documentElement;
+    const tokens = getComputedStyle(element);
+    const desktopGutterWidth = parseFloat(tokens.getPropertyValue('--breakpoint-lg'));
+    const wideColumnWidth = parseFloat(tokens.getPropertyValue('--breakpoint-page-wide'));
     const update = () => {
       // A pane's viewport includes any scrollbar inside it, just as CSS viewport units do.
       const width =
@@ -52,8 +55,17 @@ export function useResponsivePageChrome(
       // Admin's grid breakpoints include the bezel on either side of the page.
       const gridWidth = width + 2 * ADMIN_FRAME_BEZEL;
       element.style.setProperty('--list-viewport-width', `${width}px`);
-      element.style.setProperty('--list-gutter', gridWidth >= 1024 ? '40px' : '16px');
-      element.style.setProperty('--list-content-width', gridWidth >= 1380 ? '1280px' : '1080px');
+      // Framed apps use the same mobile spacing as Posts, even when the sidebar is visible.
+      element.style.setProperty(
+        '--list-responsive-gutter',
+        gridWidth >= desktopGutterWidth
+          ? 'var(--page-grid-gutter)'
+          : 'var(--page-grid-gutter-mobile)',
+      );
+      element.style.setProperty(
+        '--list-content-width',
+        gridWidth >= wideColumnWidth ? 'var(--page-grid-column-wide)' : 'var(--page-grid-column)',
+      );
     };
     update();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
@@ -61,7 +73,7 @@ export function useResponsivePageChrome(
     return () => {
       observer?.disconnect();
       element.style.removeProperty('--list-viewport-width');
-      element.style.removeProperty('--list-gutter');
+      element.style.removeProperty('--list-responsive-gutter');
       element.style.removeProperty('--list-content-width');
     };
   }, [surface, enabled, pageViewport]);

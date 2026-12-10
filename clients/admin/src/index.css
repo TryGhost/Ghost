@@ -740,10 +740,3 @@ html[data-screen-transition='return']::view-transition-new(admin-mobile-nav):onl
     transform: translateY(100%);
   }
 }
-
-/* Mobile hardening shares the page gutter without changing excluded surfaces. */
-@media (width < 1024px) {
-  .mobile-page-spacing {
-    --page-gutter: 16px;
-  }
-}

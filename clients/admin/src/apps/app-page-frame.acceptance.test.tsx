@@ -179,6 +179,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
     });
 
     for (const [mode, width, docked] of [
+      ['full', 900, false],
       ['full', 1600, true],
       ['compact', 1024, false],
       ['full', 1380, false],
@@ -204,6 +205,11 @@ describe('An app’s page beneath Admin’s chrome', () => {
         await expect.element(page.getByText('Field notes').first()).toBeVisible();
         await settleTransitions();
         const native = document.querySelector(selector)!.getBoundingClientRect();
+        if (width === 900) {
+          // Posts keeps its mobile gutter even though the desktop sidebar is pinned.
+          const list = document.querySelector('[data-list-page="list-page"]')!;
+          expect(native.left - list.getBoundingClientRect().left).toBe(16);
+        }
         expect(frame.left + title.left).toBeCloseTo(native.left, 0);
         expect(frame.top + title.top).toBeCloseTo(native.top, 0);
         expect(title.height).toBeCloseTo(native.height, 0);

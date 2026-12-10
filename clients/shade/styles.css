@@ -223,9 +223,34 @@ html.theme-switching *::after {
    - size, a step down: 8/11 of it (32px at most, not under 20px), for titles
      that can run long, like a post's */
 :root {
+  --page-grid-gutter: 40px;
+  --page-grid-gutter-small: 20px;
+  --page-grid-gutter-mobile: 16px;
+  --page-grid-column: 1080px;
+  --page-grid-column-wide: 1280px;
   --large-title-space: clamp(28px, calc(24vh - 116px), 100px);
   --large-title-size: clamp(28px, calc(2.76vw + 6px), 44px);
   --large-title-size-sm: max(20px, calc(var(--large-title-size) * 8 / 11));
+}
+
+.admin-page-grid {
+  --content-width: var(--page-grid-column);
+  --page-gutter: var(--page-grid-gutter-small);
+
+  @variant sidebar {
+    --page-gutter: var(--page-grid-gutter);
+  }
+  @variant page-wide {
+    --content-width: var(--page-grid-column-wide);
+  }
+}
+
+/* Posts, Members and the other mobile-spacing routes keep a smaller gutter up to lg,
+   including the first desktop widths where Admin already shows its sidebar. */
+.mobile-page-spacing {
+  @variant max-lg {
+    --page-gutter: var(--page-grid-gutter-mobile);
+  }
 }
 
 [data-responsive-page='admin']:has([data-list-page='list-page']) {
@@ -252,7 +277,11 @@ html.theme-switching *::after {
   --title-gutter: var(--list-gutter);
 }
 
-[data-responsive-page='admin']:not(.mobile-page-spacing) [data-list-page='list-page'] {
+[data-responsive-page] {
+  --list-gutter: var(--list-responsive-gutter);
+}
+
+[data-responsive-page='admin']:not(.mobile-page-spacing) {
   --list-gutter: var(--page-gutter);
 }
 

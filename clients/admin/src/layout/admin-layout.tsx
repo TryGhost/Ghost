@@ -343,8 +343,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const sidebarLayout = (
     <SidebarProvider
       className={cn(
-        sidebarVisible &&
-          'overflow-hidden [--content-width:1080px] [--page-gutter:20px] sidebar:[--page-gutter:40px] min-[1380px]:[--content-width:1280px] [&>main]:min-w-0',
+        sidebarVisible && 'admin-page-grid overflow-hidden [&>main]:min-w-0',
         // The floating capsule has its own surface
         sidebarVisible &&
           !floatingSidebar &&
