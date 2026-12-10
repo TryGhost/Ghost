@@ -1,7 +1,7 @@
 // Extracts one namespace (set by NAMESPACE) into locales/. i18next-cli finds
 // the keys; mergeCatalog decides which existing keys each locale file keeps.
 // With CI set, it changes nothing and fails when a file is out of date.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { runExtractor } from 'i18next-cli';
 import config from './i18next.config.js';
@@ -29,6 +29,13 @@ config.plugins.push({
 (async () => {
   const { results, hasErrors } = await runExtractor(config, { isDryRun: true });
 
+  // A source file that fails to parse leaves its keys out of the results, so
+  // writing them would delete those translations. Change nothing instead.
+  if (hasErrors) {
+    process.exitCode = 1;
+    return;
+  }
+
   const outdated = [];
   for (const { path, namespace, newTranslations, existingTranslations } of results) {
     // newTranslations also holds existing keys that i18next-cli chose to keep;
@@ -37,24 +44,30 @@ config.plugins.push({
       Object.entries(newTranslations).filter(([key]) => extractedKeys.has(`${namespace}:${key}`)),
     );
     const catalog = mergeCatalog(extracted, existingTranslations);
-    if (JSON.stringify(catalog) === JSON.stringify(existingTranslations)) {
+    if (process.env.CI) {
+      if (JSON.stringify(catalog) !== JSON.stringify(existingTranslations)) {
+        outdated.push(path);
+      }
       continue;
     }
-    outdated.push(path);
-    if (!process.env.CI) {
-      const text = `${JSON.stringify(catalog, null, config.extract.indentation)}\n`;
+    // Locally, also rewrite a file whose keys match but whose formatting does
+    // not, as i18next-parser did.
+    const text = `${JSON.stringify(catalog, null, config.extract.indentation)}\n`.replace(
+      INVISIBLE,
+      escapeInvisible,
+    );
+    const current = await readFile(path, 'utf8').catch(() => undefined);
+    if (text !== current) {
       await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, text.replace(INVISIBLE, escapeInvisible));
+      await writeFile(path, text);
     }
   }
 
-  if (process.env.CI && outdated.length > 0) {
+  if (outdated.length > 0) {
     // eslint-disable-next-line no-console
     console.error(
       `These locale files are out of date. Run \`pnpm translate\` in packages/i18n and commit the result:\n${outdated.map((path) => `  - ${path}`).join('\n')}`,
     );
-  }
-  if (hasErrors || (process.env.CI && outdated.length > 0)) {
     process.exitCode = 1;
   }
 })();
