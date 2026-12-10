@@ -2548,8 +2548,8 @@ importers:
         specifier: 1.2.0
         version: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2))
       bookshelf-relations:
-        specifier: 3.0.0
-        version: 3.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2)
+        specifier: 4.0.0
+        version: 4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2)
       bson-objectid:
         specifier: 'catalog:'
         version: 2.0.4
@@ -10308,9 +10308,9 @@ packages:
     resolution: {integrity: sha512-FISIQxV5u91Y9gvuFq3q/tA/qTqLJn3AhRcEvyozyhJTh5OBFFtv827AdHU7Rbyct4r+Ba1/99oFa1Y3yuFsdw==}
     engines: {node: '>= 0.8', npm: 1.2.8000 || >= 1.4.16}
 
-  bookshelf-relations@3.0.0:
-    resolution: {integrity: sha512-IzY2WDSuh7nu+BbuBVaNOaxdteu6MGwBi9QWmEl2uXSfNgObYYfCgJWZmDNT4BmCFmzSeXwQ+34NLDqU6cq2pA==}
-    engines: {node: ^20.19.0 || ^22.13.1 || >=24.0.0}
+  bookshelf-relations@4.0.0:
+    resolution: {integrity: sha512-QHCZxPtXJ2VJQgYNqajMWi9QqlDUdnqQw9EZS+wTCjwsR4MVRP+NlCndxO+7PH/isZnnyYi2CaHBeBxEsWv1vg==}
+    engines: {node: ^22.13.1 || >=24.0.0}
     peerDependencies:
       bookshelf: '>=1.1.0'
 
@@ -22068,7 +22068,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf-relations@3.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2):
+  bookshelf-relations@4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2):
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8

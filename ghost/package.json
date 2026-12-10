@@ -154,7 +154,7 @@
     "archiver": "8.0.0",
     "better-auth": "catalog:",
     "bookshelf": "1.2.0",
-    "bookshelf-relations": "3.0.0",
+    "bookshelf-relations": "4.0.0",
     "bson-objectid": "catalog:",
     "cache-manager": "4.1.0",
     "cache-manager-ioredis": "2.1.0",
