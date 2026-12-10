@@ -1,8 +1,10 @@
-## 0.4.14
+## 2.5.2
 
 ### Patch Changes
 
-- Use object property shorthand
+- Updated dependencies
+
+- Updated dependencies
 
 - Updated dependencies
 

@@ -1,8 +1,6 @@
-## 7.2.14
+## 10.3.14
 
 ### Patch Changes
-
-- Updated dependencies
 
 - Updated dependencies
 
