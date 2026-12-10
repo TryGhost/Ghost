@@ -446,6 +446,7 @@ export const createDatabaseAutomationsRepository2 = ({
           'product_id',
           'direction',
           'label_id',
+          'segment_id',
         )
         .whereIn('automation_id', automationIds);
       return rules.map((rule) => automationTriggerRuleSchema.parse(rule));
