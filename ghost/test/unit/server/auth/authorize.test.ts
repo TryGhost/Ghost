@@ -15,7 +15,7 @@ function authorize(req: Record<string, unknown>) {
   return error;
 }
 
-const app = { id: 'installation' };
+const app = { id: 'installation', slot: null };
 const user = {
   id: 'owner',
   email: 'owner@example.com',

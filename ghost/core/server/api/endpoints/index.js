@@ -371,6 +371,10 @@ module.exports = {
     return apiFramework.pipeline(require('./app-tokens'), localUtils);
   },
 
+  get marketplaceInstallations() {
+    return apiFramework.pipeline(require('./marketplace-installations'), localUtils);
+  },
+
   get giftLinks() {
     return apiFramework.pipeline(require('./gift-links'), localUtils);
   },

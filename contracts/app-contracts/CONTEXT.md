@@ -89,7 +89,7 @@ may anything Ghost loads from it.
 
 **Surface**:
 A place in Ghost where an app asks to appear.
-_Avoid_: extension point, slot, placement
+_Avoid_: extension point, slot (a system slot is another thing), placement
 
 **Admin page**:
 The surface that shows an app's own page inside Admin.
@@ -104,6 +104,21 @@ The origin of a surface's resolved URL. It is the only origin Admin talks to
 for that surface: Admin ignores a hello from any other origin and addresses the
 connect only to this one. The manifest lists no other origins.
 _Avoid_: allowed origin, app origin
+
+### System slots
+
+**System slot**:
+A part of Admin that an app provides in Ghost's place, such as the marketplace
+`/apps/browse` shows. The site's config names the app that fills each slot, so
+it's installed when Ghost starts and kept up to date without a publisher's
+review, and it can't be uninstalled. The slots are listed in `APP_SLOTS`. A slot is not a surface:
+the app asks for no slot in its manifest.
+_Avoid_: system app (that's the app filling one), built-in app, core app
+
+**Slot route**:
+An Admin API route only the app filling a slot can call, whatever its scopes,
+listed in `SLOT_APP_ROUTES`. No manifest can ask for one.
+_Avoid_: slot scope, privileged route
 
 ### Access
 
@@ -254,9 +269,9 @@ parser does. The checks are no list of what apps may call.
 _Avoid_: allowlist, blocklist, permissions
 
 **App routes**:
-The Admin API routes an app can call: by scope in `APP_ROUTES`, and for any
-app in `UNSCOPED_APP_ROUTES`. Ghost's server refuses an app's request to any
-other route.
+The Admin API routes an app can call: by scope in `APP_ROUTES`, for any app in
+`UNSCOPED_APP_ROUTES`, and for the app filling a slot in `SLOT_APP_ROUTES`.
+Ghost's server refuses an app's request to any other route.
 _Avoid_: route allowlist, open routes
 
 **Feature name**:

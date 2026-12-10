@@ -1,4 +1,4 @@
-import type { AppFailureCode, ManifestChange } from '@tryghost/app-contracts';
+import type { AppFailureCode, AppSlot, ManifestChange } from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import ObjectId from 'bson-objectid';
 import type { Knex } from 'knex';
@@ -70,16 +70,24 @@ const INSTALLATION_COLUMNS = [
 
 const LockedRow = DbAppInstallation.pick({ status: true, revision: true });
 
-const AccessStatusRow = DbAppInstallation.pick({ id: true, status: true });
+const AccessStatusRow = DbAppInstallation.pick({ id: true, status: true, slot: true });
 
 // Only the scopes are read from the approved manifest, so nothing else in it is decoded
 const AccessRow = AccessStatusRow.extend({
   manifest: DbJson(z.object({ scopes: z.array(z.string()) }), {
     message: 'The stored manifest is not JSON.',
   }),
-}).transform(({ id, status, manifest }) => ({ id, status, scopes: manifest.scopes }));
+}).transform(({ id, status, slot, manifest }) => ({ id, status, slot, scopes: manifest.scopes }));
 
-/** What an app's calls are checked against: whether it's active, and its approved scopes. */
+const SummaryRow = DbAppInstallation.pick({ app_id: true, status: true });
+
+/** An installation as the marketplace sees it: which app, and whether it's suspended. */
+export type InstallationSummary = z.output<typeof SummaryRow>;
+
+/**
+ * What an app's calls are checked against: whether it's active, its approved scopes, and the
+ * slot it fills, if any.
+ */
 export type InstallationAccess = z.output<typeof AccessRow>;
 
 /** What came of `whileUnchanged`: the write's result, or why it didn't write. */
@@ -206,6 +214,14 @@ export function alreadyInstalled(appId: string) {
   });
 }
 
+/** Another installation filled the slot first, so the caller reads which one and uses it. */
+function slotTaken(slot: AppSlot) {
+  return new errors.ConflictError({
+    message: `Another installation filled the ${slot} slot first.`,
+    code: 'APP_INSTALLATION_CHANGED' satisfies AppFailureCode,
+  });
+}
+
 export class AppInstallationsRepository {
   private knex: Knex;
 
@@ -213,10 +229,14 @@ export class AppInstallationsRepository {
     this.knex = knex;
   }
 
-  /** Installations that haven't been uninstalled, oldest first. */
+  /**
+   * Installations that haven't been uninstalled, oldest first. An app filling a slot isn't
+   * listed: it's part of Admin, not one of the site's apps.
+   */
   async list(): Promise<Installation[]> {
     const rows = await this.withApprovedManifest()
       .whereNot('installation.status', 'uninstalled')
+      .whereNull('installation.slot')
       .orderBy('installation.created_at', 'asc')
       .orderBy('installation.id', 'asc')
       .select<z.input<typeof InstallationRow>[]>(INSTALLATION_COLUMNS);
@@ -232,6 +252,28 @@ export class AppInstallationsRepository {
   }
 
   /**
+   * The installations `list` lists, as the marketplace shows them: each one's app ID and status,
+   * oldest first. Reads no manifest, so nothing can fail to decode.
+   */
+  async summaries(): Promise<InstallationSummary[]> {
+    const rows = await this.knex(INSTALLATIONS)
+      .whereNot('status', 'uninstalled')
+      .whereNull('slot')
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .select<z.input<typeof SummaryRow>[]>('app_id', 'status');
+    return rows.map((row) => z.decode(SummaryRow, row));
+  }
+
+  /** The installation filling a slot, if any. Only a current installation fills one. */
+  async findBySlot(slot: AppSlot, executor: Knex = this.knex): Promise<Installation | undefined> {
+    const row = await this.withApprovedManifest(executor)
+      .where('installation.slot', slot)
+      .first<z.input<typeof InstallationRow> | undefined>(INSTALLATION_COLUMNS);
+    return row ? z.decode(InstallationRow, row) : undefined;
+  }
+
+  /**
    * An installation's status and approved scopes, uninstalled or not. Only an active
    * installation's manifest is decoded, so one stored under an older contract refuses an
    * inactive installation rather than failing the call; an inactive one has no scopes.
@@ -242,13 +284,15 @@ export class AppInstallationsRepository {
       .first<z.input<typeof AccessRow> | undefined>(
         'installation.id',
         'installation.status',
+        'installation.slot',
         'approved.manifest',
       );
     if (!row) {
       return undefined;
     }
     if (row.status !== 'active') {
-      return { ...z.decode(AccessStatusRow, { id: row.id, status: row.status }), scopes: [] };
+      const { status, slot } = row;
+      return { ...z.decode(AccessStatusRow, { id: row.id, status, slot }), scopes: [] };
     }
     return z.decode(AccessRow, row);
   }
@@ -427,6 +471,8 @@ export class AppInstallationsRepository {
       status: 'active',
       manifest_id: manifestId,
       pending_manifest_id: null,
+      // `fillSlot` fills one once the app is installed.
+      slot: null,
       revision: 0,
       manifest_url: loaded.manifestUrl,
       manifest: loaded.serialised,
@@ -496,7 +542,25 @@ export class AppInstallationsRepository {
     await transacting(INSTALLATIONS).where({ id }).forUpdate().first('id');
   }
 
-  /** Returns false if it was already uninstalled. */
+  /**
+   * Makes an installation fill a slot. Throws `APP_INSTALLATION_CHANGED` if another installation
+   * fills it, which only happens when two servers fill it at once.
+   */
+  async fillSlot(
+    id: string,
+    slot: AppSlot,
+    { transacting }: { transacting: Knex.Transaction },
+  ): Promise<void> {
+    try {
+      await transacting(INSTALLATIONS)
+        .where({ id })
+        .update({ slot, ...nextRevision(transacting) });
+    } catch (err) {
+      throw isUniqueViolation(err) ? slotTaken(slot) : err;
+    }
+  }
+
+  /** Returns false if it was already uninstalled. An uninstalled app fills no slot. */
   async uninstall(
     id: string,
     { transacting }: { transacting: Knex.Transaction },
@@ -507,6 +571,7 @@ export class AppInstallationsRepository {
       .update({
         // In the same update as `status`, so the two always agree.
         current_app_id: null,
+        slot: null,
         status: 'uninstalled',
         ...nextRevision(transacting),
       });

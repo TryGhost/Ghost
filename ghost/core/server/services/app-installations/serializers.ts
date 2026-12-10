@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APP_SLOTS } from '@tryghost/app-contracts';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import type { AppInstallationHistoryEntry, InstallationWithHistory } from './codec';
 import { AppInstallationStatus } from './schema';
@@ -8,6 +9,8 @@ const AppInstallationResource = z.object({
   id: z.string(),
   app_id: z.string(),
   status: AppInstallationStatus,
+  /** The system slot the app fills, which Admin shows it in rather than as an installed app. */
+  slot: z.enum(APP_SLOTS).nullable(),
   revision: z.number(),
   manifest_url: z.string(),
   // It was checked when it was read, and parsing it again could rewrite its URLs.

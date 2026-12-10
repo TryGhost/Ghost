@@ -1,3 +1,4 @@
+import type { AppSlot } from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import { deepFreeze } from '#support/objects';
 
@@ -78,6 +79,8 @@ export interface IntegrationView {
 // Provisional until PLA-631 settles the app principal's fields; keep it minimal
 export interface AppInstallationView {
   readonly id: string;
+  /** The system slot the app fills, which gives it the slot's own routes, or null. */
+  readonly slot: AppSlot | null;
 }
 
 function relationNotLoaded(model: string, relation: string) {

@@ -22,6 +22,19 @@ changes are defined in [App Contracts](../../../../../contracts/app-contracts/CO
 4. **Uninstall.** The installation ends and is kept as a record. Installing the
    app again starts a new installation.
 
+An app filling a system slot, such as the marketplace, follows the same
+lifecycle with the site's config in the publisher's place, and no staff member
+makes its changes, so none go into the staff history. Ghost fills each slot in
+the background once it boots: it installs the app the config names, with no
+review, so the app is installed before anyone opens it. A slot session fills
+the slot first if Ghost couldn't. Once the config names another manifest URL,
+filling the slot approves the same app there, or uninstalls the app and
+installs the new one; once it names none, it uninstalls the app. Its re-check
+applies every change, so it's never suspended, and runs in the background, so
+its session opens without waiting on the app. Nothing else can uninstall it,
+and the installations list leaves it out. An app a publisher installed before
+the config named it fills the slot from then on.
+
 Admin can only explain a failure code that App Contracts' `APP_FAILURE_CODES`
 lists, so each code thrown here `satisfies AppFailureCode`. A unit test catches
 one thrown without it, and one the list keeps after nothing here throws it.
@@ -96,6 +109,18 @@ The installation's change counter. Every change to the installation increments
 it. An approval fails if the revision changed since the review, and an app
 session ends when the revision changes.
 _Avoid_: version
+
+**Slot**:
+The system slot an installation fills, as App Contracts defines one, until it
+is uninstalled. A slot has at most one installation.
+_Avoid_: system app flag, built-in
+
+**Slot session**:
+An app session Admin starts by slot rather than by installation, when it opens
+the part of Admin the slot provides. It fills the slot as the site's config
+says if Ghost hasn't yet, then starts the session without waiting for the
+re-check.
+_Avoid_: system session
 
 ### Reviewing
 

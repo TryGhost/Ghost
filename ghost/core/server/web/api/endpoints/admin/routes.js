@@ -261,6 +261,8 @@ module.exports = function apiRoutes() {
   appsRouter.post('/installations/:id/sessions', http(api.appSessions.start));
   appsRouter.post('/installations/:id/tokens', http(api.appTokens.add));
   appsRouter.delete('/installations/:id', http(api.appInstallations.destroy));
+  appsRouter.post('/slots/:slot/sessions', http(api.appSessions.startForSlot));
+  appsRouter.get('/marketplace/installations', http(api.marketplaceInstallations.browse));
 
   router.get('/members/:id', mw.authAdminApi, http(api.members.read));
   router.put('/members/:id', mw.authAdminApi, http(api.members.edit));

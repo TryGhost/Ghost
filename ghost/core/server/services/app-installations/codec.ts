@@ -10,6 +10,7 @@ export const InstallationFields = DbAppInstallation.pick({
   status: true,
   manifest_id: true,
   pending_manifest_id: true,
+  slot: true,
   revision: true,
   created_at: true,
   updated_at: true,

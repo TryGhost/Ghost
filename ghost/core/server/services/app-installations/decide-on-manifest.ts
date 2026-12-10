@@ -64,6 +64,9 @@ export function decideOnManifest({ current, pending, loaded }: Manifests): Manif
   return { kind: changes.length === 0 ? 'unchanged' : 'apply', changes };
 }
 
+/** Who approves an installation's changes: a publisher's review, or the site's config. */
+export type ApprovedBy = 'publisher' | 'config';
+
 /** A new row before its icon is fetched. Only writes that add a row fetch it. */
 export type PlannedRow = Omit<AddedRow, 'iconDataUrl'>;
 
@@ -121,14 +124,22 @@ export function approvalWrite(manifests: Manifests): ApprovalWrite {
 /**
  * Every change gets a row, silent ones too: nobody approved them, so the row is their only
  * record.
+ *
+ * `approvedBy` says who approves the app's changes. Usually it's a `publisher`, who reviews any
+ * that need approval while the app is suspended. For an app filling a slot it's the site's
+ * `config`, so nothing waits: changes that would suspend another app are applied straight away,
+ * and so is a manifest left pending from before the app filled the slot.
  */
-export function recheckWrite(manifests: Manifests): ManifestWrite {
+export function recheckWrite(manifests: Manifests, approvedBy: ApprovedBy): ManifestWrite {
   const decision = decideOnManifest(manifests);
   const { loaded } = manifests;
   switch (decision.kind) {
     case 'unchanged':
-    case 'use_pending':
       return { kind: 'nothing' };
+    case 'use_pending':
+      return approvedBy === 'config'
+        ? { kind: 'approve_existing', manifestId: decision.pendingManifestId }
+        : { kind: 'nothing' };
     // Silent changes apply right away. A resume means the app reverted the pending changes.
     case 'apply':
     case 'resume':
@@ -143,6 +154,12 @@ export function recheckWrite(manifests: Manifests): ManifestWrite {
       };
     // Replaces any older pending manifest, since only the latest is worth reviewing.
     case 'suspend':
+      if (approvedBy === 'config') {
+        return {
+          kind: 'add_approved',
+          row: { loaded, source: 'update', requiresApproval: false, changes: decision.changes },
+        };
+      }
       return {
         kind: 'add_pending',
         row: { loaded, source: 'update', requiresApproval: true, changes: decision.changes },

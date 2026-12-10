@@ -56,6 +56,10 @@ export const APP_FAILURE_CODES = [
   ...APP_SESSION_CODES,
   /** Also once uninstalled. */
   'APP_NOT_INSTALLED',
+  /** The site's config names no app for the slot. */
+  'APP_SLOT_EMPTY',
+  /** The app fills a system slot, so it can't be uninstalled. */
+  'APP_SYSTEM_APP',
   /** A session failed because of the app, for a reason with no code of its own. */
   'APP_UNAVAILABLE',
 ] as const;

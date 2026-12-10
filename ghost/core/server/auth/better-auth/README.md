@@ -377,9 +377,10 @@ app's request twice:
 
 1. **Before any route runs** (`gateAppRequests` in
    `web/api/endpoints/admin/gate-app-requests.ts`). Ghost refuses a route that
-   isn't listed for apps in the app contracts' `APP_ROUTES` or
-   `UNSCOPED_APP_ROUTES`, and a route listed under a scope the app wasn't
-   approved for.
+   isn't listed for apps in the app contracts' `APP_ROUTES`,
+   `UNSCOPED_APP_ROUTES` or `SLOT_APP_ROUTES`, a route listed under a scope the
+   app wasn't approved for, and a slot's route for any app but the one filling
+   that slot.
 2. **In the API pipeline's permission check.** The app needs the scope for the
    permission the route checks, and the staff user's role has to allow it too.
 

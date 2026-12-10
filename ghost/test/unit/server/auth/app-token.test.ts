@@ -24,7 +24,7 @@ function deps(overrides: Partial<AppTokenDeps> = {}): AppTokenDeps {
   return {
     isAppsEnabled: () => true,
     validate: async () => ({ installationId: 'abc', userId: 'user-id', session }),
-    findInstallation: async (id) => ({ id, status: 'active', scopes: ['post:browse'] }),
+    findInstallation: async (id) => ({ id, status: 'active', slot: null, scopes: ['post:browse'] }),
     findActiveUser: async () => user,
     ...overrides,
   };
@@ -63,7 +63,7 @@ describe('App token authentication', function () {
     assert.deepEqual(req.auth, {
       kind: 'app',
       method: 'app_user_token',
-      app: { id: 'abc' },
+      app: { id: 'abc', slot: null },
       actingFor: {
         id: 'user-id',
         email: 'owner@example.com',
@@ -117,7 +117,14 @@ describe('App token authentication', function () {
     ['the installation is gone', { findInstallation: async () => null }],
     [
       'the installation is suspended',
-      { findInstallation: async (id) => ({ id, status: 'suspended', scopes: ['post:browse'] }) },
+      {
+        findInstallation: async (id) => ({
+          id,
+          status: 'suspended',
+          slot: null,
+          scopes: ['post:browse'],
+        }),
+      },
     ],
     ['the user is not active', { findActiveUser: async () => null }],
   ];

@@ -1,23 +1,32 @@
 import assert from 'node:assert/strict';
 
-import { APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from '@tryghost/app-contracts';
+import { APP_ROUTES, SLOT_APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from '@tryghost/app-contracts';
 
 import {
   adminApiRouter,
   adminApiRoutes,
   examplePath,
+  isRouter,
   type AdminApiRoute,
+  type MountedRouter,
 } from '../../../../../utils/admin-api-routes';
 
 const {
   APP_UNCHECKED_ALLOWLIST,
+  APP_SLOT_UNCHECKED_ALLOWLIST,
 } = require('../../../../../../core/server/api/endpoints/utils/permissions');
 
-const LISTED: [scope: string | null, route: string][] = [
+/** Who a listed route is for: apps with a scope, the app filling a slot, or any app. */
+type ListedFor = { scope: string } | { slot: string } | null;
+
+const LISTED: [listedFor: ListedFor, route: string][] = [
   ...Object.entries(APP_ROUTES).flatMap(([scope, routes]) =>
-    routes.map((route): [string, string] => [scope, route]),
+    routes.map((route): [ListedFor, string] => [{ scope }, route]),
   ),
-  ...UNSCOPED_APP_ROUTES.map((route): [null, string] => [null, route]),
+  ...UNSCOPED_APP_ROUTES.map((route): [ListedFor, string] => [null, route]),
+  ...Object.entries(SLOT_APP_ROUTES).flatMap(([slot, routes]) =>
+    routes.map((route): [ListedFor, string] => [{ slot }, route]),
+  ),
 ];
 
 const LIST_FILE = 'contracts/app-contracts/src/app-routes.ts';
@@ -34,17 +43,40 @@ const spellings = (path: string) => {
 };
 
 // Ghost's gate lets an app call only the routes in APP_ROUTES and UNSCOPED_APP_ROUTES, and only
-// with the scope each route is listed under. These tests fail when the lists and the routes
+// with the scope each route is listed under, and the routes in SLOT_APP_ROUTES only for the app
+// filling that slot. These tests fail when the lists and the routes
 // Ghost mounts disagree.
+/**
+ * The path of the route Ghost's router runs for a request, looking inside the routers mounted on
+ * it, such as the one for `/apps`, as Express does. Middleware layers are skipped.
+ */
+function routedPath(router: MountedRouter, method: string, requested: string): string | undefined {
+  for (const layer of router.stack) {
+    if (!layer.match(requested)) {
+      continue;
+    }
+    if (layer.route?.methods[method.toLowerCase()]) {
+      return String(layer.route.path);
+    }
+    if (!layer.route && isRouter(layer.handle) && layer.path) {
+      const inner = routedPath(layer.handle, method, requested.slice(layer.path.length) || '/');
+      if (inner) {
+        return `${layer.path}${inner}`;
+      }
+    }
+  }
+  return undefined;
+}
+
 describe('The routes listed for apps', function () {
   const routes = adminApiRoutes();
-  const layers = adminApiRouter().stack;
+  const router = adminApiRouter();
 
   /** The mounted route a listed route names */
   const mountedRoute = (listed: string): AdminApiRoute | undefined =>
     routes.find(({ route }) => shapeOf(route) === shapeOf(listed));
 
-  for (const [scope, listed] of LISTED) {
+  for (const [listedFor, listed] of LISTED) {
     const [method = '', path = ''] = listed.split(' ');
 
     describe(listed, function () {
@@ -57,14 +89,12 @@ describe('The routes listed for apps', function () {
 
       it('is the route Ghost’s router picks for a request to it, in any case, with or without a trailing slash', function () {
         for (const requested of spellings(path)) {
-          const route = layers.find(
-            (layer) => layer.route?.methods[method.toLowerCase()] && layer.match(requested),
-          )?.route;
-          assert.ok(route, `${method} ${requested} matches no route the Admin API mounts.`);
+          const routed = routedPath(router, method, requested);
+          assert.ok(routed, `${method} ${requested} matches no route the Admin API mounts.`);
           assert.equal(
-            shapeOf(String(route.path)),
+            shapeOf(routed.toLowerCase()),
             shapeOf(path),
-            `Ghost routes ${method} ${requested} to ${method} ${String(route.path)}, not ${listed}.`,
+            `Ghost routes ${method} ${requested} to ${method} ${routed}, not ${listed}.`,
           );
         }
       });
@@ -78,13 +108,23 @@ describe('The routes listed for apps', function () {
         }
       });
 
-      if (scope) {
+      if (listedFor && 'scope' in listedFor) {
+        const { scope } = listedFor;
         it(`checks ${scope}, the scope the route is listed under`, function () {
           const mounted = mountedRoute(listed);
           assert.equal(
             mounted?.finerScope ?? mounted?.permissionKey,
             scope,
             `${listed} checks ${mounted?.finerScope ?? mounted?.permissionKey}, but ${LIST_FILE} lists the route under ${scope}. List the route under the scope its controller checks.`,
+          );
+        });
+      } else if (listedFor) {
+        const { slot } = listedFor;
+        it(`runs a method only the ${slot} slot's app may call unchecked`, function () {
+          const mounted = mountedRoute(listed);
+          assert.ok(
+            mounted?.mounts && APP_SLOT_UNCHECKED_ALLOWLIST.get(slot)?.has(mounted.mounts),
+            `${listed} runs ${mounted?.mounts}, which isn't in APP_SLOT_UNCHECKED_ALLOWLIST for ${slot}.`,
           );
         });
       } else {

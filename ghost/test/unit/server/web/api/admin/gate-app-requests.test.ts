@@ -36,7 +36,7 @@ function authentication(scopes: string[]) {
         },
       };
     },
-    findInstallation: async (id) => ({ id, status: 'active', scopes }),
+    findInstallation: async (id) => ({ id, status: 'active', slot: null, scopes }),
     findActiveUser: async () => user,
   };
   return { authenticateAppToken: createAppTokenAuthentication(deps), reads };

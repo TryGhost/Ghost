@@ -5,7 +5,7 @@ import { loadBootFunction } from './harness';
 
 function createBackgroundHarness(
   environment = 'production',
-  { keepsJobsUntilSettled = false } = {},
+  { keepsJobsUntilSettled = false, appsEnabled = true } = {},
 ) {
   const emailAnalyticsJobs = { scheduleRecurringJobs: sinon.stub().resolves() };
   const recovery = sinon.stub().resolves();
@@ -29,6 +29,8 @@ function createBackgroundHarness(
     runExpiredCompCleanupJob: sinon.stub().resolves(),
   };
   const remoteFlags = { init: sinon.stub() };
+  const appInstallations = { service: { fillSlots: sinon.stub().resolves() } };
+  const labs = { isSet: (flag: string) => flag === 'apps' && appsEnabled };
   const jobsInstance = { keepsJobsUntilSettled: () => keepsJobsUntilSettled };
   const initBackgroundServices = loadBootFunction(
     'initBackgroundServices',
@@ -49,6 +51,8 @@ function createBackgroundHarness(
       './server/services/update-check': updateCheck,
       './server/services/remote-flags': remoteFlags,
       './server/services/milestones': milestones,
+      './server/services/app-installations': { default: appInstallations },
+      './shared/labs': labs,
     },
     { globals: { process: { env: { NODE_ENV: environment } } } },
   );
@@ -69,6 +73,7 @@ function createBackgroundHarness(
     giftJobs,
     memberJobs,
     remoteFlags,
+    appInstallations,
     jobsInstance,
   };
 }
@@ -115,6 +120,7 @@ function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
     boot.activity,
     boot.tinybirdSync.scheduleJob,
     boot.updateCheck.scheduleJobs,
+    boot.appInstallations.service.fillSlots,
     boot.remoteFlags.init,
     boot.milestones.initAndRun,
   ];
@@ -353,4 +359,22 @@ it('logs a failed ActivityPub start and still starts the background work after i
     boot.remoteFlags.init,
     boot.milestones.initAndRun,
   );
+});
+
+it('fills the app slots without waiting for them, once the apps flag is on', async function () {
+  const boot = createBackgroundHarness();
+  boot.appInstallations.service.fillSlots.returns(new Promise(() => {}));
+
+  await boot.init();
+
+  sinon.assert.calledOnce(boot.appInstallations.service.fillSlots);
+  sinon.assert.calledOnce(boot.milestones.initAndRun);
+});
+
+it('leaves the app slots alone while the apps flag is off', async function () {
+  const boot = createBackgroundHarness('production', { appsEnabled: false });
+
+  await boot.init();
+
+  sinon.assert.notCalled(boot.appInstallations.service.fillSlots);
 });

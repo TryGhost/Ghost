@@ -4,7 +4,7 @@ import type { TestAppKeys } from './app-identity';
 
 /**
  * An installation as Ghost stores one after an install, running a manifest with `scopes`,
- * without fetching or signing anything. Returns its id.
+ * without fetching or signing anything, filling `slot` if given. Returns its id.
  */
 export async function insertTestInstallation(
   knex: Knex,
@@ -12,7 +12,13 @@ export async function insertTestInstallation(
     scopes,
     status = 'active',
     keys,
-  }: { scopes: string[]; status?: 'active' | 'suspended' | 'uninstalled'; keys: TestAppKeys },
+    slot = null,
+  }: {
+    scopes: string[];
+    status?: 'active' | 'suspended' | 'uninstalled';
+    keys: TestAppKeys;
+    slot?: 'marketplace' | null;
+  },
 ): Promise<string> {
   const id = new ObjectId().toHexString();
   const manifestId = new ObjectId().toHexString();
@@ -26,6 +32,7 @@ export async function insertTestInstallation(
     identity_key_thumbprint: 'thumbprint',
     status,
     manifest_id: manifestId,
+    slot,
     created_at: now,
     updated_at: now,
   });
