@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { AppInstallation } from '@tryghost/admin-x-framework/api/app-installations';
 import {
@@ -14,6 +14,7 @@ import { appsScreen } from './apps.screen';
 import {
   fakeAppPage,
   fakeInstallations,
+  fakeNoMarketplace,
   fakeSessionStart,
   installation,
   labs,
@@ -103,6 +104,11 @@ const listedApps = () =>
     .map((element) => element.textContent?.trim());
 
 describe('Apps in the sidebar', () => {
+  // Browse shows the marketplace, which these sites don't set up.
+  beforeEach(() => {
+    fakeNoMarketplace();
+  });
+
   afterEach(async () => {
     await page.viewport(1280, 800);
   });
@@ -137,6 +143,13 @@ describe('Apps in the sidebar', () => {
 
     await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
     await expect.element(appsScreen.sidebarLink()).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks Browse as the current page on the marketplace’s own routes', async () => {
+    fakeInstallations();
+    await renderAdminApp('/apps/browse/com.example.forms', { labs });
+
+    await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
   });
 
   it('marks Apps as the current page on Browse once an app is installed', async () => {

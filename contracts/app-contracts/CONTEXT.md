@@ -115,6 +115,18 @@ review, and it can't be uninstalled. The slots are listed in `APP_SLOTS`. A slot
 the app asks for no slot in its manifest.
 _Avoid_: system app (that's the app filling one), built-in app, core app
 
+**System app**:
+The app filling a system slot. Admin shows it as part of Admin: in the slot's
+place, without the footer naming its developer, and not among the site's apps.
+_Avoid_: built-in app, core app
+
+**Marketplace**:
+The system app in the `marketplace` slot, which `/apps/browse` shows: the apps a
+site can install, and each one's listing. It's the only app that can ask Admin
+to open an install, and Admin, not the marketplace, shows the review and
+installs the app.
+_Avoid_: app store, directory
+
 **Slot route**:
 An Admin API route only the app filling a slot can call, whatever its scopes,
 listed in `SLOT_APP_ROUTES`. No manifest can ask for one.

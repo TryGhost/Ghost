@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { toast } from 'sonner';
-import { isOutdatedReviewCode } from '@tryghost/app-contracts';
 import { useNavigate } from '@tryghost/admin-x-framework';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import { AlreadyInstalled } from './already-installed';
@@ -8,21 +7,9 @@ import { Failed } from './failed';
 import { Loading } from './loading';
 import { Review } from './review';
 import { ReviewDialog } from './review-dialog';
-import { REVIEW_CHANGED } from './review-header';
-import { type InstallFailure, apiErrorOf, installFailureOf } from '@/apps/lib/install-failure';
+import { useReview } from './use-review';
+import { installFailureOf } from '@/apps/lib/install-failure';
 import { appRoute } from '@/apps/lib/routes';
-import { useInstallFlow } from '@/apps/lib/use-install-flow';
-
-/** Ghost puts the review it fetched instead in a 409's `details`, which is typed `unknown`. */
-function isPreview(value: unknown): value is AppInstallationPreview {
-  const preview = value as Partial<AppInstallationPreview> | null;
-  return (
-    typeof preview?.manifest_url === 'string' &&
-    typeof preview.digest === 'string' &&
-    Array.isArray(preview.manifest?.surfaces) &&
-    preview.installation !== undefined
-  );
-}
 
 /**
  * The install link's screen. Ghost fetches and checks the app's manifest, the publisher reviews
@@ -31,18 +18,14 @@ function isPreview(value: unknown): value is AppInstallationPreview {
  */
 export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manifestUrl }) => {
   const navigate = useNavigate();
-  const { preview, reload, replace, confirm, isConfirming } = useInstallFlow(manifestUrl);
-  const [notice, setNotice] = useState<string>();
-  // Kept while shown, so Try again confirms the same review.
-  const [confirmFailure, setConfirmFailure] = useState<InstallFailure>();
+  const { preview, reload, notice, confirmFailure, confirmReviewed, isConfirming } =
+    useReview(manifestUrl);
 
   const close = () => navigate('/apps', { replace: true });
   const open = (installationId: string) => navigate(appRoute(installationId), { replace: true });
 
-  const confirmReviewed = async (reviewed: AppInstallationPreview) => {
-    setConfirmFailure(undefined);
-    try {
-      const installed = await confirm(reviewed);
+  const confirmAndLeave = (reviewed: AppInstallationPreview) =>
+    void confirmReviewed(reviewed, (installed) => {
       const { name } = reviewed.manifest;
       toast.success(reviewed.installation ? `Changes to ${name} approved` : `${name} installed`);
       if (installed) {
@@ -50,25 +33,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
       } else {
         close();
       }
-    } catch (error) {
-      const apiError = apiErrorOf(error);
-      const code = apiError?.code;
-      if (isOutdatedReviewCode(code)) {
-        // Only a changed manifest or installation can carry the current review; otherwise
-        // fetch it.
-        setNotice(REVIEW_CHANGED);
-        const details: unknown = apiError?.details;
-        const sendsReview = code === 'APP_MANIFEST_CHANGED' || code === 'APP_INSTALLATION_CHANGED';
-        if (sendsReview && isPreview(details)) {
-          replace(details);
-        } else {
-          await reload();
-        }
-      } else {
-        setConfirmFailure(installFailureOf(error));
-      }
-    }
-  };
+    });
 
   let content: React.ReactNode;
   const reviewed = preview.data;
@@ -92,7 +57,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
         attempted={current ? 'approve' : 'install'}
         failure={confirmFailure}
         onClose={close}
-        onRetry={() => void confirmReviewed(reviewed)}
+        onRetry={() => confirmAndLeave(reviewed)}
       />
     );
   } else if (!current || current.manifest_url !== reviewed.manifest_url) {
@@ -104,7 +69,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
         notice={notice}
         preview={reviewed}
         onClose={close}
-        onConfirm={() => void confirmReviewed(reviewed)}
+        onConfirm={() => confirmAndLeave(reviewed)}
       />
     );
   } else {

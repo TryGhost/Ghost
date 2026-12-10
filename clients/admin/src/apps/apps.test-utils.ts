@@ -1,5 +1,6 @@
 import type {
   AppInstallation,
+  AppInstallationPreview,
   AppManifest,
   ApprovalPreview,
 } from '@tryghost/admin-x-framework/api/app-installations';
@@ -49,6 +50,7 @@ export const installation = (overrides: Partial<AppInstallation> = {}): AppInsta
   id: 'installation-1',
   app_id: 'com.example.podcast',
   status: 'active',
+  slot: null,
   revision: 0,
   manifest_url: MANIFEST_URL,
   manifest: manifest(),
@@ -185,3 +187,60 @@ export async function fakeAppPage(
     },
   };
 }
+
+const MARKETPLACE_SESSIONS_PATH = '/apps/slots/marketplace/sessions/';
+
+/**
+ * Fakes a site whose config sets up no marketplace: Ghost answers 404 `APP_SLOT_EMPTY`, so Browse
+ * shows its own empty state.
+ */
+export function fakeNoMarketplace() {
+  return fakeAdminEndpoint(
+    'POST',
+    MARKETPLACE_SESSIONS_PATH,
+    () =>
+      new Response(
+        JSON.stringify({
+          errors: [
+            { message: 'No app is set up for the marketplace slot.', code: 'APP_SLOT_EMPTY' },
+          ],
+        }),
+        { status: 404, headers: { 'content-type': 'application/json' } },
+      ),
+  );
+}
+
+/**
+ * Fakes the marketplace at Browse, the installation `marketplace`: Ghost starts an active session
+ * of it, and its page is framed as an app's is.
+ */
+export async function fakeMarketplace(marketplace: AppInstallation) {
+  fakeAdminEndpoint('GET', readPath(marketplace.id), () => ({
+    app_installations: [marketplace],
+  }));
+  await fakeAppFrame();
+  return fakeAdminEndpoint('POST', MARKETPLACE_SESSIONS_PATH, () => ({
+    app_sessions: [sessionOf(marketplace)],
+  }));
+}
+
+/** The review Ghost returns for the app at `MANIFEST_URL`: by default, its first installation. */
+export const preview = (
+  overrides: Partial<AppInstallationPreview> = {},
+): AppInstallationPreview => ({
+  manifest_url: MANIFEST_URL,
+  manifest: manifest(),
+  digest: 'digest-1',
+  trusted_origins: [],
+  icon_data_url: null,
+  installation: null,
+  ...overrides,
+});
+
+/** Fakes Ghost's review of an app, as the install link and the approval page fetch it. */
+export const fakePreview = (response: Parameters<typeof fakeAdminEndpoint>[2]) =>
+  fakeAdminEndpoint('POST', '/apps/installations/preview/', response);
+
+export const previewResponse = (body: AppInstallationPreview) => ({
+  app_installation_previews: [body],
+});

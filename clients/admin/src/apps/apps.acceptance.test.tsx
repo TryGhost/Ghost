@@ -41,6 +41,7 @@ import {
   fakeAppFrame,
   fakeAppPage,
   fakeInstallations,
+  fakeNoMarketplace,
   fakeSessionStart,
   imageSources,
   SESSION_TOKEN,
@@ -136,6 +137,7 @@ describe('Managing apps', () => {
   // own.
   beforeEach(() => {
     fakeInstallations();
+    fakeNoMarketplace();
   });
 
   it('adds Apps to the sidebar for Administrators, only with the apps flag', async () => {

@@ -26,7 +26,7 @@ import { Box, Container, H1, Inline, Stack, Text } from '@tryghost/shade/primiti
 import { DetailPage, usePageChrome } from '@tryghost/shade/page-templates';
 import { PageHeader } from '@tryghost/shade/patterns';
 import { LucideIcon, cn, formatDisplayDate } from '@tryghost/shade/utils';
-import { Link, useNavigate, useParams } from '@tryghost/admin-x-framework';
+import { Link, Navigate, useNavigate, useParams } from '@tryghost/admin-x-framework';
 import {
   type AppInstallation,
   type AppInstallationHistoryEntry,
@@ -46,7 +46,7 @@ import { servedFrom } from './lib/served-from';
 import { UninstallDialog } from './components/uninstall-dialog';
 import { historyTitle } from './lib/history';
 import { isInstallationNotFound } from './lib/not-found';
-import { appRoute } from './lib/routes';
+import { SLOT_ROUTES, appRoute } from './lib/routes';
 import { useInstalledApps } from './lib/use-app-pins';
 import { AppAuthor, UnverifiedDeveloperBadge } from './components/app-author';
 
@@ -354,6 +354,10 @@ export const AppDetails: React.FC = () => {
 
   if (isInstallationNotFound(error)) {
     return <NotFound />;
+  }
+  // The app filling a slot is part of Admin, with no details page or Uninstall of its own.
+  if (installation?.slot) {
+    return <Navigate to={SLOT_ROUTES[installation.slot]} replace />;
   }
 
   return (

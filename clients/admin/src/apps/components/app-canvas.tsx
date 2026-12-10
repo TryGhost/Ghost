@@ -27,16 +27,18 @@ const END_STRIP_CLASS_NAME =
   'pointer-events-none absolute inset-y-0 right-0 w-(--page-safe-end,0px)';
 
 /**
- * An app's page, framed by `children`, with its footer. `onLayoutChange` gets the page's safe area,
+ * An app's page, framed by `children`, with its footer unless `footer` is false, as for a
+ * system app, which is part of Admin. `onLayoutChange` gets the page's safe area,
  * clear of the chrome Admin floats over it, from the frame's edges and from the window's.
  */
 export const AppCanvas: React.FC<{
   app: AppIconSource;
+  footer: boolean;
   /** Must keep its identity: a new one measures again. */
   onLayoutChange: (layout: Layout) => void;
   placeholder?: React.ReactNode;
   children: React.ReactNode;
-}> = ({ app, onLayoutChange, placeholder, children }) => {
+}> = ({ app, footer: hasFooter, onLayoutChange, placeholder, children }) => {
   const canvas = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const endStrip = useRef<HTMLDivElement>(null);
@@ -104,7 +106,8 @@ export const AppCanvas: React.FC<{
         ref={footer}
         className="@container/app-footer relative mr-[calc(-1*var(--page-bleed-end,0px))] shrink-0 pr-[var(--page-bleed-end,0px)]"
       >
-        <AppFooter app={app} />
+        {/* Without one, the strip measures nothing, so the page's bottom inset is 0. */}
+        {hasFooter && <AppFooter app={app} />}
       </div>
     </div>
   );

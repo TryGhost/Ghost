@@ -22,6 +22,11 @@ const apiError = (status: number, code: string | null, type?: string) =>
   } as unknown as ErrorResponse);
 
 describe('sessionFailureOf', () => {
+  it('reads an empty slot as nothing to open, not a failure of the app', () => {
+    expect(sessionFailureOf(apiError(404, 'APP_SLOT_EMPTY'))).toBeUndefined();
+    expect(endsAppSession(apiError(404, 'APP_SLOT_EMPTY'))).toBe(true);
+  });
+
   it('reads a failure of the app, with its own code', () => {
     expect(sessionFailureOf(apiError(409, 'APP_MANIFEST_UNREACHABLE'))).toEqual({
       code: 'APP_MANIFEST_UNREACHABLE',

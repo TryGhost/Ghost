@@ -1,4 +1,4 @@
-import type { AppManifest, ManifestChange } from '@tryghost/app-contracts';
+import type { AppManifest, AppSlot, ManifestChange } from '@tryghost/app-contracts';
 import { z } from 'zod';
 import { createMutation, createQuery, createQueryWithId } from '../utils/api/hooks';
 
@@ -12,6 +12,11 @@ export interface AppInstallation {
   id: string;
   app_id: string;
   status: AppInstallationStatus;
+  /**
+   * The system slot the app fills, such as the marketplace, which Admin shows in place of the
+   * app's own page. Null for an app the site installed.
+   */
+  slot: AppSlot | null;
   /** Increments with every change to the installation, so a session can tell it has ended. */
   revision: number;
   manifest_url: string;
@@ -169,7 +174,8 @@ export interface ReviewedAppManifest {
   digest: string;
 }
 
-const dataType = 'AppInstallationsResponseType';
+export const appInstallationsDataType = 'AppInstallationsResponseType';
+const dataType = appInstallationsDataType;
 // These also add entries to staff history.
 // Refetch it so Settings › History stays up to date.
 const changedDataTypes = { dataType: [dataType, 'ActionsResponseType'] };
@@ -200,6 +206,19 @@ export const useReadAppInstallation = createQueryWithId<AppInstallationsResponse
 export const useStartAppSession = createMutation<AppSessionsResponseType, string>({
   method: 'POST',
   path: (id) => `/apps/installations/${id}/sessions/`,
+  parseResponse: (data) => AppSessionsResponseSchema.parse(data),
+  invalidateQueries: { dataType },
+});
+
+/**
+ * Starts a session of the app filling a system slot, such as the marketplace. The site's config
+ * names the app, so Ghost installs or replaces it as needed, and returns the session as
+ * `useStartAppSession` does. With no app set up for the slot, Ghost returns 404 with the code
+ * `APP_SLOT_EMPTY`.
+ */
+export const useStartSlotSession = createMutation<AppSessionsResponseType, AppSlot>({
+  method: 'POST',
+  path: (slot) => `/apps/slots/${slot}/sessions/`,
   parseResponse: (data) => AppSessionsResponseSchema.parse(data),
   invalidateQueries: { dataType },
 });

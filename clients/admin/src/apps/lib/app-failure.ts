@@ -144,6 +144,8 @@ export function refusesStaffUser(error: unknown): boolean {
 const ENDS_SESSION: ReadonlySet<string> = new Set<AppFailureCode>([
   'APP_SESSION_ENDED',
   'APP_NOT_INSTALLED',
+  // The site's config no longer names an app for the slot, so there's nothing to open.
+  'APP_SLOT_EMPTY',
   'APP_STAFF_SESSION_REQUIRED',
   'APP_AUTH_ENGINE_UNSUPPORTED',
   'APP_TOKENS_UNAVAILABLE',

@@ -3,6 +3,7 @@ import type { AppInstallation } from '@tryghost/admin-x-framework/api/app-instal
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { canSeeApps } from '@/apps/permissions';
+import { isAppLocation } from './app-path';
 import { BROWSE_ROUTE, appRoute } from './routes';
 import { useInstalledApps } from './use-app-pins';
 
@@ -51,8 +52,9 @@ function openInstallationId(
   return /^\/apps\/([^/]+)(?:\/|$)/.exec(pathname)?.[1];
 }
 
+/** Browse, or any of the marketplace's own routes under it, such as an app's listing. */
 function isBrowsePage(pathname: string): boolean {
-  return pathname.replace(/\/$/, '') === BROWSE_ROUTE;
+  return isAppLocation(BROWSE_ROUTE, { pathname });
 }
 
 /**

@@ -1,6 +1,9 @@
 import type { Place } from '@tryghost/app-contracts/bridge';
 
-/** A place with a route in Admin. An install opens a review instead, which Admin doesn't offer yet. */
+/**
+ * A place with a route in Admin. An install opens Admin's review of the app in a tab of its own,
+ * and only for the marketplace.
+ */
 export type RoutedPlace = Exclude<Place, { install: unknown }>;
 
 /** Whether Admin has a route for `place`. */

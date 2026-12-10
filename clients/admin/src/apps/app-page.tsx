@@ -14,6 +14,7 @@ import { approvedScopes } from '@tryghost/app-contracts';
 import type { Layout, SafeArea, StartContext, Theme } from '@tryghost/app-contracts/bridge';
 import {
   Link,
+  Navigate,
   useFramework,
   useLocation,
   useNavigate,
@@ -24,6 +25,7 @@ import {
   type ActiveAppSession,
   type AppInstallation,
   type AppSession,
+  type AppSessionsResponseType,
   type ApprovalPreview,
   isActiveAppSession,
   useBrowseAppInstallations,
@@ -73,6 +75,7 @@ import {
 import { isInstallationNotFound } from './lib/not-found';
 import { reportAppsError } from './lib/report-error';
 import { appPageUrl, servedFrom } from './lib/served-from';
+import { SLOT_ROUTES, appRoute } from './lib/routes';
 
 const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
   children,
@@ -137,7 +140,8 @@ const NotResponding: React.FC<{
  * origin, which is the one Ghost couldn't confirm, so the screen offers Back to Apps.
  */
 const Unavailable: React.FC<{
-  installationId: string;
+  /** Unknown for a slot's app, which the list doesn't include. */
+  installationId?: string;
   failure: SessionFailure;
   onRetry: () => void;
 }> = ({ installationId, failure, onRetry }) => {
@@ -254,12 +258,13 @@ const NO_INSETS: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 };
  */
 const AppFrame: React.FC<{
   session: ReceivedSession<ActiveAppSession>;
+  host: AppHost;
   site: SiteData;
   user: User;
   timezone: string;
   accentColor: string;
   onEnded: () => void;
-}> = ({ session, site, user, timezone, accentColor, onEnded }) => {
+}> = ({ session, host, site, user, timezone, accentColor, onEnded }) => {
   const { installation } = session;
   useSessionEnd(session, onEnded);
   // Owned by this session, like the frame's session below, and renewed in place, so a new token
@@ -277,10 +282,11 @@ const AppFrame: React.FC<{
   const { resolvedTheme } = useThemeContext();
   const url = appPageUrl(installation.manifest);
   const surfaceOrigin = new URL(url).origin;
-  const { id, manifest } = installation;
+  const { manifest } = installation;
+  const { adminRoute } = host;
 
   const entryPath = appEntryPath(url);
-  const path = appPathFromLocation(id, location, entryPath);
+  const path = appPathFromLocation(adminRoute, location, entryPath);
   const move = appMoveOf(location.state);
   const theme = useMemo<Theme>(
     () => ({ mode: resolvedTheme, accent_color: accentColor }),
@@ -314,7 +320,7 @@ const AppFrame: React.FC<{
   const routerDestination = useRouterDestination();
   const navigateForApp = (to: string, options?: { replace?: boolean; state?: unknown }) => {
     const destination = routerDestination();
-    if (destination !== undefined && !isAppLocation(id, { pathname: destination })) {
+    if (destination !== undefined && !isAppLocation(adminRoute, { pathname: destination })) {
       return false;
     }
     navigateRef.current(to, options);
@@ -339,12 +345,16 @@ const AppFrame: React.FC<{
         token: tokenHolder,
       }),
       navigate: (next, { replace, move: appMove }) =>
-        navigateForApp(appPathRoute(id, next, entryPath), { replace, state: { appMove } }),
+        navigateForApp(appPathRoute(adminRoute, next, entryPath), {
+          replace,
+          state: { appMove },
+        }),
       // Wherever the app opens, Admin records the way back to it. The app can't set this.
       open: (place, appPath) =>
         navigateForApp(placeRoute(place), {
-          state: editorReturnState(appPathRoute(id, appPath, entryPath)),
+          state: editorReturnState(appPathRoute(adminRoute, appPath, entryPath)),
         }),
+      openInstall: host.openInstall,
     }),
   );
   const { status, title, attempt, startedAt, overlay } = useSyncExternalStore(
@@ -391,6 +401,7 @@ const AppFrame: React.FC<{
   return (
     <AppCanvas
       app={installation}
+      footer={host.footer}
       placeholder={
         status === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center">
@@ -464,8 +475,9 @@ const NotFramed: React.FC<{ installation: AppInstallation }> = ({ installation }
  */
 const ActiveApp: React.FC<{
   session: ReceivedSession<ActiveAppSession>;
+  host: AppHost;
   onEnded: () => void;
-}> = ({ session, onEnded }) => {
+}> = ({ session, host, onEnded }) => {
   const { installation } = session;
   const site = useBrowseSite({ defaultErrorHandler: false });
   const settings = useBrowseSettings({ defaultErrorHandler: false });
@@ -496,7 +508,7 @@ const ActiveApp: React.FC<{
       };
     }
     return (
-      <WithAppFooter app={installation}>
+      <WithAppFooter app={installation} footer={host.footer}>
         <Centered>
           {failure ? (
             <Stack align="center" gap="md">
@@ -515,7 +527,7 @@ const ActiveApp: React.FC<{
   const ghostUrls = [window.location.href, site.data.site.url];
   if (isGhostHost(appPageUrl(installation.manifest), ghostUrls)) {
     return (
-      <WithAppFooter app={installation}>
+      <WithAppFooter app={installation} footer={host.footer}>
         <NotFramed installation={installation} />
       </WithAppFooter>
     );
@@ -529,6 +541,7 @@ const ActiveApp: React.FC<{
       accentColor={
         getSettingValue<string>(values, 'accent_color') ?? site.data.site.accent_color ?? ''
       }
+      host={host}
       session={session}
       site={site.data.site}
       timezone={getSiteTimezone(values)}
@@ -676,7 +689,7 @@ type RestartReason = 'outdated-review';
  * re-checks the app's manifest, and only its response decides what the page shows. No part of the
  * app loads before then.
  */
-function useAppSession(installationId: string): {
+function useAppSession(host: AppHost): {
   settled: boolean;
   session?: ReceivedSession;
   error?: unknown;
@@ -687,7 +700,6 @@ function useAppSession(installationId: string): {
   /** Starts a session that failed to start again, for the same reason as before. */
   retry: () => void;
 } {
-  const { mutateAsync: start } = useStartAppSession();
   const fetchApi = useFetchApi();
   const [{ generation, restartedAfter }, setStarted] = useState<{
     generation: number;
@@ -697,13 +709,13 @@ function useAppSession(installationId: string): {
   // One start per open and per restart. Each start is its own query that never goes stale, isn't
   // retried, and is removed once nothing renders it.
   const { data, error, isPending } = useQuery({
-    queryKey: ['app-session', installationId, generation],
+    queryKey: ['app-session', host.adminRoute, generation],
     // `null` when there's nothing to open, because a query can't return `undefined`. Stamped as
     // it arrives: the frame that holds its token can mount much later.
     queryFn: async (): Promise<ReceivedSession | null> => {
       let session: AppSession | undefined;
       try {
-        session = (await start(installationId)).app_sessions[0];
+        session = (await host.start()).app_sessions[0];
       } catch (failed) {
         // Read past Admin's copy of the config, which gates Apps: refreshing it with apps off
         // would turn this page into Admin's not found screen
@@ -741,15 +753,35 @@ function useAppSession(installationId: string): {
 }
 
 /**
- * `/apps/:installationId/*`. Only an active installation loads, in its own session. The rest of the
- * path is the app's own route, which the bridge passes to the app.
+ * Where an app's page opens in Admin, and how. An installed app's is `/apps/:installationId`; a
+ * system slot's app, such as the marketplace at `/apps/browse`, is part of Admin.
  */
-const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
-  const { settled, session, error, restartedAfter, restart, retry } = useAppSession(installationId);
+export type AppHost = {
+  /** The Admin route the app's page is at. The rest of Admin's path is the app's own route. */
+  adminRoute: string;
+  /** Starts a session of the app. */
+  start: () => Promise<AppSessionsResponseType>;
+  /** Unknown for a slot's app, which the apps list doesn't include. */
+  installationId?: string;
+  /** Whether a footer says who made the app. A system app is part of Admin, so has none. */
+  footer: boolean;
+  /** Opens the install review for an app. Only the marketplace has it. */
+  openInstall?: (manifestUrl: string) => boolean;
+  /** What shows when there's no app to open: not installed, or nothing set up for the slot. */
+  nothingToOpen: React.ReactNode;
+};
+
+/**
+ * Only an active installation loads, in its own session. The rest of the path is the app's own
+ * route, which the bridge passes to the app.
+ */
+export const AppPage: React.FC<{ host: AppHost }> = ({ host }) => {
+  const { settled, session, error, restartedAfter, restart, retry } = useAppSession(host);
   const failure = sessionFailureOf(error);
   const blocked = siteBlocksApps(error);
   const denied = refusesStaffUser(error);
-  // A 404 without a code from this route isn't about the installation
+  // Nothing to open: the installation doesn't exist, or no app fills the slot. A 404 without a
+  // code from these routes is about neither: see `isUncodedNotFound`.
   const notFound = !isUncodedNotFound(error) && isInstallationNotFound(error);
   // Admin's API layer is sending the publisher to sign in
   const signingIn = error instanceof SessionExpiredError;
@@ -760,6 +792,12 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     }
   }, [error, notFound, appFailed, signingIn]);
 
+  // The app filling a slot, opened by its ID: Admin shows it in the slot's place instead.
+  const slot = host.installationId && session?.installation.slot;
+  if (slot) {
+    return <Navigate to={SLOT_ROUTES[slot]} replace />;
+  }
+
   let body: React.ReactNode;
   if (!settled || signingIn) {
     body = (
@@ -768,10 +806,10 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
       </Centered>
     );
   } else if (isActiveAppSession(session)) {
-    body = <ActiveApp session={session} onEnded={restart} />;
+    body = <ActiveApp host={host} session={session} onEnded={restart} />;
   } else if (session?.preview) {
     body = (
-      <WithAppFooter app={session.installation}>
+      <WithAppFooter app={session.installation} footer={host.footer}>
         <NeedsApproval
           afterOutdatedReview={restartedAfter === 'outdated-review'}
           installation={session.installation}
@@ -786,7 +824,7 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   } else if (denied) {
     body = <NoAppsAccess />;
   } else if (failure) {
-    body = <Unavailable failure={failure} installationId={installationId} onRetry={retry} />;
+    body = <Unavailable failure={failure} installationId={host.installationId} onRetry={retry} />;
   } else if (error && !notFound) {
     body = (
       <Centered>
@@ -800,7 +838,7 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
     );
   } else {
     // Not found, uninstalled, or an empty response: the only thing to show is the way back.
-    body = <NotInstalled />;
+    body = host.nothingToOpen;
   }
 
   // Ghost keeps the nav and the footer; the rest is the app's, edge to edge. Only the frame
@@ -813,12 +851,25 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   );
 };
 
+/** `/apps/:installationId/*`, an installed app's page. */
+const InstalledAppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
+  const { mutateAsync: start } = useStartAppSession();
+  const host: AppHost = {
+    adminRoute: appRoute(installationId),
+    start: () => start(installationId),
+    installationId,
+    footer: true,
+    nothingToOpen: <NotInstalled />,
+  };
+  return <AppPage host={host} />;
+};
+
 const AppPageScreen: React.FC = () => {
   const { installationId = '' } = useParams();
   return (
     <AppsGate>
       {/* A page per installation, so nothing still running for one app acts on another. */}
-      <AppPage key={installationId} installationId={installationId} />
+      <InstalledAppPage key={installationId} installationId={installationId} />
     </AppsGate>
   );
 };
