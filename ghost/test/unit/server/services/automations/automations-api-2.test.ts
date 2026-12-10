@@ -23,9 +23,9 @@ describe('automations API', function () {
       throw new Error('domainEvents.dispatch should not be called');
     },
   });
-  const createFakeLabs = (isAutomationsEnabled: boolean, isLeadMagnetsEnabled = true) => ({
-    isSet: (flag: 'automations' | 'automationsLeadMagnets') =>
-      flag === 'automations' ? isAutomationsEnabled : isLeadMagnetsEnabled,
+  type Flag = 'automations' | 'automationsLeadMagnets' | 'automationsSegments';
+  const createFakeLabs = (...disabled: Flag[]) => ({
+    isSet: (flag: Flag) => !disabled.includes(flag),
   });
   const createApi = (
     overrides: Partial<
@@ -35,7 +35,7 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
-      labs: createFakeLabs(true),
+      labs: createFakeLabs(),
       repository: createTestAutomationsRepository2(),
       ...overrides,
     });
@@ -174,7 +174,7 @@ describe('automations API', function () {
           return automationIds;
         },
       });
-      const api = createApi({ repository, labs: createFakeLabs(false, false) });
+      const api = createApi({ repository, labs: createFakeLabs('automations', 'automationsLeadMagnets') });
 
       assert.deepEqual(await api.getMemberEnrollments(memberId), automationIds);
     });
@@ -303,7 +303,7 @@ describe('automations API', function () {
     it('does nothing if the labs flag is disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(false),
+        labs: createFakeLabs('automations'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -329,7 +329,7 @@ describe('automations API', function () {
     it('ignores label additions before opening a transaction when lead magnets are disabled', async function () {
       const withTransaction = vi.fn();
       const api = createApi({
-        labs: createFakeLabs(true, false),
+        labs: createFakeLabs('automationsLeadMagnets'),
         repository: { ...repository, withTransaction },
         domainEvents,
       });
@@ -348,7 +348,7 @@ describe('automations API', function () {
     it('still processes membership events when only lead magnets are disabled', async function () {
       const withTransaction = vi.fn().mockResolvedValue(false);
       const api = createApi({
-        labs: createFakeLabs(true, false),
+        labs: createFakeLabs('automationsLeadMagnets'),
         repository: { ...repository, withTransaction },
       });
 
@@ -613,6 +613,67 @@ describe('automations API', function () {
         );
       },
     );
+
+    it('ignores segment entries before opening a transaction when segments are disabled', async function () {
+      const withTransaction = vi.fn();
+      const api = createApi({
+        labs: createFakeLabs('automationsSegments'),
+        repository: { ...repository, withTransaction },
+        domainEvents,
+      });
+
+      await api.notify({
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+        memberIds: ['member'],
+      });
+
+      expect(withTransaction).not.toHaveBeenCalled();
+      expect(domainEvents.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('enrolls members who entered a segment', async function () {
+      const members = [
+        { id: 'member-1', email: 'first@example.com' },
+        { id: 'member-2', email: 'second@example.com' },
+      ];
+      const action = createFirstAction();
+      firstActions = [action];
+      const findFirstActionRevisions = vi.fn(() => firstActions);
+      const api = createApi({
+        repository: {
+          ...repository,
+          fetchAndLockMembers: () => members,
+          findFirstActionRevisions,
+        },
+        domainEvents,
+      });
+
+      await api.notify({
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+        memberIds: members.map(({ id }) => id),
+      });
+
+      expect(findFirstActionRevisions).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        eventName: 'segment_entered',
+        segmentId: 'segment',
+      });
+      expect(runs).toEqual(
+        members.map((member) => ({
+          id: expect.any(String),
+          automation_id: action.automation_id,
+          member_id: member.id,
+          member_email: member.email,
+          created_at: now,
+          updated_at: now,
+        })),
+      );
+      expect(steps.map((step) => step.priority)).toEqual([20, 20]);
+      expect(domainEvents.dispatch).toHaveBeenCalledExactlyOnceWith(
+        expect.any(StartAutomationsPollEvent),
+      );
+    });
 
     it('does nothing for an empty label event', async function () {
       const withTransaction = vi.fn(() => {

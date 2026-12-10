@@ -180,6 +180,11 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
             memberIds: string[];
             isBulk: boolean;
           }
+        | {
+            eventName: 'segment_entered';
+            segmentId: string;
+            memberIds: string[];
+          }
       >,
     ): Promise<void> => {
       const { eventName } = event;
@@ -245,6 +250,14 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           }
           ({ memberIds } = event);
           findFirstActionOptions = { eventName, labelId: event.labelId };
+          break;
+        case 'segment_entered':
+          if (!labs.isSet('automationsSegments')) {
+            return;
+          }
+          priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
+          ({ memberIds } = event);
+          findFirstActionOptions = { eventName, segmentId: event.segmentId };
           break;
         default: {
           const _exhaustive: never = eventName;
