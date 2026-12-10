@@ -91,8 +91,9 @@ module.exports = class BookshelfMilestoneRepository {
   async addMilestones(type, currency, decide) {
     const added = await this.#MilestoneModel.transaction(async (transacting) => {
       // The milestones table can be empty, so it has no row of its own to lock. Every
-      // site has this setting and nothing edits it, so the lock only holds back another
-      // call. It comes first: a read before it could miss what that call stored.
+      // site has this setting, and nothing changes its value. Automation edits and label
+      // deletion lock it too, so they and this call may briefly wait for each other.
+      // It comes first: a read before it could miss what another call stored.
       await transacting('settings').where('key', 'site_uuid').forUpdate().first('id');
 
       const milestones = await this.#getAllByType(type, currency, transacting);

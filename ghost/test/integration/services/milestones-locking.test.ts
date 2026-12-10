@@ -112,13 +112,24 @@ describe('Milestones: concurrent checks', function () {
     assert.equal(dispatch.firstCall.args[0].data.milestone.value, 3);
   });
 
-  it('records and announces nothing when the check fails part way', async function () {
+  it('records and announces nothing when the import check fails', async function () {
     sinon
       .stub(MilestoneQueries.prototype, 'hasImportedMembersInPeriod')
       .rejects(new Error('query failed'));
 
     await assert.rejects(createService([0, 2, 3]).checkMilestones('members'), /query failed/);
 
+    assert.deepEqual(await storedValues('members'), [0]);
+    sinon.assert.notCalled(dispatch);
+  });
+
+  it('records and announces nothing when saving fails part way', async function () {
+    const add = sinon.stub(models.Milestone, 'add').callThrough();
+    add.onSecondCall().rejects(new Error('insert failed'));
+
+    await assert.rejects(createService([0, 2, 3]).checkMilestones('members'), /insert failed/);
+
+    sinon.assert.calledTwice(add);
     assert.deepEqual(await storedValues('members'), [0]);
     sinon.assert.notCalled(dispatch);
   });
