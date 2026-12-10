@@ -70,6 +70,11 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
             //  this is based on current styling and will need adjusting if styles change. We make this calculation
             //  to avoid the toolbar jumping between above/below positioning when the results list changes size.
             const toolbarMaxHeight = (window.innerHeight / 100 * 30) + 54;
+            // a shortened results list (see below) starts each pass at its natural height
+            const results = toolbarElement.querySelector('ul');
+            if (results) {
+                results.style.maxHeight = '';
+            }
             const toolbarRect = toolbarElement.getBoundingClientRect();
 
             if (formatToolbarRect) {
@@ -78,11 +83,7 @@ export function LinkActionToolbarWithSearch({anchorElem, formatToolbarRef, href,
                 // above it if it fits there instead, and otherwise on the roomier side with the
                 // results shortened to fit
                 const visibleBounds = getVisibleBounds(anchorElem);
-                const results = toolbarElement.querySelector('ul');
-                if (results) {
-                    results.style.maxHeight = '';
-                }
-                const height = toolbarElement.getBoundingClientRect().height;
+                const height = toolbarRect.height;
                 const spaceBelow = visibleBounds.bottom - top;
                 const aboveBottom = formatToolbarRect.top - 10;
                 const spaceAbove = aboveBottom - visibleBounds.top;

@@ -305,6 +305,31 @@ test.describe('Floating format toolbar', async () => {
             });
         });
 
+        test('lets shortened link search results grow back once the format toolbar is above the selection', async function () {
+            await typeTextThenScroll();
+            await withEditorHeight(220, async () => {
+                await scrollFirstLineTo(4);
+                await selectWordWithMouse('three');
+                await openLinkSearch();
+                await expect.poll(() => page.evaluate(() => {
+                    return document.querySelector('[data-testid="link-input"]').closest('.fixed').querySelector('ul').style.maxHeight;
+                })).not.toBe('');
+            });
+
+            // full height again, and room above the selection for the format toolbar
+            await scrollFirstLineTo(300);
+
+            // the DOM selection is in the link input now, so measure the selected word itself
+            await expect.poll(async () => {
+                const selection = await getTextRect('three');
+                const {format, maxHeight} = await page.evaluate(() => ({
+                    format: document.querySelector('[data-kg-floating-toolbar]').getBoundingClientRect().top,
+                    maxHeight: document.querySelector('[data-testid="link-input"]').closest('.fixed').querySelector('ul').style.maxHeight
+                }));
+                return {formatAbove: format < selection.top, maxHeight};
+            }).toEqual({formatAbove: true, maxHeight: ''});
+        });
+
         test('keeps the link search on screen when the format toolbar is pinned to the bottom', async function () {
             await typeTextThenScroll();
             await scrollFirstLineTo(4);
