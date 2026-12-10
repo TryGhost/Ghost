@@ -36,6 +36,7 @@ export const permissions = {
   email: ['browse', 'read', 'retry'],
   label: ['browse', 'read', 'edit', 'add', 'destroy'],
   member_custom_field: ['edit', 'add', 'destroy'],
+  member_metafield: ['read', 'edit'],
   automated_email: ['browse', 'read', 'edit', 'add', 'destroy'],
   email_design_setting: ['browse', 'read', 'edit', 'add', 'destroy'],
   member_signin_url: ['read'],

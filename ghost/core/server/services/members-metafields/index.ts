@@ -38,10 +38,7 @@ export type { BoundField } from './metafields/bindings-service';
 export type { FieldStatus, WriteOrigin, WrittenBy } from './metafields/schema';
 export type { MetafieldChangeEvent } from './members-resource';
 
-// Which party a request speaks for decides which fields it can read and write. Every read and
-// write takes one, so a new request has to say who it is for rather than get a default.
-export { MEMBER_ACCESS, requesterOf, type MemberAccess } from './requesters';
-export { GHOST, type Party, type Requester } from './metafields/parties';
+export { holdsOf } from './principal';
 
 // Three services from one module, split along aggregate boundaries rather than
 // technical layers: `definitions` owns the field definitions, which belong to the
@@ -52,7 +49,7 @@ export { GHOST, type Party, type Requester } from './metafields/parties';
 // crossing.
 //
 // Constructed by init() at boot, not at import: knex is only available once the DB has connected.
-/** The namespaces fields can be defined in, each with its owner, limits and access policy. */
+/** The namespaces fields can be defined in, each with its limits and access policies. */
 export let namespaces: Namespaces | undefined;
 /** The fields as this site reads them, for every read here and in the domains that join them. */
 export let fields: FieldSource | undefined;

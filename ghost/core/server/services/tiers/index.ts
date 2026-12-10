@@ -1,4 +1,5 @@
 import { defineService } from '#support/service';
+import { holdsAsMember } from '../../auth/policy/capabilities';
 import type { SiteDependencies } from '../../../site-dependencies';
 import { TierRequirements } from './requirements';
 
@@ -20,7 +21,7 @@ export default defineService('Tiers', ({ logging }: Pick<SiteDependencies, 'logg
   const requirements = new TierRequirements({
     knex,
     // Tiers list a requirement's fields to anyone, so a port names its field as a member reads it.
-    boundPorts: (ports, executor) => bindings.boundPorts(ports, { kind: 'member' }, executor),
+    boundPorts: (ports, executor) => bindings.boundPorts(ports, holdsAsMember, executor),
     logging,
   });
 

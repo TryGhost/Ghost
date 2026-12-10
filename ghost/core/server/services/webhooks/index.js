@@ -13,11 +13,11 @@ module.exports = {
     const createPayload = require('./payload');
     const WebhookTrigger = require('./webhook-trigger');
     const registerListeners = require('./listen');
-    const { GHOST } = require('../members-metafields');
+    const { holdsAsInternal } = require('../../auth/policy/capabilities');
 
     // Looked up when an event arrives: the members service starts alongside this one.
     const readMemberMetafields = (memberId) =>
-      membersService.api.memberBREADService.readMetafieldsForMember(memberId, GHOST);
+      membersService.api.memberBREADService.readMetafieldsForMember(memberId, holdsAsInternal);
 
     const serialize = createSerialize({ urlService, readMemberMetafields });
     const payload = createPayload({ serialize });

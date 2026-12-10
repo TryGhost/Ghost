@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
-import { registerShop } from '../../utils/metafield-namespaces';
+import { NamespaceSchema } from '@tryghost/metafield-types/identity';
+import { registerShop, SHOP, SHOP_APP, SHOP_INSTALLATION } from '../../utils/metafield-namespaces';
 
 const {
   agentProvider,
@@ -8,6 +9,10 @@ const {
   mockManager,
   hostLimits,
 } = require('../../utils/e2e-framework');
+const metafields: typeof import('../../../core/server/services/members-metafields') = require('../../../core/server/services/members-metafields');
+const {
+  holdsAsInternal,
+}: typeof import('../../../core/server/auth/policy/capabilities') = require('../../../core/server/auth/policy/capabilities');
 
 const MEMBER_EMAIL = 'member@example.com';
 const SHOE_SIZE = 'Shoe size';
@@ -596,29 +601,25 @@ describe('Member Custom Fields Members API', function () {
     });
   });
 
-  // No API defines a field outside `custom` yet, so these are written to the table, as an app's
-  // would be. A member reaches each field in an app's namespace the way they reach a custom field:
-  // by the field's member access.
+  // No API defines a field outside `custom` yet, so the app defines these through the service. A
+  // member reaches each field in an app's namespace the way they reach a custom field: by the
+  // field's member access.
   describe("fields in an app's namespace", function () {
     const { knex } = require('../../../core/server/data/db');
     let unregisterShop: () => void;
 
-    const defineInShop = (id: string, key: string, memberAccess: string) =>
-      knex('members_metafields').insert({
-        id,
-        namespace: 'shop',
-        key,
-        name: key,
-        type: 'short_text',
-        member_access: memberAccess,
-        created_at: new Date(),
-      });
+    const defineInShop = (key: string, memberAccess: string) =>
+      metafields
+        .booted()
+        .definitions.add(SHOP_APP, { actor: null, appInstallationId: SHOP_INSTALLATION }, SHOP, [
+          { name: key, key, type: 'short_text', access: { member: memberAccess } },
+        ]);
 
     beforeEach(async function () {
       unregisterShop = registerShop();
-      await defineInShop('6600000000000000000000c1', 'loyalty_tier', 'read');
-      await defineInShop('6600000000000000000000c2', 'credit_limit', 'none');
-      await defineInShop('6600000000000000000000c3', 'nickname', 'write');
+      await defineInShop('loyalty_tier', 'read');
+      await defineInShop('credit_limit', 'none');
+      await defineInShop('nickname', 'write');
       await adminAgent
         .put(`members/${memberId}/`)
         .body({
@@ -672,7 +673,89 @@ describe('Member Custom Fields Members API', function () {
     });
   });
 
+  describe('a namespace members cannot see', function () {
+    const { knex } = require('../../../core/server/data/db');
+    const VAULT = NamespaceSchema.parse('vault');
+    let unregisterVault: () => void;
+
+    beforeEach(async function () {
+      const { namespaces, definitions } = metafields.booted();
+      namespaces.register({
+        namespace: VAULT,
+        limits: [],
+        policy: [
+          { holds: 'member_custom_field:edit', level: 'manage' },
+          { holds: 'member:browse', level: 'read' },
+        ],
+        fieldDefaults: [{ holds: 'member:edit', level: 'write' }],
+      });
+      unregisterVault = () => namespaces.unregister(VAULT);
+      await definitions.add(holdsAsInternal, { actor: null }, VAULT, [
+        { name: 'Secret', type: 'short_text', access: { member: 'write' } },
+      ]);
+      await adminAgent
+        .put(`members/${memberId}/`)
+        .body({ members: [{ metafields: { vault: { secret: 'Swordfish' } } }] })
+        .expectStatus(200);
+    });
+
+    afterEach(async function () {
+      unregisterVault();
+      await knex('members_metafields').where('namespace', VAULT).del();
+    });
+
+    it('answers a member as if nobody had registered it, even for a field open to members', async function () {
+      const { body } = await membersAgent.get('/api/member/').expectStatus(200);
+      assert.equal(body.metafields?.vault, undefined);
+      assert.ok(!JSON.stringify(body).includes('Swordfish'));
+      const { body: offered } = await membersAgent
+        .get('/api/member/metafields/vault/')
+        .expectStatus(200);
+      assert.deepEqual(offered.members_metafields, []);
+
+      const refusals = [];
+      for (const namespace of ['vault', 'nowhere']) {
+        const { body: refused } = await membersAgent
+          .put('/api/member/')
+          .body({ metafields: { [namespace]: { secret: 'x' } } })
+          .expectStatus(422);
+        refusals.push(refused.errors[0]);
+      }
+      const [hidden, unregistered] = refusals;
+      assert.equal(hidden.message, 'Unknown custom field: vault.secret');
+      assert.equal(unregistered.message, 'Unknown custom field: nowhere.secret');
+      assert.equal(hidden.type, unregistered.type);
+
+      const stored = await readMemberAsStaff();
+      assert.equal(stored.metafields.vault.secret, 'Swordfish');
+    });
+  });
+
   describe('what a publisher has kept to themselves', function () {
+    it('gives a member nothing of a field until it opens to them, then lets them read and write it', async function () {
+      const laterKey = await defineField('Referral code', { access: 'none' });
+      await setValuesAsStaff({ [laterKey]: 'GHOST10' });
+
+      const { body: closed } = await membersAgent.get('/api/member/').expectStatus(200);
+      assert.equal(Object.hasOwn(closed.metafields.custom, laterKey), false);
+      const { body: refused } = await membersAgent
+        .put('/api/member/')
+        .body({ metafields: { custom: { [laterKey]: 'MINE' } } })
+        .expectStatus(422);
+      assert.equal(refused.errors[0].message, `Unknown custom field: custom.${laterKey}`);
+
+      await setAccess(laterKey, 'write');
+
+      const { body: opened } = await membersAgent.get('/api/member/').expectStatus(200);
+      assert.equal(opened.metafields.custom[laterKey], 'GHOST10');
+      await membersAgent
+        .put('/api/member/')
+        .body({ metafields: { custom: { [laterKey]: 'MINE' } } })
+        .expectStatus(200);
+      const stored = await readMemberAsStaff();
+      assert.equal(stored.metafields.custom[laterKey], 'MINE');
+    });
+
     it('says nothing at all about a field the member may not see', async function () {
       const privateKey = await defineField('Internal note', { access: 'none' });
       await setValuesAsStaff({ [privateKey]: 'Difficult on the phone' });

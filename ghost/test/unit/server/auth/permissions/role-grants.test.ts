@@ -218,6 +218,9 @@ const GRANTS: [string, string, string[]][] = [
   ['add', 'member_custom_field', ['Administrator', 'Admin Integration']],
   ['edit', 'member_custom_field', ['Administrator', 'Admin Integration']],
   ['destroy', 'member_custom_field', ['Administrator', 'Admin Integration']],
+  // Granted to member principals rather than to any role
+  ['read', 'member_metafield', []],
+  ['edit', 'member_metafield', []],
   ['read', 'identity', ['Administrator', 'Editor', 'Author', 'Contributor', 'Super Editor']],
   ['auth', 'members_stripe_connect', ['Administrator']],
   [

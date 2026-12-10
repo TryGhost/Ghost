@@ -12,6 +12,9 @@ const {
 } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
 const metafields: typeof import('../../../core/server/services/members-metafields') = require('../../../core/server/services/members-metafields');
+const {
+  holdsAsInternal,
+}: typeof import('../../../core/server/auth/policy/capabilities') = require('../../../core/server/auth/policy/capabilities');
 
 interface Agent {
   get: (_url: string) => any;
@@ -357,9 +360,10 @@ describe('Custom field outcomes', function () {
       const id = await memberId('member1@test.com');
       const { values } = metafields;
       assert(values);
-      const planned = await values.planWrite(values.unwrapWire({ custom: { [nickname]: 'Bex' } }), {
-        kind: 'ghost',
-      });
+      const planned = await values.planWrite(
+        values.unwrapWire({ custom: { [nickname]: 'Bex' } }),
+        holdsAsInternal,
+      );
 
       await assert.rejects(
         models.Base.knex.transaction(async (transacting: Knex.Transaction) => {

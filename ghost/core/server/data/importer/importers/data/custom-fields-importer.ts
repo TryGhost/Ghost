@@ -5,13 +5,16 @@ import { CUSTOM_NAMESPACE } from '@tryghost/metafield-types/identity';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
 import schema from '../../../schema/schema';
 import { builder as f } from '../../../../lib/filters';
+import { holdsAsInternal } from '../../../../auth/policy/capabilities';
 import * as metafields from '../../../../services/members-metafields';
 import type { Definition } from '../../../../services/members-metafields';
 import {
   FIELD_STATUS,
   FieldStatusSchema,
+  StoredAccess,
   storedField,
 } from '../../../../services/members-metafields/metafields/schema';
+import { memberAccessOf } from '../../../../services/members-metafields/metafields/member-access';
 
 // Imports a site's custom fields: the definitions of the fields its members hold values in. The
 // values travel in the members CSV, which names each field by its key, as segments' filters and
@@ -28,11 +31,18 @@ const ExportedField = storedField({
   key: z.string(),
   name: z.string(),
   status: FieldStatusSchema,
-  member_access: MemberAccessSchema,
   sort_order: z.number(),
   created_at: z.string(),
 }).asStored;
-type ExportedField = z.output<typeof ExportedField>;
+
+const ExportedMemberAccess = z.union([
+  z.object({ member_access: MemberAccessSchema }).transform((row) => row.member_access),
+  z.object({ access: StoredAccess }).transform((row) => memberAccessOf(row.access)),
+]);
+
+type ExportedField = z.output<typeof ExportedField> & {
+  memberAccess: z.output<typeof ExportedMemberAccess>;
+};
 
 const ExportData = z.object({ members_metafields: z.array(z.unknown()).catch([]) });
 
@@ -106,7 +116,7 @@ export class CustomFieldsImporter {
     const maxNameLength = schema.members_metafields.name.maxlength;
     const stored = await definitions.browse(
       { namespace: CUSTOM_NAMESPACE, filter: f.in('status', Object.values(FIELD_STATUS)) },
-      metafields.GHOST,
+      holdsAsInternal,
       transacting,
     );
     const keys = new Set<string>(stored.map(({ key }) => key));
@@ -133,7 +143,7 @@ export class CustomFieldsImporter {
       let added: Definition;
       try {
         [added] = await definitions.add(
-          metafields.GHOST,
+          holdsAsInternal,
           context,
           CUSTOM_NAMESPACE,
           [
@@ -142,7 +152,7 @@ export class CustomFieldsImporter {
               key: field.key,
               type: field.type,
               settings: field.settings,
-              access: { member: field.member_access },
+              access: { member: field.memberAccess },
             },
           ],
           transacting,
@@ -164,7 +174,7 @@ export class CustomFieldsImporter {
         field.status === FIELD_STATUS.archived
           ? (
               await definitions.edit(
-                metafields.GHOST,
+                holdsAsInternal,
                 context,
                 CUSTOM_NAMESPACE,
                 added.key,
@@ -188,14 +198,15 @@ export class CustomFieldsImporter {
     const fields: ExportedField[] = [];
     for (const row of this.rows) {
       const field = ExportedField.safeParse(row);
-      if (!field.success) {
+      const memberAccess = ExportedMemberAccess.safeParse(row);
+      if (!field.success || !memberAccess.success) {
         this.problems.push({
           message: 'Custom field was not imported because it could not be read.',
           help: 'Custom field',
           context: JSON.stringify(row),
         });
       } else if (field.data.namespace === CUSTOM_NAMESPACE) {
-        fields.push(field.data);
+        fields.push({ ...field.data, memberAccess: memberAccess.data });
       }
     }
     return fields.sort(

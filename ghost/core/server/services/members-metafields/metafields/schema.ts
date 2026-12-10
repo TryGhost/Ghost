@@ -13,13 +13,29 @@ import {
 } from '@tryghost/metafield-types';
 import { DbDate } from '../../../lib/db-types/date';
 import { DbJson } from '#support/database';
-import { MemberAccessSchema } from '@tryghost/metafield-types';
 import type { ValueColumn, ValueColumns } from './storage';
 import { KeySchema, NamespaceSchema } from '@tryghost/metafield-types/identity';
+import { AccessPolicySchema } from './access';
 
 // schema.ts lists the same statuses in its `isIn`, because the schema stays static config and does not import this.
 // Re-exported so the service reads every column's vocabulary from this module.
 export { FIELD_STATUS, FieldStatusSchema, type FieldStatus };
+
+export const StoredAccess = z
+  .codec(
+    z.string().nullable(),
+    DbJson(AccessPolicySchema.unwrap(), { message: 'The stored access is not JSON.' }),
+    { decode: (text) => text ?? '[]', encode: (text) => text },
+  )
+  .catch([]);
+
+export const DbFieldAccess = z.object({
+  namespace: NamespaceSchema,
+  key: KeySchema,
+  access: StoredAccess,
+});
+
+export const STORED_ACCESS_COLUMNS = Object.keys(DbFieldAccess.shape);
 
 // What a definition row holds beside its type and settings: with them, the single source for the
 // read projection and the knex table type below.
@@ -29,7 +45,7 @@ export const DB_METAFIELD_COLUMNS = {
   key: z.string(),
   name: z.string(),
   status: FieldStatusSchema,
-  member_access: MemberAccessSchema,
+  access: StoredAccess,
   created_at: DbDate,
   updated_at: DbDate.nullable(),
 };

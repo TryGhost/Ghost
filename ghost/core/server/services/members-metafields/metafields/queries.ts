@@ -1,12 +1,10 @@
-import { unreachable } from '#support/errors';
 import type { Knex } from 'knex';
 import knexify from '@tryghost/mongo-knex';
 import { z } from 'zod';
 import type { Identity, Key, Namespace } from '@tryghost/metafield-types/identity';
 import schema from '../../../data/schema/schema';
-import type { Grant, NamespaceGrant, Namespaces } from './namespaces';
+import type { Namespaces } from './namespaces';
 import type { MetafieldResource } from './resource';
-import type { Requester } from './parties';
 import { FIELD_STATUS, type FieldsTable, type MetafieldRow } from './schema';
 
 /**
@@ -21,7 +19,7 @@ const COLUMNS_BESIDE_STATUS = Object.keys({
   name: true,
   type: true,
   settings: true,
-  member_access: true,
+  access: true,
   sort_order: true,
   created_at: true,
   updated_at: true,
@@ -33,43 +31,24 @@ export { knexify };
 // constraint stops a value row referencing one. Both filters are therefore applied in
 // code, and a query that forgets either is a silent bug.
 
-/**
- * Narrows a read of the fields to the ones `grants` reach, namespace by namespace. A field in a
- * namespace no grant names, as one nobody registered, is left out.
- */
-function readableBy<T extends Knex.QueryBuilder>(
+function readableOnly<T extends Knex.QueryBuilder>(
   query: T,
   fieldsName: string,
-  grants: readonly NamespaceGrant[],
+  fields: readonly FieldIdentity[],
 ): T {
-  const namespaceColumn = `${fieldsName}.namespace`;
-  query.where((anyNamespace) => {
-    // An empty `IN` matches nothing, for a read no namespace is open to.
-    anyNamespace.whereIn(namespaceColumn, []);
-    for (const { namespace, grant } of grants) {
-      anyNamespace.orWhere((where) =>
-        narrowTo(where.where(namespaceColumn, namespace), fieldsName, grant),
+  const keysByNamespace = Map.groupBy(fields, ({ namespace }) => namespace);
+  query.where((anyField) => {
+    anyField.whereIn(`${fieldsName}.namespace`, []);
+    for (const [namespace, inNamespace] of keysByNamespace) {
+      anyField.orWhere((where) =>
+        where.where(`${fieldsName}.namespace`, namespace).whereIn(
+          `${fieldsName}.key`,
+          inNamespace.map(({ key }) => key),
+        ),
       );
     }
   });
   return query;
-}
-
-/** Narrows a read already scoped to some namespaces to the fields `grant` reaches in them. */
-function narrowTo(where: Knex.QueryBuilder, fieldsName: string, grant: Grant): void {
-  switch (grant.fields) {
-    case 'all':
-      return;
-    case 'none':
-      // An empty `IN` matches nothing.
-      where.whereIn(`${fieldsName}.namespace`, []);
-      return;
-    case 'by stored level':
-      where.whereIn(`${fieldsName}.member_access`, grant.levels);
-      return;
-    default:
-      unreachable(grant, 'grant');
-  }
 }
 
 /**
@@ -111,9 +90,9 @@ class ScopedDefinitions {
 
 export type DefinitionQuery = ScopedDefinitions;
 
-/** Which fields a definitions read is for, and who for. */
+/** Which fields a definitions read is for, out of the ones its reader may read. */
 export interface DefinitionScope {
-  requester: Requester;
+  readable: readonly FieldIdentity[];
   status: StatusScope;
   /** One namespace's fields. Without it, every namespace's. */
   namespace?: Namespace;
@@ -138,11 +117,8 @@ export interface FieldSource {
    * whether a read names the table or the fields as this reads them.
    */
   name: string;
-  /**
-   * Narrows a read that joins the fields to the ones `requester` may read, as each namespace's
-   * owner grants them.
-   */
-  readable<T extends Knex.QueryBuilder>(query: T, requester: Requester): T;
+  /** Narrows a read that joins the fields to the `readable` ones. */
+  readable<T extends Knex.QueryBuilder>(query: T, readable: readonly FieldIdentity[]): T;
   /** The longest name and key the fields table can store. */
   maxLength: { name: number; key: number };
   /**
@@ -177,7 +153,7 @@ const FieldColumnLengths = z.object({
  */
 export function fieldSource(
   resource: MetafieldResource,
-  namespaces: Pick<Namespaces, 'unavailable' | 'readable'>,
+  namespaces: Pick<Namespaces, 'unavailable'>,
 ): FieldSource {
   const tableName = resource.tables.fields;
   // The canonical schema, which the migrations and models also read, so these can't drift from
@@ -206,8 +182,8 @@ export function fieldSource(
 
     maxLength: { name: columns.name.maxlength, key: columns.key.maxlength },
 
-    readable(query, requester) {
-      return readableBy(query, tableName, namespaces.readable(requester));
+    readable(query, readable) {
+      return readableOnly(query, tableName, readable);
     },
 
     table(db) {
@@ -243,7 +219,7 @@ export function fieldSource(
         query = query.limit(scope.limit);
       }
 
-      return new ScopedDefinitions(source.readable(query, scope.requester));
+      return new ScopedDefinitions(source.readable(query, scope.readable));
     },
 
     locked(trx, namespace, keys) {

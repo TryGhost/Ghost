@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { MemberAccess } from '../../services/members-metafields/requesters';
+import type { MemberAccess } from '@tryghost/metafield-types';
 import type {
   DefinitionChange,
   OnDefinitionUpdated,
 } from '../../services/members-metafields/metafields/changes';
 import type { Definition } from '../../services/members-metafields/metafields/models';
+import { memberAccessOf } from '../../services/members-metafields/metafields/member-access';
 import type { ActionLog, ActionRow } from './action-log';
 
 type FieldAction = Extract<ActionRow, { resourceType: 'member_custom_field' }>;
@@ -68,12 +69,12 @@ const EDITS: { [Property in keyof Definition]: EditOf } = {
   settings: (previous, next) =>
     isDeepStrictEqual(previous.settings, next.settings) ? [] : [fieldAction('edited', next)],
   access: (previous, next) =>
-    previous.access.member === next.access.member
+    memberAccessOf(previous.access) === memberAccessOf(next.access)
       ? []
       : [
           fieldAction('edited', next, {
-            member_access: next.access.member,
-            previous_member_access: previous.access.member,
+            member_access: memberAccessOf(next.access),
+            previous_member_access: memberAccessOf(previous.access),
           }),
         ],
   // Stored with events of their own, which History reads as "archived" and "restored".

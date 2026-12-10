@@ -4,6 +4,7 @@ import { type Identity, IdentitySchema, NamespaceSchema } from '@tryghost/metafi
 import { snakeKeys } from '#support/objects';
 import { parseRequest } from '../../lib/parse-request';
 import { Definition } from './metafields/models';
+import { memberAccessOf } from './metafields/member-access';
 
 const NamespaceRoute = z.object({ namespace: NamespaceSchema });
 
@@ -25,8 +26,9 @@ const MetafieldsResponse = z.object({ members_metafields: z.array(MetafieldDefin
 export const toMetafieldsResponse = z
   .array(Definition)
   .transform((fields): z.input<typeof MetafieldsResponse> => ({
-    members_metafields: fields.map(({ createdAt, updatedAt, ...field }) => ({
+    members_metafields: fields.map(({ createdAt, updatedAt, access, ...field }) => ({
       ...snakeKeys(field),
+      access: { member: memberAccessOf(access) },
       created_at: createdAt.toISOString(),
       updated_at: updatedAt?.toISOString() ?? null,
     })),

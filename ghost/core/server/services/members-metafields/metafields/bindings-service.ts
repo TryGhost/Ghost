@@ -12,8 +12,9 @@ import {
   type FieldIdentity,
   type FieldSource,
 } from './queries';
+import type { FieldAccess } from './access';
 import type { MetafieldResource } from './resource';
-import { GHOST, type Requester } from './parties';
+import { holdsAsInternal, type HoldsCheck } from '../../../auth/policy/capabilities';
 import { DbBoundField, DbNamedBinding, FIELD_STATUS, type MetafieldBindingRow } from './schema';
 import type { MetafieldPlan, MetafieldValuesService } from './values-service';
 import { ensureTransaction } from '../../../lib/ensure-transaction';
@@ -58,22 +59,26 @@ export class MetafieldBindingsService {
   private knex: Knex;
   private table: string;
   private fields: FieldSource;
+  private access: FieldAccess;
   private values: Pick<MetafieldValuesService, 'planOrRefuse'>;
 
   constructor({
     knex,
     resource,
     fields,
+    access,
     values,
   }: {
     knex: Knex;
     resource: MetafieldResource;
     fields: FieldSource;
+    access: FieldAccess;
     values: Pick<MetafieldValuesService, 'planOrRefuse'>;
   }) {
     this.knex = knex;
     this.table = resource.tables.bindings;
     this.fields = fields;
+    this.access = access;
     this.values = values;
   }
 
@@ -120,13 +125,13 @@ export class MetafieldBindingsService {
   /**
    * Each of these ports that writes into a field, whatever that field's status, with the field
    * it names, such as `custom.delivery_address`, or null when it names none. A port names its
-   * field while that field is active and `requester` can read it: one kept from them isn't theirs to
+   * field while that field is active and whoever `holds` answers for can read it: one kept from them isn't theirs to
    * know of, and an archived one holds nothing they can read. Deleting a field deletes its
    * bindings, so a port bound here always has one.
    */
   async boundPorts(
     ports: readonly string[],
-    requester: Requester,
+    holds: HoldsCheck,
     executor: Knex = this.knex,
   ): Promise<Map<string, string | null>> {
     if (!ports.length) {
@@ -140,7 +145,10 @@ export class MetafieldBindingsService {
     // Read the way the caller's own reads ask for fields, so a port names exactly the fields the
     // caller holds values for.
     const named = await this.fields
-      .definitions(executor, { requester, status: ACTIVE_ONLY })
+      .definitions(executor, {
+        readable: await this.access.readable(executor, holds),
+        status: ACTIVE_ONLY,
+      })
       .read.join(this.table, onField(this.fields.name, this.table))
       .whereIn(`${this.table}.port`, ports)
       .select(`${this.table}.port`, `${this.fields.name}.namespace`, `${this.fields.name}.key`);
@@ -210,8 +218,8 @@ export class MetafieldBindingsService {
 
     const { writes, refusals } = await this.values.planOrRefuse(
       input,
-      // Planned as Ghost's, since the binding, not whoever sent the values, is what admits them.
-      GHOST,
+      // Planned as internal code, since the binding, not whoever sent the values, is what admits them.
+      holdsAsInternal,
       // Every value planned came through a port, so each refusal names one.
       (identity) => routed.get(identity)?.port ?? identity,
       executor,
@@ -236,7 +244,8 @@ export class MetafieldBindingsService {
 
   /**
    * The field each of these ports writes into, by port, leaving out a port bound nowhere, into an
-   * archived field, or into a field Ghost doesn't reach, as nothing can be saved into one there.
+   * archived field, or into a field in a namespace nobody registered, as nothing can be saved into
+   * one there.
    */
   private async fieldsFor(
     executor: Knex,
@@ -251,10 +260,10 @@ export class MetafieldBindingsService {
       this.fields.asRead(executor),
       onField(this.fields.name, this.table),
     );
-    // Planned as Ghost's, so a field in a namespace Ghost doesn't reach, such as one nobody
-    // registered, is dropped as an archived one is rather than refused when a value arrives.
+    // Planned as internal code, so a field in a namespace nobody registered is dropped as an
+    // archived one is rather than refused when a value arrives.
     const rows = await this.fields
-      .readable(joined, GHOST)
+      .readable(joined, await this.access.readable(executor, holdsAsInternal))
       .whereIn(`${this.table}.port`, ports)
       // An archived field is still where a port points, and still not somewhere a value can
       // land, so it's left out rather than waited for.

@@ -199,6 +199,8 @@ export type Principal =
 
 export const ANONYMOUS: Principal = Object.freeze({ kind: 'anonymous' });
 
+export const INTERNAL: Principal = Object.freeze({ kind: 'internal' });
+
 /** The models `req.user` and `req.api_key` carry until their readers move to `req.auth`. */
 export interface PrincipalModels {
   user?: User | null;

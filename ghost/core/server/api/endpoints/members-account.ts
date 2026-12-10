@@ -1,4 +1,5 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
+import { holdsOf } from '../../services/members-metafields';
 
 const membersService = require('../../services/members');
 
@@ -30,7 +31,7 @@ const controller = {
     headers: { cacheInvalidate: false },
     permissions: false,
     query(frame: AccountFrame) {
-      return membersService.api.account.read(memberOf(frame)!.id);
+      return membersService.api.account.read(memberOf(frame)!.id, holdsOf(frame.options.context));
     },
   },
 
@@ -58,7 +59,11 @@ const controller = {
     headers: { cacheInvalidate: false },
     permissions: false,
     query(frame: AccountFrame) {
-      return membersService.api.account.edit(frame.data, memberOf(frame)!.id);
+      return membersService.api.account.edit(
+        frame.data,
+        memberOf(frame)!.id,
+        holdsOf(frame.options.context),
+      );
     },
   },
 } satisfies Controller<{

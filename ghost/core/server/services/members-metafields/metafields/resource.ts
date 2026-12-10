@@ -20,9 +20,4 @@ export interface MetafieldResource {
   };
   /** The column of the values that holds the id of the member or post. */
   idColumn: string;
-  /**
-   * Whether each definition stores, in the fields table's `member_access` column, what a member may
-   * do with it on their own record. A resource whose records aren't members has no such level.
-   */
-  storesMemberLevel: boolean;
 }

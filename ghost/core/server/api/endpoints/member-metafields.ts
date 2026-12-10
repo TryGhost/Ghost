@@ -1,7 +1,7 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
 import { actingContext } from '../../lib/actor';
 import type { Condition } from '../../lib/filters';
-import { booted, requesterOf, changedForMembers } from '../../services/members-metafields';
+import { booted, holdsOf, changedForMembers } from '../../services/members-metafields';
 import { fieldRoute, namespaceRoute } from '../../services/members-metafields/serializers';
 
 interface MemberMetafieldOptions {
@@ -24,15 +24,14 @@ type WriteFrame = Frame<{
   options: MemberMetafieldOptions;
 }>;
 
-// Reading a definition needs no permission. A definition says only that the site collects
-// a shoe size, and every signed-in member is already shown the whole list, so there is
-// nothing here to keep from staff.
+// Reading a definition needs no permission of its own: which definitions a request is shown is
+// each namespace's access policy's to say.
 
 /**
  * Managing definitions takes the custom fields permission, checked the standard way, whichever
- * namespace the route names. Whether the party the request speaks for may manage that namespace is
- * the namespace's owner's to say, which the definitions service decides once the permission
- * allows the request, so a role without it learns nothing about which namespaces exist.
+ * namespace the route names. Whether the principal may manage that namespace is the namespace's
+ * access policy's to say, which the definitions service decides once the permission allows the
+ * request, so a role without it learns nothing about which namespaces exist.
  */
 const managing = (method: 'add' | 'edit' | 'destroy') => ({
   docName: 'member_custom_field',
@@ -52,7 +51,7 @@ const controller = {
     query(frame: ReadFrame) {
       return booted().definitions.browse(
         { ...namespaceRoute(frame.options), filter: frame.options.filter },
-        requesterOf(frame.options.context),
+        holdsOf(frame.options.context),
       );
     },
   },
@@ -64,7 +63,7 @@ const controller = {
     permissions: false,
     query(frame: ReadFrame) {
       const { namespace, key } = fieldRoute(frame.options);
-      return booted().definitions.read(namespace, key, requesterOf(frame.options.context));
+      return booted().definitions.read(namespace, key, holdsOf(frame.options.context));
     },
   },
 
@@ -76,10 +75,7 @@ const controller = {
     validation: { options: { namespace: { required: true }, key: { required: true } } },
     permissions: { docName: 'member', method: 'browse' },
     query(frame: ReadFrame) {
-      return booted().values.heldValues(
-        fieldRoute(frame.options),
-        requesterOf(frame.options.context),
-      );
+      return booted().values.heldValues(fieldRoute(frame.options), holdsOf(frame.options.context));
     },
   },
 
@@ -91,7 +87,7 @@ const controller = {
     permissions: managing('add'),
     query(frame: WriteFrame) {
       return booted().definitions.add(
-        requesterOf(frame.options.context),
+        holdsOf(frame.options.context),
         actingContext(frame.options.context),
         namespaceRoute(frame.options).namespace,
         frame.data.members_metafields,
@@ -106,7 +102,7 @@ const controller = {
     permissions: managing('edit'),
     query(frame: WriteFrame) {
       return booted().definitions.reorder(
-        requesterOf(frame.options.context),
+        holdsOf(frame.options.context),
         actingContext(frame.options.context),
         namespaceRoute(frame.options).namespace,
         frame.data.members_metafields,
@@ -122,7 +118,7 @@ const controller = {
     async query(frame: WriteFrame) {
       const field = fieldRoute(frame.options);
       const edited = await booted().definitions.edit(
-        requesterOf(frame.options.context),
+        holdsOf(frame.options.context),
         actingContext(frame.options.context),
         field.namespace,
         field.key,
@@ -155,7 +151,7 @@ const controller = {
         frame.setHeader('X-Cache-Invalidate', '/*');
       }
       await booted().definitions.destroy(
-        requesterOf(frame.options.context),
+        holdsOf(frame.options.context),
         actingContext(frame.options.context),
         field.namespace,
         field.key,

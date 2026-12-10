@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { fieldAccess } from './field-access';
 import { MetafieldBindingsService } from './bindings-service';
 import type { OnDefinitionUpdated, OnValuesWritten } from './changes';
 import { MetafieldDefinitionsService } from './definitions-service';
@@ -51,12 +52,13 @@ export function metafieldsFor(
   const { knex, tracking } = wiring;
   const namespaces = createNamespaces(wiring.namespaces, {
     definitionLimit: wiring.definitionLimit,
-    storesMemberLevel: resource.storesMemberLevel,
   });
   const fields = fieldSource(resource, namespaces);
+  const access = fieldAccess(resource.tables.fields, namespaces);
   const definitions = new MetafieldDefinitionsService({
     knex,
     fields,
+    access,
     onDefinitionUpdated: wiring.onDefinitionUpdated,
     namespaces,
     tracking,
@@ -68,6 +70,7 @@ export function metafieldsFor(
     knex,
     resource,
     fields,
+    access,
     namespaces,
     getMaxDefinitions: wiring.maxDefinitions,
     tracking,
@@ -79,6 +82,7 @@ export function metafieldsFor(
     knex,
     resource,
     fields,
+    access,
     values,
   });
   return { namespaces, fields, definitions, values, bindings };
