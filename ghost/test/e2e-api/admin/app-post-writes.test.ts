@@ -590,7 +590,8 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         const created = await knex()('tags').where({ name }).first('id', 'codeinjection_head');
         assert.equal(created.codeinjection_head, null);
 
-        // Nor does a tag that exists, from a write that names it
+        // Nor does a tag that exists, from a write that names it: the tag keeps its own
+        await knex()('tags').where({ name }).update({ codeinjection_head: '<!-- staff -->' });
         const other = await existing(resource);
         const attached = await edit(['post:edit'], other, {
           tags: [{ id: created.id, codeinjection_head: '<script>app()</script>' }],
@@ -598,7 +599,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         assert.equal(attached.status, 200, JSON.stringify(attached.body));
         assert.deepEqual(await namesOf(other.id), [name]);
         const kept = await knex()('tags').where({ name }).first('codeinjection_head');
-        assert.equal(kept.codeinjection_head, null);
+        assert.equal(kept.codeinjection_head, '<!-- staff -->');
       });
 
       it('are not renamed by an app approved for post:edit alone', async function () {
