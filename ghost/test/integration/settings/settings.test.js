@@ -26,7 +26,6 @@ describe('Settings', function () {
     'db_hash',
     'next_update_check',
     'notifications',
-    'version_notifications',
     'admin_session_secret',
     'theme_session_secret',
     'ghost_public_key',
