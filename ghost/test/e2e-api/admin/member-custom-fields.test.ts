@@ -3159,7 +3159,7 @@ describe('Member Custom Fields Admin API', function () {
   });
 
   // Custom fields can be switched off for a site by its host, so the feature can be sold
-  // with a plan. The limit is unset everywhere today, which is what the first test pins:
+  // with a plan. The first test pins that
   // nothing changes for a site nobody has limited. When it is set, changing definitions
   // answers 403 with the host's copy. Every field the site has reads as archived meanwhile,
   // without being stored as archived, so it all comes back as it was.

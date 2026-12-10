@@ -8,8 +8,8 @@ import type {
 } from '../stripe/stripe-refusals';
 
 // The span a member's change of tier records. Its name and attributes are defined here, in one
-// place, because the Stripe Checkout dashboard in TryGhost/k8s queries them by name: renaming one
-// or an attribute breaks the dashboard until it's changed to match. The members API's member
+// place, because dashboards query them by name: renaming one
+// or an attribute breaks those dashboards until they're changed to match. The members API's member
 // controller records the span, and reports to an attempt object what happened, in terms of the
 // change, and the function below decides how each report is recorded on the span.
 
