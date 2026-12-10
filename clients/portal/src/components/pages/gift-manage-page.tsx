@@ -53,7 +53,7 @@ type FieldErrors = { email?: string | undefined; date?: string | undefined };
 interface GiftManageContext {
   brandColor: string;
   site: { icon?: string; title?: string } | null;
-  pageData?: { id: string; key: string; hash?: string; gift: OpenGift | null };
+  pageData?: { id?: string; key?: string; hash?: string; gift?: OpenGift | null };
   api?: {
     gift: {
       updateDelivery(input: {
@@ -468,7 +468,7 @@ const GiftManageForm = ({
 const GiftManagePage = () => {
   const context = useContext(AppContext) as GiftManageContext;
   const { pageData } = context;
-  if (!pageData?.gift || !context.api) {
+  if (!pageData?.gift || !pageData.id || !pageData.key || !context.api) {
     return null;
   }
   const { gift, hash, id, key } = pageData;
