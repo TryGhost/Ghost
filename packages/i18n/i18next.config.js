@@ -43,15 +43,19 @@ const ghostPlugin = {
     }
     return Array.from(code.matchAll(HANDLEBARS_T), ([, key]) => `t(${key});`).join('\n');
   },
-  // `t(key, options)` passes options from a variable in a few places. Read them
-  // only when written inline, as i18next-parser did, so a `count` there does not
-  // add plural keys that no translation uses.
+  // `t(key, options)` and `t(key, default, options)` pass options from a variable
+  // in a few places. Read them only when written inline, as i18next-parser did,
+  // so a `count` there does not add plural keys that no translation uses.
   onVisitNode(node) {
     const callee = node.type === 'CallExpression' ? node.callee : undefined;
     const name = callee?.type === 'MemberExpression' ? callee.property.value : callee?.value;
-    const options = node.arguments?.[1]?.expression;
-    if (name === 't' && options?.type === 'Identifier') {
-      node.arguments[1].expression = { ...options, value: '' };
+    if (name !== 't') {
+      return;
+    }
+    for (const arg of node.arguments.slice(1, 3)) {
+      if (arg.expression.type === 'Identifier') {
+        arg.expression = { ...arg.expression, value: '' };
+      }
     }
   },
   async afterSync(results, _config, { isDryRun }) {
