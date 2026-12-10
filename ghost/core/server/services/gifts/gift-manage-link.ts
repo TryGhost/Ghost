@@ -16,7 +16,7 @@ export const isValidGiftManageKey = (
   giftId: string,
   key: unknown,
   secret: string | null,
-): boolean => Boolean(secret) && timingSafeStringEqual(signGiftManageKey(giftId, secret!), key);
+): boolean => !!secret && timingSafeStringEqual(signGiftManageKey(giftId, secret), key);
 
 /** Opens Portal's delivery details page, as reminder emails open #/portal/account. */
 export const buildGiftManageUrl = (siteUrl: string, giftId: string, secret: string): string =>

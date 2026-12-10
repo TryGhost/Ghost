@@ -146,6 +146,32 @@ const atLocalHour = (date: string, hour: number, timeZone: string): Date => {
   return new Date(guess + (hour * 60 - localMinutesOf(guess, timeZone)) * MINUTE_MS);
 };
 
+const stateOf = ({ gift, status, delivery }: BuyerGift): BuyerGiftView['state'] => {
+  if (status !== 'purchased' || gift.isPastClaimDeadline()) {
+    return 'closed';
+  }
+  if (!delivery || delivery.status === 'cancelled') {
+    return 'with_buyer';
+  }
+  if (delivery.status === 'failed') {
+    return 'failed';
+  }
+  if (delivery.outcome === 'permanent_failed') {
+    return 'bounced';
+  }
+  if (
+    delivery.status === 'pending' &&
+    delivery.scheduledAt &&
+    delivery.scheduledAt.getTime() > Date.now()
+  ) {
+    return 'scheduled';
+  }
+  if (delivery.status === 'pending' || delivery.status === 'sending') {
+    return 'sending';
+  }
+  return 'sent';
+};
+
 export class GiftBuyerService {
   private readonly deps: GiftBuyerServiceDeps;
 
@@ -163,7 +189,7 @@ export class GiftBuyerService {
     options?: Pick<RepositoryTransactionOptions, 'transacting'>,
   ): Promise<BuyerGiftView> {
     const { gift } = buyerGift;
-    const state = this.stateOf(buyerGift);
+    const state = stateOf(buyerGift);
     if (state === 'closed' || state === 'with_buyer') {
       const status =
         state === 'closed' && buyerGift.status === 'purchased' ? 'expired' : buyerGift.status;
@@ -192,7 +218,7 @@ export class GiftBuyerService {
       // delivery is read with a locking read, as it decides what is written.
       const buyerGift = await this.load(id, { transacting, forUpdate: true });
       const { gift, delivery } = buyerGift;
-      if (!delivery || this.stateOf(buyerGift) !== 'scheduled') {
+      if (!delivery || stateOf(buyerGift) !== 'scheduled') {
         throw notChangeable();
       }
       const scheduledAt =
@@ -270,32 +296,6 @@ export class GiftBuyerService {
     }
     const delivery = await this.deps.giftDeliveryRepository.getByGiftId(id, options);
     return { gift, status: gift.status, delivery };
-  }
-
-  private stateOf({ gift, status, delivery }: BuyerGift): BuyerGiftView['state'] {
-    if (status !== 'purchased' || gift.isPastClaimDeadline()) {
-      return 'closed';
-    }
-    if (!delivery || delivery.status === 'cancelled') {
-      return 'with_buyer';
-    }
-    if (delivery.status === 'failed') {
-      return 'failed';
-    }
-    if (delivery.outcome === 'permanent_failed') {
-      return 'bounced';
-    }
-    if (
-      delivery.status === 'pending' &&
-      delivery.scheduledAt &&
-      delivery.scheduledAt.getTime() > Date.now()
-    ) {
-      return 'scheduled';
-    }
-    if (delivery.status === 'pending' || delivery.status === 'sending') {
-      return 'sending';
-    }
-    return 'sent';
   }
 
   private toOpenView(
