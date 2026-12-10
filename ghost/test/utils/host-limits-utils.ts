@@ -20,10 +20,8 @@ const configUtils = require('./config-utils') as ConfigUtils;
 
 /** One limit as a host configures it: a value, never a function. */
 export interface HostLimitConfig {
-  // Strings, because that is what a host sends. Ghost(Pro) keeps every limit value in one
-  // string column and hands it over untouched, so a maximum arrives as '5' and a flag as
-  // 'true'. Typing these as the booleans and numbers they read like would let a test pass
-  // against a shape no site is ever configured with.
+  // The limit service also accepts a maximum written as its digits, such as '5', and a flag
+  // written as the word 'true' or 'false'.
   max?: number | string;
   maxPeriodic?: number | string;
   allowlist?: string[];
