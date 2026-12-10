@@ -4,11 +4,7 @@ Express middleware helpers for Ghost-style API error handling.
 
 ## Install
 
-`npm install @tryghost/mw-error-handler --save`
-
-or
-
-`pnpm add @tryghost/mw-error-handler`
+This is a private package in the Ghost workspace. Add it to another workspace package with `"@tryghost/mw-error-handler": "workspace:*"`. The npm releases up to 3.4.0 come from TryGhost/framework and aren't updated any more.
 
 ## Purpose
 
