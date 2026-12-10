@@ -77,8 +77,16 @@ _Avoid_: install URL, app URL
 **Parsed manifest**:
 A manifest Ghost has accepted from a signed manifest it verified. Its paths are
 resolved against its manifest URL, so every URL in it is absolute. Manifests are
-compared and kept in this form.
+compared and kept in this form. It holds only the fields Ghost knows: any other
+is left out, except in the identity and backend keys, which refuse it, so a
+manifest written for a later Ghost still installs.
 _Avoid_: validated manifest, resolved manifest
+
+**Minimum Ghost version**:
+The oldest Ghost an app runs on, as `major.minor`, in `min_ghost_version`.
+Ghost compares it with its own major and minor and refuses a manifest that
+needs a later one. It isn't a format version; the manifest has none.
+_Avoid_: engine, compatibility range, manifest version
 
 **Ghost URLs**:
 The addresses of the site and of Admin. A manifest may not be on their hosts, on
@@ -137,7 +145,9 @@ The `scopes` a manifest asks for: a list of permission keys, each once, such as
 `["post:browse", "post:edit"]`. `[]` asks for nothing. Every scope is required,
 so approving a manifest approves exactly its scopes. A parsed and a stored
 manifest hold them in the registry's order, so the same scopes always store
-the same way. `optional_scopes` is refused until optional scopes exist.
+the same way. A key Ghost doesn't know refuses the manifest. `optional_scopes`
+is accepted and left out until optional scopes exist, keys Ghost doesn't know
+included.
 _Avoid_: access field, permissions
 
 **Scope change**:

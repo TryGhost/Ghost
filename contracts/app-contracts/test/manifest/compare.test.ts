@@ -35,6 +35,13 @@ describe('compareManifests', function () {
     assert.equal(compareManifests(before, after).requiresApproval, false);
   });
 
+  it('lets the minimum Ghost version change silently', function () {
+    assert.deepEqual(compareWith({ min_ghost_version: '6.0' }), {
+      changes: [{ kind: 'field', path: 'min_ghost_version', requires_approval: false }],
+      requiresApproval: false,
+    });
+  });
+
   // The identity key vouches for it, so a leaked one can be replaced without a review.
   it('lets the backend key change silently', function () {
     assert.deepEqual(compareWith({ backend_key: OTHER_KEY }), {

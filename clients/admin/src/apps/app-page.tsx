@@ -135,6 +135,8 @@ const NotResponding: React.FC<{
  *
  * Nor is there a Contact support link then. The developer's link often lives on the app's own
  * origin, which is the one Ghost couldn't confirm, so the screen offers Back to Apps.
+ *
+ * An app that needs a later Ghost gets neither, nor Try again, since only a Ghost update helps.
  */
 const Unavailable: React.FC<{
   installationId: string;
@@ -144,11 +146,13 @@ const Unavailable: React.FC<{
   const { data, isLoading } = useBrowseAppInstallations({ defaultErrorHandler: false });
   const installation = data?.app_installations.find(({ id }) => id === installationId);
   const name = installation?.manifest.name ?? 'This app';
-  const offersSupport = !failure.unconfirmed;
+  const offersSupport = !failure.unconfirmed && !failure.needsNewerGhost;
   const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
-  const explanation = failure.unconfirmed
-    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it.`
-    : `Ghost couldn’t load the app${at}. It might be down or misconfigured.`;
+  const explanation = failure.needsNewerGhost
+    ? `${failure.needsNewerGhost} It can’t open until Ghost is updated.`
+    : failure.unconfirmed
+      ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it.`
+      : `Ghost couldn’t load the app${at}. It might be down or misconfigured.`;
   return (
     <Centered testId="app-unavailable">
       <EmptyIndicator
@@ -166,7 +170,7 @@ const Unavailable: React.FC<{
                 <Link to="/apps">Back to Apps</Link>
               </Button>
             )}
-            <Button onClick={onRetry}>Try again</Button>
+            {!failure.needsNewerGhost && <Button onClick={onRetry}>Try again</Button>}
           </>
         }
         description={
@@ -180,7 +184,9 @@ const Unavailable: React.FC<{
         title={
           failure.unconfirmed
             ? `Ghost couldn’t confirm this is ${installation?.manifest.name ?? 'the app you installed'}`
-            : `${name} isn’t available right now`
+            : failure.needsNewerGhost
+              ? `${name} needs a newer version of Ghost`
+              : `${name} isn’t available right now`
         }
       >
         <LucideIcon.TriangleAlert />
