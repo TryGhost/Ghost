@@ -316,12 +316,9 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
-            # Dependency and Node pin changes are what usually break the
-            # non-default Node lines, so they run the full matrix on PRs.
+            # Node pins and Ghost's package.json (engines, pinned server deps).
+            # Lockfile and catalog bumps run one line; pushes to main run them all.
             node-matrix:
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'package.json'
               - 'ghost/package.json'
               - '.nvmrc'
               - '.node-version'
