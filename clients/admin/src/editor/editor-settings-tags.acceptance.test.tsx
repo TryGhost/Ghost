@@ -244,7 +244,10 @@ describe('Post settings tags', () => {
 
     await editorScreen.settingsTagsInput().fill('Tag 140');
 
-    await expect.poll(() => tagsApi.lastRequest?.filter, POLL).toBe("tags.name:~'Tag 140'");
+    // The picker searches for names containing the term and for names starting with it.
+    await expect
+      .poll(() => tagsApi.requests.map((request) => request.filter), POLL)
+      .toEqual(expect.arrayContaining(["tags.name:~'Tag 140'", "tags.name:~^'Tag 140'"]));
     await editorScreen.settingsTagOption('Tag 140').click();
     await expect(saveApi).toHaveSavedFields({ tags: [{ id: wanted.id }] });
   });
