@@ -361,11 +361,11 @@ catalogs:
       specifier: 16.3.3
       version: 16.3.3
     '@tryghost/color-utils':
-      specifier: 0.2.25
-      version: 0.2.25
+      specifier: 0.2.26
+      version: 0.2.26
     '@tryghost/custom-fonts':
-      specifier: 1.0.16
-      version: 1.0.16
+      specifier: 1.0.17
+      version: 1.0.17
     '@tryghost/debug':
       specifier: 2.3.23
       version: 2.3.23
@@ -397,8 +397,8 @@ catalogs:
       specifier: 0.3.11
       version: 0.3.11
     '@tryghost/timezone-data':
-      specifier: 1.0.5
-      version: 1.0.5
+      specifier: 1.0.6
+      version: 1.0.6
     '@tryghost/tpl':
       specifier: 2.3.22
       version: 2.3.22
@@ -1120,10 +1120,10 @@ importers:
         version: link:../../packages/checkout
       '@tryghost/color-utils':
         specifier: 'catalog:'
-        version: 0.2.25
+        version: 0.2.26
       '@tryghost/custom-fonts':
         specifier: 'catalog:'
-        version: 1.0.16
+        version: 1.0.17
       '@tryghost/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1159,7 +1159,7 @@ importers:
         version: 0.3.11
       '@tryghost/timezone-data':
         specifier: 'catalog:'
-        version: 1.0.5
+        version: 1.0.6
       '@uiw/react-codemirror':
         specifier: 'catalog:'
         version: 4.25.14(@babel/runtime@7.29.7)(@codemirror/autocomplete@6.20.4)(@codemirror/language@6.13.1)(@codemirror/lint@6.9.7)(@codemirror/search@6.7.3)(@codemirror/state@6.7.6)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.44.2)(@types/react@18.3.32)(codemirror@6.0.2)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -2390,13 +2390,13 @@ importers:
         version: link:../packages/checkout
       '@tryghost/color-utils':
         specifier: 'catalog:'
-        version: 0.2.25
+        version: 0.2.26
       '@tryghost/config-url-helpers':
         specifier: 1.0.33
         version: 1.0.33
       '@tryghost/custom-fonts':
         specifier: 'catalog:'
-        version: 1.0.16
+        version: 1.0.17
       '@tryghost/database-info':
         specifier: 2.4.0
         version: 2.4.0
@@ -3140,7 +3140,7 @@ importers:
         version: 0.13.1(lexical@0.13.1(patch_hash=783ec5c736dbf4dfd9746dbc9f821f2555ee3697c607a1c5cbb0f7856b3b100c))
       '@tryghost/color-utils':
         specifier: 'catalog:'
-        version: 0.2.25
+        version: 0.2.26
       '@tryghost/kg-clean-basic-html':
         specifier: workspace:~
         version: link:../kg-clean-basic-html
@@ -3669,7 +3669,7 @@ importers:
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@18.3.7(@types/react@18.3.32))(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@tryghost/color-utils':
         specifier: 'catalog:'
-        version: 0.2.25
+        version: 0.2.26
       '@tryghost/helpers':
         specifier: 'catalog:'
         version: 1.1.112
@@ -8976,14 +8976,14 @@ packages:
   '@tryghost/bunyan-rotating-filestream@0.0.30':
     resolution: {integrity: sha512-nQ+BGimE6xrQFRp4EigSXmb0dviAtIuKs9i71RWWibQNRr/VIz8Vm3KNZFJh886gZlaqaQxgGrfqHQ7NA8E37A==}
 
-  '@tryghost/color-utils@0.2.25':
-    resolution: {integrity: sha512-P8b8C+eQlXxINey1Ej8oPcxcI/J6hF28cQq2kouTrV0rbx4GqV+yJguz26nhJJHVjyatVWwW2sMZcBsVcyYv8w==}
+  '@tryghost/color-utils@0.2.26':
+    resolution: {integrity: sha512-jvuYcevkgSFdrgUNWiwQsNoukWrWiTvbczpY/3peSwvKYA8FEjpHICUUtLrQ1k5/p5flQCdbkJ3sjBK/gMONaw==}
 
   '@tryghost/config-url-helpers@1.0.33':
     resolution: {integrity: sha512-Vd0XH5ouU/96F/m6xnYkP3fJ/j8Vd79uLQqKttRUJOxVs1ywOx7tlD3nxYAcxK8HKAZ+b2ckYiIdZyUkjksm/w==}
 
-  '@tryghost/custom-fonts@1.0.16':
-    resolution: {integrity: sha512-8k6fyC3wDdhKfU0zTTk6X6ZhJNhXbPwpSxrIqxg6ylFVseH3nFuEjAHPeklsfwN9blZLlmRsQTgr7yxqSTyt3g==}
+  '@tryghost/custom-fonts@1.0.17':
+    resolution: {integrity: sha512-DDQipnBszzxzjxsPxUa2Z5JetQcAdAjU1PWQv/BVaYaJTlJwM1/tNxh/1v2cWnSpSxClo1q4UmrYvouikGUYww==}
 
   '@tryghost/database-info@2.4.0':
     resolution: {integrity: sha512-soe7+wjlnboxEELM8+dXRnVHQb+w7jCpEFwnZcdydsQLoYoczd+x7seuDVQ+/zPZyqBOZSQfxsNRa2etWVTfew==}
@@ -9097,8 +9097,8 @@ packages:
   '@tryghost/string@0.3.11':
     resolution: {integrity: sha512-R8JuOo944LN07d+xLwM2OmJWtX8oBxXumlbd8XiWzkmZPxu7RgRUuJ4seUvzpHty7ZKuHOmQRCglJKXovJG8rQ==}
 
-  '@tryghost/timezone-data@1.0.5':
-    resolution: {integrity: sha512-6g5pEHYtw1oNUXp4s0qERPF/MpfEUnZUZWoSJ1bYo72eAvZfOKdFtib1TT92UfSRug/L7UxGSgcz7qPQrSptCw==}
+  '@tryghost/timezone-data@1.0.6':
+    resolution: {integrity: sha512-H1+tq/L7GXeNxb2taZM7D1jB+BhN4FQJTIG9oSUwaC97dT8lL5pFmQQWyXe3bBqsp0rXEjVIijTTR5y/iHNZzA==}
     engines: {node: '>=18.0.0'}
 
   '@tryghost/tpl@2.3.22':
@@ -20318,14 +20318,14 @@ snapshots:
     dependencies:
       long-timeout: 0.1.1
 
-  '@tryghost/color-utils@0.2.25':
+  '@tryghost/color-utils@0.2.26':
     dependencies:
       '@types/color': 4.2.1
       color: 3.2.1
 
   '@tryghost/config-url-helpers@1.0.33': {}
 
-  '@tryghost/custom-fonts@1.0.16': {}
+  '@tryghost/custom-fonts@1.0.17': {}
 
   '@tryghost/database-info@2.4.0': {}
 
@@ -20522,7 +20522,7 @@ snapshots:
     dependencies:
       unidecode: 1.1.0
 
-  '@tryghost/timezone-data@1.0.5': {}
+  '@tryghost/timezone-data@1.0.6': {}
 
   '@tryghost/tpl@2.3.22': {}
 
