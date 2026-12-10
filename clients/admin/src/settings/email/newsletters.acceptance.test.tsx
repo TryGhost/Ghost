@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 
 import {
   browseResponse,
@@ -203,6 +204,47 @@ describe('Newsletter settings', () => {
       await renderAdminApp('/settings/newsletters');
 
       await expectNoDesignOptions(await openNewsletter(activeNewsletter.name));
+    });
+
+    it('shows a saved mono font as sans-serif and keeps it when the flag is off', async () => {
+      const monoNewsletter = {
+        ...designNewsletter,
+        title_font_category: 'mono' as const,
+        body_font_category: 'mono' as const,
+      };
+      const updated = { ...monoNewsletter, name: 'Renamed newsletter' };
+      fakeNewsletterWorld([monoNewsletter, archivedNewsletter]);
+      const editApi = fakeNewsletterEdit(updated);
+      await renderAdminApp('/settings/newsletters');
+
+      const modal = await openNewsletter(activeNewsletter.name);
+      await modal.getByRole('tab', { name: 'Design' }).click();
+      await expect
+        .element(modal.getByRole('combobox', { name: 'Heading font' }))
+        .toHaveTextContent('Clean sans-serif');
+      await expect
+        .element(modal.getByTestId('body-font-select'))
+        .toHaveTextContent('Clean sans-serif');
+      await modal.getByTestId('body-font-select').click();
+      await expect.element(settingsScreen.selectOption('Elegant serif')).toBeVisible();
+      await expect(settingsScreen.selectOption('System mono')).toHaveCount(0);
+      await userEvent.keyboard('{Escape}');
+
+      await modal.getByRole('tab', { name: 'General' }).click();
+      await modal.getByPlaceholder('Weekly Roundup').fill(updated.name);
+      await modal.getByRole('button', { name: 'Save', exact: true }).click();
+
+      await expect.element(modal.getByRole('button', { name: 'Saved' })).toBeVisible();
+      expect(editApi.lastRequest?.body).toMatchObject({
+        newsletters: [
+          {
+            id: activeNewsletter.id,
+            name: updated.name,
+            title_font_category: 'mono',
+            body_font_category: 'mono',
+          },
+        ],
+      });
     });
 
     it("shows today's controls when the server doesn't return the design options", async () => {

@@ -4,6 +4,7 @@ import React from 'react';
 import { type Newsletter } from '@tryghost/admin-x-framework/api/newsletters';
 import { type PreviewDevice } from './newsletter-spacing';
 import { cardBackgroundColor, newsletterDesign } from './newsletter-design';
+import { effectiveFontCategory } from './newsletter-fonts';
 import { getSettingValues } from '@tryghost/admin-x-framework/api/settings';
 import { renderReplyToEmail, renderSenderEmail } from '@/settings/utils/newsletter-emails';
 import { textColorForBackgroundColor } from '@tryghost/color-utils';
@@ -221,7 +222,7 @@ const NewsletterPreview: React.FC<{
     accentColor: siteData.accent_color,
     authorPlaceholder: currentUser.name || currentUser.email,
     backgroundColor: colors.backgroundColor || '#ffffff',
-    bodyFontCategory: newsletter.body_font_category,
+    bodyFontCategory: effectiveFontCategory(newsletter.body_font_category, designOptions),
     buttonCorners: newsletter.button_corners || 'rounded',
     buttonStyle: newsletter.button_style || 'fill',
     footerContent: newsletter.footer_content,
@@ -246,7 +247,7 @@ const NewsletterPreview: React.FC<{
     showSubscriptionDetails: newsletter.show_subscription_details,
     siteTitle: title,
     titleAlignment: newsletter.title_alignment,
-    titleFontCategory: newsletter.title_font_category,
+    titleFontCategory: effectiveFontCategory(newsletter.title_font_category, designOptions),
     titleFontWeight: newsletter.title_font_weight || 'bold',
     ...colors,
   };

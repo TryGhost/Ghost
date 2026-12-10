@@ -68,7 +68,7 @@ import { renderReplyToEmail, renderSenderEmail } from '@/settings/utils/newslett
 import { textColorForBackgroundColor } from '@tryghost/color-utils';
 import { toast } from 'sonner';
 import { useGlobalData } from '@/settings/providers/global-data-context';
-import { MONO_FONT_CATEGORY, SYSTEM_MONO_CLASS } from './newsletter-fonts';
+import { MONO_FONT_CATEGORY, SYSTEM_MONO_CLASS, effectiveFontCategory } from './newsletter-fonts';
 import { cardBackgroundColor, hasDesignOptions, newsletterDesign } from './newsletter-design';
 import { type PreviewDevice } from './newsletter-spacing';
 import { navigateTo } from '@/utils/navigation';
@@ -198,16 +198,14 @@ const Sidebar: React.FC<{
 
   const design = newsletterDesign(newsletter);
 
-  // System mono is one of the design options. It's also listed whenever a font already uses it,
-  // so the select never shows an empty value.
-  const showMonoFont =
-    designOptions ||
-    newsletter.title_font_category === MONO_FONT_CATEGORY ||
-    newsletter.body_font_category === MONO_FONT_CATEGORY;
+  // Without the design options a saved mono font shows as the sans-serif the email draws, and
+  // stays saved until another font is picked.
+  const titleFontCategory = effectiveFontCategory(newsletter.title_font_category, designOptions);
+  const bodyFontCategory = effectiveFontCategory(newsletter.body_font_category, designOptions);
   const fontOptions: FontOption[] = [
     { value: 'serif', label: 'Elegant serif', className: 'font-serif' },
     { value: 'sans_serif', label: 'Clean sans-serif' },
-    ...(showMonoFont
+    ...(designOptions
       ? [{ value: MONO_FONT_CATEGORY, label: 'System mono', className: SYSTEM_MONO_CLASS }]
       : []),
   ];
@@ -361,12 +359,11 @@ const Sidebar: React.FC<{
     // We're not showing the field since it's not editable
   };
 
-  const headingFontWeightOptions =
-    fontWeightOptions[newsletter.title_font_category || 'sans_serif'].options;
+  const headingFontWeightOptions = fontWeightOptions[titleFontCategory || 'sans_serif'].options;
 
   // not all weights will be available for all fonts, if it doesn't exist find the closest match
   const getSelectedFontWeightOption = () => {
-    const category = newsletter.title_font_category || 'sans_serif';
+    const category = titleFontCategory || 'sans_serif';
     const fontWeight = newsletter.title_font_weight;
     const weightMap = fontWeightOptions[category].map;
     const mappedWeight = weightMap ? weightMap[fontWeight] || fontWeight : fontWeight;
@@ -725,10 +722,7 @@ const Sidebar: React.FC<{
               <FieldTitle className="shrink-0">Heading font</FieldTitle>
               <Field className="max-w-[200px]">
                 <FieldLabel className="sr-only">Heading font</FieldLabel>
-                <Select
-                  value={newsletter.title_font_category}
-                  onValueChange={changeSelectedTitleFont}
-                >
+                <Select value={titleFontCategory} onValueChange={changeSelectedTitleFont}>
                   <SelectTrigger aria-label="Heading font">
                     <SelectValue />
                   </SelectTrigger>
@@ -768,7 +762,7 @@ const Sidebar: React.FC<{
               <Field className="max-w-[200px]">
                 <FieldLabel className="sr-only">Body font</FieldLabel>
                 <Select
-                  value={newsletter.body_font_category}
+                  value={bodyFontCategory}
                   onValueChange={(value) => updateNewsletter({ body_font_category: value })}
                 >
                   <SelectTrigger aria-label="Body font" data-testid="body-font-select">

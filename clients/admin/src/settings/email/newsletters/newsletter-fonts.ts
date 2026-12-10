@@ -2,6 +2,10 @@
 
 export const MONO_FONT_CATEGORY = 'mono';
 
+/** The font category the email draws: without the design options it draws mono as sans-serif. */
+export const effectiveFontCategory = (category: string, designOptions: boolean) =>
+  !designOptions && category === MONO_FONT_CATEGORY ? 'sans_serif' : category;
+
 /** The platform's own monospace font: SF Mono on Apple, Consolas on Windows, Menlo/monospace elsewhere. */
 export const SYSTEM_MONO_CLASS =
   '[font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace]';
