@@ -61,6 +61,8 @@ module.exports = function getConfigProperties() {
     enableDeveloperExperiments: config.get('enableDeveloperExperiments') || false,
     stripeDirect: config.get('stripeDirect'),
     mailgunIsConfigured: !!(config.get('bulkEmail') && config.get('bulkEmail').mailgun),
+    // Admin's Browse is the marketplace, so Admin shows Browse only when the config sets one up
+    marketplaceIsConfigured: !!config.get('apps:slots:marketplace:manifestUrl'),
     emailAnalytics: config.get('emailAnalytics:enabled'),
     hostSettings: sanitizeHostSettings(config.get('hostSettings')),
     klipy: config.get('klipy'),

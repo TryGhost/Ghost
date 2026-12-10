@@ -16,6 +16,7 @@ module.exports = {
       'enableDeveloperExperiments',
       'stripeDirect',
       'mailgunIsConfigured',
+      'marketplaceIsConfigured',
       'emailAnalytics',
       'hostSettings',
       'klipy',

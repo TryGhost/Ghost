@@ -19,6 +19,7 @@ const allowedKeys = [
   'enableDeveloperExperiments',
   'stripeDirect',
   'mailgunIsConfigured',
+  'marketplaceIsConfigured',
   'emailAnalytics',
   'hostSettings',
   'klipy',
@@ -120,6 +121,25 @@ describe('Public-config response builders', function () {
       const configProperties = getConfigProperties();
 
       assert.equal(configProperties.mailgunIsConfigured, false);
+    });
+
+    it('should return true for marketplaceIsConfigured when the marketplace slot has an app', function () {
+      configUtils.set(
+        'apps:slots:marketplace:manifestUrl',
+        'https://marketplace.example.com/ghost-app.json',
+      );
+
+      const configProperties = getConfigProperties();
+
+      assert.equal(configProperties.marketplaceIsConfigured, true);
+    });
+
+    it('should return false for marketplaceIsConfigured when the marketplace slot has no app', function () {
+      configUtils.set('apps:slots:marketplace:manifestUrl', '');
+
+      const configProperties = getConfigProperties();
+
+      assert.equal(configProperties.marketplaceIsConfigured, false);
     });
 
     it('should NOT return stats by default', function () {
