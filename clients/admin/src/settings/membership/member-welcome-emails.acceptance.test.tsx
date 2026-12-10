@@ -256,7 +256,7 @@ describe('Member welcome emails', () => {
 
       await expect
         .element(page.getByTestId('welcome-email-preview').getByRole('alert'))
-        .toHaveTextContent(/security\.embedPreviewUrl/);
+        .toMatchTextContent(/security\.embedPreviewUrl/);
       await expect(settingsScreen.welcomeEmailPreviewLoading()).toHaveCount(0);
     });
   });
