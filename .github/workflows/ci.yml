@@ -1200,6 +1200,7 @@ jobs:
 
       # Without workers the checks run on this runner.
       - name: Start Nx Cloud workers
+        id: workers
         continue-on-error: true
         timeout-minutes: 2
         run: |
@@ -1278,6 +1279,8 @@ jobs:
             for pid in "${pids[@]}"; do
               wait "$pid" || status=1
             done
+            # See "Stop Nx Cloud workers".
+            timeout 1m pnpm exec nx-cloud stop-all-workers || true
             echo "$status" > "$RUNNER_TEMP/acceptance.status"
           }
 
@@ -1308,6 +1311,9 @@ jobs:
       - name: Lint, typecheck and unit test projects
         id: checks
         env:
+          # Either start-workers call writes the marker that turns distribution
+          # on, so only this pool's outcome decides where the checks run.
+          NX_CLOUD_DISTRIBUTED_EXECUTION: ${{ steps.workers.outcome == 'success' }}
           AFFECTED_PROJECTS: ${{ needs.job_setup.outputs.affected_projects_str }}
           UNIT_TEST_PROJECTS: ${{ needs.job_setup.outputs.unit_test_projects_str }}
         run: |
@@ -1350,6 +1356,16 @@ jobs:
           fi
           exit "$status"
 
+      # A pool's workers otherwise stay up until the job ends, idle while the
+      # other side runs.
+      - name: Stop Nx Cloud workers
+        if: ${{ !cancelled() && steps.workers.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          NX_VERSION=$(sed -n 's/^  nx@\([0-9.]*\):$/\1/p' pnpm-lock.yaml)
+          pnpm --package="nx@${NX_VERSION}" dlx nx-cloud stop-all-workers
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: hashFiles('ghost/coverage-unit/cobertura-coverage.xml') != ''
         with:
@@ -1357,7 +1373,7 @@ jobs:
           path: ghost/coverage-unit/cobertura-coverage.xml
 
       - name: Wait for app acceptance tests
-        if: ${{ !cancelled() && env.PLAYWRIGHT_PROJECTS != '' }}
+        if: ${{ !cancelled() && steps.browser_workers.outcome != 'skipped' }}
         env:
           WORKERS_OUTCOME: ${{ steps.browser_workers.outcome }}
           ACCEPTANCE_PID: ${{ steps.acceptance.outputs.pid }}
@@ -1372,6 +1388,11 @@ jobs:
           fi
           tail -n +1 -f --pid="$ACCEPTANCE_PID" "$RUNNER_TEMP/acceptance.log"
           exit "$(cat "$RUNNER_TEMP/acceptance.status" 2>/dev/null || echo 1)"
+
+      # The step above doesn't run on a cancel or timeout.
+      - name: Print app acceptance test output
+        if: cancelled() && steps.acceptance.outputs.pid != ''
+        run: cat "$RUNNER_TEMP/acceptance.log"
 
       # The suites' reports, screenshots and Admin's JSON results are Nx
       # outputs of their tasks, so they come back here from the workers.
