@@ -517,8 +517,8 @@ catalogs:
       specifier: 2.0.4
       version: 2.0.4
     chalk:
-      specifier: 4.1.2
-      version: 4.1.2
+      specifier: 6.0.1
+      version: 6.0.1
     cheerio:
       specifier: 1.2.0
       version: 1.2.0
@@ -615,6 +615,9 @@ catalogs:
     got:
       specifier: 16.2.0
       version: 16.2.0
+    highlight.js:
+      specifier: 11.12.0
+      version: 11.12.0
     hono:
       specifier: 4.13.23
       version: 4.13.23
@@ -2553,8 +2556,8 @@ importers:
         specifier: 2.1.0
         version: 2.1.0(supports-color@10.2.2)
       chalk:
-        specifier: 4.1.2
-        version: 4.1.2
+        specifier: 'catalog:'
+        version: 6.0.1
       cheerio:
         specifier: 'catalog:'
         version: 1.2.0
@@ -3757,8 +3760,8 @@ importers:
         specifier: 'catalog:'
         version: 17.15.0
       highlight.js:
-        specifier: 10.7.3
-        version: 10.7.3
+        specifier: 'catalog:'
+        version: 11.12.0
       jsdom:
         specifier: 'catalog:'
         version: 30.1.3(@noble/hashes@1.8.0)
@@ -4746,7 +4749,7 @@ importers:
         version: 2.0.4
       chalk:
         specifier: 'catalog:'
-        version: 4.1.2
+        version: 6.0.1
       cli-progress:
         specifier: 'catalog:'
         version: 3.12.0
@@ -12138,6 +12141,10 @@ packages:
 
   highlight.js@10.7.3:
     resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
+
+  highlight.js@11.12.0:
+    resolution: {integrity: sha512-nbfWpyRMcMrPMmDwJB+dhX/eiaPKtc2RB+0QZskqJ3WjRA/FDS0e9hZrx8EC/lbEv8gXy98FcDbNa/dspAaJMg==}
+    engines: {node: '>=12.0.0'}
 
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
@@ -24364,6 +24371,8 @@ snapshots:
       hermes-estree: 0.25.1
 
   highlight.js@10.7.3: {}
+
+  highlight.js@11.12.0: {}
 
   hoist-non-react-statics@3.3.2:
     dependencies:
