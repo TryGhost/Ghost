@@ -749,6 +749,10 @@ export function createSaveEngine<
   function dropReason(slot: Slot, snapshot: S): DropReason | null {
     releaseValidationOnClean(slot.command, snapshot);
     const { kind } = slot.command;
+    // The leave decision may predate a collision or behind() answer that lands while it waits.
+    if (kind === 'leave' && wouldCollide(snapshot)) {
+      return 'conflict';
+    }
     if (!isBackgroundIntent(kind)) {
       return null;
     }

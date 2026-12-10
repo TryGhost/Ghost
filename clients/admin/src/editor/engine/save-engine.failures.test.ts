@@ -187,6 +187,20 @@ describe('createSaveEngine', () => {
       expect(h.execute).toHaveBeenCalledTimes(1);
     });
 
+    it('drops a save on leave that learns the server is ahead while it waits for the slug', async () => {
+      let behind = false;
+      const h = setup({}, { behind: () => behind });
+      const release = h.holdSlugWork();
+
+      const decision = h.engine.leaveRequested();
+      await flush();
+      behind = true;
+      await release();
+
+      await expect(decision).resolves.toBe('confirm');
+      expect(h.execute).not.toHaveBeenCalled();
+    });
+
     it('only lifts a conflict for a non-empty replacement collision token', async () => {
       const h = setup();
       void h.engine.dispatch('explicit');
