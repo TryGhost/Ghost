@@ -64,9 +64,11 @@ A fix that leaves a blocking finding unresolved goes back to whoever made it.
 **A rebase that leaves the PR's own changes as they were.** When the verdict is
 Ready and the branch is then rebased onto a newer base, confirm that:
 
-- the PR's diff against its base adds and removes the same lines before and
-  after the rebase. Compare the two diffs themselves: `git range-diff` leaves
-  out merge commits, so it can miss a changed conflict resolution;
+- the PR's diff against its base adds and removes the same lines, in the same
+  files and the same functions or sections, before and after the rebase. The
+  lines around a change may differ only because the new base changed them.
+  Compare the two diffs themselves: `git range-diff` leaves out merge commits,
+  so it can miss a changed conflict resolution;
 - the PR is verified again at the new head, and its description is still true
   of the code.
 
