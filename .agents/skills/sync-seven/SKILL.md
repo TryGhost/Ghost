@@ -118,16 +118,17 @@ progress there, do not push, clean up as step 8 says, and go to the
    git push --force-with-lease=seven:<old> origin HEAD:seven
    ```
 
-   The push prints a `Bypassed rule violations` notice for `seven`, naming its
-   rules: changes go through a pull request, and no force-push. That is
-   expected. The push succeeded if it exits 0 and prints
+   The push prints a `Bypassed rule violations` notice listing the rules on
+   `seven` that it bypassed, such as changes going through a pull request and
+   no force-push. That is expected, whichever rules it lists. The push
+   succeeded if it exits 0 and prints
    `+ <old>...<new> HEAD -> seven (forced update)`.
 
    A rejection that says `stale info` means `seven` moved after step 3: stop,
-   and the next run starts from the new `seven`. A rejection that names those
-   rules means the account running the skill may not bypass them: stop and
-   report that. Do not fetch and push again, and never push with `--force` or a
-   lease without the SHA.
+   and the next run starts from the new `seven`. A rejection that names a rule
+   on the branch means the account running the skill may not bypass it: stop
+   and report that. Do not fetch and push again, and never push with `--force`
+   or a lease without the SHA.
 
 8. **Clean up**, whether you pushed or stopped. Go back to the checkout you
    started in and run `git worktree remove --force ../sync-seven`.
