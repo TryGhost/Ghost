@@ -146,11 +146,15 @@ function postIncludes(request: AppRequest) {
   return undefined;
 }
 
-// A newsletter's member counts are member data, which no scope grants yet. `count.posts` is
-// allowed. BER-4141.
+// A newsletter's member counts are stats about members, so they need `post:read_stats`.
+// `count.posts` needs no scope. BER-4141.
 function newsletterIncludes(request: AppRequest) {
-  return isRoute(request, 'GET /newsletters')
-    ? holdIncludesToScopes(request, { 'count.posts': null })
+  return isRoute(request, 'GET /newsletters', 'GET /newsletters/:id')
+    ? holdIncludesToScopes(request, {
+        'count.posts': null,
+        'count.members': 'post:read_stats',
+        'count.active_members': 'post:read_stats',
+      })
     : undefined;
 }
 

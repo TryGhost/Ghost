@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
+import { newsletterSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/newsletters';
 import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
 import { withScopes } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/scope-groups';
 
@@ -42,5 +43,13 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert.deepEqual(count(holding('post:read_stats')), ['members', 'posts']);
       assert.deepEqual(count(staff), ['members', 'posts', 'tags']);
     });
+  });
+
+  it("merges a newsletter's member counts into its post count with post:read_stats", function () {
+    const count = (reader: Reader) => keysOf(newsletterSchema(reader).shape.count);
+
+    assert.deepEqual(count(holding()), ['posts']);
+    assert.deepEqual(count(holding('post:read_stats')), ['active_members', 'members', 'posts']);
+    assert.deepEqual(count(staff), ['active_members', 'members', 'posts']);
   });
 });
