@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { camelKeys } from '../../lib/case-keys';
+import { camelKeys } from '#support/objects';
 import { Attribution, AttributionColumns } from '../../lib/db-types/attribution';
-import { fitted } from '../../lib/db-types/text';
+import { fitted } from '#support/database';
 
 /** Stripe refuses a metadata value over 500 characters, so each is cut to fit. */
 const MetadataValue = fitted(500).optional();

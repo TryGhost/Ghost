@@ -24,6 +24,11 @@
       "source": "./src/logging/index.ts",
       "types": "./build/logging/index.d.ts",
       "default": "./build/logging/index.js"
+    },
+    "./metrics": {
+      "source": "./src/metrics/index.ts",
+      "types": "./build/metrics/index.d.ts",
+      "default": "./build/metrics/index.js"
     }
   },
   "scripts": {
@@ -37,7 +42,8 @@
   },
   "dependencies": {
     "@tryghost/errors": "catalog:",
-    "@tryghost/logging": "catalog:"
+    "@tryghost/logging": "catalog:",
+    "@tryghost/metrics": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

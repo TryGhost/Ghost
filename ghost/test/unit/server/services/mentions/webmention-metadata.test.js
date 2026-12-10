@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const { createLoggingFake } = require('../../../../utils/logging-utils');
 
 const oembed = require('../../../../../core/server/services/oembed').default;
 const WebmentionMetadata = require('../../../../../core/server/services/mentions/webmention-metadata');
@@ -9,6 +10,7 @@ describe('WebmentionMetadata', function () {
 
   beforeAll(async function () {
     await oembed.init({
+      logging: createLoggingFake(),
       adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
     });
     oembedService = oembed.service;

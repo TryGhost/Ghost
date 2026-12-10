@@ -16,7 +16,7 @@ on:
 env:
   FORCE_COLOR: 1
   HEAD_COMMIT: ${{ github.sha }}
-  NODE_VERSION: 26.14.0
+  NODE_VERSION: 26.15.0
   # Disable v8-compile-cache to prevent intermittent V8 deserializer crashes
   # when multiple parallel Nx workers race to read/write shared bytecode cache
   # files. The cache lives in /tmp and is discarded after each run anyway,
@@ -55,7 +55,8 @@ jobs:
       IS_SIX: ${{ github.ref == 'refs/heads/6.x' }}
       IS_SIX_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref == '6.x' }}
       # Runs that hold the Nx Cloud token run lint, typecheck, primary-Node unit
-      # tests and the Stripe fixture check on Nx Cloud workers (job_nx_cloud).
+      # tests and the Stripe fixture check (job_nx_cloud), and the apps' browser
+      # acceptance suites (job_nx_cloud_acceptance), on Nx Cloud workers.
       # Fork PRs, forks of this repo and the NX_CLOUD_WORKERS=false repository
       # variable keep them on GitHub runners.
       USE_NX_WORKERS: ${{ github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -191,6 +192,14 @@ jobs:
               - 'tools/scripts/lib/**'
               - 'tools/scripts/test/check-contracts.test.ts'
               - '.github/workflows/ci.yml'
+            # packages/ and contracts/ hold workspaces in Ghost's production
+            # closure that core leaves out; with core, job_pack's inputs.
+            pack:
+              - 'packages/**'
+              - 'contracts/**'
+              - '!**/test/**'
+              - '!**/*.md'
+              - '!**/*.mdx'
             core:
               - *shared
               - '!.github/CODEOWNERS'
@@ -295,7 +304,7 @@ jobs:
             e2e-better-auth:
               - *e2e_suite
               - 'ghost/core/server/auth/**'
-              - 'ghost/core/composition/better-auth.ts'
+              - 'ghost/core/legacy-registry/better-auth.ts'
               - 'ghost/bootstrap/better-auth.ts'
               - 'ghost/core/server/web/api/endpoints/admin/better-auth.ts'
               - 'clients/admin/src/auth/**'
@@ -362,7 +371,7 @@ jobs:
           FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
         run: |
           if [ "$FULL_MATRIX" = "true" ]; then
-            matrix="[\"${NODE_VERSION}\", \"22.23.5\", \"24.22.3\"]"
+            matrix="[\"${NODE_VERSION}\", \"22.24.0\", \"24.24.0\"]"
           else
             matrix="[\"${NODE_VERSION}\"]"
           fi
@@ -441,12 +450,17 @@ jobs:
             --withTarget test:acceptance \
             --projects 'tag:playwright' \
             --json)
-          # Split Admin across three runners; every other app keeps a single shard.
+          # Admin's suite is split four ways, as the test:acceptance:shard-*
+          # targets; every other app runs its test:acceptance target whole.
           PLAYWRIGHT_MATRIX=$(jq -c '[.[] | . as $app |
-            (if $app == "@tryghost/admin" then 3 else 1 end) as $total |
-            range(1; $total + 1) | {app: $app, shardIndex: ., shardTotal: $total}
+            (if $app == "@tryghost/admin" then 4 else 1 end) as $total |
+            range(1; $total + 1) | {
+              app: $app, shardIndex: ., shardTotal: $total,
+              target: (if $total > 1 then "test:acceptance:shard-\(.)" else "test:acceptance" end)
+            }
           ]' <<< "$PLAYWRIGHT_PROJECTS")
           echo "affected_playwright_matrix=$PLAYWRIGHT_MATRIX" >> "$GITHUB_OUTPUT"
+          echo "affected_playwright_projects_str=$(jq -r 'join(",")' <<< "$PLAYWRIGHT_PROJECTS")" >> "$GITHUB_OUTPUT"
 
           # Build the matrix for the continuous publish job (publish-manifest.json
           # packages affected in this run). Matrix context isn't available in a
@@ -496,6 +510,7 @@ jobs:
       unit_test_projects_str: ${{ steps.affected.outputs.unit_test_projects_str }}
       unit_test_node_projects_str: ${{ steps.affected.outputs.unit_test_node_projects_str }}
       affected_playwright_matrix: ${{ steps.affected.outputs.affected_playwright_matrix }}
+      affected_playwright_projects_str: ${{ steps.affected.outputs.affected_playwright_projects_str }}
       publish_matrix: ${{ steps.affected.outputs.publish_matrix }}
       cdn_aliases: ${{ steps.cdn_aliases.outputs.json }}
       changed_i18n_apps: ${{ steps.affected.outputs.affected_i18n_projects != '' }}
@@ -504,6 +519,7 @@ jobs:
       changed_service_inventory: ${{ steps.changed.outputs.service-inventory }}
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
       changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
+      changed_pack: ${{ steps.changed.outputs.pack }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
       # Single gate for the build lane, which builds and boots the images. True
       # for tags, or when a changed file could affect a running Ghost instance
@@ -1148,7 +1164,7 @@ jobs:
       - name: Start Nx Cloud workers
         continue-on-error: true
         timeout-minutes: 2
-        run: pnpm exec nx-cloud start-workers --forward-vars GHOST_UNIT_TEST_SEED
+        run: pnpm exec nx-cloud start-workers --workers default --forward-vars GHOST_UNIT_TEST_SEED
 
       # These run here, outside Nx, while the workers boot.
       - name: Lint with Oxlint
@@ -1164,9 +1180,12 @@ jobs:
       # coverage report as an Nx output, so it lands here even from a worker.
       # A failed task is not retried like job_unit-tests: it stops the workers,
       # and Nx Cloud rejects a rerun in the same execution.
-      # "Unable to complete a run." means Nx Cloud couldn't run the command at
-      # all, such as "no downstream controllers available for resource class":
-      # wait and try the workers again, then run the tasks on this runner.
+      # "Unable to complete a run." before "Distributed Execution Started" means
+      # Nx Cloud couldn't start the command, such as "no downstream controllers
+      # available for resource class": wait and try the workers again, then run
+      # the tasks on this runner. After it, "Workers were stopped due to an
+      # error" means a task failed, so no retry; any other cancellation, such as
+      # "One or more workflows failed", runs the tasks on this runner at once.
       # test:fixtures is job_stripe_fixtures' check.
       - name: Lint, typecheck and unit test projects
         env:
@@ -1182,7 +1201,8 @@ jobs:
               timeout 25m pnpm nx run-many "$@" 2>&1 | tee "$log"
               [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
               grep -q 'Unable to complete a run\.' "$log" || return 1
-              if [ "$wait" = local ]; then
+              grep -q 'Workers were stopped due to an error' "$log" && return 1
+              if [ "$wait" = local ] || grep -q 'Distributed Execution Started' "$log"; then
                 echo "::warning::Nx Cloud couldn't run nx run-many $*; running it on this runner"
                 NX_CLOUD_DISTRIBUTED_EXECUTION=false timeout 25m pnpm nx run-many "$@"
                 return
@@ -1506,7 +1526,8 @@ jobs:
     # are not starved on the default runner. See job_acceptance-tests above.
     runs-on: ${{ (github.repository_owner == 'TryGhost' && github.repository != 'TryGhost/Ghost' && matrix.app == '@tryghost/admin') && 'ubuntu-latest-4-cores' || 'ubuntu-latest' }}
     needs: [job_setup]
-    if: needs.job_setup.outputs.affected_playwright_matrix != '[]'
+    # job_nx_cloud_acceptance runs these on Nx Cloud workers when the run holds the token.
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && needs.job_setup.outputs.affected_playwright_matrix != '[]'
     name: App Playwright Acceptance Tests (${{ matrix.app }} ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
     strategy:
       fail-fast: false
@@ -1583,7 +1604,7 @@ jobs:
           path: ~/.cache/msttcorefonts
           key: msttcorefonts-ttf-v1
       - name: Run Playwright tests
-        run: pnpm nx run ${{ matrix.app }}:test:acceptance --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+        run: pnpm nx run ${{ matrix.app }}:${{ matrix.target }}
 
       - name: Get App Name
         if: always()
@@ -1611,15 +1632,15 @@ jobs:
           path: ${{ steps.app_name.outputs.root }}/playwright-report
           retention-days: 30
 
-      # Vitest Browser Mode apps (e.g. clients/admin) save failure screenshots
-      # into __screenshots__/ directories next to the specs, not a
-      # playwright-report; upload them so failures are debuggable from CI.
+      # Vitest 5 saves failure screenshots under its hidden artifact directory,
+      # not a playwright-report; upload them so failures are debuggable from CI.
       - name: Upload failure screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.app_name.outputs.name }}-failure-screenshots-${{ matrix.shardIndex }}
-          path: ${{ steps.app_name.outputs.root }}/**/__screenshots__/**
+          path: ${{ steps.app_name.outputs.root }}/.vitest/attachments/failure-screenshots
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 30
 
@@ -1629,7 +1650,7 @@ jobs:
         continue-on-error: true
         run: |
           node tools/scripts/ci/summarize-admin-acceptance.ts \
-            --report=clients/admin/test-results/acceptance.json \
+            --report=clients/admin/test-results/acceptance-${{ matrix.shardIndex }}.json \
             --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }} >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Admin acceptance results
@@ -1637,9 +1658,156 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: admin-acceptance-results-${{ matrix.shardIndex }}
-          path: clients/admin/test-results/acceptance.json
+          path: clients/admin/test-results/acceptance-${{ matrix.shardIndex }}.json
           if-no-files-found: ignore
           retention-days: 30
+
+      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          status: ${{ job.status }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # job_apps_acceptance-tests on Nx Cloud workers, for runs that hold the Nx
+  # Cloud token (see USE_NX_WORKERS in job_setup). Its own pool of browser
+  # workers, sized for the apps affected (.nx/pipelines/ci.yaml), so Admin's
+  # four shards each get a worker whatever size the job_nx_cloud pool is.
+  # Without workers the suites would run here, where no browsers are
+  # installed, so the job fails instead; NX_CLOUD_WORKERS=false moves them
+  # back to GitHub runners.
+  job_nx_cloud_acceptance:
+    runs-on: ubuntu-latest
+    needs: [job_setup]
+    if: needs.job_setup.outputs.use_nx_workers == 'true' && needs.job_setup.outputs.affected_playwright_projects_str != ''
+    name: App acceptance tests (Nx Cloud)
+    timeout-minutes: 40
+    env:
+      NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
+      # Its own CI Pipeline Execution, apart from job_setup's and job_nx_cloud's.
+      NX_CI_EXECUTION_ENV: nx-workers-acceptance
+      NX_CLOUD_ULTRACACHE_MODE: 'on'
+      PLAYWRIGHT_PROJECTS: ${{ needs.job_setup.outputs.affected_playwright_projects_str }}
+      FORCE_COLOR: 0
+      NX_SKIP_LOG_GROUPING: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # start-workers diffs HEAD~1 even for a fixed worker count.
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          install: 'false'
+
+      # Workers take about two minutes to boot, so they start before this
+      # job's own install, from the lockfile's Nx version.
+      - name: Start Nx Cloud workers
+        timeout-minutes: 2
+        run: |
+          NX_VERSION=$(sed -n 's/^  nx@\([0-9.]*\):$/\1/p' pnpm-lock.yaml)
+          if [[ ",${PLAYWRIGHT_PROJECTS}," == *",@tryghost/admin,"* ]]; then
+            WORKERS=acceptance
+          else
+            WORKERS=acceptance-apps
+          fi
+          pnpm --package="nx@${NX_VERSION}" dlx nx-cloud start-workers --workers "$WORKERS"
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          trust-lockfile: 'true'
+
+      # The suites run once, as on GitHub runners: a retry would hide a flaky
+      # spec, so a failed task is never run again. Admin's runs as its four
+      # shard targets, so each gets a worker.
+      # A worker's container reports the host's cores, so Playwright Test's
+      # "100%" of them would start 16 workers on 4 vCPUs: the Playwright Test
+      # suites get the 4 a GitHub runner gives them. Vitest's take no
+      # --workers flag. Admin's count comes from TEST_WORKERS_COUNT in
+      # .nx/pipelines/ci.yaml.
+      - name: Run app acceptance tests
+        run: |
+          pnpm nx graph --file="$RUNNER_TEMP/graph.json" > /dev/null
+
+          PW_APPS=
+          VITEST_APPS=
+          for app in ${PLAYWRIGHT_PROJECTS//,/ }; do
+            [ "$app" = '@tryghost/admin' ] && continue
+            root=$(jq -r --arg app "$app" '.graph.nodes[$app].data.root' "$RUNNER_TEMP/graph.json")
+            if jq -e '.scripts["test:acceptance"] | test("playwright test")' "$root/package.json" > /dev/null; then
+              PW_APPS+="${PW_APPS:+,}$app"
+            else
+              VITEST_APPS+="${VITEST_APPS:+,}$app"
+            fi
+          done
+
+          # Only a command Nx Cloud couldn't start is tried again (see
+          # job_nx_cloud). With no browsers on this runner there is no local
+          # fallback, so the waits are longer.
+          run_nx() {
+            local log
+            log=$(mktemp)
+            for wait in 60 180 300 none; do
+              timeout 30m pnpm nx run-many "$@" 2>&1 | tee "$log"
+              [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
+              grep -q 'Unable to complete a run\.' "$log" || return 1
+              grep -q 'Distributed Execution Started' "$log" && return 1
+              [ "$wait" = none ] && break
+              echo "::warning::Nx Cloud couldn't run nx run-many $*; trying again in ${wait}s"
+              sleep "$wait"
+            done
+            echo "::error::Nx Cloud couldn't run nx run-many $* after 4 tries"
+            return 1
+          }
+
+          pids=()
+          if [ -n "$PW_APPS" ]; then
+            run_nx -t test:acceptance -p "$PW_APPS" -- --workers=4 &
+            pids+=($!)
+          fi
+          if [ -n "$VITEST_APPS" ]; then
+            run_nx -t test:acceptance -p "$VITEST_APPS" &
+            pids+=($!)
+          fi
+          if [[ ",${PLAYWRIGHT_PROJECTS}," == *",@tryghost/admin,"* ]]; then
+            run_nx -t test:acceptance:shard-1 test:acceptance:shard-2 test:acceptance:shard-3 test:acceptance:shard-4 -p @tryghost/admin &
+            pids+=($!)
+          fi
+
+          status=0
+          for pid in "${pids[@]}"; do
+            wait "$pid" || status=1
+          done
+          exit "$status"
+
+      # The suites' reports, screenshots and Admin's JSON results are Nx
+      # outputs of their tasks, so they come back here from the workers.
+      - name: Upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-acceptance-reports
+          path: |
+            clients/*/playwright-report
+            koenig/*/playwright-report
+            clients/*/test-results
+            koenig/*/test-results
+            clients/*/test/**/__screenshots__/**
+            clients/admin/src/**/__screenshots__/**
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Summarize Admin acceptance results
+        if: always() && contains(format(',{0},', env.PLAYWRIGHT_PROJECTS), ',@tryghost/admin,')
+        # Reporting must not change the test step's result if the report is incomplete.
+        continue-on-error: true
+        run: |
+          for shard in 1 2 3 4; do
+            node tools/scripts/ci/summarize-admin-acceptance.ts \
+              --report="clients/admin/test-results/acceptance-${shard}.json" \
+              --shard="${shard}/4" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -1895,9 +2063,9 @@ jobs:
   job_pack:
     name: Build Ghost-CLI archive
     needs: [job_setup, job_build_admin]
-    # Same availability window as the rest of the build lane; feeds job_ghost-cli
-    # and (on tags) publish_ghost.
-    if: needs.job_setup.outputs.run_e2e == 'true'
+    # job_ghost-cli (core changes) and the tag release jobs read the archive.
+    # It also builds when the closure's other workspaces change (the pack filter).
+    if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true' || needs.job_setup.outputs.changed_pack == 'true')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -2501,16 +2669,15 @@ jobs:
   job_build_e2e_public_apps:
     name: Build E2E Public App Assets
     needs: [job_setup]
-    # Root of the build + browser-E2E lane (see run_e2e in job_setup).
-    # Public-app build verification and the gate for publish_continuous: the
-    # `pnpm --filter @tryghost/e2e build:apps` step below is exactly the
-    # `nx run-many --target=build --projects='tag:public-app'` build the publish flow
-    # requires. The E2E image builds its own copy (Dockerfile public-apps-build), so
-    # nothing waits on this job's output. Intentionally has no
+    # The gate for publish_continuous: the `pnpm --filter @tryghost/e2e build:apps`
+    # step below is exactly the `nx run-many --target=build --projects='tag:public-app'`
+    # build the publish flow requires. Pull requests skip it: job_docker's E2E image
+    # runs the same build (Dockerfile public-apps-build), and nothing waits on this
+    # job's output. Intentionally has no
     # `id-token: write` — PR-controlled code (nx build) must never execute in a job
     # that can mint an npm OIDC token; the publish flows (publish_ghost here, and
     # publish-packages.yml) hold the privileged path.
-    if: needs.job_setup.outputs.run_e2e == 'true'
+    if: needs.job_setup.outputs.run_e2e == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
@@ -2629,6 +2796,7 @@ jobs:
         job_better-auth-tests,
         job_legacy-tests,
         job_apps_acceptance-tests,
+        job_nx_cloud_acceptance,
         job_build_e2e_public_apps,
         job_e2e_tests,
         publish_continuous,

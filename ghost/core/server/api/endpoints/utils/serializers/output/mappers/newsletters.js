@@ -1,5 +1,5 @@
 const utils = require('../../../index');
-const { getSenderPolicy } = require('../../../../../../../composition/mail');
+const { getSenderPolicy } = require('../../../../../../../legacy-registry/mail');
 
 module.exports = (model, frame) => {
   const jsonModel = model.toJSON(frame.options);

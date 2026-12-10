@@ -24,6 +24,10 @@ describe('Permission migrations', function () {
       .filter((f) =>
         semver.gt(semver.coerce(f)!, semver.coerce(LAST_VERSION_WITH_PERMISSION_MIGRATIONS)!),
       );
+    // `next` holds the migrations that the next release moves into a numbered folder.
+    if (fs.existsSync(path.join(migrationsDir, 'next'))) {
+      newerFolders.push('next');
+    }
 
     const offenders = newerFolders.flatMap((folder) =>
       fs

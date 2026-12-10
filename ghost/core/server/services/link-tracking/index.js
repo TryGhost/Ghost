@@ -32,8 +32,8 @@ class LinkTrackingServiceWrapper {
   }
 
   async #initialise() {
-    // Reading the root before boot has initialized it throws its readiness error
-    const linkRedirection = require('../link-redirection').default;
+    // Reading the service before boot has initialized it throws the root's readiness error
+    const linkRedirectService = require('../link-redirection').default.service;
 
     // Wire up all the dependencies
     const models = require('../../models');
@@ -44,7 +44,7 @@ class LinkTrackingServiceWrapper {
 
     const postLinkRepository = new PostLinkRepository({
       LinkRedirect: models.Redirect,
-      linkRedirectRepository: linkRedirection.extras.linkRedirectRepository(),
+      linkRedirectService,
     });
 
     const linkClickRepository = new LinkClickRepository({
@@ -55,7 +55,7 @@ class LinkTrackingServiceWrapper {
     });
 
     const service = new LinkClickTrackingService({
-      linkRedirectService: linkRedirection.service,
+      linkRedirectService,
       linkClickRepository,
       postLinkRepository,
       DomainEvents,

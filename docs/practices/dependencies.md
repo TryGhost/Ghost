@@ -41,13 +41,13 @@ manager. Core reaches them one of two ways:
   argument, and later other entry points boot calls. The edge names what it
   uses as a `Pick` of that type and passes its components single values. See
   [what boot hands a root](../../ghost/core/server/services/README.md#what-boot-hands-a-root).
-- **Code that cannot take arguments yet reads through one bridge.** Models, API
-  validators and middleware import an accessor from `ghost/core/composition/`,
+- **Code that cannot take arguments yet reads through the legacy registry.** Models, API
+  validators and middleware import an accessor from `ghost/core/legacy-registry/`,
   such as `getAdapterManager()`, and call it when they use the instance. The
   files allowed to do so are recorded in the known-violations file. A new
   reader fails unless an entry is added, which CODEOWNERS reviews, and the list
   should only shrink. See
-  [the composition bridge](../../ghost/bootstrap/README.md#the-composition-bridge).
+  [the legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry).
 
 Core never imports `ghost/bootstrap/`. Bootstrap imports the types Core declares.
 
@@ -166,7 +166,6 @@ type is not a runtime dependency:
 - `service-dependencies`, `service-own-root` and `service-unresolved`;
 - `specialist-dependencies`;
 - `service-roots-in-services`;
-- `adapter-manager-re-export`;
 - `core-sharp-via-image-transform`;
 - `core-better-auth-via-subpaths`;
 - `public-apps-not-field-rules`;
@@ -191,29 +190,22 @@ A package that publishes type declarations and no JavaScript, such as
 type-only label. `typesOnlyPackages` in the config names these packages so the
 service rules skip them.
 
-The `composition-accessors` rule covers all of Ghost Core: no file other than
-`core/boot.js` imports `ghost/core/composition/`, except the file and accessor
-pairs recorded in `.dependency-cruiser-known-violations.json`. Outside Core,
-the test setup, `ghost/MigratorConfig.mts` and `gx repl` also register,
-because they load models without booting Ghost. `MigratorConfig.mts` registers
-only the adapter manager, because nothing `knex-migrator` runs checks a limit.
-The rule checks imports only, so it does not see code that reads the bridge's
-`globalThis` slot directly.
+The [legacy registry guide](../../ghost/bootstrap/README.md#the-legacy-registry)
+explains which Core imports `legacy-registry-accessors` rejects and how to
+retire a recorded reader.
+
+Each known-violations entry is transitional; the JSON file stays.
+Transitional: exists until its import is fixed. Delete when the scan no longer reports that pair.
 
 Shared modules under `ghost/shared/` have their own rules. The
 [application layers guide](../codebase/application-layers.md#checked-rules-and-review-judgments)
 states them and says which rule checks each.
 
-`pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, composition accessors, shared modules and
-imports of `core/server/services/adapter-manager`, which
-`adapter-manager-re-export` checks, code outside services is not checked by
-these rules yet. Apply the same rules when you change it.
+`pnpm gx services report` groups the remaining service violations by those
+decisions. The service allowlist does not classify every package Core imports.
+Outside services, rules such as `specialist-dependencies` still restrict
+particular imports; apply the [stateless rule](#import-only-what-is-stateless)
+by review where no check covers it.
 
-Framework code in `framework/` has its own rules: it depends on no Ghost code
-and no contract, Support does not depend on Foundation, and only Ghost's
-bootstrap and the adapter validation CLI import Foundation at runtime. The
-same scan checks them, including Support's stateless rule for the instances and
-I/O modules named here; see
-[`framework/README.md`](../../framework/README.md#checks) for the rules and for
-what is left to review.
+The [framework guide](../../framework/README.md#checks) describes the rules
+for Support and Foundation and what is left to review.

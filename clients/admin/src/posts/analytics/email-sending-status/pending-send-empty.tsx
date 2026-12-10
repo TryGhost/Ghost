@@ -28,7 +28,7 @@ const PendingSendEmpty = ({
 
   return (
     <EmptyIndicator
-      className="py-20"
+      className="py-20 analytics-phone:px-4 analytics-phone:py-12"
       description={newsletterDataHiddenReason === 'failed' ? failedDescription : description}
       title={newsletterDataHiddenReason === 'failed' ? failedTitle : title}
     >

@@ -13,7 +13,7 @@ import {
   type RequirementSettings,
 } from '@tryghost/checkout';
 import { toDatabaseDate } from '../../lib/db-types/date';
-import { DbJson } from '../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import type { SchemaTable } from '../../lib/db-types/tables';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 

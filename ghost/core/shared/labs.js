@@ -34,6 +34,7 @@ const GA_FEATURES = [
   'admin7EditorImprovements',
   'inAppSupport',
   'memberSegments',
+  'automationsLeadMagnets',
 ];
 
 // These features are considered publicly available and can be enabled/disabled by users
@@ -48,7 +49,6 @@ const PUBLIC_BETA_FEATURES = [
 // Which is only visible if the developer experiments flag is enabled
 const PRIVATE_FEATURES = [
   'automations',
-  'automationsLeadMagnets',
   'automationsSegments',
   'stripeAutomaticTax',
   'importMemberTier',

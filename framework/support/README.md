@@ -26,13 +26,18 @@ import `@tryghost/support` by name. `ghost/package.json` maps the alias to this
 package, so Node resolves it at runtime and TypeScript resolves it through the
 same package exports.
 
-| Category      | Exports                                                                                                  |
-| ------------- | -------------------------------------------------------------------------------------------------------- |
-| `async`       | `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`                              |
-| `collections` | `AutoFillingMap`                                                                                         |
-| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                   |
-| `service`     | `defineService()`; type `ServiceLifecycle`                                                               |
-| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()` |
+| Category      | Exports                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------ |
+| `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`               |
+| `collections` | `AutoFillingMap`                                                                                             |
+| `crypto`      | `timingSafeStringEqual()`                                                                                    |
+| `database`    | `DbJson()`, `DbBoolean`, `DbCount`, `getAffectedRows()`, `ObjectIdSchema`, `maxBytes()`, `fitted()`          |
+| `errors`      | `errify()`, `unreachable()`                                                                                  |
+| `memo`        | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
+| `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                       |
+| `objects`     | `camelKeys()`, `snakeKeys()`, `deepFreeze()`; types `CamelKeys`, `SnakeKeys`, `CamelToSnake`, `SnakeToCamel` |
+| `service`     | `defineService()`; type `ServiceLifecycle`                                                                   |
+| `time`        | `getUnixTime()`, `resolveTimeZone()`, `startOfLocalDay()`, `localDateOf()`, `addDays()`, `daysBetween()`     |
 
 ### Async
 
@@ -54,6 +59,9 @@ own. Errors from `fn` are swallowed.
 chains timers for dates beyond `setTimeout`'s limit of about 24.8 days. The
 caller builds the timer and owns it, so each timer's schedule is its own.
 
+`fireAndForget(fn)` calls `fn` and returns nothing. It discards what `fn`
+returns, and it swallows a thrown error or a rejected promise.
+
 ### Collections
 
 `new AutoFillingMap(compute)` is a `Map` whose `get(key)` computes and stores a
@@ -61,6 +69,85 @@ missing value with `compute(key)` on first use, like the
 `Map.prototype.getOrInsertComputed` proposal. It is otherwise a plain `Map`
 that its creator owns: `delete()` and `clear()` invalidate entries, and
 consumers can be typed as `ReadonlyMap`.
+
+### Crypto
+
+`timingSafeStringEqual(expected, provided)` compares a value the caller
+computed, such as an HMAC digest, with one from a request, without the time it
+takes revealing how much of it matched. A `provided` value that is not a
+string, such as a repeated query parameter that arrives as an array, never
+matches. Strings of different lengths return `false` at once: the values it
+is meant for have a fixed, public length.
+
+### Database
+
+Stateless helpers for values that go into and come out of database columns:
+[zod](https://zod.dev) codecs and checks, and a reader for the result of a raw
+`UPDATE` or `DELETE`. The category holds no connection: callers run their own queries and
+pass the values in.
+
+- `DbJson(schema)` is a codec for a column that holds JSON text. A read parses
+  the text and checks the value against `schema`; a write stores the value as
+  JSON text.
+- `DbBoolean` reads a boolean column as a boolean, whether the database returns
+  `0` and `1` or a boolean.
+- `DbCount` reads a count, such as the result of `COUNT(*)`, as a non-negative
+  safe integer, whether the database returns a number or a string of digits.
+- `getAffectedRows(result)` returns the affected-row count MySQL or SQLite
+  reports for a raw Knex `UPDATE` or `DELETE`. With the drivers' defaults, an
+  `UPDATE`'s count includes rows it matched but left unchanged.
+- `ObjectIdSchema` accepts a string that `bson-objectid` treats as a valid
+  ObjectId, such as one of Ghost's 24-character hexadecimal row IDs.
+- `maxBytes(bytes)` returns a check, for a schema's `refine`, that text is at
+  most `bytes` bytes of UTF-8. MySQL limits a `TEXT` column by bytes, not
+  characters.
+- `fitted(length)` is a codec that cuts text to `length` Unicode code points
+  when it is read and when it is written. It is for text from outside Ghost,
+  such as from a browser or Stripe, that nobody can shorten before Ghost saves
+  it.
+
+### Errors
+
+`errify(value)` turns a caught value into an `Error`. It returns an `Error` as
+it is, gives `null` and `undefined` an `Error` with an empty message, and wraps
+any other value in a new `Error` whose message comes from the value's `message`
+property or its string form. A value whose property reads or string conversion
+throw can make `errify` throw too.
+
+`unreachable(value, what)` is for a value its type rules out, such as in the
+`default` case of a `switch` that handles every member of a union. The call
+only compiles while `value` is `never`, so a `switch` that misses a member of
+the union fails to compile. At runtime it throws an `InternalServerError` that
+names `what` and shows the value. If showing the value throws, that error is
+thrown instead.
+
+### Memo
+
+`memoize(compute, key, { max })` memoizes a pure function of immutable
+arguments against the string `key(...args)` returns. It keeps at most `max`
+entries, a positive integer, and evicts the least recently used. Entries never
+expire, a throwing `compute` is not stored, and an `undefined` result is
+recomputed on each call. `reset()` on the result empties it. It is not a cache
+for values derived from state that changes: it has no invalidation.
+
+### Objects
+
+`camelKeys(row)` and `snakeKeys(model)` copy an object's own enumerable
+string-keyed properties into a new object, renaming each key between
+`snake_case` and `camelCase`. Values are copied by reference, not converted.
+They rename by ASCII letters: `camelKeys()` replaces an underscore followed by
+a lowercase ASCII letter with that letter in upper case, and `snakeKeys()`
+replaces an uppercase ASCII letter with an underscore and that letter in lower
+case.
+
+The `CamelKeys<T>` and `SnakeKeys<T>` types, built on `SnakeToCamel` and
+`CamelToSnake`, type the result and keep each value's type. For keys outside
+those rules, such as a digit after an underscore or a non-ASCII letter, the
+types can differ from the runtime keys.
+
+`deepFreeze(value)` freezes a plain-data tree in place and returns it typed
+read-only. A subtree that is already frozen is left as it is, children
+included.
 
 ### Time
 
@@ -279,6 +366,8 @@ has a `stop()` that does nothing. Background job registration is not a hook
 `defineService` provides.
 
 #### Transitional extras
+
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code) for when to remove these helpers.
 
 An optional third argument preserves helpers that still accompany a service
 root:

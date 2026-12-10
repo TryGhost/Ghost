@@ -40,7 +40,8 @@ function betterAuthDependencies(): CreateAuthDeps {
       userVerification: spamPrevention.userVerification,
       verificationEmail: spamPrevention.verificationEmail,
     },
-    // The legacy reset email and token, until the reset flow moves (plan Phase 2)
+    // Transitional: exists until the reset flow moves to Better Auth.
+    // Delete when that flow handles the reset email and token itself.
     async sendPasswordResetEmail(email) {
       const passwordreset = require('../core/server/auth/passwordreset').default;
       const api = require('../core/server/api').endpoints;
@@ -68,8 +69,8 @@ function betterAuthDependencies(): CreateAuthDeps {
 }
 
 /**
- * Starts Better Auth and returns its instance, which boot registers with Core's
- * bridge. `core/boot.js` calls it in initCore, after settings, which hold the
+ * Starts Better Auth and returns its instance, which boot registers with the
+ * legacy registry. `core/boot.js` calls it in initCore, after settings, which hold the
  * session secret, and only under `auth:engine: better-auth`; under legacy
  * nothing loads Better Auth.
  *
@@ -78,6 +79,8 @@ function betterAuthDependencies(): CreateAuthDeps {
  * A failed setup fails boot.
  */
 export function startBetterAuth(): Promise<GhostAuth> {
+  // Transitional: exists until the Better Auth shared module moves to ghost/shared/ (PLA-704).
+  // Delete when bootstrap can import the module from there instead of Core.
   const module = ((globalThis as ModuleSlot)[moduleKey] ??=
     require('../core/server/auth/better-auth').betterAuth as BetterAuthModule);
   return module.start(betterAuthDependencies());

@@ -1,5 +1,5 @@
 import type { Frame } from '@tryghost/api-framework';
-import { getLimitService } from '../../../../../../composition/limits';
+import { getLimitService } from '../../../../../../legacy-registry/limits';
 
 type UploadFrame = Frame & { file: { size: number } };
 

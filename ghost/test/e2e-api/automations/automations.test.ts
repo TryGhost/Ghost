@@ -9,7 +9,7 @@ import DomainEvents from '@tryghost/domain-events';
 import * as db from '../../../core/server/data/db';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
-import adapterManager from '../../../core/server/services/adapter-manager';
+import { getAdapterManager } from '../../../core/legacy-registry/adapter-manager';
 import { getSignedAdminToken } from '../../../core/server/adapters/scheduling/utils';
 // @ts-expect-error This module lacks type definitions.
 import mailService from '../../../core/server/lib/mail';
@@ -237,7 +237,7 @@ describe('automations', function () {
 
   beforeEach(async function () {
     mockManager.mockLabsEnabled('automations');
-    const schedulerAdapter = adapterManager.getAdapter('scheduling');
+    const schedulerAdapter = getAdapterManager().getAdapter('scheduling');
     sinon.stub(schedulerAdapter, 'schedule');
     assert('_pingUrl' in schedulerAdapter);
     sinon.stub(schedulerAdapter, '_pingUrl');

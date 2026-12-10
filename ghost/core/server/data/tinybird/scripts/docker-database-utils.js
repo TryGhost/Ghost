@@ -52,6 +52,9 @@ class DockerDatabaseUtils {
           user: this.options.user,
           password: this.options.password,
           database: this.options.database,
+          // local dev MySQL over plain TCP; an explicit Ghost setting still wins
+          allowPublicKeyRetrieval:
+            process.env.database__connection__allowPublicKeyRetrieval ?? true,
         },
         pool: { min: 0, max: 5 },
       });

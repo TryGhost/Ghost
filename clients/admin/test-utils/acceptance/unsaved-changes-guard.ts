@@ -19,8 +19,7 @@
  * window.history.back();
  * ```
  *
- * The fake API drops MSW's own `beforeunload` teardown so the probe can't stop
- * it (see startFakeApi).
+ * MSW 3 tears down on `pagehide`, so this probe leaves the fake API running.
  */
 export function unsavedChangesGuarded(): boolean {
   const probe = new Event('beforeunload', { cancelable: true });

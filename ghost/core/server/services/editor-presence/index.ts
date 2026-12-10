@@ -23,9 +23,11 @@ function isRedisBacked(cache: unknown): cache is RedisBackedCache {
 
 export default defineService(
   'Editor Presence',
-  ({ adapterManager }: Pick<SiteDependencies, 'adapterManager'>) => {
-    const logging = require('@tryghost/logging');
-    const metrics = require('@tryghost/metrics');
+  ({
+    adapterManager,
+    logging,
+    metrics,
+  }: Pick<SiteDependencies, 'adapterManager' | 'logging' | 'metrics'>) => {
     const labs = require('../../../shared/labs');
 
     const cache = adapterManager.getAdapter('cache:presence');

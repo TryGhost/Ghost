@@ -166,6 +166,8 @@ the allowlist remain in `.dependency-cruiser.cjs`. The shared runner in
 and scans Core, apps, `framework/` and `contracts/` once for both reports and
 `ci/check-boundaries.ts`.
 The checker rejects new violations and stale entries; reports retain all findings.
+For each entry: Transitional: exists until its import is fixed. Delete when the
+scan no longer reports that pair. Keep the file. See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
 The runner reads from the scan's report which TypeScript compiler Dependency
 Cruiser loaded and fails if it had none: without it the scan skips TypeScript
 files or reads type-only imports as ordinary ones, and reports different

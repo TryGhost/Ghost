@@ -1,12 +1,12 @@
-import logging from '@tryghost/logging';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { TierRequirements } from './requirements';
 
 // Publishes the API and the cached tiers behind it together. The repository loads the tiers the
 // first time one is read or saved, so building this reads nothing. Test fixtures reload the
 // repository after inserting products. Boot sets up the custom fields services first, as tier
 // requirements read which ports are bound to a custom field, and which field each names.
-export default defineService('Tiers', () => {
+export default defineService('Tiers', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const DomainEvents = require('@tryghost/domain-events');
   const { knex } = require('../../data/db');
   const models = require('../../models');

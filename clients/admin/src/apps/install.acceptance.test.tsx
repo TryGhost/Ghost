@@ -127,32 +127,32 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
     const dialog = appsScreen.installDialog();
-    await expect.element(dialog).toHaveTextContent('Podcast');
-    await expect.element(dialog).toHaveTextContent('Publish episodes and embed players.');
+    await expect.element(dialog).toMatchTextContent('Podcast');
+    await expect.element(dialog).toMatchTextContent('Publish episodes and embed players.');
     // Who made it, which nothing checks, so it's marked as unverified.
-    await expect.element(dialog).toHaveTextContent('By Example Audio');
+    await expect.element(dialog).toMatchTextContent('By Example Audio');
     await expect
       .element(appsScreen.unverifiedDeveloperBadge())
-      .toHaveTextContent('Unverified developer');
+      .toMatchTextContent('Unverified developer');
     await expect
       .element(dialog.getByRole('link', { name: 'Example Audio', exact: true }))
       .toHaveAttribute('href', 'https://example.com/');
     await expect.element(appsScreen.developmentBadge()).not.toBeInTheDocument();
     await expect
       .element(appsScreen.accessIndicator())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Make sure you trust Example Audio. Ghost does not review apps such as Podcast. Only install apps from developers you trust.',
       );
     // One line per resource the app declares, in Ghost's words.
     await expect(appsScreen.accessItems()).toHaveCount(2);
     await expect
       .element(appsScreen.accessItems().first())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Posts and pagesList, search and read every post and page, drafts included.Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
       );
     await expect
       .element(appsScreen.accessItems().nth(1))
-      .toHaveTextContent('TagsList and search tags.');
+      .toMatchTextContent('TagsList and search tags.');
     // Where the app's data goes closes the box, but isn't one of the permissions.
     await expect(
       appsScreen.accessIndicator().getByRole('listitem').filter({ hasText: 'Data accessed by' }),
@@ -161,10 +161,10 @@ describe('Installing an app', () => {
     await expect(appsScreen.capabilities()).toHaveCount(1);
     await expect
       .element(appsScreen.capabilities().first())
-      .toHaveTextContent('A dedicated page in Admin');
+      .toMatchTextContent('A dedicated page in Admin');
     await expect
       .element(appsScreen.accessIndicator().getByTestId('app-data-accessed-by'))
-      .toHaveTextContent(/Data accessed by\s*podcast\.example\.com/);
+      .toMatchTextContent(/Data accessed by\s*podcast\.example\.com/);
     expect(previewApi.requests.map(({ body }) => body)).toEqual([
       { app_installation_previews: [{ manifest_url: MANIFEST_URL }] },
     ]);
@@ -183,7 +183,7 @@ describe('Installing an app', () => {
     await appsScreen.sidebarLink().click();
     await expect.poll(currentRoute).toBe('/apps');
     await expect(appsScreen.rows()).toHaveCount(1);
-    await expect.element(appsScreen.row('Podcast')).toHaveTextContent('Example Audio');
+    await expect.element(appsScreen.row('Podcast')).toMatchTextContent('Example Audio');
   });
 
   it('keeps the review open until Ghost has answered the install', async () => {
@@ -226,7 +226,7 @@ describe('Installing an app', () => {
     // Whatever it asks for, Ghost hasn't reviewed it.
     await expect
       .element(appsScreen.accessIndicator())
-      .toHaveTextContent('Only install apps from developers you trust.');
+      .toMatchTextContent('Only install apps from developers you trust.');
     await expect(appsScreen.accessItems()).toHaveCount(0);
   });
 
@@ -257,13 +257,13 @@ describe('Installing an app', () => {
     await expect(appsScreen.newAccess()).toHaveCount(1);
     await expect
       .element(appsScreen.newAccess())
-      .toHaveTextContent('Edit, publish and email posts and pages');
+      .toMatchTextContent('Edit, publish and email posts and pages');
     await expect
       .element(appsScreen.removedAccess())
-      .toHaveTextContent('No longer requiresTiersList your tiers and their prices.');
+      .toMatchTextContent('No longer requiresTiersList your tiers and their prices.');
     // Access isn't repeated among the field-by-field changes.
     await expect(appsScreen.changes()).toHaveCount(1);
-    await expect.element(appsScreen.changes()).toHaveTextContent('Install link');
+    await expect.element(appsScreen.changes()).toMatchTextContent('Install link');
   });
 
   it('shows the app’s own icon from the copy Ghost would store, never from the app', async () => {
@@ -310,7 +310,7 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.dataAccessedBy())
-      .toHaveTextContent(/Data accessed by\s*my-app\.localhost:5173/);
+      .toMatchTextContent(/Data accessed by\s*my-app\.localhost:5173/);
     await expect.element(appsScreen.developmentBadge()).not.toBeInTheDocument();
   });
 
@@ -330,8 +330,8 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Podcasts');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Podcasts');
 
     await appsScreen.installButton().click();
 
@@ -377,23 +377,23 @@ describe('Installing an app', () => {
       .toBeVisible();
     await expect
       .element(appsScreen.accessIndicator())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Make sure you trust Podcast Network. Ghost does not review apps such as Podcasts. Only approve changes from developers you trust.',
       );
     // Every changed field is shown, including the description that needs no approval on its own.
     await expect(appsScreen.changes()).toHaveCount(4);
     await expect
       .element(appsScreen.changes().nth(0))
-      .toHaveTextContent('NameWas: PodcastNow: Podcasts');
+      .toMatchTextContent('NameWas: PodcastNow: Podcasts');
     await expect
       .element(appsScreen.changes().nth(1))
-      .toHaveTextContent('DescriptionWas: Publish episodes and embed players.Now: New words.');
+      .toMatchTextContent('DescriptionWas: Publish episodes and embed players.Now: New words.');
     await expect
       .element(appsScreen.changes().nth(2))
-      .toHaveTextContent('DeveloperWas: Example AudioNow: Podcast Network');
+      .toMatchTextContent('DeveloperWas: Example AudioNow: Podcast Network');
     await expect
       .element(appsScreen.changes().nth(3))
-      .toHaveTextContent(`Install linkWas: ${PREVIOUS_URL}Now: ${MANIFEST_URL}`);
+      .toMatchTextContent(`Install linkWas: ${PREVIOUS_URL}Now: ${MANIFEST_URL}`);
 
     await appsScreen.approveChangesButton().click();
 
@@ -435,10 +435,10 @@ describe('Installing an app', () => {
     await expect(appsScreen.changes()).toHaveCount(2);
     await expect
       .element(appsScreen.changes().first())
-      .toHaveTextContent(`Install linkWas: ${MANIFEST_URL}Now: ${elsewhere}`);
+      .toMatchTextContent(`Install linkWas: ${MANIFEST_URL}Now: ${elsewhere}`);
     await expect
       .element(appsScreen.changes().nth(1))
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Page in AdminWas: https://podcast.example.com/adminNow: https://audio.example.org/admin',
       );
 
@@ -463,10 +463,10 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Can’t install this app');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Can’t install this app');
     await expect
       .element(appsScreen.installDialog())
-      .toHaveTextContent('doesn’t come from the same developer');
+      .toMatchTextContent('doesn’t come from the same developer');
     await expect.element(appsScreen.approveChangesButton()).not.toBeInTheDocument();
     await expect.element(appsScreen.installButton()).not.toBeInTheDocument();
     await expect.element(appsScreen.tryAgainButton()).not.toBeInTheDocument();
@@ -488,10 +488,10 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Can’t install this app');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Can’t install this app');
     await expect
       .element(appsScreen.unconfirmed())
-      .toHaveTextContent('The signature was not made with backend_key');
+      .toMatchTextContent('The signature was not made with backend_key');
     // The server's own sentence starts what it says, so the dialog doesn't say it again.
     expect(
       appsScreen
@@ -519,7 +519,9 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('didn’t answer as expected');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('didn’t answer as expected');
     await appsScreen.tryAgainButton().click();
 
     await expect.element(appsScreen.installButton()).toBeVisible();
@@ -541,8 +543,8 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.problems())
-      .toHaveTextContent('The app’s details aren’t signed');
-    await expect.element(appsScreen.problems()).toHaveTextContent('flattened JWS');
+      .toMatchTextContent('The app’s details aren’t signed');
+    await expect.element(appsScreen.problems()).toMatchTextContent('flattened JWS');
   });
 
   // The app's page starts a session, which reviews what waits for approval.
@@ -566,7 +568,7 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
     const dialog = appsScreen.installDialog();
-    await expect.element(dialog).toHaveTextContent('Podcast is already installed');
+    await expect.element(dialog).toMatchTextContent('Podcast is already installed');
     await expect.element(appsScreen.approveChangesButton()).not.toBeInTheDocument();
     await appsScreen.openButton().click();
 
@@ -597,7 +599,7 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.installDialog())
-      .toHaveTextContent('Podcast is already installed');
+      .toMatchTextContent('Podcast is already installed');
     await expect.element(appsScreen.openButton()).toBeVisible();
     // Nothing is left to review, so nothing says to review it again.
     await expect.element(appsScreen.notice()).not.toBeInTheDocument();
@@ -641,10 +643,10 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await expect
       .element(appsScreen.changes().filter({ hasText: 'Install link' }))
-      .toHaveTextContent(`Was: https://new.example.com/ghost-app.jsonNow: ${MANIFEST_URL}`);
+      .toMatchTextContent(`Was: https://new.example.com/ghost-app.jsonNow: ${MANIFEST_URL}`);
     expect(previewApi.requests).toHaveLength(1);
     expect(approveApi.requests).toHaveLength(1);
   });
@@ -669,7 +671,7 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     expect(previews).toBe(2);
   });
 
@@ -687,7 +689,7 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.approveChangesButton().click();
 
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await expect.element(appsScreen.installButton()).toBeVisible();
   });
 
@@ -717,9 +719,9 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.installDialog())
-      .toHaveTextContent('Couldn’t approve the changes');
-    await expect.element(appsScreen.installDialog()).not.toHaveTextContent('install');
-    await expect.element(appsScreen.problems()).toHaveTextContent('Expected an https URL');
+      .toMatchTextContent('Couldn’t approve the changes');
+    await expect.element(appsScreen.installDialog()).not.toMatchTextContent('install');
+    await expect.element(appsScreen.problems()).toMatchTextContent('Expected an https URL');
   });
 
   it('keeps the notice on the review when trying again after confirming fails', async () => {
@@ -748,17 +750,21 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     await appsScreen.installButton().click();
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
 
     await appsScreen.tryAgainButton().click();
 
     // While it installs again, the review is back with its notice.
     await expect.poll(() => attempts).toBe(3);
-    await expect.element(appsScreen.notice()).toHaveTextContent('has changed since you opened it');
+    await expect.element(appsScreen.notice()).toMatchTextContent('has changed since you opened it');
     finishRetry();
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
   });
 
   it('reviews another app from its own link after an install failed, rather than offering the retry', async () => {
@@ -780,10 +786,12 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
     window.location.hash = `#/apps/install?manifest=${encodeURIComponent(otherUrl)}`;
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Notes');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Notes');
     await expect.element(appsScreen.installButton()).toBeVisible();
   });
 
@@ -809,13 +817,15 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE, { labs });
     await appsScreen.installButton().click();
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t install this app');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t install this app');
     await appsScreen.tryAgainButton().click();
 
     // While it installs again, the review stays on screen as it did the first time.
     await expect.poll(() => installApi.requests.length).toBe(2);
     await expect.element(appsScreen.installButton()).toBeDisabled();
-    await expect.element(appsScreen.installDialog()).not.toHaveTextContent('Loading app details');
+    await expect.element(appsScreen.installDialog()).not.toMatchTextContent('Loading app details');
     finishRetry();
 
     await expect.poll(currentRoute).toBe('/apps/installation-1');
@@ -829,9 +839,11 @@ describe('Installing an app', () => {
 
     await renderAdminApp('/apps/install', { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t load app details');
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('doesn’t say which app');
-    await expect.element(appsScreen.installDialog()).not.toHaveTextContent('developer');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t load app details');
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('doesn’t say which app');
+    await expect.element(appsScreen.installDialog()).not.toMatchTextContent('developer');
     await expect(appsScreen.problems()).toHaveCount(0);
     expect(previewApi.requests).toHaveLength(0);
   });
@@ -850,10 +862,12 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t load app details');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t load app details');
     await expect
       .element(appsScreen.problems())
-      .toHaveTextContent('Expected a lowercase reverse-domain ID');
+      .toMatchTextContent('Expected a lowercase reverse-domain ID');
     await appsScreen.okButton().click();
 
     await expect.poll(currentRoute).toBe('/apps');
@@ -877,9 +891,13 @@ describe('Installing an app', () => {
 
     await renderAdminApp(INSTALL_ROUTE, { labs });
 
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('Couldn’t load app details');
-    await expect.element(appsScreen.installDialog()).toHaveTextContent('didn’t answer as expected');
-    await expect.element(appsScreen.unreachable()).toHaveTextContent('answered with HTTP 503');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('Couldn’t load app details');
+    await expect
+      .element(appsScreen.installDialog())
+      .toMatchTextContent('didn’t answer as expected');
+    await expect.element(appsScreen.unreachable()).toMatchTextContent('answered with HTTP 503');
     await appsScreen.tryAgainButton().click();
 
     await expect.element(appsScreen.installButton()).toBeVisible();
@@ -894,7 +912,7 @@ describe('Installing an app', () => {
 
     await expect
       .element(appsScreen.notAllowedDialog())
-      .toHaveTextContent('Only the site owner and administrators can install apps');
+      .toMatchTextContent('Only the site owner and administrators can install apps');
     await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
     await appsScreen.okButton().click();
 

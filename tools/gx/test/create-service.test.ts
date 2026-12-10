@@ -282,11 +282,6 @@ test('generated output passes real lint, boundary and inventory checks with no r
     '.dependency-cruiser.cjs',
     'tools/scripts/ci/service-dependency-resolver.mjs',
     'ghost/core/site-dependencies.ts',
-    // SiteDependencies names the limits and mail modules' types.
-    'ghost/shared/limits/index.ts',
-    'ghost/shared/limits/load-host-limits.ts',
-    'ghost/shared/mail/index.ts',
-    'ghost/shared/mail/sender-policy.ts',
     'ghost/eslint.config.mjs',
     'ghost/package.json',
     'ghost/tsconfig.json',
@@ -296,6 +291,8 @@ test('generated output passes real lint, boundary and inventory checks with no r
   ]) {
     copy(root, file);
   }
+  // SiteDependencies names every shared module's type, so copy them all.
+  cpSync(path.join(repo, 'ghost/shared'), path.join(root, 'ghost/shared'), { recursive: true });
   cpSync(path.join(repo, 'tools/configs/oxlint'), path.join(root, 'tools/configs/oxlint'), {
     recursive: true,
     filter: (source) => !source.includes('node_modules'),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import fs from 'fs-extra';
 import type LocalStorageBaseClass from '../../../../../core/server/adapters/storage/LocalStorageBase';
-import type adapterManagerInstance from '../../../../../core/server/services/adapter-manager';
+import type { GhostAdapterManager } from '../../../../../core/site-dependencies';
 
 // Vitest resolves `import` through Vite's SSR module runner and `require`
 // through Node's CJS cache, so the same first-party module loaded both ways
@@ -10,8 +10,8 @@ import type adapterManagerInstance from '../../../../../core/server/services/ada
 // the base classes it compares them against have to come from that same graph —
 // an imported StorageBase/LocalStorageBase would fail every `instanceof` check.
 const { StorageBase } = require('ghost-storage-base');
-const adapterManager: typeof adapterManagerInstance =
-  require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager: GhostAdapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const LocalStorageBase: typeof LocalStorageBaseClass =
   require('../../../../../core/server/adapters/storage/LocalStorageBase').default;
 const configUtils = require('../../../../utils/config-utils');

@@ -29,7 +29,7 @@ it('says the segments could not be loaded, rather than that the segment is gone,
   });
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
 
-  await expect.element(page.getByTestId('segment-title')).toHaveTextContent('VIPs');
+  await expect.element(page.getByTestId('segment-title')).toMatchTextContent('VIPs');
 });
 
 it('shows the breadcrumb above a large name that wraps beside the buttons (Admin 7 design)', async () => {
@@ -46,7 +46,7 @@ it('shows the breadcrumb above a large name that wraps beside the buttons (Admin
 
   const title = page.getByRole('heading', { level: 1 });
   const search = page.getByRole('button', { name: 'Search members', exact: true });
-  await expect.element(title).toHaveTextContent(`${name} 1`);
+  await expect.element(title).toMatchTextContent(`${name} 1`);
   await expect.element(search).toBeVisible();
 
   const breadcrumb = page.getByRole('navigation', { name: 'breadcrumb' });
