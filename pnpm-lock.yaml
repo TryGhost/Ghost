@@ -4548,9 +4548,6 @@ importers:
       lodash:
         specifier: 'catalog:'
         version: 4.18.1
-      semver:
-        specifier: 'catalog:'
-        version: 7.8.6
     devDependencies:
       '@internal/cfg-eslint':
         specifier: workspace:*

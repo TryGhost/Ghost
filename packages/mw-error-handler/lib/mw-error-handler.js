@@ -1,6 +1,5 @@
 const _ = require('lodash');
 const path = require('path');
-const semver = require('semver');
 const debug = require('@tryghost/debug')('error-handler');
 const errors = require('@tryghost/errors');
 const { prepareStackForUser } = require('@tryghost/errors').utils;
@@ -12,19 +11,6 @@ const messages = {
   invalidValue: 'Invalid value',
   pageNotFound: 'Page not found',
   resourceNotFound: 'Resource not found',
-  methodNotAcceptableVersionAhead: {
-    message: 'Request could not be served, the endpoint was not found.',
-    context:
-      'Provided client accept-version {acceptVersion} is ahead of current Ghost version {ghostVersion}.',
-    help: 'Try upgrading your Ghost install.',
-  },
-  methodNotAcceptableVersionBehind: {
-    message: 'Request could not be served, the endpoint was not found.',
-    context:
-      'Provided client accept-version {acceptVersion} is behind current Ghost version {ghostVersion}.',
-    help: 'Try upgrading your Ghost API client.',
-  },
-  badVersion: 'Requested version is not supported.',
   actions: {
     images: {
       upload: 'upload image',
@@ -243,50 +229,6 @@ const prepareUserMessage = function prepareUserMessage(err, req) {
 };
 
 module.exports.resourceNotFound = function resourceNotFound(req, res, next) {
-  if (req?.headers?.['accept-version'] && res.locals?.safeVersion) {
-    // Protect against invalid `Accept-Version` headers
-    const acceptVersionSemver = semver.coerce(req.headers['accept-version']);
-    if (!acceptVersionSemver) {
-      return next(
-        new errors.BadRequestError({
-          message: tpl(messages.badVersion),
-        }),
-      );
-    }
-
-    if (semver.compare(acceptVersionSemver, semver.coerce(res.locals.safeVersion)) !== 0) {
-      const versionComparison = semver.compare(
-        acceptVersionSemver,
-        semver.coerce(res.locals.safeVersion),
-      );
-
-      let notAcceptableError;
-      if (versionComparison === 1) {
-        notAcceptableError = new errors.RequestNotAcceptableError({
-          message: tpl(messages.methodNotAcceptableVersionAhead.message),
-          context: tpl(messages.methodNotAcceptableVersionAhead.context, {
-            acceptVersion: req.headers['accept-version'],
-            ghostVersion: `v${res.locals.safeVersion}`,
-          }),
-          help: tpl(messages.methodNotAcceptableVersionAhead.help),
-          code: 'UPDATE_GHOST',
-        });
-      } else {
-        notAcceptableError = new errors.RequestNotAcceptableError({
-          message: tpl(messages.methodNotAcceptableVersionBehind.message),
-          context: tpl(messages.methodNotAcceptableVersionBehind.context, {
-            acceptVersion: req.headers['accept-version'],
-            ghostVersion: `v${res.locals.safeVersion}`,
-          }),
-          help: tpl(messages.methodNotAcceptableVersionBehind.help),
-          code: 'UPDATE_CLIENT',
-        });
-      }
-
-      return next(notAcceptableError);
-    }
-  }
-
   next(new errors.NotFoundError({ message: tpl(messages.resourceNotFound) }));
 };
 
