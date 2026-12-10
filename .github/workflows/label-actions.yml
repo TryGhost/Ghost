@@ -18,4 +18,4 @@ jobs:
     runs-on: ubuntu-slim
     if: github.repository_owner == 'TryGhost'
     steps:
-      - uses: tryghost/actions/actions/label-actions@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/label-actions@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
