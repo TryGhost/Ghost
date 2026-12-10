@@ -206,7 +206,7 @@
     "juice": "catalog:",
     "knex": "catalog:",
     "knex-migrator": "catalog:",
-    "leaky-bucket": "2.2.0",
+    "leaky-bucket": "4.1.4",
     "lodash": "catalog:",
     "lru-cache": "catalog:",
     "luxon": "3.7.2",
