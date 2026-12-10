@@ -398,6 +398,8 @@ export class Channel {
     if (!isRecord(place)) {
       throw invalidArgument(ARGUMENT_MESSAGES.place);
     }
+    // Before the feature check, which would otherwise answer an ended session's call as
+    // unsupported: every call rejects with the session's end, as `#call` makes the others.
     if (this.#ended) {
       throw this.#ended;
     }
