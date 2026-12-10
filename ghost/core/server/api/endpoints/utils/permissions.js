@@ -44,7 +44,8 @@ const permissionKey = (apiConfig) =>
 /**
  * @description Handle requests, which need authentication.
  *
- * @param {Object} apiConfig - Docname & method of API ctrl
+ * @param {Object} apiConfig - Docname & method of API ctrl, or the ones its `permissions` names
+ * in their place, and `bodyName`, the controller's own docName
  * @param {import('@tryghost/api-framework').Frame} frame
  * @return {Promise}
  */
@@ -63,9 +64,13 @@ const nonePublicAuth = async (apiConfig, frame) => {
     permissionIdentifier = apiConfig.identifier(frame);
   }
 
+  // The body sits under the controller's own docName, whichever name the check is made under
+  const bodyName = apiConfig.bodyName ?? apiConfig.docName;
+  const hasBody = () => _.has(frame, `data.[${bodyName}][0]`);
+
   let unsafeAttrObject =
-    apiConfig.unsafeAttrs && _.has(frame, `data.[${apiConfig.docName}][0]`)
-      ? _.pick(frame.data[apiConfig.docName][0], apiConfig.unsafeAttrs)
+    apiConfig.unsafeAttrs && hasBody()
+      ? _.pick(frame.data[bodyName][0], apiConfig.unsafeAttrs)
       : {};
 
   if (apiConfig.unsafeAttrsObject) {
@@ -91,11 +96,8 @@ const nonePublicAuth = async (apiConfig, frame) => {
      * TODO: This is currently only needed because of the posts model and the contributor role. Once we extend the
      * contributor role to be able to edit existing tags, this concept can be removed.
      */
-    if (result && result.excludedAttrs && _.has(frame, `data.[${apiConfig.docName}][0]`)) {
-      frame.data[apiConfig.docName][0] = _.omit(
-        frame.data[apiConfig.docName][0],
-        result.excludedAttrs,
-      );
+    if (result && result.excludedAttrs && hasBody()) {
+      frame.data[bodyName][0] = _.omit(frame.data[bodyName][0], result.excludedAttrs);
     }
   } catch (err) {
     if (err instanceof errors.NoPermissionError) {

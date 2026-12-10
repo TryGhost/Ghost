@@ -93,6 +93,20 @@ The count of a tag's or a staff user's posts, `count.posts`, covers drafts,
 scheduled posts and pages. A scoped principal without `post:browse` receives
 the count of published posts instead, as the Content API returns it.
 
+Four more finer scopes split a post or page write: `post:set_status`,
+`post:send_newsletter`, `post:set_access` and `post:set_authors`. Which of
+them a write needs depends on what it would change, so no route names them.
+The post `permissible` hook hands the request's fields and the stored post to
+`policy/post-writes.ts`, which returns the refusal of the first one the
+principal's scopes lack. A write that sends a post back as it is stored needs
+none of them:
+
+| What the write would change                      | Finer scope       |
+| ------------------------------------------------ | ----------------- |
+| The status: publishing, scheduling, unpublishing | `post:set_status` |
+| The date of a scheduled post                     | `post:set_status` |
+| A new post that is anything but a draft          | `post:set_status` |
+
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.
 

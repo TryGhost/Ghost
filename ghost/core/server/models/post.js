@@ -20,6 +20,7 @@ const { Newsletter } = require('./newsletter');
 const { BadRequestError } = require('@tryghost/errors');
 const { mobiledocToLexical } = require('@tryghost/kg-converters');
 const { setIsRoles } = require('./role-utils');
+const { postWriteRefusal } = require('../auth/policy/post-writes');
 const { filterNamesSegment } = require('../services/segments/models');
 const { segmentSlugsIn } = require('../services/segments/expansion');
 const { PostsMeta } = require('./posts-meta');
@@ -89,6 +90,15 @@ const postsByDefault = defaultTo(({ context }) => {
 });
 
 let Post;
+
+/**
+ * Whether a write's `published_at` stores a date other than `stored`. The two are compared as
+ * the save writes the column, to the second.
+ */
+function changesPublishedAt(sent, stored) {
+  const column = (date) => Post.prototype.fixDatesWhenSave({ published_at: date }).published_at;
+  return sent !== undefined && column(sent) !== column(stored);
+}
 
 Post = ghostBookshelf.Model.extend(
   {
@@ -1565,6 +1575,20 @@ Post = ghostBookshelf.Model.extend(
       const isEdit = action === 'edit';
       const isAdd = action === 'add';
       const isDestroy = action === 'destroy';
+
+      if (isEdit || isAdd) {
+        const refusal = postWriteRefusal(context.principal, () => ({
+          attrs: unsafeAttrs,
+          stored: isEdit ? { status: postModel.get('status') } : undefined,
+          changesPublishedAt: changesPublishedAt(
+            unsafeAttrs.published_at,
+            isEdit ? postModel.get('published_at') : null,
+          ),
+        }));
+        if (refusal) {
+          throw refusal;
+        }
+      }
 
       if (getLimitService().isLimited('members')) {
         // You can't publish a post if you're over your member limit

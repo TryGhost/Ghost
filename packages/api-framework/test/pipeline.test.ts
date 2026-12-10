@@ -313,6 +313,7 @@ describe('Pipeline', function () {
           assert.equal(
             apiUtils.permissions.handle.calledWith(
               {
+                bodyName: 'posts',
                 docName: 'posts',
                 unsafeAttrs: ['test'],
               },
@@ -321,6 +322,24 @@ describe('Pipeline', function () {
             true,
           );
         });
+      });
+
+      it("keeps the controller's docName as bodyName when the check names another", async function () {
+        const handle = sinon.stub().resolves();
+        const frame = new shared.Frame();
+
+        await shared.pipeline.STAGES.permissions(
+          { permissions: { handle } },
+          { docName: 'pages', method: 'edit' },
+          { permissions: { docName: 'posts', unsafeAttrs: ['test'] } },
+          frame,
+        );
+
+        sinon.assert.calledOnceWithExactly(
+          handle,
+          { bodyName: 'pages', docName: 'posts', method: 'edit', unsafeAttrs: ['test'] },
+          frame,
+        );
       });
 
       it('runs permission before hook', function () {
