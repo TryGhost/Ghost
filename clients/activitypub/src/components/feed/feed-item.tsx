@@ -1,5 +1,5 @@
 import FeedItemMenu from './feed-item-menu';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityPubAttachment,
   ActorProperties,
@@ -616,12 +616,18 @@ const FeedItem: React.FC<FeedItemProps> = ({
   const hashtagsSupported = useHashtagSupportForUser();
   const getHashtagHref = useHashtagHref();
 
-  // Notes from a site without a tag page for a hashtag carry it as plain text
-  const formatContent = (content: string) =>
-    openLinksInNewTab(
-      hashtagsSupported && object?.type === 'Note' ? linkHashtagsInText(content, getHashtagHref) : content,
-      { keepHashtagLinks: hashtagsSupported },
-    );
+  // Linking hashtags and rewriting links parses the HTML, so it only reruns
+  // when the content or the hashtag support changes instead of on every render
+  const objectContent = object?.content || '';
+  const isNote = object?.type === 'Note';
+  const formattedContent = useMemo(
+    () =>
+      openLinksInNewTab(
+        hashtagsSupported && isNote ? linkHashtagsInText(objectContent, getHashtagHref) : objectContent,
+        { keepHashtagLinks: hashtagsSupported },
+      ),
+    [getHashtagHref, hashtagsSupported, isNote, objectContent],
+  );
 
   const {
     contentWarning,
@@ -814,9 +820,7 @@ const FeedItem: React.FC<FeedItemProps> = ({
           {!isLoading ? (
             <div
               dangerouslySetInnerHTML={{
-                __html: sanitizeHtml(
-                  formatContent(object.content || '') ?? '',
-                ),
+                __html: sanitizeHtml(formattedContent),
               }}
               ref={contentRef}
               onClick={(e) => {
@@ -1249,9 +1253,7 @@ const FeedItem: React.FC<FeedItemProps> = ({
                       ) : (
                         <div
                           dangerouslySetInnerHTML={{
-                            __html: sanitizeHtml(
-                              formatContent(object.content || '') ?? '',
-                            ),
+                            __html: sanitizeHtml(formattedContent),
                           }}
                           ref={contentRef}
                           className="ap-note-content break-anywhere tracking-[-0.006em] text-pretty text-gray-900 dark:text-gray-300 [&_p+p]:mt-3"
