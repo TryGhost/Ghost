@@ -16,7 +16,7 @@ function createBackgroundHarness(
   const updateCheck = { scheduleJobs: sinon.stub().resolves() };
   const tinybirdSync = { scheduleJob: sinon.stub().resolves() };
   const milestones = { initAndRun: sinon.stub() };
-  const signingKeys = { extras: { scheduleCheckJob: sinon.stub().resolves() } };
+  const signingKeys = { service: { scheduleCheckJob: sinon.stub().resolves() } };
   const authCleanup = { scheduleClearExpiredJob: sinon.stub().resolves() };
   const stripeJobs = { schedulePendingCheckoutsCleanupJob: sinon.stub().resolves() };
   const giftJobs = {
@@ -87,7 +87,7 @@ const isolatedSteps: [string, (boot: BackgroundHarness) => sinon.SinonStub][] = 
     (boot) => boot.memberJobs.scheduleExpiredCompCleanupJob,
   ],
   ['expired auth row cleanup scheduling', (boot) => boot.authCleanup.scheduleClearExpiredJob],
-  ['signing-key check scheduling', (boot) => boot.signingKeys.extras.scheduleCheckJob],
+  ['signing-key check scheduling', (boot) => boot.signingKeys.service.scheduleCheckJob],
   [
     'pending checkout cleanup scheduling',
     (boot) => boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
@@ -108,7 +108,7 @@ function backgroundSteps(boot: BackgroundHarness): sinon.SinonStub[] {
     boot.giftJobs.scheduleGiftReminderJob,
     boot.memberJobs.scheduleTokenCleanupJob,
     boot.memberJobs.scheduleExpiredCompCleanupJob,
-    boot.signingKeys.extras.scheduleCheckJob,
+    boot.signingKeys.service.scheduleCheckJob,
     boot.authCleanup.scheduleClearExpiredJob,
     boot.stripeJobs.schedulePendingCheckoutsCleanupJob,
     boot.emailAnalyticsJobs.scheduleRecurringJobs,
@@ -174,13 +174,13 @@ it('leaves interrupted newsletter sends to the jobs outbox when it keeps jobs un
 it('awaits signing-key job registration before later background work using the shared jobs instance', async function () {
   const boot = createBackgroundHarness();
   const ready = Promise.withResolvers<void>();
-  boot.signingKeys.extras.scheduleCheckJob.returns(ready.promise);
+  boot.signingKeys.service.scheduleCheckJob.returns(ready.promise);
   const startup = boot.init();
 
   try {
     await setImmediate();
     sinon.assert.calledOnceWithExactly(
-      boot.signingKeys.extras.scheduleCheckJob,
+      boot.signingKeys.service.scheduleCheckJob,
       sinon.match.same(boot.jobsInstance),
     );
     sinon.assert.notCalled(boot.emailAnalyticsJobs.scheduleRecurringJobs);
@@ -209,12 +209,12 @@ it('awaits signing-key job registration before later background work using the s
 it('logs signing-key job registration failures and continues background startup', async function () {
   const boot = createBackgroundHarness();
   const failure = new Error('signing-key job registration failed');
-  boot.signingKeys.extras.scheduleCheckJob.rejects(failure);
+  boot.signingKeys.service.scheduleCheckJob.rejects(failure);
 
   await boot.init();
 
   sinon.assert.calledOnceWithExactly(
-    boot.signingKeys.extras.scheduleCheckJob,
+    boot.signingKeys.service.scheduleCheckJob,
     sinon.match.same(boot.jobsInstance),
   );
   sinon.assert.calledOnceWithExactly(boot.logging.error, failure);
