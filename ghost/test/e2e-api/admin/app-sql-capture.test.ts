@@ -80,12 +80,13 @@ describe.skipIf(!isBetterAuth || !REPORT)('What Ghost reads to answer an app', f
         const include = includesFor(route);
         const url = include.length ? `${request.path}?include=${include}` : request.path;
         const token = await tokenFor(scopes);
+        let status = 0;
         const statements = await captureStatements(knex(), async () => {
           let call = agent[request.method](url).header('Authorization', token);
           if (request.body) {
             call = call.body(request.body);
           }
-          await call;
+          status = (await call).statusCode;
         });
         const { canRead } = readsFor(scopes);
         const byTable = new Map<
@@ -129,7 +130,7 @@ describe.skipIf(!isBetterAuth || !REPORT)('What Ghost reads to answer an app', f
           '',
           `## ${route} — ${scopes.length > 3 ? 'every app scope' : scopes.join(' ') || 'no scope'}`,
           '',
-          `${statements.length} statements.`,
+          `Status ${status}, ${statements.length} statements.`,
           '',
           '| Table | Statements | Columns | Hidden |',
           '| --- | --- | --- | --- |',

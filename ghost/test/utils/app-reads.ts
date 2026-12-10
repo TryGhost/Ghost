@@ -12,12 +12,12 @@ import { insertTestInstallation, issueTestAppToken } from './app-installations';
  * Every other column in the schema is hidden, so a column added to the schema is hidden until
  * this says otherwise. A scope missing here opens nothing to a reader.
  */
-interface Reads {
+type Reads = {
   /** Columns the scope opens, by table. `'*'` opens every column of the table. */
   columns: Record<string, readonly string[] | '*'>;
   /** Tables the scope lets a reader count rows of, through a relation or a count. */
   rows: readonly string[];
-}
+};
 
 // A staff user as anyone may see them on the site, as the author of a post
 const PUBLIC_AUTHOR = [
@@ -199,7 +199,7 @@ export const OUT_OF_TEST = new Set([
 
 export type TableName = keyof typeof schema;
 
-export interface Column {
+export type Column = {
   table: TableName;
   column: string;
   type: string;
@@ -207,7 +207,7 @@ export interface Column {
   nullable: boolean;
   unique: boolean;
   isIn?: readonly string[];
-}
+};
 
 type ColumnDefinition = {
   type: string;
@@ -600,16 +600,16 @@ export function readsIn(sql: string) {
 }
 
 /** A column a statement reads, with its table's alias resolved. */
-export interface ColumnRead {
+export type ColumnRead = {
   table: string;
   column: string;
-}
+};
 
 /** A filter or order key a route accepts, and the columns Ghost reads to apply it. */
-export interface QueryKey {
+export type QueryKey = {
   key: string;
   reads: ColumnRead[];
-}
+};
 
 /**
  * Each time a statement names a column: each `table`.`column`, through its aliases, and each
