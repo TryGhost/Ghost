@@ -2,16 +2,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagPicker } from './tag-picker';
 
+const tag = (id: string, name: string) => ({ id, name, slug: id, visibility: 'public' });
+
 vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
-  useBrowseTags: () => ({
-    data: {
-      tags: [
-        { id: 'news', name: 'News', slug: 'news', visibility: 'public' },
-        { id: 'sport', name: 'Sport', slug: 'sport', visibility: 'public' },
-      ],
-    },
-    isFetching: false,
-  }),
+  useBrowseTags: ({ searchParams }: { searchParams: { filter?: string } }) => {
+    // A site where the first page of names containing "news" runs out before "News".
+    if (searchParams.filter === "tags.name:~'news'") {
+      return {
+        data: { tags: [tag('ace', 'ACE Newspaper Awards'), tag('alder', 'Aldershot News')] },
+      };
+    }
+    if (searchParams.filter === "tags.name:~^'news'") {
+      return { data: { tags: [tag('news', 'News'), tag('newsletter', 'Newsletter')] } };
+    }
+    return { data: { tags: [tag('news', 'News'), tag('sport', 'Sport')] }, isFetching: false };
+  },
 }));
 
 const scrollIntoView = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
@@ -86,6 +91,22 @@ describe('TagPicker composition', () => {
 
     expect(onAdd).not.toHaveBeenCalled();
     expect(input).toHaveValue('日本');
+  });
+});
+
+describe('TagPicker search', () => {
+  it('lists the exact name first even when the contains search has not reached it', async () => {
+    const { input } = renderPicker();
+    fireEvent.change(input, { target: { value: 'news' } });
+
+    await waitFor(() =>
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'News',
+        'Newsletter',
+        'ACE Newspaper Awards',
+        'Aldershot News',
+      ]),
+    );
   });
 });
 

@@ -6,7 +6,7 @@ import {
   normalizeTagName,
   removeTag,
   sameTag,
-  sortTagsByName,
+  rankTags,
   tagKey,
 } from './tag-selection';
 
@@ -90,11 +90,31 @@ describe('removeTag', () => {
   });
 });
 
-describe('sortTagsByName', () => {
+describe('rankTags', () => {
   it('files an internal tag under its letters rather than above every name', () => {
-    const sorted = sortTagsByName([{ name: 'Apple' }, { name: '#Bees' }, { name: 'Cider' }]);
+    const sorted = rankTags([{ name: 'Apple' }, { name: '#Bees' }, { name: 'Cider' }], '');
 
     expect(sorted.map((tag) => tag.name)).toEqual(['Apple', '#Bees', 'Cider']);
+  });
+
+  it('puts the exact name first, then names starting with the term, then the rest', () => {
+    const ranked = rankTags(
+      [
+        { id: 'a', name: 'ACE Newspaper Awards' },
+        { id: 'b', name: 'Newsletter' },
+        { id: 'c', name: 'Aldershot News' },
+        { id: 'd', name: 'news' },
+        { id: 'b', name: 'Newsletter' },
+      ],
+      'News',
+    );
+
+    expect(ranked.map((tag) => tag.name)).toEqual([
+      'news',
+      'Newsletter',
+      'ACE Newspaper Awards',
+      'Aldershot News',
+    ]);
   });
 });
 

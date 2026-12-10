@@ -9,7 +9,7 @@ import {
   isInternalTag,
   normalizeTagName,
   sameTag,
-  sortTagsByName,
+  rankTags,
   tagKey,
   tagName,
   type PickedTag,
@@ -18,6 +18,7 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 250;
 const TAG_PAGE_LIMIT = '100';
+const PREFIX_LIMIT = '20';
 
 interface TagPickerProps {
   selected: ReadonlyArray<TagLike>;
@@ -83,10 +84,24 @@ export function TagPicker({
       ...(debouncedTerm ? { filter: `tags.name:~${escapeNqlString(debouncedTerm)}` } : {}),
     },
   });
-  const tags = data?.tags ?? [];
+  // The search above lists names that contain the term A to Z, so on a site with
+  // many tags an exact match can sit pages down. Names that start with the term
+  // put it first, so one small page of them always carries it.
+  const { data: prefixData, isFetching: isFetchingPrefix } = useBrowseTags({
+    filter: {},
+    enabled: debouncedTerm !== '' && (!deferSearch || open),
+    defaultErrorHandler,
+    requestOptions,
+    searchParams: {
+      limit: PREFIX_LIMIT,
+      order: 'name asc',
+      filter: `tags.name:~^${escapeNqlString(debouncedTerm)}`,
+    },
+  });
+  const tags = rankTags([...(prefixData?.tags ?? []), ...(data?.tags ?? [])], debouncedTerm);
   // Held back until the server has answered for what is typed, or a term still
   // being searched would offer to create a tag that already exists.
-  const searchSettled = !isFetching && term === debouncedTerm;
+  const searchSettled = !isFetching && !isFetchingPrefix && term === debouncedTerm;
 
   const handleSearchChange = useCallback(
     (value: string) => {
@@ -132,7 +147,7 @@ export function TagPicker({
       matches={(tag, typed) => tagName(tag).toLowerCase().includes(typed.toLowerCase())}
       maxLength={maxLength}
       normalizeTerm={normalizeTagName}
-      options={sortTagsByName(tags)}
+      options={tags}
       placeholder="Select or enter tags..."
       renderOption={(tag, { chosen }) => (
         <>
