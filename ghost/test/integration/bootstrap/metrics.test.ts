@@ -33,6 +33,13 @@ function compose(args: string[], cwd = ghostRoot) {
 }
 
 describe('Bootstrap metrics composition', function () {
+  // Started once, by the first case that compares against this start in ghost/.
+  let fromGhost: ReturnType<typeof compose> | undefined;
+  function composeFromGhost() {
+    fromGhost ??= compose(['transport']);
+    return fromGhost;
+  }
+
   it('gives legacy imports and the tracer one instance, configured as the legacy import built it', function () {
     const result = compose([]);
 
@@ -47,7 +54,7 @@ describe('Bootstrap metrics composition', function () {
   });
 
   it('builds a configured transport as the legacy import built it', function () {
-    const result = compose(['transport']);
+    const result = composeFromGhost();
 
     assert.equal(result.legacyIsProvided, true);
     assert.deepEqual(result.provided, compose(['transport', 'reference']).provided);
@@ -67,7 +74,7 @@ describe('Bootstrap metrics composition', function () {
 
       assert.equal(result.legacyIsProvided, true);
       assert.deepEqual(result.provided, compose(['transport', 'reference'], install).provided);
-      assert.deepEqual(result.provided, compose(['transport']).provided);
+      assert.deepEqual(result.provided, composeFromGhost().provided);
     } finally {
       rmSync(install, { recursive: true, force: true });
     }
@@ -89,11 +96,11 @@ describe('Bootstrap metrics composition', function () {
     // Only `metadata.version` differs from a start in ghost/: @tryghost/version
     // reads the process root's package.json.
     function assertBuiltFromGhostLoggingrc(provided: { metadata: { version?: string } }) {
-      const fromGhost = compose(['transport']).provided;
+      const expected = composeFromGhost().provided;
       assert.equal(provided.metadata.version, '1.0.0');
       assert.deepEqual(
         { ...provided, metadata: { ...provided.metadata, version: undefined } },
-        { ...fromGhost, metadata: { ...fromGhost.metadata, version: undefined } },
+        { ...expected, metadata: { ...expected.metadata, version: undefined } },
       );
     }
 
