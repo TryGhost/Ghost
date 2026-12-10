@@ -19,6 +19,7 @@ on:
       - '**.html'
       - '**.hbs'
       - '**/tsconfig*.json'
+      - '**/jsconfig*.json'
       - '.github/workflows/**'
       - '.github/actions/**'
       - '.github/codeql/**'
@@ -57,7 +58,7 @@ jobs:
           build-mode: none
           config-file: ./.github/codeql/codeql-config.yml
 
-      # Default setup's category, so existing alerts and dismissals carry over.
+      # Same category as default setup's analyses.
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           category: /language:${{ matrix.language }}
