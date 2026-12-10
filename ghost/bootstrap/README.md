@@ -147,13 +147,15 @@ that is the same `loggingrc.js`.
 
 [`prometheus.ts`](prometheus.ts) builds Ghost's Prometheus client from
 `@tryghost/prometheus-metrics` directly; Foundation has no factory for it.
-`providePrometheusClient()` returns `null` unless `prometheus:enabled` is set.
-When it is, it builds the client from `prometheus:pushgateway` and starts it
-the first time it is called, and returns the same client on every later call
-in the process. `core/boot.js` calls it through `composition` in step 1,
-passes the client to email analytics through `initServices`, instruments Knex
-with it after `initCore` and stops it when the server shuts down. `site` has no
-key for it.
+`providePrometheusClient()` reads `prometheus:enabled` on every call and
+returns `null` when it is not set. The first call with it set builds the
+client from `prometheus:pushgateway` and starts it, and every later call with
+it set returns the same client. The client lives on `globalThis` under a
+`Symbol.for` key, so a source and a compiled copy of the module return the same
+client and register its metrics once. `core/boot.js` calls it through
+`composition` in step 1, passes the client to email analytics through
+`initServices`, instruments Knex with it after `initCore` and stops it when the
+server shuts down. `site` has no key for it.
 
 ## Adapters
 
