@@ -11,8 +11,8 @@ import { postTierGroups } from './tiers';
 import { userGroups } from './users';
 
 /**
- * Returns a post revision with its author. A scope unlocks the same author fields on a revision as
- * on the post.
+ * Returns a post revision with its author. The author follows the same scope rules as a post's
+ * author, but never has `url`.
  */
 function revisionSchema(reader: Reader): z.ZodObject {
   const user = userGroups(reader);

@@ -46,7 +46,8 @@ function reporting(schema: z.core.$ZodType): z.core.$ZodType {
 }
 
 /**
- * Returns `value` without the keys its schema doesn't declare, at every depth.
+ * Returns `value` without the keys that a strict object in its schema doesn't declare, at every
+ * depth. A report-only object keeps such a key and reports it. A loose object keeps it.
  *
  * - `value` is never changed, so one cached response can be stripped for each reader. An object
  *   or array that loses a key is copied, with its keys in the same order. Everything else is

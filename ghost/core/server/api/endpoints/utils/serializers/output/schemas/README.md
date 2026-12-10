@@ -11,9 +11,10 @@ This guide uses two names for who reads a response:
   token, an integration key or the Content API.
 
 A schema for one resource is called a record. Posts, pages, users, tags,
-tiers, newsletters, emails, generated slugs and the site have records so far,
-and a record applies wherever its resource appears in a response. What
-happens to a field that its record doesn't declare depends on the reader:
+tiers, newsletters, emails, generated slugs and the site have records so far.
+A record applies wherever its resource appears under a root key that the
+response schema declares. What happens to a field that its record doesn't
+declare depends on the reader:
 
 | Record             | Scoped reader | Unlimited reader                                                   |
 | ------------------ | ------------- | ------------------------------------------------------------------ |
@@ -123,8 +124,9 @@ unlimited scopes.
 
 ## Scope groups
 
-The record for a reader is built from scope groups. Each resource has a
-function that returns its `ScopeGroups`:
+The record for a reader is built from scope groups. A resource whose fields
+depend on scopes has a function that returns its `ScopeGroups`. The site and
+generated slugs have none, and their schema functions return the record:
 
 - `always` has the fields every reader of the record receives.
 - `scopes` maps a scope to the fields that scope adds.
@@ -190,13 +192,15 @@ or newsletter when it is a relation on a post:
 - the rest of its `always` fields require `read` on its resource;
 - its other groups still require their own scopes.
 
-Loading a related record reads that record, so `browse` on its resource is
-not enough, and a relation never requires it. Without the `read` scope a
-relation is returned with only those three fields, whether Ghost includes it
-by default or the caller asks for it with `include`.
+A relation requires `read` on its resource, never `browse`, because loading a
+related record is a read. Without the `read` scope a relation is returned
+with those three fields and the fields of any other group the reader's scopes
+add, such as a newsletter's member counts with `post:read_stats`. This is the
+same whether Ghost includes the relation by default or the caller asks for it
+with `include`.
 
-A revision's author is built the same way, so a scope unlocks the same author
-fields on a revision as on the post.
+A revision's author follows the same scope rules as a post's author. It never
+has `url`, which only the users serialiser adds.
 
 ### Finer scopes
 
@@ -239,8 +243,10 @@ Two root keys are declared without a record and returned unchanged:
 
 ### The strip
 
-`stripToSchema` returns the response without the keys the schema doesn't
-declare, at every depth.
+`stripToSchema` returns the response without the keys that a strict object
+in the schema doesn't declare, at every depth. A
+[report-only](#report-only-records) object keeps such a key and reports it,
+and the loose root of an unlimited reader keeps it.
 
 - It uses only the schema's structure and never validates a value, so a value
   of an unexpected type is returned as it is, never as an error.
@@ -296,7 +302,7 @@ A report has a different effect in each environment:
 - In development and tests it throws, so the record is fixed before the field
   ships.
 - Anywhere else, production included, the field is kept and a warning is
-  logged once per field per process:
+  logged once per API and field per process:
 
 ```text
 The admin API response field tags[].a_new_column is missing from its record

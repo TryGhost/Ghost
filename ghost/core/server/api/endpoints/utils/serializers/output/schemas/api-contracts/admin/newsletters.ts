@@ -45,7 +45,7 @@ export const record = contentNewsletters.record.extend({
 /** How many members a newsletter has, and how many of them are active. */
 export const memberCounts = z.strictObject({ members: count, active_members: count });
 
-/** The newsletter record returned for the given `include`. `count` has the counts it names. */
+/** The newsletter record returned for the given `include`. `count` has each count it names. */
 export const recordFor = (include: readonly string[]) => {
   const counts = include.filter((name) => name.startsWith('count.'));
 
