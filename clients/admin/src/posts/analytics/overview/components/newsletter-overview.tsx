@@ -1,3 +1,10 @@
+import {
+  AnalyticsDataList as DataList,
+  AnalyticsDataListBar as DataListBar,
+  AnalyticsDataListRow as DataListRow,
+  AnalyticsDataListItemContent as DataListItemContent,
+  AnalyticsDataListItemValue as DataListItemValue,
+} from '@/shared/analytics/compact-data-list';
 import React, { useMemo } from 'react';
 import PendingSendEmpty from '@/posts/analytics/email-sending-status/pending-send-empty';
 import {
@@ -8,15 +15,10 @@ import {
   CardHeader,
   CardTitle,
   type ChartConfig,
-  DataList,
-  DataListBar,
-  DataListBody,
-  DataListItemContent,
-  DataListItemValue,
   DataListItemValueAbs,
   DataListItemValuePerc,
-  DataListRow,
   Separator,
+  DataListBody,
 } from '@tryghost/shade/components';
 import { HTable } from '@tryghost/shade/primitives';
 import { KpiCardHeader, KpiCardHeaderLabel, KpiCardHeaderValue } from '@tryghost/shade/patterns';
@@ -97,7 +99,7 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
   return (
     <Card className={`group/datalist overflow-hidden ${fullWidth && 'col-span-2'}`}>
       <div className="relative flex items-center justify-between gap-6">
-        <CardHeader>
+        <CardHeader className="analytics-phone:p-4">
           <CardTitle className="flex items-center gap-1.5 text-lg">
             <LucideIcon.Mail size={16} strokeWidth={1.5} />
             Newsletter performance
@@ -105,7 +107,7 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
         </CardHeader>
         {!isNewsletterDataHidden && (
           <Button
-            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-300 group-hover/datalist:translate-x-0 group-hover/datalist:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100"
+            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-300 group-hover/datalist:translate-x-0 group-hover/datalist:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
             size="sm"
             variant="subtle"
             onClick={() => {
@@ -117,20 +119,20 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
         )}
       </div>
       {isNewsletterStatsLoading ? (
-        <CardContent>
+        <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
           <div className="mx-auto flex min-h-[250px] items-center justify-center xl:size-full">
             <BarChartLoadingIndicator />
           </div>
         </CardContent>
       ) : (
-        <CardContent>
+        <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
           <PendingSendEmpty
             className={cn(fullWidth && 'grid gap-6 md:grid-cols-2 md:gap-0')}
             description="You'll see opens and clicks here once it finishes"
             title="Your newsletter is being sent"
           >
             <div className={cn(fullWidth && 'md:border-r md:pr-6')}>
-              <div className="grid grid-cols-2 gap-6">
+              <div className="grid grid-cols-2 gap-6 analytics-phone:gap-4">
                 <KpiCardHeader className="group relative flex grow flex-row items-start justify-between gap-5 border-none px-0 pt-0">
                   <div className="flex grow flex-col gap-1.5 border-none pb-0">
                     <KpiCardHeaderLabel color="var(--chart-blue)">Open rate</KpiCardHeaderLabel>
@@ -155,7 +157,7 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
                 </KpiCardHeader>
               </div>
               {!fullWidth && <Separator />}
-              <div className="mx-auto my-6 h-[240px]">
+              <div className="mx-auto my-6 h-[240px] analytics-phone:my-4">
                 <NewsletterRadialChart
                   className="pointer-events-none aspect-square h-[240px]"
                   config={commonChartConfig}
@@ -222,7 +224,7 @@ const NewsletterOverview: React.FC<NewsletterOverviewProps> = ({
                     </DataListBody>
                   </DataList>
                 ) : (
-                  <div className="py-20 text-center text-sm text-muted-foreground">
+                  <div className="py-20 text-center text-sm text-muted-foreground analytics-phone:px-4 analytics-phone:py-12">
                     You have no links in your post.
                   </div>
                 )}

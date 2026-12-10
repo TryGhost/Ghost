@@ -20,11 +20,6 @@ const features: Feature[] = [
     flag: 'automations',
   },
   {
-    title: 'Automations lead magnets',
-    description: '"Label added" automation trigger.',
-    flag: 'automationsLeadMagnets',
-  },
-  {
     title: 'Automations segments',
     description: 'Use member segments in automations.',
     flag: 'automationsSegments',
@@ -124,12 +119,6 @@ const features: Feature[] = [
     description:
       'Connect Stripe through account.ghost.org, which sends the connection back to Admin, instead of pasting a secure key.',
     flag: 'oauthBridge',
-  },
-  {
-    title: 'Member segments',
-    description:
-      "Work in progress. Members filters that name a segment, Admin's segment screens and emailing posts to segments. So far, members filters in the Admin API can name segments.",
-    flag: 'memberSegments',
   },
   {
     title: 'Grouped settings navigation',

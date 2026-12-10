@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ObjectIdSchema } from '../../lib/db-types/object-id';
+import { ObjectIdSchema } from '#support/database';
 import {
   SEGMENT_INCLUSIONS,
   SEGMENT_LIST_INCLUSIONS,

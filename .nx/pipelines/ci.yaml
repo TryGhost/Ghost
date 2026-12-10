@@ -1,13 +1,27 @@
-# Nx Cloud workers for the "Lint, typecheck and unit tests (Nx Cloud)" job in
-# .github/workflows/ci.yml, which starts them with `nx-cloud start-workers`.
-# Nx Cloud reads this file at the commit being built.
-# The org shares 25 concurrent workers across all runs, so a run starts with
-# one and Nx Cloud adds more only when the work left after cache hits needs them.
+# Nx Cloud workers for the Nx Cloud jobs in .github/workflows/ci.yml, which
+# start them with `nx-cloud start-workers --workers <entry>`. Nx Cloud reads
+# this file at the commit being built.
+# The org shares 25 concurrent workers across all runs.
 worker-templates:
+  # job_nx_cloud: lint, typecheck and unit tests. A run starts with one worker
+  # and Nx Cloud adds more only when the work left after cache hits needs them.
   default:
     small: 1 ghost-linux-large
     medium: 2 ghost-linux-large
     large: 4 ghost-linux-large
+  # job_nx_cloud_acceptance: the apps' browser acceptance suites, each on a
+  # worker to itself (parallelism: false in nx.json). A fixed count, because
+  # Admin's four shards need four workers at once however small the rest of
+  # the run is; the other apps, usually cache hits, follow them.
+  # fail-after: 0 lets every suite finish after one fails, as the
+  # GitHub-runner matrix does: by default the first failure stops the workers.
+  acceptance:
+    workers: 4 ghost-linux-browsers
+    fail-after: 0
+  # The same, for runs that don't affect Admin.
+  acceptance-apps:
+    workers: 2 ghost-linux-browsers
+    fail-after: 0
 
 launch-templates:
   ghost-linux-large:
@@ -49,3 +63,93 @@ launch-templates:
         script: |
           export pnpm_config_store_dir="$(cd .. && pwd)/.pnpm-store"
           pnpm install --frozen-lockfile --no-runtime --trust-lockfile
+
+  # The test:acceptance suites tagged "playwright". The image carries the
+  # system libraries Playwright's browsers need and Google Chrome, which
+  # koenig-lexical's "chrome" project uses. No TZ: the suites run in UTC, as
+  # on GitHub runners.
+  ghost-linux-browsers:
+    resource-class: 'docker_linux_amd64/extra_large'
+    image: 'ubuntu24.04-node24.22-v2'
+    no-output-timeout: '20m'
+    env:
+      CI: 'true'
+      FORCE_COLOR: '0'
+      # Admin's suite sizes itself from the cores it sees, which here are the
+      # host's. Its workers are pages of one Chromium with no GPU, so they share
+      # one compositor: at 6, the editor's frame-by-frame specs saw too few frames.
+      TEST_WORKERS_COUNT: '4'
+      pnpm_config_enable_global_virtual_store: 'false'
+    init-steps:
+      - name: Checkout
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/checkout/main.yaml' # v6.1.1
+      - name: Restore pnpm store
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/cache/main.yaml' # v6.1.1
+        inputs:
+          key: '"pnpm-store" | pnpm-lock.yaml'
+          paths: '../.pnpm-store'
+          base-branch: 'main'
+      - name: Install Node
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/install-node/main.yaml' # v6.1.1
+      - name: Install pnpm
+        script: |
+          corepack disable pnpm
+          PNPM=$(node -p "require('./package.json').packageManager.split('+')[0]")
+          (cd .. && npm install -g "$PNPM")
+          pnpm --version
+      - name: Install dependencies
+        script: |
+          export pnpm_config_store_dir="$(cd .. && pwd)/.pnpm-store"
+          pnpm install --frozen-lockfile --no-runtime --trust-lockfile
+      # Without --with-deps: the image has the system libraries, and apt has
+      # hung GitHub runners (see .github/actions/setup-playwright). WebKit is
+      # left out because the suites only run it with ALL_BROWSERS set.
+      # Keyed on the lockfile, falling back to main's entry: install then
+      # downloads only a browser version the restored cache lacks.
+      - name: Restore Playwright browsers
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/cache/main.yaml' # v6.1.1
+        inputs:
+          key: '"ms-playwright" | pnpm-lock.yaml'
+          paths: '~/.cache/ms-playwright'
+          base-branch: 'main'
+      - name: Install Playwright browsers
+        script: pnpm exec playwright install chromium firefox
+      # koenig-lexical's editor specs measure text in the Microsoft core fonts.
+      # Only a cache miss goes to the SourceForge download that can hang.
+      - name: Restore Microsoft core fonts
+        uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/cache/main.yaml' # v6.1.1
+        inputs:
+          key: '"msttcorefonts-ttf-v1"'
+          paths: '~/.cache/msttcorefonts'
+          base-branch: 'main'
+      - name: Install Microsoft core fonts
+        script: |
+          FONT_CACHE="$HOME/.cache/msttcorefonts"
+          FONT_DIR=/usr/share/fonts/truetype/msttcorefonts
+          sudo mkdir -p "$FONT_DIR"
+          if ls "$FONT_CACHE"/*.ttf >/dev/null 2>&1; then
+            echo "Restoring Microsoft core fonts from cache"
+            sudo cp "$FONT_CACHE"/*.ttf "$FONT_DIR"/
+          else
+            echo "Cache miss: installing msttcorefonts from apt"
+            export DEBIAN_FRONTEND=noninteractive
+            echo ttf-mscorefonts-installer msttcorefonts/accepted-mscorefonts-eula select true | sudo debconf-set-selections
+            sudo apt-get update -yq -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+            installed=
+            for i in 1 2 3; do
+              if sudo -E timeout -k 5 120 apt-get install -yq \
+                   -o Acquire::Retries=3 -o Acquire::http::Timeout=30 msttcorefonts; then
+                installed=1; break
+              fi
+              echo "msttcorefonts attempt $i failed or stalled, retrying"; sleep 5
+              # A timeout during package configuration leaves dpkg half-done,
+              # and apt refuses the next attempt until it is repaired.
+              sudo -E dpkg --configure -a || true
+            done
+            if [ -z "$installed" ]; then
+              echo "msttcorefonts failed after 3 attempts"; exit 1
+            fi
+            mkdir -p "$FONT_CACHE"
+            cp "$FONT_DIR"/*.ttf "$FONT_CACHE"/
+          fi
+          sudo fc-cache -f

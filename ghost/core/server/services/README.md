@@ -124,8 +124,8 @@ Complete the steps printed by the command:
    ```
 
 7. Commit, then run `pnpm gx services verify delivery-receipts`. It needs a
-   clean tree on a branch that contains the fetched `origin/main`. It repeats
-   the checks and confirms a boot test fails when boot stops waiting for the
+   clean tree on a branch that contains the fetched `origin/main`. It
+   confirms a boot test fails when boot stops waiting for the
    root's `init()`. See the
    [gx guide](../../../../tools/gx/README.md#service-migration-reports).
 
@@ -141,6 +141,8 @@ root exports `init`, `service`, and `shutdown`. Migrating one must include the
 implementation, boot wiring, and tests, not just a documentation change.
 
 ### Standard and legacy services
+
+For legacy roots and their inventory, see [Working in transitional code](../../../../docs/codebase/direction.md#working-in-transitional-code).
 
 Every service check applies to every service, unless the service is listed
 under `services` in the
@@ -183,7 +185,7 @@ rejects a runtime import of `defineService` from anywhere but a service root.
 
 [Better Auth](../auth/better-auth/index.ts) is not a service root. It is a
 `defineModule` shared module, built only under `auth:engine: better-auth`, that
-bootstrap starts and boot registers with Core's bridge (see
+bootstrap starts and boot registers with the legacy registry (see
 [Better Auth in bootstrap](../../../bootstrap/README.md#better-auth)).
 
 ### Dependency boundaries
@@ -252,8 +254,9 @@ import form, one deferred to a named refactor or one with no decision yet.
 Boot builds one object, `site`, from what bootstrap built, and passes it to every
 root whose `create` takes an argument. Its type is
 [`SiteDependencies`](../../site-dependencies.ts): today `logging`,
-`adapterManager` and `limits`, the limits shared module's public interface,
-with one key for each shared module's public interface as more arrive. It
+`adapterManager`, and one key for each
+[shared module](../../../shared/README.md)'s public interface, such as
+`limits` and `mail`. It
 holds no services and no domain APIs. A root names what it uses as a
 destructured `Pick` of that type and hands its components single values, never
 the object:
@@ -293,8 +296,8 @@ to it with `declare module`; the type check rejects such an augmentation.
 
 To delegate to an imported factory, wrap it in a local `create` with a checked
 `Pick`, such as `({ logging }: Pick<SiteDependencies, 'logging'>) =>
-createExample({ logging })`. A root never imports an accessor in `ghost/core/composition/`;
-those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-composition-bridge).
+createExample({ logging })`. A root never imports an accessor in `ghost/core/legacy-registry/`;
+those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-legacy-registry).
 
 Require models, the database and other services inside the `create` callback
 rather than at module scope, so importing a root doesn't depend on how far boot
@@ -331,9 +334,10 @@ available, so workspace contracts are checked without relying on build output.
 
 `pnpm lint:boundaries`, also run by `pnpm check` and CI, checks all service
 implementations in the same dependency-cruiser scan as Core and app boundaries.
-Top-level `index.ts` and legacy `index.js` files are wiring roots and exempt;
-nested indexes and standalone service files are checked. The exemption is the
-same for legacy and standard services.
+`service-dependencies` skips top-level `index.ts` and legacy `index.js` wiring
+roots, but checks nested indexes and standalone service files. Other rules
+still check roots: for example, `legacy-registry-accessors` reports the import
+of `legacy-registry/limits.ts` from `webhooks/index.js`.
 
 Existing violations are recorded in
 [the known-violations file](../../../../.dependency-cruiser-known-violations.json).
@@ -422,8 +426,8 @@ earlier overall migration assessment above:
   assessment and `auditedAt`.
 
 Use the full dependency audit and inspect source, root wiring and consumers.
-The report excludes imports in legacy roots and cannot establish whether a
-captured dependency is ready or a deferred lookup must stay deferred. Keep
+The audit uses the same [dependency boundaries](#dependency-boundaries) as lint.
+It cannot establish whether a captured dependency is ready or a deferred lookup must stay deferred. Keep
 live settings reads and operation-local state intact when introducing injection.
 
 A newer complex dependency assessment supersedes an older straightforward
@@ -640,6 +644,13 @@ Work callers rely on before `init()` resolves goes in a `start` hook, which
 an `init()` that follows a `stop()`, so the step must be safe to repeat. Data a
 service reads can load on first use instead, as [tiers](tiers/index.ts) loads
 its tiers, so building it reads nothing.
+
+More than one Ghost process can serve a site. They share its database and can
+start at the same moment, in no fixed order. Startup work that writes to the
+database, calls an external service, sends or schedules must be correct when
+two processes run it at once, whether it sits in `create`, a `start` hook, an
+`init()` function, a recurring job, or code those call. A module variable or
+other in-memory flag does not guard it, because each process has its own.
 
 Initialize a root after everything its `create` callback and `start` hook
 read. Say what it needs in a comment above `defineService` and keep that order

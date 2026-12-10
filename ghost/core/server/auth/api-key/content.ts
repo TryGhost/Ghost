@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
-import { getLimitService } from '../../../composition/limits';
+import { getLimitService } from '../../../legacy-registry/limits';
 import type { AuthenticatedRequest } from '../principal';
 import type { LoadedApiKey } from './admin';
 

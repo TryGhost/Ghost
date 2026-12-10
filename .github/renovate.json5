@@ -11,12 +11,15 @@
   ],
   // Keep Renovate's own concurrency guardrails in place. The shared preset
   // extends :disableRateLimiting (prConcurrentLimit: 0, prHourlyLimit: 0),
-  // so these override that unlimited default. The true "no more than 10
-  // open Renovate PRs" cap is enforced in .github/workflows/renovate.yml
+  // so these override that unlimited default. The real open Renovate PR cap
+  // (RENOVATE_OPEN_PR_CAP) is enforced in .github/workflows/renovate.yml
   // because Renovate's vulnerability-alert path can bypass these limits and
   // because we need the cap to be based on the live GitHub PR count.
-  prConcurrentLimit: 10,
-  branchConcurrentLimit: 10,
+  // These count every open Renovate PR or branch, including the parked,
+  // edited and red PRs the workflow leaves out of its cap, so they sit
+  // above it as a backstop rather than becoming the limit that binds.
+  prConcurrentLimit: 20,
+  branchConcurrentLimit: 20,
   // Keep manually-closed immortal/grouped PRs closed unless explicitly
   // reopened from the Dependency Dashboard.
   recreateWhen: 'never',
@@ -35,6 +38,10 @@
   // the runner's memory.
   toolSettings: {
     nodeMaxMemory: 8192,
+    // Renovate 45 stopped adding security updates to pnpm-workspace.yaml's
+    // minimumReleaseAgeExclude by default. Keep the pre-45 behaviour so a
+    // security PR's frozen install isn't held back by pnpm's release-age gate.
+    pnpmMinimumReleaseAgeExcludeSecurityUpdates: true,
   },
   // `pnpmDedupe` intentionally NOT in postUpdateOptions — Renovate dedupes
   // on its Linux runner, but `pnpm install` on macOS produces a different
@@ -199,6 +206,23 @@
       addLabels: ['needs:review'],
     },
 
+    // We publish these ourselves, so the release-age soak's guard against
+    // compromised or hotfixed third-party releases doesn't apply. Keep this
+    // list in step with minimumReleaseAgeExclude in pnpm-workspace.yaml.
+    {
+      description: 'Skip the release-age soak for TryGhost-published packages',
+      matchPackageNames: [
+        '@tryghost/**',
+        'bookshelf-relations',
+        'eslint-plugin-ghost',
+        'express-hbs',
+        'ghost-storage-base',
+        'gscan',
+        'knex-migrator',
+      ],
+      minimumReleaseAge: null,
+    },
+
     // Pin the Node.js runtime — Renovate must not bump it. Node is upgraded
     // manually as one coordinated change: the `engines` range (root +
     // ghost package.json), the `NODE_VERSION` ARG behind the `node`
@@ -269,7 +293,7 @@
     //    Node.js runtime declared in `engines`, not a dependency — so a hard
     //    version cap is the only lever. Raise it when we bump the Node engine.
     {
-      description: 'Cap @types/node at the oldest supported Node major (engines: ^22.23.5)',
+      description: 'Cap @types/node at the oldest supported Node major (engines: ^22.24.0)',
       matchPackageNames: ['@types/node'],
       allowedVersions: '<23',
     },
@@ -320,15 +344,20 @@
       matchPackageNames: ['nock'],
       allowedVersions: '<15',
     },
+    // jest, supertest and sinon are test tooling, so their non-major updates
+    // go to the shared preset's weekly "Test and lint tooling" group. Only
+    // their majors pair with the type defs here.
     {
       description: 'jest runtime + its type defs bump together',
       groupName: 'jest',
       matchPackageNames: ['jest', '@types/jest'],
+      matchUpdateTypes: ['major'],
     },
     {
       description: 'supertest runtime + its type defs bump together',
       groupName: 'supertest',
       matchPackageNames: ['supertest', '@types/supertest'],
+      matchUpdateTypes: ['major'],
     },
     {
       description: 'dockerode runtime + its type defs bump together',
@@ -344,6 +373,7 @@
       description: 'sinon runtime + its type defs bump together',
       groupName: 'sinon',
       matchPackageNames: ['sinon', '@types/sinon'],
+      matchUpdateTypes: ['major'],
     },
 
     // Group NQL packages separately from other TryGhost packages
@@ -373,13 +403,16 @@
 
     // ESLint, its parsers and plugins are tightly coupled (plugins declare
     // peer ranges on eslint and typescript-eslint), and they only affect
-    // linting, so one PR per update type. eslint-plugin-storybook stays with
-    // the storybook monorepo it is versioned with. This comes before the
-    // tailwind3 catalog rule below, so the tailwind3 lane's
-    // eslint-plugin-tailwindcss stays in that catalog's PR.
+    // linting, so their majors move as one PR. Non-major updates go to the
+    // shared preset's weekly "Test and lint tooling" group instead.
+    // eslint-plugin-storybook stays with the storybook monorepo it is
+    // versioned with. This comes before the tailwind3 catalog rule below, so
+    // the tailwind3 lane's eslint-plugin-tailwindcss stays in that catalog's
+    // PR.
     {
-      description: 'Lint stack bumps together',
+      description: 'Lint stack majors bump together',
       groupName: 'Lint stack',
+      matchUpdateTypes: ['major'],
       matchPackageNames: [
         'eslint',
         '@eslint/**',
@@ -389,6 +422,18 @@
         '@typescript-eslint/**',
         'globals',
       ],
+    },
+
+    // shell-quote is a general library, so the shared preset's weekly
+    // "Test and lint tooling" group doesn't list it, but in Ghost only
+    // .lintstagedrc.cjs uses it. Same group and Sunday schedule as the preset.
+    {
+      description: 'shell-quote joins the weekly test and lint tooling group',
+      matchPackageNames: ['shell-quote'],
+      matchDepTypes: ['pnpm.catalog.default'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'Test and lint tooling',
+      schedule: ['* * * * 0'],
     },
 
     // Split the broad shared TryGhost group into smaller logical lanes so

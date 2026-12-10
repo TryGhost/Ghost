@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DbDate } from '../../lib/db-types/date';
-import type { CamelKeys } from '../../lib/case-keys';
+import type { CamelKeys } from '#support/objects';
 
 export const GiftDeliveryStatusSchema = z.enum([
   'pending',

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import tables from '../../data/schema/schema';
-import { snakeKeys } from '../case-keys';
-import { fitted } from './text';
+import { snakeKeys } from '#support/objects';
+import { fitted } from '#support/database';
 
 // Members, subscriptions and donations record attribution in columns of the same lengths.
 const columns = tables.members_created_events;

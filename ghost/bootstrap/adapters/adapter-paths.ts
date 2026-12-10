@@ -16,8 +16,8 @@ export function buildAdapterPaths(configInstance: ConfigInstance): string[] {
       // an escape hatch here to allow for this
       configInstance.get('paths').installedAdaptersPath ?? '',
 
-      // load adapters from content last, so that they don't override any other
-      // internal or platform-installed adapters
+      // Keep the content path for compatibility. Check it last so content
+      // adapters do not override internal or platform-installed adapters.
       // TODO: potentially deprecate/remove as part of Ghost 7.0
       configInstance.getContentPath('adapters'),
     ]),

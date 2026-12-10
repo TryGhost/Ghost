@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { focusManager } from '@tanstack/react-query';
 
 import {
@@ -144,6 +144,49 @@ function seedEmptyPostAnalyticsWorld() {
 }
 
 describe('Post analytics overview', () => {
+  it.each([320, 390])(
+    'keeps mobile navigation and post actions on one row at %spx',
+    async (width) => {
+      await page.viewport(width, 850);
+      onTestFinished(() => page.viewport(1280, 800));
+      const title = 'A field guide to growing a newsletter your readers look forward to';
+      seedPostAnalyticsWorld({ title });
+      fakeAdminStats.memberCount();
+      fakeAdminStats.subscriptions();
+      fakeAdminStats.topPostViews();
+      fakeAdminStats.post(POST_ID);
+      await renderAdminApp(`/posts/analytics/${POST_ID}`, {
+        boot: webAnalyticsBootOverrides(),
+        labs: { admin7Mobile: true, admin7Design: false },
+      });
+      const parentCrumb = page.getByRole('button', { name: 'Analytics', exact: true });
+      const menu = page.getByRole('button', { name: 'More post actions' });
+      const share = page.getByRole('button', { name: 'Share', exact: true }).first();
+      const heading = page.getByRole('heading', { name: title, exact: true });
+      await expect.element(heading).toBeVisible();
+      const crumbBounds = parentCrumb.element().getBoundingClientRect();
+      for (const control of [menu, share]) {
+        const bounds = control.element().getBoundingClientRect();
+        expect((bounds.top + bounds.bottom) / 2).toBeCloseTo(
+          (crumbBounds.top + crumbBounds.bottom) / 2,
+          0,
+        );
+        expect(bounds.right).toBeLessThanOrEqual(width);
+      }
+      expect(heading.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        crumbBounds.bottom,
+      );
+      await menu.click();
+      await expect.element(page.getByRole('menuitem', { name: 'Edit post' })).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await share.click();
+      await expect.element(page.getByRole('dialog')).toBeVisible();
+      await userEvent.keyboard('{Escape}');
+      await parentCrumb.click();
+      await expect.poll(currentRoute).toMatch(/^\/analytics\/?$/);
+    },
+  );
+
   it('shows sending progress and refreshes newsletter figures when sending finishes', async () => {
     const postOverrides = {
       email: { id: EMAIL_ID, email_count: 0, opened_count: 0, status: 'submitting' },
@@ -225,7 +268,7 @@ describe('Post analytics overview', () => {
     await expect.element(page.getByText('Your newsletter is being sent')).toBeVisible();
     await expect.element(page.getByText(/^Published on your site on/)).toBeVisible();
     await expect.element(page.getByText(/^Published and sent/)).not.toBeInTheDocument();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
 
     await postAnalyticsScreen.newsletterTab().click();
     // The first visit loads the lazy Newsletter route; cold CI transforms can exceed 5s.
@@ -283,17 +326,17 @@ describe('Post analytics overview', () => {
 
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .not.toHaveTextContent('minute');
+      .not.toMatchTextContent('minute');
     estimate = 30;
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Less than 1 minute left');
+      .toMatchTextContent('Less than 1 minute left');
   });
 
   it('does not show a send as complete while its status is loading', async () => {
@@ -331,7 +374,7 @@ describe('Post analytics overview', () => {
     releaseStatus();
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect.element(page.getByText(/^Published on your site on/)).toBeVisible();
   });
 
@@ -359,7 +402,7 @@ describe('Post analytics overview', () => {
 
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Sending emails · 250 of 1,000');
+      .toMatchTextContent('Sending emails · 250 of 1,000');
     await expect.element(page.getByText(/^Sent\b/)).not.toBeInTheDocument();
   });
 
@@ -466,8 +509,8 @@ describe('Post analytics overview', () => {
     });
 
     const statusLine = postAnalyticsScreen.emailSendingStatusLine();
-    await expect.element(statusLine).toHaveTextContent('250 of 1,000 recipients processed.');
-    await expect.element(statusLine).not.toHaveTextContent('emails were sent');
+    await expect.element(statusLine).toMatchTextContent('250 of 1,000 recipients processed.');
+    await expect.element(statusLine).not.toMatchTextContent('emails were sent');
     await expect.element(page.getByText('Emails failed to send')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Retry sending email' })).toBeVisible();
   });
@@ -566,10 +609,10 @@ describe('Post analytics overview', () => {
 
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .toHaveTextContent('Preparing emails · 10% complete · 1,000 total');
+      .toMatchTextContent('Preparing emails · 10% complete · 1,000 total');
     await expect
       .element(postAnalyticsScreen.emailSendingStatusLine())
-      .not.toHaveTextContent('minute');
+      .not.toMatchTextContent('minute');
     // Advance the fake server only after the initial state is visible: extra
     // mount-time requests must not race the assertion straight into failure.
     const initialStatusRequests = statusRequestCount;
@@ -688,11 +731,11 @@ describe('Post analytics overview', () => {
 
     // Web performance: visitors summed from the Tinybird rows.
     await expect.element(postAnalyticsScreen.webPerformanceCard()).toBeVisible();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
 
     // Growth: totals from the post growth stats.
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('100');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('100');
   });
 
   it('renders for an administrator', async () => {
@@ -704,7 +747,7 @@ describe('Post analytics overview', () => {
     });
 
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
   });
 
   it('keeps the post context when switching to the web tab', async () => {
@@ -715,7 +758,7 @@ describe('Post analytics overview', () => {
 
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
     await expect.element(page.getByText(/^Published and sent to 1,000 members on/)).toBeVisible();
-    await expect.element(postAnalyticsScreen.uniqueVisitors()).toHaveTextContent('250');
+    await expect.element(postAnalyticsScreen.uniqueVisitors()).toMatchTextContent('250');
     const overviewKpiRequestCount = kpisApi.requests.length;
 
     await postAnalyticsScreen.webTrafficTab().click();
@@ -736,8 +779,8 @@ describe('Post analytics overview', () => {
     await expect.element(postAnalyticsScreen.webTrafficTab()).toBeVisible();
     await expect.element(postAnalyticsScreen.growthTab()).toBeVisible();
 
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.growthCard()).toHaveTextContent('0');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.growthCard()).toMatchTextContent('0');
   });
 
   it('reaches the empty web traffic view through web performance view more', async () => {
@@ -760,8 +803,38 @@ describe('Post analytics overview', () => {
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/growth`);
     await expect
       .element(postAnalyticsScreen.topSourcesCard())
-      .toHaveTextContent('No sources data available');
+      .toMatchTextContent('No sources data available');
   });
+
+  it.each([
+    { visits: 0, badge: 'No visitors yet' },
+    { visits: 1, badge: '1 visitor' },
+  ])(
+    'shows $visits gift link visitors on the card and in the gift link dialog',
+    async ({ visits, badge }) => {
+      seedPostAnalyticsWorld({ visibility: 'paid' });
+      const giftLinks = {
+        gift_links: [{ token: 'gift-token', created_at: `${daysAgo(1)}T10:00:00.000Z` }],
+      };
+      fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/gift_links/`), giftLinks);
+      fakeAdminEndpoint('PUT', new RegExp(`^/posts/${POST_ID}/gift_links/`), giftLinks);
+      const visitsApi = fakeTinybirdPipe(
+        'api_gift_link_visits',
+        visits ? [{ gift_link: 'gift-token', visits, views: visits }] : [],
+      );
+      await renderAdminApp(`/posts/analytics/${POST_ID}`, { boot: webAnalyticsBootOverrides() });
+
+      await expect
+        .element(postAnalyticsScreen.giftLinkCardVisitors())
+        .toMatchTextContent(new RegExp(`^${visits}$`));
+      expect(visitsApi.lastRequest?.params.get('gift_link')).toBe('gift-token');
+      expect(visitsApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
+
+      await postAnalyticsScreen.giftLinkShareButton().click();
+
+      await expect.element(postAnalyticsScreen.giftLinkVisitorsBadge()).toMatchTextContent(badge);
+    },
+  );
 
   it('hides the growth tab and section when member source tracking is off', async () => {
     seedEmptyPostAnalyticsWorld();
@@ -824,7 +897,7 @@ describe('Post analytics delete', () => {
     await renderAdminApp('/posts', { boot: webAnalyticsBootOverrides() });
     await expect
       .element(postsListScreen.listItems().first())
-      .toHaveTextContent('Attack of the Clones');
+      .toMatchTextContent('Attack of the Clones');
 
     await postsListScreen.rowAction().first().click();
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
@@ -843,6 +916,61 @@ describe('Post analytics delete', () => {
 });
 
 describe('Post analytics web', () => {
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [1440, false],
+    [1440, true],
+    [390, false],
+  ] as const)('fits traffic lists at %spx (mobile: %s)', async (width, mobile) => {
+    await page.viewport(width, 1000);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedPostAnalyticsWorld();
+    fakeTinybirdPipe(
+      'api_top_sources',
+      Array.from({ length: 12 }, (_, i) => ({
+        source:
+          i === 0 ? 'A newsletter with a particularly long source name' : `Example source ${i}`,
+        visits: 100 - i * 3,
+      })),
+    );
+    fakeTinybirdPipe(
+      'api_top_locations',
+      ['US', 'GB', 'DE', 'CA', 'FR', 'AU', 'JP', 'NL', 'NZ', 'AE', 'ZA', 'KR'].map(
+        (location, i) => ({ location, visits: 100 - i * 3 }),
+      ),
+    );
+
+    await renderAdminApp(`/posts/analytics/${POST_ID}/web`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Mobile: mobile, admin7Design: false },
+    });
+    for (const id of ['top-sources-card', 'locations-card']) {
+      const card = page.getByTestId(id);
+      await expect.element(card).toBeVisible();
+      await expect
+        .poll(() => card.element().querySelectorAll('[data-type="value-perc"]').length)
+        .toBeGreaterThan(0);
+      const percentage = card.element().querySelector('[data-type="value-perc"]')!;
+      if (mobile && width < 1024) {
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+        expect(getComputedStyle(percentage).display).toBe('none');
+      } else {
+        expect(getComputedStyle(percentage).visibility).toBe('hidden');
+        expect(getComputedStyle(percentage).opacity).toBe('0');
+      }
+    }
+    const sources = page.getByTestId('top-sources-card');
+    await sources.getByRole('button', { name: 'View all', exact: true }).click();
+    const sheet = page.getByRole('dialog');
+    await expect.element(sheet).toMatchTextContent('Example source 11');
+    await expect.element(sheet).toHaveClass(mobile && width <= 800 ? 'border-t' : 'border-l');
+    if (mobile && width < 1024) {
+      expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
+    }
+  });
+
   it('renders the seeded KPIs, locations and sources', async () => {
     const { topSourcesApi, topLocationsApi } = seedPostAnalyticsWorld();
     await renderAdminApp(`/posts/analytics/${POST_ID}/web`, { boot: webAnalyticsBootOverrides() });
@@ -850,9 +978,9 @@ describe('Post analytics web', () => {
     await expect.element(postAnalyticsScreen.postTitle('Attack of the Clones')).toBeVisible();
     await expect
       .element(page.getByRole('tab', { name: 'Unique visitors' }))
-      .toHaveTextContent('250');
-    await expect.element(postAnalyticsScreen.locationRow('US')).toHaveTextContent('United States');
-    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toHaveTextContent('170');
+      .toMatchTextContent('250');
+    await expect.element(postAnalyticsScreen.locationRow('US')).toMatchTextContent('United States');
+    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toMatchTextContent('170');
     await expect.poll(() => topLocationsApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
     await expect.poll(() => topSourcesApi.lastRequest?.params.get('post_uuid')).toBe(POST_UUID);
   });
@@ -861,12 +989,12 @@ describe('Post analytics web', () => {
     const { kpisApi, topLocationsApi, topSourcesApi } = seedPostAnalyticsWorld();
     await renderAdminApp(`/posts/analytics/${POST_ID}/web`, { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(postAnalyticsScreen.locationRow('US')).toHaveTextContent('United States');
+    await expect.element(postAnalyticsScreen.locationRow('US')).toMatchTextContent('United States');
 
     await postAnalyticsScreen.locationRow('US').click();
 
     await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/web?location=US`);
-    await expect.element(postAnalyticsScreen.filterContainer()).toHaveTextContent('Location');
+    await expect.element(postAnalyticsScreen.filterContainer()).toMatchTextContent('Location');
     // The applied filter looks up its location options on the same pipe, deliberately
     // without the location it filters by, so the filtered request need not come last.
     const sentLocation = (pipeApi: TinybirdPipeCapture) =>
@@ -875,32 +1003,145 @@ describe('Post analytics web', () => {
     await expect.poll(() => sentLocation(topLocationsApi)).toBe(true);
     await expect.poll(() => sentLocation(topSourcesApi)).toBe(true);
   });
+
+  it('filters by a clicked source and stops offering the applied field', async () => {
+    const { kpisApi } = seedPostAnalyticsWorld();
+    await renderAdminApp(`/posts/analytics/${POST_ID}/web`, { boot: webAnalyticsBootOverrides() });
+
+    await expect.element(postAnalyticsScreen.sourceRow('google.com')).toMatchTextContent('170');
+    await postAnalyticsScreen.sourceRow('google.com').click();
+
+    await expect.poll(currentRoute).toBe(`/posts/analytics/${POST_ID}/web?source=google.com`);
+    await expect.element(postAnalyticsScreen.filterContainer()).toMatchTextContent('Source');
+    await expect
+      .poll(() =>
+        kpisApi.requests.some(
+          ({ params }) =>
+            params.get('source') === 'google.com' && params.get('post_uuid') === POST_UUID,
+        ),
+      )
+      .toBe(true);
+
+    await postAnalyticsScreen.filterButton().click();
+    for (const field of ['Audience', 'Device', 'Location', 'UTM Source', 'UTM Medium']) {
+      await expect.element(postAnalyticsScreen.filterOption(field)).toBeVisible();
+    }
+    await expect(postAnalyticsScreen.filterOption('Source')).toHaveCount(0);
+    // The view is already scoped to one post.
+    await expect(postAnalyticsScreen.filterOption('Post or page')).toHaveCount(0);
+  });
 });
 
 describe('Post analytics growth', () => {
+  it.each([
+    [320, true, true],
+    [390, true, true],
+    [820, true, true],
+    [1440, true, true],
+    [390, false, true],
+    [1440, false, true],
+    [390, true, false],
+  ] as const)(
+    'adapts source metrics at %spx (mobile: %s, paid memberships: %s)',
+    async (width, mobile, paid) => {
+      await page.viewport(width, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedPostAnalyticsWorld();
+      fakeAdminStats.postReferrers(
+        POST_ID,
+        Array.from({ length: 11 }, (_, index) => ({
+          source:
+            index === 0
+              ? 'Google'
+              : index === 1
+                ? 'A newsletter with a particularly long source name'
+                : `Source ${index + 1}`,
+          referrer_url: index === 0 ? 'https://google.com' : undefined,
+          free_members: 80 - index * 6,
+          paid_members: paid ? 20 - index : 0,
+          mrr: paid ? 1000 - index * 50 : 0,
+        })),
+      );
+      await renderAdminApp(`/posts/analytics/${POST_ID}/growth`, {
+        boot: {
+          ...webAnalyticsBootOverrides(),
+          browseSettings: {
+            response: settingsResponse({
+              settings: { web_analytics_enabled: true, paid_members_enabled: paid },
+            }),
+          },
+        },
+        labs: { admin7Mobile: mobile, admin7Design: false },
+      });
+      const card = postAnalyticsScreen.topSourcesCard();
+      await expect.element(card).toMatchTextContent('Google');
+      await expect.element(card).toMatchTextContent('+80');
+      if (mobile) {
+        expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+      }
+      const tableHeader = card.element().querySelector('thead')!;
+      const compact = mobile && width < 1024 && card.element().clientWidth < 800;
+      expect(getComputedStyle(tableHeader).display === 'none').toBe(compact);
+      if (!paid) {
+        await expect.element(card).not.toMatchTextContent('Paid members');
+        await expect.element(card).not.toMatchTextContent('MRR impact');
+      }
+      await card.getByRole('button', { name: 'View all' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Sources', exact: true });
+      await expect.element(sheet).toMatchTextContent('Source 11');
+      if (width >= 1024) {
+        expect(getComputedStyle(sheet.element().querySelector('thead')!).display).toBe(
+          'table-header-group',
+        );
+        expect(getComputedStyle(sheet.element().querySelector('tbody tr')!).display).toBe(
+          'table-row',
+        );
+      }
+      if (mobile && width < 1024) {
+        expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
+      }
+    },
+  );
+
   it('renders the seeded member totals and top sources', async () => {
     seedPostAnalyticsWorld();
     await renderAdminApp(`/posts/analytics/${POST_ID}/growth`, {
       boot: webAnalyticsBootOverrides(),
     });
 
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('100');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('100');
     await expect.element(page.getByText('Top sources')).toBeVisible();
     await expect.element(page.getByText('Google')).toBeVisible();
   });
 
-  it('renders the zeroed members card and empty sources when nothing converted', async () => {
+  it.each([false, true])('renders empty sources (mobile flag: %s)', async (mobile) => {
+    await page.viewport(390, 844);
+    onTestFinished(() => page.viewport(1280, 800));
     seedEmptyPostAnalyticsWorld();
     await renderAdminApp(`/posts/analytics/${POST_ID}/growth`, {
       boot: webAnalyticsBootOverrides(),
+      labs: { admin7Mobile: mobile, admin7Design: false },
     });
 
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('Free members');
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('0');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('Free members');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('0');
     await expect
       .element(postAnalyticsScreen.topSourcesCard())
-      .toHaveTextContent('No sources data available');
+      .toMatchTextContent('No sources data available');
+    if (mobile) {
+      const card = postAnalyticsScreen.topSourcesCard();
+      const cardBounds = card.element().getBoundingClientRect();
+      const headingBounds = card
+        .getByRole('heading', { name: /No sources data available/ })
+        .element()
+        .getBoundingClientRect();
+      expect(
+        Math.abs(
+          (cardBounds.left + cardBounds.right) / 2 - (headingBounds.left + headingBounds.right) / 2,
+        ),
+      ).toBeLessThan(1);
+    }
   });
 
   it('links the members KPI to the members list filtered to this post', async () => {
@@ -915,7 +1156,7 @@ describe('Post analytics growth', () => {
       boot: webAnalyticsBootOverrides(),
     });
 
-    await expect.element(postAnalyticsScreen.membersCard()).toHaveTextContent('Free members');
+    await expect.element(postAnalyticsScreen.membersCard()).toMatchTextContent('Free members');
     await postAnalyticsScreen.freeMembersViewMembersButton().click();
 
     // The members screen re-serializes the handed-over filter clauses.
@@ -926,6 +1167,95 @@ describe('Post analytics growth', () => {
 });
 
 describe('Post analytics newsletter', () => {
+  it.each([320, 390, 820])('fits newsletter links and feedback at %spx', async (width) => {
+    await page.viewport(width, 1000);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedPostAnalyticsWorld({ count: { clicks: 60, positive_feedback: 3, negative_feedback: 1 } });
+    fakeAdminStats.newsletterBasic([
+      {
+        post_id: POST_ID,
+        post_title: 'Attack of the Clones',
+        send_date: `${daysAgo(10)}T10:00:00.000Z`,
+        sent_to: 1000,
+        total_opens: 400,
+      },
+    ]);
+    fakeAdminStats.newsletterClicks([{ post_id: POST_ID, total_clicks: 60, email_count: 1000 }]);
+    fakeAdminEndpoint('GET', new RegExp(`^/feedback/${POST_ID}/`), {
+      feedback: [
+        {
+          id: 'feedback-1',
+          score: 1,
+          created_at: '2026-12-01T12:00:00Z',
+          member: {
+            id: 'member-1',
+            name: 'A reader with a particularly long name',
+            email: 'reader@example.com',
+            avatar_image: null,
+          },
+        },
+      ],
+    });
+    fakeAdminEndpoint('GET', /^\/links\//, {
+      links: [
+        {
+          post_id: POST_ID,
+          link: {
+            link_id: 'link-long',
+            from: '/r/long',
+            to: 'https://example.com/a-particularly-long-link-that-needs-to-wrap-on-mobile',
+            edited: false,
+          },
+          count: { clicks: 10 },
+        },
+      ],
+      meta: {},
+    });
+    await renderAdminApp(`/posts/analytics/${POST_ID}/newsletter`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Mobile: true, admin7Design: false },
+    });
+    const ringSelector = '.recharts-radial-bar-background-sector';
+    await expect
+      .poll(() =>
+        Array.from(document.querySelectorAll<SVGTSpanElement>('svg tspan'))
+          .filter((label) => label.ownerSVGElement?.querySelector(ringSelector))
+          .map((label) => label.textContent),
+      )
+      .toEqual(expect.arrayContaining(['Sent', 'Open rate', 'Click rate']));
+    for (const ring of document.querySelectorAll<SVGGraphicsElement>(ringSelector)) {
+      const bounds = ring.getBoundingClientRect();
+      const svg = ring.ownerSVGElement!;
+      const chart = svg.getBoundingClientRect();
+      const column = svg.closest('[data-chart]')!.parentElement!.getBoundingClientRect();
+      expect(bounds.left).toBeGreaterThanOrEqual(chart.left - 1);
+      expect(bounds.right).toBeLessThanOrEqual(chart.right + 1);
+      expect(chart.left).toBeGreaterThanOrEqual(column.left - 1);
+      expect(chart.right).toBeLessThanOrEqual(column.right + 1);
+    }
+
+    for (const id of ['newsletter-clicks-card', 'newsletter-feedback-card']) {
+      const card = page.getByTestId(id);
+      await expect.element(card).toBeVisible();
+      await expect
+        .element(card)
+        .toMatchTextContent(id.includes('clicks') ? 'example.com' : 'A reader with');
+      expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+    }
+    await page.getByRole('button', { name: 'Edit link', exact: true }).click();
+    const input = page.getByRole('textbox').last();
+    await expect
+      .element(input)
+      .toHaveValue('https://example.com/a-particularly-long-link-that-needs-to-wrap-on-mobile');
+    const card = page.getByTestId('newsletter-clicks-card');
+    expect(card.element().scrollWidth).toBeLessThanOrEqual(card.element().clientWidth);
+
+    await page.getByRole('button', { name: 'Update', exact: true }).click();
+    await expect
+      .element(page.getByRole('button', { name: 'Edit link', exact: true }))
+      .toBeVisible();
+  });
+
   it('renders the seeded email performance', async () => {
     seedPostAnalyticsWorld();
     fakeAdminEndpoint('GET', new RegExp(`^/posts/${POST_ID}/`), { posts: [seededPost()] });

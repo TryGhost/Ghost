@@ -229,6 +229,8 @@ function onPlatform(userAgent: string) {
 async function typeIntoBody(text: string) {
   await editorScreen.body().click();
   await userEvent.keyboard(`{End}${text}`);
+  // Move the writer's pointer to reveal the chrome before using its controls.
+  await userEvent.hover(editorScreen.titleInput());
 }
 
 async function publishThroughFlow() {
@@ -312,7 +314,7 @@ describe('Editor header actions', () => {
     await editorScreen.publishButton().click();
     await expect
       .element(publishScreen.setting('publish-type'))
-      .toHaveTextContent('Publish and email');
+      .toMatchTextContent('Publish and email');
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
 
@@ -408,7 +410,7 @@ describe('Editor header actions', () => {
     });
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     // A published post has nothing to update until it is edited.
     await expect.element(editorScreen.updateButton()).toBeDisabled();
 
@@ -431,7 +433,7 @@ describe('Editor header actions', () => {
       updated_at: null as unknown as string,
     });
     await renderAdminApp(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await typeIntoBody(' and more');
     await expect.element(editorScreen.updateButton()).toBeEnabled();
@@ -495,15 +497,15 @@ describe('Editor header actions', () => {
       });
       await renderAdminApp(`/editor/post/${POST_ID}`, asRole(role));
 
-      await expect.element(editorScreen.status()).toHaveTextContent('Sent to 20 members');
+      await expect.element(editorScreen.status()).toMatchTextContent('Sent to 20 members');
       await editorScreen.sentStatusButton().click();
 
       await expect
         .element(publishScreen.updateFlowTitle())
-        .toHaveTextContent('This post was sent by email');
+        .toMatchTextContent('This post was sent by email');
       await expect
         .element(publishScreen.updateFlowConfirmation())
-        .toHaveTextContent('Your post was sent to 20 subscribers on 1 Feb 2026 at 10:00.');
+        .toMatchTextContent('Your post was sent to 20 subscribers on 1 Feb 2026 at 10:00.');
       await expect(publishScreen.revertToDraft()).toHaveCount(0);
 
       await publishScreen.updateFlowCloseButton().click();
@@ -587,7 +589,7 @@ describe('Editor header actions', () => {
     const toast = editorScreen.saveToast('Post scheduled');
     await expect
       .element(toast)
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Will be published and delivered to 20 members on 1 Feb 2030 at 11:00 (UTC+1)',
       );
     await expect
@@ -640,7 +642,7 @@ describe('Editor header actions', () => {
     const saveApi = fakeSavablePost({}, { holdFirstSave: held.promise });
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await typeIntoBody(' and more');
     await editorScreen.previewButton().click();
 
@@ -665,7 +667,7 @@ describe('Editor header actions', () => {
     await editorScreen.previewButton().click();
 
     await expect.element(editorScreen.titleInput()).toHaveFocus();
-    await expect.element(editorScreen.saveError()).toHaveTextContent(TITLE_TOO_LONG);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(TITLE_TOO_LONG);
     await expect(previewScreen.modal()).toHaveCount(0);
     await expect(previewScreen.toastWithText(GENERIC_ERROR_TOAST)).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
@@ -681,7 +683,7 @@ describe('Editor header actions', () => {
 
     await expect
       .element(previewScreen.saveFailed())
-      .toHaveTextContent('Validation failed: Title cannot be that long.');
+      .toMatchTextContent('Validation failed: Title cannot be that long.');
     await expect(previewScreen.toastWithText(GENERIC_ERROR_TOAST)).toHaveCount(0);
   });
 
@@ -695,7 +697,7 @@ describe('Editor header actions', () => {
     await typeIntoBody(' and more');
     await editorScreen.previewButton().click();
 
-    await expect.element(previewScreen.saveFailed()).toHaveTextContent(UNEXPECTED_MESSAGE);
+    await expect.element(previewScreen.saveFailed()).toMatchTextContent(UNEXPECTED_MESSAGE);
   });
 
   it('toggles the preview with the keyboard shortcut', async () => {
@@ -798,7 +800,7 @@ describe('Editor header actions', () => {
     await expect.element(previewScreen.emailSubject()).toHaveAttribute('aria-invalid', 'true');
     await expect
       .element(page.getByRole('alert'))
-      .toHaveTextContent('Email subject cannot be longer than 300 characters.');
+      .toMatchTextContent('Email subject cannot be longer than 300 characters.');
     await expect.element(previewScreen.testEmailButton()).toBeDisabled();
     expect(saveApi.requests).toHaveLength(0);
 
@@ -829,6 +831,7 @@ describe('Editor header actions', () => {
       }
       await expect(previewScreen.modal()).toHaveCount(0);
       await editorScreen.titleInput().fill('Keep this title edit');
+      await userEvent.hover(editorScreen.body());
       await editorScreen.previewButton().click();
       await expect.element(previewScreen.saveFailed()).toBeVisible();
       await expect(previewScreen.browserFrame()).toHaveCount(0);
@@ -888,7 +891,7 @@ describe('Editor header actions', () => {
       await previewScreen.emailTab().click();
       await previewScreen.emailSubject().fill('First subject');
       await userEvent.keyboard('{Enter}');
-      await expect.element(previewScreen.modal().getByRole('alert')).toHaveTextContent(message);
+      await expect.element(previewScreen.modal().getByRole('alert')).toMatchTextContent(message);
       await expect.element(previewScreen.emailSubject()).toHaveAttribute('aria-invalid', 'true');
 
       await previewScreen.emailSubject().fill('Second subject');
@@ -897,7 +900,7 @@ describe('Editor header actions', () => {
       await new Promise((resolve) => {
         setTimeout(resolve, 500);
       });
-      await expect.element(previewScreen.modal().getByRole('alert')).toHaveTextContent(message);
+      await expect.element(previewScreen.modal().getByRole('alert')).toMatchTextContent(message);
       await expect.element(previewScreen.emailSubject()).toHaveAttribute('aria-invalid', 'true');
       await expect.element(previewScreen.testEmailButton()).toBeDisabled();
       expect(saveApi.requests).toHaveLength(1);
@@ -937,7 +940,7 @@ describe('Editor header actions', () => {
     await expect.element(editorScreen.publishButton()).toBeEnabled();
     await publishThroughFlow();
 
-    await expect.element(publishScreen.confirmError()).toHaveTextContent('Validation failed');
+    await expect.element(publishScreen.confirmError()).toMatchTextContent('Validation failed');
     await expect(publishScreen.complete()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(1);
 
@@ -945,7 +948,7 @@ describe('Editor header actions', () => {
     // post without publishing it: the flow is where a publish is retried.
     await userEvent.keyboard('{Escape}');
     await expect(publishScreen.root()).toHaveCount(0);
-    await expect.element(editorScreen.saveError()).toHaveTextContent('Title cannot be that long.');
+    await expect.element(editorScreen.saveError()).toMatchTextContent('Title cannot be that long.');
     await expect(editorScreen.retrySave()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(1);
   });
@@ -960,7 +963,7 @@ describe('Editor header actions', () => {
     await expect.element(editorScreen.publishButton()).toBeEnabled();
     await publishThroughFlow();
 
-    await expect.element(publishScreen.confirmError()).toHaveTextContent(UNEXPECTED_MESSAGE);
+    await expect.element(publishScreen.confirmError()).toMatchTextContent(UNEXPECTED_MESSAGE);
   });
   // Core's error handler summarises `message` and moves its own sentence into `context`.
   it('shows the reason Core gave for refusing to send the email', async () => {
@@ -987,8 +990,8 @@ describe('Editor header actions', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('Cannot send email to archived newsletters');
-    await expect.element(publishScreen.confirmError()).not.toHaveTextContent('while loading');
+      .toMatchTextContent('Cannot send email to archived newsletters');
+    await expect.element(publishScreen.confirmError()).not.toMatchTextContent('while loading');
     expect(refusedPublish.requests).toHaveLength(1);
   });
 
@@ -1016,12 +1019,12 @@ describe('Editor header actions', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('You do not have permission to perform this action');
+      .toMatchTextContent('You do not have permission to perform this action');
     await userEvent.keyboard('{Escape}');
     await expect(publishScreen.root()).toHaveCount(0);
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('You do not have permission to perform this action');
+      .toMatchTextContent('You do not have permission to perform this action');
     await expect.element(editorScreen.publishButton()).toBeEnabled();
     await expect(page.getByText(ACCESS_LOST.message)).toHaveCount(0);
   });
@@ -1091,14 +1094,15 @@ describe('Editor header actions', () => {
     await expect.element(editorScreen.titleInput()).toHaveFocus();
     await expect.element(editorScreen.titleInput()).toHaveAccessibleDescription(TITLE_TOO_LONG);
     // The status line names the rule in place of the status; nothing else repeats it.
-    await expect.element(editorScreen.status()).toHaveTextContent(TITLE_TOO_LONG);
-    await expect.element(editorScreen.saveError()).toHaveTextContent(TITLE_TOO_LONG);
+    await expect.element(editorScreen.status()).toMatchTextContent(TITLE_TOO_LONG);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(TITLE_TOO_LONG);
     await expect.element(editorScreen.saveError()).toHaveClass('text-destructive');
     await expect(editorScreen.retrySave()).toHaveCount(0);
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
 
     await editorScreen.titleInput().fill('A title the server keeps');
+    await userEvent.hover(editorScreen.body());
     await open();
     await expect.element(publishScreen.options()).toBeVisible();
   });
@@ -1123,7 +1127,7 @@ describe('Editor header actions', () => {
 
     // The subject is edited here, so the preview stays and turns to it rather than closing.
     await expect.element(previewScreen.emailSubject()).toHaveAttribute('aria-invalid', 'true');
-    await expect.element(previewScreen.modal()).toHaveTextContent(EMAIL_SUBJECT_TOO_LONG);
+    await expect.element(previewScreen.modal()).toMatchTextContent(EMAIL_SUBJECT_TOO_LONG);
     await expect.element(previewScreen.modal()).toBeVisible();
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
@@ -1144,7 +1148,7 @@ describe('Editor header actions', () => {
 
     await editorScreen.previewButton().click();
 
-    await expect.element(editorScreen.saveError()).toHaveTextContent(AUTHORS_REQUIRED);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(AUTHORS_REQUIRED);
     await expect.element(editorScreen.settingsAuthorsInput()).toHaveFocus();
     await expect(previewScreen.modal()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
@@ -1175,7 +1179,7 @@ describe('Editor header actions', () => {
     await editorScreen.previewButton().click();
 
     await expect.element(previewScreen.emailSubject()).toHaveAttribute('aria-invalid', 'true');
-    await expect.element(previewScreen.modal()).toHaveTextContent(EMAIL_SUBJECT_TOO_LONG);
+    await expect.element(previewScreen.modal()).toMatchTextContent(EMAIL_SUBJECT_TOO_LONG);
     expect(saveApi.requests).toHaveLength(0);
   });
 
@@ -1197,7 +1201,7 @@ describe('Editor header actions', () => {
     await editorScreen.publishButton().click();
 
     // The subject is edited in the preview, which names the rule beside it.
-    await expect.element(previewScreen.saveFailed()).toHaveTextContent(EMAIL_SUBJECT_TOO_LONG);
+    await expect.element(previewScreen.saveFailed()).toMatchTextContent(EMAIL_SUBJECT_TOO_LONG);
     await expect.element(previewScreen.emailSubject()).toHaveAttribute('aria-invalid', 'true');
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
@@ -1232,11 +1236,12 @@ describe('Editor header actions', () => {
       await show();
       await excerpt().fill('a'.repeat(EXCERPT_MAX + 1));
       await hide();
+      await userEvent.hover(editorScreen.titleInput());
       await editorScreen.publishButton().click();
 
       await expect.element(excerpt()).toHaveFocus();
       await expect.element(excerpt()).toHaveAccessibleDescription(EXCERPT_TOO_LONG);
-      await expect.element(editorScreen.saveError()).toHaveTextContent(EXCERPT_TOO_LONG);
+      await expect.element(editorScreen.saveError()).toMatchTextContent(EXCERPT_TOO_LONG);
       await expect(publishScreen.root()).toHaveCount(0);
       expect(saveApi.requests).toHaveLength(0);
 
@@ -1286,7 +1291,7 @@ describe('Editor header actions', () => {
       await editorScreen.headerButton(label).click();
 
       await expect.element(editorScreen.titleInput()).toHaveFocus();
-      await expect.element(editorScreen.saveError()).toHaveTextContent(TITLE_TOO_LONG);
+      await expect.element(editorScreen.saveError()).toMatchTextContent(TITLE_TOO_LONG);
       await expect(publishScreen.updateFlow()).toHaveCount(0);
       expect(saveApi.requests).toHaveLength(0);
     },
@@ -1389,7 +1394,7 @@ describe('Editor header actions', () => {
     failNewsletters();
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.publishInputsError()).toHaveTextContent('went wrong');
+    await expect.element(editorScreen.publishInputsError()).toMatchTextContent('went wrong');
     await expect.element(editorScreen.publishInputsError()).toHaveAttribute('role', 'alert');
     await expect.element(editorScreen.publishButton()).toBeDisabled();
 
@@ -1417,7 +1422,7 @@ describe('Editor header actions', () => {
     failNewsletters();
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.publishInputsError()).toHaveTextContent('went wrong');
+    await expect.element(editorScreen.publishInputsError()).toMatchTextContent('went wrong');
     await expect.element(editorScreen.publishInputsError()).toHaveAttribute('role', 'alert');
     await expect.element(editorScreen.viewNewsletterDetails()).toBeDisabled();
 
@@ -1439,7 +1444,7 @@ describe('Editor header actions', () => {
     failNewsletters();
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.publishInputsError()).toHaveTextContent('went wrong');
+    await expect.element(editorScreen.publishInputsError()).toMatchTextContent('went wrong');
     await expect.element(editorScreen.sentStatusButton()).toBeDisabled();
 
     restoreNewsletters();
@@ -1460,7 +1465,7 @@ describe('Editor header actions', () => {
       failNewsletters();
       await renderAdminApp(`/editor/post/${POST_ID}`);
 
-      await expect.element(editorScreen.publishInputsError()).toHaveTextContent('went wrong');
+      await expect.element(editorScreen.publishInputsError()).toMatchTextContent('went wrong');
       await expect.element(editorScreen.publishInputsError()).toHaveAttribute('role', 'alert');
 
       restoreNewsletters();
@@ -1554,7 +1559,7 @@ describe('Editor header actions', () => {
     // Only the publish flow's explicit save should win this race, not the autosave timer.
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await typeIntoBody(' and more');
     await publishThroughFlow();
 
@@ -1574,7 +1579,7 @@ describe('Editor header actions', () => {
     await expect.element(editorScreen.publishButton()).toBeEnabled();
     await publishThroughFlow();
 
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
     // The engine holds the publish until the session is restored, so the flow waits with it.
     await expect.element(publishScreen.confirm()).toBeVisible();
     await expect(publishScreen.complete()).toHaveCount(0);
@@ -1602,7 +1607,7 @@ describe('Editor header actions', () => {
     expect(sessionApi.requests).toHaveLength(1);
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('Your session was restored. Confirm again to publish.');
+      .toMatchTextContent('Your session was restored. Confirm again to publish.');
     await expect(publishScreen.complete()).toHaveCount(0);
     expect(restoredApi.requests).toHaveLength(0);
 
@@ -1623,7 +1628,7 @@ describe('Editor header actions', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('Someone else has edited this post');
+      .toMatchTextContent('Someone else has edited this post');
     await expect(publishScreen.complete()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(1);
   });
@@ -1745,7 +1750,7 @@ describe('Editor header actions', () => {
         await expect.element(page.getByRole('radio', { name: 'Publish and email' })).toBeDisabled();
         await expect
           .element(page.getByTestId(publishTypeError))
-          .toHaveTextContent(NO_NEWSLETTER_NOTE);
+          .toMatchTextContent(NO_NEWSLETTER_NOTE);
         await expect
           .element(page.getByTestId(publishTypeError).getByRole('link', { name: 'newsletters' }))
           .toHaveAttribute('href', href);
@@ -1758,7 +1763,7 @@ describe('Editor header actions', () => {
       await expect.element(page.getByRole('radio', { name: 'Publish and email' })).toBeDisabled();
       await expect
         .element(page.getByTestId(publishTypeError))
-        .toHaveTextContent(NO_NEWSLETTER_NOTE);
+        .toMatchTextContent(NO_NEWSLETTER_NOTE);
       await expect(page.getByTestId(publishTypeError).getByRole('link')).toHaveCount(0);
     });
   });
@@ -1876,7 +1881,7 @@ describe('Editor header actions', () => {
 
       await openPublishFlow();
 
-      await expect.element(publishScreen.options()).toHaveTextContent(MEMBERS_LIMIT_MESSAGE);
+      await expect.element(publishScreen.options()).toMatchTextContent(MEMBERS_LIMIT_MESSAGE);
       await expect
         .element(publishScreen.options().getByRole('link', { name: 'please upgrade' }))
         .toHaveAttribute('href', '#/pro');
@@ -1908,7 +1913,7 @@ describe('Editor header actions', () => {
       await expect.element(editorScreen.publishButton()).toBeEnabled();
       await publishThroughFlow();
 
-      await expect.element(publishScreen.confirmError()).toHaveTextContent(MEMBERS_LIMIT_MESSAGE);
+      await expect.element(publishScreen.confirmError()).toMatchTextContent(MEMBERS_LIMIT_MESSAGE);
       await expect
         .element(publishScreen.confirmError().getByRole('link', { name: 'please upgrade' }))
         .toHaveAttribute('href', '#/pro');
@@ -1956,14 +1961,14 @@ describe('Editor header actions', () => {
       await renderAdminApp(`/editor/post/${POST_ID}`, onHostPlan());
 
       await openPublishFlow();
-      await expect.element(publishScreen.setting('publish-type')).toHaveTextContent('Publish');
+      await expect.element(publishScreen.setting('publish-type')).toMatchTextContent('Publish');
       await publishScreen.setting('publish-type').click();
 
       await expect.element(page.getByRole('radio', { name: 'Publish and email' })).toBeDisabled();
       await expect.element(page.getByRole('radio', { name: 'Email only' })).toBeDisabled();
       await expect
         .element(page.getByTestId(publishTypeError))
-        .toHaveTextContent(EMAILS_LIMIT_MESSAGE);
+        .toMatchTextContent(EMAILS_LIMIT_MESSAGE);
 
       await publishScreen.continueButton().click();
       await publishScreen.confirmButton().click();
@@ -1989,7 +1994,7 @@ describe('Editor header actions', () => {
 
       await expect.element(page.getByRole('radio', { name: 'Publish and email' })).toBeDisabled();
       await expect.element(page.getByRole('radio', { name: 'Email only' })).toBeDisabled();
-      await expect.element(page.getByTestId(publishTypeError)).toHaveTextContent(HOLD_MESSAGE);
+      await expect.element(page.getByTestId(publishTypeError)).toMatchTextContent(HOLD_MESSAGE);
     });
 
     it('holds email with the default copy when the host supplies none', async () => {
@@ -2006,7 +2011,7 @@ describe('Editor header actions', () => {
 
       await expect
         .element(page.getByTestId(publishTypeError))
-        .toHaveTextContent(
+        .toMatchTextContent(
           'Email sending is temporarily disabled because your account is currently',
         );
     });
@@ -2050,13 +2055,26 @@ describe('Editor header actions', () => {
         });
         const frozenClock = { interval: 0 };
         try {
+          // Vitest 5 advances fake timers while browser actions run. Measure
+          // the hold from the click itself, not when the action promise settles.
+          let confirmedAt = 0;
+          publishScreen
+            .confirmButton()
+            .element()
+            .addEventListener(
+              'click',
+              () => {
+                confirmedAt = Date.now();
+              },
+              { once: true },
+            );
           await publishScreen.confirmButton().click();
 
           // Mid-save, the flow shows its running state.
           await expect.element(publishScreen.confirmButton(), frozenClock).toBeDisabled();
           await expect
             .element(publishScreen.confirmButton(), frozenClock)
-            .toHaveTextContent(emailOnly ? 'Sending' : 'Publishing & sending');
+            .toMatchTextContent(emailOnly ? 'Sending' : 'Publishing & sending');
           expect(publishScreen.confirmButton().element().querySelector('svg')).not.toBeNull();
           held.resolve();
 
@@ -2064,8 +2082,10 @@ describe('Editor header actions', () => {
           // writes the list's celebration as it navigates, before the route can change.
           await expect
             .element(editorScreen.status(), frozenClock)
-            .toHaveTextContent('to 20 members');
-          await vi.advanceTimersByTimeAsync(MIN_EMAIL_HANDOFF_LENGTH - 1);
+            .toMatchTextContent('to 20 members');
+          await vi.advanceTimersByTimeAsync(
+            confirmedAt + MIN_EMAIL_HANDOFF_LENGTH - 1 - Date.now(),
+          );
           expect(localStorage.getItem('ghost-last-published-post')).toBeNull();
           expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
           await expect.element(publishScreen.confirmButton(), frozenClock).toBeDisabled();
@@ -2091,7 +2111,7 @@ describe('Editor header actions', () => {
 
       await expect
         .element(editorScreen.status())
-        .toHaveTextContent('Published and sending to 20 members');
+        .toMatchTextContent('Published and sending to 20 members');
     });
   });
 });
@@ -2131,10 +2151,11 @@ describe('Editor header actions on a small screen', () => {
     await expect.element(editorScreen.publishButton()).toBeEnabled();
 
     await editorScreen.titleInput().fill('a'.repeat(TITLE_MAX + 1));
+    await userEvent.hover(editorScreen.body());
     await editorScreen.publishButton().click();
 
     await expect.element(editorScreen.titleInput()).toHaveFocus();
-    await expect.element(editorScreen.saveError()).toHaveTextContent(TITLE_TOO_LONG);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(TITLE_TOO_LONG);
     await expect.element(editorScreen.saveError()).toHaveClass('text-destructive');
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);

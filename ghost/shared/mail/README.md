@@ -14,15 +14,13 @@ use. Generic mailbox parsing and formatting live in
 
 ## Public interface
 
-Import from the module's root, [`index.ts`](index.ts). The other files are its
-private implementation: the `shared-modules-through-index` rule in
-`pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+Import from [`index.ts`](index.ts), following the
+[shared module import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { mail } from '../shared/mail';
-// Anywhere, including Core, which receives the started module from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { Mail, MailDependencies, SenderPolicy } from '../shared/mail';
 ```
 
@@ -31,10 +29,9 @@ module:
 
 - **`create(dependencies)`** builds one `SenderPolicy` from the dependencies,
   synchronously. It stores the getters and calls none of them.
-- **`start(dependencies)`** resolves with the public interface. The module has
-  no start work: the first start runs `create`, and every later start, after a
-  `stop()` too, resolves with the same `SenderPolicy` and ignores its
-  dependencies.
+- **`start(dependencies)`** resolves with `{ senderPolicy }`. The module has
+  no start work: the first start runs `create`, and every later start, even
+  after `stop()`, returns the same interface and ignores its dependencies.
 
 The public interface is `{ senderPolicy }`. `SenderPolicy` has:
 
@@ -71,20 +68,15 @@ starts it with the logger bootstrap composes and getters over:
 The policy calls a getter each time it needs the value, so a change to
 config or settings applies to the next email, and the module reads nothing
 when it starts. That matters because `core/boot.js` calls `startShared()`
-through `composition` in `initCore`, before settings load. Boot adds the
-result to `site`, the `SiteDependencies`, as `mail`, and registers it in the
-[composition bridge](../../bootstrap/README.md#the-composition-bridge).
+through `composition` in `initCore`, before settings load. Boot copies the
+returned `limits` and `mail` onto `site`, the `SiteDependencies`, and
+registers both with one call to `registerShared(site)` in the
+[legacy registry](../../bootstrap/README.md#the-legacy-registry).
 
-No entry point that loads models without booting Ghost registers the module:
-no model reads the sender policy. `pnpm gx repl` starts it through
-`startShared()` but registers only the adapter manager and the limit service.
-
-The module receives every runtime dependency as an argument. It imports no
-Ghost Core, bootstrap or domain code, and another shared module only through
-that module's `index.ts`. Only bootstrap and other shared modules import it at
-runtime; other code may import its types, from `index.ts` only.
-`pnpm lint:boundaries` enforces this, as the
-[limits README](../limits/README.md#construction) describes.
+Neither `pnpm gx repl` nor `ghost/MigratorConfig.mts` registers mail:
+the models they load do not read the sender policy. `pnpm gx repl` starts it through
+`startShared()` but registers only the adapter manager and, with
+`registerLimits()`, the limit service.
 
 ## Consumption
 
@@ -105,19 +97,18 @@ export default defineService(
 Code that cannot take arguments yet, such as API endpoints, serializers, the
 transactional mailer and legacy service wrappers, reads the policy with
 `getSenderPolicy()` from
-[`core/composition/mail.ts`](../../core/composition/mail.ts) when it sends,
+[`core/legacy-registry/mail.ts`](../../core/legacy-registry/mail.ts) when it sends,
 validates or is built, never when its file loads. `lib/mail/ghost-mailer.js` does this:
 
 ```js
-const { getSenderPolicy } = require('../../../composition/mail');
+const { getSenderPolicy } = require('../../../legacy-registry/mail');
 
 // Inside the function that picks the sender, not at the top of the file:
 const addresses = getSenderPolicy().getAddressFromString(from, replyTo);
 ```
 
-Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`composition-accessors`. The list should only shrink, by code-owner review of
-it. Remove a file's entry when it receives the sender policy as an argument.
+Follow the [legacy accessor guide](../README.md#legacy-through-a-legacy-registry-accessor)
+when adding or retiring a reader.
 
 ## Test
 

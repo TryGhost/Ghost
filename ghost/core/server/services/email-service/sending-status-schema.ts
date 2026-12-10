@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DbCount } from '../../lib/db-types/count';
+import { DbCount } from '#support/database';
 import { DbDate } from '../../lib/db-types/date';
 
 export const StoredSendingStatus = z.enum(['pending', 'submitting', 'submitted', 'failed']);

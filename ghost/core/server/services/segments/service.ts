@@ -7,7 +7,7 @@ import type { RequestContext } from '../../lib/actor';
 import type { Condition } from '../../lib/filters';
 import { isForeignKeyViolation, uniqueViolationColumn } from '../../lib/db-errors';
 import { databaseNow, DbDate, DbDateText, toDatabaseDate } from '../../lib/db-types/date';
-import { DbJson } from '../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import { ensureTransaction } from '../../lib/ensure-transaction';
 import { sortable } from '../../lib/sortable';
 import { SegmentAdded, SegmentDeleted, SegmentEdited, type OnSegmentUpdated } from './changes';

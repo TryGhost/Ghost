@@ -11,8 +11,6 @@ async function expectListed(rows: Locator, expected: string[]) {
 }
 
 test.describe('Ghost Admin - Member segments', () => {
-  test.use({ labs: { memberSegments: true } });
-
   test.beforeEach(async ({ page }) => {
     const members = createMemberFactory(page.request);
     await members.create({ name: 'Vera Reader', labels: ['VIP'] });
@@ -181,7 +179,7 @@ test.describe('Ghost Admin - Member segments', () => {
   });
 
   test.describe('on a phone', () => {
-    test.use({ labs: { memberSegments: true, admin7Mobile: true } });
+    test.use({ labs: { admin7Mobile: true } });
 
     test('offers no Clear for a segment, and Reset for a draft of it', async ({ page }) => {
       await page.setViewportSize({ width: 375, height: 800 });

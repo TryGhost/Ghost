@@ -1,6 +1,5 @@
 const errors = require('@tryghost/errors');
 const mingo = require('mingo');
-const { splitFilter } = require('@tryghost/mongo-utils');
 const { default: ObjectID } = require('bson-objectid');
 const db = require('../../../../data/db');
 const {
@@ -11,6 +10,7 @@ const {
   filterError,
   narrow,
   refine,
+  splitByKeys,
   statementsOf,
 } = require('../../../../lib/filters');
 const { memberAvatarImage } = require('../../member-avatar');
@@ -980,7 +980,7 @@ module.exports = class EventRepository {
 
     let split;
     try {
-      split = splitFilter(filter.node, ['type']);
+      split = splitByKeys(filter, ['type']);
     } catch (e) {
       throw filterError(errors.IncorrectUsageError, {
         code: 'FILTER_UNSUPPORTED',

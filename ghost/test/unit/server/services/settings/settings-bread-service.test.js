@@ -4,7 +4,7 @@ const mail = require('../../../../../core/server/lib/mail');
 const SettingsBreadService = require('../../../../../core/server/services/settings/settings-bread-service');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { mockManager } = require('../../../../utils/e2e-framework');
-const { getSenderPolicy } = require('../../../../../core/composition/mail');
+const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 const configUtils = require('../../../../utils/config-utils');
 const logging = require('@tryghost/logging');
 

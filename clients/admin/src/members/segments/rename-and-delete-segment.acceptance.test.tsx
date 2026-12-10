@@ -21,10 +21,7 @@ const segmentNameInput = () => page.getByRole('textbox', { name: 'Segment name' 
 
 async function openSegment() {
   fakeMembers([member({ name: 'Vip One' })]);
-  await renderAdminApp('/members/segments/vips', {
-    ...withSavedViews(vips, gold),
-    labs: { memberSegments: true },
-  });
+  await renderAdminApp('/members/segments/vips', withSavedViews(vips, gold));
   await expect.element(membersScreen.memberRow('Vip One')).toBeVisible();
 }
 
@@ -67,6 +64,6 @@ describe('Renaming a segment', () => {
     await expect.element(segmentNameInput()).toBeVisible();
     respond();
     await expect.element(segmentNameInput()).not.toBeInTheDocument();
-    await expect.element(page.getByTestId('segment-title')).toHaveTextContent('Very important');
+    await expect.element(page.getByTestId('segment-title')).toMatchTextContent('Very important');
   });
 });

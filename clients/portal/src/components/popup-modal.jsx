@@ -159,7 +159,7 @@ export class PopupContent extends React.Component {
   }
 
   render() {
-    const { page, pageQuery, site, customSiteUrl, lastPage } = this.context;
+    const { page, pageQuery, site, lastPage } = this.context;
     const products = getSiteProducts({ site, pageQuery });
     const noOfProducts = products.length;
 
@@ -236,7 +236,7 @@ export class PopupContent extends React.Component {
       pageClass += ' preview';
     }
 
-    if (hasMode(['preview'], { customSiteUrl }) && !site.disableBackground) {
+    if (hasMode(['preview']) && !site.disableBackground) {
       className += ' preview';
     }
 
@@ -339,7 +339,7 @@ export default class PopupModal extends React.Component {
   }
 
   renderFrameContainer() {
-    const { member, site, customSiteUrl } = this.context;
+    const { member, site } = this.context;
     const Styles = StylesWrapper({ member });
     const isMobile = window.innerWidth < 480;
 
@@ -352,7 +352,7 @@ export default class PopupModal extends React.Component {
       Styles.modalContainer.zIndex = '3999997';
     }
 
-    if (hasMode(['preview'], { customSiteUrl }) && !site.disableBackground) {
+    if (hasMode(['preview']) && !site.disableBackground) {
       className += ' preview';
       if (site.preview_theme === 'dark') {
         className += ' preview-dark';

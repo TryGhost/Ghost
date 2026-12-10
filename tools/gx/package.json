@@ -30,6 +30,7 @@
     "oxfmt": "catalog:",
     "semver": "catalog:",
     "tsx": "catalog:",
+    "typescript": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -40,8 +41,7 @@
     "@types/luxon": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
-    "eslint": "catalog:",
-    "typescript": "catalog:"
+    "eslint": "catalog:"
   },
   "nx": {
     "implicitDependencies": [
@@ -89,8 +89,7 @@
         "{workspaceRoot}/ghost/tsconfig.json",
         "{workspaceRoot}/ghost/test/tsconfig.json",
         "{workspaceRoot}/ghost/core/site-dependencies.ts",
-        "{workspaceRoot}/ghost/shared/limits/**/*",
-        "{workspaceRoot}/ghost/shared/mail/**/*",
+        "{workspaceRoot}/ghost/shared/**/*",
         "{workspaceRoot}/framework/support/src/**/*",
         "{workspaceRoot}/framework/foundation/src/**/*",
         "{workspaceRoot}/ghost/core/server/services/README.md",

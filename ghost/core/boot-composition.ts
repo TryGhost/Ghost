@@ -25,7 +25,7 @@ export interface BootComposition {
   /**
    * Starts Better Auth and returns its instance. Boot calls it in initCore,
    * after settings and only under `auth:engine: better-auth`, and registers
-   * the instance with Core's bridge. Every call returns the same instance.
+   * the instance with the legacy registry. Every call returns the same instance.
    */
   startBetterAuth(): Promise<GhostAuth>;
 }

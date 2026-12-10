@@ -9,7 +9,7 @@ reviews:
     - Database migrations, schema, backfills, indexes, constraints, execution/rollback; consider locks and existing data.
     - Tinybird queries, pipes, endpoints, datasources, ingestion, especially materialized views: query fixes may not repair historical data.
     - Stripe, Mailgun, Scheduling Adapater, or other external interactions: webhooks, retries, idempotency, timeouts, execution order.
-    - Boot/shutdown, service initialization/dependencies, readiness, job startup, interrupted-work recovery.
+    - Boot/shutdown, service initialization/dependencies, readiness, job startup, interrupted-work recovery; startup work that writes, calls external services, sends or schedules while two Ghost processes start together.
     - Authentication, sessions, staff permissions, paid/private content access.
     - Who is charged, which members receive email, whether posts are published/sent.
     - Email rendering: newsletter/automation templates, personalization, link rewriting, unsubscribe links, tracking pixels, HTML/plaintext, member-specific content/access. Reverting cannot correct sent emails.
@@ -126,6 +126,50 @@ reviews:
           problem. Identify the file, its caller or runtime, and the required correction.
           Otherwise pass. Do not request unrelated moves or repeat findings from automated
           checks.
+      - name: 'Multi-process boot safety'
+        mode: 'error'
+        uses_linked_issues: false
+        instructions: |
+          One site can be served by two Ghost processes that share a database and
+          start at the same moment, in no fixed order. Check that startup work added
+          by this PR is correct when both processes run it at once.
+
+          Startup work is code that runs while Ghost starts:
+
+          - a step in `ghost/core/boot.js`;
+          - a `create` callback, `start` hook or boot-called extra passed to
+            `defineService`;
+          - the `init()` of a service that does not use `defineService`;
+          - a module `start` in `ghost/shared/**` or a `start*` function in
+            `ghost/bootstrap/**`;
+          - an adapter's start-up or a rebuild of scheduled work at boot, such as
+            `run()` or `rescheduleAll()`;
+          - a recurring job or timer scheduled at boot, and that job's handler;
+          - recovery of work an earlier process left unfinished;
+          - code those steps call, such as theme activation or webhook setup at boot.
+
+          Accepted protections: a write that is harmless when repeated; a row lock
+          taken before the read that decides what to write; a claim made in the same
+          transaction as the select; a key the external system dedupes on; a
+          recurring job whose handler is safe to run more than once at the same
+          time. The protection may sit in code the step calls, outside the diff.
+
+          Not a protection: a module variable or other in-memory flag, a check
+          followed by a separate write with no lock, or a switch meant to make one
+          process the only one that runs the step. A `backgroundJobs` key that turns
+          a job off for the whole site is fine, but is not a protection.
+
+          Never fail for: constructing objects, subscribing listeners, read-only
+          loading, moves, renames or TypeScript conversions that leave behaviour
+          unchanged, tests, or changes to existing startup work and job handlers
+          that add no new write, external call or schedule.
+
+          Fail only when this PR adds startup work that writes to the database,
+          calls an external service, sends email or webhooks, or adds or removes
+          scheduled work, and no accepted protection covers it. Identify the step,
+          what goes wrong with two processes, and the protection that fits.
+          Otherwise pass, including when neither the diff nor its callers show that
+          the code runs at startup.
   path_instructions:
     - path: '**/*'
       instructions: |
@@ -179,10 +223,20 @@ reviews:
       instructions: |
         Review new or changed service boundaries for explicit dependency ownership,
         deterministic/idempotent initialisation, boot ordering, transaction and event
-        semantics, cache coherence, and restart/multi-instance safety. New standalone
-        services default to TypeScript; extending an existing JavaScript service is an
-        accepted exception. Do not enforce unapproved repository, ORM, or dependency-
-        injection proposals as current architecture.
+        semantics, cache coherence, and restart/multi-instance safety. Two Ghost
+        processes can start together for one site: new work in a `create` callback,
+        `start` hook, `init()` or recurring job that writes, calls an external
+        service, sends or schedules must stay correct when both run it at once. New
+        standalone services default to TypeScript; extending an existing JavaScript
+        service is an accepted exception. Do not enforce unapproved repository, ORM,
+        or dependency-injection proposals as current architecture.
+    - path: 'ghost/core/boot.js'
+      instructions: |
+        Every step here runs in each Ghost process, and two can start together for
+        one site. Review an added step that writes, calls an external service, sends
+        or schedules for correctness when both processes run it at once. Do not
+        comment on a step that only constructs a service or calls its `init()`;
+        review that work in the service's files.
     - path: 'ghost/core/server/data/{migrations,schema}/**'
       instructions: |
         Review migration safety beyond lint: schema and migration parity, existing-data
@@ -284,6 +338,8 @@ knowledge_base:
         applyTo: 'ghost/core/server/api/**,packages/admin-api-schema/**'
       - files: 'docs/practices/database-migrations.md'
         applyTo: 'ghost/core/server/data/migrations/**,ghost/core/server/data/schema/**'
+      - files: 'docs/practices/code-style-guide.md'
+        applyTo: '**/*.{ts,tsx,js}'
       - files: 'docs/practices/error-handling.md'
         applyTo: 'ghost/core/server/**,clients/**/*.{js,jsx,ts,tsx}'
       - files: 'docs/practices/internationalization.md'

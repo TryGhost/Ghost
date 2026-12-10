@@ -46,7 +46,7 @@ it.each([375, 768])(
 
     await expect.element(mobileSearch()).toHaveValue('Review');
     await expectPrimaryInViewport();
-    const saveView = page.getByRole('button', { name: 'Save view', exact: true });
+    const saveSegment = page.getByRole('button', { name: 'Save segment', exact: true });
     const activeFilters = page.getByRole('button', { name: 'Edit active filters', exact: true });
     await expect.element(activeFilters).toBeVisible();
     await expect
@@ -58,9 +58,9 @@ it.each([375, 768])(
       .toBe(true);
     await mobileSearch().fill('Updated');
     await activeFilters.click();
-    await expect.element(saveView).toBeVisible();
-    await saveView.click();
-    await expect.element(page.getByPlaceholder('View name')).toBeVisible();
+    await expect.element(saveSegment).toBeVisible();
+    await saveSegment.click();
+    await expect.element(page.getByRole('textbox', { name: 'Segment name' })).toBeVisible();
   },
 );
 

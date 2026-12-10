@@ -85,7 +85,7 @@ describe('Editor avatars', () => {
     await userEvent.hover(viewers());
     await expect
       .element(page.getByRole('tooltip'), { timeout: 500 })
-      .toHaveTextContent('Alice Reader');
+      .toMatchTextContent('Alice Reader');
   });
 
   it('keeps the UI visible while others are present and resumes auto-hide once alone', async () => {
@@ -152,7 +152,7 @@ describe('Editor avatars', () => {
     await editing.click();
     await expect
       .element(page.getByTestId(editorLeaseCard))
-      .toHaveTextContent('Zoe Writer is editing this post.');
+      .toMatchTextContent('Zoe Writer is editing this post.');
     await expect
       .element(page.getByTestId(editorLeaseCard).getByRole('button', { name: 'Take over' }))
       .toBeVisible();
@@ -192,7 +192,7 @@ describe('Editor avatars', () => {
     await userEvent.hover(editing);
     await expect
       .element(page.getByRole('tooltip'), { timeout: 500 })
-      .toHaveTextContent('You are editing this post.');
+      .toMatchTextContent('You are editing this post.');
     await expect.element(page.getByTestId(editorLeaseCard)).not.toBeInTheDocument();
   });
 });

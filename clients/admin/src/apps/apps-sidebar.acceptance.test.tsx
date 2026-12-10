@@ -116,14 +116,62 @@ describe('Apps in the sidebar', () => {
     await expect.element(appsScreen.sidebarApps()).not.toBeInTheDocument();
   });
 
-  it('groups the sidebar under eyebrows, without Apps until something is installed', async () => {
+  it('groups the sidebar under eyebrows, with Browse under Apps until something is installed', async () => {
     fakeTags([]);
     fakeInstallations();
     await renderAdminApp('/tags', { labs });
 
     await expect.element(appsScreen.eyebrow('Content')).toBeVisible();
     await expect.element(appsScreen.eyebrow('Audience')).toBeVisible();
-    await expect.element(appsScreen.sidebarApps()).not.toBeInTheDocument();
+    await expect.element(appsScreen.sidebarApps()).toBeVisible();
+    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
+    expect(listedApps()).toEqual([]);
+
+    await appsScreen.sidebarBrowse().click();
+    await expect.poll(currentRoute).toBe('/apps/browse');
+  });
+
+  it('marks Browse as the current page while it’s open', async () => {
+    fakeInstallations();
+    await renderAdminApp('/apps/browse', { labs });
+
+    await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarLink()).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks Apps as the current page on Browse once an app is installed', async () => {
+    fakeInstallations([app(1)]);
+    await renderAdminApp('/apps/browse', { labs });
+
+    await expect.element(appsScreen.sidebarLink()).toHaveAttribute('aria-current', 'page');
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+  });
+
+  it('drops Browse from the sidebar once an app is installed', async () => {
+    fakeTags([]);
+    fakeInstallations([app(1)]);
+    await renderAdminApp('/tags', { labs });
+
+    await expect.poll(listedApps).toEqual(['App 1']);
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+  });
+
+  it('brings Browse back once the last app is uninstalled', async () => {
+    const installations = fakeInstallations([app(1)]);
+    fakeAdminEndpoint('DELETE', '/apps/installations/installation-1/', () => {
+      installations.set([]);
+      return new Response(null, { status: 204 });
+    });
+    await renderAdminApp('/apps', { labs });
+    await expect.poll(listedApps).toEqual(['App 1']);
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+
+    await appsScreen.rowActions('App 1').click();
+    await appsScreen.menuItem('Uninstall').click();
+    await appsScreen.uninstallButton().click();
+
+    await expect.poll(listedApps).toEqual([]);
+    await expect.element(appsScreen.sidebarBrowse()).toBeVisible();
   });
 
   it('pins the first three apps installed, and lists every app on the Apps page', async () => {
@@ -337,7 +385,7 @@ describe('Apps in the sidebar', () => {
     await appsScreen.sidebarLink().hover();
     await expect.poll(() => getComputedStyle(pin.element().parentElement!).opacity).toBe('0');
     await pin.hover();
-    await expect.element(page.getByRole('tooltip')).toHaveTextContent('Only 3 apps fit');
+    await expect.element(page.getByRole('tooltip')).toMatchTextContent('Only 3 apps fit');
     // Playwright won't click a disabled control unless forced
     await pin.click({ force: true });
     await expect.poll(listedApps).toEqual(['App 1', 'App 2', 'App 3', 'App 4']);

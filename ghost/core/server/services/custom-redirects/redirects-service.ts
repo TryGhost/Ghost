@@ -4,7 +4,7 @@ import * as errors from '@tryghost/errors';
 import type { RedirectConfig, RedirectsStore } from '@tryghost/adapter-base-redirects';
 
 import DynamicRedirectManager from '../../web/shared/dynamic-redirect-manager';
-import { errify } from '../../../shared/errify';
+import { errify } from '#support/errors';
 
 const messages = {
   redirectsRegister: 'Could not register custom redirects.',

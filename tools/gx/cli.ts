@@ -35,7 +35,7 @@ function runFile(path: string) {
 
 registerCommand({
   flags: 'generate',
-  desc: 'Generate a package, contract, service, golden-email or migration.',
+  desc: 'Generate a package, contract, service, shared module, golden-email or migration.',
   setup(group) {
     group.command({
       flags: 'package',
@@ -56,6 +56,11 @@ registerCommand({
       },
       { flags: 'migration', desc: 'Scaffold a database migration.', file: './create-migration.ts' },
       { flags: 'service', desc: 'Scaffold a boot-owned service.', file: './create-service.ts' },
+      {
+        flags: 'shared-module',
+        desc: 'Scaffold a shared module and wire it into boot.',
+        file: './create-shared-module.ts',
+      },
     ]) {
       group.command({
         flags: command.flags,

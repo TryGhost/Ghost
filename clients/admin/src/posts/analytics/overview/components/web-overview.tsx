@@ -62,14 +62,14 @@ const WebOverview: React.FC<WebOverviewProps> = ({
         data-testid="web-performance"
       >
         <div className="relative flex items-center justify-between gap-6">
-          <CardHeader>
+          <CardHeader className="analytics-phone:p-4">
             <CardTitle className="flex items-center gap-1.5 text-lg">
               <LucideIcon.Globe size={16} strokeWidth={1.5} />
               Web performance
             </CardTitle>
           </CardHeader>
           <Button
-            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-300 group-hover/datalist:translate-x-0 group-hover/datalist:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100"
+            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-300 group-hover/datalist:translate-x-0 group-hover/datalist:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
             size="sm"
             variant="subtle"
             onClick={() => {
@@ -79,7 +79,7 @@ const WebOverview: React.FC<WebOverviewProps> = ({
             View more →
           </Button>
         </div>
-        <CardContent>
+        <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
           <div>
             <KpiCardHeader
               className="group relative flex grow flex-row items-start justify-between gap-5 border-none px-0 pt-0"
@@ -91,14 +91,14 @@ const WebOverview: React.FC<WebOverviewProps> = ({
               </div>
             </KpiCardHeader>
             <Separator />
-            <div className="max-h-[288px] py-6 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
+            <div className="max-h-[288px] py-6 analytics-phone:py-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
               {isLoading ? (
                 <div className="flex h-[16vw] min-h-[240px] items-center justify-center">
                   <BarChartLoadingIndicator />
                 </div>
               ) : (
                 <GhAreaChart
-                  className={'aspect-auto h-[240px] w-full'}
+                  className={'aspect-auto h-[240px] w-full analytics-phone:compact-chart-gutter'}
                   color="var(--chart-blue)"
                   data={chartData || []}
                   id="visitors"

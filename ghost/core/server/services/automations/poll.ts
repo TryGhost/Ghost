@@ -8,7 +8,13 @@ import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
 import { AutoFillingMap } from '#support/collections';
-import { MAX_ATTEMPTS, MAX_STEPS_PER_POLL, RETRY_DELAY_MS } from './constants';
+import { fireAndForget } from '#support/async';
+import {
+  DRAIN_WAKE_UP_DELAY_MS,
+  MAX_ATTEMPTS,
+  MAX_STEPS_PER_POLL,
+  RETRY_DELAY_MS,
+} from './constants';
 import { dateMin } from './util/date-min';
 import { getEmailHoldRecheckAt } from './util/email-hold';
 // @ts-expect-error Models currently lack type definitions.
@@ -71,10 +77,14 @@ type MemberModel = {
 };
 
 type PollOptions = {
-  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps' | 'finishStepAndEnqueueNext'> &
+  automationsApi: Pick<AutomationsRepository, 'fetchAndLockSteps'> &
     Pick<
       AutomationsApi2<unknown>,
-      'deferStep' | 'markStepTerminal' | 'recordEmailSent' | 'retryStep'
+      | 'deferStep'
+      | 'finishStepAndEnqueueNext'
+      | 'markStepTerminal'
+      | 'recordEmailSent'
+      | 'retryStep'
     >;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
@@ -737,6 +747,12 @@ const processEmailSteps = async ({
   return dateMin(...retryAts, ...sent.nextReadyAts);
 };
 
+const enqueuePollToKeepServerAliveDuringDrain = async (
+  enqueueAnotherPollAt: PollOptions['enqueueAnotherPollAt'],
+): Promise<void> => {
+  await enqueueAnotherPollAt(new Date(Date.now() + DRAIN_WAKE_UP_DELAY_MS));
+};
+
 export const poll = async ({
   automationsApi,
   enqueueAnotherPollAt,
@@ -763,6 +779,9 @@ export const poll = async ({
   // - unnecessary polls do not impact correctness. At worst, they are a waste
   // - it would add complexity
   const fullClaimPollAt = steps.length >= MAX_STEPS_PER_POLL ? new Date() : null;
+  if (fullClaimPollAt) {
+    fireAndForget(() => enqueuePollToKeepServerAliveDuringDrain(enqueueAnotherPollAt));
+  }
 
   const { emails, waits } = groupByStepType(steps);
 

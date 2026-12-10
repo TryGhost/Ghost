@@ -157,9 +157,13 @@ describe('automations poll', function () {
     [{ id: string }, unknown?],
     Promise<ReturnType<typeof buildMember> | null>
   >;
+  let clock: sinon.SinonFakeTimers;
 
   beforeEach(function () {
-    sinon.useFakeTimers({ now: new Date('2026-01-01T12:00:00.000Z'), toFake: ['Date'] });
+    clock = sinon.useFakeTimers({
+      now: new Date('2026-01-01T12:00:00.000Z'),
+      toFake: ['Date'],
+    });
 
     automationsApi = {
       deferStep: fake<AutomationsApi['deferStep']>().resolves(),
@@ -199,6 +203,7 @@ describe('automations poll', function () {
   });
 
   afterEach(function () {
+    clock.restore();
     sinon.restore();
   });
 
@@ -281,6 +286,23 @@ describe('automations poll', function () {
       sinon.assert.calledOnceWithExactly(options.enqueueAnotherPollAt, nextReadyAt);
     },
   );
+
+  it('requests a wake-up when the poll claims the most steps it can', async function () {
+    automationsApi.fetchAndLockSteps.resolves({
+      steps: Array.from({ length: MAX_STEPS_PER_POLL }, () => buildWaitStep()),
+      nextStepReadyAt: null,
+    });
+    const { promise, resolve: registered } = Promise.withResolvers<void>();
+    options.enqueueAnotherPollAt.onFirstCall().returns(promise);
+
+    await poll(options);
+
+    sinon.assert.calledWith(
+      options.enqueueAnotherPollAt,
+      sinon.match((date) => Math.abs(date.getTime() - Date.now() - 15 * 60 * 1000) < 2000),
+    );
+    registered();
+  });
 
   it('marks the step failed without sending when max attempts are exceeded', async function () {
     const nextStepReadyAt = new Date(Date.now() + 60 * 1000);
