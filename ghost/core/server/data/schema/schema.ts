@@ -3072,6 +3072,16 @@ const schema = {
     // foreign keys, as those rows point back here, and are set in the same transaction.
     manifest_id: { type: 'string', maxlength: 24, nullable: false },
     pending_manifest_id: { type: 'string', maxlength: 24, nullable: true },
+    // The system slot the installation fills, such as `marketplace`, until it is uninstalled,
+    // then null. The site's config fills a slot, not a publisher, and only the config can
+    // uninstall its app. Being unique, a slot has at most one installation.
+    slot: {
+      type: 'string',
+      maxlength: 50,
+      nullable: true,
+      unique: true,
+      validations: { isIn: [['marketplace']] },
+    },
     // Goes up on every change to the installation. Open app sessions are pinned to it, so
     // any change ends them.
     revision: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
