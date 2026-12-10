@@ -33,12 +33,12 @@ function compose(args: string[], cwd = ghostRoot) {
 }
 
 describe('Bootstrap metrics composition', function () {
-  // Started once: several cases compare against this start in ghost/.
-  let fromGhost: ReturnType<typeof compose>;
-
-  beforeAll(function () {
-    fromGhost = compose(['transport']);
-  });
+  // Started once, by the first case that compares against this start in ghost/.
+  let fromGhost: ReturnType<typeof compose> | undefined;
+  function composeFromGhost() {
+    fromGhost ??= compose(['transport']);
+    return fromGhost;
+  }
 
   it('gives legacy imports and the tracer one instance, configured as the legacy import built it', function () {
     const result = compose([]);
@@ -54,11 +54,13 @@ describe('Bootstrap metrics composition', function () {
   });
 
   it('builds a configured transport as the legacy import built it', function () {
-    assert.equal(fromGhost.legacyIsProvided, true);
-    assert.deepEqual(fromGhost.provided, compose(['transport', 'reference']).provided);
-    assert.deepEqual(fromGhost.provided.shippers, ['elasticsearch']);
-    assert.equal(fromGhost.provided.metadata.siteId, 'site-1');
-    assert.deepEqual(fromGhost.provided.batch, { size: 10, maxWaitMs: 5000, maxBufferSize: 100 });
+    const result = composeFromGhost();
+
+    assert.equal(result.legacyIsProvided, true);
+    assert.deepEqual(result.provided, compose(['transport', 'reference']).provided);
+    assert.deepEqual(result.provided.shippers, ['elasticsearch']);
+    assert.equal(result.provided.metadata.siteId, 'site-1');
+    assert.deepEqual(result.provided.batch, { size: 10, maxWaitMs: 5000, maxBufferSize: 100 });
   });
 
   it("builds the same instance when Ghost starts through an install directory's current link", function () {
@@ -72,7 +74,7 @@ describe('Bootstrap metrics composition', function () {
 
       assert.equal(result.legacyIsProvided, true);
       assert.deepEqual(result.provided, compose(['transport', 'reference'], install).provided);
-      assert.deepEqual(result.provided, fromGhost.provided);
+      assert.deepEqual(result.provided, composeFromGhost().provided);
     } finally {
       rmSync(install, { recursive: true, force: true });
     }
@@ -94,7 +96,7 @@ describe('Bootstrap metrics composition', function () {
     // Only `metadata.version` differs from a start in ghost/: @tryghost/version
     // reads the process root's package.json.
     function assertBuiltFromGhostLoggingrc(provided: { metadata: { version?: string } }) {
-      const expected = fromGhost.provided;
+      const expected = composeFromGhost().provided;
       assert.equal(provided.metadata.version, '1.0.0');
       assert.deepEqual(
         { ...provided, metadata: { ...provided.metadata, version: undefined } },
