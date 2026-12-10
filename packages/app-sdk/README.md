@@ -74,6 +74,15 @@ while developing and building, or `pnpm exec ghost-app` to manage keys and
 sign from the command line. The [app docs](https://tryghost.github.io/Apps/sdk/#signing-and-your-server)
 cover these tools and the backend helper.
 
+Signing checks the manifest against Ghost's rules, plus checks of its own. It
+refuses fields and surface types the SDK doesn't know, catching typos that Ghost
+would otherwise ignore, and holds `optional_scopes` to the rules for `scopes`,
+though Ghost doesn't read it yet. It also checks scopes and surfaces against
+`min_ghost_version`. It refuses scopes added after that version, which earlier
+Ghosts refuse. It warns about surfaces added after it, which earlier Ghosts
+leave out, and refuses the manifest if earlier Ghosts know none of its
+surfaces.
+
 ## Documentation
 
 - [SDK guide](https://tryghost.github.io/Apps/sdk/): Capabilities and usage

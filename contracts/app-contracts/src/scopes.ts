@@ -37,6 +37,8 @@ export interface AppScope {
   readonly resource: AppResourceName;
   /** What the scope lets an app do, as a sentence that stands on its own. */
   readonly wording: string;
+  /** The Ghost that added the scope, if after 7.0. Earlier Ghosts refuse an app asking for it. */
+  readonly since?: string;
 }
 
 export const APP_SCOPES = {

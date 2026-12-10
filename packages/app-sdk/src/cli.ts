@@ -93,6 +93,9 @@ async function sign(
     io.err(`${result.code}: ${manifestFile} can't be signed:\n${formatErrors(result.errors)}`);
     return 1;
   }
+  if (result.warnings.length > 0) {
+    io.err(`${manifestFile} is signed, but check:\n${formatErrors(result.warnings)}`);
+  }
   const text = serialiseSigned(result.signed);
   if (written) {
     await mkdir(dirname(written), { recursive: true });

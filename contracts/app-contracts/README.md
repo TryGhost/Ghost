@@ -123,6 +123,11 @@ to leave out; an app that can't run without it sets `min_ghost_version`. Once
 Ghost knows a field, an installed app that declared it before sees it as a
 change against the manifest stored without it.
 
+A scope or surface type added after Ghost 7.0 names the Ghost that added it, as
+`since` in the scope registry or in `SURFACE_TYPES_SINCE`. The app SDK checks
+an app's `min_ghost_version` against it when signing, as earlier Ghosts refuse
+the scope and leave out the surface.
+
 ## Usage
 
 ```ts

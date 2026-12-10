@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 
 import { describe, expect, it } from 'vitest';
 
-import { parseManifest } from '../../src/manifest/index.ts';
+import { minGhostVersionField } from '../../src/manifest/ghost-version.ts';
+import { SURFACE_TYPES_SINCE, parseManifest } from '../../src/manifest/index.ts';
+import { APP_SCOPES, type AppScope } from '../../src/scopes.ts';
 import { errorsOf, manifest, manifestOf, options } from './helpers.ts';
 
 const on = (ghostVersion: string | null) => ({ ...options, ghostVersion });
@@ -71,6 +73,16 @@ describe('min_ghost_version', () => {
       expect(errorsOf(manifest(), on(running))).toEqual([
         { path: '', message: 'Expected the version of Ghost, such as 7.4' },
       ]);
+    }
+  });
+
+  it('is the format each scope and surface type gives for the Ghost that added it', () => {
+    const since = [
+      ...Object.values(APP_SCOPES as Record<string, AppScope>).map((scope) => scope.since),
+      ...Object.values(SURFACE_TYPES_SINCE),
+    ].filter((version) => version !== undefined);
+    for (const version of since) {
+      expect(minGhostVersionField.safeParse(version).success, version).toBe(true);
     }
   });
 });
