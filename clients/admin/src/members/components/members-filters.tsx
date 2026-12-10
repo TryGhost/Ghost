@@ -43,6 +43,8 @@ interface MembersFiltersProps {
   onFiltersChange: (filters: Filter[]) => void;
   sheetClear?: { label: string; onSelect: () => void };
   children?: React.ReactNode;
+  embedded?: boolean;
+  addButton?: React.ReactNode;
 }
 
 const EMPTY_OFFERS: typeof buildOfferOptions extends (offers: infer T) => unknown ? T : never = [];
@@ -93,6 +95,8 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   onFiltersChange,
   sheetClear,
   children,
+  embedded = false,
+  addButton,
 }) => {
   const { data: offersData } = useBrowseOffers({});
   const { data: newslettersData } = useBrowseNewsletters({ searchParams: { limit: '100' } });
@@ -200,10 +204,12 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
   return (
     <>
       <Filters
-        addButton={<Filters.Trigger />}
+        addButton={addButton && !hasFilters ? addButton : <Filters.Trigger />}
         barContainer={mobileBarContainer}
         className={
-          mobile ? undefined : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
+          mobile || embedded
+            ? cn(embedded && hasActions && '[&>button]:order-last')
+            : cn('[&>button]:order-last', hasFilters ? 'sm:!pr-40' : 'w-auto')
         }
 
         clearButton={actions}
@@ -217,7 +223,7 @@ const MembersFilters: React.FC<MembersFiltersProps> = ({
             </FilterActionsPlacementContext.Provider>
           ) : undefined
         }
-        keyboardShortcut="f"
+        keyboardShortcut={embedded ? undefined : 'f'}
         popoverAlign="start"
         popoverContentClassName="z-[80] w-[280px] [&_[data-slot=command-list]]:max-h-[450px]"
         showClearButton={Boolean(actions)}

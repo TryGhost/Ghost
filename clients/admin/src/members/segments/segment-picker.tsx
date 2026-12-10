@@ -6,7 +6,8 @@ import {
   ComboboxValue,
 } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { SegmentBuilderDialog } from './segment-builder';
 import { SegmentList } from './segment-list';
 
 interface SegmentPickerProps {
@@ -29,6 +30,9 @@ export function SegmentPicker({
 }: SegmentPickerProps) {
   const { data, isLoading, isError, refetch } = useBrowseSegments({ defaultErrorHandler: false });
   const [open, setOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [builderKey, setBuilderKey] = useState(0);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const segments = data?.segments ?? [];
 
   let displayName = 'Select a segment...';
@@ -39,27 +43,44 @@ export function SegmentPicker({
   }
 
   return (
-    <Combobox open={!disabled && open} modal onOpenChange={setOpen}>
-      <ComboboxTrigger
-        {...triggerProps}
-        className={disabled ? '[&>svg:last-child]:hidden' : undefined}
-        disabled={disabled}
-      >
-        <ComboboxValue placeholder={!value}>{displayName}</ComboboxValue>
-        {disabled && <LucideIcon.Lock aria-hidden="true" className="ml-2 size-4 shrink-0" />}
-      </ComboboxTrigger>
-      <ComboboxContent className={contentClassName}>
-        <SegmentList
-          isLoading={isLoading}
-          segments={segments}
-          selectedId={value}
-          onRetry={isError ? () => void refetch() : undefined}
-          onSelect={(segment) => {
-            onChange(segment.id);
-            setOpen(false);
-          }}
+    <>
+      <Combobox open={!disabled && open} modal onOpenChange={setOpen}>
+        <ComboboxTrigger
+          {...triggerProps}
+          ref={triggerRef}
+          className={disabled ? '[&>svg:last-child]:hidden' : undefined}
+          disabled={disabled}
+        >
+          <ComboboxValue placeholder={!value}>{displayName}</ComboboxValue>
+          {disabled && <LucideIcon.Lock aria-hidden="true" className="ml-2 size-4 shrink-0" />}
+        </ComboboxTrigger>
+        <ComboboxContent className={contentClassName}>
+          <SegmentList
+            isLoading={isLoading}
+            segments={segments}
+            selectedId={value}
+            onNewSegment={() => {
+              setOpen(false);
+              setCreating(true);
+              setBuilderKey((key) => key + 1);
+            }}
+            onRetry={isError ? () => void refetch() : undefined}
+            onSelect={(segment) => {
+              onChange(segment.id);
+              setOpen(false);
+            }}
+          />
+        </ComboboxContent>
+      </Combobox>
+      {builderKey > 0 && (
+        <SegmentBuilderDialog
+          key={builderKey}
+          open={!disabled && creating}
+          returnFocusRef={triggerRef}
+          onCreated={(segment) => onChange(segment.id)}
+          onOpenChange={setCreating}
         />
-      </ComboboxContent>
-    </Combobox>
+      )}
+    </>
   );
 }
