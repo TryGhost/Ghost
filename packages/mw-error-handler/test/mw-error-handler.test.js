@@ -408,102 +408,19 @@ describe('Resource Not Found', function () {
     });
   });
 
-  it('Returns 406 Request Not Acceptable Error for invalid version', async function () {
-    const req = {
-      headers: {
-        'accept-version': 'foo',
-      },
-    };
+  it('Returns 404 Not Found Error whatever the accept-version header says', async function () {
+    for (const acceptVersion of ['foo', 'v3.9', 'v4.8', 'v4.3']) {
+      const req = { headers: { 'accept-version': acceptVersion } };
+      const res = { locals: { safeVersion: '4.3' } };
 
-    const res = {
-      locals: {
-        safeVersion: '4.3',
-      },
-    };
-
-    await new Promise((resolve) => {
-      resourceNotFound(req, res, (error) => {
-        assert.equal(error.statusCode, 400);
-        assert.equal(error.message, 'Requested version is not supported.');
-        resolve();
+      await new Promise((resolve) => {
+        resourceNotFound(req, res, (error) => {
+          assert.equal(error.statusCode, 404, acceptVersion);
+          assert.equal(error.message, 'Resource not found', acceptVersion);
+          resolve();
+        });
       });
-    });
-  });
-
-  it('Returns 406 Request Not Acceptable Error for when requested version is behind current version', async function () {
-    const req = {
-      headers: {
-        'accept-version': 'v3.9',
-      },
-    };
-
-    const res = {
-      locals: {
-        safeVersion: '4.3',
-      },
-    };
-
-    await new Promise((resolve) => {
-      resourceNotFound(req, res, (error) => {
-        assert.equal(error.statusCode, 406);
-        assert.equal(error.message, 'Request could not be served, the endpoint was not found.');
-        assert.equal(
-          error.context,
-          'Provided client accept-version v3.9 is behind current Ghost version v4.3.',
-        );
-        assert.equal(error.help, 'Try upgrading your Ghost API client.');
-        resolve();
-      });
-    });
-  });
-
-  it('Returns 406 Request Not Acceptable Error for when requested version is ahead current version', async function () {
-    const req = {
-      headers: {
-        'accept-version': 'v4.8',
-      },
-    };
-
-    const res = {
-      locals: {
-        safeVersion: '4.3',
-      },
-    };
-
-    await new Promise((resolve) => {
-      resourceNotFound(req, res, (error) => {
-        assert.equal(error.statusCode, 406);
-        assert.equal(error.message, 'Request could not be served, the endpoint was not found.');
-        assert.equal(
-          error.context,
-          'Provided client accept-version v4.8 is ahead of current Ghost version v4.3.',
-        );
-        assert.equal(error.help, 'Try upgrading your Ghost install.');
-        resolve();
-      });
-    });
-  });
-
-  it('Returns 404 Not Found Error for when requested version is the same as current version', async function () {
-    const req = {
-      headers: {
-        'accept-version': 'v4.3',
-      },
-    };
-
-    const res = {
-      locals: {
-        safeVersion: '4.3',
-      },
-    };
-
-    await new Promise((resolve) => {
-      resourceNotFound(req, res, (error) => {
-        assert.equal(error.statusCode, 404);
-        assert.equal(error.message, 'Resource not found');
-        resolve();
-      });
-    });
+    }
   });
 
   describe('pageNotFound', function () {

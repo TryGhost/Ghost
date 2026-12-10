@@ -29,8 +29,7 @@
     "@tryghost/errors": "catalog:",
     "@tryghost/http-cache-utils": "catalog:",
     "@tryghost/tpl": "catalog:",
-    "lodash": "catalog:",
-    "semver": "catalog:"
+    "lodash": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

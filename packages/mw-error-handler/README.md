@@ -33,7 +33,7 @@ app.use(...errorHandler.handleJSONResponse(sentry));
 - `prepareStack(err, req, res, next)`: sanitizes stack traces for user output.
 - `jsonErrorRenderer(err, req, res, next)`: renders `{ errors: [...] }` JSON payloads.
 - `prepareErrorCacheControl([cacheControl])`: middleware factory for error cache-control headers.
-- `resourceNotFound(req, res, next)`: creates a not-found error (with API version validation support).
+- `resourceNotFound(req, res, next)`: creates a not-found error for an unmatched API route.
 - `pageNotFound(req, res, next)`: creates a not-found page error.
 - `handleJSONResponse(sentry)`: returns middleware sequence for JSON error responses.
 - `handleHTMLResponse(sentry)`: returns middleware sequence for HTML error responses.
