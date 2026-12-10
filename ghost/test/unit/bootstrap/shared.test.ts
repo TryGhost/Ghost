@@ -38,7 +38,14 @@ describe('Bootstrap shared phase', function () {
 
     await startShared();
 
-    // The limit service's rejection, alongside the reports of the configuration that caused it.
-    assert.equal(warn.getCalls().filter((call) => call.args[0] instanceof Error).length, 1);
+    // A periodic limit without a subscription is left out, with one warning.
+    assert.deepEqual(
+      warn
+        .getCalls()
+        .map(
+          (call) => (call.args[0] as { hostLimitConfig?: { code: string } })?.hostLimitConfig?.code,
+        ),
+      ['periodic-without-subscription'],
+    );
   });
 });

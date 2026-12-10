@@ -341,8 +341,8 @@ flowchart TD
 ```
 
 A renewal refused for its session revision ends the session. A session start
-whose token is refused that way starts again from the installation as it is
-now.
+whose token is refused that way checks the app again, then starts from the
+installation as it is now.
 
 Starting a session re-checks the app's manifest and reconciles the client
 before it issues. If `issue` is refused because the client is out of step
@@ -511,8 +511,8 @@ in the app contracts' `src/bridge/server-gaps.ts`.
   issued while it was disabled can't come back.
 - Each security event under [Revocation](#revocation) deletes the user's
   tokens.
-- Ending the sessions of an installation that stays active, as after a move
-  or a dropped scope, deletes its tokens too.
+- Ending the sessions of an installation that stays active, as after a move,
+  a dropped scope or a failed identity check, deletes its tokens too.
 - The checks on every call refuse a token after a suspension, an uninstall or
   a security event, whether or not its deletion succeeded. Ending the sessions
   of an installation that stays active relies on the deletion; if it fails,

@@ -139,18 +139,10 @@ declare namespace mwErrorHandler {
   ) => void;
 
   /**
-   * Pass a `NotFoundError` to `next()` for an unmatched API route.
-   *
-   * When both an `accept-version` request header and `res.locals.safeVersion`
-   * are present, an invalid header produces a `BadRequestError` and a
-   * version mismatch produces a `RequestNotAcceptableError` with code
-   * `UPDATE_GHOST` or `UPDATE_CLIENT` instead.
+   * Pass a `NotFoundError` ("Resource not found") to `next()` for an
+   * unmatched API route.
    */
-  function resourceNotFound(
-    req: { headers?: Record<string, string | string[] | undefined> } | null | undefined,
-    res: { locals?: { safeVersion?: string } },
-    next: NextFunction,
-  ): void;
+  function resourceNotFound(req: unknown, res: unknown, next: NextFunction): void;
 
   /**
    * Pass a `NotFoundError` ("Page not found") to `next()`.

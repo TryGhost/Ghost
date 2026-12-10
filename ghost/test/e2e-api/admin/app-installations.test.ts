@@ -1450,7 +1450,6 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
 
       assert.equal(body.errors[0].code, 'APP_MANIFEST_OTHER_APP');
       assert.equal((await manifestRows()).length, 1);
-      assert.equal((await installationRow(installed.id)).revision, 0);
       assert.match(body.errors[0].message, / now serves com\.example\.other/);
     });
 
@@ -1671,7 +1670,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
             digest: reviewed.digest,
             revision: 0,
           });
-          return signed(manifest({ id: 'com.example.other' }));
+          return signed(manifest({ accent_color: 'red' }));
         });
 
       const { body } = await start(installed.id);
@@ -1880,6 +1879,232 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         const { body } = await renew(installed.id, sessionRevision, 409);
 
         assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
+      });
+
+      describe('when a session start finds the app isn’t the one installed', function () {
+        let stranger: TestAppKeys;
+
+        beforeAll(async function () {
+          stranger = await generateTestAppKeys();
+        });
+
+        const failures = [
+          {
+            name: 'its origin fails the challenge',
+            code: 'APP_CHALLENGE_FAILED',
+            serveFailure: () => serve(manifest(), MANIFEST_URL, { backend: stranger.backend }),
+          },
+          {
+            name: 'its URL serves another app',
+            code: 'APP_MANIFEST_OTHER_APP',
+            serveFailure: () => serve(manifest({ id: 'com.example.other' })),
+          },
+        ];
+
+        for (const { name, code, serveFailure } of failures) {
+          it(`ends the open sessions and deletes their tokens when ${name}, keeping the app installed`, async function () {
+            const installed = await install();
+            serve(manifest());
+            const { body: started } = await start(installed.id);
+            const { access_token: token } = started.app_sessions[0].token;
+            const before = await installationRow(installed.id);
+
+            serveFailure();
+            const { body: failed } = await start(installed.id, 409);
+
+            assert.equal(failed.errors[0].code, code);
+            const row = await installationRow(installed.id);
+            assert.equal(row.status, 'active');
+            assert.equal(row.session_revision, 1);
+            // Nothing a review covers changed, so one open meanwhile can still be confirmed
+            assert.equal(row.revision, before.revision);
+            assert.equal((await tokenRowsOf(installed.id)).length, 0);
+            assert.equal(await appTokens().validate(token), null);
+            const { body: refused } = await renew(installed.id, 0, 409);
+            assert.equal(refused.errors[0].code, 'APP_SESSION_ENDED');
+
+            serve(manifest());
+            const { body: reopened } = await start(installed.id);
+            assert.equal(reopened.app_sessions[0].installation.session_revision, 1);
+          });
+        }
+
+        /** Runs `meanwhile` once the next session start's re-check has passed, before it issues. */
+        const afterNextCheck = (meanwhile: (id: string) => Promise<void>) => {
+          const internals = service() as unknown as {
+            recheck: (id: string) => Promise<unknown>;
+          };
+          const recheck = internals.recheck.bind(service());
+          sinon
+            .stub(internals, 'recheck')
+            .callThrough()
+            .onFirstCall()
+            .callsFake(async (id: string) => {
+              const checked = await recheck(id);
+              await meanwhile(id);
+              return checked;
+            });
+        };
+
+        it('checks the app again when another start ends the sessions while this one is starting', async function () {
+          const installed = await install();
+          afterNextCheck(async (id) => {
+            serve(manifest(), MANIFEST_URL, { backend: stranger.backend });
+            await start(id, 409);
+            serve(manifest(), MANIFEST_URL, { backend: stranger.backend });
+          });
+          serve(manifest());
+
+          const { body } = await start(installed.id, 409);
+
+          assert.equal(body.errors[0].code, 'APP_CHALLENGE_FAILED');
+          assert.equal((await tokenRowsOf(installed.id)).length, 0);
+        });
+
+        it('checks the app again when its sessions end and the app changes while this start is starting', async function () {
+          const installed = await install();
+          afterNextCheck(async (id) => {
+            serve(manifest(), MANIFEST_URL, { backend: stranger.backend });
+            await start(id, 409);
+            serve(manifest({ description: 'Episodes and players.' }));
+            await start(id);
+            serve(manifest(), MANIFEST_URL, { backend: stranger.backend });
+          });
+          serve(manifest());
+
+          const { body } = await start(installed.id, 409);
+
+          assert.equal(body.errors[0].code, 'APP_CHALLENGE_FAILED');
+          assert.equal((await tokenRowsOf(installed.id)).length, 0);
+        });
+
+        it('checks the app again when another start ends the sessions while this one issues its token', async function () {
+          const installed = await install();
+          const tokens = (
+            service() as unknown as {
+              sessionTokens: { issue: (...args: unknown[]) => Promise<unknown> };
+            }
+          ).sessionTokens;
+          const issue = tokens.issue.bind(tokens);
+          sinon
+            .stub(tokens, 'issue')
+            .callThrough()
+            .onFirstCall()
+            .callsFake(async (...args: unknown[]) => {
+              serve(manifest(), MANIFEST_URL, { backend: stranger.backend });
+              await start(installed.id, 409);
+              serve(manifest(), MANIFEST_URL, { backend: stranger.backend });
+              return issue(...args);
+            });
+          serve(manifest());
+
+          const { body } = await start(installed.id, 409);
+
+          assert.equal(body.errors[0].code, 'APP_CHALLENGE_FAILED');
+          assert.equal((await tokenRowsOf(installed.id)).length, 0);
+        });
+
+        it('stores nothing from a check when the sessions end while the manifest is loading, and checks again', async function () {
+          const installed = await install();
+          nock(MANIFEST_HOST)
+            .get(MANIFEST_PATH)
+            .reply(200, async () => {
+              // Another Ghost process ends the sessions meanwhile
+              await models.Base.knex('app_installations')
+                .where({ id: installed.id })
+                .increment('session_revision', 1);
+              serve(manifest());
+              return signed(manifest({ description: 'Episodes and players.' }));
+            });
+
+          const { body } = await start(installed.id);
+
+          const [session] = body.app_sessions;
+          assert.equal(session.installation.session_revision, 1);
+          assert.equal(session.installation.manifest.description, manifest().description);
+          assert.equal((await manifestRows()).length, 1);
+        });
+
+        it('ends the open sessions when a change at the same URL lands while the app fails its check', async function () {
+          const installed = await install();
+          serve(manifest());
+          const { body: started } = await start(installed.id);
+          const { access_token: token } = started.app_sessions[0].token;
+          serve(manifest({ name: 'Podcasts' }));
+          const reviewed = await service().preview(MANIFEST_URL);
+          nock(MANIFEST_HOST)
+            .get(MANIFEST_PATH)
+            .reply(200, async () => {
+              serve(manifest({ name: 'Podcasts' }));
+              await service().approve(owner, installed.id, {
+                manifestUrl: MANIFEST_URL,
+                digest: reviewed.digest,
+                revision: 0,
+              });
+              return signed(manifest({ id: 'com.example.other' }));
+            });
+
+          const { body } = await start(installed.id, 409);
+
+          assert.equal(body.errors[0].code, 'APP_MANIFEST_OTHER_APP');
+          const row = await installationRow(installed.id);
+          assert.equal(row.revision, 1);
+          assert.equal(row.session_revision, 1);
+          assert.equal(await appTokens().validate(token), null);
+        });
+
+        it('starts at the new URL when the app moves while its old URL fails the check', async function () {
+          const NEW_URL = 'https://audio.example.org/ghost-app.json';
+          const installed = await install();
+          serve(manifest(), NEW_URL);
+          const reviewed = await service().preview(NEW_URL);
+          nock(MANIFEST_HOST)
+            .get(MANIFEST_PATH)
+            .reply(200, async () => {
+              serve(manifest(), NEW_URL);
+              await service().approve(owner, installed.id, {
+                manifestUrl: NEW_URL,
+                digest: reviewed.digest,
+                revision: 0,
+              });
+              serve(manifest(), NEW_URL);
+              return signed(manifest({ id: 'com.example.other' }));
+            });
+
+          const { body } = await start(installed.id);
+
+          const [session] = body.app_sessions;
+          assert.equal(session.installation.manifest_url, NEW_URL);
+          assert.ok(session.token);
+        });
+
+        it('keeps the open sessions when the app can’t be reached or serves a manifest Ghost can’t use', async function () {
+          const installed = await install();
+          serve(manifest());
+          const { body: started } = await start(installed.id);
+          const { access_token: token } = started.app_sessions[0].token;
+
+          nock(MANIFEST_HOST).get(MANIFEST_PATH).reply(503);
+          await start(installed.id, 409);
+          serve(manifest({ accent_color: 'red' }));
+          await start(installed.id, 409);
+
+          assert.equal((await installationRow(installed.id)).session_revision, 0);
+          assert.ok(await appTokens().validate(token));
+          await renew(installed.id, 0);
+        });
+
+        it('leaves a suspended app as it is', async function () {
+          const installed = await install();
+          serve(manifest({ name: 'Podcasts' }));
+          await start(installed.id);
+          const suspended = await installationRow(installed.id);
+
+          serve(manifest({ id: 'com.example.other' }));
+          await start(installed.id, 409);
+
+          assert.deepEqual(await installationRow(installed.id), suspended);
+        });
       });
 
       it('answers 404 once the app is uninstalled', async function () {
@@ -2347,7 +2572,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       });
 
       // Otherwise whoever held the replaced key could serve the old manifest again.
-      it('refuses the replaced key from then on, leaving the installation as it was', async function () {
+      it('refuses the replaced key from then on, keeping the manifest that replaced it', async function () {
         const installed = await install();
         const replacement = await generateTestAppKeys();
         serve(manifest({ backend_key: replacement.backend.publicJwk }), MANIFEST_URL, {
@@ -2360,7 +2585,14 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         const { body } = await start(installed.id, 409);
 
         assert.equal(body.errors[0].code, 'APP_BACKEND_KEY_RETIRED');
-        assert.deepEqual(await installationRow(installed.id), before);
+        const {
+          session_revision: sessionRevision,
+          updated_at: _at,
+          ...after
+        } = await installationRow(installed.id);
+        const { session_revision: _started, updated_at: _was, ...unchanged } = before;
+        assert.deepEqual(after, unchanged);
+        assert.equal(sessionRevision, before.session_revision + 1);
         serve(manifest());
         assert.equal((await preview(MANIFEST_URL, 422)).code, 'APP_BACKEND_KEY_RETIRED');
       });
@@ -2416,14 +2648,17 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
     });
 
     describe('when a session starts', function () {
-      it('fails with the identity check’s own code, leaving the installation as it was', async function () {
+      it('fails with the identity check’s own code, storing nothing from the manifest', async function () {
         const installed = await install();
         const before = await installationRow(installed.id);
+        const sessionRevision = async () => (await installationRow(installed.id)).session_revision;
 
         serveImpostor();
         const mismatch = await start(installed.id, 409);
+        const afterMismatch = await sessionRevision();
         serve(manifest(), MANIFEST_URL, { backend: other.backend });
         const failed = await start(installed.id, 409);
+        const afterFailed = await sessionRevision();
         nock(MANIFEST_HOST)
           .get(MANIFEST_PATH)
           .reply(200, { ...manifest(), manifest_url: MANIFEST_URL });
@@ -2433,7 +2668,16 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
           [mismatch, failed, unsigned].map(({ body }) => body.errors[0].code),
           ['APP_IDENTITY_MISMATCH', 'APP_CHALLENGE_FAILED', 'APP_MANIFEST_UNSIGNED'],
         );
-        assert.deepEqual(await installationRow(installed.id), before);
+        // Each failure Ghost can't confirm ends the open sessions; an unsigned manifest doesn't.
+        assert.deepEqual([afterMismatch, afterFailed, await sessionRevision()], [1, 2, 2]);
+        const {
+          session_revision: _ended,
+          updated_at: _at,
+          ...after
+        } = await installationRow(installed.id);
+        const { session_revision: _started, updated_at: _was, ...unchanged } = before;
+        assert.deepEqual(after, unchanged);
+        assert.equal((await manifestRows()).length, 1);
       });
 
       it('runs once the app passes again', async function () {

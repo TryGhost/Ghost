@@ -20,7 +20,7 @@ import type {
   AutomationStatus,
   AutomationStepToRun,
 } from '../../../../../core/server/services/automations/automations-repository';
-import { fromDatabaseDate, toDatabaseDate } from '../../../../../core/server/lib/db-types/date';
+import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 
 const toRepositoryDateISOString = (date: Date | string): string =>
   fromDatabaseDate(toDatabaseDate(date)).toISOString();

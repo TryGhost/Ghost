@@ -842,7 +842,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
   const f = fixture(t, {
     [`${alpha}/index.ts`]: "import '../../../shared/config';",
     [`${alpha}/helper.ts`]: 'export const helper = true;',
-    'ghost/core/server/lib/db-types/date.ts': 'export const date = true;',
+    'ghost/core/server/lib/db-types/attribution.ts': 'export const attribution = true;',
     'ghost/core/server/lib/public-jwk.ts': 'export const key = true;',
     [`${services}/jobs-service/job.ts`]: 'export class Job {}',
     [`${alpha}/implementation.ts`]: `
@@ -850,7 +850,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
       export type {Config} from '../../../shared/config';
       import '@tryghost/errors'; import '@tryghost/errors/detail'; import '@tryghost/tpl'; import '@tryghost/security'; import 'zod';
       import 'node:crypto'; import 'util'; import 'bson-objectid';
-      import '../../lib/db-types/date';
+      import '../../lib/db-types/attribution';
       import '../../lib/public-jwk'; import '../jobs-service/job';
     `,
   });

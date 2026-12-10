@@ -100,7 +100,7 @@ async function loadRuntime() {
     await import('../../ghost/core/server/services/automations/automations-api-2.ts');
   const { createDatabaseAutomationsRepository2 } =
     await import('../../ghost/core/server/services/automations/database-automations-repository-2.ts');
-  const { toDatabaseDate } = await import('../../ghost/core/server/lib/db-types/date.ts');
+  const { toDatabaseDate } = await import('../../framework/support/src/database/date.ts');
   const require = createRequire(import.meta.url);
   const welcomeEmailsModule = require('../../ghost/core/server/services/member-welcome-emails') as {
     default?: { service: Parameters<typeof poll>[0]['memberWelcomeEmailService'] };

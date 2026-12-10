@@ -56,6 +56,23 @@ test.describe('Ghost Admin - An open app stops when it should', () => {
     await expect(appPage.frame).toHaveCount(0);
   });
 
+  test('another app found at the manifest URL in another tab closes the open app on its next call', async ({
+    page,
+    fixtureApp,
+  }) => {
+    const appPage = new AppPage(page);
+    const installationId = await installApp(page, fixtureApp.manifestUrl);
+
+    fixtureApp.updateManifest({ id: `${fixtureApp.manifest.id}-another` });
+    const otherTab = await openInAnotherTab(page, installationId);
+    await expect(otherTab.unavailable).toBeVisible();
+
+    await appPage.app.callAdminApi('/posts/?limit=1');
+
+    await expect(appPage.unavailable).toBeVisible();
+    await expect(appPage.frame).toHaveCount(0);
+  });
+
   test('a suspension found in another tab closes the open app on its next call and shows the review', async ({
     page,
     fixtureApp,

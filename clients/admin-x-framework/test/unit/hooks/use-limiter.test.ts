@@ -155,7 +155,57 @@ describe('useLimiter', () => {
 
     expect(result.current.isLimited('emails')).toBe(false);
     expect(result.current.isLimited('customIntegrations')).toBe(true);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping emails limit'));
+    expect(warn).toHaveBeenCalledWith(
+      'Host limit configuration outside the accepted rules',
+      expect.objectContaining({
+        code: 'periodic-without-subscription',
+        limit: 'emails',
+        limitLoaded: false,
+      }),
+    );
+  });
+
+  it("applies the server's rules to an invalid limit: it is left out, and the rest load", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    withHostSettings({
+      limits: {
+        staff: { max: 'two' },
+        customIntegrations: { disabled: 'false' },
+        limitSocialWeb: { disabled: 1 },
+        limitAnalytics: { disabled: true },
+        allStaff: { max: '0' },
+      },
+    });
+
+    const { result } = renderHook(() => useLimiter());
+
+    expect(result.current.isLimited('staff')).toBe(false);
+    await expect(result.current.errorIfWouldGoOverLimit('staff')).resolves.toBeUndefined();
+    expect(result.current.isDisabled('customIntegrations')).toBe(false);
+    expect(result.current.isLimited('limitSocialWeb')).toBe(false);
+    expect(result.current.isDisabled('limitAnalytics')).toBe(true);
+    await expect(result.current.errorIfWouldGoOverLimit('allStaff')).rejects.toBeInstanceOf(
+      HostLimitError,
+    );
+    expect(warn.mock.calls.map(([, problem]) => (problem as { code: string }).code)).toEqual([
+      'count-refused',
+      'disabled-coerced',
+      'disabled-refused',
+      'count-coerced',
+    ]);
+  });
+
+  it('warns only about the limits the caller asked for', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    withHostSettings({
+      limits: { staff: { max: 'two' }, customIntegrations: { disabled: 'false' } },
+    });
+
+    renderHook(() => useLimiter({ limits: ['customIntegrations'] }));
+
+    expect(warn.mock.calls.map(([, problem]) => (problem as { code: string }).code)).toEqual([
+      'disabled-coerced',
+    ]);
   });
 
   it('reads the staff lists for every limit by default', () => {
