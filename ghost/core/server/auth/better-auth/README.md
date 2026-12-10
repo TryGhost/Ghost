@@ -405,7 +405,7 @@ Ghost refuses an app with one of two codes:
 | Code                 | Meaning                                                                          |
 | -------------------- | -------------------------------------------------------------------------------- |
 | `APP_SCOPE_REQUIRED` | The app wasn't approved for a scope the call needs. The message names the scope. |
-| `APP_NOT_ALLOWED`    | No app may make this call, whatever its scopes.                                  |
+| `APP_NOT_ALLOWED`    | No app may make this call, or send that input, whatever its scopes.              |
 
 A refusal because of the staff user's role has no code, as for any staff
 request.

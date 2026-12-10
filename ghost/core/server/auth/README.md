@@ -59,17 +59,20 @@ base of its own. Each route that performs the extra capability names its
 permission and the finer scope, as `finerScope` beside `method` in its
 `permissions`, so reading the route gives both keys. The response schemas
 check `user:read_private` instead, wherever a user appears, and
-`post:read_stats` for a newsletter's member counts:
+`post:read_stats` for a post's own counts, its email's counts and a
+newsletter's member counts:
 
-| Route                           | Permission                 | Finer scope         |
-| ------------------------------- | -------------------------- | ------------------- |
-| One post's stats or feedback    | `post:read`, for that post | `post:read_stats`   |
-| The counts for a batch of posts | `post:read`                | `post:read_stats`   |
-| A newsletter's member counts    | The route's own            | `post:read_stats`   |
-| The posts CSV export            | `post:browse`              | `post:export`       |
-| Bulk delete of posts or pages   | `post:destroy`             | `post:bulk_destroy` |
-| A user on the users endpoints   | The route's own            | `user:read_private` |
-| A user on a post                | `user:read`                | `user:read_private` |
+| Route                            | Permission                 | Finer scope         |
+| -------------------------------- | -------------------------- | ------------------- |
+| One post's stats or feedback     | `post:read`, for that post | `post:read_stats`   |
+| The counts for a batch of posts  | `post:read`                | `post:read_stats`   |
+| A post's own counts and feedback | The route's own            | `post:read_stats`   |
+| The counts of a post's email     | The route's own            | `post:read_stats`   |
+| A newsletter's member counts     | The route's own            | `post:read_stats`   |
+| The posts CSV export             | `post:browse`              | `post:export`       |
+| Bulk delete of posts or pages    | `post:destroy`             | `post:bulk_destroy` |
+| A user on the users endpoints    | The route's own            | `user:read_private` |
+| A user on a post                 | `user:read`                | `user:read_private` |
 
 Roles hold permissions only, so a staff user, or an integration with no
 scopes, needs only the route's permission; a scoped principal, such as an app,
@@ -170,6 +173,10 @@ author named by email, whoever the address belongs to, unless the principal
 holds `user:read_private`. An author that matches no staff user is a change
 of authors, so the write needs `post:set_authors`; with it, Ghost answers `422`
 where an unscoped write falls back to the Owner.
+
+A write answers with the record it wrote, whether or not the principal holds
+the resource's `read`. The resources a post holds come back as a read gives
+them: by `id`, `name` and `slug` without the resource's own `read`.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.

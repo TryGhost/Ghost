@@ -351,7 +351,8 @@ with `overrideAll`, so `verified` is not reset to its default. Team SSO uses
   scopes" is a set intersection. Where one permission covers more than one
   capability, a finer scope splits it (for example sending a newsletter is
   `post:edit` today; a token also needs `post:send_newsletter`). `scopes.ts`
-  maps each finer scope to its base key, and `authorize` checks both (§3.6).
+  lists the finer scopes, and `authorize` checks one beside the key it is
+  used with (§3.6).
   `scopes.ts` also adds the coarse presets the UI offers.
 - Scopes apply to everything a request reads, not only its endpoint:
   includes, relations and relation filters (for example
@@ -479,17 +480,18 @@ access, and `canThis` becomes an adapter over it.
   rule is reached only when the key is in `scopes`, so a widening rule never
   lets a scoped principal past a key its scopes lack. Internal requests (an
   `internal` context or principal) bypass the check, as in `canThis` today.
-- **Finer scopes.** Where one key covers more than one capability, a fixed
-  map in `scopes.ts` names the extra scope, and it applies only to scoped
-  principals. The check runs at every point that performs the extra action,
+- **Finer scopes.** Where one key covers more than one capability, a finer
+  scope from the list in `scopes.ts` names the extra one, and it applies only
+  to scoped principals. The check runs at every point that performs the extra action,
   not only at the endpoint, so a scoped principal cannot reach the action by
-  another route. For `post:send_newsletter`, every path that sends,
-  schedules or retries a newsletter email requires it: a post edit that
-  sends, a post edit that schedules a post with a newsletter, and the email
-  retry endpoint. The scheduler's publish route (`schedules.js`) is closed
-  to scoped principals; only the scheduler's own key calls it. Publishing
-  without a send needs only `post:edit`. Phase 4 (PLA-639) places and tests
-  each check point.
+  another route. For `post:send_newsletter`, every path that sends or
+  schedules a newsletter email requires it: a post edit that sends, and one
+  that schedules a post with a newsletter. The email retry endpoint is closed
+  to apps, and has to make the check before another kind of scoped principal
+  may call it. The scheduler's publish route (`schedules.js`) is closed to
+  scoped principals; only the scheduler's own key calls it. Publishing,
+  scheduling or unpublishing a post needs `post:set_status`, with or without
+  a send. Phase 4 (PLA-639) places and tests each check point.
 - **Row rules.** Per-type rules in `auth/policy/rules/` replace the
   `permissible` hooks, one model at a time. Each keeps its hook's narrowing,
   widening, errors, limit checks and `excludedAttrs`, and the endpoint keeps

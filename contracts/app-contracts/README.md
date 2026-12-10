@@ -351,7 +351,7 @@ Ghost refuses an app with a 403 whose first error has a code of its own:
 | Code                 | Ghost refused the call because                                         |
 | -------------------- | ---------------------------------------------------------------------- |
 | `APP_SCOPE_REQUIRED` | the app wasn't approved for a scope the call needs; the error names it |
-| `APP_NOT_ALLOWED`    | no app may call the endpoint, whatever its scopes                      |
+| `APP_NOT_ALLOWED`    | no app may call the endpoint, or send that input, whatever its scopes  |
 
 A refusal because the staff user's role doesn't allow the call has no code,
 and a refused token is `401 APP_TOKEN_INVALID`, which Admin handles by
@@ -390,10 +390,10 @@ import { checkAdminApiRequest } from '@tryghost/app-contracts/bridge';
 const root = new URL('https://site.example/ghost/api/admin/');
 const approved = new Set(['post:browse', 'post:add']);
 checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved);
-// { url: …/ghost/api/admin/posts/?limit=5&filter=tag%3Anews&include=authors, pathname: '/posts/' }
+// { url: …/posts/?limit=5&filter=tag%3Anews&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter, pathname: '/posts/' }
 checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
 checkAdminApiRequest({ path: '/db/' }, root, approved);
-// { url: …/ghost/api/admin/db/, pathname: '/db/' }, which Ghost answers with a 403 APP_NOT_ALLOWED
+// { url: …/db/, pathname: '/db/' }, which Ghost answers with a 403 APP_NOT_ALLOWED
 checkAdminApiRequest({ path: '/posts/?include=authors.roles' }, root, approved);
 // { problem: 'blocked', pathname: '/posts/', detail: "Apps can't include authors.roles on GET /posts/" }
 checkAdminApiRequest({ path: '/posts/?include=sentiment', method: 'POST' }, root, approved);
