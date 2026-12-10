@@ -11,18 +11,15 @@ import { SegmentList } from './segment-list';
 
 interface SegmentPickerProps {
   id?: string;
-  /** The id of the segment chosen, if one is. */
   value?: string;
   onChange: (segmentId: string) => void;
   disabled?: boolean;
-  /** Classes for the list, such as those a canvas needs. */
   contentClassName?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: true;
   'aria-labelledby'?: string;
 }
 
-/** A form field for choosing a segment. */
 export function SegmentPicker({
   value,
   onChange,
