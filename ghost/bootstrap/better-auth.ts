@@ -22,7 +22,14 @@ function betterAuthDependencies(): CreateAuthDeps {
   const { t } = require('../core/shared/i18n');
   const { blogIcon } = require('../core/server/lib/image');
   const labs = require('../core/shared/labs');
-  const { createSignInCodeEmail } = require('../core/server/auth/emails/sign-in-code');
+  // Typed, so the compiler checks the sender accepts the message the plugin sends
+  const {
+    createSignInCodeEmail,
+  }: typeof import('../core/server/auth/emails/sign-in-code') = require('../core/server/auth/emails/sign-in-code');
+  const { CLIENT_IP_HEADER } = require('../core/server/auth/better-auth/client-ip');
+  const { APP_TOKEN_PREFIX } = require('../core/server/auth/app-token-prefix');
+  const adminCookies = require('../core/server/auth/admin-cookies');
+  const staffStatus = require('../core/shared/staff-status');
 
   return {
     db: knex,
@@ -65,6 +72,16 @@ function betterAuthDependencies(): CreateAuthDeps {
         headers: Object.fromEntries(headers),
       }),
     apps: labs.isSet('apps'),
+    cookieNames: {
+      session: adminCookies.SESSION_COOKIE_NAME,
+      device: adminCookies.DEVICE_COOKIE_NAME,
+    },
+    clientIpHeader: CLIENT_IP_HEADER,
+    appTokenPrefix: APP_TOKEN_PREFIX,
+    staffStatuses: {
+      isActive: staffStatus.isActiveStaffStatus,
+      warn: staffStatus.WARN_STAFF_STATUSES,
+    },
   };
 }
 

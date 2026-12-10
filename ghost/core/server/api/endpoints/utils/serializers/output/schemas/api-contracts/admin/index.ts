@@ -12,3 +12,5 @@ export type {
   AdminNewsletterResponse,
   AdminNewslettersBrowseResponse,
 } from './newsletters';
+export * as emails from './emails';
+export type { EmailRecord, EmailResponse, EmailsBrowseResponse } from './emails';

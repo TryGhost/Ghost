@@ -3,6 +3,7 @@ import { provideAdapterManager } from './adapters';
 import { startBetterAuth } from './better-auth';
 import { provideLogger } from './logging';
 import { provideMetrics } from './metrics';
+import { providePrometheusClient } from './prometheus';
 import { startShared } from './shared';
 
 /** The parts of Ghost to start, as `core/boot.js` accepts them. */
@@ -21,6 +22,7 @@ export const composition = {
   provideLogger,
   provideMetrics,
   provideAdapterManager,
+  providePrometheusClient,
   startShared,
   startBetterAuth,
 } satisfies BootComposition;

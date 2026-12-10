@@ -3,6 +3,7 @@
 // root imports, because it names types only boot needs, such as Better Auth's.
 import type { Logger } from '#foundation/logging';
 import type { Metrics } from '#foundation/metrics';
+import type { PrometheusClient } from '@tryghost/prometheus-metrics';
 import type { GhostAuth } from './server/auth/better-auth';
 import type { GhostAdapterManager, SharedDependencies } from './site-dependencies';
 
@@ -20,6 +21,11 @@ export interface BootComposition {
   provideMetrics(): Metrics;
   /** Returns Ghost's adapter manager. Boot calls it in step 0, after metrics, and validates it later. */
   provideAdapterManager(): GhostAdapterManager;
+  /**
+   * Returns the Prometheus client when `prometheus:enabled` is set, and `null`
+   * otherwise. Boot calls it in step 1, after Sentry, and stops the client when the server shuts down.
+   */
+  providePrometheusClient(): PrometheusClient | null;
   /**
    * Starts the shared modules and returns their public interfaces. Boot calls
    * it in initCore, before settings, and on each later boot in the process.

@@ -3,6 +3,7 @@ import { betterAuth } from 'better-auth/minimal';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import { ghostSso } from '../../../../../../core/server/auth/better-auth/plugins/sso';
 import { ghostStaffLifecycle } from '../../../../../../core/server/auth/better-auth/plugins/staff-lifecycle';
+import { staffStatuses } from '../../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 
@@ -45,7 +46,10 @@ function setup(users: Array<{ id: string; status: string }>) {
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
     logger: { disabled: true },
-    plugins: [ghostStaffLifecycle({ sendPasswordResetEmail: async () => {} }), ghostSso()],
+    plugins: [
+      ghostStaffLifecycle({ sendPasswordResetEmail: async () => {}, staffStatuses }),
+      ghostSso({ staffStatuses }),
+    ],
   });
 
   const user = (id: string) => db.user.find((row) => row.id === id)!;

@@ -5,6 +5,7 @@ import {
   createAuth,
   type CreateAuthDeps,
 } from '../../../../../core/server/auth/better-auth/create-auth';
+import { coreAuthDeps } from '../../../../utils/better-auth-deps';
 
 const SESSION_MAX_AGE_MS = 15552000000;
 
@@ -51,6 +52,7 @@ function deps({
     sendDeviceVerificationCode: async () => {},
     getRequestOrigin: (headers) => headers.get('origin'),
     apps: false,
+    ...coreAuthDeps,
   };
 }
 
