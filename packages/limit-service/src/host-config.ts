@@ -5,7 +5,7 @@ import { z } from 'zod';
 import config from './config.ts';
 import type { LimitConfig, Subscription } from './types.ts';
 
-/** A count a host may set: a whole number, or its digits as text, which are read as it. */
+/** A count a host may set: a non-negative safe integer, or its digits as text, which are read as it. */
 const limitCountSchema = z.union([
   z.int().nonnegative(),
   z.string().regex(/^\s*\d+\s*$/).transform(Number).pipe(z.int()),
@@ -89,7 +89,9 @@ export const hostLimitsSchema = z
     publicSiteAccess: flagLimitSchema.optional(),
   })
   .loose()
-  .refine((limits) => !Object.keys(limits).some(isRespelled), { error: 'A limit name is spelled another way' })
+  .refine((limits) => !Object.entries(limits).some(([key, limit]) => limit !== undefined && isRespelled(key)), {
+    error: 'A limit name is spelled another way',
+  })
   .nullish();
 
 export type HostLimits = z.input<typeof hostLimitsSchema>;
@@ -109,8 +111,10 @@ export interface ValueDescription {
 }
 
 /**
- * One value outside `HostLimits`. When `limitLoaded` is false, the limit it names was not
- * loaded, so its feature is unlimited; for `limits-not-object`, no limit was.
+ * One value outside `HostLimits`. `limitLoaded` is false when the entry the host wrote was
+ * not loaded. Its feature is then unlimited, unless the same limit is also written under its
+ * exact name; for `limits-not-object`, no limit was loaded. Which other fields a problem has
+ * depends on its code.
  */
 export interface HostLimitProblem {
   code:
@@ -157,7 +161,8 @@ const limitFieldsSchema = z.object({
 });
 type LimitFields = z.infer<typeof limitFieldsSchema>;
 
-const hostLimitsMapSchema = z.record(z.string(), z.unknown());
+// The same top-level object rule as `hostLimitsSchema`, so both accept the same values.
+const hostLimitsMapSchema = z.looseObject({});
 
 /** The host subscription's start, as written, and the subscription when that start is ISO 8601. */
 interface HostSubscription {
@@ -180,7 +185,8 @@ function readSubscription(hostSubscription: unknown): HostSubscription {
  * Reads `hostSettings:limits` and `hostSettings:subscription` into what `loadLimits` takes.
  * Each limit is read on its own: a valid one is loaded in its accepted form, and an invalid
  * one is left out, so its feature is unlimited, with one problem that names it and the
- * reason. Values the rules convert or ignore are reported too. It never throws.
+ * reason. Values the rules convert or ignore are reported too. It never throws for data
+ * such as parsed JSON configuration; it does not guard against accessors that throw.
  */
 export function parseHostLimits(
   hostLimits: unknown,
@@ -196,7 +202,7 @@ export function parseHostLimits(
   }
 
   const parsed = hostLimitsMapSchema.safeParse(hostLimits);
-  if (!parsed.success || Array.isArray(hostLimits)) {
+  if (!parsed.success) {
     problems.push({ code: 'limits-not-object', limitLoaded: false, value: describe(hostLimits) });
     return { limits, subscription, problems };
   }
