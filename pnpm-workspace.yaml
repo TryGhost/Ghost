@@ -352,6 +352,9 @@ overrides:
   'ws@>=8.0.0 <8.23.0': ^8.23.1
   # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
   'i18next-parser>i18next': 'catalog:'
+  # GHSA-c6wh-w8c3-cv3g has no glob 7 fix; broccoli-plugin (via i18next-parser)
+  # only calls rimraf.sync, which rimraf 6 keeps
+  'broccoli-plugin>rimraf': ^6.1.4
   # routing-related dependencies
   body-parser: 'catalog:'
   express: 'catalog:'
