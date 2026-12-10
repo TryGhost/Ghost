@@ -46,7 +46,7 @@ const DEFAULT_LOCALE = 'en-gb';
 const CONTENT_IMAGES_PATH_WITHOUT_SIZE_REGEX = /\/content\/images\/(?!size\/)/;
 
 /**
- * Wrapper function so that i18next-parser can find these strings.
+ * Wrapper function so that i18next-cli can find these strings.
  *
  * @template T
  * @param {T} x

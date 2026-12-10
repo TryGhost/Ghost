@@ -11,8 +11,9 @@ For contributing translations or adding a language, see
 ## Namespaces
 
 Translation files live at
-`packages/i18n/locales/<locale>/<namespace>.json`. The extraction scripts define
-five namespaces:
+`packages/i18n/locales/<locale>/<namespace>.json`. The extraction config,
+[`packages/i18n/i18next.config.js`](../../packages/i18n/i18next.config.js),
+defines five namespaces and the source files each one scans:
 
 | Namespace     | Source                                                             |
 | ------------- | ------------------------------------------------------------------ |
@@ -44,6 +45,10 @@ Use named variables for dynamic values:
 ```jsx
 t('Welcome back, {name}!', {name: member.name})
 ```
+
+Extraction adds plural keys, such as `{count} month_one` and
+`{count} month_other`, only when `count` is written in an inline options object.
+Options passed through a variable are not read.
 
 When a message contains a link, button, or other element, keep the full message
 in one string and use `@doist/react-interpolate`:
