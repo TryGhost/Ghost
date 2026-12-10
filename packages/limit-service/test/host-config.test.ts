@@ -286,6 +286,9 @@ describe('Parsing host limits', function () {
       ['9007199254740992', 2 ** 53, 'count-coerced'],
       [2 ** 53 + 2, null, 'count-refused'],
       ['9007199254740993', null, 'count-refused'],
+      // Leading zeros do not count towards the cutoff.
+      ['000000000000000000009007199254740992', 2 ** 53, 'count-coerced'],
+      ['0000000000000000000010', 10, 'count-coerced'],
       [Infinity, null, 'count-refused'],
     ];
     // Both sides of every number above, so a value enforced as 10 cannot pass as one that

@@ -7,16 +7,24 @@ import type { LimitConfig, Subscription } from './types.ts';
 
 /** The largest count a host may set: 2⁵³, the largest integer a number holds with every smaller one. */
 const MAX_LIMIT_COUNT = 2n ** 53n;
+const MAX_LIMIT_DIGITS = String(MAX_LIMIT_COUNT).length;
 
 /** A count a host may set: an integer from 0 to `MAX_LIMIT_COUNT`, or its digits as text, which are read as it. */
 const limitCountSchema = z.union([
   z
     .number()
     .refine((count) => Number.isInteger(count) && count >= 0 && BigInt(count) <= MAX_LIMIT_COUNT),
-  // Digits are compared before they become a number, which would round those above the cutoff.
+  // Digits are compared before they become a number, which would round those above the cutoff,
+  // and by length first, so a long string is refused without reading it as a whole number.
   z
     .string()
-    .refine((digits) => /^\s*\d+\s*$/.test(digits) && BigInt(digits.trim()) <= MAX_LIMIT_COUNT)
+    .refine((digits) => {
+      if (!/^\s*\d+\s*$/.test(digits)) {
+        return false;
+      }
+      const significant = digits.trim().replace(/^0+(?=\d)/, '');
+      return significant.length <= MAX_LIMIT_DIGITS && BigInt(significant) <= MAX_LIMIT_COUNT;
+    })
     .transform(Number),
 ]);
 

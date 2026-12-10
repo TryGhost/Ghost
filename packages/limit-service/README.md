@@ -198,9 +198,10 @@ Ghost's `hostSettings:limits` and `hostSettings:subscription`, into the `limits`
 valid limit is loaded in its accepted form: digits become a number, `'true'` and `'false'`
 become booleans, and an `error` that is not text is dropped for the default message. An
 invalid limit is left out, so its feature is unlimited, and every other limit still loads.
-It returns a `problems` entry for each value outside `HostLimits`: one for each limit left
-out, with `limitLoaded: false` and the first reason, and one for each value converted or
-ignored on a limit that loads. `limitLoaded` describes the entry as the host wrote it: a
+It returns `problems`: one for each limit left out, with `limitLoaded: false` and the first
+reason, and on a limit that loads, one for each count written as digits, each `disabled`
+written as `'true'` or `'false'`, and each `error` that is not text. Fields the service does
+not read, such as `currentCountQuery` or `formatter`, are ignored without a problem. `limitLoaded` describes the entry as the host wrote it: a
 `Staff` entry is not loaded even when an exact `staff` entry is. Each problem has a `code`;
 depending on the code it also names the `limit`, the `field` (or the conflicting `fields`)
 and a `value` description that quotes only numbers, booleans and short text. Ghost logs each
