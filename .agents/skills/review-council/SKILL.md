@@ -61,14 +61,17 @@ test's name or the PR description. Confirm that:
 
 A fix that leaves a blocking finding unresolved goes back to whoever made it.
 
-**A rebase that leaves the PR's own changes as they were.** When the branch is
-rebased onto a newer base after the verdict, confirm that:
+**A rebase that leaves the PR's own changes as they were.** When the verdict is
+Ready and the branch is then rebased onto a newer base, confirm that:
 
-- `git range-diff` between the reviewed commits and the rebased ones shows the
-  same added and removed lines, and differences only in lines the PR does not
-  change;
+- the PR's diff against its base adds and removes the same lines before and
+  after the rebase. Compare the two diffs themselves: `git range-diff` leaves
+  out merge commits, so it can miss a changed conflict resolution;
 - the PR is verified again at the new head, and its description is still true
   of the code.
+
+A rebase does not change a Changes needed verdict: its findings still need
+their fix.
 
 Any other new head needs a new pair.
 
