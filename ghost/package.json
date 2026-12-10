@@ -312,6 +312,11 @@
     "tags": [
       "i18n"
     ],
+    "namedInputs": {
+      "nextMigrationsContract": [
+        "{workspaceRoot}/tools/scripts/release/next-migrations.ts"
+      ]
+    },
     "targets": {
       "build:tsc": {
         "dependsOn": [
@@ -344,6 +349,21 @@
         "dependsOn": [
           "build:assets",
           "^build"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          {
+            "runtime": "node -v"
+          },
+          "nextMigrationsContract"
+        ]
+      },
+      "test:types": {
+        "inputs": [
+          "default",
+          "^default",
+          "nextMigrationsContract"
         ]
       },
       "test:e2e": {
@@ -401,6 +421,11 @@
         "dependsOn": [
           "build:assets",
           "^build"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          "nextMigrationsContract"
         ],
         "outputs": [
           "{projectRoot}/coverage-unit/cobertura-coverage.xml"

@@ -573,8 +573,8 @@ async function main() {
   }
 
   // 8. Advance to next RC
-  // Default to the next patch RC. If a migration lands during the cycle,
-  // tools/gx/create-migration.ts promotes this to the next minor RC.
+  // Default to the next patch RC. Migrations that land during the cycle go into
+  // versions/next, and leave this version as it is.
   // detectBumpType resolves the actual bump (patch vs minor) at the next release.
   logStep('Advancing to next RC');
   const nextPatch = semver.inc(newVersion, 'patch');
