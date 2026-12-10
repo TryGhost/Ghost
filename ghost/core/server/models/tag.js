@@ -3,6 +3,9 @@ const { countsPublishedPostsOnly } = require('../auth/policy/post-counts');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const urlUtils = require('../../shared/url-utils').default;
+const { noPermission } = require('../auth/policy/authorize');
+const { tagWriteRefusal } = require('../auth/policy/tag-writes');
+const { tagCodeInjection } = require('./scoped-writes');
 
 const messages = {
   tagNotFound: 'Tag not found.',
@@ -149,6 +152,29 @@ const Tag = ghostBookshelf.Model.extend(
     },
   },
   {
+    async permissible(
+      tagModelOrId,
+      action,
+      context,
+      unsafeAttrs,
+      loadedPermissions,
+      hasUserPermission,
+      hasApiKeyPermission,
+    ) {
+      if (!hasUserPermission || !hasApiKeyPermission) {
+        throw noPermission();
+      }
+      if (action === 'add' || action === 'edit') {
+        const id = typeof tagModelOrId === 'object' ? tagModelOrId?.id : tagModelOrId;
+        const refusal = await tagWriteRefusal(context.principal, unsafeAttrs, () =>
+          tagCodeInjection(action === 'edit' ? id : undefined),
+        );
+        if (refusal) {
+          throw refusal;
+        }
+      }
+    },
+
     orderDefaultOptions: function orderDefaultOptions() {
       return {};
     },
