@@ -329,6 +329,22 @@ describe('Error renderers', function () {
     });
   });
 
+  it('Keeps the raw message of an unexpected error out of the response', function () {
+    for (const req of [{}, { frameOptions: { docName: 'posts', method: 'browse' } }]) {
+      let prepared;
+      prepareError(new Error('connect ECONNREFUSED 10.0.0.5:3306'), req, {}, (err) => {
+        prepared = err;
+      });
+      // Sentry titles the issue from this context, so it stays on the error.
+      assert.equal(prepared.context, 'connect ECONNREFUSED 10.0.0.5:3306');
+
+      let body;
+      jsonErrorRenderer(prepared, req, { json: (data) => (body = data) }, () => {});
+      assert.equal(body.errors[0].code, 'UNEXPECTED_ERROR');
+      assert.doesNotMatch(JSON.stringify(body), /10\.0\.0\.5/);
+    }
+  });
+
   it('Uses templates when required', async function () {
     await new Promise((resolve) => {
       jsonErrorRenderer(

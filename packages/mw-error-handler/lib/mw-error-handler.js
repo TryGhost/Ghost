@@ -179,9 +179,12 @@ module.exports.prepareErrorCacheControl = function prepareErrorCacheControl(
 };
 
 const prepareUserMessage = function prepareUserMessage(err, req) {
+  // An unexpected error's context is the raw message of the error Ghost didn't handle. Sentry and
+  // the logs need it, but it can hold internal details such as a database host, so clients don't get it.
+  const context = err.code === 'UNEXPECTED_ERROR' ? undefined : err.context;
   const userError = {
     message: err.message,
-    context: err.context,
+    context,
   };
 
   const docName = _.get(req, 'frameOptions.docName');
@@ -211,8 +214,8 @@ const prepareUserMessage = function prepareUserMessage(err, req) {
     }
 
     if (action) {
-      if (err.context) {
-        userError.context = `${err.message} ${err.context}`;
+      if (context) {
+        userError.context = `${err.message} ${context}`;
       } else {
         userError.context = err.message;
       }
