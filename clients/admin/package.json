@@ -224,7 +224,10 @@
         "parallelism": false,
         "inputs": [
           "reactTests",
-          "^default"
+          "^default",
+          {
+            "env": "ACCEPTANCE_BROWSERS"
+          }
         ],
         "outputs": [
           "{projectRoot}/test-results/acceptance-1.json",
@@ -250,7 +253,10 @@
         "parallelism": false,
         "inputs": [
           "reactTests",
-          "^default"
+          "^default",
+          {
+            "env": "ACCEPTANCE_BROWSERS"
+          }
         ],
         "outputs": [
           "{projectRoot}/test-results/acceptance-2.json",
@@ -276,7 +282,10 @@
         "parallelism": false,
         "inputs": [
           "reactTests",
-          "^default"
+          "^default",
+          {
+            "env": "ACCEPTANCE_BROWSERS"
+          }
         ],
         "outputs": [
           "{projectRoot}/test-results/acceptance-3.json",
@@ -302,7 +311,10 @@
         "parallelism": false,
         "inputs": [
           "reactTests",
-          "^default"
+          "^default",
+          {
+            "env": "ACCEPTANCE_BROWSERS"
+          }
         ],
         "outputs": [
           "{projectRoot}/test-results/acceptance-4.json",
