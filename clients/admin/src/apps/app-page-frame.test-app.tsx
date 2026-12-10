@@ -67,6 +67,7 @@ export interface TestAppHooks {
   endSlides(): void;
   settle(): Promise<void>;
   scroll(): { x: number; y: number };
+  scrollTo(y: number): void;
   scrolls(): boolean;
   scrollsSideways(): boolean;
   bodyStyle(): TestAppBodyStyle;
@@ -139,6 +140,7 @@ const hooks: TestAppHooks = {
     await Promise.allSettled(document.getAnimations().map((animation) => animation.finished));
   },
   scroll: () => ({ x: window.scrollX, y: window.scrollY }),
+  scrollTo: (y) => window.scrollTo(0, y),
   scrolls: () => document.documentElement.scrollHeight > document.documentElement.clientHeight,
   scrollsSideways() {
     const root = document.documentElement;

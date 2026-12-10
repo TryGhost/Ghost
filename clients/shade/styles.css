@@ -368,8 +368,8 @@ html.theme-switching *::after {
   margin-top: calc(-1 * var(--large-title-header-overlap));
 }
 
-/* The fade spans up to 80px, centred where the header sticks. On short title
-   slots the fade starts at the top and the title is fully visible at rest. */
+/* Centre the row and background animation around the point where the header
+   sticks. A short title slot leaves less room for the animation. */
 [data-large-title-marker] {
   --sticky-start: calc(100% - var(--large-title-header-overlap));
   --handover-distance: 80px;
@@ -377,21 +377,15 @@ html.theme-switching *::after {
   height: clamp(1px, calc(2 * var(--sticky-start)), var(--handover-distance));
 }
 
-/* A list page's large title handing over to its sticky header as the page
-   scrolls (ListPage, with large titles on): the title eases out over the first half of the
-   handover, the header's solid background eases in over the second, and once
-   the header has stuck (data-condensed), its small title fades in in its own
-   time, however fast the page is scrolling. Tied to scrolling by the browser where it can, so in step with it;
-   elsewhere by --large-title-condense (useLargeTitleCondense). */
-@keyframes large-title-out {
-  from {
-    opacity: 1;
-    animation-timing-function: ease-in;
-  }
-  50%,
-  to {
-    opacity: 0;
-  }
+/* Both headings switch when the header sticks so that pausing the scroll
+   always leaves one fully visible. The row and background follow the scroll. */
+[data-list-page='large-title'][data-condensed] [data-large-title],
+.large-title-header-title {
+  opacity: 0;
+}
+
+[data-large-title-header][data-condensed] .large-title-header-title {
+  opacity: 1;
 }
 
 @keyframes large-title-row-settle {
@@ -405,7 +399,7 @@ html.theme-switching *::after {
   }
 }
 
-@keyframes large-title-in {
+@keyframes large-title-background-in {
   from,
   50% {
     opacity: 0;
@@ -413,23 +407,6 @@ html.theme-switching *::after {
   }
   to {
     opacity: 1;
-  }
-}
-
-/* Out quickly as the large title comes back; in slowly once it has gone */
-.large-title-header-title {
-  opacity: 0;
-  transition: opacity 150ms ease-out;
-}
-
-[data-large-title-header][data-condensed] .large-title-header-title {
-  opacity: 1;
-  transition-duration: 450ms;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .large-title-header-title {
-    transition: none;
   }
 }
 
@@ -442,7 +419,6 @@ html.theme-switching *::after {
     view-timeline: --large-title-handover block;
   }
 
-  [data-large-title],
   [data-large-title-header]::before,
   [data-large-title-header] [data-page-header='main'] {
     animation-duration: auto;
@@ -452,12 +428,8 @@ html.theme-switching *::after {
     animation-range: exit;
   }
 
-  [data-large-title] {
-    animation-name: large-title-out;
-  }
-
   [data-large-title-header]::before {
-    animation-name: large-title-in;
+    animation-name: large-title-background-in;
   }
 
   /* The header's first row settles into place as it sticks, padding moving
@@ -468,10 +440,6 @@ html.theme-switching *::after {
 }
 
 @supports not (animation-timeline: view()) {
-  [data-large-title] {
-    opacity: clamp(0, calc(1 - var(--large-title-condense, 0) * 2), 1);
-  }
-
   [data-large-title-header]::before {
     opacity: clamp(0, calc(var(--large-title-condense, 0) * 2 - 1), 1);
   }

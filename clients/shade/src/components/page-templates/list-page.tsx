@@ -34,9 +34,11 @@ function ListPageLargeTitleSlot({
   handoverMarkerRef: (element: HTMLElement | null) => void;
   stickMarkerRef: (element: HTMLElement | null) => void;
 }) {
+  const { condensed } = useContext(ListPageLargeTitleState);
   return (
     <div
       className="relative"
+      data-condensed={condensed ? '' : undefined}
       data-list-page="large-title"
       hidden={hidden}
       style={{ paddingTop: 'var(--large-title-space)' }}
@@ -129,10 +131,9 @@ type ListPageComponent = React.FC<ListPageProps> & {
  * With large titles on (PageChromeProvider), the header's PageHeader.Title
  * also shows large above the header, with generous space above it. The
  * header is pulled up beside it, see-through, and as the page scrolls the
- * large title fades out, the header turns solid and sticks, and its own small
- * title fades in. A separator sits under the header's first row, unless a
- * FilterBar follows it, which takes its place. A page without a
- * PageHeader.Title keeps the usual header.
+ * header turns solid. When it sticks, its small title replaces the large one.
+ * A separator sits under the header's first row unless a FilterBar follows
+ * it. A page without a PageHeader.Title keeps the usual header.
  */
 const ListPage: ListPageComponent = Object.assign(
   function ListPage({ className, children, style, ...rest }: ListPageProps) {

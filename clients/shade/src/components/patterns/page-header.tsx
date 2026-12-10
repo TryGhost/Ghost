@@ -263,7 +263,7 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
   collect(children);
 
   // Shown large above the page's header, the title is that heading; the one
-  // in the header is a stand-in, fading in as the header takes over
+  // in the header is a stand-in, shown when the header sticks
   if (largeTitle) {
     return (
       <>

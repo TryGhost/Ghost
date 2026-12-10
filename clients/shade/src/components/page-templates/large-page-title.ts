@@ -95,13 +95,9 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 }
 
 /**
- * Hands the large title over to the sticky header as the page scrolls, by the
- * scroll position across the marker's height (styles.css). Where the browser
- * ties animations to scrolling itself (scroll-driven animations), it does so
- * in step with the scroll and this does nothing; elsewhere it sets
- * `--large-title-condense` on the list page, from 0 to 1, each frame the page
- * scrolls, directly on the element so scrolling doesn't re-render. Attach
- * `markerRef` to the handover's marker.
+ * Drives the sticky header's background and row position in browsers without
+ * scroll-driven animations. Progress runs from 0 to 1 as the marker leaves
+ * the scroller. Updating the CSS variable avoids a render on every scroll.
  */
 export function useLargeTitleCondense() {
   const [marker, markerRef] = useState<HTMLElement | null>(null);
