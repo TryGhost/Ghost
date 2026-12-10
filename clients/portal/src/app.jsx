@@ -251,6 +251,9 @@ export default class App extends React.Component {
       }
       const { page, pageQuery, pageData } = linkData;
       if (this.state.initStatus === 'success') {
+        // Opening a page from a button leaves the hash alone, so a pending
+        // delivery details lookup would otherwise still count as current.
+        this.giftManageRequest = null;
         if (page === 'gift' && !arePaidMembersEnabled({ site: this.state.site })) {
           this.invalidateGiftRedemptionRequest();
           removePortalLinkFromUrl();

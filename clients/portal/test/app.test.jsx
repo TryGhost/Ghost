@@ -368,6 +368,51 @@ describe('App', function () {
     expect(app.setState).toHaveBeenCalledTimes(1);
   });
 
+  test.each([
+    ['succeeds', (request) => request.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] })],
+    ['fails', (request) => request.reject(new Error('Failed to fetch'))],
+  ])(
+    'keeps a page opened by a custom trigger when an earlier gift management lookup %s',
+    async (_, finishLookup) => {
+      const app = new App({ siteUrl: 'http://example.com' });
+      const lookup = {};
+      lookup.promise = new Promise((resolve, reject) => {
+        lookup.resolve = resolve;
+        lookup.reject = reject;
+      });
+      app.GhostApi = { gift: { fetchManageData: vi.fn(() => lookup.promise) } };
+      app.setState = vi.fn((updatedState) => {
+        app.state = { ...app.state, ...updatedState };
+      });
+      app.dispatchAction = vi.fn((action, data) => {
+        app.setState({ showPopup: true, page: data.page });
+      });
+      app.state = {
+        ...app.state,
+        initStatus: 'success',
+        site: FixtureSite.singleTier.basic,
+        member: FixtureMember.free,
+      };
+      const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
+      window.location.hash = '#/portal/gift/manage/gift-id/key';
+
+      try {
+        const update = app.updateStateForPreviewLinks();
+        await app.clickHandler({
+          preventDefault: vi.fn(),
+          currentTarget: { dataset: { portal: 'signin' } },
+        });
+        finishLookup(lookup);
+        await update;
+
+        expect(app.state).toMatchObject({ showPopup: true, page: 'signin' });
+        expect(pushState).not.toHaveBeenCalled();
+      } finally {
+        pushState.mockRestore();
+      }
+    },
+  );
+
   test('parses retention offer preview query data into account cancellation flow', () => {
     const app = new App({ siteUrl: 'http://example.com' });
     const previewData = app.fetchOfferQueryStrData(
