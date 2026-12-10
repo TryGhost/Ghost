@@ -63,17 +63,23 @@ export const AppFooter: React.FC<{ app: AppIconSource }> = ({ app }) => {
   );
 };
 
-/** An app page's content, filling the height above the footer. */
-export const WithAppFooter: React.FC<{ app: AppIconSource; children: React.ReactNode }> = ({
-  app,
-  children,
-}) => (
+/**
+ * An app page's content, filling the height above the footer. A system app, which is part of
+ * Admin, has no footer: `footer` is false.
+ */
+export const WithAppFooter: React.FC<{
+  app: AppIconSource;
+  footer: boolean;
+  children: React.ReactNode;
+}> = ({ app, footer, children }) => (
   <Stack className="size-full" gap="none">
     <Box className="min-h-0 flex-1 overflow-auto" data-testid="app-content">
       {children}
     </Box>
-    <div className="@container/app-footer shrink-0">
-      <AppFooter app={app} />
-    </div>
+    {footer && (
+      <div className="@container/app-footer shrink-0">
+        <AppFooter app={app} />
+      </div>
+    )}
   </Stack>
 );

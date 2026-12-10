@@ -19,26 +19,19 @@ import {
   MANIFEST_URL,
   fakeAppPage,
   fakeInstallations,
+  fakePreview,
   imageSources,
   installation,
   labs,
   manifest,
+  preview,
+  previewResponse,
 } from './apps.test-utils';
 
 /** Reads and edits posts, reading on its own too, and lists tags. */
 const SCOPES: AppManifest['scopes'] = ['post:browse', 'post:edit', 'tag:browse'];
 
 const INSTALL_ROUTE = `/apps/install?manifest=${encodeURIComponent(MANIFEST_URL)}`;
-
-const preview = (overrides: Partial<AppInstallationPreview> = {}): AppInstallationPreview => ({
-  manifest_url: MANIFEST_URL,
-  manifest: manifest(),
-  digest: 'digest-1',
-  trusted_origins: [],
-  icon_data_url: null,
-  installation: null,
-  ...overrides,
-});
 
 /** The site's installation of the app as a preview reports it: what was approved, and what changed. */
 const existing = (
@@ -99,11 +92,6 @@ const apiError = (
     }),
     { status, headers: { 'content-type': 'application/json' } },
   );
-
-const fakePreview = (response: Parameters<typeof fakeAdminEndpoint>[2]) =>
-  fakeAdminEndpoint('POST', '/apps/installations/preview/', response);
-
-const previewResponse = (body: AppInstallationPreview) => ({ app_installation_previews: [body] });
 
 describe('Installing an app', () => {
   it('is hidden without the apps flag', async () => {

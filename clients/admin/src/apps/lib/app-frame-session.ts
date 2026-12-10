@@ -1,10 +1,10 @@
 import {
   type Layout,
   type OverlayTint,
-  type Place,
   type StartContext,
   type Theme,
 } from '@tryghost/app-contracts/bridge';
+import type { RoutedPlace } from './bridge-places';
 import type { AdminApiFetch } from './bridge-fetch';
 import { type AppFrameHost, bindAppFrame } from './bridge-host';
 import { appFrameTimeouts } from './frame';
@@ -65,7 +65,13 @@ export interface AppFrameSessionOptions {
    * navigates there and returns whether it did. It doesn't navigate while the publisher is leaving
    * the app.
    */
-  open: (place: Place, appPath: string) => boolean;
+  open: (place: RoutedPlace, appPath: string) => boolean;
+  /**
+   * Called when the marketplace asks to install the app at `manifestUrl`. Admin opens the install
+   * review and returns whether it did. Only the marketplace's session has it: without it, the
+   * page can't ask.
+   */
+  openInstall?: (manifestUrl: string) => boolean;
 }
 
 export interface AppFrameSession {
@@ -298,6 +304,7 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
         },
         // The app reports each move before it asks to open a place, so its route is current.
         open: (place) => options.open(place, appPath ?? options.context().path),
+        openInstall: options.openInstall,
         overlayShown: ({ tint }) => {
           if (host !== bound || state.status !== 'ready') {
             return false;

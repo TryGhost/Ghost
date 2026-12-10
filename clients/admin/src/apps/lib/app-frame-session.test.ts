@@ -1011,6 +1011,44 @@ describe('createAppFrameSession', () => {
     );
   });
 
+  it('refuses to open an install, which it doesn’t list, for any app but the marketplace', async () => {
+    const frame = await started();
+
+    expect(frame.contentWindow.postMessage.mock.calls[0][0]).toMatchObject({
+      exports: expect.not.arrayContaining(['open.install']) as unknown,
+    });
+    await expect(
+      frame.host.open({ install: { manifest_url: 'https://app.example.com/manifest.json' } }),
+    ).rejects.toThrow('rejected: Admin opens installs only for its marketplace');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('lists opening an install for the marketplace, and opens the install review', async () => {
+    const openInstall = vi.fn<NonNullable<AppFrameSessionOptions['openInstall']>>(() => true);
+    session.attach(null);
+    session = createAppFrameSession({
+      surfaceOrigin: ORIGIN,
+      context: () => admin.context,
+      fetchAdminApi,
+      navigate,
+      open,
+      openInstall,
+    });
+    const frame = await started();
+
+    expect(frame.contentWindow.postMessage.mock.calls[0][0]).toMatchObject({
+      exports: expect.arrayContaining(['open', 'open.install']) as unknown,
+    });
+    await frame.host.open({ install: { manifest_url: 'https://app.example.com/manifest.json' } });
+    expect(openInstall).toHaveBeenCalledWith('https://app.example.com/manifest.json');
+    expect(open).not.toHaveBeenCalled();
+
+    openInstall.mockReturnValueOnce(false);
+    await expect(
+      frame.host.open({ install: { manifest_url: 'https://app.example.com/manifest.json' } }),
+    ).rejects.toThrow('rejected: Admin couldn’t open the install review');
+  });
+
   describe('the overlay', () => {
     it('shows with the tint the page asks for, and hides when the page asks', async () => {
       const frame = await started();

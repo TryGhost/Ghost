@@ -41,12 +41,15 @@ import {
   fakeAppFrame,
   fakeAppPage,
   fakeInstallations,
+  fakeMarketplace,
   fakeSessionStart,
   imageSources,
   SESSION_TOKEN,
   installation,
   labs,
   manifest,
+  marketplaceInstallation,
+  withMarketplace,
   pendingPreview,
   readPath,
 } from './apps.test-utils';
@@ -139,7 +142,7 @@ describe('Managing apps', () => {
   });
 
   it('adds Apps to the sidebar for Administrators, only with the apps flag', async () => {
-    await renderAdminApp('/apps', { labs });
+    await renderAdminApp('/apps', { labs, boot: withMarketplace() });
     await expect.element(appsScreen.sidebarLink()).toBeVisible();
   });
 
@@ -162,51 +165,46 @@ describe('Managing apps', () => {
   });
 
   it('leads from the empty state to Browse until something is installed', async () => {
-    await renderAdminApp('/apps', { labs });
+    await fakeMarketplace(marketplaceInstallation());
+    await renderAdminApp('/apps', { labs, boot: withMarketplace() });
 
     await expect.element(appsScreen.emptyState()).toBeVisible();
     await expect(appsScreen.browseAppsLink()).toHaveCount(1);
 
     await appsScreen.browseAppsLink().click();
     await expect.poll(currentRoute).toBe('/apps/browse');
-    // Browse lists no apps until it's settled how they get there.
-    await expect.element(appsScreen.browseEmptyState()).toBeVisible();
-
-    await appsScreen.browseBreadcrumb().click();
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect.element(appsScreen.emptyState()).toBeVisible();
+    await expect.element(appsScreen.frame()).toBeVisible();
   });
 
-  it('links from the installed apps to Browse, whose breadcrumb leads back', async () => {
+  it('links from the installed apps to Browse', async () => {
     fakeInstallations([installation()]);
+    await fakeMarketplace(marketplaceInstallation());
 
-    await renderAdminApp('/apps', { labs });
+    await renderAdminApp('/apps', { labs, boot: withMarketplace() });
     await expect(appsScreen.rows()).toHaveCount(1);
 
     await appsScreen.browseAppsLink().click();
     await expect.poll(currentRoute).toBe('/apps/browse');
-    await expect.element(appsScreen.browsePage()).toBeVisible();
-
-    await appsScreen.browseBreadcrumb().click();
-    await expect.poll(currentRoute).toBe('/apps');
-    await expect(appsScreen.rows()).toHaveCount(1);
+    await expect.element(appsScreen.frame()).toBeVisible();
   });
 
   it('hides Browse without the apps flag', async () => {
-    await renderAdminApp('/apps/browse');
+    await renderAdminApp('/apps/browse', { boot: withMarketplace() });
 
     await expect.element(page.getByText('Page not found')).toBeVisible();
-    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
   });
 
   it('sends staff who can’t manage apps away from Browse', async () => {
     const me = currentUserResponse();
     me.users[0].roles = [staffRole({ name: 'Editor' })];
 
-    await renderAdminApp('/apps/browse', { labs, boot: { browseMe: { response: me } } });
+    await renderAdminApp('/apps/browse', {
+      labs,
+      boot: withMarketplace({ browseMe: { response: me } }),
+    });
 
     await expect.poll(currentRoute).toBe('/site');
-    await expect.element(appsScreen.browsePage()).not.toBeInTheDocument();
+    await expect.element(appsScreen.frame()).not.toBeInTheDocument();
   });
 
   it('opens an app from the list, in a sandboxed frame from the app’s own URL', async () => {

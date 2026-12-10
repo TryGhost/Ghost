@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { AppInstallation } from '@tryghost/admin-x-framework/api/app-installations';
 import {
@@ -14,11 +14,14 @@ import { appsScreen } from './apps.screen';
 import {
   fakeAppPage,
   fakeInstallations,
+  fakeMarketplace,
   fakeSessionStart,
   installation,
   labs,
   manifest,
+  marketplaceInstallation,
   readPath,
+  withMarketplace,
 } from './apps.test-utils';
 
 const app = (n: number, overrides: Partial<AppInstallation> = {}): AppInstallation =>
@@ -32,6 +35,8 @@ const app = (n: number, overrides: Partial<AppInstallation> = {}): AppInstallati
   });
 
 const FOUR_APPS = [app(1), app(2), app(3), app(4)];
+
+const marketplaceSite = { labs, boot: withMarketplace() };
 
 /** Signs in with these sidebar pins saved, and the apps flag on. */
 function withPins(pins?: { pinned: string[]; unpinned: string[] }): RenderAdminAppOptions {
@@ -103,6 +108,11 @@ const listedApps = () =>
     .map((element) => element.textContent?.trim());
 
 describe('Apps in the sidebar', () => {
+  // Browse shows the marketplace, which the sites with Browse set up.
+  beforeEach(async () => {
+    await fakeMarketplace(marketplaceInstallation());
+  });
+
   afterEach(async () => {
     await page.viewport(1280, 800);
   });
@@ -119,7 +129,7 @@ describe('Apps in the sidebar', () => {
   it('groups the sidebar under eyebrows, with Browse under Apps until something is installed', async () => {
     fakeTags([]);
     fakeInstallations();
-    await renderAdminApp('/tags', { labs });
+    await renderAdminApp('/tags', marketplaceSite);
 
     await expect.element(appsScreen.eyebrow('Content')).toBeVisible();
     await expect.element(appsScreen.eyebrow('Audience')).toBeVisible();
@@ -131,17 +141,42 @@ describe('Apps in the sidebar', () => {
     await expect.poll(currentRoute).toBe('/apps/browse');
   });
 
+  it('leaves Apps out of the sidebar on a site with no marketplace and no apps', async () => {
+    fakeTags([]);
+    fakeInstallations();
+    await renderAdminApp('/tags', { labs });
+
+    await expect.element(page.getByTestId('admin-sidebar')).toBeVisible();
+    await expect.element(appsScreen.sidebarApps()).not.toBeInTheDocument();
+  });
+
+  it('lists installed apps without Browse on a site with no marketplace', async () => {
+    fakeTags([]);
+    fakeInstallations([app(1)]);
+    await renderAdminApp('/tags', { labs });
+
+    await expect.poll(listedApps).toEqual(['App 1']);
+    await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
+  });
+
   it('marks Browse as the current page while it’s open', async () => {
     fakeInstallations();
-    await renderAdminApp('/apps/browse', { labs });
+    await renderAdminApp('/apps/browse', marketplaceSite);
 
     await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
     await expect.element(appsScreen.sidebarLink()).not.toHaveAttribute('aria-current');
   });
 
+  it('marks Browse as the current page on the marketplace’s own routes', async () => {
+    fakeInstallations();
+    await renderAdminApp('/apps/browse/com.example.forms', marketplaceSite);
+
+    await expect.element(appsScreen.sidebarBrowse()).toHaveAttribute('aria-current', 'page');
+  });
+
   it('marks Apps as the current page on Browse once an app is installed', async () => {
     fakeInstallations([app(1)]);
-    await renderAdminApp('/apps/browse', { labs });
+    await renderAdminApp('/apps/browse', marketplaceSite);
 
     await expect.element(appsScreen.sidebarLink()).toHaveAttribute('aria-current', 'page');
     await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
@@ -150,7 +185,7 @@ describe('Apps in the sidebar', () => {
   it('drops Browse from the sidebar once an app is installed', async () => {
     fakeTags([]);
     fakeInstallations([app(1)]);
-    await renderAdminApp('/tags', { labs });
+    await renderAdminApp('/tags', marketplaceSite);
 
     await expect.poll(listedApps).toEqual(['App 1']);
     await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
@@ -162,7 +197,7 @@ describe('Apps in the sidebar', () => {
       installations.set([]);
       return new Response(null, { status: 204 });
     });
-    await renderAdminApp('/apps', { labs });
+    await renderAdminApp('/apps', marketplaceSite);
     await expect.poll(listedApps).toEqual(['App 1']);
     await expect.element(appsScreen.sidebarBrowse()).not.toBeInTheDocument();
 

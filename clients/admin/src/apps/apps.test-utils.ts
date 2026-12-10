@@ -1,5 +1,6 @@
 import type {
   AppInstallation,
+  AppInstallationPreview,
   AppManifest,
   ApprovalPreview,
 } from '@tryghost/admin-x-framework/api/app-installations';
@@ -11,6 +12,7 @@ import {
   fakeAdminEndpoint,
   fakeFrameOrigin,
 } from '@test-utils/acceptance';
+import { type BootOverrides, composeConfigBootOverrides } from '@test-utils/acceptance/boot';
 
 export const MANIFEST_URL = 'https://podcast.example.com/ghost-app.json';
 export const APP_PAGE_URL = 'https://podcast.example.com/admin';
@@ -49,6 +51,7 @@ export const installation = (overrides: Partial<AppInstallation> = {}): AppInsta
   id: 'installation-1',
   app_id: 'com.example.podcast',
   status: 'active',
+  slot: null,
   revision: 0,
   manifest_url: MANIFEST_URL,
   manifest: manifest(),
@@ -185,3 +188,56 @@ export async function fakeAppPage(
     },
   };
 }
+
+const MARKETPLACE_SESSIONS_PATH = '/apps/slots/marketplace/sessions/';
+
+/**
+ * The boot overrides for a site whose config sets up a marketplace, so Admin has Browse. Without
+ * them, a site has none.
+ */
+export const withMarketplace = (boot?: BootOverrides): BootOverrides =>
+  composeConfigBootOverrides({ marketplaceIsConfigured: true }, boot);
+
+/** The marketplace's installation, filling the site's `marketplace` slot. */
+export const marketplaceInstallation = () =>
+  installation({
+    id: 'marketplace',
+    slot: 'marketplace',
+    app_id: 'org.example.marketplace',
+    manifest: manifest({ id: 'org.example.marketplace', name: 'Marketplace' }),
+  });
+
+/**
+ * Fakes the marketplace at Browse, the installation `marketplace`: Ghost starts an active session
+ * of it, and its page is framed as an app's is.
+ */
+export async function fakeMarketplace(marketplace: AppInstallation) {
+  fakeAdminEndpoint('GET', readPath(marketplace.id), () => ({
+    app_installations: [marketplace],
+  }));
+  await fakeAppFrame();
+  return fakeAdminEndpoint('POST', MARKETPLACE_SESSIONS_PATH, () => ({
+    app_sessions: [sessionOf(marketplace)],
+  }));
+}
+
+/** The review Ghost returns for the app at `MANIFEST_URL`: by default, its first installation. */
+export const preview = (
+  overrides: Partial<AppInstallationPreview> = {},
+): AppInstallationPreview => ({
+  manifest_url: MANIFEST_URL,
+  manifest: manifest(),
+  digest: 'digest-1',
+  trusted_origins: [],
+  icon_data_url: null,
+  installation: null,
+  ...overrides,
+});
+
+/** Fakes Ghost's review of an app, as the install link and the approval page fetch it. */
+export const fakePreview = (response: Parameters<typeof fakeAdminEndpoint>[2]) =>
+  fakeAdminEndpoint('POST', '/apps/installations/preview/', response);
+
+export const previewResponse = (body: AppInstallationPreview) => ({
+  app_installation_previews: [body],
+});

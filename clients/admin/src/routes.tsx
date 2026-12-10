@@ -24,6 +24,7 @@ import {
   canManageApps,
   lazyAppDetailsScreen,
   lazyAppInstallScreen,
+  lazyAuthorizeAppScreen,
   lazyAppPageScreen,
   lazyAppsBrowseScreen,
   lazyAppsScreen,
@@ -87,10 +88,20 @@ const appRoutes: RouteObject[] = [
     lazy: lazyComponent(lazyAppsScreen),
   },
   {
-    // Where a site will find apps to install. Lists none until it's settled how apps get there.
-    path: '/apps/browse',
+    // Where a site finds apps to install: the marketplace, an app the site's config sets up,
+    // in a frame. `*` is the marketplace's own route, such as an app's listing.
+    path: '/apps/browse/*',
     handle: { requiresAccess: canManageApps } satisfies AccessRouteHandle,
     lazy: lazyComponent(lazyAppsBrowseScreen),
+  },
+  {
+    // Approving an app the marketplace asked to install, in a tab of its own, as OAuth would.
+    path: '/apps/authorize',
+    handle: {
+      hideAdminSidebar: true,
+      requiresAccess: canManageApps,
+    } satisfies AdminRouteHandle & AccessRouteHandle,
+    lazy: lazyComponent(lazyAuthorizeAppScreen),
   },
   {
     // The install link: `#/apps/install?manifest=<url>` opens the install flow.

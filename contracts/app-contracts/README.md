@@ -298,7 +298,7 @@ Admin frames an app's page and talks to it over a `MessagePort`. The page's SDK
 posts a `ghost-app:hello` to `window.parent`, with an ID for its document
 (random, made when the SDK loads); Admin checks the sender is the frame and its origin
 is the surface's, and answers with a `ghost-app:connect` carrying the port and
-the names of the calls it exports. The ID lets Admin tell whether a hello comes
+the names of the calls it exports and the feature names it supports. The ID lets Admin tell whether a hello comes
 from a document it already connected or from a new document. Over the port,
 each side exposes named calls: `HostExports` are what an app may call on Admin
 (`fetch`, `titleChanged`, `pathChanged`, `open`, `overlayShown`,
@@ -309,10 +309,14 @@ The frame is untrusted, so Admin parses every argument with the schemas here
 (`FetchRequestSchema`, `AppPathSchema`, `TitleSchema`, `PlaceSchema`, …) before
 acting. Nothing is versioned: Admin only adds calls and optional fields, and the
 SDK rejects a call the connect doesn't list as `unsupported`, without sending it.
+A place added after `open`, such as `install`, has a feature name in
+`PLACE_FEATURE_NAMES`, and the SDK refuses it the same way until Admin lists
+that name.
 
 The bridge's rules that have no dependencies live in `src/bridge/rules.ts`, and
 the root entry point exports them as well:
 
+- `PLACE_FEATURE_NAMES`, the feature name of each place added after `open`;
 - the message types, `START_TIMEOUT_MS`, `TITLE_MAX_LENGTH`, `FETCH_METHODS` and
   the statuses a fetch response may have;
 - `isContainedPath`, and `normaliseAppPath`, which returns the one normalised
