@@ -297,12 +297,7 @@ export class GiftDeliveryBookshelfRepository implements GiftDeliveryRepository {
     }
 
     const db = options.transacting ?? this.knex;
-    const pending = db('gift_deliveries').where({ id, status: 'pending' });
-    if (Object.keys(data).length === 0) {
-      return Boolean(await pending.first('id'));
-    }
-
-    const updated = await pending.update(data);
+    const updated = await db('gift_deliveries').where({ id, status: 'pending' }).update(data);
 
     return updated === 1;
   }

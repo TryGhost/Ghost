@@ -124,7 +124,7 @@ export class GiftEmailService {
     getReplyToAddress,
     blogIcon,
     t,
-    getManageSecret = () => null,
+    getManageSecret,
   }: {
     config: Pick<ConfigInstance, 'get'>;
     transactionalMailer: TransactionalMailer;
@@ -135,7 +135,7 @@ export class GiftEmailService {
     getReplyToAddress: () => string;
     blogIcon: BlogIcon;
     t: Translate;
-    getManageSecret?: () => string | null;
+    getManageSecret: () => string | null;
   }) {
     this.config = config;
     this.transactionalMailer = transactionalMailer;

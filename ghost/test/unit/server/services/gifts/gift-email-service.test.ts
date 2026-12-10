@@ -107,6 +107,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
   });
 
@@ -381,6 +382,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
 
     await localizedService.sendPurchaseConfirmation(defaultData);
@@ -421,6 +423,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
     await noTitleService.sendPurchaseConfirmation(defaultData);
 
@@ -453,6 +456,7 @@ describe('GiftEmailService', function () {
       getReplyToAddress,
       blogIcon,
       t: translate(),
+      getManageSecret: () => null,
     });
     await hostileService.sendPurchaseConfirmation({
       ...defaultData,
@@ -563,6 +567,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon: { getIconUrl: () => null },
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await iconlessService.sendGiftDelivery({
@@ -612,6 +617,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await siteDateService.sendGiftDelivery({
@@ -655,6 +661,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await invalidLocaleService.sendGiftDelivery({
@@ -690,6 +697,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await invalidColorService.sendGiftDelivery({
@@ -818,6 +826,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await literalService.sendGiftDelivery({
@@ -986,6 +995,7 @@ describe('GiftEmailService', function () {
         getReplyToAddress,
         blogIcon,
         t: translate(),
+        getManageSecret: () => null,
       });
 
       await localizedService.sendReminder(reminderData);

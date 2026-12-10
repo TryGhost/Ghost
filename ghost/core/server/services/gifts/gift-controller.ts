@@ -26,17 +26,17 @@ type ManageFrame = {
 
 export class GiftController {
   private readonly service: GiftService;
-  private readonly buyerService: Pick<GiftBuyerService, 'read' | 'editDelivery'> | null;
+  private readonly buyerService: Pick<GiftBuyerService, 'read' | 'editDelivery'>;
   private readonly getManageSecret: () => string | null;
 
   constructor({
     service,
-    buyerService = null,
-    getManageSecret = () => null,
+    buyerService,
+    getManageSecret,
   }: {
     service: GiftService;
-    buyerService?: GiftController['buyerService'];
-    getManageSecret?: () => string | null;
+    buyerService: GiftController['buyerService'];
+    getManageSecret: () => string | null;
   }) {
     this.service = service;
     this.buyerService = buyerService;
@@ -45,7 +45,7 @@ export class GiftController {
 
   private assertManageKey({ gift_id: id, key }: ManageFrame['options']) {
     // A wrong key reads as a missing gift, so links can't be probed.
-    if (!this.buyerService || !isValidGiftManageKey(id, key, this.getManageSecret())) {
+    if (!isValidGiftManageKey(id, key, this.getManageSecret())) {
       throw new errors.NotFoundError({
         message: 'Gift not found.',
         code: 'GIFT_NOT_FOUND',
