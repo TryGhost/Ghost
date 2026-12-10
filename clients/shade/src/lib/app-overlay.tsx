@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { COMPACT_PAGE_TITLES, PageChromeProvider } from '@/lib/page-chrome';
 import { hasSafeArea } from '@/lib/safe-area';
 import { setRef } from '@/lib/set-ref';
 
@@ -244,20 +245,28 @@ export function useHostedModal<T extends HTMLElement>(
   const host = useHostContainer(overlay, state?.open, modal);
   const contentRef = useHoldingRef(forwardedRef, host && overlay ? { overlay, tint } : undefined);
 
+  const portalContainer = modal ? host : inherited;
+  const inApp = hasSafeArea(portalContainer);
   const withPortalContainer = React.useCallback(
-    (children: React.ReactNode) =>
-      host ? (
-        <PortalContainerContext.Provider value={host}>{children}</PortalContainerContext.Provider>
+    (children: React.ReactNode) => {
+      // A framed app's page layout ends at the dialog or sheet.
+      const content = inApp ? (
+        <PageChromeProvider value={COMPACT_PAGE_TITLES}>{children}</PageChromeProvider>
       ) : (
         children
-      ),
-    [host],
+      );
+      return host ? (
+        <PortalContainerContext.Provider value={host}>{content}</PortalContainerContext.Provider>
+      ) : (
+        content
+      );
+    },
+    [host, inApp],
   );
 
-  const portalContainer = modal ? host : inherited;
   return {
     portalContainer,
-    inApp: hasSafeArea(portalContainer),
+    inApp,
     modal,
     backdropStyle: host ? HOSTED_BACKDROP_STYLE : undefined,
     contentRef,

@@ -321,6 +321,11 @@ describe('An app’s page beneath Admin’s chrome', () => {
       expect(heading.left + heading.width).toBeLessThan(actions.left);
       expect(column.top).toBeCloseTo(actions.top, 0);
       expect(heading.height).toBeGreaterThan(actions.height);
+      // The title wraps to two lines. Its last line shares the controls’ centre.
+      expect(heading.top + (3 * heading.height) / 4).toBeCloseTo(
+        actions.top + actions.height / 2,
+        0,
+      );
     });
 
     it('keeps the compact title in classic Admin on desktop', async () => {

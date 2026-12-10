@@ -1,31 +1,9 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useState,
-  type RefObject,
-} from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 
+import { usePageChrome, type PageChrome } from '@/lib/page-chrome';
 import { ADMIN_FRAME_BEZEL } from '@/components/ui/floating-sidebar-metrics';
 
-export interface PageChrome {
-  /**
-   * List pages show their title large above a sticky header that takes it
-   * over as the page scrolls (ListPage). The app turns it on where its layout
-   * has room for it, e.g. on desktop.
-   */
-  largeTitles: boolean;
-}
-
-const PageChromeContext = createContext<PageChrome>({ largeTitles: false });
-
-/** Sets the page chrome for the page templates below it. */
-export const PageChromeProvider = PageChromeContext.Provider;
-
-export function usePageChrome(): PageChrome {
-  return useContext(PageChromeContext);
-}
+export { PageChromeProvider, usePageChrome, type PageChrome } from '@/lib/page-chrome';
 
 const LARGE_PAGE_TITLES: PageChrome = { largeTitles: true };
 
@@ -43,7 +21,7 @@ export function useResponsivePageChrome(
       return;
     }
     const pane = pageViewport?.current;
-    const doc = element.ownerDocument;
+    const view = element.ownerDocument.defaultView!;
     const tokens = getComputedStyle(element);
     const desktopGutterBreakpoint = parseFloat(tokens.getPropertyValue('--breakpoint-lg'));
     const wideColumnBreakpoint = parseFloat(tokens.getPropertyValue('--breakpoint-page-wide'));
@@ -51,18 +29,24 @@ export function useResponsivePageChrome(
     const updateGrid = () => {
       // Both widths include the scrollbar. Add the frame bezels when comparing
       // with Admin's window breakpoints, but exclude them when sizing the title.
-      const paneWidth = pane?.clientWidth ?? doc.defaultView!.innerWidth;
+      const paneWidth = pane?.clientWidth ?? view.innerWidth;
       const gridWidth = paneWidth + 2 * ADMIN_FRAME_BEZEL;
       element.style.setProperty('--list-viewport-width', `${paneWidth}px`);
       element.toggleAttribute('data-list-mobile-gutter', gridWidth < desktopGutterBreakpoint);
       element.toggleAttribute('data-list-wide-column', gridWidth >= wideColumnBreakpoint);
     };
     updateGrid();
+    // A framed app measures its window. Its document height can change as a title wraps.
     const observer =
-      typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(updateGrid);
-    observer?.observe(pane ?? doc.documentElement);
+      pane && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateGrid) : undefined;
+    if (pane && observer) {
+      observer.observe(pane);
+    } else {
+      view.addEventListener('resize', updateGrid);
+    }
     return () => {
       observer?.disconnect();
+      view.removeEventListener('resize', updateGrid);
       element.style.removeProperty('--list-viewport-width');
       element.removeAttribute('data-list-mobile-gutter');
       element.removeAttribute('data-list-wide-column');
@@ -128,10 +112,10 @@ export function useLargeTitleCondense() {
     };
     update();
     // Standalone app pages scroll the document.
-    const scroller = root ?? window;
+    const scroller = root ?? marker.ownerDocument;
     scroller.addEventListener('scroll', schedule, { passive: true });
     const resizeObserver = new ResizeObserver(schedule);
-    resizeObserver.observe(root ?? document.documentElement);
+    resizeObserver.observe(root ?? marker.ownerDocument.documentElement);
     // The title slot can resize when navigation pins, even on a short page.
     resizeObserver.observe(marker.parentElement!, { box: 'border-box' });
     return () => {

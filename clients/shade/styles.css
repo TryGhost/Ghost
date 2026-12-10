@@ -326,8 +326,7 @@ html.theme-switching *::after {
   );
 }
 
-/* Keep the title centred beside the actions as it scales. The slot clips its unscaled layout box
-   so a long heading can't add a horizontal scrollbar. */
+/* Leave a readable title column beside the actions. */
 [data-large-title-header] [data-page-header='main']:has(.large-title-header-title) {
   flex-wrap: wrap;
 }
@@ -343,17 +342,12 @@ html.theme-switching *::after {
 [data-fit-title] {
   inline-size: max-content;
   max-inline-size: var(--title-wrap-width, none);
-  scale: var(--title-scale, 1);
-  transform-origin: left center;
+  zoom: var(--title-scale, 1);
+  /* Keep the last line centred beside the controls. Zoom also scales these margins. */
+  margin-block: calc(0.575em * (1 / var(--title-scale, 1) - 1));
   flex-wrap: wrap;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-[data-fit-title]:dir(rtl) {
-  transform-origin: right center;
-}
-[data-list-page='large-title'] > :first-child {
-  overflow-x: clip;
 }
 
 /* Align the centre of the title's last line (line-height 1.15) with the header controls. */
