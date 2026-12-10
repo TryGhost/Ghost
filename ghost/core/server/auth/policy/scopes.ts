@@ -17,6 +17,9 @@ export const FINER_SCOPES = Object.freeze([
   'post:export',
   // Deleting every post or page a filter matches. Used with `post:destroy`.
   'post:bulk_destroy',
+  // A staff user's private details, such as their email, status, roles and notification
+  // settings. No route names it: the response schemas check it wherever a user appears.
+  'user:read_private',
 ] as const satisfies readonly Capability[]);
 
 export type FinerScope = (typeof FINER_SCOPES)[number];

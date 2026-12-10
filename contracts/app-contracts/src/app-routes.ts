@@ -33,6 +33,8 @@ export const APP_ROUTES = {
   'newsletter:browse': ['GET /newsletters'],
   'slug:generate': ['GET /slugs/:type/:name', 'GET /slugs/:type/:name/:id'],
   'user:browse': ['GET /users', 'GET /search-index/users'],
+  // Not `GET /users/email/:email`: a staff user's email is not a field apps read
+  'user:read': ['GET /users/:id', 'GET /users/slug/:slug'],
 } as const satisfies Record<AppPermissionKey, readonly string[]>;
 
 /**
