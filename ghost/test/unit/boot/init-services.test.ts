@@ -42,6 +42,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
   // Production init returns before its first poll. Poll behavior belongs to
   // the automations tests, not this boot orchestration harness.
   const automations = sinon.stub();
+  const segments = { init: sinon.stub().resolves(), service: {} };
   const reschedule = sinon.stub().resolves();
   const jobsService = { start };
   const genericService = {
@@ -108,6 +109,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
       './server/services/jobs-service/register-job-handlers': { default: register },
       './server/services/signing-keys': { default: { service: signingKeys } },
       './server/services/automations': { automationsService: { init: automations } },
+      './server/services/segments': { default: segments },
       './server/services/posts/segment-bindings': { PostSegmentBindingsService: class {} },
       './server/models': {
         Member: { readSegmentsWith: sinon.stub() },
@@ -158,6 +160,7 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     signingKeys,
     start,
     automations,
+    segments,
     reschedule,
   };
 }
@@ -169,8 +172,16 @@ it('initializes dependencies and starts jobs before calling automations init', a
   for (const dependency of [boot.gifts, boot.mentions, boot.analytics, boot.media, boot.email]) {
     sinon.assert.callOrder(dependency, boot.register);
   }
-  sinon.assert.callOrder(boot.register, boot.start, boot.automations, boot.reschedule);
-  sinon.assert.calledOnce(boot.automations);
+  sinon.assert.callOrder(
+    boot.segments.init,
+    boot.register,
+    boot.start,
+    boot.automations,
+    boot.reschedule,
+  );
+  sinon.assert.calledOnceWithMatch(boot.automations, {
+    segments: sinon.match.same(boot.segments.service),
+  });
 });
 
 it('passes the eager email suppression list to email analytics before calling its init', async function () {

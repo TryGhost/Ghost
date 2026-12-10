@@ -55,6 +55,7 @@ describe('automations service', function () {
       domainEvents,
       apiUrl: 'https://fake.example.com/ghost/api/admin',
       schedulerAdapter,
+      segments: { members: sinon.stub(), hasMember: sinon.stub() },
       siteUuid: randomUUID(),
       internalKeys,
       isEmailVerificationRequired: sinon.stub().resolves(false),
