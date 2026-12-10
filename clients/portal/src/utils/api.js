@@ -195,6 +195,24 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     throw new Error(fallbackMessage);
   };
 
+  // The delivery details page relies on these fields, so a successful reply
+  // without them (an empty body from a proxy, say) fails like a dropped
+  // connection instead of showing a blank page or a save that didn't happen.
+  const readBuyerGiftResponse = (json, fallbackMessage) => {
+    const gift = json?.gifts?.[0];
+    const isFinished =
+      ['closed', 'with_buyer'].includes(gift?.state) && typeof gift.status === 'string';
+    const isOpen =
+      ['scheduled', 'sending', 'sent', 'bounced', 'failed'].includes(gift?.state) &&
+      ['id', 'tier_name', 'today', 'max_delivery_date'].every(
+        (field) => typeof gift[field] === 'string',
+      );
+    if (!isFinished && !isOpen) {
+      throw new Error(fallbackMessage);
+    }
+    return json;
+  };
+
   api.gift = {
     async fetchRedemptionData({ token }) {
       const url = endpointFor({
@@ -246,7 +264,10 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         credentials: 'same-origin',
       });
 
-      return handleGiftResponse(res, 'Failed to load gift data');
+      return readBuyerGiftResponse(
+        await handleGiftResponse(res, 'Failed to load gift data'),
+        'Failed to load gift data',
+      );
     },
 
     // Field errors keep the field they belong to, so the page can show them there,
@@ -273,7 +294,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         error.code = apiError?.code || null;
         throw error;
       }
-      return json;
+      return readBuyerGiftResponse(json, 'Failed to update gift');
     },
   };
 

@@ -60,7 +60,7 @@ interface GiftManageContext {
         id: string;
         key: string;
         changes: DeliveryChanges;
-      }): Promise<{ gifts?: BuyerGift[] }>;
+      }): Promise<{ gifts: [BuyerGift] }>;
     };
   };
   doAction(action: string, data: unknown): unknown;
@@ -244,15 +244,13 @@ const GiftManageForm = ({
         key: manageKey,
         changes,
       });
-      const next = response?.gifts?.[0];
-      if (next) {
-        // Over what's shown, as a gift that ended meanwhile comes back with
-        // only its state, and the gift card stays.
-        setCurrent({ ...current, ...next });
-        if ('id' in next) {
-          setEmail(next.recipient_email || '');
-          setDate(next.delivery_date || next.today);
-        }
+      const [next] = response.gifts;
+      // Over what's shown, as a gift that ended meanwhile comes back with
+      // only its state, and the gift card stays.
+      setCurrent({ ...current, ...next });
+      if ('id' in next) {
+        setEmail(next.recipient_email || '');
+        setDate(next.delivery_date || next.today);
       }
       setSaved(true);
     } catch (error) {

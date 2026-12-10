@@ -716,11 +716,11 @@ export default class App extends React.Component {
       if (!isCurrent()) {
         return staleGiftManageRequestResult;
       }
-      const gift = response?.gifts?.[0] || null;
+      const [gift] = response.gifts;
 
       // A gift with nothing left to change (redeemed, expired, refunded)
       // opens no page: the site shows the same notice a used gift link does.
-      if (gift && (gift.state === 'closed' || gift.state === 'with_buyer')) {
+      if (gift.state === 'closed' || gift.state === 'with_buyer') {
         removePortalLinkFromUrl();
         const code = {
           redeemed: 'GIFT_REDEEMED',

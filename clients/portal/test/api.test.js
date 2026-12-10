@@ -229,6 +229,68 @@ describe('Portal API gift delivery details', () => {
       }),
     ).rejects.toMatchObject({ message: apiError.message, ...expected });
   });
+
+  const openGift = {
+    id: 'gift_1',
+    state: 'scheduled',
+    status: 'purchased',
+    tier_name: 'Bronze',
+    cadence: 'year',
+    duration: 1,
+    buyer_name: 'Buyer',
+    recipient_name: 'Recipient',
+    recipient_email: 'recipient@example.com',
+    delivery_date: '2026-12-24',
+    today: '2026-12-07',
+    max_delivery_date: '2027-12-01',
+    supports_send_now: true,
+    sent_at: null,
+    link: null,
+    expires_at: '2027-12-24T23:59:59.000Z',
+  };
+  const requests = {
+    load: (ghostApi) => ghostApi.gift.fetchManageData({ id: 'gift_1', key: 'signed-key' }),
+    save: (ghostApi) =>
+      ghostApi.gift.updateDelivery({
+        id: 'gift_1',
+        key: 'signed-key',
+        changes: { delivery_date: '2026-12-26' },
+      }),
+  };
+  const respondWith = (body) =>
+    vi
+      .spyOn(window, 'fetch')
+      .mockResolvedValue(
+        new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200 }),
+      );
+
+  describe.each(Object.keys(requests))('%s', (request) => {
+    test.each([
+      { name: 'an empty body', body: '' },
+      { name: 'no gift', body: {} },
+      { name: 'an empty gift list', body: { gifts: [] } },
+      { name: 'a gift without a state', body: { gifts: [{ ...openGift, state: undefined }] } },
+      { name: 'an open gift without its dates', body: { gifts: [{ ...openGift, today: null }] } },
+      { name: 'a finished gift without a status', body: { gifts: [{ state: 'closed' }] } },
+    ])('rejects a successful response with $name', async ({ body }) => {
+      respondWith(body);
+
+      await expect(
+        requests[request](setupGhostApi({ siteUrl: 'https://example.com' })),
+      ).rejects.toThrow();
+    });
+
+    test.each([
+      { name: 'an open gift', gift: openGift },
+      { name: 'a finished gift', gift: { state: 'closed', status: 'redeemed' } },
+    ])('returns $name', async ({ gift }) => {
+      respondWith({ gifts: [gift] });
+
+      await expect(
+        requests[request](setupGhostApi({ siteUrl: 'https://example.com' })),
+      ).resolves.toEqual({ gifts: [gift] });
+    });
+  });
 });
 
 describe('Portal API gift checkout', () => {
