@@ -393,6 +393,23 @@ describe('Parsing host limits', function () {
       }
     });
 
+    it('loads uploads with a max, and not with a maxPeriodic', async function () {
+      const { service, problems } = load({ uploads: { max: 5 } });
+      await assert.rejects(service.errorIfIsOverLimit('uploads', { currentCount: 6 }));
+      await service.errorIfIsOverLimit('uploads', { currentCount: 5 });
+      assert.deepEqual(problems, []);
+      for (const [uploads, subscription] of [
+        [{ maxPeriodic: 10 }, SUBSCRIPTION],
+        [{ maxPeriodic: 10 }, undefined],
+        [{ maxPeriodic: '10', currentCountQuery: null }, SUBSCRIPTION],
+        [{ maxPeriodic: 10, currentCountQuery: () => 0 }, SUBSCRIPTION],
+      ] as const) {
+        const label = `${JSON.stringify(uploads)} ${subscription ? 'with' : 'without'} a subscription`;
+        assertRefused(load({ uploads }, subscription), 'uploads', 'kind-not-supported', label);
+        assert.equal(parseHostLimits({ uploads }, { subscription }).problems[0]?.field, 'maxPeriodic', label);
+      }
+    });
+
     it('does not load an allowlist on any limit except customThemes', function () {
       for (const name of ['staff', 'customIntegrations', 'publicSiteAccess']) {
         const loaded = load({ [name]: { allowlist: ['casper'] } });

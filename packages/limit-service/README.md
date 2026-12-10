@@ -180,12 +180,12 @@ At the moment there are four different types of limits that limit service allows
 ### Supported limits
 The limits the service supports are the keys of the "config" module: `members`, `limitAutomations`, `newsletters`, `emails`, `staff`, `allStaff`, `inviteEmails`, `customIntegrations`, `customThemes`, `uploads`, `limitStripeConnect`, `limitAnalytics`, `limitSocialWeb`, `limitCustomFields` and `publicSiteAccess`.
 
-Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the limits that count something can have a `max` or `maxPeriodic`: `members`, `limitAutomations`, `newsletters`, `staff`, `allStaff`, `inviteEmails` and `uploads` take either, and `emails` takes only `maxPeriodic`. `hostLimitsSchema`, below, states the same rules.
+Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the limits that count something can have a `max` or `maxPeriodic`: `members`, `limitAutomations`, `newsletters`, `staff`, `allStaff` and `inviteEmails` take either, `emails` takes only `maxPeriodic`, and `uploads`, which compares a file's size, takes only `max`. `hostLimitsSchema`, below, states the same rules.
 
 ### Host configuration
 `hostLimitsSchema` declares the limits configuration the service accepts, and `HostLimits` is
 its type: absent or `null` for no limits, or for each supported name, which kinds it may be,
-a `max` or `maxPeriodic` that is an integer from 0 to 2⁵³ or its digits as text, a `disabled` that is a
+a `max` or `maxPeriodic` that is an integer from 0 to 2⁵³ or its digits as text (a larger count is refused), a `disabled` that is a
 boolean, `'true'`, `'false'` or `null`, a non-empty `allowlist` of non-empty strings, and an
 `error` that is text or `null`. A field set to `undefined` is one left out. Names the service
 does not know, and fields it does not read, such as `currentCountQuery` or `formatter`, are

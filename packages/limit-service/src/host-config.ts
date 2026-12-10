@@ -98,7 +98,7 @@ export const hostLimitsSchema = z
     inviteEmails: countedLimitSchema.optional(),
     customIntegrations: flagLimitSchema.optional(),
     customThemes: z.union([allowlistLimitSchema, flagLimitSchema]).optional(),
-    uploads: countedLimitSchema.optional(),
+    uploads: z.union([maxLimitSchema, flagLimitSchema]).optional(),
     limitStripeConnect: flagLimitSchema.optional(),
     limitAnalytics: flagLimitSchema.optional(),
     limitSocialWeb: flagLimitSchema.optional(),
@@ -286,6 +286,10 @@ function readLimit(
     }
     if (kind === 'max' && name === 'emails') {
       return refuse({ code: 'emails-max', field: kind });
+    }
+    // Uploads compare a file's size, not a count over a period, so a periodic limit means nothing.
+    if (kind === 'maxPeriodic' && name === 'uploads') {
+      return refuse({ code: 'kind-not-supported', field: kind });
     }
     const count = limitCountSchema.safeParse(written);
     if (!count.success) {
