@@ -152,4 +152,23 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
 
     assert.deepEqual(keptWhole, []);
   });
+
+  it("gives a reader with a scope list an email's status, its counts with post:read_stats and its content with email:read", function () {
+    const status = { id: 'email-1', post_id: 'post-1', status: 'submitted' };
+    const delivery = { email_count: 2, submitted_at: '2026-12-03T00:00:00Z' };
+    const emailContent = { recipient_filter: 'all', subject: 'Hi', error_data: 'provider request' };
+    const response = () => ({ emails: [{ ...status, ...delivery, ...emailContent }] });
+    const fail = (path: string) => assert.fail(path);
+
+    for (const [scopes, email] of [
+      [[], status],
+      [['post:read_stats'], { ...status, ...delivery }],
+      [['email:read'], { ...status, ...emailContent }],
+      [['post:read_stats', 'email:read'], { ...status, ...delivery, ...emailContent }],
+    ] as const) {
+      const stripped = stripToSchema(response(), responseSchema(scopedStaff([...scopes])), fail);
+
+      assert.deepEqual(stripped.emails[0], email, scopes.join());
+    }
+  });
 });
