@@ -920,6 +920,10 @@ describe('the end of the session', () => {
     expect(ends).toEqual([error]);
     expect(ghost.connected).toBe(false);
     await expect(ghost.open({ apps: true })).rejects.toBe(error);
+    // Even a place this Admin doesn't list: the session's end comes first.
+    await expect(
+      ghost.open({ install: { manifest_url: 'https://app.example.com/manifest.json' } }),
+    ).rejects.toBe(error);
     // The page has its own history back.
     expect(window.history.pushState).toBe(History.prototype.pushState);
   });

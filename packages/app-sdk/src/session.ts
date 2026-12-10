@@ -398,6 +398,9 @@ export class Channel {
     if (!isRecord(place)) {
       throw invalidArgument(ARGUMENT_MESSAGES.place);
     }
+    if (this.#ended) {
+      throw this.#ended;
+    }
     // A place added after `open` goes only to an Admin that lists it.
     for (const [name, featureName] of Object.entries(PLACE_FEATURE_NAMES)) {
       if (Object.hasOwn(place, name) && !this.#hostExports.has(featureName)) {

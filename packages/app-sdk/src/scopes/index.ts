@@ -5,7 +5,7 @@
  * ```ts
  * import { describeScopes } from '@tryghost/app-sdk/scopes';
  *
- * for (const line of describeScopes(['post:browse', 'member:read'])) {
+ * for (const line of describeScopes(['post:browse', 'tag:read'])) {
  *   console.log(line.title, line.actions);
  * }
  * ```
