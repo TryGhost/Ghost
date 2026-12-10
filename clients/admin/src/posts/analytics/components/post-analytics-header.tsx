@@ -29,7 +29,7 @@ import {
   PageMenuItem,
 } from '@tryghost/shade/components';
 import { H1 } from '@tryghost/shade/primitives';
-import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatNumber, useIsMobile } from '@tryghost/shade/utils';
 import { usePageChrome } from '@tryghost/shade/page-templates';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 import { editorReturnState } from '@/editor/api';
@@ -50,7 +50,7 @@ import {
 } from '@tryghost/admin-x-framework/api/settings';
 import { useCanManageGiftLink } from '@/posts/analytics/hooks/use-can-manage-gift-link';
 import { postsDataType, useDeletePost } from '@tryghost/admin-x-framework/api/posts';
-import { useHandleError } from '@tryghost/admin-x-framework/hooks';
+import { useFeatureFlag, useHandleError } from '@tryghost/admin-x-framework/hooks';
 import { useEmailSendingStatusContext } from '@/posts/analytics/email-sending-status/email-sending-status-context';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -83,6 +83,8 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
   // Where list pages show their titles large (admin7Design), the post's title
   // goes large too, a step down as it can run long, under the same space.
   const { largeTitles } = usePageChrome();
+  const mobile = useFeatureFlag('admin7Mobile');
+  const compact = useIsMobile() && mobile;
   const navigate = useNavigate();
   const location = useLocation();
   const webAnalyticsEnabled = useWebAnalyticsEnabled();
@@ -182,6 +184,18 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
     }
   };
 
+  const readerStatus = webAnalyticsEnabled && !post?.email_only && (
+    <div
+      className="flex items-center gap-2 text-muted-foreground"
+      title="Active readers in the last 5 minutes · Updates every 60 seconds"
+    >
+      <span>{isActiveVisitorsLoading ? '' : formatNumber(activeVisitors)} reading now</span>
+      <div
+        className={`size-2 rounded-full ${isActiveVisitorsLoading ? 'animate-pulse bg-muted' : activeVisitors ? 'bg-green-500' : 'border border-muted-foreground'}`}
+      ></div>
+    </div>
+  );
+
   const shareAction = !post?.email_only && (
     <PostShareModal
       author={post?.authors?.[0]?.name || ''}
@@ -202,8 +216,15 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
         setIsGiftLinkOpen(true);
       }}
     >
-      <PageHeader.Action label="Share" primary onClick={() => setIsShareOpen(true)}>
-        <LucideIcon.Share /> Share
+      <PageHeader.Action
+        className={compact ? 'rounded-full' : undefined}
+        iconOnly={compact}
+        label="Share"
+        primary
+        onClick={() => setIsShareOpen(true)}
+      >
+        <LucideIcon.Share />
+        {!compact && ' Share'}
       </PageHeader.Action>
     </PostShareModal>
   );
@@ -253,7 +274,7 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
 
   return (
     <>
-      <HeaderChrome sticky={largeTitles}>
+      <HeaderChrome sticky={largeTitles && !compact}>
         <header
           className={cn(
             'z-50 -mx-(--page-gutter)',
@@ -264,11 +285,23 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
             className={cn(
               'relative flex min-h-[102px] w-full items-start justify-between gap-5 px-(--page-gutter) pb-0',
               largeTitles ? 'pt-(--large-title-space)!' : 'pt-[28px]!',
+              compact && 'min-h-0 pt-5!',
             )}
             data-header="header"
           >
-            <div className={cn('flex w-full flex-col', largeTitles ? 'gap-1' : 'gap-6')}>
-              <div className="flex w-full flex-col flex-wrap justify-between md:flex-row md:items-center">
+            <div
+              className={cn(
+                'flex w-full flex-col',
+                largeTitles ? 'gap-1' : 'gap-6',
+                compact && 'gap-4',
+              )}
+            >
+              <div
+                className={cn(
+                  'flex w-full justify-between',
+                  compact ? 'items-center gap-2' : 'flex-col flex-wrap md:flex-row md:items-center',
+                )}
+              >
                 <PageHeader.Breadcrumb>
                   <Breadcrumb>
                     <BreadcrumbList>
@@ -290,24 +323,12 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
                     </BreadcrumbList>
                   </Breadcrumb>
                 </PageHeader.Breadcrumb>
-                <div className="flex w-full items-center gap-2 md:w-auto">
-                  {webAnalyticsEnabled && !post?.email_only && (
+                <div className={cn('flex items-center gap-2', !compact && 'w-full md:w-auto')}>
+                  {!compact && readerStatus && (
                     <div className="mr-3 flex grow items-center gap-2 md:grow-0">
-                      <div
-                        className="flex items-center gap-2 text-muted-foreground"
-                        title="Active readers in the last 5 minutes · Updates every 60 seconds"
-                      >
-                        <span>
-                          {isActiveVisitorsLoading ? '' : formatNumber(activeVisitors)} reading now
-                        </span>
-                        <div
-                          className={`size-2 rounded-full ${isActiveVisitorsLoading ? 'animate-pulse bg-muted' : activeVisitors ? 'bg-green-500' : 'border border-muted-foreground'}`}
-                        ></div>
-                      </div>
+                      {readerStatus}
                     </div>
                   )}
-                  {/* <Button variant='outline'><LucideIcon.RefreshCw /></Button> */}
-                  {/* <Button variant='outline'><LucideIcon.Share /></Button> */}
                   {!isPostLoading && (
                     <PageHeader.ActionGroup>
                       {moreActions}
@@ -322,7 +343,7 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
               </div>
               {!isPostLoading && (
                 <div className="flex items-start gap-6 md:items-center">
-                  {post?.feature_image && (
+                  {!compact && post?.feature_image && (
                     <div
                       className="aspect-[16/10] w-full max-w-[100px] rounded-md bg-cover bg-center md:max-w-[132px]"
                       style={{
@@ -330,24 +351,31 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
                       }}
                     ></div>
                   )}
-                  <div>
+                  <div className={compact ? 'w-full min-w-0' : undefined}>
                     <H1
                       className={cn(
                         '-ml-px max-w-[920px] indent-0',
                         largeTitles
                           ? 'text-[length:var(--large-title-size-sm)]! leading-[1.15]! font-title! tracking-[-0.025em]!'
                           : '!text-xl md:leading-[1.2em]',
+                        compact && 'text-xl! leading-tight! text-pretty wrap-anywhere',
                       )}
                       data-header="header-title"
                     >
                       {post?.title}
                     </H1>
                     {publicationSummary && (
-                      <div className="mt-0.5 flex items-center justify-start leading-[1.65em] text-muted-foreground">
+                      <div
+                        className={cn(
+                          'mt-0.5 flex items-center justify-start leading-[1.65em] text-muted-foreground',
+                          compact && 'text-pretty',
+                        )}
+                      >
                         {publicationSummary}
                       </div>
                     )}
                     <PostAnalyticsEmailSendingStatus key={postId} />
+                    {compact && readerStatus && <div className="mt-1 text-sm">{readerStatus}</div>}
                   </div>
                 </div>
               )}
@@ -357,7 +385,8 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
         <Navbar
           className={cn(
             '-mb-8 transform-gpu flex-col items-start gap-y-0 border-none py-8 lg:flex-row lg:items-center',
-            largeTitles
+            compact && 'pt-4',
+            largeTitles && !compact
               ? 'bg-background'
               : 'sticky top-0 z-50 bg-white/70 backdrop-blur-md dark:bg-background',
           )}

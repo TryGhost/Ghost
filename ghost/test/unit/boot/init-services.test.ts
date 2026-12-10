@@ -52,7 +52,11 @@ function createServicesHarness({ rescheduleOnBoot = true } = {}) {
     service: {},
   };
   const scheduler = { run() {}, rescheduleOnBoot };
-  const site = { adapterManager: { getAdapter: () => scheduler }, mail: { senderPolicy: {} } };
+  const site = {
+    adapterManager: { getAdapter: () => scheduler },
+    mail: { senderPolicy: {} },
+    metrics: { metric() {} },
+  };
   // Permissive: initServices has many dependencies, and only those listed here matter to these
   // tests. Every other dependency gets a generic service.
   const initServices = loadBootFunction(
@@ -179,6 +183,14 @@ it('passes the eager email suppression list to email analytics before calling it
   assert.equal(boot.analytics.firstCall.args[0].emailSuppressionList, boot.emailSuppressionList);
   sinon.assert.calledOnce(boot.emailSuppressionList.init);
   sinon.assert.callOrder(boot.analytics, boot.emailSuppressionList.init);
+});
+
+it('passes email analytics the metrics instance from the site dependencies', async function () {
+  const boot = createServicesHarness();
+  await boot.initServices();
+
+  sinon.assert.calledOnce(boot.analytics);
+  assert.equal(boot.analytics.firstCall.args[0].metrics, boot.site.metrics);
 });
 
 it('passes the site dependencies to the roots that look up adapters', async function () {

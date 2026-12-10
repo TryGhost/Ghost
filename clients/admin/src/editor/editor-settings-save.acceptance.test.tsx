@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { buildLexicalParagraph } from '@tryghost/test-data';
 
 import {
@@ -138,6 +139,8 @@ function fakeCorePost(overrides: Partial<SavedPost>) {
 }
 
 async function openSidebar() {
+  // Typing hides the chrome; pointer movement reveals the settings toggle.
+  await userEvent.hover(editorScreen.titleInput());
   await editorScreen.settingsToggle().click();
   await expect.element(editorScreen.settingsSidebar()).toBeVisible();
   // Visible from its first frame; a click while it still slides in can be lost.
@@ -151,7 +154,7 @@ async function addNewsTag() {
 }
 
 async function stageBodyEdit() {
-  await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+  await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
   await editorScreen.body().fill('Hello from React, edited');
   await expect.element(editorScreen.updateButton()).toBeEnabled();
 }
@@ -208,14 +211,14 @@ describe('Post settings saving', () => {
 
     await expect
       .element(editorScreen.conflictBanner())
-      .toHaveTextContent('Someone else is editing this post');
+      .toMatchTextContent('Someone else is editing this post');
     expect(saveApi.requests).toHaveLength(1);
     expect(submittedPost(saveApi)).toMatchObject({
       ...SAVED_CANVAS,
       meta_title: 'A better title for search',
       updated_at: LOADED_AT,
     });
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React, edited');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React, edited');
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from React');
     await expect.element(editorScreen.settingsMetaTitle()).toHaveValue('A better title for search');
   });
@@ -234,7 +237,7 @@ describe('Post settings saving', () => {
       ...SAVED_CANVAS,
       featured: true,
     });
-    await expect.element(editorScreen.status()).toHaveTextContent('Scheduled');
+    await expect.element(editorScreen.status()).toMatchTextContent('Scheduled');
     await expect.element(editorScreen.updateButton()).toBeDisabled();
     await expect.poll(unsavedChangesGuarded).toBe(false);
   });
@@ -294,9 +297,9 @@ describe('Post settings saving', () => {
 
     await addNewsTag();
 
-    await expect.element(editorScreen.saveError()).toHaveTextContent(REFUSED);
+    await expect.element(editorScreen.saveError()).toMatchTextContent(REFUSED);
     expect(saveApi.requests).toHaveLength(1);
-    await expect.element(editorScreen.settingsTagsField()).toHaveTextContent('News');
+    await expect.element(editorScreen.settingsTagsField()).toMatchTextContent('News');
     await expect.element(editorScreen.updateButton()).toBeEnabled();
     expect(unsavedChangesGuarded()).toBe(true);
 

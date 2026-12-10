@@ -19,9 +19,6 @@ function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
           steps.push('config');
           return config;
         }
-        if (name === '@tryghost/metrics') {
-          return {};
-        }
         if (name === './shared/flush') {
           return { flushLogsAndMetrics: async () => {} };
         }
@@ -35,7 +32,7 @@ function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
   return { bootGhost, exit, consoleError };
 }
 
-describe('Boot step 0: logging and site dependencies', function () {
+describe('Boot step 0: logging, metrics and site dependencies', function () {
   it('composes logging after config, and on failure reports it on the console and exits', async function () {
     const failure = new Error('Something loaded @tryghost/logging before boot provided the logger');
     const steps: string[] = [];
@@ -67,7 +64,33 @@ describe('Boot step 0: logging and site dependencies', function () {
     sinon.assert.calledOnceWithExactly(exit, 1);
   });
 
-  it('builds the adapter manager after logging and registers it in the registry before anything else loads', async function () {
+  it('composes metrics straight after logging, and on failure reports it on the console and exits', async function () {
+    const failure = new Error('Something loaded @tryghost/metrics before boot provided metrics');
+    const steps: string[] = [];
+    const { bootGhost, exit, consoleError } = createBoot(steps);
+
+    await assert.rejects(
+      bootGhost({
+        composition: {
+          provideLogger() {
+            steps.push('logging');
+            return { error() {} };
+          },
+          provideMetrics() {
+            steps.push('metrics');
+            throw failure;
+          },
+        },
+      }),
+      Exited,
+    );
+
+    assert.deepEqual(steps, ['config', 'logging', 'metrics']);
+    sinon.assert.calledOnceWithExactly(consoleError, failure);
+    sinon.assert.calledOnceWithExactly(exit, 1);
+  });
+
+  it('builds the adapter manager after metrics and registers it in the registry before anything else loads', async function () {
     const steps: string[] = [];
     const adapterManager = { name: 'adapter manager' };
     const registerAdapterManager = sinon.spy((_manager: unknown) => {
@@ -84,6 +107,10 @@ describe('Boot step 0: logging and site dependencies', function () {
             steps.push('logging');
             return { error() {} };
           },
+          provideMetrics() {
+            steps.push('metrics');
+            return { metric() {} };
+          },
           provideAdapterManager() {
             steps.push('adapters');
             return adapterManager;
@@ -94,7 +121,14 @@ describe('Boot step 0: logging and site dependencies', function () {
     );
 
     // Step 1 loads Sentry first; the boot stops there.
-    assert.deepEqual(steps, ['config', 'logging', 'adapters', 'register', './shared/sentry']);
+    assert.deepEqual(steps, [
+      'config',
+      'logging',
+      'metrics',
+      'adapters',
+      'register',
+      './shared/sentry',
+    ]);
     sinon.assert.calledOnceWithExactly(registerAdapterManager, adapterManager);
     sinon.assert.calledOnceWithExactly(exit, 2);
   });

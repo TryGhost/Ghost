@@ -139,8 +139,8 @@ describe('Analytics overview', () => {
     fakeAnalyticsOverview();
     await renderAdminApp('/analytics');
 
-    await expect.element(analyticsScreen.membersValue()).toHaveTextContent(/^0$/);
-    await expect.element(analyticsScreen.mrrValue()).toHaveTextContent(/^\$0$/);
+    await expect.element(analyticsScreen.membersValue()).toMatchTextContent(/^0$/);
+    await expect.element(analyticsScreen.mrrValue()).toMatchTextContent(/^\$0$/);
   });
 
   it.each([
@@ -162,7 +162,7 @@ describe('Analytics overview', () => {
         boot: webAnalyticsBootOverrides(),
       });
       const card = analyticsScreen.topPostsCard();
-      await expect.element(card).toHaveTextContent('A Popular Post');
+      await expect.element(card).toMatchTextContent('A Popular Post');
       const action = card.getByRole('button', { name: /^A Popular Post/ }).element();
       const row = action.closest('.group')!;
       const header = card.element().firstElementChild!;
@@ -196,26 +196,26 @@ describe('Analytics overview', () => {
 
       // Headline KPIs: visitors summed from the Tinybird rows, members from
       // the member-count totals, MRR from the mrr history.
-      await expect.element(analyticsScreen.uniqueVisitorsValue()).toHaveTextContent('250');
-      await expect.element(analyticsScreen.membersValue()).toHaveTextContent('175');
-      await expect.element(analyticsScreen.mrrValue()).toHaveTextContent('$500');
+      await expect.element(analyticsScreen.uniqueVisitorsValue()).toMatchTextContent('250');
+      await expect.element(analyticsScreen.membersValue()).toMatchTextContent('175');
+      await expect.element(analyticsScreen.mrrValue()).toMatchTextContent('$500');
 
       // Chart region inside the visitors KPI card.
       await expect
         .poll(() => analyticsScreen.uniqueVisitorsCard().element().querySelector('svg'))
         .not.toBeNull();
 
-      await expect.element(analyticsScreen.latestPost()).toHaveTextContent('Attack of the Clones');
+      await expect.element(analyticsScreen.latestPost()).toMatchTextContent('Attack of the Clones');
       await expect(postsApi).toHaveSentFilter('status:[published,sent]');
       expect(postsApi.lastRequest).toMatchObject({ order: 'published_at DESC', limit: 1 });
-      await expect.element(analyticsScreen.topPostsCard()).toHaveTextContent('A Popular Post');
+      await expect.element(analyticsScreen.topPostsCard()).toMatchTextContent('A Popular Post');
       await expect(
         analyticsScreen.topPostsCard().getByRole('button', { name: /^A Popular Post/ }),
       ).toHaveCount(1);
 
       // The header's active-visitors probe (Tinybird) resolved.
       if (!admin7Design) {
-        await expect.element(analyticsScreen.activeVisitors()).toHaveTextContent('12 online');
+        await expect.element(analyticsScreen.activeVisitors()).toMatchTextContent('12 online');
       }
     },
   );
@@ -225,7 +225,7 @@ describe('Analytics overview', () => {
     seedTopPostsViews();
     await renderAdminApp('/analytics', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.uniqueVisitorsValue()).toHaveTextContent('250');
+    await expect.element(analyticsScreen.uniqueVisitorsValue()).toMatchTextContent('250');
     const initialDateFrom = kpisApi.lastRequest?.params.get('date_from');
     expect(initialDateFrom).toBeTruthy();
     expect(kpisApi.lastRequest?.params.get('site_uuid')).toBe(TINYBIRD_SITE_UUID);
@@ -233,7 +233,7 @@ describe('Analytics overview', () => {
     await analyticsScreen.dateRangeSelect().click();
     await analyticsScreen.rangeOption('Last 7 days').click();
 
-    await expect.element(analyticsScreen.dateRangeSelect()).toHaveTextContent('Last 7 days');
+    await expect.element(analyticsScreen.dateRangeSelect()).toMatchTextContent('Last 7 days');
     await expect.poll(() => kpisApi.lastRequest?.params.get('date_from')).not.toBe(initialDateFrom);
   });
 
@@ -260,18 +260,18 @@ describe('Analytics overview', () => {
     ]);
     await renderAdminApp('/analytics', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.latestPost()).toHaveTextContent('Attack of the Clones');
-    await expect.element(analyticsScreen.latestPostVisitors()).toHaveTextContent('0');
-    await expect.element(analyticsScreen.latestPostMembers()).toHaveTextContent('0');
+    await expect.element(analyticsScreen.latestPost()).toMatchTextContent('Attack of the Clones');
+    await expect.element(analyticsScreen.latestPostVisitors()).toMatchTextContent('0');
+    await expect.element(analyticsScreen.latestPostMembers()).toMatchTextContent('0');
 
-    await expect.element(analyticsScreen.topPostsCard()).toHaveTextContent('Attack of the Clones');
+    await expect.element(analyticsScreen.topPostsCard()).toMatchTextContent('Attack of the Clones');
     const visitorsStatistics = analyticsScreen.topPostsVisitorsStatistics();
-    await expect.element(visitorsStatistics).toHaveTextContent('Unique visitors');
-    await expect.element(visitorsStatistics).toHaveTextContent('0');
+    await expect.element(visitorsStatistics).toMatchTextContent('Unique visitors');
+    await expect.element(visitorsStatistics).toMatchTextContent('0');
     const membersStatistics = analyticsScreen.topPostsMembersStatistics();
-    await expect.element(membersStatistics).toHaveTextContent('New members');
-    await expect.element(membersStatistics).toHaveTextContent('Free');
-    await expect.element(membersStatistics).toHaveTextContent('0');
+    await expect.element(membersStatistics).toMatchTextContent('New members');
+    await expect.element(membersStatistics).toMatchTextContent('Free');
+    await expect.element(membersStatistics).toMatchTextContent('0');
   });
 
   it('opens the latest post in the editor with a way back to the overview', async () => {
@@ -391,7 +391,7 @@ describe('Analytics web traffic', () => {
     const sources = page.getByTestId('top-sources-card');
     await sources.getByRole('button', { name: 'View all', exact: true }).click();
     const sheet = page.getByRole('dialog');
-    await expect.element(sheet).toHaveTextContent('Example source 11');
+    await expect.element(sheet).toMatchTextContent('Example source 11');
     await expect.element(sheet).toHaveClass(mobile && width <= 800 ? 'border-t' : 'border-l');
     if (mobile && width < 1024) {
       expect(sheet.element().scrollWidth).toBeLessThanOrEqual(sheet.element().clientWidth);
@@ -433,13 +433,13 @@ describe('Analytics web traffic', () => {
 
     await expect
       .element(analyticsScreen.webGraph().getByRole('tab', { name: 'Unique visitors' }))
-      .toHaveTextContent('250');
+      .toMatchTextContent('250');
 
     await expect
       .element(analyticsScreen.topContentCard())
-      .toHaveTextContent('Attack of the Clones');
-    await expect.element(analyticsScreen.sourceRow('google.com')).toHaveTextContent('170');
-    await expect.element(analyticsScreen.locationRow('US')).toHaveTextContent('United States');
+      .toMatchTextContent('Attack of the Clones');
+    await expect.element(analyticsScreen.sourceRow('google.com')).toMatchTextContent('170');
+    await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('United States');
   });
 
   it('renders zeroed KPIs and empty cards when there are no visits', async () => {
@@ -447,11 +447,11 @@ describe('Analytics web traffic', () => {
     seedEmptyWebTraffic();
     await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.uniqueVisitorsTab()).toHaveTextContent('0');
-    await expect.element(analyticsScreen.totalViewsTab()).toHaveTextContent('0');
-    await expect.element(analyticsScreen.topContentCard()).toHaveTextContent('No visitors');
-    await expect.element(analyticsScreen.topSourcesCard()).toHaveTextContent('No visitors');
-    await expect.element(analyticsScreen.locationsCard()).toHaveTextContent('No visitors');
+    await expect.element(analyticsScreen.uniqueVisitorsTab()).toMatchTextContent('0');
+    await expect.element(analyticsScreen.totalViewsTab()).toMatchTextContent('0');
+    await expect.element(analyticsScreen.topContentCard()).toMatchTextContent('No visitors');
+    await expect.element(analyticsScreen.topSourcesCard()).toMatchTextContent('No visitors');
+    await expect.element(analyticsScreen.locationsCard()).toMatchTextContent('No visitors');
     await expect(analyticsScreen.locationRows()).toHaveCount(0);
     await expect.element(analyticsScreen.worldMapCountry('United States')).toBeInTheDocument();
   });
@@ -467,9 +467,9 @@ describe('Analytics web traffic', () => {
     ]);
     await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.locationRow('US')).toHaveTextContent('United States');
-    await expect.element(analyticsScreen.locationRow('US')).toHaveTextContent('200');
-    await expect.element(analyticsScreen.locationRow('GB')).toHaveTextContent('United Kingdom');
+    await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('United States');
+    await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('200');
+    await expect.element(analyticsScreen.locationRow('GB')).toMatchTextContent('United Kingdom');
     expect(
       analyticsScreen
         .locationRows()
@@ -492,12 +492,12 @@ describe('Analytics web traffic', () => {
     const locationsApi = fakeTinybirdPipe('api_top_locations', [{ location: 'US', visits: 200 }]);
     await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.sourceRow('direct')).toHaveTextContent('Direct');
+    await expect.element(analyticsScreen.sourceRow('direct')).toMatchTextContent('Direct');
     await analyticsScreen.sourceRow('google.com').click();
 
     await expect.poll(currentRoute).toBe('/analytics/web?source=google.com');
-    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('Source');
-    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('google.com');
+    await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('Source');
+    await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('google.com');
     await expect.poll(() => kpisApi.lastRequest?.params.get('source')).toBe('google.com');
     await expect.poll(() => locationsApi.lastRequest?.params.get('source')).toBe('google.com');
     // The applied filter reads its own options from the same pipe, unfiltered.
@@ -509,7 +509,7 @@ describe('Analytics web traffic', () => {
 
     await expect.poll(currentRoute).toBe('/analytics/web');
     await expect(analyticsScreen.removeFilterButton()).toHaveCount(0);
-    await expect.element(analyticsScreen.sourceRow('direct')).toHaveTextContent('Direct');
+    await expect.element(analyticsScreen.sourceRow('direct')).toMatchTextContent('Direct');
   });
 
   it('offers the filter fields and lists each source with its visits', async () => {
@@ -538,13 +538,13 @@ describe('Analytics web traffic', () => {
     }
 
     await analyticsScreen.filterOption('Source').click();
-    await expect.element(analyticsScreen.filterOption(/google\.com/)).toHaveTextContent('170');
-    await expect.element(analyticsScreen.filterOption(/Direct/)).toHaveTextContent('80');
+    await expect.element(analyticsScreen.filterOption(/google\.com/)).toMatchTextContent('170');
+    await expect.element(analyticsScreen.filterOption(/Direct/)).toMatchTextContent('80');
     await analyticsScreen.filterOption(/Direct/).click();
 
     // Direct traffic is the empty source, which the URL carries as a marker.
     await expect.poll(currentRoute).toBe('/analytics/web?source=__empty__');
-    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('Direct');
+    await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('Direct');
     await expect.poll(() => kpisApi.lastRequest?.params.get('source')).toBe('');
   });
 
@@ -558,7 +558,7 @@ describe('Analytics web traffic', () => {
     await analyticsScreen.filterOption('used').click();
 
     await expect.poll(currentRoute).toBe('/analytics/web?gift_link=true');
-    await expect.element(analyticsScreen.filterContainer()).toHaveTextContent('Gift link');
+    await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('Gift link');
     await expect.poll(() => kpisApi.lastRequest?.params.get('gift_link')).toBe('true');
   });
 
@@ -568,10 +568,10 @@ describe('Analytics web traffic', () => {
     await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
 
     await analyticsScreen.topContentTab('Posts').click();
-    await expect.element(analyticsScreen.topContentCard()).toHaveTextContent('No visitors');
+    await expect.element(analyticsScreen.topContentCard()).toMatchTextContent('No visitors');
 
     await analyticsScreen.topContentTab('Pages').click();
-    await expect.element(analyticsScreen.topContentCard()).toHaveTextContent('No visitors');
+    await expect.element(analyticsScreen.topContentCard()).toMatchTextContent('No visitors');
   });
 });
 
@@ -617,7 +617,7 @@ describe('Analytics growth', () => {
         labs: { admin7Mobile: mobile, admin7Design: false },
       });
       const card = analyticsScreen.topContentCard();
-      await expect.element(card).toHaveTextContent('A longer post title');
+      await expect.element(card).toMatchTextContent('A longer post title');
       const publishedPrefix = card.getByText('Published on', { exact: true });
       if (mobile && width < 1440) {
         await expect.element(publishedPrefix).not.toBeVisible();
@@ -655,7 +655,7 @@ describe('Analytics growth', () => {
         await card.getByRole('button', { name: 'Paid members', exact: true }).click();
       }
       await card.getByRole('tab', { name: 'Sources', exact: true }).click();
-      await expect.element(card).toHaveTextContent('Source 1');
+      await expect.element(card).toMatchTextContent('Source 1');
       await expect
         .poll(() =>
           sources.requests.some(
@@ -668,7 +668,7 @@ describe('Analytics growth', () => {
       }
       await card.getByRole('button', { name: 'View all' }).click();
       const dialog = page.getByRole('dialog', { name: 'Top sources' });
-      await expect.element(dialog).toHaveTextContent('Source 21');
+      await expect.element(dialog).toMatchTextContent('Source 21');
       if (width >= 1024) {
         expect(getComputedStyle(dialog.element().querySelector('thead')!).display).toBe(
           'table-header-group',
@@ -730,14 +730,14 @@ describe('Analytics growth', () => {
       },
     });
     const card = analyticsScreen.topContentCard();
-    await expect.element(card).toHaveTextContent('Free publication');
-    await expect.element(card).toHaveTextContent('+30');
-    await expect.element(card).not.toHaveTextContent('Paid members');
+    await expect.element(card).toMatchTextContent('Free publication');
+    await expect.element(card).toMatchTextContent('+30');
+    await expect.element(card).not.toMatchTextContent('Paid members');
     expect(card.getByRole('button', { name: 'Sort growth' })).not.toBeInTheDocument();
     await card.getByRole('tab', { name: 'Sources', exact: true }).click();
-    await expect.element(card).toHaveTextContent('Direct');
-    await expect.element(card).toHaveTextContent('+30');
-    await expect.element(card).not.toHaveTextContent('MRR impact');
+    await expect.element(card).toMatchTextContent('Direct');
+    await expect.element(card).toMatchTextContent('+30');
+    await expect.element(card).not.toMatchTextContent('MRR impact');
   });
 
   it('renders the seeded member growth and top content', async () => {
@@ -759,11 +759,11 @@ describe('Analytics growth', () => {
 
     await expect
       .element(analyticsScreen.totalMembersCard().getByRole('tab', { name: 'Total members' }))
-      .toHaveTextContent('175');
+      .toMatchTextContent('175');
     await expect
       .element(analyticsScreen.topContentCard())
-      .toHaveTextContent('Attack of the Clones');
-    await expect.element(analyticsScreen.topContentCard()).toHaveTextContent('+30');
+      .toMatchTextContent('Attack of the Clones');
+    await expect.element(analyticsScreen.topContentCard()).toMatchTextContent('+30');
   });
 
   it.each([false, true])(
@@ -783,8 +783,8 @@ describe('Analytics growth', () => {
       const contentCard = analyticsScreen.topContentCard();
       await expect
         .element(contentCard)
-        .toHaveTextContent('Which posts or pages drove the most growth in the last 30 days');
-      await expect.element(contentCard).toHaveTextContent('No conversions');
+        .toMatchTextContent('Which posts or pages drove the most growth in the last 30 days');
+      await expect.element(contentCard).toMatchTextContent('No conversions');
       if (mobile) {
         const cardBounds = contentCard.element().getBoundingClientRect();
         const emptyBounds = contentCard
@@ -801,8 +801,8 @@ describe('Analytics growth', () => {
       await analyticsScreen.topContentTab('Posts').click();
       await expect
         .element(contentCard)
-        .toHaveTextContent('Which posts drove the most growth in the last 30 days');
-      await expect.element(contentCard).toHaveTextContent('No conversions');
+        .toMatchTextContent('Which posts drove the most growth in the last 30 days');
+      await expect.element(contentCard).toMatchTextContent('No conversions');
       if (mobile) {
         const cardBounds = contentCard.element().getBoundingClientRect();
         const emptyBounds = contentCard
@@ -819,8 +819,8 @@ describe('Analytics growth', () => {
       await analyticsScreen.topContentTab('Pages').click();
       await expect
         .element(contentCard)
-        .toHaveTextContent('Which pages drove the most growth in the last 30 days');
-      await expect.element(contentCard).toHaveTextContent('No conversions');
+        .toMatchTextContent('Which pages drove the most growth in the last 30 days');
+      await expect.element(contentCard).toMatchTextContent('No conversions');
       if (mobile) {
         const cardBounds = contentCard.element().getBoundingClientRect();
         const emptyBounds = contentCard
@@ -837,8 +837,8 @@ describe('Analytics growth', () => {
       await analyticsScreen.topContentTab('Sources').click();
       await expect
         .element(contentCard)
-        .toHaveTextContent('Which sources drove the most growth in the last 30 days');
-      await expect.element(contentCard).toHaveTextContent('No conversions');
+        .toMatchTextContent('Which sources drove the most growth in the last 30 days');
+      await expect.element(contentCard).toMatchTextContent('No conversions');
       if (mobile) {
         const cardBounds = contentCard.element().getBoundingClientRect();
         const emptyBounds = contentCard
@@ -856,6 +856,81 @@ describe('Analytics growth', () => {
 });
 
 describe('Analytics newsletters', () => {
+  it.each([
+    [320, true],
+    [390, true],
+    [820, true],
+    [1440, true],
+    [390, false],
+  ] as const)(
+    'places the newsletter and date selectors at %spx (mobile flag: %s)',
+    async (width, mobile) => {
+      await page.viewport(width, 850);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedAnalyticsWorld();
+      fakeNewsletters([
+        newsletter({
+          id: 'newsletter-weekly',
+          name: 'Weekly Digest',
+          sort_order: 0,
+          status: 'active',
+        }),
+        newsletter({
+          id: 'newsletter-monthly',
+          name: 'Handcrafted questioner',
+          sort_order: 1,
+          status: 'active',
+        }),
+      ]);
+      fakeAdminStats.newsletterSubscribers();
+      fakeAdminStats.newsletterBasic();
+      fakeAdminStats.newsletterClicks();
+      await renderAdminApp('/analytics/newsletters', {
+        labs: { admin7Mobile: mobile, admin7Design: false },
+      });
+      const compact = mobile && width <= 800;
+      const newsletterButton = page.getByRole(compact ? 'button' : 'combobox', {
+        name: /^Newsletter\b/,
+      });
+      const dateButton = page.getByRole(compact ? 'button' : 'combobox', { name: /^Date range/ });
+      await expect.element(newsletterButton).toBeVisible();
+      await expect.element(dateButton).toBeVisible();
+      if (compact) {
+        await expect.element(newsletterButton).toHaveAccessibleName('Newsletter, Weekly Digest');
+        await expect.element(dateButton).toHaveAccessibleName('Date range, Last 30 days');
+        const heading = page.getByRole('heading', { name: 'Analytics', exact: true }).element();
+        const row = heading.getBoundingClientRect();
+        for (const button of [newsletterButton, dateButton]) {
+          const bounds = button.element().getBoundingClientRect();
+          expect((bounds.top + bounds.bottom) / 2).toBeCloseTo((row.top + row.bottom) / 2, 0);
+          expect(bounds.right).toBeLessThanOrEqual(width);
+        }
+        await newsletterButton.click();
+        const newsletters = page.getByRole('dialog', { name: 'Newsletters', exact: true });
+        await expect
+          .element(newsletters.getByRole('button', { name: 'Weekly Digest', pressed: true }))
+          .toBeVisible();
+        await newsletters.getByRole('button', { name: 'Handcrafted questioner' }).click();
+        await expect.element(newsletters).not.toBeInTheDocument();
+        await expect
+          .element(newsletterButton)
+          .toHaveAccessibleName('Newsletter, Handcrafted questioner');
+        await dateButton.click();
+        const period = page.getByRole('dialog', { name: 'Period', exact: true });
+        await expect
+          .element(period.getByRole('button', { name: 'Last 30 days', pressed: true }))
+          .toBeVisible();
+        await period.getByRole('button', { name: 'Last 7 days' }).click();
+        await expect.element(period).not.toBeInTheDocument();
+        await expect.element(dateButton).toHaveAccessibleName('Date range, Last 7 days');
+      } else {
+        await expect.element(newsletterButton).toHaveTextContent('Weekly Digest');
+        await expect.element(dateButton).toHaveTextContent('Last 30 days');
+        expect(dateButton.element().closest('[data-navbar="navbar-actions"]')).toBeTruthy();
+      }
+    },
+  );
+
   it.each([320, 820, 1440])('sorts top newsletters at %spx with the mobile flag', async (width) => {
     await page.viewport(width, 1000);
     seedAnalyticsWorld();
@@ -898,7 +973,7 @@ describe('Analytics newsletters', () => {
     });
     const card = analyticsScreen.topNewslettersCard();
     const titles = card.getByRole('button', { name: /Newest newsletter|Most opened newsletter/ });
-    await expect.element(titles.first()).toHaveTextContent('Most opened newsletter');
+    await expect.element(titles.first()).toMatchTextContent('Most opened newsletter');
     if (width < 1440) {
       await expect
         .element(card.getByRole('button', { name: 'Date', exact: true }))
@@ -924,7 +999,7 @@ describe('Analytics newsletters', () => {
         .not.toBeInTheDocument();
       await card.getByRole('button', { name: 'Date', exact: true }).click();
     }
-    await expect.element(titles.first()).toHaveTextContent('Newest newsletter');
+    await expect.element(titles.first()).toMatchTextContent('Newest newsletter');
   });
 
   it('keeps subscriber and open statistics visible and retries failed click statistics', async () => {
@@ -977,15 +1052,15 @@ describe('Analytics newsletters', () => {
     );
 
     await renderAdminApp('/analytics/newsletters', { boot: webAnalyticsBootOverrides() });
-    await expect.element(analyticsScreen.totalSubscribersValue()).toHaveTextContent('543');
+    await expect.element(analyticsScreen.totalSubscribersValue()).toMatchTextContent('543');
     await expect
       .element(analyticsScreen.newslettersCardTab('Avg. open rate'))
-      .toHaveTextContent('50%');
+      .toMatchTextContent('50%');
     const row = analyticsScreen
       .topNewslettersCard()
       .getByRole('row')
       .filter({ hasText: 'Weekly Digest Issue #1' });
-    await expect.element(row).toHaveTextContent('50%');
+    await expect.element(row).toMatchTextContent('50%');
     await analyticsScreen.newslettersCardTab('Avg. open rate').click();
     await expect
       .poll(
@@ -997,7 +1072,7 @@ describe('Analytics newsletters', () => {
     loadingClicks.resolve();
     await analyticsScreen.newslettersCardTab('Avg. click rate').click();
     const card = analyticsScreen.newslettersCard();
-    await expect.element(card).toHaveTextContent('Unable to load click statistics');
+    await expect.element(card).toMatchTextContent('Unable to load click statistics');
 
     await expect.poll(() => clickRequests.requests.length).toBeGreaterThanOrEqual(2);
     const basicCount = basicRequests.requests.length;
@@ -1006,8 +1081,8 @@ describe('Analytics newsletters', () => {
     await card.getByRole('button', { name: 'Retry', exact: true }).click();
     await expect
       .element(analyticsScreen.newslettersCardTab('Avg. click rate'))
-      .toHaveTextContent('10%');
-    await expect.element(row).toHaveTextContent('50%');
+      .toMatchTextContent('10%');
+    await expect.element(row).toMatchTextContent('50%');
     expect(clickRequests.requests.length).toBeGreaterThan(clickCount);
     expect(basicRequests.requests.length).toBe(basicCount);
   });
@@ -1027,8 +1102,8 @@ describe('Analytics newsletters', () => {
     fakeAdminStats.newsletterClicks();
     await renderAdminApp('/analytics/newsletters', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.totalSubscribersValue()).toHaveTextContent('3');
-    await expect.element(analyticsScreen.totalSubscribersDiff()).toHaveTextContent('+200%');
+    await expect.element(analyticsScreen.totalSubscribersValue()).toMatchTextContent('3');
+    await expect.element(analyticsScreen.totalSubscribersDiff()).toMatchTextContent('+200%');
   });
 
   it('uses every send for averages and charts while limiting top newsletters', async () => {
@@ -1061,10 +1136,10 @@ describe('Analytics newsletters', () => {
     await renderAdminApp('/analytics/newsletters', { boot: webAnalyticsBootOverrides() });
     await expect
       .element(analyticsScreen.newslettersCardTab('Avg. open rate'))
-      .toHaveTextContent('30%');
+      .toMatchTextContent('30%');
     await expect
       .element(analyticsScreen.newslettersCardTab('Avg. click rate'))
-      .toHaveTextContent('30%');
+      .toMatchTextContent('30%');
     expect(
       basicRequests.requests.some(({ url }) => new URL(url).searchParams.get('page') === '3'),
     ).toBe(true);
@@ -1133,17 +1208,17 @@ describe('Analytics newsletters', () => {
     await expect.element(analyticsScreen.newslettersCard()).toBeVisible();
     await expect
       .element(analyticsScreen.topNewslettersCard())
-      .toHaveTextContent('newsletters in the last 30 days');
+      .toMatchTextContent('newsletters in the last 30 days');
 
     await analyticsScreen.newslettersCardTab('Avg. open rate').click();
     await expect
       .element(analyticsScreen.newslettersCard())
-      .toHaveTextContent('No newsletters in the last 30 days');
+      .toMatchTextContent('No newsletters in the last 30 days');
 
     await analyticsScreen.newslettersCardTab('Avg. click rate').click();
     await expect
       .element(analyticsScreen.newslettersCard())
-      .toHaveTextContent('No newsletters in the last 30 days');
+      .toMatchTextContent('No newsletters in the last 30 days');
   });
 
   it('does not show incomplete averages on a backend without pagination', async () => {
@@ -1154,14 +1229,14 @@ describe('Analytics newsletters', () => {
     fakeAdminStats.newsletterClicks();
     await renderAdminApp('/analytics/newsletters', { boot: webAnalyticsBootOverrides() });
 
-    await expect.element(analyticsScreen.totalSubscribersValue()).toHaveTextContent('543');
+    await expect.element(analyticsScreen.totalSubscribersValue()).toMatchTextContent('543');
     await expect
       .element(analyticsScreen.newslettersCardTab('Avg. open rate'))
-      .toHaveTextContent('—');
+      .toMatchTextContent('—');
     await analyticsScreen.newslettersCardTab('Avg. open rate').click();
     await expect
       .element(analyticsScreen.newslettersCard())
-      .toHaveTextContent('Update Ghost to see newsletter statistics for the whole period.');
+      .toMatchTextContent('Update Ghost to see newsletter statistics for the whole period.');
   });
 });
 

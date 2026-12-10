@@ -1,6 +1,5 @@
-const allowedIncludes = ['count.posts', 'count.members', 'count.active_members'];
-
 const newsletters = require('../../services/newsletters').default;
+const contracts = require('./utils/serializers/output/schemas/api-contracts/admin');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -14,7 +13,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: contracts.newsletters.INCLUDES,
         },
       },
     },
@@ -40,7 +39,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: contracts.newsletters.INCLUDES,
         },
       },
     },
@@ -59,7 +58,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: allowedIncludes,
+          values: contracts.newsletters.INCLUDES,
         },
       },
     },
@@ -80,7 +79,7 @@ const controller = {
           required: true,
         },
         include: {
-          values: allowedIncludes,
+          values: contracts.newsletters.INCLUDES,
         },
       },
     },

@@ -5,13 +5,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetTitle,
-  SheetTrigger,
 } from '@tryghost/shade/components';
-import { Stack } from '@tryghost/shade/primitives';
+import AnalyticsOptionSheet from '@/shared/analytics/analytics-option-sheet';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 
 const plainTrigger =
@@ -36,8 +31,10 @@ export default function SortMenu<T extends string>({
 }: SortMenuProps<T>) {
   return (
     <>
-      <Sheet>
-        <SheetTrigger asChild>
+      <AnalyticsOptionSheet
+        options={options}
+        title={title}
+        trigger={
           <Button
             aria-label={title}
             className={cn('shrink-0 items-start justify-end', plainTrigger, sheetTriggerClassName)}
@@ -46,28 +43,10 @@ export default function SortMenu<T extends string>({
           >
             <LucideIcon.ArrowUpDown className="size-4" />
           </Button>
-        </SheetTrigger>
-        <SheetContent aria-describedby={undefined} side="bottom">
-          <Stack gap="md">
-            <SheetTitle className="pr-6">{title}</SheetTitle>
-            <Stack gap="none">
-              {options.map((option) => (
-                <SheetClose key={option.value} asChild>
-                  <button
-                    aria-pressed={value === option.value}
-                    className="flex min-h-11 w-full items-center justify-between gap-3 rounded-xs py-3 text-left text-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-                    type="button"
-                    onClick={() => onValueChange(option.value)}
-                  >
-                    <span>{option.label}</span>
-                    {value === option.value && <LucideIcon.Check className="size-4 shrink-0" />}
-                  </button>
-                </SheetClose>
-              ))}
-            </Stack>
-          </Stack>
-        </SheetContent>
-      </Sheet>
+        }
+        value={value}
+        onValueChange={onValueChange}
+      />
       <Select value={value} onValueChange={(nextValue) => onValueChange(nextValue as T)}>
         <SelectTrigger
           aria-label={title}

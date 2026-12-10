@@ -33,12 +33,14 @@ process.env.WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'TEST_STRIPE_WEBHOOK_
 // snapshots — no per-worker session overrides needed.
 require('../../core/server/overrides');
 
-// Provide the logger through bootstrap, as boot does, before anything loads
-// @tryghost/logging: test files and helpers still load it directly, and they
-// must share boot's logger. provideLogger() throws if they got there first;
-// each later boot in this process gets the same logger back.
+// Provide the logger and metrics through bootstrap, as boot does, before
+// anything loads @tryghost/logging or @tryghost/metrics: test files and helpers
+// still load them directly, and they must share boot's instances.
+// provideLogger() and provideMetrics() throw if they got there first; each
+// later boot in this process gets the same instances back.
 const { composition } = require('../../bootstrap');
 composition.provideLogger();
+composition.provideMetrics();
 
 // Register the adapter manager in the legacy registry, as boot does, so tests that
 // load Core files directly get the manager boot would register. Each later boot

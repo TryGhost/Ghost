@@ -31,6 +31,7 @@ same package exports.
 | `async`       | `fireAndForget()`, `oneAtATime()`, `promisePool()`, `validateMaxConcurrency()`, `SoonestTimer`               |
 | `collections` | `AutoFillingMap`                                                                                             |
 | `crypto`      | `timingSafeStringEqual()`                                                                                    |
+| `database`    | `DbJson()`, `DbBoolean`, `DbCount`, `getAffectedRows()`, `ObjectIdSchema`, `maxBytes()`, `fitted()`          |
 | `errors`      | `errify()`, `unreachable()`                                                                                  |
 | `memo`        | `memoize()`; types `Memoized` and `MemoizeOptions`                                                           |
 | `module`      | `defineModule()`; types `Module` and `ModuleLifecycle`                                                       |
@@ -77,6 +78,33 @@ takes revealing how much of it matched. A `provided` value that is not a
 string, such as a repeated query parameter that arrives as an array, never
 matches. Strings of different lengths return `false` at once: the values it
 is meant for have a fixed, public length.
+
+### Database
+
+Stateless helpers for values that go into and come out of database columns:
+[zod](https://zod.dev) codecs and checks, and a reader for the result of a raw
+`UPDATE` or `DELETE`. The category holds no connection: callers run their own queries and
+pass the values in.
+
+- `DbJson(schema)` is a codec for a column that holds JSON text. A read parses
+  the text and checks the value against `schema`; a write stores the value as
+  JSON text.
+- `DbBoolean` reads a boolean column as a boolean, whether the database returns
+  `0` and `1` or a boolean.
+- `DbCount` reads a count, such as the result of `COUNT(*)`, as a non-negative
+  safe integer, whether the database returns a number or a string of digits.
+- `getAffectedRows(result)` returns the affected-row count MySQL or SQLite
+  reports for a raw Knex `UPDATE` or `DELETE`. With the drivers' defaults, an
+  `UPDATE`'s count includes rows it matched but left unchanged.
+- `ObjectIdSchema` accepts a string that `bson-objectid` treats as a valid
+  ObjectId, such as one of Ghost's 24-character hexadecimal row IDs.
+- `maxBytes(bytes)` returns a check, for a schema's `refine`, that text is at
+  most `bytes` bytes of UTF-8. MySQL limits a `TEXT` column by bytes, not
+  characters.
+- `fitted(length)` is a codec that cuts text to `length` Unicode code points
+  when it is read and when it is written. It is for text from outside Ghost,
+  such as from a browser or Stripe, that nobody can shorten before Ghost saves
+  it.
 
 ### Errors
 
@@ -336,29 +364,6 @@ shutdown connects the two, for example by registering `root.stop()` as a
 cleanup task. Hooks run with no deadline of their own. A root without hooks
 has a `stop()` that does nothing. Background job registration is not a hook
 `defineService` provides.
-
-#### Transitional extras
-
-See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code) for when to remove these helpers.
-
-An optional third argument preserves helpers that still accompany a service
-root:
-
-```ts
-const example = defineService('Example', createService, { isAvailable });
-example.extras.isAvailable();
-```
-
-The supplied object and its member types are retained. Without that argument
-the root exposes only `init`, `stop` and `service`. The helper never invokes
-extras or assigns them lifecycle meaning. They do not change readiness,
-initialization retries or resource ownership; each caller must respect the
-extra's documented timing.
-
-This is a temporary migration interface. The
-[services guide](../../ghost/core/server/services/README.md#standard-root-contract)
-describes how to catalogue extras while their eventual ownership is
-established.
 
 ## Develop
 

@@ -43,7 +43,7 @@ describe('Deleted automation trigger label', () => {
     await renderAdminApp('/automations/first', {
       labs: { automations: true, automationsLeadMagnets: true },
     });
-    await expect.element(picker()).toHaveTextContent('(label deleted)');
+    await expect.element(picker()).toMatchTextContent('(label deleted)');
     await expect.element(picker()).toHaveAttribute('aria-invalid', 'true');
     await expect.element(page.getByText('Select a different label', { exact: true })).toBeVisible();
     await button('Publish').click();
@@ -52,7 +52,7 @@ describe('Deleted automation trigger label', () => {
 
     await page.getByRole('link', { name: 'Back to automations', exact: true }).click();
     await page.getByRole('link', { name: original.name, exact: true }).click();
-    await expect.element(picker()).toHaveTextContent('(label deleted)');
+    await expect.element(picker()).toMatchTextContent('(label deleted)');
     await expect.element(page.getByText('Select a different label', { exact: true })).toBeVisible();
     await picker().click();
     await page.getByRole('option', { name: replacement.name, exact: true }).click();
@@ -74,7 +74,7 @@ describe('Deleted automation trigger label', () => {
 
     await page.getByRole('link', { name: 'Back to automations', exact: true }).click();
     await page.getByRole('link', { name: original.name, exact: true }).click();
-    await expect.element(picker()).toHaveTextContent(replacement.name);
+    await expect.element(picker()).toMatchTextContent(replacement.name);
     await button('Publish').click();
     await page
       .getByRole('alertdialog')

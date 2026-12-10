@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { getAffectedRows } from '../../../../../core/server/lib/db-types/affected-rows';
+import { describe, it } from 'vitest';
+import { getAffectedRows } from '../../src/database/index.ts';
 
 describe('getAffectedRows', function () {
   it('reads MySQL raw UPDATE results', function () {

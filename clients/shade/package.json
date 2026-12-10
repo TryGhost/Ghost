@@ -182,10 +182,10 @@
     "lucide-react": "catalog:",
     "react-day-picker": "9.14.0",
     "react-dropzone": "14.4.1",
-    "react-hook-form": "7.80.0",
+    "react-hook-form": "7.93.0",
     "recharts": "2.15.4",
     "sonner": "catalog:",
-    "tailwind-merge": "3.6.0",
+    "tailwind-merge": "3.7.3",
     "tw-animate-css": "catalog:",
     "zod": "catalog:"
   },

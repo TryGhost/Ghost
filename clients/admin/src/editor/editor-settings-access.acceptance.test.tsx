@@ -137,12 +137,12 @@ describe('Post settings access', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
     await openAccess();
 
-    await expect.element(editorScreen.settingsVisibility()).toHaveTextContent('Public');
+    await expect.element(editorScreen.settingsVisibility()).toMatchTextContent('Public');
 
     await chooseVisibility('Members only');
 
     await expect(saveApi).toHaveSavedFields({ visibility: 'members' });
-    await expect.element(editorScreen.settingsVisibility()).toHaveTextContent('Members only');
+    await expect.element(editorScreen.settingsVisibility()).toMatchTextContent('Members only');
   });
 
   it('sends the tier IDs a paid post already carries when its visibility changes', async () => {
@@ -157,7 +157,7 @@ describe('Post settings access', () => {
       visibility: 'tiers',
       tiers: [{ id: GOLD.id }, { id: SILVER.id }, { id: BRONZE.id }],
     });
-    await expect.element(editorScreen.settingsVisibility()).toHaveTextContent('Specific tier(s)');
+    await expect.element(editorScreen.settingsVisibility()).toMatchTextContent('Specific tier(s)');
   });
 
   it('grants a public post’s paid tiers but not the free one it carries', async () => {
@@ -217,7 +217,7 @@ describe('Post settings access', () => {
     // the write would carry nothing of it.
     await expect
       .element(editorScreen.settingsTiersError())
-      .toHaveTextContent('Please select at least one tier.');
+      .toMatchTextContent('Please select at least one tier.');
     await editorScreen.settingsTiersInput().click();
     await expect.element(editorScreen.settingsTierOption('Gold')).toBeVisible();
     expect(createApi.requests).toHaveLength(0);
@@ -233,10 +233,10 @@ describe('Post settings access', () => {
 
     // The pair was never acknowledged, so the server's default visibility and
     // the tiers its read carries do not replace the writer's choice.
-    await expect.element(editorScreen.settingsVisibility()).toHaveTextContent('Specific tier(s)');
+    await expect.element(editorScreen.settingsVisibility()).toMatchTextContent('Specific tier(s)');
     await expect
       .element(editorScreen.settingsTiersError())
-      .toHaveTextContent('Please select at least one tier.');
+      .toMatchTextContent('Please select at least one tier.');
     await expect.element(editorScreen.settingsTiersInput()).toHaveAttribute('aria-invalid', 'true');
     await expect.element(editorScreen.settingsTierChip('Gold')).not.toBeInTheDocument();
     // A save that follows the create leaves the pair out as well.
@@ -264,7 +264,7 @@ describe('Post settings access', () => {
     // Nothing is selected yet, so the choice is held back rather than stripped.
     await expect
       .element(editorScreen.settingsTiersError())
-      .toHaveTextContent('Please select at least one tier.');
+      .toMatchTextContent('Please select at least one tier.');
     await expect.element(editorScreen.settingsTiersInput()).toHaveAttribute('aria-invalid', 'true');
     await expect
       .element(editorScreen.settingsTiersInput())
@@ -275,10 +275,10 @@ describe('Post settings access', () => {
     await expect.element(editorScreen.settingsTierOption('Bronze')).toBeVisible();
     await expect
       .element(editorScreen.settingsTierGroup('Archived tiers'))
-      .toHaveTextContent('Bronze');
+      .toMatchTextContent('Bronze');
     await expect(editorScreen.settingsTierOption('Free')).toHaveCount(0);
     // Staged rather than refused, so the writer sees no save error for it.
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft');
     await expect(editorScreen.saveError()).toHaveCount(0);
 
     await editorScreen.toggleSettingsTier('Gold');
@@ -393,7 +393,7 @@ describe('Post settings access', () => {
     await renderAdminApp('/editor/post', withDefaultVisibility('paid'));
     await openAccess();
 
-    await expect.element(editorScreen.settingsVisibility()).toHaveTextContent('Paid-members only');
+    await expect.element(editorScreen.settingsVisibility()).toMatchTextContent('Paid-members only');
     await expect(editorScreen.settingsTiers()).toHaveCount(0);
 
     await typeIntoBody('First words');
@@ -410,7 +410,7 @@ describe('Post settings access', () => {
     await renderAdminApp('/editor/post', withDefaultVisibility('tiers', [GOLD.id, SILVER.id]));
     await openAccess();
 
-    await expect.element(editorScreen.settingsVisibility()).toHaveTextContent('Specific tier(s)');
+    await expect.element(editorScreen.settingsVisibility()).toMatchTextContent('Specific tier(s)');
     await expect.element(editorScreen.settingsTierChip('Gold')).toBeVisible();
     await expect.element(editorScreen.settingsTierChip('Silver')).toBeVisible();
     await expect.element(editorScreen.settingsTierChip('Bronze')).not.toBeInTheDocument();
@@ -507,7 +507,7 @@ describe('Post settings access', () => {
 
     await expect
       .element(editorScreen.settingsLoadError())
-      .toHaveTextContent('Couldn’t load tiers.');
+      .toMatchTextContent('Couldn’t load tiers.');
     await expect(editorScreen.settingsTierChip('Gold')).toHaveCount(0);
     await expect(editorScreen.settingsTiersError()).toHaveCount(0);
     expect(tiersApi.requests).toHaveLength(1);
@@ -556,7 +556,7 @@ describe('Post settings access', () => {
 
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('Please select at least one tier.');
+      .toMatchTextContent('Please select at least one tier.');
     expect(saveApi.requests).toHaveLength(0);
     await expect.element(editorScreen.updateButton()).toBeEnabled();
   });

@@ -46,7 +46,7 @@ export const serverFixture = {
   ) => {
     void task;
     const server = setupServer();
-    server.listen({ onUnhandledRequest: 'warn' });
+    server.listen({ onUnhandledFrame: 'warn' });
     await provide(server);
     server.close();
   },

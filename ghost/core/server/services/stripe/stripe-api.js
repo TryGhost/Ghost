@@ -312,7 +312,10 @@ module.exports = class StripeAPI {
     }
 
     // Lazyloaded to protect sites without Stripe configured
-    const LeakyBucket = require('leaky-bucket');
+    const LeakyBucket = require('leaky-bucket').default;
+    // Allows `capacity` requests per second and queues bursts for up to 300 seconds
+    // before rejecting, instead of rejecting as soon as the bucket is full
+    const createBucket = (capacity) => new LeakyBucket({ capacity, interval: 1, timeout: 300 });
 
     const stripeConfig = {
       apiVersion: STRIPE_API_VERSION,
@@ -333,13 +336,12 @@ module.exports = class StripeAPI {
     this._config = config;
     this._testMode = config.secretKey && config.secretKey.startsWith('sk_test_');
     if (this._testMode) {
-      this._rateLimitBucket = new LeakyBucket(EXPECTED_API_EFFICIENCY * TEST_MODE_RATE_LIMIT, 1);
+      this._rateLimitBucket = createBucket(EXPECTED_API_EFFICIENCY * TEST_MODE_RATE_LIMIT);
     } else {
-      this._rateLimitBucket = new LeakyBucket(EXPECTED_API_EFFICIENCY * LIVE_MODE_RATE_LIMIT, 1);
+      this._rateLimitBucket = createBucket(EXPECTED_API_EFFICIENCY * LIVE_MODE_RATE_LIMIT);
     }
-    this._searchRateLimitBucket = new LeakyBucket(
+    this._searchRateLimitBucket = createBucket(
       EXPECTED_SEARCH_API_EFFICIENCY * SEARCH_MODE_RATE_LIMIT,
-      1,
     );
     this._configured = true;
   }

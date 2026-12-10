@@ -1,11 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, useNavigate, useSearchParams } from '@tryghost/admin-x-framework';
+import { useBrowseConfig } from '@tryghost/admin-x-framework/api/config';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import {
   hasAdminAccess,
   isContributorUser,
   isOwnerUser,
 } from '@tryghost/admin-x-framework/api/users';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { useIsMobile } from '@tryghost/shade/utils';
 import { useOnboarding } from '@/onboarding/api';
 
 // Hosted signup lands on `/?firstStart=true`; the checklist only starts for
@@ -19,6 +22,9 @@ const HomeRedirect = () => {
   const { startChecklist } = useOnboarding();
   const isFirstStart = searchParams.get('firstStart') === 'true';
   const hasHandledFirstStartRef = useRef(false);
+  const { isLoading: isConfigLoading } = useBrowseConfig({ refetchOnMount: false });
+  const admin7Design = useFeatureFlag('admin7Design');
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     if (!isFirstStart || !currentUser || hasHandledFirstStartRef.current) {
@@ -49,6 +55,16 @@ const HomeRedirect = () => {
   }
 
   if (isContributorUser(currentUser)) {
+    return <Navigate to="/posts" replace />;
+  }
+
+  // The flag isn't known until config has loaded
+  if (isConfigLoading) {
+    return null;
+  }
+
+  // With admin7Design, View site in the desktop frame has no navigation
+  if (admin7Design && !isMobile) {
     return <Navigate to="/posts" replace />;
   }
 

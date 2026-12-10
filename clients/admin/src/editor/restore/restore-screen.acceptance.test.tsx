@@ -92,20 +92,20 @@ describe('Restore posts', () => {
 
     await expect.element(restoreScreen.heading()).toBeVisible();
     await expect(restoreScreen.revisionRows()).toHaveCount(3);
-    await expect.element(restoreScreen.revisionRows().nth(0)).toHaveTextContent('A newer draft');
-    await expect.element(restoreScreen.revisionRows().nth(1)).toHaveTextContent('An older draft');
+    await expect.element(restoreScreen.revisionRows().nth(0)).toMatchTextContent('A newer draft');
+    await expect.element(restoreScreen.revisionRows().nth(1)).toMatchTextContent('An older draft');
     await expect
       .element(restoreScreen.revisionRow('A newer draft'))
-      .toHaveTextContent('Written moments ago');
+      .toMatchTextContent('Written moments ago');
     await expect
       .element(restoreScreen.revisionRow('An older draft'))
-      .toHaveTextContent('What it was about');
+      .toMatchTextContent('What it was about');
     await expect
       .element(restoreScreen.revisionRow('An older draft'))
-      .toHaveTextContent(moment(OLDER).format('MMM D, YYYY HH:mm'));
+      .toMatchTextContent(moment(OLDER).format('MMM D, YYYY HH:mm'));
     await expect
       .element(restoreScreen.revisionRow('No excerpt'))
-      .toHaveTextContent('Words worth keeping');
+      .toMatchTextContent('Words worth keeping');
   });
 
   it('says so when this browser holds no copies', async () => {

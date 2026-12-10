@@ -74,7 +74,7 @@ export function read<Name extends keyof Registered>(name: Name): Registered[Name
   return instance;
 }
 
-/** Registers Ghost's adapter manager. Boot calls it right after the logger, before anything loads code that captures adapters. */
+/** Registers Ghost's adapter manager. Boot calls it in step 0, after the logger and metrics, before anything loads code that captures adapters. */
 export function registerAdapterManager(adapterManager: GhostAdapterManager): void {
   register('adapterManager', adapterManager);
 }

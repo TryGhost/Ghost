@@ -36,6 +36,25 @@ describe('StripeAPI', function () {
   let mockStripe;
   let mockLabsIsSet;
 
+  describe('rate limiting', function () {
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    it('queues a burst beyond the per-second limit instead of rejecting it', async function () {
+      sinon.stub(stripe, 'Stripe').returns({});
+      api.configure({ secretKey: 'sk_test_123' });
+
+      const bucket = api._rateLimitBucket;
+      const burst = Math.ceil(bucket.capacity * 1.2);
+
+      const start = Date.now();
+      await Promise.all(Array.from({ length: burst }, () => bucket.throttle()));
+
+      assert.ok(Date.now() - start >= 150, 'requests beyond the limit should wait for capacity');
+    });
+  });
+
   describe('createCheckoutSession', function () {
     beforeEach(function () {
       mockStripe = {
