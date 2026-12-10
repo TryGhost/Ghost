@@ -211,6 +211,41 @@ describe('GiftManagePage when a save fails', () => {
     expect(updateDelivery).toHaveBeenCalledTimes(2);
   });
 
+  test('says nothing about a failed save once the buyer has opened another link', async () => {
+    const hash = '#/portal/gift/manage/gift_1/signed-key';
+    window.location.hash = hash;
+    let failSave: (error: Error) => void = () => {};
+    const updateDelivery = vi.fn(
+      () =>
+        new Promise((_, reject) => {
+          failSave = reject;
+        }),
+    );
+    const { findByRole, getByLabelText, getByRole, mockDoActionFn } = render(<GiftManagePage />, {
+      overrideContext: {
+        site: { ...testSite, timezone: 'Europe/London' },
+        page: 'giftManage',
+        pageData: { id: scheduledGift.id, key: 'signed-key', hash, gift: scheduledGift },
+        api: { gift: { updateDelivery } },
+      },
+    });
+    fireEvent.change(getByLabelText("Recipient's email"), {
+      target: { value: 'new@example.com' },
+    });
+
+    try {
+      fireEvent.click(getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(updateDelivery).toHaveBeenCalled());
+      window.location.hash = '#/portal/gift/manage/gift_2/other-key';
+      failSave(new Error('Failed to fetch'));
+
+      await findByRole('button', { name: 'Retry' });
+      expect(mockDoActionFn).not.toHaveBeenCalledWith('showPopupNotification', expect.anything());
+    } finally {
+      window.location.hash = '';
+    }
+  });
+
   test('drops the retry when the gift can no longer be changed by then', async () => {
     const { findByRole, getByRole, queryByRole, updateDelivery } = setupEdited();
     updateDelivery

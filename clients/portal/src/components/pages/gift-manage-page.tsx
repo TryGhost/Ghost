@@ -191,8 +191,11 @@ const GiftManageForm = ({
   // Today picked for a gift due another day sends it as soon as it's saved.
   const sendsNow = date === current.today && current.delivery_date !== current.today;
 
+  // Opening another link replaces this form, even while a save is under way.
+  const isCurrentLink = () => hash === undefined || hash === window.location.hash;
+
   const save = async () => {
-    if (locked || saving || (hash !== undefined && hash !== window.location.hash)) {
+    if (locked || saving || !isCurrentLink()) {
       return;
     }
 
@@ -268,6 +271,9 @@ const GiftManageForm = ({
         setErrors({ date: t('Choose a date from today onwards') });
       } else {
         setFailed(true);
+        if (!isCurrentLink()) {
+          return;
+        }
         doAction('showPopupNotification', {
           action: 'updateDelivery:failed',
           status: 'error',
