@@ -195,6 +195,25 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     throw new Error(fallbackMessage);
   };
 
+  // The delivery details page relies on these fields, so a successful reply
+  // without them (an empty body from a proxy, say) fails like a dropped
+  // connection instead of showing a blank page or a save that didn't happen.
+  const readBuyerGiftResponse = (json, fallbackMessage) => {
+    const gift = json?.gifts?.[0];
+    const isFinished =
+      ['closed', 'with_buyer'].includes(gift?.state) && typeof gift.status === 'string';
+    const isOpen =
+      ['scheduled', 'sending', 'sent', 'bounced', 'failed'].includes(gift?.state) &&
+      ['id', 'tier_name', 'today', 'max_delivery_date'].every(
+        (field) => typeof gift[field] === 'string',
+      ) &&
+      (typeof gift.recipient_email === 'string' || gift.recipient_email === null);
+    if (!isFinished && !isOpen) {
+      throw new Error(fallbackMessage);
+    }
+    return json;
+  };
+
   api.gift = {
     async fetchRedemptionData({ token }) {
       const url = endpointFor({
@@ -229,6 +248,54 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       });
 
       return handleGiftResponse(res, 'Failed to redeem gift');
+    },
+
+    // The buyer's private delivery details link, from a scheduled gift's receipt
+    async fetchManageData({ id, key }) {
+      const url = endpointFor({
+        type: 'members',
+        resource: `gifts/manage/${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
+      });
+      const res = await makeRequest({
+        url,
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+      });
+
+      return readBuyerGiftResponse(
+        await handleGiftResponse(res, 'Failed to load gift data'),
+        'Failed to load gift data',
+      );
+    },
+
+    // Field errors keep the field they belong to, so the page can show them there,
+    // and the code tells a gift that can't be changed from a save to try again.
+    async updateDelivery({ id, key, changes }) {
+      const url = endpointFor({
+        type: 'members',
+        resource: `gifts/manage/${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
+      });
+      const res = await makeRequest({
+        url,
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({ gifts: [changes] }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const apiError = json?.errors?.[0];
+        const error = new Error(apiError?.context || apiError?.message || 'Failed to update gift');
+        error.property = apiError?.property || null;
+        error.code = apiError?.code || null;
+        throw error;
+      }
+      return readBuyerGiftResponse(json, 'Failed to update gift');
     },
   };
 

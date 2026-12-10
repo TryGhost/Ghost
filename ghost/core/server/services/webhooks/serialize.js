@@ -27,7 +27,7 @@ const loadRequiredUrlRelations = async (model, urlService) => {
 module.exports =
   ({ urlService, readMemberMetafields }) =>
   async (event, model) => {
-    const _ = require('lodash');
+    const pick = require('lodash/pick');
     const api = require('../../api').endpoints;
     const apiFramework = require('@tryghost/api-framework');
 
@@ -106,7 +106,7 @@ module.exports =
         api.serializers.output,
         frame,
       );
-      previous = _.pick(
+      previous = pick(
         forReader(frame)[docName][0],
         changed.map((key) => SERIALIZED_KEYS[docName]?.[key] ?? key),
       );

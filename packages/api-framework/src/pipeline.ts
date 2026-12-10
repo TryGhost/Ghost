@@ -221,10 +221,10 @@ const STAGES = {
     },
 
     /**
-     * What the caller receives of a response, from the output serializers' `all.forReader`. It runs
-     * after the response cache, on cached and fresh responses alike, so the cache holds only what
-     * every caller of a route shares. It must not change the response it is given, which may be
-     * the cached value itself.
+     * Returns the part of a response that the caller may receive, using the output serializers'
+     * `all.forReader`. It runs after the response cache, on cached and fresh responses alike, so
+     * one cached response serves every caller. It must not change the response it is given, which
+     * may be the cached value itself.
      */
     forReader(response: unknown, apiUtils: ApiUtils, apiConfig: ApiConfiguration, frame: Frame) {
       const all = apiUtils.serializers?.output?.all as { forReader?: ForReader } | undefined;

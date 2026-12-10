@@ -1,31 +1,31 @@
 import { users } from './api-contracts/admin';
 import { authors } from './api-contracts/content';
 import type { Reader } from './reader';
-import { withScopes, type Groups } from './scope-groups';
+import { schemaFor, type ScopeGroups } from './scope-groups';
 
-// With every field an include can add, as a response may hold any of them
+// Each record has every field an `include` can add, because a response may contain any of them
 const records = {
   content: authors.recordFor(authors.INCLUDES),
   admin: users.recordFor(users.INCLUDES),
 };
 
-// A staff user's private details: the Admin API's user beyond the public author record
+// A staff user's private details: the Admin API user's fields that the public author record
+// doesn't have
 const privateDetails = Object.fromEntries(
   Object.entries(records.admin.shape).filter(([key]) => !Object.hasOwn(records.content.shape, key)),
 );
 
 /**
- * A staff user in groups: the public author record the Content API returns, and their private
- * details with `user:read_private`, which only the Admin API returns.
+ * A staff user's scope groups. Every reader receives the Content API's public author record. The
+ * private details require `user:read_private`, and only the Admin API returns them.
  */
-export function userGroups(reader: Reader): Groups {
+export function userGroups(reader: Reader): ScopeGroups {
   return {
-    own: records.content,
+    always: records.content,
     scopes: reader.api === 'admin' ? { 'user:read_private': privateDetails } : {},
   };
 }
 
-/** A staff user as the reader may receive them. */
 export function userSchema(reader: Reader) {
-  return withScopes(reader, userGroups(reader));
+  return schemaFor(reader, userGroups(reader));
 }

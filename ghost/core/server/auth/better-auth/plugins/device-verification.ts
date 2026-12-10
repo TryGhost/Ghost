@@ -14,7 +14,6 @@ import {
 } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
-import type { SignInCodeMessage } from '../../emails/sign-in-code';
 import type { Limiter } from '../rate-limit';
 import { DEVICE_VERIFICATION_PREFIX, ROUTES, SSO_PREFIX } from '../routes';
 import { cookiePairs, decodeCookieValue, duplicateOutcome } from '../request-cookies';
@@ -59,8 +58,15 @@ const PASSWORDLESS_SIGN_IN: string[] = [ROUTES.magicLinkVerify, ROUTES.passkeyVe
 const isPasswordlessSignIn = (path: string | undefined) =>
   !!path && (PASSWORDLESS_SIGN_IN.includes(path) || path.startsWith(SSO_PREFIX));
 
-/** What `sendCode` emails: the shared staff sign-in code email */
-export type DeviceVerificationCode = SignInCodeMessage;
+/** What `sendCode` emails, as Ghost's staff sign-in code email takes it */
+export type DeviceVerificationCode = {
+  email: string;
+  code: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  /** `require_email_mfa`, which changes the email's wording */
+  isEmailMfaRequired: boolean;
+};
 
 export type DeviceVerificationOptions = {
   /** `security:staffDeviceVerification`, read per request */

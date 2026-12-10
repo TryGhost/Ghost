@@ -6,8 +6,8 @@ const { withoutPagesContentApiRestrictedFields } = require('./utils/api-filter-u
 const { builder: f, narrow, refine } = require('../../lib/filters');
 const { generateGiftKeyData, applyGiftAccess } = require('./utils/gift-link-access');
 const { generateOptionsData, generateAuthData } = require('./utils/public-cache-keys');
+const { pages } = require('./utils/serializers/output/schemas/api-contracts/content');
 
-const ALLOWED_INCLUDES = ['tags', 'authors', 'tiers'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'uuid'];
 const pagesOnly = narrow(f.eq('type', 'page'));
 
@@ -39,7 +39,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -83,7 +83,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,

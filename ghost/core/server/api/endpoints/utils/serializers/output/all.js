@@ -25,12 +25,13 @@ const removeXBY = (object) => {
 
 const INTERNAL = Object.freeze({ kind: 'internal' });
 
-// Only the auth middleware and the app token gate set a principal, so a public or member-facing
-// route reads as anonymous and a call from Ghost's own code as internal. An app's request always
-// has one, because the app token gate authenticates it before any Admin route runs.
+// Only the auth middleware and the app token gate set a principal. A public or member-facing
+// route has none and is treated as anonymous, and a call from Ghost's own code is treated as
+// internal. An app's request always has one, because the app token gate authenticates it before
+// any Admin route runs.
 const principalOf = (context) => context?.principal ?? (context?.internal ? INTERNAL : ANONYMOUS);
 
-// A reader's schema follows from its API and its scopes alone, so each is built once
+// A reader's schema depends only on its API and its scopes, so it is cached by those
 const MAX_SCHEMAS = 200;
 const schemas = new Map();
 const schemaFor = (reader) => {
@@ -56,15 +57,15 @@ module.exports = {
     if (frame.response) {
       frame.response = removeXBY(frame.response);
 
-      // Every Content API reader receives the same records, so its responses are stripped here
-      // too and a response cache stores no more than the API returns
+      // Every Content API reader receives the same fields, so its responses are also stripped
+      // here, before the response cache stores them
       if (utils.isContentAPI(frame)) {
         frame.response = module.exports.forReader(frame.response, apiConfig, frame);
       }
     }
   },
 
-  // Runs after the response cache, so the cached response is the same for every reader
+  // Runs after the response cache, so one cached response serves every reader
   forReader(response, apiConfig, frame) {
     const reader = readerOf(
       utils.isContentAPI(frame) ? 'content' : 'admin',

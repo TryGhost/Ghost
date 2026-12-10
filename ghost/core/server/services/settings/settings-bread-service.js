@@ -1,4 +1,5 @@
-const _ = require('lodash');
+const invokeMap = require('lodash/invokeMap');
+const keyBy = require('lodash/keyBy');
 const tpl = require('@tryghost/tpl');
 const {
   NotFoundError,
@@ -293,7 +294,7 @@ class SettingsBREADService {
       await this.prepSettingsForEmailVerification(filteredSettings, getSetting);
 
     const modelArray = await this.SettingsModel.edit(refilteredSettings, options).then((result) => {
-      return this._formatBrowse(_.keyBy(_.invokeMap(result, 'toJSON'), 'key'), options.context);
+      return this._formatBrowse(keyBy(invokeMap(result, 'toJSON'), 'key'), options.context);
     });
 
     if (shouldLogAutomationsEnabled) {

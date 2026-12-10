@@ -8,7 +8,10 @@ import {
 import { missingScope } from '../../../../../../auth/policy/scopes';
 import { reportOnly } from '../utils/strip-to-schema';
 
-/** Who a response is for: the API whose shape it takes, and the scopes the caller holds. */
+/**
+ * Who a response is for: which API's records apply, and the caller's scopes. Every response
+ * outside the Content API uses the Admin API's records.
+ */
 export interface Reader {
   api: 'content' | 'admin';
   scopes: Capabilities['scopes'];
@@ -22,12 +25,12 @@ export function holds(reader: Reader, scope: Capability): boolean {
   return missingScope(reader.scopes, [scope]) === undefined;
 }
 
-/** Whether the reader holds a list of scopes, as an app does, rather than unlimited scopes. */
+/** Whether the reader has a list of scopes, as an app does, rather than unlimited scopes. */
 export function isScoped(reader: Reader): boolean {
   return reader.scopes !== 'unlimited';
 }
 
-/** The record enforced for a scoped reader, and report-only for a reader with unlimited scopes. */
+/** Returns `record` unchanged for a scoped reader, and report-only for an unlimited reader. */
 export function enforcedForScoped<Record extends z.ZodType>(
   reader: Reader,
   record: Record,

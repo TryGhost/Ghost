@@ -7,7 +7,7 @@ const price = z.number().int().nonnegative();
 
 const port = z.strictObject({ port: z.string(), field: z.string().optional() });
 
-/** What a tier's members must give. Each requirement lists the ports of its own roles. */
+/** Information a tier requires from its members, such as a shipping address or phone number. */
 const requirement = z.strictObject({
   name: z.enum(['shipping', 'phone']),
   ports: z.strictObject({
@@ -45,7 +45,7 @@ export const recordFor = (include: readonly string[]) =>
   include.includes('requirements') ? recordWithRequirements : record;
 
 /**
- * A tier as a post or page lists it: the tier's stored row, which has every price field, even on
+ * A tier on a post or page. It is the tier's database row, so it has every price field, even for
  * a free tier, and no benefits.
  */
 export const postTierRecord = record

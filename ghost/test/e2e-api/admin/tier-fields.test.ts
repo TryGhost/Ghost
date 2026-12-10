@@ -42,7 +42,7 @@ describe('Tier fields in Admin API responses', function () {
         .body({ members_metafields: [field] })
         .expectStatus(201);
     }
-    // A requirement names the field it saves into while members can read it
+    // A requirement includes the field it saves into only while members can read that field
     for (const key of ['delivery_address', 'recipient_name']) {
       await agent
         .put(`members/metafields/custom/${key}/`)

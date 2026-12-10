@@ -814,6 +814,58 @@ describe('Post editor lease', () => {
     await expect.poll(canvasLocked).toBe(false);
   });
 
+  it('sends no save from a draft found behind as the first edit takes the post', async () => {
+    fakeEditorChrome();
+    fakeAdminEndpoint('POST', '/presence/leave/', () => new Response(null, { status: 204 }));
+    const read = new RegExp(`^/posts/${POST_ID}/\\?`);
+    const draft = post({
+      id: POST_ID,
+      status: 'draft',
+      published_at: null,
+      title: 'Published example',
+      updated_at: LOADED_AT,
+    });
+    let current = draft;
+    fakeAdminEndpoint('GET', read, () => ({ posts: [current] }));
+    const saves = fakeAdminEndpoint(
+      'PUT',
+      read,
+      {
+        errors: [
+          {
+            type: 'UpdateCollisionError',
+            code: 'UPDATE_COLLISION',
+            message: 'Saving failed! Someone else is editing this post.',
+          },
+        ],
+      },
+      { status: 409 },
+    );
+    fakeLease();
+    await open({ ...LEASE_ON, autosaveDebounceMs: 1_000 });
+    await expect.poll(canvasLocked).toBe(false);
+
+    current = { ...draft, title: 'Saved by Alex', updated_at: SAVED_LATER_AT };
+    await editorScreen.titleInput().fill('Typed on the old copy');
+    const notice = page.getByTestId(editorLeaseOutdated);
+    await expect.element(notice).toBeVisible();
+
+    // Past the debounce the edit armed.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1_500);
+    });
+    await settleRequests();
+    expect(saves.requests).toHaveLength(0);
+    expect(editorScreen.conflictBanner().query()).toBeNull();
+    await expect.element(notice).toBeVisible();
+    await expect.element(editorScreen.titleInput()).toHaveValue('Typed on the old copy');
+
+    // Nor on the way out: the writer decides what becomes of the typing.
+    await editorScreen.backLink('post').click();
+    await expect.element(editorScreen.leaveDialog()).toBeVisible();
+    expect(saves.requests).toHaveLength(0);
+  });
+
   it('checks its copy when a hold that lapsed while the laptop slept comes back', async () => {
     // The poller reads the clock it started with, so the clock is moved from the start.
     vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });

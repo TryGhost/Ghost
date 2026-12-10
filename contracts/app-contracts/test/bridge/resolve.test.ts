@@ -231,7 +231,7 @@ describe('checking an Admin API request', () => {
     const sent = check(`/posts/${id}/?formats=lexical`, 'PUT', root, '{"posts":[{}]}');
     expect(sent).toMatchObject({ pathname: `/posts/${id}/` });
     expect((sent as { url: URL }).url.search).toBe(
-      '?formats=lexical&include=tags%2Cauthors%2Ctiers%2Cnewsletter',
+      '?formats=lexical&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
     );
   });
 

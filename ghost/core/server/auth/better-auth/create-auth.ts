@@ -3,7 +3,6 @@
 import { betterAuth } from 'better-auth/minimal';
 import { createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Knex } from 'knex';
-import { CLIENT_IP_HEADER } from './client-ip';
 import { createKnexAdapter } from './knex-adapter';
 import { rateLimitStorage, type Limiters } from './rate-limit';
 import { ghostSso } from './plugins/sso';
@@ -17,7 +16,7 @@ import {
 } from './plugins/device-verification';
 import { ghostSessionGate } from './plugins/session-gate';
 import { ghostStaleCookies, type StaleCookie } from './plugins/stale-cookies';
-import { ghostStaffLifecycle } from './plugins/staff-lifecycle';
+import { ghostStaffLifecycle, type StaffStatuses } from './plugins/staff-lifecycle';
 import { ROUTES } from './routes';
 import {
   generateGhostId,
@@ -27,8 +26,6 @@ import {
 } from './ghost-models';
 
 export const BASE_PATH = '/ghost/api/admin/auth';
-export const SESSION_COOKIE_NAME = 'ghost-admin-api-session';
-export const DEVICE_COOKIE_NAME = 'ghost-admin-device';
 
 type Logger = Record<'debug' | 'info' | 'warn' | 'error', (...args: unknown[]) => void>;
 
@@ -58,8 +55,11 @@ export type CreateAuthDeps = {
   isStaffDeviceVerificationEnabled(): boolean;
   /** The `require_email_mfa` setting */
   isEmailMfaRequired(): boolean;
-  /** Emails a device verification code */
-  sendDeviceVerificationCode(message: DeviceVerificationCode): Promise<void>;
+  /**
+   * Emails a device verification code. A property, not a method: a method is checked
+   * bivariantly, so a sender that needs more than the plugin sends would still compile.
+   */
+  sendDeviceVerificationCode: (message: DeviceVerificationCode) => Promise<void>;
   /** The legacy session's origin rule (Origin, else Referer, else the admin URL) */
   getRequestOrigin(headers: Headers): string | null;
   /**
@@ -67,6 +67,13 @@ export type CreateAuthDeps = {
    * fixed at boot, so this is the `apps` flag then.
    */
   apps: boolean;
+  /** Ghost's session and device-trust cookie names, before any `__Host-` or `__Secure-` prefix */
+  cookieNames: { session: string; device: string };
+  /** The header Ghost sets to Express's `req.ip`, which Better Auth reads as the client IP */
+  clientIpHeader: string;
+  /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
+  appTokenPrefix: string;
+  staffStatuses: StaffStatuses;
 };
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
@@ -121,7 +128,7 @@ function canUseHostCookies(urlUtils: CreateAuthDeps['urlUtils']): boolean {
 
 /** Builds the Better Auth instance with Ghost's options (plan §3.1). */
 export function createAuth(deps: CreateAuthDeps) {
-  const { urlUtils } = deps;
+  const { urlUtils, cookieNames, clientIpHeader, staffStatuses } = deps;
   // Origin only: Better Auth ignores basePath when baseURL has a path, so the
   // subdirectory goes in basePath, matching where Ghost mounts the request
   const adminOrigin = urlUtils.getAdminOrigin();
@@ -133,12 +140,14 @@ export function createAuth(deps: CreateAuthDeps) {
   // The other HTTPS prefix, which a URL change may have left behind
   const staleCookies: StaleCookie[] = !ssl
     ? []
-    : [SESSION_COOKIE_NAME, DEVICE_COOKIE_NAME].map((name) =>
+    : [cookieNames.session, cookieNames.device].map((name) =>
         hostCookies
           ? { name: `__Secure-${name}`, path: '/ghost' }
           : { name: `__Host-${name}`, path: '/' },
       );
-  const appPlugins = deps.apps ? appOAuthPlugins({ adminOrigin }) : [];
+  const appPlugins = deps.apps
+    ? appOAuthPlugins({ adminOrigin, appTokenPrefix: deps.appTokenPrefix })
+    : [];
   const [, appProvider] = appPlugins;
 
   return betterAuth({
@@ -221,7 +230,7 @@ export function createAuth(deps: CreateAuthDeps) {
 
         // Clears this IP's failed sign-ins, as the compatibility routes do
         if (CLEARS_FAILED_SIGN_INS.includes(ctx.path) && !isAPIError(returned)) {
-          const ip = ctx.request.headers.get(CLIENT_IP_HEADER) ?? undefined;
+          const ip = ctx.request.headers.get(clientIpHeader) ?? undefined;
           // Awaited, so the next request sees the cleared count
           await deps.limiters
             .userLogin()
@@ -267,11 +276,11 @@ export function createAuth(deps: CreateAuthDeps) {
     },
     plugins: [
       // First, so every other plugin's hooks see the gated request
-      ghostSessionGate(),
+      ghostSessionGate({ staffStatuses }),
       // Ahead of device verification, whose hook can end a sign-in with an error
       ghostStaleCookies(staleCookies),
-      ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail }),
-      ghostSso(),
+      ghostStaffLifecycle({ sendPasswordResetEmail: deps.sendPasswordResetEmail, staffStatuses }),
+      ghostSso({ staffStatuses }),
       ghostDeviceVerification({
         isEnabled: deps.isStaffDeviceVerificationEnabled,
         isEmailMfaRequired: deps.isEmailMfaRequired,
@@ -288,7 +297,7 @@ export function createAuth(deps: CreateAuthDeps) {
     advanced: {
       database: { generateId: generateGhostId },
       // Express's req.ip, set by setClientIPHeader; IPv6 counts per /64, as Ghost's limiters key it
-      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER], ipv6Subnet: 64 },
+      ipAddress: { ipAddressHeaders: [clientIpHeader], ipv6Subnet: 64 },
       // Pinned: Better Auth turns both checks off when NODE_ENV is test or TEST is set
       disableOriginCheck: false,
       disableCSRFCheck: false,
@@ -302,7 +311,7 @@ export function createAuth(deps: CreateAuthDeps) {
       }),
       cookies: {
         session_token: {
-          name: `${cookiePrefix}${SESSION_COOKIE_NAME}`,
+          name: `${cookiePrefix}${cookieNames.session}`,
           attributes: {
             path: cookiePath,
             sameSite: ssl ? 'none' : 'lax',
@@ -312,7 +321,7 @@ export function createAuth(deps: CreateAuthDeps) {
         },
         // Signed and bound to the user; ghostDeviceVerification sets its lifetime
         [DEVICE_TRUST_COOKIE]: {
-          name: `${cookiePrefix}${DEVICE_COOKIE_NAME}`,
+          name: `${cookiePrefix}${cookieNames.device}`,
           attributes: {
             path: cookiePath,
             sameSite: ssl ? 'none' : 'lax',

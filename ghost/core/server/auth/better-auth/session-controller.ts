@@ -3,10 +3,25 @@ import { BASE_ERROR_CODES } from '@better-auth/core/error';
 import { isAPIError } from 'better-auth/api';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { NextFunction, Request, Response } from 'express';
-import type { GhostAuth } from './create-auth';
-import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from './create-auth';
-import { DEVICE_VERIFICATION_ERROR_CODES } from './plugins/device-verification';
-import { STAFF_LIFECYCLE_ERROR_CODES } from './plugins/staff-lifecycle';
+import type { DeviceVerificationErrorCodes, GhostAuth, StaffLifecycleErrorCodes } from './index';
+import { DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME } from '../admin-cookies';
+
+// The plugins' codes this controller maps. Each is checked against its own key in the module's
+// types, so a renamed, removed or swapped code fails to compile.
+const DEVICE_VERIFICATION_ERROR_CODES = {
+  TOKEN_REQUIRED: { code: '2FA_TOKEN_REQUIRED' },
+  NEW_DEVICE_DETECTED: { code: '2FA_NEW_DEVICE_DETECTED' },
+  TOO_MANY_EMAILS: { code: 'TOO_MANY_VERIFICATION_EMAILS' },
+  EMAIL_FAILED: { code: 'EMAIL_FAILED' },
+} as const satisfies {
+  [K in keyof DeviceVerificationErrorCodes]?: Pick<DeviceVerificationErrorCodes[K], 'code'>;
+};
+const STAFF_LIFECYCLE_ERROR_CODES = {
+  PASSWORD_RESET_REQUIRED: { code: 'PASSWORD_RESET_REQUIRED' },
+  ACCOUNT_SUSPENDED: { code: 'ACCOUNT_SUSPENDED' },
+} as const satisfies {
+  [K in keyof StaffLifecycleErrorCodes]?: Pick<StaffLifecycleErrorCodes[K], 'code'>;
+};
 
 // Legacy messages (`models/user.js`, `api/endpoints/session.js`), plus one generic sign-in error
 const messages = {

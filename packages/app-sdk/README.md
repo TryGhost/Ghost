@@ -60,8 +60,12 @@ if (response.status === 403) {
 
 `fetch` rejects with the code `blocked` when Admin won't send a request at
 all. Admin checks an `include` or `order` against your app's scopes until
-Ghost does, so `/posts/?include=tags` without `tag:browse` rejects rather than
-resolving with a `403`.
+Ghost does, so `/posts/?include=count.clicks` without `post:read_stats`
+rejects rather than resolving with a `403`.
+
+Including a post's tags, authors, tiers or newsletter needs no scope. Each is
+returned with its `id`, `name` and `slug`. The rest of its fields are returned
+only when your app has the `read` scope for that resource, such as `tag:read`.
 
 ## Signing the manifest
 

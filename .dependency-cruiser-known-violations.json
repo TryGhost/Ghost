@@ -141,11 +141,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/email-analytics/lib/queries.ts",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/email-analytics/newsletter-email-analytics-batch-processor.js",
     "to": "@tryghost/logging"
   },
@@ -526,28 +521,13 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/link-tracking/link-click-repository.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/link-tracking/link-click-tracking-service.js",
     "to": "ghost/core/server/services/link-redirection/redirect-event.js"
   },
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/link-tracking/link-click-tracking-service.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/link-tracking/link-click-tracking-service.js",
     "to": "moment"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/link-tracking/post-link-repository.js",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",
@@ -722,22 +702,12 @@
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/notifications/notifications.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/notifications/notifications.js",
     "to": "moment-timezone"
   },
   {
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/offers/application/offers-api.js",
     "to": "@tryghost/logging"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/offers/domain/models/shared/value-object.js",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",
@@ -828,11 +798,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/posts/post-scheduling.js",
     "to": "ghost/core/shared/url-utils.ts"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/posts/post-scheduling.js",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",
@@ -943,11 +908,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/settings/settings-bread-service.js",
     "to": "ghost/core/shared/sentry.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/settings/settings-bread-service.js",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",
@@ -1066,11 +1026,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/themes/list.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/themes/loader.js",
     "to": "ghost/core/server/lib/package-json/index.js"
   },
@@ -1141,11 +1096,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/themes/to-json.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/themes/upload-size-limit-reporter.js",
     "to": "@tryghost/logging"
   },
@@ -1186,11 +1136,6 @@
   },
   {
     "rule": "service-dependencies",
-    "from": "ghost/core/server/services/themes/validate.js",
-    "to": "lodash"
-  },
-  {
-    "rule": "service-dependencies",
     "from": "ghost/core/server/services/tinybird-sync/tinybird-sync-service.ts",
     "to": "ghost/core/server/services/jobs-service/cron.ts"
   },
@@ -1218,11 +1163,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/update-check/update-check-service.js",
     "to": "moment"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/url/lazy-find-resource.ts",
-    "to": "lodash"
   },
   {
     "rule": "service-dependencies",
@@ -1283,11 +1223,6 @@
     "rule": "service-dependencies",
     "from": "ghost/core/server/services/webhooks/serialize.js",
     "to": "ghost/core/server/services/members/utils.js"
-  },
-  {
-    "rule": "service-dependencies",
-    "from": "ghost/core/server/services/webhooks/serialize.js",
-    "to": "lodash"
   },
   {
     "rule": "specialist-dependencies",

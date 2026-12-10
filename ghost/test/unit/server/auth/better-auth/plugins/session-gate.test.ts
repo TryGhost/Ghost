@@ -5,6 +5,7 @@ import { createAuthEndpoint, sessionMiddleware } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
 import { makeSignature } from 'better-auth/crypto';
 import { ghostSessionGate } from '../../../../../../core/server/auth/better-auth/plugins/session-gate';
+import { staffStatuses } from '../../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 
@@ -88,7 +89,7 @@ function setup({ verified = true }: { verified?: boolean } = {}) {
     rateLimit: { enabled: false },
     telemetry: { enabled: false },
     logger: { log: (level, message) => logs.push(`${level}: ${message}`) },
-    plugins: [ghostSessionGate(), probes],
+    plugins: [ghostSessionGate({ staffStatuses }), probes],
   });
 
   async function signIn() {

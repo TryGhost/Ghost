@@ -1,20 +1,18 @@
 import { tags as adminTags } from './api-contracts/admin';
 import { tags as contentTags } from './api-contracts/content';
 import { enforcedForScoped, type Reader } from './reader';
-import { withScopes, type Groups } from './scope-groups';
+import { schemaFor, type ScopeGroups } from './scope-groups';
 
-// With every field an include can add, as a response may hold any of them
+// Each record has every field an `include` can add, because a response may contain any of them
 const records = {
   content: contentTags.recordFor(contentTags.INCLUDES),
   admin: adminTags.recordFor(adminTags.INCLUDES),
 };
 
-/** A tag in groups. A tag has only its own. */
-export function tagGroups(reader: Reader): Groups {
-  return { own: enforcedForScoped(reader, records[reader.api]), scopes: {} };
+export function tagGroups(reader: Reader): ScopeGroups {
+  return { always: enforcedForScoped(reader, records[reader.api]), scopes: {} };
 }
 
-/** A tag as the reader may receive it. */
 export function tagSchema(reader: Reader) {
-  return withScopes(reader, tagGroups(reader));
+  return schemaFor(reader, tagGroups(reader));
 }
