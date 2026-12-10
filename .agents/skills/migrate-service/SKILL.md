@@ -56,7 +56,7 @@ top-level `index.ts` or `index.js` from that rule. Inspect the root's wiring you
 Implementations must not retrieve collaborators through their own root.
 
 Wire application instances, models, logging, `DomainEvents` and configured
-adapters in the root. Take what bootstrap built, such as the logger and the
+adapters in the root. Take what bootstrap built, such as config, the logger and the
 adapter manager, from the argument boot passes `create`: a destructured
 `Pick<SiteDependencies, ...>`, with boot calling `init(site)`, as
 [export requests](../../../ghost/core/server/services/export-requests/index.ts)

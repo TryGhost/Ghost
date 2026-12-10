@@ -291,8 +291,11 @@ test('generated output passes real lint, boundary and inventory checks with no r
   ]) {
     copy(root, file);
   }
-  // SiteDependencies names every shared module's type, so copy them all.
+  // SiteDependencies names every shared module's type and Core's config type, so copy them all.
   cpSync(path.join(repo, 'ghost/shared'), path.join(root, 'ghost/shared'), { recursive: true });
+  cpSync(path.join(repo, 'ghost/core/shared/config'), path.join(root, 'ghost/core/shared/config'), {
+    recursive: true,
+  });
   cpSync(path.join(repo, 'tools/configs/oxlint'), path.join(root, 'tools/configs/oxlint'), {
     recursive: true,
     filter: (source) => !source.includes('node_modules'),

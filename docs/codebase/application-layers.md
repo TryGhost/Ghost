@@ -203,6 +203,7 @@ choosing one home for all of it:
 
 | Capability | Framework                                         | Bootstrap                                             | Shared module       | Domain or service   |
 | ---------- | ------------------------------------------------- | ----------------------------------------------------- | ------------------- | ------------------- |
+| Config     | None: Ghost's sources, schema and defaults        | `provideConfig()`, Core's config instance             | None                | Is given config     |
 | Logging    | `createLogger()` in Foundation                    | `provideLogger()`, options from `loggingrc.js`        | None                | Is given a logger   |
 | Metrics    | `createMetrics()` in Foundation                   | `provideMetrics()`, options from `loggingrc.js`       | None                | Is given metrics    |
 | Adapters   | The adapter manager in Foundation                 | Ghost's adapter registry, paths and config            | None                | Uses its adapters   |
@@ -243,8 +244,8 @@ on the phases before it:
    what the first two phases built. Boot describes which of them depend on
    which.
 
-Order can matter inside a phase too: `provideLogger()` runs after config has
-loaded and throws if anything loaded `@tryghost/logging` first, and
+Order can matter inside a phase too: `provideLogger()` runs after
+`provideConfig()`, because `loggingrc.js` reads config, and throws if anything loaded `@tryghost/logging` first, and
 `provideMetrics()` runs straight after it and throws if anything loaded
 `@tryghost/metrics` first. The
 [bootstrap guide](../../ghost/bootstrap/README.md) gives each provider's

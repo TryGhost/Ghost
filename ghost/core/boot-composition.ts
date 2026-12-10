@@ -5,6 +5,7 @@ import type { Logger } from '#foundation/logging';
 import type { Metrics } from '#foundation/metrics';
 import type { PrometheusClient } from '@tryghost/prometheus-metrics';
 import type { GhostAuth } from '../shared/better-auth';
+import type { ConfigInstance } from './shared/config/loader';
 import type { GhostAdapterManager, SharedDependencies } from './site-dependencies';
 
 /**
@@ -15,7 +16,9 @@ import type { GhostAdapterManager, SharedDependencies } from './site-dependencie
  * goes no further than `core/boot.js`.
  */
 export interface BootComposition {
-  /** Returns this thread's logger. Boot calls it first, after config has loaded. */
+  /** Returns Ghost's config, the instance a direct import returns. Boot calls it first. */
+  provideConfig(): ConfigInstance;
+  /** Returns this thread's logger. Boot calls it straight after config. */
   provideLogger(): Logger;
   /** Returns this thread's metrics instance. Boot calls it straight after the logger. */
   provideMetrics(): Metrics;
