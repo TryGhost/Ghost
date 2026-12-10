@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { meta } from './api-contracts';
 import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
-import { postSchema } from './posts';
+import { emailPostSchema, pageSchema, postSchema, previewSchema } from './posts';
 import { isScoped, type Reader } from './reader';
 import { tagSchema } from './tags';
 import { tierSchema } from './tiers';
@@ -16,7 +16,6 @@ import { userSchema } from './users';
  */
 export function responseSchema(reader: Reader) {
   const users = z.array(userSchema(reader)).optional();
-  const posts = z.array(postSchema(reader)).optional();
   // Keys a scoped reader can read that have no record yet, returned as their serialisers leave them
   const unrecorded = z.unknown().optional();
 
@@ -24,10 +23,10 @@ export function responseSchema(reader: Reader) {
     users,
     authors: users,
     tags: z.array(tagSchema(reader)).optional(),
-    posts,
-    pages: posts,
-    previews: posts,
-    email_posts: posts,
+    posts: z.array(postSchema(reader)).optional(),
+    pages: z.array(pageSchema(reader)).optional(),
+    previews: z.array(previewSchema(reader)).optional(),
+    email_posts: z.array(emailPostSchema(reader)).optional(),
     tiers: z.array(tierSchema(reader)).optional(),
     newsletters: z.array(newsletterSchema(reader)).optional(),
     emails: z.array(emailSchema(reader)).optional(),
