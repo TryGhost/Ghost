@@ -2235,6 +2235,9 @@ importers:
       '@tryghost/logging':
         specifier: 6.2.0
         version: 6.2.0(supports-color@10.2.2)
+      '@tryghost/metrics':
+        specifier: 'catalog:'
+        version: 3.8.0(supports-color@10.2.2)
     devDependencies:
       '@internal/cfg-eslint':
         specifier: workspace:*

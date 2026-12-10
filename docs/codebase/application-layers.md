@@ -210,11 +210,12 @@ Ask these questions in order and stop at the first yes:
 One capability often spans layers. Split it along these lines rather than
 choosing one home for all of it:
 
-| Capability | Framework                                    | Bootstrap                                      | Shared module       | Domain or service |
-| ---------- | -------------------------------------------- | ---------------------------------------------- | ------------------- | ----------------- |
-| Logging    | `createLogger()` in Foundation               | `provideLogger()`, options from `loggingrc.js` | None                | Is given a logger |
-| Adapters   | The adapter manager in Foundation            | Ghost's adapter registry, paths and config     | None                | Uses its adapters |
-| Limits     | None: `@tryghost/limit-service` is a library | Builds Ghost's limits                          | Ghost's plan policy | Checks limits     |
+| Capability | Framework                                    | Bootstrap                                       | Shared module       | Domain or service |
+| ---------- | -------------------------------------------- | ----------------------------------------------- | ------------------- | ----------------- |
+| Logging    | `createLogger()` in Foundation               | `provideLogger()`, options from `loggingrc.js`  | None                | Is given a logger |
+| Metrics    | `createMetrics()` in Foundation              | `provideMetrics()`, options from `loggingrc.js` | None                | Is given metrics  |
+| Adapters   | The adapter manager in Foundation            | Ghost's adapter registry, paths and config      | None                | Uses its adapters |
+| Limits     | None: `@tryghost/limit-service` is a library | Builds Ghost's limits                           | Ghost's plan policy | Checks limits     |
 
 ## Dependency injection
 
@@ -241,7 +242,7 @@ Boot is moving to three phases that match the layers. Each phase depends only
 on the phases before it:
 
 1. **Framework.** Build the runtime dependencies Foundation provides, such as
-   the logger and the adapter manager.
+   the logger, metrics and the adapter manager.
 2. **Shared.** Build and start the shared modules, each after the shared
    modules it depends on. Bootstrap's `startShared()` does this; `initCore`
    calls it before settings.
@@ -250,7 +251,9 @@ on the phases before it:
    which.
 
 Order can matter inside a phase too: `provideLogger()` runs after config has
-loaded and throws if anything loaded `@tryghost/logging` first. The
+loaded and throws if anything loaded `@tryghost/logging` first, and
+`provideMetrics()` runs straight after it and throws if anything loaded
+`@tryghost/metrics` first. The
 [bootstrap guide](../../ghost/bootstrap/README.md) gives each provider's
 requirements. `core/boot.js` owns the boot order today and does not separate
 these phases fully yet.
