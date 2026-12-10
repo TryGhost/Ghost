@@ -567,7 +567,7 @@ describe('IframeBuffering', () => {
     );
 
     const error = browserPage.getByRole('alert');
-    await expect.element(error, { timeout: 15_000 }).toHaveTextContent(/didn't load/);
+    await expect.element(error, { timeout: 15_000 }).toMatchTextContent(/didn't load/);
     expect(error.element().getAttribute('data-visible')).toBe('true');
   });
 
