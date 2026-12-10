@@ -52,6 +52,7 @@ integration between layers is itself the behavior being protected.
 - Use the smallest test boundary that provides confidence. Unit tests should
   not boot Ghost or use a database; use an integration or server E2E test when
   the database, HTTP boundary, or interaction between modules is the behaviour.
+  A test that starts a Node process is not a unit test either.
 - Set up only the data relevant to the scenario. Prefer existing fixtures and
   factories over large shared datasets or dependencies on another test.
 - Never call a real external service from an automated test. Use the suite's
