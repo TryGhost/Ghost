@@ -209,9 +209,9 @@ catalog:
   nock: 14.0.17
   node-html-markdown: 2.0.0
   nx: 24.1.1
-  oxfmt: 0.77.0
-  '@oxlint/plugins': 1.92.0
-  oxlint: 1.92.0
+  oxfmt: 0.81.0
+  '@oxlint/plugins': 1.96.0
+  oxlint: 1.96.0
   postcss: 8.5.34
   preact: ^10.29.2
   prettier: 3.10.2
@@ -269,8 +269,8 @@ catalog:
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  knip: 6.52.0
-  lint-staged: 17.6.3
+  knip: 6.53.0
+  lint-staged: 17.7.0
   secretlint: 14.1.0
   execa: 10.2.1
   remark-cli: 12.0.1
