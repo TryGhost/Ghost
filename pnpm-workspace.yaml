@@ -350,6 +350,14 @@ overrides:
   # nodemon, editorconfig and map-workspaces only use APIs that 11 keeps.
   # GHSA-3924-r96c-gp9w is fixed in 11.0.10
   'minimatch@>=7.0.0 <11.0.10': ^11.0.10
+  # GHSA-4x64-245j-54h4/GHSA-2xp8-p559-r942/GHSA-9j36-46c5-8qff are fixed only in
+  # css-what 8.1.0, and the latest cheerio-select, css-select 5/6 and svgo still
+  # ask for ^6 or ^7. 7.0.0 re-released 6.2.0 and 8.0.0 only went ESM-only, so
+  # these parents keep the same parse/stringify API on 8
+  'cheerio-select@2>css-what': ^8.1.0
+  'css-select@5>css-what': ^8.1.0
+  'css-select@6>css-what': ^8.1.0
+  'svgo@4>css-what': ^8.1.0
   # GHSA-37g9-w4hg-h9qr; viem pins ws 8.21.0 exactly
   'ws@>=8.0.0 <8.23.0': ^8.23.1
   # GHSA-6jcc-5g8w-32mx; i18next-parser (deprecated) caps at ^24 but extracts the same keys on 26
