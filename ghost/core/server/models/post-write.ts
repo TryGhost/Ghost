@@ -1,0 +1,100 @@
+import type { NamedAuthor, PostState, PostWrite } from '../auth/policy/post-writes';
+
+const ghostBookshelf = require('./base');
+
+type RelatedModel = { id: string; get(attr: string): unknown };
+
+type Related = {
+  id?: string;
+  get(attr: string): unknown;
+  map<T>(fn: (model: RelatedModel) => T): T[];
+  filter(fn: (model: RelatedModel) => boolean): RelatedModel[];
+};
+
+/** A stored post, as Bookshelf gives it */
+export type StoredPostModel = {
+  get(attr: string): unknown;
+  related(name: string): Related;
+  load(relations: string[]): Promise<unknown>;
+};
+
+type WriteContext = {
+  /** The staff user the request acts for, if any */
+  user?: string | null;
+};
+
+/** A new post before the request sets anything: Ghost's defaults, by the acting staff user. */
+function newPost(context: WriteContext): PostState {
+  const defaults = ghostBookshelf.model('Post').prototype.defaults() as {
+    status: string;
+    visibility: string;
+    tiers: { id: string }[];
+  };
+  return {
+    status: defaults.status,
+    newsletterId: null,
+    emailStatus: null,
+    emailOnly: false,
+    visibility: defaults.visibility,
+    tierIds: defaults.tiers.map((tier) => tier.id),
+    authorIds: context.user ? [context.user] : [],
+  };
+}
+
+/**
+ * Whether a write's `published_at` stores a date other than `current`. The two are compared as
+ * the save writes the column, to the second.
+ */
+function changesPublishedAt(sent: unknown, current: unknown): boolean {
+  const { prototype } = ghostBookshelf.model('Post');
+  const column = (date: unknown) => prototype.fixDatesWhenSave({ published_at: date }).published_at;
+  return sent !== undefined && column(sent) !== column(current);
+}
+
+async function stored(post: StoredPostModel): Promise<PostState> {
+  await post.load(['email', 'posts_meta', 'tiers', 'authors']);
+  const email = post.related('email');
+  return {
+    status: post.get('status') as string,
+    newsletterId: (post.get('newsletter_id') as string | null | undefined) ?? null,
+    emailStatus: email.id ? (email.get('status') as string) : null,
+    emailOnly: Boolean(post.related('posts_meta').get('email_only')),
+    visibility: post.get('visibility') as string,
+    // A read lists a post's paid tiers, and a save keeps no other
+    tierIds: post
+      .related('tiers')
+      .filter((tier) => tier.get('type') === 'paid')
+      .map((tier) => tier.id),
+    authorIds: post.related('authors').map((author) => author.id),
+  };
+}
+
+/** The staff user an author entry names, as the post model matches it: by the first it has. */
+async function named(author: { id?: string; slug?: string; email?: string }): Promise<NamedAuthor> {
+  const by = (['id', 'slug', 'email'] as const).find((field) => author?.[field]) ?? null;
+  if (by === null) {
+    return { id: null, by };
+  }
+  const user = await ghostBookshelf
+    .model('User')
+    .where({ [by]: author[by] })
+    .fetch({ columns: ['id'], require: false });
+  return { id: user?.id ?? null, by };
+}
+
+/**
+ * A post or page write as the scope rules read it: the request's fields, and what they would
+ * change. `post` is the stored post an edit changes; a create has none.
+ */
+export async function describePostWrite(
+  attrs: Record<string, unknown>,
+  post: StoredPostModel | undefined,
+  context: WriteContext,
+): Promise<PostWrite> {
+  return {
+    attrs,
+    from: post ? await stored(post) : newPost(context),
+    changesPublishedAt: changesPublishedAt(attrs.published_at, post?.get('published_at') ?? null),
+    authors: Array.isArray(attrs.authors) ? await Promise.all(attrs.authors.map(named)) : undefined,
+  };
+}

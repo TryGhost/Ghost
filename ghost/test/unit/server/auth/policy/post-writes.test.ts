@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import {
   finerScopesFor,
-  postWriteRefusal,
+  postWriteLimits,
+  type NamedAuthor,
+  type PostState,
   type PostWrite,
-  type StoredPost,
 } from '../../../../../core/server/auth/policy/post-writes';
 import type { Principal } from '../../../../../core/server/auth/principal';
 
 const owner = {
-  id: '1',
+  id: 'owner',
   email: 'a@example.com',
   name: 'A',
   status: 'active',
@@ -23,78 +24,77 @@ const app = (...scopes: string[]): Principal => ({
   scopes,
 });
 
-const stored = (fields: Partial<StoredPost> = {}): StoredPost => ({
+// A draft as Ghost creates it, which is also what a new post starts from
+const stored = (fields: Partial<PostState> = {}): PostState => ({
   status: 'draft',
   newsletterId: null,
   emailStatus: null,
   emailOnly: false,
+  visibility: 'public',
+  tierIds: [],
+  authorIds: ['owner'],
   ...fields,
 });
 const scheduled = stored({ status: 'scheduled' });
-const write = (
+
+/** The finer scopes a write of `attrs` needs, from a draft unless `from` says otherwise */
+const needed = (
   attrs: PostWrite['attrs'],
-  from?: StoredPost,
-  changesPublishedAt = false,
-): PostWrite => ({ attrs, stored: from, changesPublishedAt });
+  from: PostState = stored(),
+  authors?: readonly NamedAuthor[],
+) => finerScopesFor({ attrs, from, authors, changesPublishedAt: false });
+
+/** The finer scopes a write of `attrs` needs that stores a `published_at` other than `from`'s */
+const redating = (attrs: PostWrite['attrs'], from: PostState) =>
+  finerScopesFor({ attrs, from, changesPublishedAt: true });
 
 describe('Scopes of a post write', function () {
   describe('post:set_status', function () {
     it('is needed for a new post that is anything but a draft', function () {
-      assert.deepEqual(finerScopesFor(write({})), []);
-      assert.deepEqual(finerScopesFor(write({ status: 'draft' })), []);
+      assert.deepEqual(needed({}), []);
+      assert.deepEqual(needed({ status: 'draft' }), []);
       for (const status of ['published', 'scheduled', 'sent']) {
-        assert.deepEqual(finerScopesFor(write({ status })), ['post:set_status'], status);
+        assert.deepEqual(needed({ status }), ['post:set_status'], status);
       }
     });
 
     it('is needed for an edit that changes the status', function () {
-      assert.deepEqual(finerScopesFor(write({ status: 'published' }, stored())), [
+      assert.deepEqual(needed({ status: 'published' }, stored()), ['post:set_status']);
+      assert.deepEqual(needed({ status: 'draft' }, stored({ status: 'published' })), [
         'post:set_status',
       ]);
-      assert.deepEqual(
-        finerScopesFor(write({ status: 'draft' }, stored({ status: 'published' }))),
-        ['post:set_status'],
-      );
     });
 
     it('is not needed for an edit that leaves the status as it is', function () {
-      assert.deepEqual(finerScopesFor(write({}, stored())), []);
-      assert.deepEqual(finerScopesFor(write({ status: 'draft' }, stored())), []);
-      assert.deepEqual(
-        finerScopesFor(write({ status: 'published' }, stored({ status: 'published' }), true)),
-        [],
-      );
+      assert.deepEqual(needed({}, stored()), []);
+      assert.deepEqual(needed({ status: 'draft' }, stored()), []);
+      assert.deepEqual(redating({ status: 'published' }, stored({ status: 'published' })), []);
     });
 
     it('is needed to move the date of a scheduled post', function () {
-      assert.deepEqual(finerScopesFor(write({}, scheduled, true)), ['post:set_status']);
+      assert.deepEqual(redating({}, scheduled), ['post:set_status']);
     });
 
     it('is not needed to send a scheduled post back with its date', function () {
-      assert.deepEqual(finerScopesFor(write({ status: 'scheduled' }, scheduled)), []);
+      assert.deepEqual(needed({ status: 'scheduled' }, scheduled), []);
     });
 
     it('is not needed to date a draft', function () {
-      assert.deepEqual(finerScopesFor(write({}, stored(), true)), []);
+      assert.deepEqual(redating({}, stored()), []);
     });
   });
 
   describe('post:send_newsletter', function () {
-    const withNewsletter = (fields: Partial<StoredPost> = {}) =>
+    const withNewsletter = (fields: Partial<PostState> = {}) =>
       stored({ newsletterId: 'newsletter', ...fields });
     const both = ['post:set_status', 'post:send_newsletter'];
 
     it('is needed to name a newsletter or its audience', function () {
-      assert.deepEqual(finerScopesFor(write({ newsletter: 'weekly' }, stored())), [
+      assert.deepEqual(needed({ newsletter: 'weekly' }, stored()), ['post:send_newsletter']);
+      assert.deepEqual(needed({ email_segment: 'status:free' }, stored()), [
         'post:send_newsletter',
       ]);
-      assert.deepEqual(finerScopesFor(write({ email_segment: 'status:free' }, stored())), [
-        'post:send_newsletter',
-      ]);
-      assert.deepEqual(
-        finerScopesFor(write({ status: 'published', newsletter: 'weekly' }, stored())),
-        both,
-      );
+      assert.deepEqual(needed({ status: 'published', newsletter: 'weekly' }, stored()), both);
     });
 
     it('is needed to publish or schedule a post that has a newsletter', function () {
@@ -104,30 +104,25 @@ describe('Scopes of a post write', function () {
         ['published', withNewsletter({ status: 'scheduled' })],
         ['sent', withNewsletter({ status: 'scheduled' })],
       ] as const) {
-        assert.deepEqual(finerScopesFor(write({ status }, from)), both, status);
+        assert.deepEqual(needed({ status }, from), both, status);
       }
     });
 
     it('is needed to move the date of a scheduled post that has a newsletter', function () {
-      assert.deepEqual(
-        finerScopesFor(write({}, withNewsletter({ status: 'scheduled' }), true)),
-        both,
-      );
+      assert.deepEqual(redating({}, withNewsletter({ status: 'scheduled' })), both);
     });
 
     it('is not needed to edit or unschedule a post that has a newsletter', function () {
       const from = withNewsletter({ status: 'scheduled' });
 
-      assert.deepEqual(finerScopesFor(write({}, from)), []);
-      assert.deepEqual(finerScopesFor(write({ status: 'scheduled' }, from)), []);
-      assert.deepEqual(finerScopesFor(write({ status: 'draft' }, from)), ['post:set_status']);
+      assert.deepEqual(needed({}, from), []);
+      assert.deepEqual(needed({ status: 'scheduled' }, from), []);
+      assert.deepEqual(needed({ status: 'draft' }, from), ['post:set_status']);
     });
 
     it('is not needed to publish a post whose email has been sent', function () {
       assert.deepEqual(
-        finerScopesFor(
-          write({ status: 'published' }, withNewsletter({ emailStatus: 'submitted' })),
-        ),
+        needed({ status: 'published' }, withNewsletter({ emailStatus: 'submitted' })),
         ['post:set_status'],
       );
     });
@@ -135,7 +130,7 @@ describe('Scopes of a post write', function () {
     it('is needed to publish a post whose email is waiting or failed, as it goes out then', function () {
       for (const emailStatus of ['pending', 'submitting', 'failed']) {
         assert.deepEqual(
-          finerScopesFor(write({ status: 'published' }, withNewsletter({ emailStatus }))),
+          needed({ status: 'published' }, withNewsletter({ emailStatus })),
           both,
           emailStatus,
         );
@@ -144,61 +139,137 @@ describe('Scopes of a post write', function () {
 
     it('is not needed to edit a published post that has a newsletter', function () {
       assert.deepEqual(
-        finerScopesFor(
-          write(
-            { status: 'published' },
-            withNewsletter({ status: 'published', emailStatus: 'failed' }),
-          ),
+        needed(
+          { status: 'published' },
+          withNewsletter({ status: 'published', emailStatus: 'failed' }),
         ),
         [],
       );
     });
 
     it('is needed to change whether a post goes out by email only', function () {
-      assert.deepEqual(finerScopesFor(write({ email_only: true })), ['post:send_newsletter']);
-      assert.deepEqual(finerScopesFor(write({ email_only: false })), []);
-      assert.deepEqual(finerScopesFor(write({ email_only: true }, stored())), [
+      assert.deepEqual(needed({ email_only: true }), ['post:send_newsletter']);
+      assert.deepEqual(needed({ email_only: false }), []);
+      assert.deepEqual(needed({ email_only: true }, stored()), ['post:send_newsletter']);
+      assert.deepEqual(needed({ email_only: false }, stored({ emailOnly: true })), [
         'post:send_newsletter',
       ]);
-      assert.deepEqual(finerScopesFor(write({ email_only: false }, stored({ emailOnly: true }))), [
-        'post:send_newsletter',
-      ]);
-      assert.deepEqual(finerScopesFor(write({ email_only: false }, stored())), []);
+      assert.deepEqual(needed({ email_only: false }, stored()), []);
     });
 
     it('comes with post:set_status when the post is scheduled, as its date then decides where it goes', function () {
       const emailOnly = { ...scheduled, emailOnly: true };
 
-      assert.deepEqual(finerScopesFor(write({ email_only: true }, scheduled)), [
+      assert.deepEqual(needed({ email_only: true }, scheduled), [
         'post:set_status',
         'post:send_newsletter',
       ]);
-      assert.deepEqual(finerScopesFor(write({ email_only: false }, emailOnly)), [
+      assert.deepEqual(needed({ email_only: false }, emailOnly), [
         'post:set_status',
         'post:send_newsletter',
       ]);
-      assert.deepEqual(finerScopesFor(write({ email_only: true }, emailOnly)), []);
+      assert.deepEqual(needed({ email_only: true }, emailOnly), []);
     });
 
     it('is not needed for an empty newsletter or audience option, which Ghost reads as none', function () {
-      assert.deepEqual(finerScopesFor(write({ newsletter: '', email_segment: '' })), []);
-      assert.deepEqual(finerScopesFor(write({ newsletter: '', email_segment: '' }, stored())), []);
+      assert.deepEqual(needed({ newsletter: '', email_segment: '' }), []);
     });
   });
 
-  describe('postWriteRefusal', function () {
-    const publish = async () => write({ status: 'published' }, stored());
+  describe('post:set_access', function () {
+    const tiers = (...ids: string[]) => ids.map((id) => ({ id }));
+    const forTiers = stored({ visibility: 'tiers', tierIds: ['gold', 'silver'] });
+
+    it('is needed to change the visibility', function () {
+      assert.deepEqual(needed({ visibility: 'paid' }), ['post:set_access']);
+      assert.deepEqual(needed({ visibility: 'public' }, stored({ visibility: 'members' })), [
+        'post:set_access',
+      ]);
+      assert.deepEqual(needed({ visibility: 'tiers', tiers: tiers('gold') }), ['post:set_access']);
+    });
+
+    it('is not needed to send the visibility back as it is', function () {
+      assert.deepEqual(needed({ visibility: 'public' }), []);
+      assert.deepEqual(needed({ visibility: 'paid' }, stored({ visibility: 'paid' })), []);
+    });
+
+    it('is needed to change the tiers of a post only some tiers can read', function () {
+      for (const sent of [tiers('gold'), tiers('gold', 'bronze'), tiers(), [{ slug: 'gold' }]]) {
+        assert.deepEqual(needed({ tiers: sent }, forTiers), ['post:set_access']);
+      }
+    });
+
+    it('is not needed to send such a post its tiers back, in any order', function () {
+      assert.deepEqual(needed({ tiers: tiers('silver', 'gold') }, forTiers), []);
+      assert.deepEqual(
+        needed({ visibility: 'tiers', tiers: tiers('gold', 'silver') }, forTiers),
+        [],
+      );
+      assert.deepEqual(needed({}, forTiers), []);
+    });
+
+    it('is not needed for the tiers of a post whose visibility is not tiers', function () {
+      assert.deepEqual(needed({ tiers: tiers('gold', 'silver', 'bronze') }), []);
+      assert.deepEqual(needed({ visibility: 'public', tiers: tiers('gold') }), []);
+    });
+  });
+
+  describe('post:set_authors', function () {
+    const users = (...ids: string[]): NamedAuthor[] => ids.map((id) => ({ id, by: 'id' }));
+
+    it('is not needed when the request names no authors', function () {
+      assert.deepEqual(needed({}), []);
+    });
+
+    it('is not needed to name the authors the post has, in their order', function () {
+      assert.deepEqual(needed({}, stored(), users('owner')), []);
+      assert.deepEqual(
+        needed({}, stored({ authorIds: ['owner', 'editor'] }), users('owner', 'editor')),
+        [],
+      );
+    });
+
+    it('is needed to add, remove or reorder authors', function () {
+      const from = stored({ authorIds: ['owner', 'editor'] });
+
+      for (const sent of [
+        users('owner'),
+        users('editor', 'owner'),
+        users('owner', 'editor', 'x'),
+      ]) {
+        assert.deepEqual(needed({}, from, sent), ['post:set_authors']);
+      }
+      assert.deepEqual(needed({}, from, []), ['post:set_authors']);
+    });
+
+    it('is needed to name anyone on a new post when no staff user is acting', function () {
+      assert.deepEqual(needed({}, stored({ authorIds: [] }), users('owner')), ['post:set_authors']);
+      assert.deepEqual(needed({}, stored({ authorIds: [] })), []);
+    });
+
+    it('is needed to name an author who is no staff user', function () {
+      assert.deepEqual(needed({}, stored(), [{ id: null, by: 'slug' }]), ['post:set_authors']);
+    });
+  });
+
+  describe('postWriteLimits', function () {
+    const write =
+      (attrs: PostWrite['attrs'], authors?: readonly NamedAuthor[], from: PostState = stored()) =>
+      async () => ({ attrs, from, authors, changesPublishedAt: false });
+    const publish = write({ status: 'published' });
+    const allowed = { excludedAttrs: [] };
 
     it('refuses an app that lacks a finer scope the write needs, naming it', async function () {
-      const refusal = await postWriteRefusal(app('post:edit'), publish);
+      const { refusal } = await postWriteLimits(app('post:edit'), publish);
 
-      assert.equal(refusal?.code, 'APP_SCOPE_REQUIRED');
+      assert.equal((refusal as { code?: string }).code, 'APP_SCOPE_REQUIRED');
       assert.equal(refusal?.message, 'This app was not approved for the post:set_status scope');
     });
 
     it('names the first finer scope an app lacks', async function () {
-      const refusal = await postWriteRefusal(app('post:edit', 'post:set_status'), async () =>
-        write({ status: 'published', newsletter: 'weekly' }, stored()),
+      const { refusal } = await postWriteLimits(
+        app('post:edit', 'post:set_status'),
+        write({ status: 'published', newsletter: 'weekly', visibility: 'paid' }),
       );
 
       assert.equal(
@@ -208,33 +279,103 @@ describe('Scopes of a post write', function () {
     });
 
     it('allows an app that holds the finer scope, by name or under post:*', async function () {
-      assert.equal(await postWriteRefusal(app('post:edit', 'post:set_status'), publish), undefined);
-      assert.equal(await postWriteRefusal(app('post:*'), publish), undefined);
+      assert.deepEqual(
+        await postWriteLimits(app('post:edit', 'post:set_status'), publish),
+        allowed,
+      );
+      assert.deepEqual(await postWriteLimits(app('post:*'), publish), allowed);
     });
 
     it('allows an app a write that needs no finer scope', async function () {
-      assert.equal(
-        await postWriteRefusal(app('post:edit'), async () => write({}, stored())),
-        undefined,
-      );
-      assert.equal(await postWriteRefusal(app('post:add'), async () => write({})), undefined);
+      assert.deepEqual(await postWriteLimits(app('post:edit'), write({})), allowed);
     });
 
-    it('allows a principal with no scopes to limit it, without describing the write', async function () {
-      const undescribed = async () => assert.fail('described the write');
+    it('has no limits for a principal with no scopes, without reading the post', async function () {
+      const unread = async () => assert.fail('read the stored post');
 
-      assert.equal(await postWriteRefusal(staff, undescribed), undefined);
-      assert.equal(await postWriteRefusal(undefined, undescribed), undefined);
-      assert.equal(await postWriteRefusal(null, undescribed), undefined);
+      assert.deepEqual(await postWriteLimits(staff, unread), allowed);
+      assert.deepEqual(await postWriteLimits(undefined, unread), allowed);
+      assert.deepEqual(await postWriteLimits(null, unread), allowed);
     });
 
     it('gives a scoped principal that is no app the generic refusal', async function () {
       const scoped = { ...staff, scopes: ['post:edit'] } as Principal;
 
-      const refusal = await postWriteRefusal(scoped, publish);
+      const { refusal } = await postWriteLimits(scoped, publish);
 
-      assert.equal(refusal?.errorType, 'NoPermissionError');
-      assert.equal(refusal?.code, null);
+      assert.equal((refusal as { errorType?: string }).errorType, 'NoPermissionError');
+      assert.equal((refusal as { code?: string }).code, null);
+    });
+
+    it('leaves out the tiers of a post whose visibility is not tiers, without post:set_access', async function () {
+      const idle = write({ tiers: [{ id: 'gold' }] });
+
+      assert.deepEqual(await postWriteLimits(app('post:edit'), idle), { excludedAttrs: ['tiers'] });
+      assert.deepEqual(await postWriteLimits(app('post:edit', 'post:set_access'), idle), allowed);
+    });
+
+    it('keeps the tiers of a post only some tiers can read', async function () {
+      const from = stored({ visibility: 'tiers', tierIds: ['gold'] });
+
+      assert.deepEqual(
+        await postWriteLimits(
+          app('post:edit'),
+          write({ tiers: [{ id: 'gold' }] }, undefined, from),
+        ),
+        allowed,
+      );
+    });
+
+    describe('authors', function () {
+      const all = app('post:edit', 'post:set_authors');
+      const invalid = async (principal: Principal, author: NamedAuthor) => {
+        const { refusal } = await postWriteLimits(principal, write({}, [author]));
+        return [(refusal as { errorType?: string } | undefined)?.errorType, refusal?.message];
+      };
+
+      it('are refused when one is named by email or by nothing, whoever it matches', async function () {
+        for (const author of [
+          { id: null, by: null },
+          { id: null, by: 'email' },
+          { id: 'owner', by: 'email' },
+        ] as const) {
+          for (const principal of [all, app('post:edit')]) {
+            assert.deepEqual(await invalid(principal, author), [
+              'ValidationError',
+              'Name each author by `id` or `slug`.',
+            ]);
+          }
+        }
+      });
+
+      it('are refused when one is no staff user', async function () {
+        assert.deepEqual(await invalid(all, { id: null, by: 'id' }), [
+          'ValidationError',
+          'No staff user has the `id` or `slug` an author is named by.',
+        ]);
+      });
+
+      it('are refused for the scope first, when the principal lacks post:set_authors', async function () {
+        const [, message] = await invalid(app('post:edit'), { id: null, by: 'id' });
+
+        assert.equal(message, 'This app was not approved for the post:set_authors scope');
+      });
+
+      it('can be named by email by a principal that reads staff emails', async function () {
+        const reader = {
+          ...staff,
+          scopes: ['post:edit', 'post:set_authors', 'user:read_private'],
+        } as Principal;
+
+        assert.deepEqual(await invalid(reader, { id: 'editor', by: 'email' }), [
+          undefined,
+          undefined,
+        ]);
+        assert.deepEqual(await invalid(reader, { id: null, by: 'email' }), [
+          'ValidationError',
+          'No staff user has the `id` or `slug` an author is named by.',
+        ]);
+      });
     });
   });
 });
