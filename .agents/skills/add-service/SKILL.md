@@ -129,11 +129,7 @@ attempt followed by a successful retry. The
 [testing guide](../../../docs/contributing/testing.md#run-focused-tests)
 explains the focused commands.
 
-A new service has no inventory entry. The one exception: if the root declares
-`extras`, catalogue each one in the `followUps` section of
-`ghost/core/server/services/legacy-service-inventory.yaml`, as the
-[standard root contract](../../../ghost/core/server/services/README.md#standard-root-contract)
-describes. The inventory test compares the names.
+A new service has no inventory entry.
 
 Run from the repository root:
 
@@ -149,7 +145,7 @@ pnpm check
 `pnpm lint:oxlint` applies `ghost/service-root-shape` to the root and
 `ghost/boot-awaits-service-init` to `boot.js`.
 `pnpm lint:boundaries` checks the implementation's imports. The inventory test
-checks the directory has an `index.ts` root and that extras match the catalogue.
+checks the directory has an `index.ts` root.
 
 Commit with the repository commit skill, then run on the committed result:
 

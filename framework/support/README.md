@@ -365,29 +365,6 @@ cleanup task. Hooks run with no deadline of their own. A root without hooks
 has a `stop()` that does nothing. Background job registration is not a hook
 `defineService` provides.
 
-#### Transitional extras
-
-See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code) for when to remove these helpers.
-
-An optional third argument preserves helpers that still accompany a service
-root:
-
-```ts
-const example = defineService('Example', createService, { isAvailable });
-example.extras.isAvailable();
-```
-
-The supplied object and its member types are retained. Without that argument
-the root exposes only `init`, `stop` and `service`. The helper never invokes
-extras or assigns them lifecycle meaning. They do not change readiness,
-initialization retries or resource ownership; each caller must respect the
-extra's documented timing.
-
-This is a temporary migration interface. The
-[services guide](../../ghost/core/server/services/README.md#standard-root-contract)
-describes how to catalogue extras while their eventual ownership is
-established.
-
 ## Develop
 
 This is a workspace package in the Ghost monorepo. From the package directory:
