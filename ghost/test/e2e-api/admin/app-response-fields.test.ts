@@ -9,6 +9,8 @@ import {
   newsletters,
   pages,
   posts,
+  site,
+  slugs,
   tags,
   tiers,
 } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
@@ -86,6 +88,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
   it('returns tags as the Admin API tag record', async function () {
     const body = await getAs(['tag:browse'], 'tags/?include=count.posts');
 
+    assert(body.tags.length > 0);
     tags.responsesFor({ include: ['count.posts'] }).browse.parse(body);
   });
 
@@ -117,9 +120,15 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
       `posts/${added.posts[0].id}/?include=tiers`,
     );
 
+    // Strict, so it fails on a price ID and on any field of the tier that is missing
+    const withoutPriceIds = contentTiers.postTierRecord.omit({
+      monthly_price_id: true,
+      yearly_price_id: true,
+    });
+
     assert.equal(body.posts[0].tiers.length, 1);
     for (const tier of body.posts[0].tiers) {
-      assert(!('monthly_price_id' in tier) && !('yearly_price_id' in tier));
+      withoutPriceIds.parse(tier);
     }
   });
 
@@ -137,6 +146,14 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     const { id } = await knex()('newsletters').first('id');
 
     newsletters.responses.read.parse(await getAs(['newsletter:read'], `newsletters/${id}/`));
+  });
+
+  it('returns a generated slug as the slug record', async function () {
+    slugs.responses.generate.parse(await getAs(['slug:generate'], 'slugs/post/a post title/'));
+  });
+
+  it('returns the site as the site record', async function () {
+    site.responses.read.parse(await getAs([], 'site/'));
   });
 
   it("returns a post's authors as public author records and its tags as Admin API tag records", async function () {
