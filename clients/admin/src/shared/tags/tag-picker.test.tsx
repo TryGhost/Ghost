@@ -4,14 +4,32 @@ import { TagPicker } from './tag-picker';
 
 const tag = (id: string, name: string) => ({ id, name, slug: id, visibility: 'public' });
 
-const browse = vi.hoisted(() => ({ fetchNextPage: vi.fn(), prefixFetching: false }));
+const browse = vi.hoisted(() => ({
+  fetchNextPage: vi.fn(),
+  prefixFetching: false,
+  containsPending: false,
+  containsTags: null as null | Array<{
+    id: string;
+    name: string;
+    slug: string;
+    visibility: string;
+  }>,
+}));
 
 vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
   useBrowseTags: ({ searchParams }: { searchParams: { filter?: string } }) => {
     // A site where the first page of names containing "news" runs out before "News".
     if (searchParams.filter === "tags.name:~'news'") {
+      if (browse.containsPending) {
+        return { data: undefined, isFetching: true };
+      }
       return {
-        data: { tags: [tag('ace', 'ACE Newspaper Awards'), tag('alder', 'Aldershot News')] },
+        data: {
+          tags: browse.containsTags ?? [
+            tag('ace', 'ACE Newspaper Awards'),
+            tag('alder', 'Aldershot News'),
+          ],
+        },
         hasNextPage: true,
         fetchNextPage: browse.fetchNextPage,
       };
@@ -48,7 +66,7 @@ function renderPicker() {
   const onAdd = vi.fn();
   const onRemove = vi.fn();
   const onSearchChange = vi.fn();
-  render(
+  const ui = () => (
     <>
       <TagPicker
         inputLabel="Tags"
@@ -58,11 +76,12 @@ function renderPicker() {
         onSearchChange={onSearchChange}
       />
       <button type="button">Outside</button>
-    </>,
+    </>
   );
+  const { rerender } = render(ui());
   const input = screen.getByRole('combobox');
   fireEvent.click(input);
-  return { input, onAdd, onRemove, onSearchChange };
+  return { input, onAdd, onRemove, onSearchChange, rerender: () => rerender(ui()) };
 }
 
 describe('TagPicker composition', () => {
@@ -126,6 +145,29 @@ describe('TagPicker search', () => {
       await waitFor(() => expect(browse.fetchNextPage).toHaveBeenCalled());
     } finally {
       browse.prefixFetching = false;
+    }
+  });
+
+  it('pages when the contains search lands after the prefix search with no new rows', async () => {
+    browse.containsPending = true;
+    browse.containsTags = [tag('news', 'News'), tag('newsletter', 'Newsletter')];
+    browse.fetchNextPage.mockClear();
+    try {
+      const { input, rerender } = renderPicker();
+      fireEvent.change(input, { target: { value: 'news' } });
+      // Past the search debounce, so the prefix search has answered.
+      await new Promise((resolve) => {
+        setTimeout(resolve, 400);
+      });
+      expect(browse.fetchNextPage).not.toHaveBeenCalled();
+
+      browse.containsPending = false;
+      rerender();
+
+      await waitFor(() => expect(browse.fetchNextPage).toHaveBeenCalled());
+    } finally {
+      browse.containsPending = false;
+      browse.containsTags = null;
     }
   });
 });

@@ -98,7 +98,13 @@ export function TagPicker({
       filter: `tags.name:~^${escapeNqlString(debouncedTerm)}`,
     },
   });
-  const tags = rankTags([...(prefixData?.tags ?? []), ...(data?.tags ?? [])], debouncedTerm);
+  // The picker checks whether to page only when its row count changes, so the
+  // prefix rows wait for the contains page: shown first, they could leave the
+  // count unchanged when that page lands and paging would never start.
+  const tags = rankTags(
+    [...(data ? (prefixData?.tags ?? []) : []), ...(data?.tags ?? [])],
+    debouncedTerm,
+  );
   // Paging waits only for the list it pages: the prefix page can land later and,
   // adding no new rows, would never prompt the picker to check its end again.
   const containsSettled = !isFetching && term === debouncedTerm;
