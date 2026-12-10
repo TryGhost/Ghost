@@ -194,6 +194,33 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     assert.equal(withStats.email_subject, owner.email_subject);
   });
 
+  for (const [resource, scope, link, column] of [
+    ['tags', 'tag:browse', 'posts_tags', 'tag_id'],
+    ['users', 'user:browse', 'posts_authors', 'author_id'],
+  ] as const) {
+    it(`counts only the published posts of ${resource} for an app without post:browse`, async function () {
+      const path = `${resource}/?limit=all&include=count.posts`;
+      const counts = (items: Resource[]) =>
+        items.map(({ id, count }) => [id, (count as { posts: number }).posts]);
+      const published = async (id: string) => {
+        const [row] = await knex()('posts')
+          .join(link, 'posts.id', `${link}.post_id`)
+          .where({ [`${link}.${column}`]: id, 'posts.type': 'post', 'posts.status': 'published' })
+          .countDistinct({ count: 'posts.id' });
+        return Number(row.count);
+      };
+
+      const owner: Resource[] = (await getAsOwner(path))[resource];
+      const withBrowse: Resource[] = (await getAs([scope, 'post:browse'], path))[resource];
+      const withoutBrowse: Resource[] = (await getAs([scope], path))[resource];
+      const expected = await Promise.all(owner.map(async ({ id }) => [id, await published(id)]));
+
+      assert.deepEqual(counts(withBrowse), counts(owner));
+      assert.deepEqual(counts(withoutBrowse), expected);
+      assert.notDeepEqual(expected, counts(owner), 'The fixtures include a draft or a page');
+    });
+  }
+
   it("returns a newsletter's member counts only to an app with post:read_stats", async function () {
     const path = `newsletters/?include=${newsletters.INCLUDES}`;
     const withoutScope = (await getAs(['newsletter:browse'], path)).newsletters;

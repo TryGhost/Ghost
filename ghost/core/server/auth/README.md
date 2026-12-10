@@ -89,6 +89,10 @@ user on a post, a reader without `user:read` receives only the user's `id`,
 unlimited scopes, so they have `user:read_private`. It is not in the app scope
 registry, so no app can have it.
 
+The count of a tag's or a staff user's posts, `count.posts`, covers drafts,
+scheduled posts and pages. A scoped principal without `post:browse` receives
+the count of published posts instead, as the Content API returns it.
+
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.
 
