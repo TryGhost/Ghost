@@ -8,7 +8,7 @@ Object {
   "content-type": "text/html; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": "W/\\"8-ZRAf8oNBS3Bjb/SU2GYZCmbtmXg\\"",
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -21,7 +21,7 @@ Object {
   "content-type": "text/html; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": "W/\\"8-ZRAf8oNBS3Bjb/SU2GYZCmbtmXg\\"",
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -34,7 +34,7 @@ Object {
   "cache-control": "no-cache, private, no-store, must-revalidate, max-stale=0, post-check=0, pre-check=0",
   "content-length": "0",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin, Access-Control-Request-Headers",
+  "vary": "Origin, Access-Control-Request-Headers",
   "x-powered-by": "Express",
 }
 `;
@@ -47,7 +47,7 @@ Object {
   "cache-control": "public, max-age=0",
   "content-length": "0",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Access-Control-Request-Headers",
+  "vary": "Access-Control-Request-Headers",
   "x-powered-by": "Express",
 }
 `;
@@ -60,7 +60,7 @@ Object {
   "cache-control": "public, max-age=0",
   "content-length": "0",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Access-Control-Request-Headers",
+  "vary": "Access-Control-Request-Headers",
   "x-powered-by": "Express",
 }
 `;
@@ -73,7 +73,7 @@ Object {
   "cache-control": "public, max-age=0",
   "content-length": "0",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Access-Control-Request-Headers",
+  "vary": "Access-Control-Request-Headers",
   "x-powered-by": "Express",
 }
 `;
