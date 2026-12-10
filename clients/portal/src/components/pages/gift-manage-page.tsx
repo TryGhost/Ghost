@@ -39,7 +39,6 @@ export interface OpenGift {
   delivery_date: string | null;
   today: string;
   max_delivery_date: string;
-  supports_send_now?: boolean | undefined;
   sent_at: string | null;
   link: string | null;
   expires_at: string | null;
@@ -221,11 +220,6 @@ const GiftManageForm = ({
       changes.recipient_email = value;
     }
     if (date !== current.delivery_date) {
-      // Older Core interprets a future date as Send now if it becomes today.
-      if (current.supports_send_now !== true) {
-        setErrors({ date: t('The site does not support changing the delivery date yet.') });
-        return;
-      }
       changes.delivery_date = date;
       if (sendsNow) {
         changes.send_now = true;

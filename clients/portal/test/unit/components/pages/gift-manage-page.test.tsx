@@ -5,7 +5,6 @@ import { testSite } from '../../../../src/utils/fixtures';
 const scheduledGift: OpenGift = {
   id: 'gift_1',
   state: 'scheduled',
-  supports_send_now: true,
   tier_name: 'Supporter',
   cadence: 'year',
   duration: 1,
@@ -320,36 +319,4 @@ test('leaves Copy available and explains manual copying when clipboard access fa
   );
   expect(queryByRole('button', { name: 'Copied' })).not.toBeInTheDocument();
   expect(getByRole('button', { name: 'Copy' })).toBeEnabled();
-});
-
-test('does not send a date change to a Core that has no explicit send-now support', async () => {
-  const { container, getByRole, findByText, updateDelivery } = setup({
-    gift: { ...scheduledGift, supports_send_now: undefined },
-    timezone: 'Europe/London',
-  });
-  const dateInput = container.querySelector('#gift-delivery-date') as HTMLInputElement;
-  fireEvent.change(dateInput, { target: { value: '2026-12-26' } });
-  fireEvent.click(getByRole('button', { name: 'Save' }));
-  expect(
-    await findByText('The site does not support changing the delivery date yet.'),
-  ).toBeInTheDocument();
-  expect(updateDelivery).not.toHaveBeenCalled();
-});
-
-test('still saves an email-only change on older Core', async () => {
-  const { getByLabelText, getByRole, updateDelivery } = setup({
-    gift: { ...scheduledGift, supports_send_now: undefined },
-    timezone: 'Europe/London',
-  });
-  updateDelivery.mockResolvedValue({ gifts: [] });
-  fireEvent.change(getByLabelText("Recipient's email"), { target: { value: 'new@example.com' } });
-  fireEvent.click(getByRole('button', { name: 'Save' }));
-
-  await waitFor(() =>
-    expect(updateDelivery).toHaveBeenCalledWith({
-      id: 'gift_1',
-      key: 'signed-key',
-      changes: { recipient_email: 'new@example.com' },
-    }),
-  );
 });

@@ -243,7 +243,6 @@ describe('Portal API gift delivery details', () => {
     delivery_date: '2026-12-24',
     today: '2026-12-07',
     max_delivery_date: '2027-12-01',
-    supports_send_now: true,
     sent_at: null,
     link: null,
     expires_at: '2027-12-24T23:59:59.000Z',

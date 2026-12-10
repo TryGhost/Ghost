@@ -76,7 +76,6 @@ export interface OpenGiftView {
   today: string;
   /** The latest day the gift can be sent: a year from its purchase. */
   max_delivery_date: string;
-  supports_send_now: true;
   status: BuyerGiftStatus;
   sent_at: string | null;
   /**
@@ -323,7 +322,6 @@ export class GiftBuyerService {
       today: localDateOf(Date.now(), zone),
       // The calendar's last day: a year from the purchase, not from today.
       max_delivery_date: this.latestDeliveryDay(gift.purchasedAt),
-      supports_send_now: true,
       status,
       sent_at: iso(delivery?.emailSentAt),
       link: state === 'scheduled' ? null : `${siteUrl}/gift/${gift.token}`,

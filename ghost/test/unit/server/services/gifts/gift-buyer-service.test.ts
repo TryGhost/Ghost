@@ -85,7 +85,6 @@ describe('GiftBuyerService', function () {
       delivery_date: '2026-04-01',
       today: '2026-03-01',
       max_delivery_date: '2027-02-15',
-      supports_send_now: true,
       status: 'purchased',
       sent_at: null,
       link: null,
