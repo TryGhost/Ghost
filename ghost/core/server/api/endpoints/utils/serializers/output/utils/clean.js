@@ -20,6 +20,8 @@ const tag = (attrs, frame) => {
 
   delete attrs.parent_id;
   delete attrs.parent;
+  // Loaded only to detach a tag's posts when it is deleted
+  delete attrs.posts;
 
   return attrs;
 };
