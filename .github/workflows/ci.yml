@@ -1373,7 +1373,7 @@ jobs:
   # (docs/plans/better-auth-migration.md §7). One Node leg: the engine, not the
   # runtime, is what differs from job_acceptance-tests. Collecting coverage turns
   # strict mode off (test/utils/strict-mode.ts), so the strict leg always runs
-  # and pushes add a coverage leg.
+  # and, where coverage is enabled, pushes add a coverage leg.
   job_better-auth-tests:
     runs-on: ${{ (github.repository_owner == 'TryGhost' && github.repository != 'TryGhost/Ghost') && 'ubuntu-latest-4-cores' || 'ubuntu-latest' }}
     needs: [job_setup]
