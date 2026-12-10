@@ -94,10 +94,16 @@ const getStringAtPath = (maybeObj: unknown, path: Iterable<PropertyKey>): null |
   return typeof current === 'string' ? current : null;
 };
 
-/** A limit service holding only the uploads limit, or null when the host's limit is invalid. */
+/** A limit service holding only the uploads limit, or null when the server is left to decide. */
 const createUploadsLimitService = (
   limit: NonNullable<HostLimits['uploads']>,
 ): LimitService | null => {
+  // A server older than the strict rules does not load a limit whose host entry sets an empty
+  // `currentCountQuery`, so it allows every upload. Admin cannot tell which rules the server
+  // applies, so it sends such a file and lets the server decide.
+  if ('currentCountQuery' in limit && !limit.currentCountQuery) {
+    return null;
+  }
   // The same rules the server applies: an invalid limit is not loaded, so uploads are unlimited.
   const { limits } = parseHostLimits({ uploads: limit });
   if (!limits.uploads) {

@@ -195,6 +195,19 @@ describe('useLimiter', () => {
     ]);
   });
 
+  it('warns only about the limits the caller asked for', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    withHostSettings({
+      limits: { staff: { max: 'two' }, customIntegrations: { disabled: 'false' } },
+    });
+
+    renderHook(() => useLimiter({ limits: ['customIntegrations'] }));
+
+    expect(warn.mock.calls.map(([, problem]) => (problem as { code: string }).code)).toEqual([
+      'disabled-coerced',
+    ]);
+  });
+
   it('reads the staff lists for every limit by default', () => {
     withHostSettings({ limits: { staff: { max: 5 } } });
 

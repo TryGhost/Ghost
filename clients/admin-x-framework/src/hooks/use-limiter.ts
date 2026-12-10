@@ -100,8 +100,11 @@ export const useLimiter = ({ limits: wanted, requestOptions }: UseLimiterOptions
     } = parseHostLimits(config.hostSettings.limits, {
       subscription: config.hostSettings.subscription,
     });
+    // Only problems with the limits this caller asked for, so each screen warns about its own.
     for (const problem of problems) {
-      console.warn(HOST_LIMIT_CONFIG_WARNING, problem); // eslint-disable-line no-console
+      if (!wanted || problem.limit === undefined || wanted.includes(problem.limit)) {
+        console.warn(HOST_LIMIT_CONFIG_WARNING, problem); // eslint-disable-line no-console
+      }
     }
 
     const limits = Object.fromEntries(

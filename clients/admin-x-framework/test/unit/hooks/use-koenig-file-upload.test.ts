@@ -477,6 +477,21 @@ describe('useKoenigFileUpload', () => {
       );
     });
 
+    it('sends a file over a limit that an older server does not load, and accepts its success', async () => {
+      // Servers before the strict rules do not load a limit with an empty count query, so they
+      // accept any size. Servers with the rules ignore the field and refuse with a 403.
+      withUploadsLimit({ ...UPLOADS_LIMIT, currentCountQuery: null });
+      const { result } = renderHook(() => useKoenigFileUpload('file'));
+
+      const uploadResult = await act(
+        async () => await result.current.upload([makeFileOfSize('archive.zip', 5 * MB + 1)]),
+      );
+
+      expect(posted()).toBe(true);
+      expect(uploadResult).not.toBeNull();
+      expect(result.current.errors).toHaveLength(0);
+    });
+
     it('checks a limit written as digits as that number', async () => {
       withUploadsLimit({ ...UPLOADS_LIMIT, max: '5000000' });
       const { result } = renderHook(() => useKoenigFileUpload('file'));
