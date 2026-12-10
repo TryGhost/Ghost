@@ -18,7 +18,7 @@ const role = z.strictObject({
   updated_at: datetime,
 });
 
-/** A staff user as the Admin API returns them: the Content API's author and more. */
+/** A staff user as the Admin API returns them: the Content API's author plus private details. */
 export const record = authors.record.extend({
   email: z.string(),
   status: z.string(),

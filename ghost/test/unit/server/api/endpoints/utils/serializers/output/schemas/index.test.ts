@@ -45,7 +45,7 @@ const user = () => ({
 
 describe('Unit: endpoints/utils/serializers/output/schemas', function () {
   describe('responseSchema', function () {
-    it('keeps the user fields each reader receives under every key that holds users', function () {
+    it('keeps the user fields each reader receives under every key that contains users', function () {
       for (const [reader, kept] of [
         [content, ['id', 'name']],
         [admin, ['id', 'name', 'email']],
@@ -151,7 +151,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
         {
           tags: [],
           api_keys: [{ secret: 'x' }],
-          // An email batch's error_data holds the whole send request, recipients included
+          // An email batch's error_data contains the whole send request, recipients included
           batches: [{ error_data: 'x' }],
           meta: { pagination: { page: 1 } },
         },

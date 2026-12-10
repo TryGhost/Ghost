@@ -45,7 +45,7 @@ export const record = contentNewsletters.record.extend({
 /** How many members a newsletter has, and how many of them are active. */
 export const memberCounts = z.strictObject({ members: count, active_members: count });
 
-/** The newsletter record returned for the given `include`, with a count for each count asked for. */
+/** The newsletter record returned for the given `include`. `count` has each count it names. */
 export const recordFor = (include: readonly string[]) => {
   const counts = include.filter((name) => name.startsWith('count.'));
 
@@ -62,7 +62,7 @@ export const recordFor = (include: readonly string[]) => {
   });
 };
 
-/** What a write did beyond saving the newsletter: members opted in, and emails sent to verify. */
+/** The `meta` of a write response: members opted in, and verification emails sent. */
 export const writeMeta = z.strictObject({
   opted_in_member_count: count.optional(),
   sent_email_verification: z.array(z.string()).optional(),

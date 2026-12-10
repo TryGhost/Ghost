@@ -11,20 +11,17 @@ import { postTierGroups } from './tiers';
 import { userGroups } from './users';
 
 /**
- * The scope groups of a post revision. Its author has the same groups as a post's author, nested
- * under `author`, so a scope unlocks the same author fields on a revision as on the post.
+ * Returns a post revision with its author. The author follows the same scope rules as a post's
+ * author, but never has `url`.
  */
-function revisionGroups(reader: Reader): ScopeGroups {
+function revisionSchema(reader: Reader): z.ZodObject {
   const user = userGroups(reader);
-  const { author: authorRecord } = adminPosts.revisionRelationFields({ author: user.always });
-  const author = asPostRelation({ always: authorRecord, scopes: user.scopes }, 'user:read');
+  const { author } = adminPosts.revisionRelationFields({ author: user.always });
+  const authorGroups = asPostRelation({ always: author, scopes: user.scopes }, 'user:read');
   // Report-only for an unlimited reader, like the post. The author stays enforced.
   const revision = enforcedForScoped(reader, adminPosts.revisionRecord);
 
-  return {
-    always: revision.extend({ author: author.always }),
-    scopes: _.mapValues(author.scopes, (fields) => ({ author: z.strictObject(fields) })),
-  };
+  return revision.extend({ author: schemaFor(reader, authorGroups) });
 }
 
 /** Returns the post's relations for `api`, each with the fields the reader's scopes unlock. */
@@ -35,9 +32,11 @@ function relationsFor(reader: Reader, api: Reader['api']): Record<string, z.ZodT
     tier: asPostRelation(postTierGroups(reader), 'product:read'),
     newsletter: asPostRelation(newsletterGroups(reader), 'newsletter:read'),
     email: emailGroups(reader),
-    revision: revisionGroups(reader),
   };
-  const records = _.mapValues(related, (groups) => schemaFor(reader, groups));
+  const records = {
+    ..._.mapValues(related, (groups) => schemaFor(reader, groups)),
+    revision: revisionSchema(reader),
+  };
 
   return api === 'content'
     ? contentPosts.relationFields(records)
