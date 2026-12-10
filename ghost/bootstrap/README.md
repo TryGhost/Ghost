@@ -143,6 +143,18 @@ and otherwise at or above the working directory. When Ghost
 starts from `ghost/` or from an install whose `current` link points at it,
 that is the same `loggingrc.js`.
 
+## Prometheus client
+
+[`prometheus.ts`](prometheus.ts) builds Ghost's Prometheus client from
+`@tryghost/prometheus-metrics` directly; Foundation has no factory for it.
+`providePrometheusClient()` returns `null` unless `prometheus:enabled` is set.
+When it is, it builds the client from `prometheus:pushgateway` and starts it
+the first time it is called, and returns the same client on every later call
+in the process. `core/boot.js` calls it through `composition` in step 1,
+passes the client to email analytics through `initServices`, instruments Knex
+with it after `initCore` and stops it when the server shuts down. `site` has no
+key for it.
+
 ## Adapters
 
 [`adapters/`](adapters/index.ts) composes Ghost's adapter manager.
