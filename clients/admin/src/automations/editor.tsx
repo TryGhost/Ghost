@@ -625,6 +625,7 @@ const AutomationEditorContent: React.FC<{
         open={isConfirmPublishAlertOpen || isConfirmUnpublishAlertOpen}
         status={isConfirmUnpublishAlertOpen ? 'inactive' : 'active'}
         triggerLabel={selectedLabelId ? { id: selectedLabelId, name: labelName } : undefined}
+        triggerSegmentId={draft && getTriggerSegmentId(draft.trigger_rules)}
         onConfirm={() => void save(isConfirmUnpublishAlertOpen ? 'inactive' : 'active')}
         onOpenChange={
           isConfirmUnpublishAlertOpen ? onConfirmUnpublishOpenChange : onConfirmPublishOpenChange
