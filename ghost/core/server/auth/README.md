@@ -106,10 +106,16 @@ none of them:
 | The status: publishing, scheduling, unpublishing                                   | `post:set_status`      |
 | The date of a scheduled post                                                       | `post:set_status`      |
 | Whether a scheduled post goes out by email only                                    | `post:set_status`      |
-| A new post that is anything but a draft                                            | `post:set_status`      |
 | A newsletter or audience it names, as a query option, whatever else the write does | `post:send_newsletter` |
 | Publishing, scheduling or rescheduling a post with a newsletter                    | `post:send_newsletter` |
 | Whether the post goes out by email only                                            | `post:send_newsletter` |
+| The visibility, or the tiers while the visibility is `tiers`                       | `post:set_access`      |
+| The authors, or their order                                                        | `post:set_authors`     |
+
+A new post is compared with what Ghost creates when the request says nothing
+more: a draft by the acting staff user, with the site's default visibility. So
+a new post needs `post:set_status` to be anything but a draft, and
+`post:set_authors` to name anyone else.
 
 A post that has a newsletter is emailed when it is published, so the write
 that publishes or schedules it needs `post:send_newsletter` even when the
@@ -119,6 +125,18 @@ publishing lets the first go out and sends the second again.
 
 An email-only post is sent and never put on the site, so changing that on a
 scheduled post needs `post:set_status` as well as `post:send_newsletter`.
+
+A post's tiers only count while its visibility is `tiers`, so tiers sent for
+any other post are no change of access. They are left out of the write unless
+the principal holds `post:set_access`. A post whose stored visibility is a
+filter, such as `product:gold`, is read as `tiers` with the tiers the filter
+names, so sending that back replaces the filter and needs `post:set_access`.
+
+A scoped principal names authors by `id` or `slug`. Ghost answers `422` for an
+author named by email, whoever the address belongs to, unless the principal
+holds `user:read_private`. An author that matches no staff user is a change
+of authors, so the write needs `post:set_authors`; with it, Ghost answers `422`
+where an unscoped write falls back to the Owner.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.
