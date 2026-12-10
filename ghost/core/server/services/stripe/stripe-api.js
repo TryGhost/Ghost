@@ -1247,6 +1247,7 @@ module.exports = class StripeAPI {
    * @param {string} price - The ID of the new Price
    * @param {object} [options={}] - Additional data to set on the subscription object
    * @param {('always_invoice'|'create_prorations'|'none')} [options.prorationBehavior='always_invoice'] - The proration behavior to use. See [Stripe docs](https://docs.stripe.com/api/subscriptions/update#update_subscription-proration_behavior) for more info
+   * @param {('pending_if_incomplete'|'error_if_incomplete')} [options.paymentBehavior]
    * @param {string} [options.cancellationReason=null] - The user defined cancellation reason
    *
    * @returns {Promise<ISubscription>}
@@ -1261,10 +1262,14 @@ module.exports = class StripeAPI {
           price,
         },
       ],
-      cancel_at_period_end: false,
-      metadata: {
-        cancellation_reason: options.cancellationReason ?? null,
-      },
+      ...(options.paymentBehavior && { payment_behavior: options.paymentBehavior }),
+      // Stripe only accepts a subset of subscription fields on pending updates.
+      ...(options.paymentBehavior === 'pending_if_incomplete'
+        ? { expand: ['latest_invoice.payment_intent'] }
+        : {
+            cancel_at_period_end: false,
+            metadata: { cancellation_reason: options.cancellationReason ?? null },
+          }),
     });
     return subscription;
   }

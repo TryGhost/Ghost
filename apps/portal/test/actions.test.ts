@@ -854,6 +854,63 @@ describe('updateSubscription action', () => {
     expect(result.action).toBe('updateSubscription:success');
   });
 
+  test.each(['applied', 'abandoned', 'still pending'])(
+    'handles a bank challenge: %s',
+    async (outcome) => {
+      vi.useFakeTimers();
+      const handleNextAction = vi
+        .fn()
+        .mockResolvedValue(outcome === 'abandoned' ? { error: {} } : {});
+      vi.stubGlobal(
+        'Stripe',
+        vi.fn(() => ({ handleNextAction })),
+      );
+      const updateSubscription = vi.fn().mockResolvedValue({
+        status: 200,
+        json: async () => ({
+          status: 'requires_action',
+          clientSecret: 'fixture_secret',
+          publicKey: 'pk_test_fixture',
+          priceId: 'price_new',
+        }),
+      });
+      const member = (id: string) => ({
+        paid: true,
+        subscriptions: [{ id: 'sub_123', price: { id } }],
+      });
+      const sessionData = vi
+        .fn()
+        .mockResolvedValue(member(outcome === 'applied' ? 'price_new' : 'price_old'))
+        .mockResolvedValueOnce(member('price_old'));
+      try {
+        const result = ActionHandler({
+          action: 'updateSubscription',
+          data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123' },
+          state: { site: { products: [] } },
+          api: { member: { updateSubscription, sessionData } },
+        });
+        await vi.runAllTimersAsync();
+        expect((await result).action).toBe(
+          {
+            applied: 'updateSubscription:success',
+            abandoned: 'updateSubscription:failed',
+            'still pending': 'updateSubscription:pending',
+          }[outcome],
+        );
+        expect(handleNextAction).toHaveBeenCalledWith({ clientSecret: 'fixture_secret' });
+        expect(updateSubscription).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ handlePayment: true }),
+        );
+        expect(sessionData).toHaveBeenCalledTimes(
+          { applied: 2, abandoned: 0, 'still pending': 6 }[outcome],
+        );
+      } finally {
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+      }
+    },
+  );
+
   const SHIPPING = [
     {
       name: 'shipping',

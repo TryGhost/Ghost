@@ -10,12 +10,14 @@ import {
   getMemberEmail,
   getMemberName,
   getProductCadenceFromPrice,
+  getSubscriptionFromId,
   removePortalLinkFromUrl,
   getRefDomain,
 } from './utils/helpers';
 import { refusedInput } from './utils/custom-fields';
 import { refusedAnswer } from './utils/tier-requirements';
 import { t } from './utils/i18n';
+import { verifyUpgradePayment } from './utils/stripe-payment';
 import { clearGiftFormState } from './components/pages/gift/form-state';
 import { restoreGiftEntryRoute } from './components/pages/gift/navigation';
 
@@ -505,7 +507,7 @@ async function updateSubscription({ data, state, api }) {
 
     // The answers to what the new tier requires ride along, checked before the plan changes, so
     // a member whose answers are refused stays on their plan to correct them.
-    await api.member.updateSubscription({
+    const response = await api.member.updateSubscription({
       planName: plan,
       tierId,
       cadence,
@@ -513,8 +515,57 @@ async function updateSubscription({ data, state, api }) {
       cancelAtPeriodEnd,
       planId: planId,
       answers,
+      // Trial conversion takes a separate payment when Ghost ends the trial.
+      handlePayment:
+        Boolean(planId) &&
+        getSubscriptionFromId({ member: state.member, subscriptionId })?.status !== 'trialing',
     });
-    const member = await api.member.sessionData();
+
+    let member;
+    if (response?.status === 200) {
+      const payment = await response.json();
+      if (
+        payment.status !== 'requires_action' ||
+        !payment.clientSecret ||
+        !payment.publicKey ||
+        !payment.priceId
+      ) {
+        throw new Error('Unexpected subscription update response');
+      }
+      await verifyUpgradePayment(payment);
+      // Stripe can finish the challenge before the subscription webhook arrives in Ghost.
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        if (attempt > 0) {
+          await new Promise((resolve) => {
+            setTimeout(resolve, 1000);
+          });
+        }
+        member = await api.member.sessionData();
+        if (
+          member &&
+          getSubscriptionFromId({ member, subscriptionId })?.price?.id === payment.priceId
+        ) {
+          break;
+        }
+      }
+      if (
+        !member ||
+        getSubscriptionFromId({ member, subscriptionId })?.price?.id !== payment.priceId
+      ) {
+        return {
+          action: 'updateSubscription:pending',
+          popupNotification: createPopupNotification({
+            type: 'updateSubscription:pending',
+            autoHide: false,
+            closeable: true,
+            state,
+            message: t('Your plan change is still pending. Check your account again in a moment.'),
+          }),
+        };
+      }
+    } else {
+      member = await api.member.sessionData();
+    }
     const action = 'updateSubscription:success';
     return {
       action,

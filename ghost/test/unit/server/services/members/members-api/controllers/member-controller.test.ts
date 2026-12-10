@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import sinon from 'sinon';
 // @ts-expect-error This module lacks type definitions.
 import MemberController from '../../../../../../../core/server/services/members/members-api/controllers/member-controller';
@@ -92,6 +93,51 @@ describe('MemberController', function () {
       await controller.updateSubscription(req, res);
 
       memberRepository.updateSubscription.verify();
+    });
+
+    it('returns a non-cacheable payment action for an opted-in plan change', async function () {
+      const payment = {
+        status: 'requires_action',
+        clientSecret: 'fixture_secret',
+        publicKey: 'pk_test_fixture',
+        priceId: 'price_next',
+      };
+      const updateSubscription = sinon.stub().resolves(payment);
+      const controller = new MemberController({
+        tracking,
+        memberRepository: { updateSubscription },
+        tokenService: { decodeToken: sinon.fake.resolves({ sub: 'member@example.com' }) },
+        tiersService: { api: { read: sinon.fake.resolves({ status: 'active' }) } },
+        paymentsService: { getPriceForTierCadence: sinon.fake.resolves({ id: 'price_next' }) },
+      });
+      const res = { writeHead: sinon.spy(), end: sinon.spy() };
+
+      await controller.updateSubscription(
+        {
+          body: {
+            identity: 'fixture',
+            tierId: 'tier_next',
+            cadence: 'month',
+            handle_payment: true,
+          },
+          params: { id: 'sub_fixture' },
+        },
+        res,
+      );
+
+      sinon.assert.calledOnceWithExactly(updateSubscription, {
+        email: 'member@example.com',
+        subscription: {
+          subscription_id: 'sub_fixture',
+          price: 'price_next',
+          paymentBehavior: 'pending_if_incomplete',
+        },
+      });
+      sinon.assert.calledOnceWithExactly(res.writeHead, 200, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      });
+      assert.deepEqual(JSON.parse(res.end.firstCall.args[0]), payment);
     });
 
     it('Does not update a subscription plan via tierId/cadence branch if the Tier is not active', async function () {

@@ -602,6 +602,110 @@ describe('MemberRepository', function () {
     });
   });
 
+  describe('upgrade payment', function () {
+    const request = {
+      email: 'member@example.com',
+      subscription: {
+        subscription_id: 'sub_existing',
+        price: 'price_new',
+        paymentBehavior: 'pending_if_incomplete',
+      },
+    };
+    const old = {
+      id: 'sub_existing',
+      status: 'active',
+      collection_method: 'charge_automatically',
+      items: { data: [{ id: 'si_existing', price: { id: 'price_old' } }] },
+    };
+    const pending = (status) => ({
+      ...old,
+      pending_update: { subscription_items: [{ id: 'si_existing', price: { id: 'price_new' } }] },
+      latest_invoice: { payment_intent: { status, client_secret: 'fixture_secret' } },
+    });
+    let repo;
+    let stripe;
+    let link;
+
+    beforeEach(function () {
+      stripe = {
+        configured: true,
+        getSubscription: sinon.stub().resolves(old),
+        updateSubscriptionItemPrice: sinon.stub(),
+        getPublicKey: sinon.stub().returns('pk_test_fixture'),
+        removeCouponFromSubscription: sinon.stub(),
+      };
+      const model = {
+        related: () => ({ query: () => ({ fetchOne: async () => ({ get: () => 'active' }) }) }),
+      };
+      repo = buildRepo({ stripeAPIService: stripe, Member: { findOne: async () => model } });
+      link = sinon.stub(repo, 'linkSubscription').resolves();
+    });
+
+    it('returns the invoice action without writing the new plan or changing billing again', async function () {
+      stripe.updateSubscriptionItemPrice.resolves(pending('requires_action'));
+      assert.deepEqual(await repo.updateSubscription(request), {
+        status: 'requires_action',
+        clientSecret: 'fixture_secret',
+        publicKey: 'pk_test_fixture',
+        priceId: 'price_new',
+      });
+      sinon.assert.calledOnceWithExactly(
+        stripe.updateSubscriptionItemPrice,
+        'sub_existing',
+        'si_existing',
+        'price_new',
+        { paymentBehavior: 'pending_if_incomplete' },
+      );
+      sinon.assert.notCalled(link);
+      sinon.assert.notCalled(stripe.removeCouponFromSubscription);
+    });
+
+    it('returns the same action on retry without a new Stripe update', async function () {
+      stripe.getSubscription.resolves(pending('requires_action'));
+      assert.equal((await repo.updateSubscription(request)).clientSecret, 'fixture_secret');
+      sinon.assert.notCalled(stripe.updateSubscriptionItemPrice);
+    });
+
+    it('does not start a separate trial conversion payment on the verification path', async function () {
+      stripe.getSubscription.resolves({ ...old, status: 'trialing' });
+      await assert.rejects(repo.updateSubscription(request), { statusCode: 409 });
+      sinon.assert.notCalled(stripe.updateSubscriptionItemPrice);
+      sinon.assert.notCalled(link);
+    });
+
+    it('does not replace a different pending upgrade', async function () {
+      stripe.getSubscription.resolves(pending('requires_action'));
+      await assert.rejects(
+        repo.updateSubscription({
+          ...request,
+          subscription: { ...request.subscription, price: 'price_other' },
+        }),
+        { statusCode: 409 },
+      );
+      sinon.assert.notCalled(stripe.updateSubscriptionItemPrice);
+    });
+
+    it('does not expose a secret or link a declined payment', async function () {
+      stripe.updateSubscriptionItemPrice.resolves(pending('requires_payment_method'));
+      await assert.rejects(repo.updateSubscription(request), {
+        statusCode: 402,
+        message: 'The subscription payment did not complete.',
+      });
+      sinon.assert.notCalled(link);
+    });
+
+    it('links the updated plan when payment succeeds immediately', async function () {
+      const applied = {
+        ...old,
+        items: { data: [{ id: 'si_existing', price: { id: 'price_new' } }] },
+      };
+      stripe.updateSubscriptionItemPrice.resolves(applied);
+      assert.equal(await repo.updateSubscription(request), undefined);
+      sinon.assert.calledOnce(link);
+      assert.equal(link.firstCall.args[0].subscription, applied);
+    });
+  });
+
   describe('subscription methods with a missing member', function () {
     let repo;
 

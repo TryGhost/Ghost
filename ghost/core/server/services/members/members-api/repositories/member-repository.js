@@ -2496,13 +2496,78 @@ module.exports = class MemberRepository {
 
     let updatedSubscription;
     if (data.subscription.price) {
+      const { price, paymentBehavior } = data.subscription;
       const subscription = await this._stripeAPIService.getSubscription(
         data.subscription.subscription_id,
+        ...(paymentBehavior ? [{ expand: ['latest_invoice.payment_intent'] }] : []),
       );
-
       const subscriptionItem = subscription.items.data[0];
 
-      if (data.subscription.price !== subscription.price) {
+      if (paymentBehavior) {
+        if (
+          subscription.status === SUBSCRIPTION_STATUS_TRIALING ||
+          subscriptionModel.get('status') === SUBSCRIPTION_STATUS_TRIALING
+        ) {
+          throw new errors.ConflictError({
+            message: 'Payment verification is unavailable for trial subscriptions.',
+          });
+        }
+        const canDefer =
+          paymentBehavior === 'pending_if_incomplete' &&
+          subscription.status === 'active' &&
+          subscription.collection_method === 'charge_automatically' &&
+          subscription.items.data.length === 1 &&
+          !subscription.cancel_at_period_end &&
+          !subscription.cancel_at &&
+          !subscription.discount &&
+          !subscription.discounts?.length &&
+          !subscriptionItem.discounts?.length &&
+          !subscription.schedule &&
+          !subscription.metadata?.cancellation_reason;
+        if (subscription.pending_update) {
+          if (
+            canDefer &&
+            subscription.pending_update.subscription_items?.some(
+              (item) =>
+                item.id === subscriptionItem.id && (item.price?.id ?? item.plan?.id) === price,
+            )
+          ) {
+            return this._subscriptionUpgradePaymentAction(subscription, price);
+          }
+          throw new errors.ConflictError({
+            message: 'There is already a pending subscription change.',
+          });
+        }
+        if (subscriptionItem.price?.id === price) {
+          return;
+        }
+        // Discounts, answers, and scheduled cancellations have follow-up writes that
+        // cannot be deferred. Let immediate payments through, but never apply them unpaid.
+        try {
+          updatedSubscription = await this._stripeAPIService.updateSubscriptionItemPrice(
+            subscription.id,
+            subscriptionItem.id,
+            price,
+            { paymentBehavior: canDefer ? 'pending_if_incomplete' : 'error_if_incomplete' },
+          );
+        } catch (err) {
+          // Stripe errors can embed the invoice PaymentIntent; do not log or return it.
+          throw Object.assign(new Error('Stripe could not update the subscription.'), {
+            statusCode: err.statusCode || 500,
+          });
+        }
+        if (updatedSubscription.pending_update) {
+          return this._subscriptionUpgradePaymentAction(updatedSubscription, price);
+        }
+        if (canDefer && updatedSubscription.items.data[0]?.price?.id !== price) {
+          throw new errors.ConflictError({ message: 'The subscription change was not applied.' });
+        }
+        if (!canDefer) {
+          updatedSubscription = await this._stripeAPIService.removeCouponFromSubscription(
+            subscription.id,
+          );
+        }
+      } else if (price !== subscription.price) {
         updatedSubscription = await this._stripeAPIService.updateSubscriptionItemPrice(
           subscription.id,
           subscriptionItem.id,
@@ -2550,6 +2615,21 @@ module.exports = class MemberRepository {
         options,
       );
     }
+  }
+
+  _subscriptionUpgradePaymentAction(subscription, price) {
+    const intent = subscription.latest_invoice?.payment_intent;
+    if (intent?.status !== 'requires_action' || !intent.client_secret) {
+      throw Object.assign(new Error('The subscription payment did not complete.'), {
+        statusCode: 402,
+      });
+    }
+    return {
+      status: 'requires_action',
+      clientSecret: intent.client_secret,
+      publicKey: this._stripeAPIService.getPublicKey(),
+      priceId: price,
+    };
   }
 
   /**

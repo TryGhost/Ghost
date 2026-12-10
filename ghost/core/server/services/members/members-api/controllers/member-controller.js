@@ -108,6 +108,8 @@ module.exports = class MemberController {
       const tierId = req.body.tierId;
       const cadence = req.body.cadence;
       const answers = req.body.answers;
+      const handlePayment = req.body.handle_payment === true;
+      let paymentAction;
 
       if (
         cancelAtPeriodEnd === undefined &&
@@ -176,12 +178,13 @@ module.exports = class MemberController {
 
         const stripePrice = await this._paymentsService.getPriceForTierCadence(tier, cadence);
 
-        await this._changePlan({
+        paymentAction = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: tierId, type: tier.type },
           price: stripePrice.id,
           answers,
+          handlePayment,
         });
       } else if (ghostPriceId !== undefined) {
         const price = await this._StripePrice.findOne({
@@ -201,12 +204,13 @@ module.exports = class MemberController {
           return res.end('Tier is archived.');
         }
 
-        await this._changePlan({
+        paymentAction = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: product.id, type: product.get('type') },
           price: priceId,
           answers,
+          handlePayment,
         });
       } else if (cancelAtPeriodEnd !== undefined) {
         await this._memberRepository.updateSubscription({
@@ -245,6 +249,13 @@ module.exports = class MemberController {
         }
       }
 
+      if (paymentAction) {
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        });
+        return res.end(JSON.stringify(paymentAction));
+      }
       res.writeHead(204);
       res.end();
     } catch (err) {
@@ -278,13 +289,20 @@ module.exports = class MemberController {
    * @param {{id: string, type: string}} change.tier The tier they're changing to.
    * @param {string} change.price The Stripe price they're changing to.
    * @param {unknown} change.answers
+   * @param {boolean} change.handlePayment
    */
-  async _changePlan({ email, subscriptionId, tier, price, answers }) {
+  async _changePlan({ email, subscriptionId, tier, price, answers, handlePayment }) {
     return this._tracking.tierChange({ answered: answers !== undefined }, async (attempt) => {
-      const changing = () =>
+      const changing = (hasAnswers = false) =>
         this._memberRepository.updateSubscription({
           email,
-          subscription: { subscription_id: subscriptionId, price },
+          subscription: {
+            subscription_id: subscriptionId,
+            price,
+            ...(handlePayment && {
+              paymentBehavior: hasAnswers ? 'error_if_incomplete' : 'pending_if_incomplete',
+            }),
+          },
         });
       if (answers === undefined) {
         return changing();
@@ -308,7 +326,10 @@ module.exports = class MemberController {
               throw err instanceof errors.ValidationError ? new AnswersRefused(err) : err;
             });
 
-      await changing();
+      const paymentAction = await changing(plans.length > 0);
+      if (paymentAction) {
+        return paymentAction;
+      }
       await this._account.saveAnswers(member.id, plans).catch((err) => {
         attempt.answersNotSaved();
         logging.error({
