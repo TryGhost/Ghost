@@ -25,7 +25,8 @@ export function reportOnly<Schema extends z.ZodType>(record: Schema): Schema {
   return result as Schema;
 }
 
-// Schemas are rebuilt often, so the report-only version of each record is cached
+// One record appears in several places in a response schema, so its report-only version is built
+// once and reused
 const reportOnlyRecords = new WeakMap<z.core.$ZodType, z.core.$ZodType>();
 
 function reporting(schema: z.core.$ZodType): z.core.$ZodType {

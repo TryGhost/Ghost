@@ -8,7 +8,10 @@ import {
 import { missingScope } from '../../../../../../auth/policy/scopes';
 import { reportOnly } from '../utils/strip-to-schema';
 
-/** Who a response is for: the API it is returned from, and the caller's scopes. */
+/**
+ * Who a response is for: which API's records apply, and the caller's scopes. Every response
+ * outside the Content API uses the Admin API's records.
+ */
 export interface Reader {
   api: 'content' | 'admin';
   scopes: Capabilities['scopes'];

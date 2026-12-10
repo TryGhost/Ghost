@@ -107,8 +107,10 @@ has no `include`.
 
 ## Readers
 
-A reader is who a response is for: the API the response is returned from, and
-the scopes the policy core derives from the caller's principal.
+A reader is who a response is for: which API's records apply, and the scopes
+the policy core derives from the caller's principal. Every response outside
+the Content API, such as a Members API response or a webhook payload, uses
+the Admin API's records.
 
 The fields a reader receives depend only on its scopes, never on the kind of
 caller. A staff user or another OAuth client with a scope list receives what
@@ -143,21 +145,23 @@ export function emailGroups(reader: Reader): ScopeGroups {
 
 `schemaFor(reader, groups)` returns `always`, extended with the fields of
 each scope the reader has. Where two groups add the same object, such as a
-newsletter's `count`, the object's fields are merged, not replaced. A field
-or relation that is in no group is never returned.
+newsletter's `count`, the object's fields are merged, not replaced. A scoped
+reader never receives a field or relation that is in no group.
 
 An unlimited reader has every scope, so the groups limit only scoped readers.
 
 ### What each scope adds so far
 
-| Resource       | Always                                                                                | With a scope                                                                      |
-| -------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Post           | its fields and its relations                                                          | `count` and `sentiment` with `post:read_stats`, `email_segment` with `email:read` |
-| Tag on a post  | `id`, `name`, `slug`                                                                  | the rest with `tag:read`                                                          |
-| Staff user     | the public author record (on a post: `id`, `name`, `slug`, the rest with `user:read`) | private details with `user:read_private`, and on a post `user:read` too           |
-| Tier on a post | `id`, `name`, `slug`                                                                  | the rest with `product:read`                                                      |
-| Newsletter     | its fields (on a post: `id`, `name`, `slug`, the rest with `newsletter:read`)         | member counts with `post:read_stats`                                              |
-| Email          | `id`, `post_id`, `status`                                                             | counts and timestamps with `post:read_stats`, content with `email:read`           |
+| Resource             | Always                       | With a scope                                                                                        |
+| -------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| Post                 | its fields and its relations | `count` and `sentiment` with `post:read_stats`, `email_segment` with `email:read`                   |
+| Tag on a post        | `id`, `name`, `slug`         | the rest with `tag:read`                                                                            |
+| Staff user           | the public author record     | private details with `user:read_private`                                                            |
+| Staff user on a post | `id`, `name`, `slug`         | the rest of the public author record with `user:read`, private details with `user:read_private` too |
+| Tier on a post       | `id`, `name`, `slug`         | the rest with `product:read`                                                                        |
+| Newsletter           | its fields                   | member counts with `post:read_stats`                                                                |
+| Newsletter on a post | `id`, `name`, `slug`         | the rest with `newsletter:read`, member counts with `post:read_stats`                               |
+| Email                | `id`, `post_id`, `status`    | counts and timestamps with `post:read_stats`, content with `email:read`                             |
 
 Notes on the table:
 

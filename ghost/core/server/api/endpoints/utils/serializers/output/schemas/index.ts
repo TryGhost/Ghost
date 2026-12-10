@@ -18,7 +18,7 @@ import { userSchema } from './users';
  */
 export function responseSchema(reader: Reader) {
   const users = z.array(userSchema(reader)).optional();
-  // Root keys that have no record yet. They are returned unchanged.
+  // Root keys a scoped reader can receive that have no record yet. They are returned unchanged.
   const unrecorded = z.unknown().optional();
 
   const shape = {

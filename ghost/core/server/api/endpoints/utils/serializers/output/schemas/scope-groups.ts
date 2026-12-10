@@ -10,8 +10,8 @@ export type FieldsByScope = { readonly [scope: Capability]: z.ZodRawShape };
 /**
  * A record's fields, grouped by the scope a reader needs to receive them. Every reader who can
  * read the record receives `always`. Each key in `scopes` adds its fields for a reader with that
- * scope. A field that is in neither is never returned, so a field added to a contract is not
- * returned until it is added to a group.
+ * scope. A scoped reader never receives a field that is in neither, so a field added to a contract
+ * reaches a scoped reader only once it is added to a group.
  */
 export interface ScopeGroups {
   always: z.ZodObject;
