@@ -99,9 +99,12 @@ export function TagPicker({
     },
   });
   const tags = rankTags([...(prefixData?.tags ?? []), ...(data?.tags ?? [])], debouncedTerm);
-  // Held back until the server has answered for what is typed, or a term still
-  // being searched would offer to create a tag that already exists.
-  const searchSettled = !isFetching && !isFetchingPrefix && term === debouncedTerm;
+  // Paging waits only for the list it pages: the prefix page can land later and,
+  // adding no new rows, would never prompt the picker to check its end again.
+  const containsSettled = !isFetching && term === debouncedTerm;
+  // Create waits for both, or a term still being searched would offer to create
+  // a tag that already exists.
+  const searchSettled = containsSettled && !isFetchingPrefix;
 
   const handleSearchChange = useCallback(
     (value: string) => {
@@ -167,7 +170,7 @@ export function TagPicker({
       onAdd={(tag) => onAdd({ id: tag.id, name: tag.name, slug: tag.slug })}
       onEndReached={() => {
         // Paging cancels a read in flight, and before the term is searched it pages the wrong list.
-        if (hasNextPage && searchSettled) {
+        if (hasNextPage && containsSettled) {
           void fetchNextPage();
         }
       }}

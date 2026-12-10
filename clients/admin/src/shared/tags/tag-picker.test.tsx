@@ -4,16 +4,23 @@ import { TagPicker } from './tag-picker';
 
 const tag = (id: string, name: string) => ({ id, name, slug: id, visibility: 'public' });
 
+const browse = vi.hoisted(() => ({ fetchNextPage: vi.fn(), prefixFetching: false }));
+
 vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
   useBrowseTags: ({ searchParams }: { searchParams: { filter?: string } }) => {
     // A site where the first page of names containing "news" runs out before "News".
     if (searchParams.filter === "tags.name:~'news'") {
       return {
         data: { tags: [tag('ace', 'ACE Newspaper Awards'), tag('alder', 'Aldershot News')] },
+        hasNextPage: true,
+        fetchNextPage: browse.fetchNextPage,
       };
     }
     if (searchParams.filter === "tags.name:~^'news'") {
-      return { data: { tags: [tag('news', 'News'), tag('newsletter', 'Newsletter')] } };
+      return {
+        data: { tags: [tag('news', 'News'), tag('newsletter', 'Newsletter')] },
+        isFetching: browse.prefixFetching,
+      };
     }
     return { data: { tags: [tag('news', 'News'), tag('sport', 'Sport')] }, isFetching: false };
   },
@@ -107,6 +114,19 @@ describe('TagPicker search', () => {
         'Aldershot News',
       ]),
     );
+  });
+
+  it('pages the contains search without waiting for the prefix search', async () => {
+    browse.prefixFetching = true;
+    browse.fetchNextPage.mockClear();
+    try {
+      const { input } = renderPicker();
+      fireEvent.change(input, { target: { value: 'news' } });
+
+      await waitFor(() => expect(browse.fetchNextPage).toHaveBeenCalled());
+    } finally {
+      browse.prefixFetching = false;
+    }
   });
 });
 
