@@ -316,12 +316,13 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
-            # Node pins and Ghost's package.json (engines, pinned server deps).
-            # Lockfile and catalog bumps run one line; pushes to main run them all.
+            # Node pins, ghost/package.json (engines, non-catalog deps), patches.
+            # Other dependency changes run one line on PRs; non-PR runs run all.
             node-matrix:
               - 'ghost/package.json'
               - '.nvmrc'
               - '.node-version'
+              - 'patches/**'
 
       # Tags run every leg, pushes none: the daily scheduled run covers main.
       # A pull request runs the legs its changed files call for, or every leg
@@ -343,6 +344,7 @@ jobs:
             legs=(main analytics better-auth)
           elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             labels=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '[.labels[].name]' 2>/dev/null || echo "$EVENT_LABELS")
+            echo "labels=$(jq -c . <<< "$labels")" >> "$GITHUB_OUTPUT"
             if jq -e 'index("e2e-tests")' <<< "$labels" > /dev/null; then
               labelled=true
               legs=(main analytics better-auth)
@@ -365,7 +367,7 @@ jobs:
         # test:unit's Nx cache is keyed on `node -v` (nx.json) so each leg runs.
         id: node_matrix
         env:
-          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
+          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(fromJSON(steps.e2e_legs.outputs.labels || '[]'), 'node-matrix') }}
         run: |
           if [ "$FULL_MATRIX" = "true" ]; then
             matrix="[\"${NODE_VERSION}\", \"22.24.0\", \"24.24.0\"]"
