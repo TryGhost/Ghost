@@ -43,9 +43,7 @@ interface MembersFiltersProps {
   onFiltersChange: (filters: Filter[]) => void;
   sheetClear?: { label: string; onSelect: () => void };
   children?: React.ReactNode;
-  /** Inside another control: no keyboard shortcut, and no page padding. */
   embedded?: boolean;
-  /** Stands in for the trigger while there is no filter. */
   addButton?: React.ReactNode;
 }
 

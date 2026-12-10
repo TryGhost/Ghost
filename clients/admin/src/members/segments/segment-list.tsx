@@ -11,7 +11,6 @@ import {
 } from '@tryghost/shade/components';
 import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 
-/** How many members a segment has. Nothing while it isn't known. */
 function MemberCount({ filter }: { filter: string }) {
   const { count } = useMembersCount(filter);
   return count === null ? null : (
@@ -25,17 +24,12 @@ const MAX_WITHOUT_SEARCH = 7;
 interface SegmentListProps {
   segments: Segment[];
   isLoading: boolean;
-  /** Loads the segments again, offered when they failed to load. */
   onRetry?: () => void;
   selectedId?: string;
   onSelect: (segment: Segment) => void;
   onNewSegment: () => void;
 }
 
-/**
- * Each segment with its member count, and a last row that starts a new one. A search, once there
- * are too many to see at once.
- */
 export function SegmentList({
   segments,
   isLoading,

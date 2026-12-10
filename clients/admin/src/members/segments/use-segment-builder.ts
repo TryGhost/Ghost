@@ -12,7 +12,6 @@ import { useCreateSegment } from './use-create-segment';
 const NAME_MISSING = 'Enter a name for the segment';
 const FILTERS_MISSING = 'Add a filter to choose who is in the segment';
 
-/** The members screen's filters, kept in the component's own state rather than the URL. */
 function useDraftConditions() {
   const { data: settingsData } = useBrowseSettings({});
   const { data: newslettersData } = useBrowseNewsletters({ searchParams: { limit: '100' } });
@@ -41,14 +40,12 @@ interface SegmentBuilderOptions {
   onDone: () => void;
 }
 
-/** A segment being made: its conditions, its name and the save. */
 export function useSegmentBuilder({ onCreated, onDone }: SegmentBuilderOptions) {
   const conditions = useDraftConditions();
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState('');
   const [missedFilters, setMissedFilters] = useState(false);
   const { create, isPending } = useCreateSegment(onCreated);
-  // Shown once a save finds no filters, until there are some.
   const filterError = missedFilters && !conditions.filter ? FILTERS_MISSING : '';
 
   const save = async () => {

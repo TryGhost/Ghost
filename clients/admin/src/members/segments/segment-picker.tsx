@@ -12,18 +12,15 @@ import { SegmentList } from './segment-list';
 
 interface SegmentPickerProps {
   id?: string;
-  /** The id of the segment chosen, if one is. */
   value?: string;
   onChange: (segmentId: string) => void;
   disabled?: boolean;
-  /** Classes for the list, such as those a canvas needs. */
   contentClassName?: string;
   'aria-describedby'?: string;
   'aria-invalid'?: true;
   'aria-labelledby'?: string;
 }
 
-/** A form field for choosing a segment, or making a new one, which becomes the one chosen. */
 export function SegmentPicker({
   value,
   onChange,
@@ -34,7 +31,6 @@ export function SegmentPicker({
   const { data, isLoading, isError, refetch } = useBrowseSegments({ defaultErrorHandler: false });
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  // Each new segment starts from an empty builder.
   const [builderKey, setBuilderKey] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const segments = data?.segments ?? [];

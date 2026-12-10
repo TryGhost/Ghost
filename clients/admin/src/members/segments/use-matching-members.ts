@@ -3,15 +3,10 @@ import { useEffect, useState } from 'react';
 import { buildMemberListSearchParams } from '@/members/member-query-params';
 import type { FilterPredicate } from '@/shared/filters';
 
-// The rest are counted.
 const PREVIEW_SIZE = 25;
 // A filter can be slow, so one being typed isn't asked for until it settles.
 const SETTLE_MS = 300;
 
-/**
- * The newest members a filter matches, and how many it matches. None without a filter. `filters`
- * are the conditions it is written from, for the data their columns need.
- */
 export function useMatchingMembers(filter: string | undefined, filters: FilterPredicate[]) {
   const [settledFilter, setSettledFilter] = useState(filter);
   useEffect(() => {

@@ -38,7 +38,6 @@ import { type SegmentBuilder, useSegmentBuilder } from './use-segment-builder';
 
 type PreviewMember = ReturnType<typeof useMatchingMembers>['members'][number];
 
-/** A member's avatar and name, with their email on hover so the row stays one line. */
 function PreviewMemberName({ member }: { member: PreviewMember }) {
   const name = (
     <Inline className="min-w-0" gap="md">
@@ -47,7 +46,6 @@ function PreviewMemberName({ member }: { member: PreviewMember }) {
     </Inline>
   );
 
-  // Without a name, the row already shows the email.
   if (!member.name || !member.email) {
     return name;
   }
@@ -85,7 +83,6 @@ interface MembersPreviewProps {
   timezone: string;
 }
 
-/** The count of members the filter matches, and the newest of them, by what it filters on. */
 function MembersPreview({ filter, filters, customFields, timezone }: MembersPreviewProps) {
   const { members, total, isLoading, isError, retry } = useMatchingMembers(filter, filters);
   const columns = useMemo(
@@ -100,7 +97,6 @@ function MembersPreview({ filter, filters, customFields, timezone }: MembersPrev
       data-testid="segment-builder-preview"
     >
       <Table className="table-fixed">
-        {/* Without members to label, it would only compete with the message below. */}
         {!isEmpty && !isError && (
           <TableHeader className="sticky top-0 z-10 bg-surface-elevated-2">
             <TableRow className="border-b-0" interactive={false}>
@@ -222,14 +218,12 @@ function SegmentBuilderForm({ builder }: { builder: SegmentBuilder }) {
   const filtersId = useId();
   const { conditions, nameError, filterError, save } = builder;
   const hasFilters = conditions.filters.length > 0;
-  // Shown once a filter is complete, until they are all cleared.
   const [showMembers, setShowMembers] = useState(false);
   if (conditions.filter && !showMembers) {
     setShowMembers(true);
   } else if (!hasFilters && showMembers) {
     setShowMembers(false);
   }
-  // What the members are of while they close.
   const [last, setLast] = useState<{ filter: string; filters: Filter[] }>();
   if (conditions.filter && conditions.filter !== last?.filter) {
     setLast({ filter: conditions.filter, filters: conditions.completeFilters });
@@ -289,7 +283,6 @@ function SegmentBuilderForm({ builder }: { builder: SegmentBuilder }) {
         </FilterBar>
         {filterError && <FieldError>{filterError}</FieldError>}
       </Field>
-      {/* Closed, it gives back the gap the group puts above it. */}
       <div
         aria-hidden={!showMembers}
         className={cn(
@@ -320,15 +313,10 @@ function SegmentBuilderForm({ builder }: { builder: SegmentBuilder }) {
 interface SegmentBuilderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What has focus once the dialog closes. */
   returnFocusRef: RefObject<HTMLElement>;
   onCreated: (segment: Segment) => void;
 }
 
-/**
- * Where a segment is made away from the members screen: its filters, the members they match, and
- * its name.
- */
 export function SegmentBuilderDialog({
   open,
   onOpenChange,

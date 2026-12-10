@@ -13,7 +13,6 @@ export interface PreviewColumn {
   key: string;
   label: string;
   isFigure?: boolean;
-  /** What stands in for a missing value, as the members list has it. A dash if left out. */
   emptyText?: string;
   getValue: (member: Member, timezone: string) => string | null;
 }
@@ -37,7 +36,6 @@ const STATUS_COLUMN: PreviewColumn = {
   getValue: (member) => STATUS_LABELS[member.status],
 };
 
-// What the members list shows in its fixed columns, or not at all.
 const PREVIEW_ONLY_COLUMNS: Record<string, PreviewColumn | undefined> = {
   status: STATUS_COLUMN,
   email: { key: 'email', label: 'Email', getValue: (member) => member.email ?? null },
@@ -73,10 +71,6 @@ const PREVIEW_ONLY_COLUMNS: Record<string, PreviewColumn | undefined> = {
   },
 };
 
-/**
- * The columns that show what the members were filtered by, as the members list does, in the order
- * of the filters. Their status, where none of the filters has a column.
- */
 export function getPreviewColumns(
   filters: FilterPredicate[],
   options: MemberActiveColumnOptions,
