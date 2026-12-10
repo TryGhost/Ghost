@@ -378,14 +378,14 @@ html.theme-switching *::after {
   height: clamp(1px, calc(2 * var(--sticky-start)), var(--handover-distance));
 }
 
-/* Both headings switch when the header sticks so that pausing the scroll
-   always leaves one fully visible. The row and background follow the scroll. */
-[data-list-page='large-title'][data-condensed] [data-large-title],
+/* A tall heading hands over before its first line clips. The sticky header
+   keeps its own timing for the background, separator and actions. */
+[data-list-page='large-title'][data-compact-title] [data-large-title],
 .large-title-header-title {
   opacity: 0;
 }
 
-[data-large-title-header][data-condensed] .large-title-header-title {
+[data-large-title-header][data-compact-title] .large-title-header-title {
   opacity: 1;
 }
 

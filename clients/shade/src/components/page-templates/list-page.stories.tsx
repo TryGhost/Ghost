@@ -48,7 +48,7 @@ It is intentionally thin: a vertical flex-col stack with horizontal padding that
 - \`<ListPage.Header>\` — sticky, blurred, full-bleed chrome band. Place \`PageHeader\`, \`ViewBar\`, and/or \`FilterBar\` directly inside as siblings. \`FilterBar\` hides itself only when it has no children, so mount it while filters are active.
 - \`<ListPage.Body>\` — grows to fill remaining space. Use \`flex-1 flex items-center justify-center\` on the immediate child to vertically center empty/loading states.
 
-With large titles on (\`PageChromeProvider value={{ largeTitles: true }}\`, set automatically in Admin 7’s desktop frame and its apps), the header's \`PageHeader.Title\` also shows large above the header, sized to fit beside the header actions. When the header sticks, its compact title replaces the large title. A separator sits under the header's first row unless a \`FilterBar\` takes its place. Pages without a \`PageHeader.Title\` keep the usual header.
+With large titles on (\`PageChromeProvider value={{ largeTitles: true }}\`, set automatically in Admin 7’s desktop frame and its apps), the header's \`PageHeader.Title\` also shows large above the header, sized to fit beside the header actions. The compact title takes over when the header sticks, or sooner if the first line of a wrapped heading would scroll out of view. A separator sits under the header's first row unless a \`FilterBar\` takes its place. Pages without a \`PageHeader.Title\` keep the usual header.
 
 \`\`\`tsx
 <ListPage>

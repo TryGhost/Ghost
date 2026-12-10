@@ -361,15 +361,17 @@ describe('An app’s page beneath Admin’s chrome', () => {
     );
 
     it.each([
-      { width: 1050, episodeDescription: '' },
+      { width: 1050, titleCopies: 1, episodeDescription: '' },
+      { width: 900, titleCopies: 3, episodeDescription: '' },
       {
         width: 1700,
+        titleCopies: 1,
         episodeDescription:
           'Notes from this week’s conversations with independent publishers. '.repeat(24),
       },
     ])(
-      'keeps a title readable on both sides of the sticky threshold at $width px',
-      async ({ width, episodeDescription }) => {
+      'keeps a title readable on both sides of the handover at $width px',
+      async ({ width, titleCopies, episodeDescription }) => {
         await page.viewport(width, 720);
         onTestFinished(() => page.viewport(1280, 720));
         await openApp(
@@ -379,23 +381,29 @@ describe('An app’s page beneath Admin’s chrome', () => {
             episodeDescription,
             listPage: true,
             episodeTitle:
-              'Behind the scenes of independent publishing and the people making their voices heard around the world',
+              'Behind the scenes of independent publishing and the people making their voices heard around the world. '
+                .repeat(titleCopies)
+                .trim(),
           }),
         );
         const large = '[data-large-title]';
         const compact = '[data-page-header="title"]';
         await expect.poll(() => inApp('opacity', large)).toBe(1);
         const header = (await inApp('rect', '[data-list-page="header"]'))!;
+        const heading = (await inApp('rect', large))!;
+        if (titleCopies > 1) {
+          expect(header.top - heading.top).toBeGreaterThan(20);
+        }
         if (episodeDescription) {
           const description = (await inApp('rect', '[data-page-header="description"]'))!;
-          const title = (await inApp('rect', large))!;
-          expect(description.top).toBeGreaterThanOrEqual(title.top + title.height);
+          expect(description.top).toBeGreaterThanOrEqual(heading.top + heading.height);
         }
-        const beforeSticky = Math.ceil(header.top) - 1;
+        const beforeHandover = Math.ceil(Math.min(header.top, heading.top)) - 1;
+        const frameHeight = appsScreen.frame().element().clientHeight;
         for (const [offset, visible, hidden] of [
-          [beforeSticky, large, compact],
-          [beforeSticky + 2, compact, large],
-          [beforeSticky, large, compact],
+          [beforeHandover, large, compact],
+          [beforeHandover + 2, compact, large],
+          [beforeHandover, large, compact],
         ] as const) {
           await inApp('scrollTo', offset);
           await expect.poll(async () => (await inApp('scroll')).y).toBe(offset);
@@ -403,7 +411,7 @@ describe('An app’s page beneath Admin’s chrome', () => {
           expect(await inApp('opacity', hidden)).toBe(0);
           const title = (await inApp('rect', visible))!;
           expect(title.top).toBeGreaterThanOrEqual(0);
-          expect(title.top + title.height).toBeLessThan(720);
+          expect(title.top + title.height).toBeLessThan(frameHeight);
         }
       },
     );

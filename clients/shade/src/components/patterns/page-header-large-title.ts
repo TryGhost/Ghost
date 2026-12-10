@@ -3,6 +3,8 @@ import { createContext, useLayoutEffect } from 'react';
 export interface PageHeaderLargeTitle {
   /** Where the title renders large, above the page's header; null until it has mounted. */
   slot: HTMLElement | null;
+  /** Marks the top edge of the large heading, including when it wraps. */
+  titleStartRef: (element: HTMLElement | null) => void;
   /** Called by a title as it mounts; returns its unregister. */
   registerTitle: () => () => void;
 }

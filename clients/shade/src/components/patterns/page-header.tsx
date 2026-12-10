@@ -263,8 +263,9 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
   collect(children);
 
   // Shown large above the page's header, the title is that heading; the one
-  // in the header is a stand-in, shown when the header sticks
+  // in the header is a stand-in, shown when the list hands over.
   if (largeTitle) {
+    const { slot, titleStartRef } = largeTitle;
     const compactHeading = (
       <H1
         ref={setCompact}
@@ -288,22 +289,27 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
         ) : (
           compactHeading
         )}
-        {largeTitle.slot &&
+        {slot &&
           createPortal(
             <Stack data-page-header="large-title" gap="none">
               {aboveChildren}
               <H1
                 ref={setLargeHeading}
-                className="flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
+                className="relative flex items-baseline gap-3 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:tracking-normal"
                 data-fit-title=""
                 data-large-title=""
                 // Inline, over Text's own line height
                 style={{ fontSize: 'var(--large-title-size)', lineHeight: 1.15 }}
               >
+                <span
+                  ref={titleStartRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-full h-px"
+                />
                 {headingChildren}
               </H1>
             </Stack>,
-            largeTitle.slot,
+            slot,
           )}
       </>
     );

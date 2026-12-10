@@ -129,9 +129,7 @@ export function useLargeTitleCondense() {
 }
 
 /**
- * Whether the page has scrolled past a marker (where the sticky header sits
- * at rest, so it has stuck). Re-renders only as that flips. Attach `markerRef`
- * to the marker.
+ * Whether a marker has passed the top of its scroll container.
  */
 export function useScrolledPast() {
   const [marker, markerRef] = useState<HTMLElement | null>(null);
