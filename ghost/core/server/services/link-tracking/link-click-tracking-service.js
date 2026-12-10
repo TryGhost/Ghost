@@ -4,7 +4,7 @@ const PostLink = require('./post-link');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
 const { builder: f, filterError } = require('../../lib/filters');
-const _ = require('lodash');
+const pick = require('lodash/pick');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
 
@@ -167,7 +167,7 @@ class LinkClickTrackingService {
   }
 
   async #updateLinks(data, options) {
-    const filterOptions = _.pick(options, ['transacting', 'context', 'filter']);
+    const filterOptions = pick(options, ['transacting', 'context', 'filter']);
 
     // decode and parse filter to manage new redirect url
     const { postId, redirectUrl } = this.#parseLinkFilter(filterOptions.filter);
@@ -187,7 +187,7 @@ class LinkClickTrackingService {
     });
     const linkIds = await this.#linkRedirectService.getFilteredIds(updatedFilterOptions);
 
-    const bulkUpdateOptions = _.pick(options, ['transacting']);
+    const bulkUpdateOptions = pick(options, ['transacting']);
     const updateData = {
       to: this.#urlUtils.absoluteToTransformReady(newRedirectUrl.href),
       updated_at: moment().format('YYYY-MM-DD HH:mm:ss'),

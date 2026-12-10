@@ -591,12 +591,12 @@ test('shares the dependency-cruiser allowlist, including exact local files and p
     import contracts from '@tryghost/app-contracts';
     import otherContract from '@tryghost/app-contracts/other';
     import objectId from 'bson-objectid';
-    import boolean from '../../lib/db-types/boolean';
-    import json from '../../lib/db-types/json';
+    import attribution from '../../lib/db-types/attribution';
+    import database from '#support/database';
     import lookalike from '@tryghost/errors-extra';
     import clock from '../../lib/after-commit-extra';
     import os from 'node:os';
-    new Service({errors, manifest, contracts, otherContract, objectId, boolean, json, lookalike, clock, os});
+    new Service({errors, manifest, contracts, otherContract, objectId, attribution, database, lookalike, clock, os});
   `;
   const original = lint(source, serviceRoot);
   assert.equal(original.diagnostics.length, 7);
@@ -607,8 +607,8 @@ test('shares the dependency-cruiser allowlist, including exact local files and p
     '@tryghost/app-contracts',
     '@tryghost/app-contracts/other',
     'bson-objectid',
-    '../../lib/db-types/boolean',
-    '../../lib/db-types/json',
+    '../../lib/db-types/attribution',
+    '#support/database',
   ]) {
     assert.ok(
       original.diagnostics.some((d) => d.message.includes(`Import ${library} directly`)),

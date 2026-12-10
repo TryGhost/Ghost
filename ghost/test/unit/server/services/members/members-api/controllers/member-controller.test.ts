@@ -98,6 +98,53 @@ describe('MemberController', function () {
       memberRepository.updateSubscription.verify();
     });
 
+    describe('a change of plan', function () {
+      /** A controller changing plan to an active tier, whose repository answers with `pendingPayment`. */
+      function changingPlan(pendingPayment: object | null) {
+        return new MemberController({
+          tracking,
+          memberRepository: {
+            getByToken: sinon.fake.resolves({ get: () => 'fake@email.com' }),
+            updateSubscription: sinon.fake.resolves(pendingPayment),
+          },
+          tiersService: { api: { read: sinon.fake.resolves({ id: 'tier_id', status: 'active' }) } },
+          paymentsService: {
+            getPriceForTierCadence: sinon.fake.resolves({ id: 'stripe_price_id' }),
+          },
+        });
+      }
+
+      /** What the controller answers the member's change of plan with. */
+      async function answerTo(controller: InstanceType<typeof MemberController>) {
+        const res = { writeHead: sinon.fake(), end: sinon.fake() };
+        await controller.updateSubscription(
+          {
+            body: { identity: 'token', tierId: 'tier_id', cadence: 'month' },
+            params: { id: 'subscription_id' },
+          },
+          res,
+        );
+        return { status: res.writeHead.getCall(0).args[0], body: res.end.getCall(0).args[0] };
+      }
+
+      it('answers with no content once the plan has changed', async function () {
+        assert.deepEqual(await answerTo(changingPlan(null)), { status: 204, body: undefined });
+      });
+
+      it('answers with the payment the change waits on, for the member to complete', async function () {
+        const pendingPayment = {
+          status: 'requires_action',
+          clientSecret: 'pi_123_secret_456',
+          publicKey: 'pk_test_123',
+        };
+
+        const { status, body } = await answerTo(changingPlan(pendingPayment));
+
+        assert.equal(status, 200);
+        assert.deepEqual(JSON.parse(body), { pendingPayment });
+      });
+    });
+
     it('Does not update a subscription when no member is stored under the token address', async function () {
       // getByToken returns null when only the database collation matches the token's address
       const memberRepository = {

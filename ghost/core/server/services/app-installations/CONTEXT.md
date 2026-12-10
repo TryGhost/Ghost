@@ -92,10 +92,21 @@ rollback that keeps the backend key isn't affected.
 _Avoid_: revoked key, old key
 
 **Revision**:
-The installation's change counter. Every change to the installation increments
-it. An approval fails if the revision changed since the review, and an app
-session ends when the revision changes.
+The installation's change counter. Every change to its manifest or status
+increments it; ending its sessions alone doesn't. An approval fails if the
+revision changed since the review.
 _Avoid_: version
+
+**Session revision**:
+The counter app sessions are pinned to. It goes up with every change that ends
+them: a suspension, an uninstall, lifting a suspension, an approval that moves
+the app to another manifest URL or page, any change to its scopes, whether
+approved or a dropped scope a re-check applies, and a re-check that can't
+confirm an active app is the one installed, or finds another app. Any other
+silent change leaves it as it is, so open sessions keep running. A change that
+moves it on also deletes the installation's app user tokens. For an app that
+stays active, that delete is what refuses an open session's next call; if it
+fails, the session ends at its next renewal.
 
 ### Reviewing
 
@@ -151,8 +162,8 @@ One run of an installed app in Admin, started when Admin opens one of its
 pages. Starting a session re-checks the app and returns the installation. An
 active one comes with an app user token. A suspended one comes with the preview
 of its pending manifest. The session is pinned to the installation's
-revision at that point. No record of the session is stored; it ends when the
-revision changes. Sessions open only on the `better-auth` auth engine, for a
+session revision at that point. No record of the session is stored; it ends
+when the session revision changes. Sessions open only on the `better-auth` auth engine, for a
 verified staff session of an active Administrator or the Owner.
 _Avoid_: login, connection
 
@@ -181,8 +192,8 @@ A new app user token for a session, without re-checking the app. Each renewal
 creates another token; nothing about the session is stored. A token says how
 long it lasts in seconds (`expires_in`), so Admin schedules renewal on its own
 clock. It is refused
-once the installation is suspended, uninstalled or at another revision than
-the session's, which ends the session.
+once the installation is suspended, uninstalled or at another session revision
+than the session's, which ends the session.
 _Avoid_: refresh
 
 **OAuth client**:
@@ -190,7 +201,8 @@ The provider's record of an installation, which its app user tokens are issued
 to. Install, approval, uninstall and session start bring it in step with the
 installation, outside the installation's transaction: the installation is the
 authority on every call, so a client out of step grants nothing. A client of
-an installation that isn't active is disabled and its tokens deleted. A token
+an installation that isn't active is disabled and its tokens deleted, and so
+are the tokens of one whose session revision moved on. A token
 refused for an active installation's client brings the client in step and is
 issued once more, so renewal can't stall on a client left out of step.
 _Avoid_: app, integration
@@ -203,8 +215,11 @@ when a new version is stored, so a stored copy never changes. Every new version
 gets a fresh copy, so an app can change its icon with a silent change or a
 resume. A manifest that can't be loaded, fails the identity check, or is for
 another app, or a new version's icon that can't be loaded, makes the app
-unavailable: the session fails with that failure's own code and nothing is
-stored, so the app opens again once it's fixed.
+unavailable: the session fails with that failure's own code and the manifest
+isn't stored, so the app opens again once it's fixed. When Ghost can't confirm
+the app is the one installed, or finds another app, it also ends the sessions
+already open, though the app stays active.
+An app that can't be reached, or serves a manifest Ghost can't use, ends none.
 _Avoid_: refresh, sync, poll
 
 **Silent change**:

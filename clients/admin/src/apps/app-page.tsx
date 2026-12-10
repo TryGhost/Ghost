@@ -113,7 +113,7 @@ const NotResponding: React.FC<{
             <Button onClick={onRetry}>Try again</Button>
           </>
         }
-        description="Ghost couldn’t reach the app. It might be down, or having a temporary problem. Your site isn’t affected."
+        description="Ghost couldn’t reach the app. It might be down, or having a temporary problem."
         title={`${installation.manifest.name} isn’t responding`}
       >
         <LucideIcon.CloudOff />
@@ -147,8 +147,8 @@ const Unavailable: React.FC<{
   const offersSupport = !failure.unconfirmed;
   const at = installation ? ` at ${servedFrom(installation.manifest)}` : '';
   const explanation = failure.unconfirmed
-    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it. Your site isn’t affected.`
-    : `Ghost couldn’t load the app${at}. It might be down or misconfigured. Your site isn’t affected.`;
+    ? `Ghost couldn’t confirm the app${at} is the one you installed. Contact its developer, and don’t install it again from a link until they’ve fixed it.`
+    : `Ghost couldn’t load the app${at}. It might be down or misconfigured.`;
   return (
     <Centered testId="app-unavailable">
       <EmptyIndicator
@@ -209,18 +209,23 @@ type ReceivedSession<Session extends AppSession = AppSession> = Session & { rece
 const SESSION_END_SEARCH_PARAMS: Record<string, string> = {};
 
 /**
- * Ends the session when a fresh read of the installation shows a higher revision than the one the
- * session started with. The app would then be running an unapproved manifest, or nothing at all.
- * Only a read made during this session counts, and only a higher revision ends it. Revisions only
- * increase, so a read sent before the session started that arrives after it shows a lower revision.
+ * Ends the session when a fresh read of the installation shows a higher session revision than the
+ * one the session started with. The app would then be running an unapproved manifest, at an old
+ * URL, or nothing at all. Only a read made during this session counts, and only a higher session
+ * revision ends it. It only increases, so a read sent before the session started that arrives after
+ * it shows a lower one.
+ *
+ * Returns the installation as last read during the session, so a change that leaves the session
+ * running, such as an approved new name or a new icon, shows around the app. A read older than the
+ * session's installation, by its revision, doesn't.
  *
  * This only sees changes this tab reads. Ghost catches the rest: the app's calls are refused once
- * the installation isn't active, and renewing the token ends the session once its revision
- * changed.
+ * the installation isn't active or its tokens are deleted, and renewing the token ends the session
+ * once its session revision changed.
  */
-function useSessionEnd(session: AppSession, onEnded: () => void) {
+function useSessionEnd(session: AppSession, onEnded: () => void): AppInstallation {
   const [since] = useState(() => Date.now());
-  const started = session.installation.revision;
+  const started = session.installation.session_revision;
   const { data, dataUpdatedAt, isFetching } = useReadAppInstallation(session.installation.id, {
     defaultErrorHandler: false,
     // Without the history the details page shows; this one has no use for it.
@@ -235,12 +240,14 @@ function useSessionEnd(session: AppSession, onEnded: () => void) {
     // change made in another window side by side isn't seen until the page next opens.
     refetchOnWindowFocus: 'always',
   });
-  const revision = data?.app_installations[0]?.revision;
+  const read = dataUpdatedAt >= since ? data?.app_installations[0] : undefined;
+  const sessionRevision = read?.session_revision;
   useEffect(() => {
-    if (!isFetching && dataUpdatedAt >= since && revision !== undefined && revision > started) {
+    if (!isFetching && sessionRevision !== undefined && sessionRevision > started) {
       onEnded();
     }
-  }, [dataUpdatedAt, isFetching, onEnded, revision, started, since]);
+  }, [isFetching, onEnded, sessionRevision, started]);
+  return read && read.revision >= session.installation.revision ? read : session.installation;
 }
 
 const NO_INSETS: SafeArea = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -261,7 +268,8 @@ const AppFrame: React.FC<{
   onEnded: () => void;
 }> = ({ session, site, user, timezone, accentColor, onEnded }) => {
   const { installation } = session;
-  useSessionEnd(session, onEnded);
+  // What the page shows around the app. The frame stays pinned to the session's installation.
+  const shown = useSessionEnd(session, onEnded);
   // Owned by this session, like the frame's session below, and renewed in place, so a new token
   // never reloads the frame.
   const [tokenHolder] = useState(() =>
@@ -296,7 +304,7 @@ const AppFrame: React.FC<{
     site: { url: site.url, title: site.title, timezone, locale: site.locale },
     user: { id: user.id, role: user.roles[0]?.name ?? '' },
     theme,
-    session: { revision: installation.revision },
+    session: { revision: installation.session_revision },
     scopes: [...manifest.scopes],
     path,
     layout,
@@ -330,8 +338,7 @@ const AppFrame: React.FC<{
     createAppFrameSession({
       surfaceOrigin,
       context: () => contextRef.current,
-      // The session is pinned to this installation's revision, so its approved scopes hold for
-      // as long as the session does.
+      // The scopes approved when the session started, which a change to them ends.
       fetchAdminApi: createAdminApiFetch({
         apiRoot: new URL(apiUrl('/')),
         approvedScopes: approvedScopes(manifest.scopes),
@@ -367,7 +374,7 @@ const AppFrame: React.FC<{
     setFrameSource({ attempt, src: appFrameUrl(url, path) });
   }
 
-  useAppTitle(manifest.name, title);
+  useAppTitle(shown.manifest.name, title);
   useAppTokenRenewal(tokenHolder, { installation, running: status !== 'failed', onEnded });
 
   // Runs for every location, keyed by `location.key`. React Router commits in a transition, so a
@@ -380,17 +387,13 @@ const AppFrame: React.FC<{
 
   if (status === 'failed') {
     return (
-      <NotResponding
-        installation={installation}
-        startedAt={startedAt}
-        onRetry={frameSession.restart}
-      />
+      <NotResponding installation={shown} startedAt={startedAt} onRetry={frameSession.restart} />
     );
   }
 
   return (
     <AppCanvas
-      app={installation}
+      app={shown}
       placeholder={
         status === 'loading' && (
           <div className="absolute inset-0 flex items-center justify-center">
@@ -413,7 +416,7 @@ const AppFrame: React.FC<{
         referrerPolicy="strict-origin-when-cross-origin"
         sandbox={APP_FRAME_SANDBOX}
         src={frameSource.src}
-        title={manifest.name}
+        title={shown.manifest.name}
       />
       {/* Once the page has started, so it doesn't slow the page's own load. */}
       {status === 'ready' && (
@@ -425,7 +428,7 @@ const AppFrame: React.FC<{
           // The page's current address, so dialogs get that page's stylesheets.
           src={appFrameUrl(url, path)}
           tint={overlay}
-          title={manifest.name}
+          title={shown.manifest.name}
           onDismiss={frameSession.overlayDismissed}
           onLeft={frameSession.overlayLeft}
         />
@@ -581,21 +584,19 @@ const SITE_BLOCKS_APPS: Record<
   'new-auth-engine': {
     testId: 'app-needs-new-auth-engine',
     title: 'Apps aren’t available on this site',
-    description:
-      'Apps need Ghost’s new auth engine, which this site doesn’t use yet. Your site isn’t affected.',
+    description: 'Apps need Ghost’s new auth engine, which this site doesn’t use yet.',
     retry: false,
   },
   restart: {
     testId: 'apps-need-restart',
     title: 'Apps aren’t available on this site',
-    description:
-      'Apps were turned on after Ghost started, so they open once Ghost restarts. Your site isn’t affected.',
+    description: 'Apps were turned on after Ghost started, so they open once Ghost restarts.',
     retry: true,
   },
   off: {
     testId: 'apps-turned-off',
     title: 'Apps are turned off on this site',
-    description: 'Apps can’t open while they’re turned off. Your site isn’t affected.',
+    description: 'Apps can’t open while they’re turned off.',
     retry: false,
   },
 };
@@ -644,7 +645,7 @@ const NoAppsAccess: React.FC = () => (
           <Link to="/">Back to Admin</Link>
         </Button>
       }
-      description="Only Administrators and the Owner can open apps. Your site isn’t affected."
+      description="Only Administrators and the Owner can open apps."
       title="You don’t have access to apps"
     >
       <LucideIcon.Lock />

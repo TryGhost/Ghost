@@ -305,16 +305,16 @@ async function initExpressApps({ frontend, backend, config }) {
 }
 
 /**
- * Initialize prometheus client
+ * Initialize prometheus client: the composition's client when
+ * `prometheus:enabled` is set, and `null` otherwise
+ * @param {object} options
+ * @param {import('./boot-composition').BootComposition} options.composition
  */
-function initPrometheusClient({ config }) {
-  if (config.get('prometheus:enabled')) {
-    debug('Begin: initPrometheusClient');
-    const prometheusClient = require('./shared/prometheus-client');
-    debug('End: initPrometheusClient');
-    return prometheusClient;
-  }
-  return null;
+function initPrometheusClient({ composition }) {
+  debug('Begin: initPrometheusClient');
+  const prometheusClient = composition.providePrometheusClient();
+  debug('End: initPrometheusClient');
+  return prometheusClient;
 }
 
 /**
@@ -417,7 +417,6 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   const { withErrorCapture } = require('./server/adapters/scheduling/error-capture');
 
   const assert = require('node:assert/strict');
-  const metrics = require('@tryghost/metrics');
   const db = require('./server/data/db');
   const models = require('./server/models');
   const urlUtils = require('./shared/url-utils').default;
@@ -486,7 +485,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
       giftDeliveryService,
       membersRepository: members.api.members,
       models,
-      metrics,
+      metrics: site.metrics,
       prometheusClient,
       settingsCache,
     }),
@@ -643,7 +642,7 @@ async function initBackgroundServices({ config }) {
     () => require('./server/services/gifts/jobs').scheduleGiftReminderJob(jobsService),
     () => require('./server/services/members/jobs').scheduleTokenCleanupJob(jobsService),
     () => require('./server/services/members/jobs').scheduleExpiredCompCleanupJob(jobsService),
-    () => require('./server/services/signing-keys').default.extras.scheduleCheckJob(jobsService),
+    () => require('./server/services/signing-keys').default.service.scheduleCheckJob(jobsService),
     () => require('./server/auth/better-auth/cleanup').scheduleClearExpiredJob(jobsService),
     () => require('./server/services/stripe/jobs').schedulePendingCheckoutsCleanupJob(jobsService),
     () => require('./server/services/email-analytics/jobs').scheduleRecurringJobs(),
@@ -687,9 +686,9 @@ async function initBackgroundServices({ config }) {
  * @param {boolean} [options.server]
  * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
  *   builds, as one function per instance. Boot calls each at the phase where its result
- *   becomes valid: the logger and adapter manager in step 0, once config has loaded, and
- *   `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger, the
- *   adapter manager and the shared modules' interfaces. The object goes no further than this
+ *   becomes valid: the logger, metrics and adapter manager in step 0, once config has loaded,
+ *   and `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger,
+ *   metrics, the adapter manager and the shared modules' interfaces. The object goes no further than this
  *   function.
  * @returns {Promise<object>} ghostServer
  */
@@ -731,11 +730,12 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     }
 
     // Logging is also used absolutely everywhere. The caller's composition
-    // provides the logger before anything loads @tryghost/logging, which then
-    // returns this same instance.
+    // provides the logger and then metrics before anything loads
+    // @tryghost/logging or @tryghost/metrics, which then return these same
+    // instances.
     debug('Begin: Load logging');
     logging = composition.provideLogger();
-    metrics = require('@tryghost/metrics');
+    metrics = composition.provideMetrics();
     flushLogsAndMetrics = require('./shared/flush').flushLogsAndMetrics;
     bootLogger = new BootLogger(logging, metrics, startTime);
     debug('End: Load logging');
@@ -748,7 +748,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     // shared modules' interfaces, such as `limits`; nothing before it may read
     // them from site.
     debug('Begin: Site dependencies');
-    site = { logging, adapterManager: composition.provideAdapterManager() };
+    site = { logging, metrics, adapterManager: composition.provideAdapterManager() };
     // Transitional: exists until every recorded reader receives the instance as an argument.
     // Delete when no reader needs this registration.
     require('./legacy-registry').registerAdapterManager(site.adapterManager);
@@ -777,7 +777,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Initialize prometheus client early to enable metrics collection during boot
     // Note: this does not start the metrics server yet to avoid increasing boot time
-    const prometheusClient = initPrometheusClient({ config });
+    const prometheusClient = initPrometheusClient({ composition });
 
     // Step 2 - Start server with minimal app in global maintenance mode
     debug('Begin: load server + minimal app');

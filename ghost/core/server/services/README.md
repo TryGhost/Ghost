@@ -114,7 +114,7 @@ Complete the steps printed by the command:
    acquire and release them in
    [`start` and `stop` hooks](#starting-and-stopping).
 5. Extend the starter test with behavior, dependency timing, and failure/retry
-   coverage. If the root declares extras, [catalogue them](#standard-root-contract).
+   coverage.
 6. Run the generated root test, the boot tests and the repository checks:
 
    ```sh
@@ -164,18 +164,17 @@ The inventory is temporary and boot never reads it. It has three sections:
   assessment. It includes standalone files and supporting modules still awaiting
   relocation. This list only shrinks: CI rejects a pull request that adds a name.
 - `followUps` records what is still open for services that already meet the
-  standard. An entry can have only `extras` (the catalogue described in the
-  [standard root contract](#standard-root-contract)), `futureHome` and
-  `lifecycle`, a list of notes on what `defineService` does not do for the
-  service yet. A standard service with nothing open has no entry.
+  standard. An entry can have only `futureHome` and `lifecycle`, a list of
+  notes on what `defineService` does not do for the service yet. A standard
+  service with nothing open has no entry.
 - `knownBugs` records bugs found while auditing or migrating a service, legacy
   or standard, so they outlive its `services` entry. Each has a `summary`, the
   `sources` that show it and any `tests` that pin or reproduce it, as paths
   relative to `ghost`. Remove a bug in the change that fixes it.
 
 Migrating a service means deleting its `services` entry and its known
-violations. Git history keeps the audit record. Move any extra it declares into
-`followUps`, and any bug its `blockers` describe into `knownBugs`.
+violations. Git history keeps the audit record. Move any bug its `blockers`
+describe into `knownBugs`.
 
 ### Roots outside this directory
 
@@ -254,7 +253,7 @@ import form, one deferred to a named refactor or one with no decision yet.
 Boot builds one object, `site`, from what bootstrap built, and passes it to every
 root whose `create` takes an argument. Its type is
 [`SiteDependencies`](../../site-dependencies.ts): today `logging`,
-`adapterManager`, and one key for each
+`metrics`, `adapterManager`, and one key for each
 [shared module](../../../shared/README.md)'s public interface, such as
 `limits` and `mail`. It
 holds no services and no domain APIs. A root names what it uses as a
@@ -523,12 +522,11 @@ Older entries still describe some bugs in `blockers`. Before changing a service,
 address the gaps relevant to that change; neither `audited` nor a passing
 inventory check proves that its behavior is protected against regressions.
 
-The unit test checks the inventory's shape and paths, and the extras catalogue.
-It checks that every legacy entry exists, and that everything else in this
-directory is a directory with an `index.ts` root. It checks that each known bug
-names a service and files that exist. It reads declared extras
-without importing services or driving initialization. Oxlint separately enforces
-the public root shape. `README.md` and the inventory itself are the only metadata
+The unit test checks the inventory's shape and paths. It checks that every
+legacy entry exists, and that everything else in this directory is a directory
+with an `index.ts` root. It checks that each known bug names a service and files
+that exist. It does not import services or drive initialization. Oxlint
+separately enforces the public root shape. `README.md` and the inventory itself are the only metadata
 exclusions. Retire the inventory after migration; keep the behavioral tests.
 
 Follow an existing service in the same area when extending established code,
@@ -544,46 +542,27 @@ because boot still uses `require()`.
 ## Standard root contract
 
 Every root that is not a legacy service default-exports a `defineService`
-initializer with `init`, `stop`, a guarded `service` getter, and optional typed `extras`. Type-only named
-exports are allowed; other runtime exports belong in `extras` during migration.
-Implementation files may still export their classes and supporting contracts.
+initializer with `init`, `stop` and a guarded `service` getter. Type-only named
+exports are allowed; other runtime exports are not. Implementation files may
+still export their classes and supporting contracts.
 
 Use the Support helper directly, or default-export a local `const` created by it:
 
 ```ts
-const extras = { isAvailable };
-export default defineService('Example', createService, extras);
+export default defineService('Example', createService);
 ```
 
-Declare extras as an explicit object literal, directly or through a local `const`.
-Use named helper references or function definitions; do not invoke helpers or
-construct extra instances on import. Do not mutate declared extras or spread, reconstruct or extend an
-initializer: spreading it evaluates the guarded getter before initialization.
+Do not mutate an initializer or spread, reconstruct or extend it: spreading it
+evaluates the guarded getter before initialization.
 
-Extras are a temporary home for concerns whose shared interfaces are not yet
-established. They do not imply readiness or automatic invocation by boot.
-Availability, request identity conversion and later background activation have
-different callers and timing requirements; putting them in one object does not
-change their behaviour or ownership.
-
-Catalogue every member under the service's `extras` in the inventory's
-`followUps` section, recording:
-
-- `purpose` and production `callers` (paths relative to `ghost`).
-- `timing`, including whether a ready instance is needed and whether configuration
-  is read live or at startup.
-- `dependencies` and `failurePolicy`, including retry and background-failure behaviour.
-- `destination`: the intended future owner or the interface still to be decided.
-
-The Oxlint rule `ghost/service-root-shape` enforces default initializers,
-explicit extras, a `create` that takes nothing or one destructured
-`Pick<SiteDependencies, ...>` written or declared in the root itself, and the
-absence of other runtime exports or container mutations.
+The Oxlint rule `ghost/service-root-shape` enforces default initializers, a
+`defineService` call with only a name and a definition, a `create` that takes
+nothing or one destructured `Pick<SiteDependencies, ...>` written or declared in
+the root itself, and the absence of other runtime exports or container mutations.
 It applies to every `services/*/index.ts` and reads the legacy service inventory
 for the roots to skip, so a new root needs no registration. Deleting a legacy
-entry applies the rule to that root. The separate inventory test requires
-declared extras names to match the catalogue exactly. Behavioural tests still establish readiness,
-boot ordering, resource cleanup and each extra's semantics.
+entry applies the rule to that root. Behavioural tests still establish readiness,
+boot ordering and resource cleanup.
 
 An inline `oxlint-disable` or `eslint-disable` comment switches these rules off
 for a line, as it does any rule. Nothing disables `ghost/service-root-shape`,
@@ -630,10 +609,9 @@ its controller, return them as one object with a declared type, as
 `.service` returns that same object for the life of the process, and consumers
 may hold on to it. Don't replace it or its members after `init()`.
 
-Keep the service's state on the instance. An extra that needs the ready
-instance reads it through the root's `service` getter, as
-[signing keys](signing-keys/index.ts) does, rather than keeping a second
-module variable with its own guard.
+Keep the service's state on the instance, as
+[signing keys](signing-keys/signing-key-service.ts) keeps the jobs service and
+whether it scheduled its check, rather than in module variables beside the root.
 
 ### Startup work and boot order
 

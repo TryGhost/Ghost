@@ -36,7 +36,7 @@ describe('useAppTokenRenewal', () => {
     const { rerender } = renderHook(
       ({ running }) =>
         useAppTokenRenewal(tokenHolder, {
-          installation: { id: 'installation-1', revision: 2 },
+          installation: { id: 'installation-1', session_revision: 2 },
           running,
           onEnded: vi.fn(),
         }),
@@ -48,7 +48,10 @@ describe('useAppTokenRenewal', () => {
 
     rerender({ running: true });
     await vi.advanceTimersByTimeAsync(0);
-    expect(createToken).toHaveBeenCalledExactlyOnceWith({ id: 'installation-1', revision: 2 });
+    expect(createToken).toHaveBeenCalledExactlyOnceWith({
+      id: 'installation-1',
+      sessionRevision: 2,
+    });
   });
 
   it('stops renewing when the app stops running', async () => {
@@ -56,7 +59,7 @@ describe('useAppTokenRenewal', () => {
     const { rerender } = renderHook(
       ({ running }) =>
         useAppTokenRenewal(tokenHolder, {
-          installation: { id: 'installation-1', revision: 2 },
+          installation: { id: 'installation-1', session_revision: 2 },
           running,
           onEnded: vi.fn(),
         }),

@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.82.1-rc.0",
+  "version": "6.83.1-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -102,7 +102,7 @@
     "@tryghost/bookshelf-plugins": "2.3.25",
     "@tryghost/checkout": "workspace:*",
     "@tryghost/color-utils": "catalog:",
-    "@tryghost/config-url-helpers": "1.0.32",
+    "@tryghost/config-url-helpers": "1.0.33",
     "@tryghost/custom-fonts": "catalog:",
     "@tryghost/database-info": "2.4.0",
     "@tryghost/debug": "catalog:",
@@ -110,7 +110,7 @@
     "@tryghost/errors": "catalog:",
     "@tryghost/foundation": "workspace:*",
     "@tryghost/helpers": "catalog:",
-    "@tryghost/html-to-plaintext": "1.0.18",
+    "@tryghost/html-to-plaintext": "1.0.19",
     "@tryghost/i18n": "workspace:*",
     "@tryghost/image-transform": "workspace:*",
     "@tryghost/kg-card-factory": "workspace:*",
@@ -128,19 +128,19 @@
     "@tryghost/mg-clean-html": "catalog:",
     "@tryghost/mongo-knex": "catalog:",
     "@tryghost/mongo-utils": "0.7.1",
-    "@tryghost/mw-error-handler": "3.4.0",
+    "@tryghost/mw-error-handler": "workspace:*",
     "@tryghost/mw-vhost": "3.4.0",
     "@tryghost/nodemailer": "2.4.0",
     "@tryghost/nql": "catalog:",
     "@tryghost/nql-lang": "catalog:",
     "@tryghost/nql-string": "workspace:*",
     "@tryghost/parse-email-address": "workspace:*",
-    "@tryghost/prometheus-metrics": "5.0.12",
-    "@tryghost/referrer-parser": "0.1.27",
+    "@tryghost/prometheus-metrics": "5.0.13",
+    "@tryghost/referrer-parser": "0.1.28",
     "@tryghost/request": "catalog:",
     "@tryghost/root-utils": "2.4.0",
     "@tryghost/security": "catalog:",
-    "@tryghost/social-urls": "0.1.68",
+    "@tryghost/social-urls": "0.1.69",
     "@tryghost/string": "catalog:",
     "@tryghost/support": "workspace:*",
     "@tryghost/tpl": "catalog:",
@@ -154,11 +154,11 @@
     "archiver": "8.0.0",
     "better-auth": "catalog:",
     "bookshelf": "1.2.0",
-    "bookshelf-relations": "3.0.0",
+    "bookshelf-relations": "4.0.0",
     "bson-objectid": "catalog:",
     "cache-manager": "4.1.0",
     "cache-manager-ioredis": "2.1.0",
-    "chalk": "4.1.2",
+    "chalk": "catalog:",
     "cheerio": "catalog:",
     "chrono-node": "catalog:",
     "clsx": "catalog:",
@@ -206,7 +206,7 @@
     "juice": "catalog:",
     "knex": "catalog:",
     "knex-migrator": "catalog:",
-    "leaky-bucket": "2.2.0",
+    "leaky-bucket": "4.1.4",
     "lodash": "catalog:",
     "lru-cache": "catalog:",
     "luxon": "3.7.2",
@@ -217,7 +217,7 @@
     "moment-timezone": "catalog:",
     "mppx": "catalog:",
     "multer": "2.5.0",
-    "mysql2": "3.25.0",
+    "mysql2": "3.26.4",
     "nconf": "0.13.0",
     "node-html-markdown": "catalog:",
     "nodemailer": "catalog:",
@@ -280,8 +280,9 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-ghost": "catalog:",
+    "fast-check": "catalog:",
     "globals": "17.15.0",
-    "html-validate": "11.25.0",
+    "html-validate": "11.27.0",
     "lodash-es": "4.18.1",
     "nock": "catalog:",
     "nodemon": "3.1.14",
@@ -312,6 +313,11 @@
     "tags": [
       "i18n"
     ],
+    "namedInputs": {
+      "nextMigrationsContract": [
+        "{workspaceRoot}/tools/scripts/release/next-migrations.ts"
+      ]
+    },
     "targets": {
       "build:tsc": {
         "dependsOn": [
@@ -344,6 +350,21 @@
         "dependsOn": [
           "build:assets",
           "^build"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          {
+            "runtime": "node -v"
+          },
+          "nextMigrationsContract"
+        ]
+      },
+      "test:types": {
+        "inputs": [
+          "default",
+          "^default",
+          "nextMigrationsContract"
         ]
       },
       "test:e2e": {
@@ -401,6 +422,11 @@
         "dependsOn": [
           "build:assets",
           "^build"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          "nextMigrationsContract"
         ],
         "outputs": [
           "{projectRoot}/coverage-unit/cobertura-coverage.xml"

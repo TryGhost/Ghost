@@ -369,7 +369,7 @@ export class MetafieldValuesService {
       } catch (err) {
         logging.warn(
           {
-            event: { name: 'members.metafields.value_unreadable' },
+            event: { name: this.tracking.eventName('value_unreadable') },
             err,
             metafieldNamespace: row.namespace,
             metafieldKey: row.key,
@@ -407,7 +407,7 @@ export class MetafieldValuesService {
     for (const { namespace, key, members } of misshapen.values()) {
       logging.warn(
         {
-          event: { name: 'members.metafields.value_misshapen' },
+          event: { name: this.tracking.eventName('value_misshapen') },
           metafieldNamespace: namespace,
           metafieldKey: key,
           members,

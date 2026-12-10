@@ -249,7 +249,7 @@ describe('Email card analytics', () => {
     await show('Draft subject');
     await expect
       .element(card('Draft subject').getByRole('alert'))
-      .toHaveTextContent("Couldn't load clicked links.");
+      .toMatchTextContent("Couldn't load clicked links.");
     const url =
       'https://example.com/a-very-long-path-that-needs-to-truncate-in-the-middle/final-destination';
     fakeAdminEndpoint('GET', linksPath(), {
@@ -262,7 +262,7 @@ describe('Email card analytics', () => {
     await toggle('Draft subject').click();
     await expect
       .element(card('Draft subject').getByRole('button', { name: 'Edit email content' }))
-      .toHaveTextContent('Draft subject');
+      .toMatchTextContent('Draft subject');
   });
 
   it('stays open beside the automation sidebar', async () => {
@@ -303,7 +303,7 @@ describe('Email card analytics', () => {
     const editedCard = editingCanvas().getByRole('article', { name: 'Send email', exact: true });
     const analytics = editedCard.getByRole('button', { name: 'Email analytics' });
     await expect.element(analytics).toHaveAttribute('aria-pressed', 'false');
-    await expect.element(editedCard.getByRole('alert')).toHaveTextContent('Add a subject');
+    await expect.element(editedCard.getByRole('alert')).toMatchTextContent('Add a subject');
     await expect
       .element(editedCard.getByRole('button', { name: 'Edit email content' }))
       .toHaveAccessibleDescription(/Add a subject/);

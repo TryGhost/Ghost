@@ -1,5 +1,5 @@
 const FullPostLink = require('./full-post-link');
-const _ = require('lodash');
+const pick = require('lodash/pick');
 
 /**
  * @typedef {import('bson-objectid').default} ObjectID
@@ -60,7 +60,7 @@ module.exports = class PostLinkRepository {
   }
 
   async updateLinks(linkIds, updateData, options) {
-    const bulkUpdateOptions = _.pick(options, ['transacting']);
+    const bulkUpdateOptions = pick(options, ['transacting']);
 
     const bulkActionResult = await this.#LinkRedirect.bulkEdit(linkIds, 'redirects', {
       ...bulkUpdateOptions,

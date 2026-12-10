@@ -68,14 +68,14 @@ describe('Import label automation confirmation', () => {
     await confirmOne();
     await expect
       .element(imports.dialog())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Importing also starts the VIP welcome and VIP follow-up automations for members labeled VIP.',
       );
     expect(upload.requests).toHaveLength(0);
     await button('Back').click();
     await expect.element(button('Remove VIP')).toBeVisible();
     await expect.element(imports.importToggle('note')).not.toBeChecked();
-    await expect.element(imports.fieldSelect('email')).toHaveTextContent('Email');
+    await expect.element(imports.fieldSelect('email')).toMatchTextContent('Email');
     await confirmOne();
     await imports.importButton(1).click();
     await expect.element(imports.importCompleteText()).toBeVisible();
@@ -93,9 +93,9 @@ describe('Import label automation confirmation', () => {
     await imports.importButton(2).click();
     await expect
       .element(imports.dialog())
-      .toHaveTextContent('Importing also starts 3 automations for these members.');
-    await expect.element(imports.dialog()).toHaveTextContent('Starts VIP welcome');
-    await expect.element(imports.dialog()).toHaveTextContent('Starts Guide delivery');
+      .toMatchTextContent('Importing also starts 3 automations for these members.');
+    await expect.element(imports.dialog()).toMatchTextContent('Starts VIP welcome');
+    await expect.element(imports.dialog()).toMatchTextContent('Starts Guide delivery');
     expect(upload.requests).toHaveLength(0);
   });
 
@@ -249,7 +249,7 @@ describe('Import label automation confirmation', () => {
 
     await expect
       .element(imports.dialog())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Importing also starts the VIP welcome and VIP follow-up automations for members labeled Renamed VIP.',
       );
     expect(upload.requests).toHaveLength(0);

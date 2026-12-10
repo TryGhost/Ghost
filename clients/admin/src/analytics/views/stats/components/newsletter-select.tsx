@@ -1,3 +1,4 @@
+import AnalyticsOptionSheet from '@/shared/analytics/analytics-option-sheet';
 import React, { useEffect, useMemo } from 'react';
 import { PageHeader } from '@tryghost/shade/patterns';
 import { LucideIcon } from '@tryghost/shade/utils';
@@ -14,9 +15,10 @@ import { useAnalytics } from '@/analytics/providers/analytics-context';
 
 interface NewsletterSelectProps {
   newsletters?: Newsletter[];
+  compact?: boolean;
 }
 
-const NewsletterSelect: React.FC<NewsletterSelectProps> = ({ newsletters }) => {
+const NewsletterSelect: React.FC<NewsletterSelectProps> = ({ newsletters, compact = false }) => {
   const { selectedNewsletterId, setSelectedNewsletterId } = useAnalytics();
 
   // Filter only active newsletters
@@ -43,6 +45,29 @@ const NewsletterSelect: React.FC<NewsletterSelectProps> = ({ newsletters }) => {
   // Handle no newsletters case
   if (activeNewsletters.length <= 1) {
     return null;
+  }
+
+  if (compact) {
+    const current = activeNewsletters.find(
+      (newsletter) => newsletter.id === selectedNewsletterId,
+    )?.name;
+    return (
+      <AnalyticsOptionSheet
+        options={activeNewsletters.map(({ id, name }) => ({ value: id, label: name }))}
+        title="Newsletters"
+        trigger={
+          <PageHeader.Action
+            label={`Newsletter, ${current ?? 'Select a newsletter'}`}
+            tooltip={false}
+            iconOnly
+          >
+            <LucideIcon.Mails />
+          </PageHeader.Action>
+        }
+        value={selectedNewsletterId}
+        onValueChange={setSelectedNewsletterId}
+      />
+    );
   }
 
   return (

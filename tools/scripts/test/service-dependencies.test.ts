@@ -842,9 +842,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
   const f = fixture(t, {
     [`${alpha}/index.ts`]: "import '../../../shared/config';",
     [`${alpha}/helper.ts`]: 'export const helper = true;',
-    'ghost/core/server/lib/db-types/date.ts': 'export const date = true;',
-    'ghost/core/server/lib/db-types/boolean.ts': 'export const boolean = true;',
-    'ghost/core/server/lib/db-types/json.ts': 'export const json = true;',
+    'ghost/core/server/lib/db-types/attribution.ts': 'export const attribution = true;',
     'ghost/core/server/lib/public-jwk.ts': 'export const key = true;',
     [`${services}/jobs-service/job.ts`]: 'export class Job {}',
     [`${alpha}/implementation.ts`]: `
@@ -852,7 +850,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
       export type {Config} from '../../../shared/config';
       import '@tryghost/errors'; import '@tryghost/errors/detail'; import '@tryghost/tpl'; import '@tryghost/security'; import 'zod';
       import 'node:crypto'; import 'util'; import 'bson-objectid';
-      import '../../lib/db-types/date'; import '../../lib/db-types/boolean'; import '../../lib/db-types/json';
+      import '../../lib/db-types/attribution';
       import '../../lib/public-jwk'; import '../jobs-service/job';
     `,
   });
@@ -1340,9 +1338,6 @@ it('allows anything in the contracts folder, like types', (t) => {
 it('allows the shared stateless helpers without allowing their siblings', (t) => {
   const approved = [
     'ghost/core/server/lib/after-commit.ts',
-    'ghost/core/server/lib/db-types/count.ts',
-    'ghost/core/server/lib/db-types/affected-rows.ts',
-    'ghost/core/server/lib/db-types/object-id.ts',
     'ghost/core/server/lib/mailgun/mailgun-message-id.ts',
     'ghost/core/server/lib/mailgun/mailgun-error.ts',
     'framework/support/src/async/index.ts',
@@ -1354,7 +1349,11 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'framework/support/src/errors/index.ts',
     'framework/support/build/errors/index.js',
     'framework/support/src/objects/index.ts',
+    'framework/support/build/objects/index.js',
     'framework/support/src/crypto/index.ts',
+    'framework/support/build/crypto/index.js',
+    'framework/support/src/database/index.ts',
+    'framework/support/build/database/index.js',
     'ghost/core/server/lib/member-signup-contexts.ts',
     'ghost/core/shared/machine-payments.ts',
     'packages/parse-email-address/src/index.ts',
@@ -1370,6 +1369,7 @@ it('allows the shared stateless helpers without allowing their siblings', (t) =>
     'framework/support/src/async/promise-pool.ts',
     'framework/support/src/collections/auto-filling-map.ts',
     'framework/support/src/time/clock.ts',
+    'framework/support/src/database/count.ts',
   ];
   const requireAll = (files: string[]) =>
     files.map((file) => `require('../../../../../${file.replace(/\.ts$/, '')}');`).join('\n');

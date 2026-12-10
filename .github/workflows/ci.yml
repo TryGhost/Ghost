@@ -45,6 +45,9 @@ jobs:
         && github.repository_owner == 'TryGhost'
         && github.repository != 'TryGhost/Ghost')
     runs-on: ubuntu-latest
+    # Main pushes get the read-write Nx Cloud token from the main-only nx-cloud-main environment;
+    # every other run gets the repository's read-only token. Jobs using the token repeat this line.
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     timeout-minutes: 15
     env:
       # Nx cache credentials are trusted to same-repository PRs, never fork PRs.
@@ -628,6 +631,7 @@ jobs:
 
   job_lint:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Lint
@@ -665,7 +669,7 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -826,6 +830,7 @@ jobs:
   # incomparable with the existing history - treat both as pinned.
   job_perf-tests:
     runs-on: blacksmith-2vcpu-ubuntu-2404
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: (needs.job_setup.outputs.changed_core == 'true' && needs.job_setup.outputs.is_development == 'true') || needs.job_setup.outputs.has_perf_tests_label == 'true'
     name: Performance tests
@@ -972,6 +977,7 @@ jobs:
 
   job_unit-tests:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.unit_test_node_matrix != '[]' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
     strategy:
@@ -1087,7 +1093,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1096,6 +1102,7 @@ jobs:
 
   job_typecheck:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.typecheck_projects_str != '')
     name: Typecheck
@@ -1116,7 +1123,7 @@ jobs:
           FORCE_COLOR: 0
           NX_SKIP_LOG_GROUPING: true
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1130,6 +1137,7 @@ jobs:
   # Cloud token; see USE_NX_WORKERS in job_setup.
   job_nx_cloud:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: |
       needs.job_setup.outputs.use_nx_workers == 'true' && (
@@ -1237,7 +1245,7 @@ jobs:
           name: unit-coverage
           path: ghost/coverage-unit/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1248,11 +1256,12 @@ jobs:
     # Private copies of this repo get 2-core runners, where vitest's DB suite
     # falls to a single worker; the public repo's runner is already 4-core.
     runs-on: ${{ (github.repository_owner == 'TryGhost' && github.repository != 'TryGhost/Ghost') && 'ubuntu-latest-4-cores' || 'ubuntu-latest' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
     services:
       mysql:
-        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        image: mysql:8.3@sha256:9de9d54fecee6253130e65154b930978b1fcc336bcc86dfd06e89b72a2588ebe
         env:
           MYSQL_DATABASE: ghost_testing
           MYSQL_ROOT_PASSWORD: root
@@ -1362,7 +1371,7 @@ jobs:
           name: acceptance-coverage-${{ matrix.suite }}
           path: ghost/coverage-${{ matrix.suite }}/cobertura-coverage.xml
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1376,11 +1385,12 @@ jobs:
   # second leg runs without it and keeps one strict run.
   job_better-auth-tests:
     runs-on: ${{ (github.repository_owner == 'TryGhost' && github.repository != 'TryGhost/Ghost') && 'ubuntu-latest-4-cores' || 'ubuntu-latest' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
     services:
       mysql:
-        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        image: mysql:8.3@sha256:9de9d54fecee6253130e65154b930978b1fcc336bcc86dfd06e89b72a2588ebe
         env:
           MYSQL_DATABASE: ghost_testing
           MYSQL_ROOT_PASSWORD: root
@@ -1454,11 +1464,12 @@ jobs:
 
   job_legacy-tests:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
     services:
       mysql:
-        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+        image: mysql:8.3@sha256:9de9d54fecee6253130e65154b930978b1fcc336bcc86dfd06e89b72a2588ebe
         env:
           MYSQL_DATABASE: ghost_testing
           MYSQL_ROOT_PASSWORD: root
@@ -1514,7 +1525,7 @@ jobs:
             exit 1
           fi
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1525,6 +1536,7 @@ jobs:
     # Admin is by far the largest suite here and is CPU-bound; the other apps
     # are not starved on the default runner. See job_acceptance-tests above.
     runs-on: ${{ (github.repository_owner == 'TryGhost' && github.repository != 'TryGhost/Ghost' && matrix.app == '@tryghost/admin') && 'ubuntu-latest-4-cores' || 'ubuntu-latest' }}
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     # job_nx_cloud_acceptance runs these on Nx Cloud workers when the run holds the token.
     if: needs.job_setup.outputs.use_nx_workers != 'true' && needs.job_setup.outputs.affected_playwright_matrix != '[]'
@@ -1632,15 +1644,15 @@ jobs:
           path: ${{ steps.app_name.outputs.root }}/playwright-report
           retention-days: 30
 
-      # Vitest Browser Mode apps (e.g. clients/admin) save failure screenshots
-      # into __screenshots__/ directories next to the specs, not a
-      # playwright-report; upload them so failures are debuggable from CI.
+      # Vitest 5 saves failure screenshots under its hidden artifact directory,
+      # not a playwright-report; upload them so failures are debuggable from CI.
       - name: Upload failure screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.app_name.outputs.name }}-failure-screenshots-${{ matrix.shardIndex }}
-          path: ${{ steps.app_name.outputs.root }}/**/__screenshots__/**
+          path: ${{ steps.app_name.outputs.root }}/.vitest/attachments/failure-screenshots
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 30
 
@@ -1662,7 +1674,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1678,6 +1690,7 @@ jobs:
   # back to GitHub runners.
   job_nx_cloud_acceptance:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.use_nx_workers == 'true' && needs.job_setup.outputs.affected_playwright_projects_str != ''
     name: App acceptance tests (Nx Cloud)
@@ -1809,7 +1822,7 @@ jobs:
               --shard="${shard}/4" >> "$GITHUB_STEP_SUMMARY"
           done
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1838,7 +1851,7 @@ jobs:
           - scenario: latest-release
             node: ${{ needs.job_setup.outputs.node_version }}
     steps:
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         env:
           FORCE_COLOR: 0
         with:
@@ -1903,7 +1916,7 @@ jobs:
         run: |
           [ -f ~/.ghost/logs/*.log ] && cat ~/.ghost/logs/*.log
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1912,6 +1925,7 @@ jobs:
 
   job_stripe_fixtures:
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
     if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.affected_projects_str != '')
     name: Stripe fixture checks
@@ -1930,7 +1944,7 @@ jobs:
       - name: Check Stripe fixtures
         run: pnpm nx run @tryghost/e2e:test:fixtures
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -1943,6 +1957,7 @@ jobs:
     # Root of the build + browser-E2E lane (see run_e2e in job_setup).
     if: needs.job_setup.outputs.run_e2e == 'true'
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       IS_SHIPPING: ${{ github.repository == 'TryGhost/Ghost' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'true' || '' }}
@@ -2003,7 +2018,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2143,7 +2158,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - uses: tryghost/actions/actions/slack-build@bcd9d3edaa1250608a4394ebb5863e8db37c87d9 # main
+      - uses: tryghost/actions/actions/slack-build@7175649ed4bc01320b1352fda84fbd3dcb263f8a # main
         if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           status: ${{ job.status }}
@@ -2245,7 +2260,7 @@ jobs:
 
       - name: Log in to GitHub Container Registry
         if: steps.strategy.outputs.should-push == 'true'
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -2617,7 +2632,7 @@ jobs:
       # scripts below are plain node with no dependencies — node alone is enough.
       - name: Set up Node.js
         continue-on-error: ${{ startsWith(github.ref, 'refs/tags/v') }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -2679,6 +2694,7 @@ jobs:
     # publish-packages.yml) hold the privileged path.
     if: needs.job_setup.outputs.run_e2e == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
@@ -3226,7 +3242,7 @@ jobs:
           name: ghost-npm-tarball
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false

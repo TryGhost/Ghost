@@ -119,8 +119,8 @@ it('resolves tier and label chip values without opening the sheet', async () => 
     labs: { admin7Mobile: false, admin7Design: false },
   });
   const summary = page.getByRole('button', { name: 'Edit active filters', exact: true });
-  await expect.element(summary).toHaveTextContent('Gold membership');
-  await expect.element(summary).toHaveTextContent('VIP readers');
+  await expect.element(summary).toMatchTextContent('Gold membership');
+  await expect.element(summary).toMatchTextContent('VIP readers');
   await expect(page.getByRole('dialog', { name: 'Filters', exact: true })).toHaveCount(0);
   await summary.click();
   await page.getByRole('button', { name: 'Gold membership', exact: true }).click();
@@ -128,5 +128,5 @@ it('resolves tier and label chip values without opening the sheet', async () => 
   await userEvent.keyboard('{Escape}');
   const sheet = page.getByRole('dialog', { name: 'Filters', exact: true });
   await sheet.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect.element(summary).toHaveTextContent('Silver membership');
+  await expect.element(summary).toMatchTextContent('Silver membership');
 });

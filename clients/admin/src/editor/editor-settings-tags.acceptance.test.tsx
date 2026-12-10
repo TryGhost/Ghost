@@ -158,7 +158,7 @@ describe('Post settings tags', () => {
     await expect(saveApi).toHaveSavedFields({ tags: expect.arrayContaining([{ id: 'tag2' }]) });
     // Identity only: a name here is written onto the tag row, reverting the rename.
     expect(submittedTags(saveApi)[0]).toEqual({ id: 'tag1' });
-    await expect.element(editorScreen.settingsTagsField()).toHaveTextContent('Breaking News');
+    await expect.element(editorScreen.settingsTagsField()).toMatchTextContent('Breaking News');
   });
 
   it('writes a tag swapped for a same-named one by its own id', async () => {
@@ -195,7 +195,7 @@ describe('Post settings tags', () => {
     // Named, not created first: an abandoned edit leaves no stray tag behind.
     expect(submittedTags(saveApi)).toEqual([{ name: 'Culture' }]);
     expect(tagsApi.requests).toHaveLength(0);
-    await expect.element(editorScreen.settingsTagsField()).toHaveTextContent('Culture');
+    await expect.element(editorScreen.settingsTagsField()).toMatchTextContent('Culture');
   });
 
   it('refetches the site’s tags once a save has created one', async () => {
@@ -462,7 +462,7 @@ describe('Post settings tags', () => {
     await expect.poll(() => saveApi.requests.length, POLL).toBe(1);
     // Untouched, so it was never in the payload — and the server's copy wins.
     expect(submittedPost(saveApi)).not.toHaveProperty('tags');
-    await expect.element(editorScreen.settingsTagsField()).toHaveTextContent('Notice');
+    await expect.element(editorScreen.settingsTagsField()).toMatchTextContent('Notice');
   });
 
   it('leaves the Tags section out for a contributor', async () => {

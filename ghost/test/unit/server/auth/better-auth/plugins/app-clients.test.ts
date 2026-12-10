@@ -8,7 +8,7 @@ import {
 
 describe('appClientOwnerOf', function () {
   const installationId = '6745a1b2c3d4e5f6a7b8c9d0';
-  const client = appUserClient({ installationId, active: true, scopes: [] });
+  const client = appUserClient({ installationId, active: true, scopes: [], sessionRevision: 0 });
   const owner = { installationId, kind: 'user' };
 
   it('reads the owner from metadata stored as JSON text or handed back decoded', function () {
@@ -49,6 +49,7 @@ describe('appClientOwnerOf', function () {
       installationId: installationId.toUpperCase(),
       active: true,
       scopes: [],
+      sessionRevision: 0,
     });
 
     assert.deepEqual(written, client);
@@ -65,9 +66,20 @@ describe('reconcileAppUserClient', function () {
   const installationId = '6745a1b2c3d4e5f6a7b8c9d0';
 
   /** One client row and a count of its tokens, with deleteMany failing the given number of times. */
-  function fakeAdapter({ disabled, failDeletes = 0 }: { disabled: boolean; failDeletes?: number }) {
+  function fakeAdapter({
+    disabled,
+    failDeletes = 0,
+    sessionRevision = 0,
+  }: {
+    disabled: boolean;
+    failDeletes?: number;
+    sessionRevision?: number;
+  }) {
     const state = {
-      client: { ...appUserClient({ installationId, active: !disabled, scopes: [] }), id: 'c1' },
+      client: {
+        ...appUserClient({ installationId, active: !disabled, scopes: [], sessionRevision }),
+        id: 'c1',
+      },
       tokens: 1,
     };
     let failures = failDeletes;
@@ -95,7 +107,7 @@ describe('reconcileAppUserClient', function () {
 
   it("leaves a client disabled when its tokens can't be deleted, so the next run deletes them", async function () {
     const { state, adapter } = fakeAdapter({ disabled: true, failDeletes: 2 });
-    const installation = { installationId, active: true, scopes: [] };
+    const installation = { installationId, active: true, scopes: [], sessionRevision: 0 };
 
     await assert.rejects(reconcileAppUserClient(adapter, installation));
     assert.equal(state.client.disabled, true);
@@ -113,16 +125,54 @@ describe('reconcileAppUserClient', function () {
       installationId,
       active: true,
       scopes: ['post:browse'],
+      sessionRevision: 0,
     });
 
     assert.deepEqual(state.client.scopes, ['post:browse']);
     assert.equal(state.tokens, 1);
   });
 
+  it('deletes the tokens of a client whose sessions ended, and keeps it enabled', async function () {
+    const { state, adapter } = fakeAdapter({ disabled: false });
+
+    await reconcileAppUserClient(adapter, {
+      installationId,
+      active: true,
+      scopes: [],
+      sessionRevision: 1,
+    });
+
+    assert.equal(state.client.disabled, false);
+    assert.equal(state.tokens, 0);
+  });
+
+  it('keeps the tokens and the newer session revision when the run read an older one', async function () {
+    const { state, adapter } = fakeAdapter({ disabled: false, sessionRevision: 2 });
+
+    await reconcileAppUserClient(adapter, {
+      installationId,
+      active: true,
+      scopes: ['post:browse'],
+      sessionRevision: 1,
+    });
+
+    assert.equal(state.tokens, 1);
+    assert.deepEqual(state.client.scopes, ['post:browse']);
+    assert.deepEqual(
+      state.client.metadata,
+      appUserClient({ installationId, active: true, scopes: [], sessionRevision: 2 }).metadata,
+    );
+  });
+
   it("deletes an inactive installation's tokens", async function () {
     const { state, adapter } = fakeAdapter({ disabled: true });
 
-    await reconcileAppUserClient(adapter, { installationId, active: false, scopes: [] });
+    await reconcileAppUserClient(adapter, {
+      installationId,
+      active: false,
+      scopes: [],
+      sessionRevision: 0,
+    });
 
     assert.equal(state.tokens, 0);
   });

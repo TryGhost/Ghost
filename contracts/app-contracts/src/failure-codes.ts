@@ -38,7 +38,7 @@ export const APP_SESSION_CODES = [
   'APP_AUTH_ENGINE_UNSUPPORTED',
   /** Only a verified staff session of an Administrator or the Owner gets app tokens. */
   'APP_STAFF_SESSION_REQUIRED',
-  /** A renewal found the installation suspended, or changed since the session started. */
+  /** A renewal found the installation suspended, or its sessions ended since this one started. */
   'APP_SESSION_ENDED',
   /** The apps flag was turned on since Ghost started; apps open after a restart. */
   'APP_TOKENS_UNAVAILABLE',

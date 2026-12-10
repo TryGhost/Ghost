@@ -6,16 +6,16 @@ import type { AppTokenHolder } from './app-token';
  * Renews an app session's token while the app runs. Nothing is renewed while it isn't running,
  * such as while it isn't responding and Admin shows no frame; once it runs again, a token that
  * expired meanwhile is renewed at once. A renewal Ghost refuses ends the session the way a
- * revision change does.
+ * session revision change does.
  */
 export function useAppTokenRenewal(
   holder: AppTokenHolder,
   {
-    installation: { id, revision },
+    installation: { id, session_revision: sessionRevision },
     running,
     onEnded,
   }: {
-    installation: { id: string; revision: number };
+    installation: { id: string; session_revision: number };
     running: boolean;
     onEnded: () => void;
   },
@@ -26,9 +26,9 @@ export function useAppTokenRenewal(
       return;
     }
     holder.start({
-      renew: async () => (await createToken({ id, revision })).app_tokens[0],
+      renew: async () => (await createToken({ id, sessionRevision })).app_tokens[0],
       onEnded,
     });
     return () => holder.stop();
-  }, [holder, running, createToken, id, revision, onEnded]);
+  }, [holder, running, createToken, id, sessionRevision, onEnded]);
 }

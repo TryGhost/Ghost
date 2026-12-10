@@ -207,12 +207,14 @@ function EditorContent({
     setLeaseEnabled(false);
   }
   const leaseTelemetry = useLeaseTelemetry(leaseArm);
+  const outdatedRef = useRef(false);
   const session = useEditorSession({
     postType,
     record,
     siteUrl: cardConfig.siteUrl,
     currentUserId: currentUser?.id,
     saveFailureTags: () => leaseTelemetry.saveFailureTags(),
+    behind: () => outdatedRef.current,
   });
   const { discardedLengths, documentFacts, flush, onDiscardingTyping } = leaseTelemetryPorts(
     session,
@@ -267,11 +269,12 @@ function EditorContent({
     discardedLengths,
     documentFacts,
   );
-  const release = releaseOutdated(
-    releasing,
-    editLease.locked && editLease.reason === 'outdated',
-    presence.lease,
-  );
+  const outdated = editLease.locked && editLease.reason === 'outdated';
+  // Before paint, so a save dispatched by the next keystroke already sees it.
+  useLayoutEffect(() => {
+    outdatedRef.current = outdated;
+  }, [outdated]);
+  const release = releaseOutdated(releasing, outdated, presence.lease);
   if (release !== releasing) {
     setReleasing(release);
   }

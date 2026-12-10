@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/koenig-lexical",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "description": "Ghost's Lexical-based rich text post editor",
   "repository": {
     "type": "git",
@@ -114,7 +114,7 @@
     "fast-average-color": "9.6.0",
     "fs-extra": "catalog:",
     "globals": "catalog:",
-    "highlight.js": "10.7.3",
+    "highlight.js": "catalog:",
     "jsdom": "catalog:",
     "lexical": "0.13.1",
     "lodash": "catalog:",
@@ -125,7 +125,7 @@
     "prettier-plugin-organize-attributes": "1.0.0",
     "prop-types": "15.8.1",
     "react": "catalog:",
-    "react-colorful": "5.7.0",
+    "react-colorful": "5.9.0",
     "react-dom": "catalog:",
     "react-error-boundary": "3.1.4",
     "react-highlight": "0.15.0",
@@ -139,7 +139,7 @@
     "vite": "catalog:",
     "vite-plugin-svgr": "catalog:",
     "vitest": "catalog:",
-    "y-websocket": "3.0.0",
+    "y-websocket": "3.1.0",
     "yjs": "13.6.33"
   },
   "nx": {

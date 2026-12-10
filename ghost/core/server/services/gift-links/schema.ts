@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DbDate } from '../../lib/db-types/date';
+import { DbDate } from '#support/database';
 import type { SchemaTable } from '../../lib/db-types/tables';
 
 export const DbGiftLink = z.object({

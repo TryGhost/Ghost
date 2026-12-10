@@ -5,8 +5,8 @@ const models = require('../../models');
 const tagsPublicService = require('../../services/tags-public').default;
 const { withoutTagsContentApiRestrictedFields } = require('./utils/api-filter-utils');
 const { refine } = require('../../lib/filters');
+const { tags } = require('./utils/serializers/output/schemas/api-contracts/content');
 
-const ALLOWED_INCLUDES = ['count.posts'];
 const ALLOWED_READ_FIELDS = ['id', 'slug', 'visibility'];
 
 const messages = {
@@ -27,7 +27,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
       },
     },
@@ -50,7 +50,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
       },
     },

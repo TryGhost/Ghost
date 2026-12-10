@@ -4,8 +4,8 @@ const pick = require('lodash/pick');
 const models = require('../../models');
 const { withoutAuthorsContentApiRestrictedFields } = require('./utils/api-filter-utils');
 const { refine } = require('../../lib/filters');
+const { authors } = require('./utils/serializers/output/schemas/api-contracts/content');
 
-const ALLOWED_INCLUDES = ['count.posts'];
 const ALLOWED_READ_FIELDS = ['id', 'slug'];
 
 const messages = {
@@ -25,7 +25,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: authors.INCLUDES,
         },
       },
     },
@@ -48,7 +48,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: authors.INCLUDES,
         },
       },
     },

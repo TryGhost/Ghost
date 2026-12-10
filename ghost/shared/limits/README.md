@@ -26,24 +26,24 @@ module:
   does not touch the database.
 - **`start({ config, db, logging })`** loads the host's limits into that
   service and resolves with it. It reads `hostSettings:limits`,
-  `hostSettings:subscription` and the billing settings from `config`. Only when
-  `hostSettings:subscription` is truthy does it pass a subscription, starting at
-  `hostSettings:subscription:start`, with an interval of a month; without one, a
-  periodic limit is rejected as an `IncorrectUsageError`, so a host that sets
-  periodic limits must configure a subscription. The help link is
-  `hostSettings:billing:url` only when `hostSettings:billing:enabled` is exactly
-  `true` and the URL is a non-empty string; otherwise it is
-  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads
-  `hostSettings:limits` without changing which limits apply, and each value
-  outside the configuration it accepts is logged with `logging.warn` and the
+  `hostSettings:subscription` and the billing settings from `config`. The help
+  link is `hostSettings:billing:url` only when `hostSettings:billing:enabled`
+  is exactly `true` and the URL is a non-empty string; otherwise it is
+  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads the
+  limits and the subscription by the rules approved on
+  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it):
+  each limit on its own, so an invalid one is left out, which leaves its
+  feature unlimited, and every other one still loads. A periodic limit loads
+  only when the subscription has an ISO 8601 `start`, and then counts monthly
+  from it. Each problem the parse reports is logged with `logging.warn` and the
   message `Host limit configuration outside the accepted rules`, with the
-  problem in `hostLimitConfig`. Its `question`, where it has one, is the number
-  of the production question it answers in the proposal comment on
-  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it). An `IncorrectUsageError` from the limit service is
-  logged with `logging.warn`, so a misconfigured host still boots, followed by a
-  `limits-not-loaded` report naming the limits that were not loaded. Loading stops
-  at the limit that failed: the limits configured before it stay active, and
-  it and the limits after it are not loaded. Any other error rejects the start.
+  problem in `hostLimitConfig`: one for each entry it refuses, giving the first
+  reason and `limitLoaded: false`, and on an entry it loads, one for each count
+  written as digits, each flag's `disabled` written as `'true'` or `'false'`,
+  and each `error` that is neither text nor `null`. A refused entry is not
+  always a lost limit: a key spelled another way, such as `Staff`, is refused
+  while an exact `staff` beside it still applies. Parsing never throws, so a
+  misconfigured host still boots. Any error from loading rejects the start.
 - **`stop()`** then **`start()`** loads the limits again into the same service,
   reading the config again.
 

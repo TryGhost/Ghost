@@ -38,7 +38,7 @@ separate actions, job handlers, CLI use and CommonJS consumers. Also inspect
 shared boot harnesses and tests that construct routers or renderers indirectly;
 a search for the service name alone misses those fixtures. Record:
 
-- Existing runtime/type exports and the intended instance and extras surfaces.
+- Existing runtime/type exports and the intended instance surface.
 - Who constructs each instance and whether consumers capture it during import.
 - Dependencies acquired at import, boot, request, dispatch and job execution.
 - Configuration captured once versus read again for each operation.
@@ -135,9 +135,11 @@ when existing tests protect it.
   does not guard it.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
-- Use optional `extras` only for justified transitional concerns. Catalogue each
-  helper's purpose, callers, timing, dependencies, failure policy and destination.
-  Extras are not automatic lifecycle hooks or a substitute for readiness.
+- The root exposes only `init`, `stop` and `service`. A helper that needs the
+  service's instance becomes a method on the service, as signing keys'
+  `scheduleCheckJob` is. Any other helper goes to its proper owner, as the
+  placement guidance above says: `actingContext`, for example, lives in
+  `server/lib/actor.ts`.
 - Boot calls and **awaits** `init()` in the appropriate phase, even for a
   root without a `start` hook. Initialize before eager consumers read `.service`.
   Importing a root early is fine; evaluating its guarded getter early is not.
@@ -177,10 +179,10 @@ A migrated service is no longer legacy:
   history keeps the audit record.
 - Delete all its entries from `.dependency-cruiser-known-violations.json`. A
   service that is not legacy cannot have any.
-- If the root declares extras, move their catalogue to the service's entry in
-  the inventory's `followUps` section. A suggested future home, and
-  notes on what `defineService` does not do for the service yet, go there too.
-  That entry holds nothing else; leave it out when nothing is open.
+- Record a suggested future home, and notes on what `defineService` does not
+  do for the service yet, in the service's entry in the inventory's
+  `followUps` section. That entry holds nothing else; leave it out when
+  nothing is open.
 - Move any bug the entry's `blockers` describe to the inventory's `knownBugs`
   section, so deleting the entry does not lose it.
 - Repair affected file references and startup-order descriptions in other

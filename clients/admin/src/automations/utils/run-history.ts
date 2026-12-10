@@ -185,15 +185,27 @@ const mapEnd = (
   }
 };
 
+type TriggerType = AutomationTriggerRule['trigger_type'];
+const triggerTitles = {
+  free_signup: 'Signed up',
+  paid_subscription_started: 'Signed up',
+  paid_subscription_changed: 'Signed up',
+  label_added: 'Label added',
+  segment_entered: 'Entered segment',
+} as const satisfies Record<TriggerType, string>;
+
+const triggerTitle = (triggerType: TriggerType | undefined): string =>
+  triggerType ? triggerTitles[triggerType] : 'Signed up';
+
 export const mapRunHistory = (
   history: AutomationRunHistory,
   automationSlug?: string | null,
-  triggerType?: AutomationTriggerRule['trigger_type'],
+  triggerType?: TriggerType,
 ): HistoryCardData[] => [
   {
     id: `entry:${history.id}`,
     kind: 'trigger',
-    title: triggerType === 'segment_entered' ? 'Entered segment' : 'Signed up',
+    title: triggerTitle(triggerType),
     state: 'occurred',
     statusLabel: 'Entered',
     timestamp: { label: 'Entered', value: history.created_at },

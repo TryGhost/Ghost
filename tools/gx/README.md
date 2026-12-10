@@ -56,8 +56,8 @@ The command lives in `tools/gx`; its golden-post fixture remains under Ghost tes
 ## Database migration generator
 
 Run `pnpm gx generate migration <slug>` from the repository root. The slug must
-be kebab-case. The generator creates a timestamped TypeScript migration in the
-next minor-version folder and promotes package versions to RC when needed.
+be kebab-case. The generator creates a timestamped TypeScript migration in
+`versions/next`, the folder for migrations that are not released yet.
 See [database migrations](../../docs/practices/database-migrations.md) for the
 workflow.
 

@@ -1,9 +1,9 @@
 import React, { useEffect, useRef } from 'react';
 import { ErrorBoundary } from '@sentry/react';
-import type { AutomationTriggerRule } from '@tryghost/admin-x-framework/api/automations';
 import { Button, LoadingIndicator } from '@tryghost/shade/components';
 import { Box, Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
+import type { AutomationTriggerRule } from '@tryghost/admin-x-framework/api/automations';
 import { useAutomationRunHistory } from '@/automations/hooks/use-automation-run-history';
 import { HistoryFlow } from './history-flow';
 import { HistoryBackground } from './history-background';
@@ -11,7 +11,7 @@ import { HistoryBackground } from './history-background';
 type RunHistoryProps = {
   automationId: string;
   automationSlug: string | null | undefined;
-  triggerType?: AutomationTriggerRule['trigger_type'];
+  triggerType: AutomationTriggerRule['trigger_type'] | undefined;
   runId: string;
   memberName?: string;
   isAutomationSidebarOpen: boolean;

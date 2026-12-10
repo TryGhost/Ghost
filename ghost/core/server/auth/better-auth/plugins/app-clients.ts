@@ -1,10 +1,13 @@
 import { getCurrentAdapter } from '@better-auth/core/context';
+import type { oauthProvider } from '@better-auth/oauth-provider';
 import type { AuthContext, Where } from 'better-auth';
 import { z } from 'zod';
-import { DbJson } from '../../../lib/db-types/json';
-import { APP_PROVIDER_ID } from '../app-tokens';
+import { DbJson } from '#support/database';
 
 type Adapter = Awaited<ReturnType<typeof getCurrentAdapter>>;
+
+/** The OAuth provider plugin's id. */
+const APP_PROVIDER_ID = 'oauth-provider' satisfies ReturnType<typeof oauthProvider>['id'];
 
 /**
  * The grant the user client lists, and that the tokens Ghost issues are labelled with. No
@@ -21,6 +24,8 @@ export const appClientInstallationSchema = z.object({
   installationId: z.string(),
   active: z.boolean(),
   scopes: z.array(z.string()).readonly(),
+  /** The installation's session revision: a new one ends the sessions the tokens are for */
+  sessionRevision: z.number().int().nonnegative(),
 });
 
 export type AppClientInstallation = z.infer<typeof appClientInstallationSchema>;
@@ -33,6 +38,9 @@ export type AppClientInstallation = z.infer<typeof appClientInstallationSchema>;
 const appClientMetadataSchema = z.object({
   ghost_app_installation_id: z.string(),
   ghost_app_client: z.enum(['user']),
+  // The session revision the client's tokens were issued at; a client written before it was
+  // recorded has none
+  ghost_app_session_revision: z.number().int().nonnegative().optional(),
 });
 
 // The provider hands metadata back as stored, JSON text, or decoded
@@ -54,11 +62,15 @@ export function appClientId({ installationId, kind }: AppClientOwner): string {
   return `${APP_CLIENT_PREFIX}${kind}-${installationId.toLowerCase()}`;
 }
 
-function appClientMetadata({
-  installationId,
-  kind,
-}: AppClientOwner): z.infer<typeof appClientMetadataSchema> {
-  return { ghost_app_installation_id: installationId, ghost_app_client: kind };
+function appClientMetadata(
+  { installationId, kind }: AppClientOwner,
+  sessionRevision: number,
+): z.infer<typeof appClientMetadataSchema> {
+  return {
+    ghost_app_installation_id: installationId,
+    ghost_app_client: kind,
+    ghost_app_session_revision: sessionRevision,
+  };
 }
 
 /**
@@ -84,7 +96,12 @@ export function appClientOwnerOf(client: {
  * The user client row Ghost keeps for an installation, in the provider's model. Its metadata
  * names the installation by its id in lowercase, as stored, however the caller wrote it.
  */
-export function appUserClient({ installationId, active, scopes }: AppClientInstallation) {
+export function appUserClient({
+  installationId,
+  active,
+  scopes,
+  sessionRevision,
+}: AppClientInstallation) {
   const owner: AppClientOwner = { installationId: installationId.toLowerCase(), kind: 'user' };
   return {
     clientId: appClientId(owner),
@@ -100,7 +117,7 @@ export function appUserClient({ installationId, active, scopes }: AppClientInsta
     applicationType: 'web',
     requirePKCE: true,
     dpopBoundAccessTokens: false,
-    metadata: appClientMetadata(owner),
+    metadata: appClientMetadata(owner, sessionRevision),
   };
 }
 
@@ -109,19 +126,27 @@ const differs = (current: Record<string, unknown>, wanted: Record<string, unknow
     ([field, value]) => JSON.stringify(current[field] ?? null) !== JSON.stringify(value ?? null),
   );
 
+/** The session revision a client row records, or null if it records none. */
+function sessionRevisionOf(client: Record<string, unknown>): number | null {
+  const parsed = storedAppClientMetadataSchema.safeParse(client.metadata);
+  return parsed.success ? (parsed.data.ghost_app_session_revision ?? null) : null;
+}
+
 /**
  * Makes an installation's user client match it: unowned, shut out of every provider endpoint,
  * disabled unless the installation is active. Safe to repeat. An inactive installation's tokens
  * are deleted, and so are those of a client enabled again, so none issued while it was disabled
- * comes back. They are deleted before it is enabled, so a failed delete leaves it disabled and
- * the next run deletes them again.
+ * comes back, and those of a client whose session revision moved on, as their sessions have
+ * ended. They are deleted before the client is written, so a failed delete leaves it as it was
+ * and the next run deletes them again. A run that finds a newer session revision recorded than
+ * the one it read keeps it, so it ends no session started since. The read and the write aren't
+ * atomic, so two runs that overlap can still land out of order.
  */
 export async function reconcileAppUserClient(
   adapter: Adapter,
   installation: AppClientInstallation,
 ): Promise<void> {
-  const wanted = appUserClient(installation);
-  const where = [{ field: 'clientId', value: wanted.clientId }];
+  const where = [{ field: 'clientId', value: appUserClient(installation).clientId }];
   const deleteTokens = () => adapter.deleteMany({ model: 'oauthAccessToken', where });
   const write = async () => {
     // Unparsed: any row that differs from the wanted one is overwritten
@@ -130,12 +155,20 @@ export async function reconcileAppUserClient(
       const now = new Date();
       await adapter.create({
         model: 'oauthClient',
-        data: { ...wanted, createdAt: now, updatedAt: now },
+        data: { ...appUserClient(installation), createdAt: now, updatedAt: now },
       });
-    } else if (differs(current, wanted)) {
+      return;
+    }
+    const recorded = sessionRevisionOf(current);
+    const sessionsEnded = recorded === null || installation.sessionRevision > recorded;
+    const wanted = appUserClient({
+      ...installation,
+      sessionRevision: sessionsEnded ? installation.sessionRevision : recorded,
+    });
+    if (differs(current, wanted)) {
       // Anything but false counts as disabled, so the tokens are deleted before enabling
       const wasDisabled = current.disabled !== false;
-      if (wasDisabled && !wanted.disabled) {
+      if ((wasDisabled && !wanted.disabled) || sessionsEnded) {
         await deleteTokens();
       }
       await adapter.update({

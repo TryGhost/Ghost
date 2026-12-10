@@ -1,9 +1,7 @@
 import { z } from 'zod';
 import type { Knex } from 'knex';
 import { AppManifestSchema, ManifestChangeSchema } from '@tryghost/app-contracts/manifest';
-import { DbBoolean } from '../../lib/db-types/boolean';
-import { DbDate } from '../../lib/db-types/date';
-import { DbJson } from '../../lib/db-types/json';
+import { DbBoolean, DbDate, DbJson } from '#support/database';
 import type { RowUpdate, SchemaTable } from '../../lib/db-types/tables';
 
 // Mirrors schema.ts's `isIn` on the column, which stays static config and does not import this.
@@ -20,6 +18,7 @@ export const DbAppInstallation = z.object({
   manifest_id: z.string(),
   pending_manifest_id: z.string().nullable(),
   revision: z.number().int().nonnegative(),
+  session_revision: z.number().int().nonnegative(),
   created_at: DbDate,
   updated_at: DbDate.nullable(),
 });
@@ -54,10 +53,14 @@ export const DbAppInstallationManifest = z.object({
   created_at: DbDate,
 });
 
-// `revision` is only incremented in SQL (`revision + 1`), so two concurrent changes can't
+// The revisions are only incremented in SQL (`revision + 1`), so two concurrent changes can't
 // write the same number.
-type AppInstallationUpdate = Omit<RowUpdate<'app_installations'>, 'revision'> & {
+type AppInstallationUpdate = Omit<
+  RowUpdate<'app_installations'>,
+  'revision' | 'session_revision'
+> & {
   revision?: Knex.Raw<number>;
+  session_revision?: Knex.Raw<number>;
 };
 
 declare module 'knex/types/tables' {

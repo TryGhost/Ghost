@@ -3,16 +3,37 @@ import { DateTime } from 'luxon';
 import { z } from 'zod';
 
 import config from './config.ts';
-import type { CurrentCountQuery, Formatter, LimitConfig, Subscription } from './types.ts';
+import type { LimitConfig, Subscription } from './types.ts';
 
-/** A count a host may set: a whole number, or its digits as text, which are read as it. */
+/** The largest count a host may set: 2⁵³, the largest integer a number holds with every smaller one. */
+const MAX_LIMIT_COUNT = 2n ** 53n;
+const MAX_LIMIT_DIGITS = String(MAX_LIMIT_COUNT).length;
+
+/** A count a host may set: an integer from 0 to `MAX_LIMIT_COUNT`, or its digits as text, which are read as it. */
 const limitCountSchema = z.union([
-  z.int().nonnegative(),
-  z.string().regex(/^\s*\d+\s*$/),
+  z
+    .number()
+    .refine((count) => Number.isInteger(count) && count >= 0 && BigInt(count) <= MAX_LIMIT_COUNT),
+  // Digits are compared before they become a number, which would round those above the cutoff,
+  // and by length first, so a long string is refused without reading it as a whole number.
+  z
+    .string()
+    .refine((digits) => {
+      if (!/^\s*\d+\s*$/.test(digits)) {
+        return false;
+      }
+      const significant = digits.trim().replace(/^0+(?=\d)/, '');
+      return significant.length <= MAX_LIMIT_DIGITS && BigInt(significant) <= MAX_LIMIT_COUNT;
+    })
+    .transform(Number),
 ]);
 
-/** Whether a flag is switched off. The text `'true'` and `'false'` are read as booleans. */
-const disabledSchema = z.union([z.boolean(), z.enum(['true', 'false']), z.null()]);
+/** Whether a flag is switched off. The text `'true'` and `'false'` are read as booleans, and null as false. */
+const disabledSchema = z.union([
+  z.boolean(),
+  z.enum(['true', 'false']).transform((disabled) => disabled === 'true'),
+  z.null().transform(() => false),
+]);
 
 /** The values an allowlist allows, matched exactly. */
 const allowlistSchema = z.array(z.string().min(1)).min(1);
@@ -21,61 +42,78 @@ const allowlistSchema = z.array(z.string().min(1)).min(1);
 const errorSchema = z.string().nullable();
 
 // A limit's kind follows from which of these fields it has, so it may have only one.
+// A field set to `undefined` is one left out. Any field not named here, such as a host's
+// `currentCountQuery` or `formatter`, is ignored. An `error` that is not text is ignored,
+// and the limit keeps its default message.
+const limitErrorSchema = errorSchema.optional().catch(undefined);
 const flagLimitSchema = z.object({
   disabled: disabledSchema.optional(),
-  error: errorSchema.optional(),
+  error: limitErrorSchema,
   allowlist: z.never().optional(),
   max: z.never().optional(),
   maxPeriodic: z.never().optional(),
 });
 const maxLimitSchema = z.object({
   max: limitCountSchema,
-  error: errorSchema.optional(),
+  error: limitErrorSchema,
   allowlist: z.never().optional(),
   maxPeriodic: z.never().optional(),
 });
 const periodicLimitSchema = z.object({
   maxPeriodic: limitCountSchema,
-  error: errorSchema.optional(),
+  error: limitErrorSchema,
   allowlist: z.never().optional(),
   max: z.never().optional(),
 });
 const allowlistLimitSchema = z.object({
   allowlist: allowlistSchema,
-  error: errorSchema.optional(),
+  error: limitErrorSchema,
   max: z.never().optional(),
   maxPeriodic: z.never().optional(),
 });
 const countedLimitSchema = z.union([maxLimitSchema, periodicLimitSchema, flagLimitSchema]);
 
+/** A key that names a supported limit only once camelCased, such as `Staff`. */
+function isRespelled(key: string): boolean {
+  const name = camelCase(key);
+  return key !== name && Object.hasOwn(config, name);
+}
+
 /**
  * The host configuration the limit service accepts, `hostSettings:limits`, by limit name.
- * A periodic limit also needs a subscription with an ISO 8601 start.
+ * Absent or null means no limits. A name the service does not know is ignored, and a known
+ * name spelled another way, such as `Staff`, is refused. A periodic limit also needs a
+ * subscription with an ISO 8601 start, which this schema cannot see.
  *
- * Ghost still applies configuration outside it as it always has. `parseHostLimits` reports
- * every such value, so production can show which sites have one before PLA-703 refuses them.
+ * `parseHostLimits` applies the same rules to each limit on its own.
  */
-export const hostLimitsSchema = z.object({
-  members: countedLimitSchema.optional(),
-  limitAutomations: countedLimitSchema.optional(),
-  newsletters: countedLimitSchema.optional(),
-  emails: z.union([periodicLimitSchema, flagLimitSchema]).optional(),
-  staff: countedLimitSchema.optional(),
-  allStaff: countedLimitSchema.optional(),
-  inviteEmails: countedLimitSchema.optional(),
-  customIntegrations: flagLimitSchema.optional(),
-  customThemes: z.union([allowlistLimitSchema, flagLimitSchema]).optional(),
-  uploads: countedLimitSchema.optional(),
-  limitStripeConnect: flagLimitSchema.optional(),
-  limitAnalytics: flagLimitSchema.optional(),
-  limitSocialWeb: flagLimitSchema.optional(),
-  limitCustomFields: flagLimitSchema.optional(),
-  publicSiteAccess: flagLimitSchema.optional(),
-});
+export const hostLimitsSchema = z
+  .object({
+    members: countedLimitSchema.optional(),
+    limitAutomations: countedLimitSchema.optional(),
+    newsletters: countedLimitSchema.optional(),
+    emails: z.union([periodicLimitSchema, flagLimitSchema]).optional(),
+    staff: countedLimitSchema.optional(),
+    allStaff: countedLimitSchema.optional(),
+    inviteEmails: countedLimitSchema.optional(),
+    customIntegrations: flagLimitSchema.optional(),
+    customThemes: z.union([allowlistLimitSchema, flagLimitSchema]).optional(),
+    uploads: z.union([maxLimitSchema, flagLimitSchema]).optional(),
+    limitStripeConnect: flagLimitSchema.optional(),
+    limitAnalytics: flagLimitSchema.optional(),
+    limitSocialWeb: flagLimitSchema.optional(),
+    limitCustomFields: flagLimitSchema.optional(),
+    publicSiteAccess: flagLimitSchema.optional(),
+  })
+  .loose()
+  .refine((limits) => !Object.entries(limits).some(([key, limit]) => limit !== undefined && isRespelled(key)), {
+    error: 'A limit name is spelled another way',
+  })
+  .nullish();
 
 export type HostLimits = z.input<typeof hostLimitsSchema>;
 
-/** The message every report of configuration outside `HostLimits` is logged with. */
+/** The message every report of host limit configuration outside `HostLimits` is logged with. */
 export const HOST_LIMIT_CONFIG_WARNING = 'Host limit configuration outside the accepted rules';
 
 /**
@@ -90,8 +128,10 @@ export interface ValueDescription {
 }
 
 /**
- * One value outside `HostLimits`. `question` is the production question in PLA-703's
- * proposal it answers, where it answers one.
+ * One value outside `HostLimits`. `limitLoaded` is false when the entry the host wrote was
+ * not loaded. Its feature is then unlimited, unless the same limit is also written under its
+ * exact name; for `limits-not-object`, no limit was loaded. Which other fields a problem has
+ * depends on its code.
  */
 export interface HostLimitProblem {
   code:
@@ -108,235 +148,197 @@ export interface HostLimitProblem {
     | 'emails-max'
     | 'periodic-without-subscription'
     | 'start-not-iso'
-    | 'error-not-text'
-    | 'count-override'
-    | 'limits-not-loaded';
-  question?: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    | 'error-not-text';
+  limitLoaded: boolean;
   /** The limit's name as Ghost knows it. */
   limit?: string;
   /** The key the host wrote, where it differs from the name. */
   key?: string;
   field?: string;
   value?: ValueDescription;
-  /** Limits named by the problem, such as those not loaded. */
-  limits?: string[];
+  /** The fields that conflict, for `kind-conflict`. */
+  fields?: string[];
 }
 
 export interface ParsedHostLimits {
-  /** The host's limits, for `loadLimits`: each applies as it would have unparsed. */
+  /** The host's valid limits, for `loadLimits`, with every value in its accepted form. */
   limits: Record<string, LimitConfig>;
-  /** The names of the supported limits the host configured, in loading order. */
-  names: string[];
+  /** The subscription periodic limits count from, when the host set one with an ISO 8601 start. */
+  subscription?: Subscription;
   problems: HostLimitProblem[];
 }
 
-/** The host fields a limit reads, kept as written. Any other field is never read. */
+/** The host fields a limit reads. Any other field is ignored. */
 const limitFieldsSchema = z.object({
   max: z.unknown().optional(),
   maxPeriodic: z.unknown().optional(),
   disabled: z.unknown().optional(),
   allowlist: z.unknown().optional(),
   error: z.unknown().optional(),
-  currentCountQuery: z.unknown().optional(),
-  formatter: z.unknown().optional(),
 });
+type LimitFields = z.infer<typeof limitFieldsSchema>;
 
-const hostLimitsMapSchema = z.record(z.string(), z.unknown());
+// The same top-level object rule as `hostLimitsSchema`, so both accept the same values.
+const hostLimitsMapSchema = z.looseObject({});
+
+/** The host subscription's start, as written, and the subscription when that start is ISO 8601. */
+interface HostSubscription {
+  start: unknown;
+  subscription?: Subscription;
+}
+
+function readSubscription(hostSubscription: unknown): HostSubscription {
+  const start =
+    typeof hostSubscription === 'object' && hostSubscription !== null && 'start' in hostSubscription
+      ? hostSubscription.start
+      : undefined;
+  if (typeof start === 'string' && DateTime.fromISO(start).isValid) {
+    return { start, subscription: { startDate: start, interval: 'month' } };
+  }
+  return { start };
+}
 
 /**
- * Reads `hostSettings:limits` into the limits `loadLimits` takes, and reports every value
- * outside `HostLimits`. Nothing is refused or converted: each limit applies as it did before
- * this was read, including the ones reported, and loading still stops at the first limit
- * the service cannot set up. It never throws.
+ * Reads `hostSettings:limits` and `hostSettings:subscription` into what `loadLimits` takes.
+ * Each limit is read on its own: a valid one is loaded in its accepted form, and an invalid
+ * one is left out, so its feature is unlimited, with one problem that names it and the
+ * reason. Values the rules convert or ignore are reported too. It never throws for data
+ * such as parsed JSON configuration; it does not guard against accessors that throw.
  */
 export function parseHostLimits(
   hostLimits: unknown,
-  { subscription }: { subscription?: Subscription } = {},
+  { subscription: hostSubscription }: { subscription?: unknown } = {},
 ): ParsedHostLimits {
+  const { start, subscription } = readSubscription(hostSubscription);
   const problems: HostLimitProblem[] = [];
-  const parsed = hostLimitsMapSchema.safeParse(hostLimits);
+  const limits: Record<string, LimitConfig> = {};
 
-  if (!parsed.success || Array.isArray(hostLimits)) {
-    // A host without limits sets none. Anything else that is not an object of limits
-    // has never loaded any, which is worth knowing.
-    if (hostLimits !== undefined && hostLimits !== null) {
-      problems.push({ code: 'limits-not-object', value: describe(hostLimits) });
-    }
-    return { limits: {}, names: [], problems };
+  if (hostLimits === undefined || hostLimits === null) {
+    // A host without limits, such as a self-hosted site.
+    return { limits, subscription, problems };
   }
 
-  const limits: Record<string, LimitConfig> = {};
-  const names: string[] = [];
+  const parsed = hostLimitsMapSchema.safeParse(hostLimits);
+  if (!parsed.success) {
+    problems.push({ code: 'limits-not-object', limitLoaded: false, value: describe(hostLimits) });
+    return { limits, subscription, problems };
+  }
 
   for (const [key, value] of Object.entries(parsed.data)) {
     const name = camelCase(key);
-    const known = Object.hasOwn(config, name);
-    if (known && !names.includes(name)) {
-      names.push(name);
-    }
-
-    const fields = limitFieldsSchema.safeParse(value);
-    // A limit that is not an object has always loaded as a flag without settings.
-    limits[key] = fields.success && !Array.isArray(value) ? limitConfig(fields.data) : {};
-
-    if (!known) {
-      // A limit this version does not know, which a newer one may.
+    if (!Object.hasOwn(config, name) || value === undefined) {
+      // A limit this version does not know, which a newer one may, or one left out.
       continue;
     }
     if (key !== name) {
-      // Loaded under its name, without the settings written under this key.
-      problems.push({ code: 'limit-name-respelled', question: 5, limit: name, key });
+      problems.push({ code: 'limit-name-respelled', limitLoaded: false, limit: name, key });
       continue;
     }
-    if (!fields.success || Array.isArray(value)) {
-      problems.push({ code: 'limit-not-object', limit: name, value: describe(value) });
-      continue;
+    const read = readLimit(name, value, start, subscription);
+    problems.push(...read.problems);
+    if (read.limit) {
+      limits[name] = read.limit;
     }
-    problems.push(...checkLimit(name, fields.data, subscription));
   }
 
-  return { limits, names, problems };
+  return { limits, subscription, problems };
 }
 
-type LimitFields = z.infer<typeof limitFieldsSchema>;
-
-/** Settings the limit service reads, as written, except a host's count or formatter. */
-function limitConfig(fields: LimitFields): LimitConfig {
-  const { currentCountQuery, formatter, ...settings } = fields;
-  const result: LimitConfig = { ...settings };
-
-  // A host's count query or formatter has always replaced Ghost's. One that is not a
-  // function cannot be called: an empty one leaves the limit without one, and any other
-  // fails where it would be called, as calling it did.
-  if ('currentCountQuery' in fields) {
-    result.currentCountQuery = callable(
-      currentCountQuerySchema,
-      currentCountQuery,
-      'this.currentCountQueryFn is not a function',
-    );
-  }
-  if ('formatter' in fields) {
-    result.formatter = callable(formatterSchema, formatter, 'formatter is not a function');
-  }
-  return result;
-}
-
-const currentCountQuerySchema = z.custom<CurrentCountQuery>((value) => typeof value === 'function');
-const formatterSchema = z.custom<Formatter>((value) => typeof value === 'function');
-
-/** A host's function as it is, nothing for an empty value, and one that fails for any other. */
-function callable<T>(schema: z.ZodType<T>, value: unknown, message: string): T | (() => never) | undefined {
-  if (!value) {
-    return undefined;
-  }
-  const parsed = schema.safeParse(value);
-  if (parsed.success) {
-    return parsed.data;
-  }
-  return () => {
-    // A native TypeError on purpose: it is what calling the host's value threw.
-    // oxlint-disable-next-line ghost/ghost-custom/ghost-error-usage
-    throw new TypeError(message);
-  };
-}
-
-function checkLimit(
+/** One limit in its accepted form, or nothing when it is refused, and what was wrong with it. */
+function readLimit(
   name: string,
-  fields: LimitFields,
+  value: unknown,
+  start: unknown,
   subscription: Subscription | undefined,
-): HostLimitProblem[] {
-  const problems: HostLimitProblem[] = [];
-  const kinds = (['allowlist', 'max', 'maxPeriodic'] as const).filter((kind) => kind in fields);
-  const counts = typeof config[name]?.currentCountQuery === 'function';
+): { limit?: LimitConfig; problems: HostLimitProblem[] } {
+  const refuse = (problem: Omit<HostLimitProblem, 'limit' | 'limitLoaded'>) => ({
+    problems: [{ ...problem, limitLoaded: false, limit: name }],
+  });
 
+  const parsed = limitFieldsSchema.safeParse(value);
+  if (!parsed.success || Array.isArray(value)) {
+    return refuse({ code: 'limit-not-object', value: describe(value) });
+  }
+  const fields: LimitFields = parsed.data;
+
+  const kinds = (['allowlist', 'max', 'maxPeriodic'] as const).filter((kind) => fields[kind] !== undefined);
   if (kinds.length > 1) {
-    problems.push({ code: 'kind-conflict', question: 4, limit: name, limits: [...kinds] });
+    return refuse({ code: 'kind-conflict', fields: kinds });
   }
+  const [kind] = kinds;
+  const counts = typeof config[name]?.currentCountQuery === 'function';
+  const limit: LimitConfig = {};
+  const problems: HostLimitProblem[] = [];
 
-  for (const field of ['max', 'maxPeriodic'] as const) {
-    if (!(field in fields)) {
-      continue;
-    }
-    const value = fields[field];
-    if (!limitCountSchema.safeParse(value).success) {
-      problems.push({ code: 'count-refused', question: 1, limit: name, field, value: describe(value) });
-    } else if (typeof value === 'string') {
-      problems.push({ code: 'count-coerced', question: 1, limit: name, field, value: describe(value) });
-    }
-    if (!counts) {
-      problems.push({ code: 'kind-not-supported', limit: name, field });
-    }
-  }
-
-  if ('allowlist' in fields) {
-    if (!allowlistSchema.safeParse(fields.allowlist).success) {
-      problems.push({
-        code: 'allowlist-refused',
-        question: 3,
-        limit: name,
-        field: 'allowlist',
-        value: describe(fields.allowlist),
-      });
-    }
+  if (kind === 'allowlist') {
     if (name !== 'customThemes') {
-      problems.push({ code: 'kind-not-supported', limit: name, field: 'allowlist' });
+      return refuse({ code: 'kind-not-supported', field: kind });
     }
-  }
-
-  // The kind the service builds, by the order it checks the fields in.
-  const kind = kinds[0];
-
-  if (kind === 'max' && name === 'emails') {
-    problems.push({ code: 'emails-max', question: 6, limit: name, field: 'max' });
-  }
-
-  if (kind === 'maxPeriodic' && counts) {
-    if (!subscription?.startDate) {
-      problems.push({ code: 'periodic-without-subscription', question: 6, limit: name });
-    } else if (!DateTime.fromISO(subscription.startDate).isValid) {
-      problems.push({
-        code: 'start-not-iso',
-        question: 6,
-        limit: name,
-        field: 'subscription.start',
-        value: describe(subscription.startDate),
-      });
+    const allowlist = allowlistSchema.safeParse(fields.allowlist);
+    if (!allowlist.success) {
+      return refuse({ code: 'allowlist-refused', field: kind, value: describe(fields.allowlist) });
     }
-  }
-
-  if (kind === undefined && 'disabled' in fields) {
-    const parsed = disabledSchema.safeParse(fields.disabled);
-    if (!parsed.success) {
-      problems.push({
-        code: 'disabled-refused',
-        question: 2,
-        limit: name,
-        field: 'disabled',
-        value: describe(fields.disabled),
-      });
-    } else if (typeof parsed.data === 'string') {
+    limit.allowlist = allowlist.data;
+  } else if (kind === 'max' || kind === 'maxPeriodic') {
+    const written = fields[kind];
+    if (!counts) {
+      return refuse({ code: 'kind-not-supported', field: kind });
+    }
+    if (kind === 'max' && name === 'emails') {
+      return refuse({ code: 'emails-max', field: kind });
+    }
+    // Uploads compare a file's size, not a count over a period, so a periodic limit means nothing.
+    if (kind === 'maxPeriodic' && name === 'uploads') {
+      return refuse({ code: 'kind-not-supported', field: kind });
+    }
+    const count = limitCountSchema.safeParse(written);
+    if (!count.success) {
+      return refuse({ code: 'count-refused', field: kind, value: describe(written) });
+    }
+    if (kind === 'maxPeriodic' && !subscription) {
+      return start
+        ? refuse({ code: 'start-not-iso', field: 'subscription.start', value: describe(start) })
+        : refuse({ code: 'periodic-without-subscription' });
+    }
+    if (typeof written === 'string') {
+      problems.push({ code: 'count-coerced', limitLoaded: true, limit: name, field: kind, value: describe(written) });
+    }
+    limit[kind] = count.data;
+  } else if (fields.disabled !== undefined) {
+    // Only a flag reads `disabled`. Next to another kind it is ignored.
+    const disabled = disabledSchema.safeParse(fields.disabled);
+    if (!disabled.success) {
+      return refuse({ code: 'disabled-refused', field: 'disabled', value: describe(fields.disabled) });
+    }
+    if (typeof fields.disabled === 'string') {
       problems.push({
         code: 'disabled-coerced',
-        question: 2,
+        limitLoaded: true,
         limit: name,
         field: 'disabled',
         value: describe(fields.disabled),
       });
     }
+    limit.disabled = disabled.data;
   }
 
-  if ('error' in fields && !errorSchema.safeParse(fields.error).success) {
-    // The host's own wording, so only its type is reported.
-    problems.push({ code: 'error-not-text', limit: name, field: 'error', value: { type: typeOf(fields.error) } });
-  }
-
-  for (const field of ['currentCountQuery', 'formatter'] as const) {
-    if (field in fields) {
-      problems.push({ code: 'count-override', limit: name, field, value: { type: typeOf(fields[field]) } });
+  if (fields.error !== undefined) {
+    const error = errorSchema.safeParse(fields.error);
+    if (!error.success) {
+      // The host's own wording, so only its type is reported.
+      problems.push({
+        code: 'error-not-text',
+        limitLoaded: true,
+        limit: name,
+        field: 'error',
+        value: { type: typeOf(fields.error) },
+      });
+    } else if (error.data) {
+      limit.error = error.data;
     }
   }
 
-  return problems;
+  return { limit, problems };
 }
 
 /**

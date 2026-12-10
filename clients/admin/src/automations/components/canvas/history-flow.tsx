@@ -1,9 +1,9 @@
 import React, { useMemo } from 'react';
+import type { AutomationTriggerRule } from '@tryghost/admin-x-framework/api/automations';
 import type {
   AutomationRunHistory,
   AutomationRunPlan,
 } from '@tryghost/admin-x-framework/api/automation-run-history';
-import type { AutomationTriggerRule } from '@tryghost/admin-x-framework/api/automations';
 import { Box, Stack } from '@tryghost/shade/primitives';
 import { cn } from '@tryghost/shade/utils';
 import { mapRunHistory } from '@/automations/utils/run-history';
@@ -14,7 +14,7 @@ import { HistoryEmailContent } from './history-email-content';
 export const HistoryFlow: React.FC<{
   history: AutomationRunHistory;
   automationSlug: string | null | undefined;
-  triggerType?: AutomationTriggerRule['trigger_type'];
+  triggerType: AutomationTriggerRule['trigger_type'] | undefined;
   plan?: AutomationRunPlan;
 }> = ({ history, plan, automationSlug, triggerType }) => {
   const cards = useMemo(

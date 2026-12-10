@@ -29,7 +29,6 @@ describe('signing-keys root', function () {
   const sandbox = sinon.createSandbox();
   let originalModule: NodeJS.Module | undefined;
   let root: SigningKeysModule['default'];
-  let scheduleCheckJob: SigningKeysModule['default']['extras']['scheduleCheckJob'];
   let check: sinon.SinonStub;
   let entries: Record<string, Entry>;
   let scheduleRecurring: sinon.SinonStub;
@@ -46,7 +45,6 @@ describe('signing-keys root', function () {
     scheduleRecurring = sandbox.stub().resolves();
     jobs = { scheduleRecurring } as unknown as JobsService;
     root = require(ROOT_PATH).default;
-    scheduleCheckJob = root.extras.scheduleCheckJob;
   });
 
   afterEach(function () {
@@ -57,6 +55,10 @@ describe('signing-keys root', function () {
       delete require.cache[ROOT_PATH];
     }
   });
+
+  function scheduleCheckJob(jobsService: JobsService) {
+    return root.service.scheduleCheckJob(jobsService);
+  }
 
   function markRotating() {
     entries.members_next_private_key = {
@@ -184,6 +186,20 @@ describe('signing-keys root', function () {
     sinon.assert.calledOnce(scheduleRecurring);
   });
 
+  it('does not register the check again when Ghost boots again in the same process', async function () {
+    markRotating();
+    await root.init({ logging });
+    await scheduleCheckJob(jobs);
+
+    await root.stop();
+    await root.init({ logging });
+    const nextJobs = { scheduleRecurring: sandbox.stub().resolves() } as unknown as JobsService;
+    await scheduleCheckJob(nextJobs);
+
+    sinon.assert.calledOnce(scheduleRecurring);
+    sinon.assert.notCalled(nextJobs.scheduleRecurring as sinon.SinonStub);
+  });
+
   it('propagates a registration failure and allows scheduling to be retried', async function () {
     markRotating();
     await root.init({ logging });
@@ -197,7 +213,7 @@ describe('signing-keys root', function () {
     sinon.assert.calledTwice(scheduleRecurring);
   });
 
-  // Keep the real rotate() and its callback into the root. These doubles stand
+  // Keep the real rotate(), which schedules the check itself. These doubles stand
   // in for the database; transaction semantics have separate integration tests.
   function stubRotationStorage() {
     const transacting = {} as Knex.Transaction;
@@ -245,7 +261,7 @@ describe('signing-keys root', function () {
       finished = true;
       return result;
     });
-    // Race completion too, so a missing callback fails immediately rather than
+    // Race completion too, so a rotation that never schedules fails immediately rather than
     // leaving the test waiting for a scheduling call that will never happen.
     const observed = Promise.race([entered.promise, rotation]);
 

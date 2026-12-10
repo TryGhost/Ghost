@@ -29,6 +29,7 @@ import { TipsAndDonationsSuccessStyle } from './pages/support-success';
 import { GiftRedemptionStyles } from './pages/gift-redemption-page';
 import { GiftPageStyles } from './pages/gift-page.styles';
 import { GiftSuccessStyle } from './pages/gift-success-page';
+import { GiftManageStyle } from './pages/gift-manage-page';
 import { TipsAndDonationsErrorStyle } from './pages/support-error';
 import { RecommendationsPageStyles } from './pages/recommendations-page';
 import { ShareModalStyles } from './pages/share/share-modal.styles';
@@ -1406,6 +1407,7 @@ export function getFrameStyles() {
     GiftPageStyles +
     TipsAndDonationsErrorStyle +
     GiftSuccessStyle +
+    GiftManageStyle +
     RecommendationsPageStyles +
     ShareModalStyles +
     TransistorPodcastsActionStyles;

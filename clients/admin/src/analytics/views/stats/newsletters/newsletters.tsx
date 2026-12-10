@@ -1,7 +1,5 @@
 // import AudienceSelect from './components/AudienceSelect';
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import NewsletterKPIs from './components/newsletters-kpis';
-import NewsletterSelect from '@/analytics/views/stats/components/newsletter-select';
 import React, { useMemo, useState } from 'react';
 import SortButton from '@/analytics/views/stats/components/sort-button';
 import StatsHeader from '@/analytics/views/stats/layout/stats-header';
@@ -15,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyIndicator,
-  NavbarActions,
   SkeletonTable,
   Select,
   SelectContent,
@@ -643,12 +640,7 @@ const Newsletters: React.FC = () => {
 
   return (
     <StatsLayout>
-      <StatsHeader>
-        <NavbarActions>
-          <NewsletterSelect newsletters={newslettersData?.newsletters} />
-          <DateRangeSelect />
-        </NavbarActions>
-      </StatsHeader>
+      <StatsHeader newsletters={newslettersData?.newsletters} />
       <StatsView isLoading={false} loadingComponent={<></>}>
         <>
           <Card data-testid="newsletters-card">

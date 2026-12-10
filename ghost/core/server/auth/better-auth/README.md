@@ -20,6 +20,12 @@ registers the instance with the legacy registry. Readers call `getBetterAuth()` 
 when nothing is registered, as under legacy. It is not a `defineService` root.
 See [Working in transitional code](../../../../../docs/codebase/direction.md#working-in-transitional-code) for the registry convention.
 
+The module is `index.ts` and the files it imports. `app-tokens.ts`,
+`cleanup.ts`, `clear-expired-auth-rows-job.ts`, `client-ip.ts`,
+`credential-password.ts`, `session-controller.ts`, `staff-sessions.ts` and
+`stripe-connect-state.ts` are Core code that uses Better Auth, and stay in Core
+when PLA-704 moves the module to `ghost/shared/`.
+
 Better Auth needs MySQL. On SQLite the config schema
 ([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns
 `better-auth` into `legacy` with a warning, so everything that reads
@@ -55,7 +61,9 @@ until Phase 4, except app tokens (see [App tokens](#app-tokens)), which are
 authenticated ahead of the key check.
 
 - `create-auth.ts`: `createAuth()` builds the instance with Ghost's options
-  (plan §3.1) from injected dependencies.
+  (plan §3.1) from injected dependencies. Ghost's cookie names, its client IP
+  header, the app token prefix and the staff statuses are Core's, so bootstrap
+  passes them in rather than the module importing them.
 - `rate-limit.ts`: the `customStorage` that maps native credential routes to
   Ghost's limiters.
 - `index.ts`: the `betterAuth` shared module, which bootstrap starts under the
@@ -309,26 +317,32 @@ sooner. Its scopes are the requested ones the client lists.
 
 Admin starts an app session when it opens an app's page. While the app runs,
 Admin renews the token about ten minutes before it expires, and at once when
-a call is refused because the token expired. A renewal names the revision the
-session started with. Both issue a new token; nothing about the session is
-stored.
+a call is refused because the token expired. A renewal names the session
+revision the session started with. Both issue a new token; nothing about the
+session is stored. A change that moves the installation's session revision on
+deletes its tokens when the client is brought in step, so an open session's
+calls are refused from then on, and its next renewal too.
 
 ```mermaid
 flowchart TD
     START["POST /apps/installations/:id/sessions<br/>start a session"] --> STAFF
-    RENEW["POST /apps/installations/:id/tokens<br/>renew, with the session's revision"] --> STAFF
+    RENEW["POST /apps/installations/:id/tokens<br/>renew, with the session's<br/>session revision"] --> STAFF
     STAFF{"Tokens ready, and a verified<br/>staff session of an active<br/>Administrator or Owner?"}
     STAFF -- no --> REFUSE["409 or 403, no token"]
-    STAFF -- yes --> ACTIVE{"Installation active,<br/>and on renewal still at<br/>the session's revision?"}
+    STAFF -- yes --> ACTIVE{"Installation active,<br/>and still at the session's<br/>session revision?"}
     ACTIVE -- no --> NONE["No token"]
     ACTIVE -- yes --> ISSUE["AppTokens.issue<br/>with the approved manifest's scopes"]
     ISSUE --> AGAIN{"Installation read again:<br/>still active?"}
     AGAIN -- no --> RECONCILE["reconcileClient:<br/>disables the client,<br/>deletes its tokens"]
     RECONCILE --> NONE
-    AGAIN -- yes --> REVISION{"On renewal, still at<br/>the session's revision?"}
+    AGAIN -- yes --> REVISION{"Still at the session's<br/>session revision?"}
     REVISION -- no --> NONE
     REVISION -- yes --> TOKEN["access_token and expires_in<br/>for Admin"]
 ```
+
+A renewal refused for its session revision ends the session. A session start
+whose token is refused that way checks the app again, then starts from the
+installation as it is now.
 
 Starting a session re-checks the app's manifest and reconciles the client
 before it issues. If `issue` is refused because the client is out of step
@@ -343,8 +357,11 @@ grants nothing, and the next run heals it.
 ### What happens to a request with an app token
 
 Every call re-checks the token, the staff session, the installation and the
-user, so nothing depends on a token having been deleted. The scopes come from
-the installation's approved manifest at the time of the call.
+user, so an uninstalled or suspended app's calls are refused whether or not its
+tokens were deleted. The scopes come from the installation's approved manifest
+at the time of the call. A call doesn't check the session revision: when an app
+stays active and its sessions end, as after a move, deleting the tokens refuses
+the next call, and if that deletion fails, the session ends at its next renewal.
 
 ```mermaid
 flowchart TD
@@ -415,10 +432,10 @@ in the app contracts' `src/bridge/server-gaps.ts`.
 | `AppTokens`                 | `app-tokens.ts`                                | The interface Ghost's code uses for app tokens                      |
 | `AppTokensAvailability`     | `app-tokens.ts`                                | `ready`, `legacy_engine` or `needs_restart`                         |
 | `AppTokenInstallation`      | `app-tokens.ts`                                | What a client is kept in step with: id, active, scopes              |
-| `AppTokenRequest`           | `app-tokens.ts`                                | Who a token is for: installation, user, staff session, scopes       |
+| `AppTokenRequest`           | `plugins/apps.ts`                              | Who a token is for: installation, user, staff session, scopes       |
 | `IssuedAppToken`            | `app-tokens.ts`                                | The token and how many seconds it lasts                             |
-| `AppTokenRefusal`           | `app-tokens.ts`                                | Why none was issued: client, user or session                        |
-| `ValidatedAppToken`         | `app-tokens.ts`                                | Who a valid token acts for, and its staff session                   |
+| `AppTokenRefusal`           | `plugins/apps.ts`                              | Why none was issued: client, user or session                        |
+| `ValidatedAppToken`         | `plugins/apps.ts`                              | Who a valid token acts for, and its staff session                   |
 | `AppClientInstallation`     | `plugins/app-clients.ts`                       | `AppTokenInstallation` as `ghostApps`'s endpoint receives it        |
 | `AppClientOwner`            | `plugins/app-clients.ts`                       | Which installation a client belongs to, and which of its clients    |
 | `InstallationAccess`        | `services/app-installations`                   | An installation's id, status and approved scopes                    |
@@ -448,8 +465,10 @@ in the app contracts' `src/bridge/server-gaps.ts`.
   Ghost (`POST /apps/installations/:id/tokens/`).
 - A token is valid only while its staff session exists, is verified and
   hasn't expired, and while the installation and the staff user are active.
-  Every call checks all of this again, so nothing depends on a token having
-  been deleted.
+  Every call checks all of this again, so a token stops working when any of
+  these ends, whether or not it was deleted. A call doesn't check the session
+  revision: for an installation that stays active, the deletion is what ends
+  an open session's calls.
 - "Active" for a staff user means one of the statuses in
   `shared/staff-status.ts`. Issuing, the session gate and sign-in read the
   same list.
@@ -492,8 +511,12 @@ in the app contracts' `src/bridge/server-gaps.ts`.
   issued while it was disabled can't come back.
 - Each security event under [Revocation](#revocation) deletes the user's
   tokens.
-- Nothing depends on these deletions. The checks on every call are what
-  refuse a token.
+- Ending the sessions of an installation that stays active, as after a move,
+  a dropped scope or a failed identity check, deletes its tokens too.
+- The checks on every call refuse a token after a suspension, an uninstall or
+  a security event, whether or not its deletion succeeded. Ending the sessions
+  of an installation that stays active relies on the deletion; if it fails,
+  the session ends at its next renewal.
 
 ## Running Better Auth locally
 

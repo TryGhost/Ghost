@@ -1,0 +1,3 @@
+# Change the number to invalidate every Nx cache entry: this file is in
+# sharedGlobals (nx.json), so it is an input to every task hash.
+1
