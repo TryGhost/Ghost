@@ -55,10 +55,11 @@ const SEEDED = DATA_COLUMNS.filter(
     type === 'dateTime',
 ).filter(({ table, column, isIn }) => !isIn && !readsFor(['post:browse']).canRead(table, column));
 
-// Tables Ghost checks as it reads them: the acting staff user's permissions, and each tier, which
-// it refuses to return with a currency that isn't a currency code. A free tier holds no prices,
-// currency or trial days, so only paid tiers hold markers.
-const CHECKED_ON_READ = new Set([...AUTHORITY, 'products']);
+// Tables Ghost checks as it reads them: the acting staff user's permissions, each tier, which
+// it refuses to return with a currency that isn't a currency code, and each link, whose
+// destination it reads as a URL. A free tier holds no prices, currency or trial days, so only
+// paid tiers hold markers.
+const CHECKED_ON_READ = new Set([...AUTHORITY, 'products', 'redirects']);
 
 // Every route an app can call is read with the scopes it needs, and again with every scope an
 // app can hold, with and without every include. A marker in the response or its headers from a
@@ -119,7 +120,7 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
         .update({ [column]: marker });
       reloadTiers();
       const answers = await Promise.all(
-        ['posts/?limit=1', 'users/?limit=1', 'tiers/'].map((path) =>
+        ['posts/?limit=1', 'users/?limit=1', 'tiers/', `stats/posts/${postId}/links/`].map((path) =>
           agent.get(path).header('Authorization', all),
         ),
       );

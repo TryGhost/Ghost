@@ -23,6 +23,7 @@ export const APP_ROUTES = {
     'GET /stats/posts/:id/stats',
     'POST /stats/posts-visitor-counts',
     'POST /stats/posts-member-counts',
+    'GET /stats/posts/:id/links',
   ],
   'tag:browse': ['GET /tags', 'GET /search-index/tags'],
   'tag:read': ['GET /tags/:id', 'GET /tags/slug/:slug'],

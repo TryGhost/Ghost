@@ -19,10 +19,12 @@ const ROUTES = [
 
 /**
  * One post's stats and feedback, and the counts for a batch of posts, which checked `post:browse`
- * before they moved to `post:read`. The post is the Owner's, so no other role wrote it.
+ * before they moved to `post:read`, and one post's links, which has checked `post:read` since it
+ * was added. The post is the Owner's, so no other role wrote it.
  */
 const POST_ROUTES: Array<{ method: 'get' | 'post'; path: string; body?(post: any): object }> = [
   { method: 'get', path: 'stats/posts/:id/stats/' },
+  { method: 'get', path: 'stats/posts/:id/links/' },
   { method: 'get', path: 'feedback/:id/' },
   {
     method: 'post',
