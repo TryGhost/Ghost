@@ -12,12 +12,13 @@ export interface AppInstallation {
   id: string;
   app_id: string;
   status: AppInstallationStatus;
-  /** Increments with every change to the installation. */
+  /** Increments with every change to the installation's manifest or status. */
   revision: number;
   /**
    * Increments with every change that ends the app's open sessions: a suspension, an uninstall,
-   * lifting a suspension, an approval that moves the app to another URL or page, or any change to
-   * its scopes. A session is pinned to it.
+   * lifting a suspension, an approval that moves the app to another URL or page, any change to its
+   * scopes, or a session start that can't confirm the app is the one installed. A session is
+   * pinned to it.
    */
   session_revision: number;
   manifest_url: string;

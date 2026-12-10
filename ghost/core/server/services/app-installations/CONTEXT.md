@@ -92,19 +92,21 @@ rollback that keeps the backend key isn't affected.
 _Avoid_: revoked key, old key
 
 **Revision**:
-The installation's change counter. Every change to the installation increments
-it. An approval fails if the revision changed since the review.
+The installation's change counter. Every change to its manifest or status
+increments it; ending its sessions alone doesn't. An approval fails if the
+revision changed since the review.
 _Avoid_: version
 
 **Session revision**:
 The counter app sessions are pinned to. It goes up with every change that ends
 them: a suspension, an uninstall, lifting a suspension, an approval that moves
-the app to another manifest URL or page, and any change to its scopes, whether
-approved or a dropped scope a re-check applies. Any other silent change leaves
-it as it is, so open sessions keep running. A change that moves it on also
-deletes the installation's app user tokens. For an app that stays active, that
-delete is what refuses an open session's next call; if it fails, the session
-ends at its next renewal.
+the app to another manifest URL or page, any change to its scopes, whether
+approved or a dropped scope a re-check applies, and a re-check that can't
+confirm an active app is the one installed, or finds another app. Any other
+silent change leaves it as it is, so open sessions keep running. A change that
+moves it on also deletes the installation's app user tokens. For an app that
+stays active, that delete is what refuses an open session's next call; if it
+fails, the session ends at its next renewal.
 
 ### Reviewing
 
@@ -213,8 +215,11 @@ when a new version is stored, so a stored copy never changes. Every new version
 gets a fresh copy, so an app can change its icon with a silent change or a
 resume. A manifest that can't be loaded, fails the identity check, or is for
 another app, or a new version's icon that can't be loaded, makes the app
-unavailable: the session fails with that failure's own code and nothing is
-stored, so the app opens again once it's fixed.
+unavailable: the session fails with that failure's own code and the manifest
+isn't stored, so the app opens again once it's fixed. When Ghost can't confirm
+the app is the one installed, or finds another app, it also ends the sessions
+already open, though the app stays active.
+An app that can't be reached, or serves a manifest Ghost can't use, ends none.
 _Avoid_: refresh, sync, poll
 
 **Silent change**:

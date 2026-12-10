@@ -222,8 +222,8 @@ export type StartContext = {
   theme: Theme;
   /**
    * The installation's session revision when this session started. It changes when the app is
-   * suspended, uninstalled or moved, or its scopes change, which ends the session, so an app never
-   * runs against an unapproved manifest.
+   * suspended, uninstalled or moved, its scopes change or it fails its identity check, which ends
+   * the session, so an app never runs against an unapproved manifest.
    */
   session: {
     revision: number;
