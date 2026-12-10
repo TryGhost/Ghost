@@ -10,9 +10,11 @@ const settingsHelpers = require('../../../../../core/server/services/settings-he
 const mailService = require('../../../../../core/server/lib/mail');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const { getLimitService } = require('../../../../../core/legacy-registry/limits');
+const models = require('../../../../../core/server/models');
 
 describe('Invites service root', function () {
   const sandbox = sinon.createSandbox();
+  const transacting = {};
   let previousModule: NodeJS.Module | undefined;
   let invitesService: Invites;
   let InviteModel: { findOne: sinon.SinonStub; add: sinon.SinonStub; edit: sinon.SinonStub };
@@ -55,6 +57,10 @@ describe('Invites service root', function () {
       .returns('https://example.com/blog/ghost/');
     logging = createLoggingFake();
     warn = logging.warn;
+    sandbox.stub(models.Base, 'transaction').callsFake((callback) => {
+      assert.ok(typeof callback === 'function');
+      return callback(transacting);
+    });
     const invites = require(rootPath).default;
     await invites.init({ limits: getLimitService(), logging });
     invitesService = invites.service;
@@ -112,9 +118,12 @@ describe('Invites service root', function () {
       sinon.assert.calledOnceWithExactly(
         InviteModel.findOne,
         { email: 'recipient@example.com' },
-        input.options,
+        { ...input.options, transacting },
       );
-      sinon.assert.calledOnceWithExactly(InviteModel.add, input.invites[0], input.options);
+      sinon.assert.calledOnceWithExactly(InviteModel.add, input.invites[0], {
+        ...input.options,
+        transacting,
+      });
       sinon.assert.calledOnceWithExactly(render, {
         template: 'invite-user',
         data: {
@@ -169,7 +178,7 @@ describe('Invites service root', function () {
 
     try {
       await Promise.race([removalStarted.promise, result]);
-      sinon.assert.calledOnceWithExactly(existing.destroy, input.options);
+      sinon.assert.calledOnceWithExactly(existing.destroy, { ...input.options, transacting });
       sinon.assert.notCalled(InviteModel.add);
       sinon.assert.notCalled(api.mail.send);
     } finally {

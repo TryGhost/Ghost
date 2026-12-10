@@ -221,22 +221,28 @@ module.exports = function (Bookshelf) {
        */
       bulkEdit: async function bulkEdit(ids, tableName, options = {}) {
         tableName = tableName || this.prototype.tableName;
-
-        try {
+        const audited =
+          tableName === this.prototype.tableName && this.prototype.actionActor(options);
+        const edit = async (writeOptions) => {
           const affectedRows = await this.bulkEditWhere({
-            data: options.data,
-            where: byColumnValues(options.column ?? 'id', ids),
-            transacting: options.transacting,
+            data: writeOptions.data,
+            where: byColumnValues(writeOptions.column ?? 'id', ids),
+            transacting: writeOptions.transacting,
             tableName,
           });
 
-          if (affectedRows > 0 && tableName === this.prototype.tableName) {
-            await this.addActions('edited', ids, options);
+          if (affectedRows > 0 && audited) {
+            await this.addActions('edited', ids, writeOptions);
           }
+        };
+
+        try {
+          await (audited ? this.prototype.withActionTransaction(options, edit) : edit(options));
 
           return { successful: ids.length, unsuccessful: 0, errors: [], unsuccessfulData: [] };
         } catch (err) {
-          if (options.throwErrors) {
+          // A caller's transaction must reject on an audited write failure so it can roll back.
+          if (audited || options.throwErrors) {
             throw err;
           }
           return {
@@ -263,26 +269,35 @@ module.exports = function (Bookshelf) {
        */
       bulkDestroy: async function bulkDestroy(ids, tableName, options = {}) {
         tableName = tableName || this.prototype.tableName;
-
-        if (tableName === this.prototype.tableName) {
-          // Needs to happen before, otherwise we cannot fetch the names of the deleted items
-          await this.addActions('deleted', ids, options);
-        }
-
-        try {
-          await bulkWhereOperation(
+        const audited =
+          tableName === this.prototype.tableName && this.prototype.actionActor(options);
+        const destroy = async (writeOptions) => {
+          const action = audited
+            ? await this.actionForIds('deleted', ids, writeOptions)
+            : undefined;
+          const affectedRows = await bulkWhereOperation(
             Bookshelf.knex,
             tableName,
             {
-              where: byColumnValues(options.column ?? 'id', ids),
-              transacting: options.transacting,
+              where: byColumnValues(writeOptions.column ?? 'id', ids),
+              transacting: writeOptions.transacting,
             },
             (qb) => qb.del(),
           );
 
+          if (affectedRows > 0 && action) {
+            await this.recordAction(action, writeOptions);
+          }
+        };
+
+        try {
+          await (audited
+            ? this.prototype.withActionTransaction(options, destroy)
+            : destroy(options));
+
           return { successful: ids.length, unsuccessful: 0, errors: [], unsuccessfulData: [] };
         } catch (err) {
-          if (options.throwErrors) {
+          if (audited || options.throwErrors) {
             throw err;
           }
           return {

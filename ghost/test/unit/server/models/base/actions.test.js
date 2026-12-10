@@ -230,6 +230,17 @@ describe('Unit: models/base/plugins/actions', function () {
         assert.equal(action, undefined);
       });
 
+      it('records the user when the integration identity has no ID', function () {
+        const testModel = TestModel.forge({ id: '1234ef', email: 'test@example.com' });
+
+        const action = testModel.getAction('added', {
+          context: { user: 'abcd1234', integration: {} },
+        });
+
+        assert.equal(action.actor_id, 'abcd1234');
+        assert.equal(action.actor_type, 'user');
+      });
+
       it('should handle models without wasChanged method gracefully', function () {
         const testModel = TestModel.forge({
           id: '1234ef',
