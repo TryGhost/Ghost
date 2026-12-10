@@ -174,7 +174,7 @@ export function DeleteSegmentDialog({
   const [deleting, setDeleting] = useState(false);
   const usage = useReadSegmentUsage(props.segment.id, { defaultErrorHandler: false, gcTime: 0 });
   const usedBy = usage.data?.segments[0]?.usage?.posts ?? [];
-  const triggers = useSegmentAutomations({ segmentId: props.segment.id, enabled: true });
+  const triggers = useSegmentAutomations({ segmentId: props.segment.id });
 
   let content: ReactNode;
   if (usedBy.length > 0) {

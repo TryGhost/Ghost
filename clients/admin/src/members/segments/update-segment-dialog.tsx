@@ -131,7 +131,7 @@ function ConfirmSegmentUpdate({
 export function UpdateSegmentDialog(props: UpdateSegmentDialogProps) {
   const usage = useReadSegmentUsage(props.segment.id, { defaultErrorHandler: false, gcTime: 0 });
   const usedBy = usage.data?.segments[0]?.usage?.posts ?? [];
-  const triggers = useSegmentAutomations({ segmentId: props.segment.id, enabled: true });
+  const triggers = useSegmentAutomations({ segmentId: props.segment.id });
 
   return (
     <ConfirmSegmentUpdate {...props} usageLoading={usage.isFetching || triggers.isLoading}>

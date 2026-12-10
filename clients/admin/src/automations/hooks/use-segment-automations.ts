@@ -7,14 +7,7 @@ import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { useFeatureFlag, useFetchApi } from '@tryghost/admin-x-framework/hooks';
 import { useQuery } from '@tanstack/react-query';
 
-/** The active automations a segment triggers. */
-export function useSegmentAutomations({
-  segmentId,
-  enabled,
-}: {
-  segmentId: string;
-  enabled: boolean;
-}) {
+export function useSegmentAutomations({ segmentId }: { segmentId: string }) {
   const automationsEnabled = useFeatureFlag('automations');
   const segmentsEnabled = useFeatureFlag('automationsSegments');
   const fetchApi = useFetchApi();
@@ -34,7 +27,7 @@ export function useSegmentAutomations({
     }
   }
 
-  const shouldCheck = enabled && automationsEnabled && segmentsEnabled;
+  const shouldCheck = automationsEnabled && segmentsEnabled;
   const query = useQuery({
     // Shares invalidation with automation edits, without mixing browse/detail cache shapes.
     queryKey: ['AutomationsResponseType', 'segment-triggers'],
