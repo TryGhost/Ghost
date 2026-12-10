@@ -132,7 +132,7 @@ test.describe('Hashtags', async () => {
         },
         getHashtagFeed: {
           method: 'GET',
-          path: '/v1/feed/hashtag/Coffee',
+          path: '/v1/feed/hashtag/coffee',
           response: singlePageFeed,
         },
       },
@@ -147,10 +147,10 @@ test.describe('Hashtags', async () => {
     await hashtagSupport;
 
     const hashtagLink = feedItems.first().getByRole('link', { name: '#Coffee' });
-    await expect(hashtagLink).toHaveAttribute('href', /#\/hashtags\/Coffee$/);
+    await expect(hashtagLink).toHaveAttribute('href', /#\/hashtags\/coffee$/);
     await hashtagLink.click();
 
-    await expect(page).toHaveURL(/#\/hashtags\/Coffee$/);
+    await expect(page).toHaveURL(/#\/hashtags\/coffee$/);
     await expect(page.getByRole('heading', { name: /#coffee/i })).toBeVisible();
     await expect(page.getByTestId('profile-post-item')).toHaveCount(feedFixture.posts.length);
     expect(lastApiRequests.getHashtagFeed).toBeTruthy();

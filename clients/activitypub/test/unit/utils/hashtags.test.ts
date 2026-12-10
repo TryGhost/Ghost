@@ -161,6 +161,12 @@ describe('hashtags', function () {
       expect(getHashtagPath('foo')).toBe('/hashtags/foo');
       expect(getHashtagPath('café')).toBe('/hashtags/caf%C3%A9');
     });
+
+    it('normalizes the name like the server and search do', function () {
+      expect(getHashtagPath('Ghost')).toBe('/hashtags/ghost');
+      expect(getHashtagPath('#GhostCMS')).toBe('/hashtags/ghostcms');
+      expect(getHashtagPath('ＦＯＯ')).toBe('/hashtags/foo');
+    });
   });
 
   describe('handleHashtagLinkClick', function () {

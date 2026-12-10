@@ -20,8 +20,10 @@ export function isValidHashtagName(name: string): boolean {
   );
 }
 
+// The name is normalized, so "#Ghost" in a post and a search for "ghost" open
+// the same route
 export function getHashtagPath(name: string): string {
-  return `/hashtags/${encodeURIComponent(name)}`;
+  return `/hashtags/${encodeURIComponent(normalizeHashtag(name.replace(/^#/, '')))}`;
 }
 
 // Returns the hashtag name (without the leading "#") when the query reads as a
