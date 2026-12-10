@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
+import type { AppSurfaceType } from './schema.ts';
 import type { UrlField } from './url.ts';
+
+/** The Ghost that added each surface type newer than 7.0, which earlier Ghosts leave out. */
+export const SURFACE_TYPES_SINCE: Readonly<Partial<Record<AppSurfaceType, string>>> = {};
 
 /**
  * What an app asks for: the places in Ghost it wants to appear. Each surface type is one

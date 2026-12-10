@@ -42,4 +42,6 @@ export {
   type AppSurfaceType,
 } from './schema.ts';
 export { isLocalhost } from './localhost.ts';
+export { isOlderThan } from './ghost-version.ts';
+export { SURFACE_TYPES_SINCE } from './surfaces.ts';
 export { appPageUrl, movedBetween, servedFrom, type AppMove } from './served-from.ts';

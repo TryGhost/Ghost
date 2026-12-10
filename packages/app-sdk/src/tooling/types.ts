@@ -22,6 +22,10 @@ export interface ManifestSource {
   surfaces: { type: 'admin_page'; url: string }[];
   /** The permission keys the app needs, such as `["post:browse", "post:edit"]`. `[]` asks for nothing. */
   scopes: AppPermissionKey[];
+  /** Permission keys the app can do without. Ghost ignores them until optional scopes arrive. */
+  optional_scopes?: AppPermissionKey[];
+  /** The oldest Ghost the app runs on, as `major.minor`, such as `"7.4"`. */
+  min_ghost_version?: string;
 }
 
 /** A manifest as Ghost reads it from a signed manifest, with every path resolved. */
