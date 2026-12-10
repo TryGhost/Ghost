@@ -35,12 +35,15 @@ module:
   each limit on its own, so an invalid one is left out, which leaves its
   feature unlimited, and every other one still loads. A periodic limit loads
   only when the subscription has an ISO 8601 `start`, and then counts monthly
-  from it. Each value outside the configuration the service accepts is logged
-  with `logging.warn` and the message
-  `Host limit configuration outside the accepted rules`, with the problem in
-  `hostLimitConfig`; its `limitLoaded` is false when the limit it names was
-  left out. Parsing never throws, so a misconfigured host still boots. Any
-  error from loading rejects the start.
+  from it. Each problem the parse reports is logged with `logging.warn` and the
+  message `Host limit configuration outside the accepted rules`, with the
+  problem in `hostLimitConfig`: one for each entry it refuses, giving the first
+  reason and `limitLoaded: false`, and on an entry it loads, one for each count
+  written as digits, each flag's `disabled` written as `'true'` or `'false'`,
+  and each `error` that is neither text nor `null`. A refused entry is not
+  always a lost limit: a key spelled another way, such as `Staff`, is refused
+  while an exact `staff` beside it still applies. Parsing never throws, so a
+  misconfigured host still boots. Any error from loading rejects the start.
 - **`stop()`** then **`start()`** loads the limits again into the same service,
   reading the config again.
 

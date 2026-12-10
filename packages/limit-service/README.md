@@ -198,15 +198,20 @@ Ghost's `hostSettings:limits` and `hostSettings:subscription`, into the `limits`
 valid limit is loaded in its accepted form: digits become a number, `'true'` and `'false'`
 become booleans, and an `error` that is not text is dropped for the default message. An
 invalid limit is left out, so its feature is unlimited, and every other limit still loads.
-It returns `problems`: one for each limit left out, with `limitLoaded: false` and the first
-reason, and on a limit that loads, one for each count written as digits, each `disabled`
-written as `'true'` or `'false'`, and each `error` that is not text. Fields the service does
-not read, such as `currentCountQuery` or `formatter`, are ignored without a problem. `limitLoaded` describes the entry as the host wrote it: a
-`Staff` entry is not loaded even when an exact `staff` entry is. Each problem has a `code`;
+It returns `problems`: one for each entry it refuses, with `limitLoaded: false` and only the
+first reason, and on an entry that loads, one for each count written as digits, each flag's
+`disabled` written as `'true'` or `'false'`, and each `error` that is neither text nor `null`.
+Everything else on a loaded entry is accepted without a problem: a `disabled` next to a
+`max`, `maxPeriodic` or `allowlist`, an `error` of `null`, and fields the service does not
+read, such as `currentCountQuery` or `formatter`. `limitLoaded` describes the entry as the
+host wrote it, not the feature: a `Staff` entry is refused while an exact `staff` entry
+beside it still applies. Each problem has a `code`;
 depending on the code it also names the `limit`, the `field` (or the conflicting `fields`)
 and a `value` description that quotes only numbers, booleans and short text. Ghost logs each
-problem with the message `HOST_LIMIT_CONFIG_WARNING`. Admin's `useLimiter` logs the problems
-with the limits its caller asked for. Admin's upload check parses only the `uploads` limit,
+problem with the message `HOST_LIMIT_CONFIG_WARNING`. Admin's `useLimiter` logs every problem
+when its caller names no limits, and otherwise the problems with the limits its caller asked
+for and those that name no limit. It does nothing for a top-level `limits` that is `false`,
+`0` or `''`, so it logs no `limits-not-object` for those, where Ghost does. Admin's upload check parses only the `uploads` limit,
 without logging, and leaves to the server a limit whose `currentCountQuery` is empty, which
 servers before these rules do not load.
 

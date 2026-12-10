@@ -24,9 +24,10 @@ const DEFAULT_HELP_LINK = 'https://ghost.org/help/';
 /**
  * Loads the host's limits into `limitService`. The limit service reads each
  * limit on its own and leaves out an invalid one, so its feature is unlimited
- * and the rest still load. Each value outside the configuration it accepts is
- * logged as a warning with one message, so production logs show which sites
- * have one. Parsing never throws, so a misconfigured host still boots.
+ * and the rest still load. Each problem the parse reports is logged as a
+ * warning with one message: one per refused entry, with its first reason, and
+ * each conversion or ignored non-text `error` on an entry that loads. Parsing
+ * never throws, so a misconfigured host still boots.
  */
 export function loadHostLimits(
   limitService: LimitService,
