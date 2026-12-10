@@ -238,8 +238,8 @@ catalogs:
       specifier: 6.3.1
       version: 6.3.1
     '@dnd-kit/sortable':
-      specifier: 7.0.2
-      version: 7.0.2
+      specifier: 10.0.0
+      version: 10.0.0
     '@dnd-kit/utilities':
       specifier: 3.2.2
       version: 3.2.2
@@ -1078,7 +1078,7 @@ importers:
         version: 6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@dnd-kit/sortable':
         specifier: 'catalog:'
-        version: 7.0.2(@dnd-kit/core@6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.32)(react@18.3.1)
+        version: 10.0.0(@dnd-kit/core@6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.32)(react@18.3.1)
       '@dnd-kit/utilities':
         specifier: 'catalog:'
         version: 3.2.2(@types/react@18.3.32)(react@18.3.1)
@@ -1741,7 +1741,7 @@ importers:
         version: 6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@dnd-kit/sortable':
         specifier: 'catalog:'
-        version: 7.0.2(@dnd-kit/core@6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.32)(react@18.3.1)
+        version: 10.0.0(@dnd-kit/core@6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.32)(react@18.3.1)
       '@dnd-kit/utilities':
         specifier: 'catalog:'
         version: 3.2.2(@types/react@18.3.32)(react@18.3.1)
@@ -5310,10 +5310,10 @@ packages:
       '@types/react':
         optional: true
 
-  '@dnd-kit/sortable@7.0.2':
-    resolution: {integrity: sha512-wDkBHHf9iCi1veM834Gbk1429bd4lHX4RpAwT0y2cHLf246GAvU2sVw/oxWNpPKQNQRQaeGXhAVgrOl1IT+iyA==}
+  '@dnd-kit/sortable@10.0.0':
+    resolution: {integrity: sha512-+xqhmIIzvAYMGfBYYnbKuNicfSsk4RksY2XdmJhT+HAC01nix6fHCztU68jooFiMUB01Ky3F0FyOvhG/BZrWkg==}
     peerDependencies:
-      '@dnd-kit/core': ^6.0.7
+      '@dnd-kit/core': ^6.3.0
       '@types/react': '*'
       react: '>=16.8.0'
     peerDependenciesMeta:
@@ -17120,7 +17120,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 18.3.32
 
-  '@dnd-kit/sortable@7.0.2(@dnd-kit/core@6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.32)(react@18.3.1)':
+  '@dnd-kit/sortable@10.0.0(@dnd-kit/core@6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1))(@types/react@18.3.32)(react@18.3.1)':
     dependencies:
       '@dnd-kit/core': 6.3.1(@types/react@18.3.32)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@dnd-kit/utilities': 3.2.2(@types/react@18.3.32)(react@18.3.1)
