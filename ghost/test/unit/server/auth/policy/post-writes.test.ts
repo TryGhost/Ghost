@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {
-  finerScopesFor,
   postWriteLimits,
+  scopesForPostWrite,
+  type TagUse,
   type NamedAuthor,
   type PostState,
   type PostWrite,
@@ -42,11 +43,12 @@ const needed = (
   attrs: PostWrite['attrs'],
   from: PostState = stored(),
   authors?: readonly NamedAuthor[],
-) => finerScopesFor({ attrs, from, authors, changesPublishedAt: false });
+  tags?: readonly TagUse[],
+) => scopesForPostWrite({ attrs, from, authors, tags, changesPublishedAt: false });
 
-/** The finer scopes a write of `attrs` needs that stores a `published_at` other than `from`'s */
+/** The scopes a write of `attrs` needs that stores a `published_at` other than `from`'s */
 const redating = (attrs: PostWrite['attrs'], from: PostState) =>
-  finerScopesFor({ attrs, from, changesPublishedAt: true });
+  scopesForPostWrite({ attrs, from, changesPublishedAt: true });
 
 describe('Scopes of a post write', function () {
   describe('post:set_status', function () {
@@ -249,6 +251,22 @@ describe('Scopes of a post write', function () {
 
     it('is needed to name an author who is no staff user', function () {
       assert.deepEqual(needed({}, stored(), [{ id: null, by: 'slug' }]), ['post:set_authors']);
+    });
+  });
+
+  describe('tag:add and tag:edit', function () {
+    const tagged = (...tags: TagUse[]) => needed({}, stored(), undefined, tags);
+
+    it('are not needed to attach tags that exist', function () {
+      assert.deepEqual(tagged(), []);
+      assert.deepEqual(tagged('attached', 'attached'), []);
+      assert.deepEqual(needed({}), []);
+    });
+
+    it('are needed for a tag the write would create, or change', function () {
+      assert.deepEqual(tagged('attached', 'created'), ['tag:add']);
+      assert.deepEqual(tagged('edited'), ['tag:edit']);
+      assert.deepEqual(tagged('edited', 'created', 'created'), ['tag:add', 'tag:edit']);
     });
   });
 

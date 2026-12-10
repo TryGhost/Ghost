@@ -1,4 +1,4 @@
-import type { NamedAuthor, PostState, PostWrite } from '../auth/policy/post-writes';
+import type { NamedAuthor, PostState, PostWrite, TagUse } from '../auth/policy/post-writes';
 
 const ghostBookshelf = require('./base');
 
@@ -82,6 +82,86 @@ async function named(author: { id?: string; slug?: string; email?: string }): Pr
   return { id: user?.id ?? null, by };
 }
 
+type TagEntry = {
+  id?: string;
+  name?: string;
+  slug?: string;
+};
+
+/**
+ * The tag entries the post model saves: it tidies the `slug` of an entry without an `id`, and
+ * drops an entry whose `name` an earlier one has, whatever its case.
+ */
+async function savedTags(entries: readonly TagEntry[]): Promise<TagEntry[]> {
+  const Tag = ghostBookshelf.model('Tag');
+  const saved: TagEntry[] = [];
+  for (const entry of entries) {
+    const { id, name, slug } = entry;
+    const tidied =
+      !id && slug
+        ? await ghostBookshelf.Model.generateSlug(Tag, slug, { skipDuplicateChecks: true })
+        : slug;
+    const repeated =
+      name &&
+      saved.some((earlier) => earlier.name?.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (!repeated) {
+      saved.push({ id, name, slug: tidied });
+    }
+  }
+  return saved;
+}
+
+type Named = {
+  name: unknown;
+  slug: unknown;
+};
+
+/**
+ * What saving the post does with a tag entry, as `bookshelf-relations` matches it: by `id`
+ * when it has one, and otherwise by every field it gives, as the database compares them. An
+ * entry that matches no tag creates one, and one that matches gives the tag its `name` and
+ * `slug`, which edits a tag that stores either differently, if only in case. `edited` holds
+ * what the write's earlier entries have made of the tags they edit.
+ */
+async function tagUse({ id, name, slug }: TagEntry, edited: Map<string, Named>): Promise<TagUse> {
+  const Tag = ghostBookshelf.model('Tag');
+  const fields = id
+    ? { id }
+    : {
+        ...(name === undefined ? {} : { name }),
+        ...(slug === undefined ? {} : { slug }),
+      };
+  if (Object.keys(fields).length === 0) {
+    return 'attached';
+  }
+  const tag = await Tag.forge(fields).fetch({ columns: ['id', 'name', 'slug'], require: false });
+  if (!tag) {
+    return 'created';
+  }
+  const now = edited.get(tag.id) ?? { name: tag.get('name'), slug: tag.get('slug') };
+  const differs =
+    (name !== undefined && name !== now.name) || (slug !== undefined && slug !== now.slug);
+  if (!differs) {
+    return 'attached';
+  }
+  if (!id && edited.has(tag.id)) {
+    // An earlier entry gave the tag another name or slug, so the save may find no tag for this one
+    return 'created';
+  }
+  edited.set(tag.id, { name: name ?? now.name, slug: slug ?? now.slug });
+  return 'edited';
+}
+
+/** What the write would do with each tag it names, in the order the save takes them. */
+async function tagUses(entries: readonly TagEntry[]): Promise<TagUse[]> {
+  const edited = new Map<string, Named>();
+  const uses: TagUse[] = [];
+  for (const entry of await savedTags(entries)) {
+    uses.push(await tagUse(entry, edited));
+  }
+  return uses;
+}
+
 /**
  * A post or page write as the scope rules read it: the request's fields, and what they would
  * change. `post` is the stored post an edit changes; a create has none.
@@ -96,5 +176,6 @@ export async function describePostWrite(
     from: post ? await stored(post) : newPost(context),
     changesPublishedAt: changesPublishedAt(attrs.published_at, post?.get('published_at') ?? null),
     authors: Array.isArray(attrs.authors) ? await Promise.all(attrs.authors.map(named)) : undefined,
+    tags: Array.isArray(attrs.tags) ? await tagUses(attrs.tags) : undefined,
   };
 }
