@@ -24,9 +24,15 @@ export const prometheus = knownKeys('prometheus', {
         description: 'The push gateway. Defaults to http://localhost:9091.',
         examples: ['http://localhost:9091'],
       }),
-    interval: z.number().optional().meta({
-      description: 'Milliseconds between pushes. Defaults to 15000.',
-    }),
+    // A quoted number stays a string, as the loader left it; the provider
+    // hands the client the number, as setInterval read the string before.
+    interval: z
+      .union([z.number(), z.string().regex(/^\d+$/)])
+      .optional()
+      .meta({
+        description: 'Milliseconds between pushes. Defaults to 15000.',
+        examples: [15000],
+      }),
     jobName: z.string().optional().meta({
       description: 'The job name metrics are pushed under. Defaults to ghost.',
     }),

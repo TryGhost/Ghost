@@ -27,10 +27,15 @@ export function providePrometheusClient(): PrometheusClient | null {
       PrometheusClient: Client,
     }: { PrometheusClient: typeof PrometheusClient } = require('@tryghost/prometheus-metrics');
     const pushgateway = config.get('prometheus:pushgateway');
-    // The client takes `enabled` as required; a block without it has always
-    // meant no pushing.
+    // The client takes `enabled` as required, where a block without it has
+    // always meant no pushing, and `interval` as a number, where a quoted one
+    // has always reached setInterval, which reads it as a number.
     const client = new Client({
-      pushgateway: pushgateway && { ...pushgateway, enabled: pushgateway.enabled ?? false },
+      pushgateway: pushgateway && {
+        ...pushgateway,
+        enabled: pushgateway.enabled ?? false,
+        interval: pushgateway.interval === undefined ? undefined : Number(pushgateway.interval),
+      },
     });
     client.init();
     slot[clientKey] = client;
