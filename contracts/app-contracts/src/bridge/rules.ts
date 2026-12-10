@@ -58,9 +58,8 @@ export function methodAllowsBody(method: string): boolean {
 // The headers Admin sets itself on a request it makes for an app: the credentials, which only
 // Admin may send; Admin's own markers, which Ghost core treats as coming from Admin; the headers
 // that describe the connection, or the proxies along the way, rather than the request; and the
-// ones that say how to read the body. A body is always JSON, which Admin labels itself: the Admin
-// API also reads forms and uploads, and decodes JSON in any charset it's told, so a content type
-// of the app's choosing could carry a write past the checks on what it contains.
+// ones that say how to read the body. A body is always JSON, which Admin labels itself, so the
+// Admin API never reads an app's body as a form or an upload, or in a charset the app names.
 const RESERVED_REQUEST_HEADER =
   /^(?:cookie|authorization|x-ghost-.*|app-pragma|host|origin|referer|content-length|content-type|content-encoding|x-forwarded-.*|forwarded|x-real-ip|via)$/i;
 
@@ -106,7 +105,7 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
 /**
  * The codes a refused call carries across the channel. The structured clone that carries an
  * error keeps only its message, so the refusing side puts the code at the start of the
- * message, as in `blocked: Apps can't send codeinjection_head to POST /posts/`, and the other
+ * message, as in `blocked: Apps can't include authors.roles on GET /posts/`, and the other
  * side parses it back out. Codes are only ever added: an SDK that doesn't know a code treats
  * the whole message as a generic refusal.
  *
@@ -116,8 +115,8 @@ export const FETCH_RESPONSE_STATUS_MAX = 599;
  * - `invalid_argument`: an argument Admin does not take.
  * - `invalid_path`: a path that is not an Admin API path or a route within the app, or one
  *   the Admin API only responds to with a redirect, such as a path without its trailing `/`.
- * - `blocked`: a request a check in `server-gaps.ts` refuses, such as a write that sets code
- *   injection. A request Ghost's server refuses gets the server's own response, not this code.
+ * - `blocked`: a request a check in `server-gaps.ts` refuses, such as an include of a post's
+ *   stats. A request Ghost's server refuses gets the server's own response, not this code.
  * - `network_error`: Admin could not reach its own API.
  * - `rejected`: anything else; the detail says why.
  */

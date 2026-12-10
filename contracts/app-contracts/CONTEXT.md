@@ -233,21 +233,21 @@ server decides what the app may call, and the app gets the server's answer,
 refusals included.
 Ghost refuses an app with a 403 and a code of its own: `APP_SCOPE_REQUIRED`
 when the app wasn't approved for a scope the call needs, and `APP_NOT_ALLOWED`
-when no app may call the endpoint whatever its scopes.
+when no app may call the endpoint, or send an input the request has, whatever
+its scopes.
 _Avoid_: proxy, API access, app token
 
 **Server gap**:
 Something Ghost's server doesn't check yet in an app's request, which the
 bridge refuses or rewrites until it does, with a plain check in
 `server-gaps.ts`. Each check names the issue that moves it to the server, and
-is deleted when that lands. The checks cover the parameters that email a post
-or take HTML as its content, those that re-render a post or convert it to
-Lexical, code injection and mobiledoc in a post, page or tag write, and the
-scopes a post's includes and sorts need. Including a related object needs no
-scope: an app without `read` on its resource receives only the object's `id`,
-`name` and `slug`. How a post performed needs `post:read_stats`. When an app
-names no `include` on a post or page request, the bridge names the includes it
-may have, as Ghost's defaults include how a post performed. It does so whatever
+is deleted when that lands. The checks refuse an include no app may have, and
+hold the other includes and sorts of a post, page or newsletter to the app's
+scopes. Including a related object needs no scope: an app without `read` on
+its resource receives only the object's `id`, `name` and `slug`. How a post
+performed needs `post:read_stats`. When an app names no `include` on a post or
+page request, the bridge names the includes it may have, as Ghost's defaults
+include how a post performed. It does so whatever
 `fields` says, as Ghost honours `fields` only on a read, and only when it
 parses it as a list, so a write that sends it gets Ghost's defaults. Each check
 finds the route a request is for with `isRoute`, and parses the query as a URL
