@@ -160,6 +160,14 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
       return { method: 'post' as const, path: `${resource}/`, body };
     }
     const type = resource === 'pages' ? 'page' : 'post';
+    if (path.endsWith('/bulk')) {
+      const { id } = await knex()('posts').where({ type }).orderBy('id').first('id');
+      return {
+        method: 'put' as const,
+        path: `${resource}/bulk/?filter=${encodeURIComponent(`id:'${id}'`)}`,
+        body: { bulk: { action: 'feature' } },
+      };
+    }
     const row =
       resource === 'tags'
         ? await knex()('tags').orderBy('id').first('id')
@@ -197,7 +205,8 @@ describe.skipIf(!isBetterAuth)('What an app reads holds nothing its scopes hide'
         for (const include of [[], includesFor(route)]) {
           const request =
             (await readRequestFor(knex(), route, firstListed)) ?? (await writeRequestFor(route));
-          const path = include.length ? `${request.path}?include=${include}` : request.path;
+          const joint = request.path.includes('?') ? '&' : '?';
+          const path = include.length ? `${request.path}${joint}include=${include}` : request.path;
           let call = agent[request.method](path).header('Authorization', await tokenFor(scopes));
           if (request.body) {
             call = call.body(request.body);

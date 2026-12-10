@@ -2477,9 +2477,14 @@ describe('Managing apps', () => {
       const bulkDelete = fakeAdminEndpoint('DELETE', '/posts/?filter=tag:news', notAllowed, {
         status: 403,
       });
-      const bulkEdit = fakeAdminEndpoint('PUT', '/posts/bulk/?filter=tag:news', notAllowed, {
-        status: 403,
-      });
+      const retry = fakeAdminEndpoint(
+        'PUT',
+        '/emails/6500000000000000000000e1/retry/',
+        notAllowed,
+        {
+          status: 403,
+        },
+      );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2488,7 +2493,7 @@ describe('Managing apps', () => {
         // Not among the scopes the installation was approved for.
         [{ path: '/tiers/' }, scopeRequired],
         [{ path: '/posts/?filter=tag:news', method: 'DELETE' }, notAllowed],
-        [{ path: '/posts/bulk/?filter=tag:news', method: 'PUT', body: '{}' }, notAllowed],
+        [{ path: '/emails/6500000000000000000000e1/retry/', method: 'PUT' }, notAllowed],
       ] as const) {
         const response = answer(await callAppFrame(APP_ORIGIN, 'fetch', request));
         expect(response.status, request.path).toBe(403);
@@ -2497,7 +2502,7 @@ describe('Managing apps', () => {
       expect(tokenApi.requests).toHaveLength(1);
       expect(tiersApi.requests).toHaveLength(1);
       expect(bulkDelete.requests).toHaveLength(1);
-      expect(bulkEdit.requests).toHaveLength(1);
+      expect(retry.requests).toHaveLength(1);
       expect(tiersApi.requests[0].headers.authorization).toMatch(/^Bearer ghost_app_/);
       // A refusal of the app doesn't end its session
       await expect.element(appsScreen.frame()).toBeVisible();

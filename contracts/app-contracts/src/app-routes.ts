@@ -16,8 +16,8 @@ export const APP_ROUTES = {
     'GET /pages/slug/:slug',
   ],
   'post:add': ['POST /posts', 'POST /pages'],
-  'post:edit': ['PUT /posts/:id', 'PUT /pages/:id'],
-  // Finer scopes of the four routes above, with no route of their own
+  'post:edit': ['PUT /posts/:id', 'PUT /pages/:id', 'PUT /posts/bulk', 'PUT /pages/bulk'],
+  // Finer scopes of the routes of `post:add` and `post:edit`, with no route of their own
   'post:set_status': [],
   'post:send_newsletter': [],
   'post:set_access': [],

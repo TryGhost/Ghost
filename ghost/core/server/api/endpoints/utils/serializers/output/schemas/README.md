@@ -233,13 +233,16 @@ controller method declares its own response contract.
   (`events[].data.userAttribution`) and the database export are under such
   keys.
 
-Two root keys are declared without a record and returned unchanged:
+Three root keys are declared without a record and returned unchanged:
 
 - `stats`, the root key of the post stats routes that apps can call. It has
   counts keyed by post, and no user.
 - `meta`, for an unlimited reader, because staff endpoints each add their own
   keys to it, such as a newsletter write's `sent_email_verification`. A
   scoped reader's `meta` is a browse response's, which has only pagination.
+- `bulk`, the root key of a bulk edit of posts or pages, for an unlimited
+  reader. A scoped reader receives its counts of the posts the edit applied
+  to and failed on, without the rows and errors of the ones that failed.
 
 ### The strip
 
