@@ -297,6 +297,25 @@ describe('Newsletters API', function () {
       });
   });
 
+  it('Can use the system mono font for newsletter titles and body text', async function () {
+    const id = fixtureManager.get('newsletters', 0).id;
+    await agent
+      .put(`newsletters/${id}`)
+      .body({ newsletters: [{ title_font_category: 'mono', body_font_category: 'mono' }] })
+      .expectStatus(200)
+      .expect(({ body }) => {
+        const [newsletter] = body.newsletters;
+        assert.equal(newsletter.title_font_category, 'mono');
+        assert.equal(newsletter.body_font_category, 'mono');
+      });
+
+    // Put the fonts back so later snapshots of this newsletter are unchanged
+    await agent
+      .put(`newsletters/${id}`)
+      .body({ newsletters: [{ title_font_category: 'serif', body_font_category: 'serif' }] })
+      .expectStatus(200);
+  });
+
   it('Can include members, active members & posts counts when editing newsletters', async function () {
     const id = fixtureManager.get('newsletters', 0).id;
     await agent
@@ -325,8 +344,6 @@ describe('Newsletters API', function () {
       .body({
         newsletters: [
           {
-            title_font_category: 'mono',
-            body_font_category: 'mono',
             layout: 'card',
             card_color: '#f5f5f5',
             card_corners: 'square',
@@ -341,8 +358,6 @@ describe('Newsletters API', function () {
       .expectStatus(200)
       .expect(({ body }) => {
         const [newsletter] = body.newsletters;
-        assert.equal(newsletter.title_font_category, 'mono');
-        assert.equal(newsletter.body_font_category, 'mono');
         assert.equal(newsletter.layout, 'card');
         assert.equal(newsletter.card_color, '#f5f5f5');
         assert.equal(newsletter.card_corners, 'square');
@@ -359,8 +374,6 @@ describe('Newsletters API', function () {
       .body({
         newsletters: [
           {
-            title_font_category: 'serif',
-            body_font_category: 'serif',
             layout: 'flat',
             card_color: null,
             card_corners: 'rounded',
