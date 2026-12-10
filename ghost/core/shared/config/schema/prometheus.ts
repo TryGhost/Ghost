@@ -24,10 +24,15 @@ export const prometheus = knownKeys('prometheus', {
         description: 'The push gateway. Defaults to http://localhost:9091.',
         examples: ['http://localhost:9091'],
       }),
-    // A quoted number stays a string, as the loader left it; the provider
-    // hands the client the number, as setInterval read the string before.
+    // A quoted number, such as "1000" or "1e3", stays a string, as the loader
+    // left it; the provider hands the client the number setInterval read.
     interval: z
-      .union([z.number(), z.string().regex(/^\d+$/)])
+      .union([
+        z.number(),
+        z.string().refine((value) => value.trim() !== '' && Number.isFinite(Number(value)), {
+          message: 'Expected a number',
+        }),
+      ])
       .optional()
       .meta({
         description: 'Milliseconds between pushes. Defaults to 15000.',

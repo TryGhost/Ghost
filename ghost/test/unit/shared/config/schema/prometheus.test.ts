@@ -25,16 +25,21 @@ describe('prometheus', function () {
   });
 
   it('accepts a quoted interval and leaves it a string', function () {
-    const block = { pushgateway: { enabled: true, interval: '1000' } };
+    for (const interval of ['1000', '1e3']) {
+      const block = { pushgateway: { enabled: true, interval } };
 
-    assert.deepEqual(prometheus.parse(block), block);
+      assert.deepEqual(prometheus.parse(block), block);
+    }
   });
 
   it('rejects an interval that is not a number', function () {
-    assert.equal(
-      prometheus.safeParse({ pushgateway: { enabled: true, interval: 'soon' } }).success,
-      false,
-    );
+    for (const interval of ['soon', '', ' ']) {
+      assert.equal(
+        prometheus.safeParse({ pushgateway: { enabled: true, interval } }).success,
+        false,
+        interval,
+      );
+    }
   });
 
   it('rejects a non-boolean enabled', function () {
