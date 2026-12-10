@@ -7,6 +7,7 @@ import {
   fakeAdminEndpoint,
   fakeAutomations,
   fakeMembers,
+  fakeSegmentWrites,
   label as buildLabel,
   member,
   renderAdminApp,
@@ -650,9 +651,10 @@ describe('New automation', () => {
     await search.fill('segment 7');
     await expect.element(page.getByRole('option', { name: 'Segment 6 1' })).not.toBeInTheDocument();
     await expect.element(page.getByRole('option', { name: 'Segment 7 1' })).toBeVisible();
+    await expect.element(page.getByRole('option', { name: 'New segment' })).toBeVisible();
   });
 
-  it('says there are no segments yet', async () => {
+  it('says there are no segments yet and offers a new one', async () => {
     fakeAutomations([]);
     fakeMembers([]);
     fakeAdminEndpoint('GET', '/segments/', { segments: [] });
@@ -663,9 +665,97 @@ describe('New automation', () => {
       .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
       .click();
     await expect.element(page.getByText('No segments yet', { exact: true })).toBeVisible();
+    await expect.element(page.getByRole('option', { name: 'New segment' })).toBeVisible();
+    await expect(page.getByRole('option')).toHaveCount(1);
     await expect
       .element(page.getByRole('combobox', { name: 'Search segments' }))
       .not.toBeInTheDocument();
+  });
+
+  it('creates a segment from the trigger card and selects it', async () => {
+    fakeAutomations([]);
+    const members = fakeMembers([
+      member({ name: 'Noah Bennett', email: 'noah@example.com', status: 'free' }),
+      member({ name: 'Andres Lebsack', email: 'andres@example.com', status: 'free' }),
+    ]);
+    const segmentWrites = fakeSegmentWrites();
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    const picker = page.getByRole('combobox', {
+      name: 'Triggered when a member enters this segment:',
+    });
+    await picker.click();
+    await page.getByRole('option', { name: 'New segment' }).click();
+
+    const builder = page.getByRole('dialog', { name: 'Create segment' });
+    const name = builder.getByRole('textbox', { name: 'Name', exact: true });
+    const addFreeFilter = async () => {
+      await builder.getByRole('button', { name: 'Add filter', exact: true }).click();
+      await page.getByRole('option', { name: 'Member status', exact: true }).click();
+      await page.getByRole('option', { name: 'Free', exact: true }).click();
+    };
+    await expect.element(builder).toBeVisible();
+    await expect.element(name).toHaveValue('');
+    await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
+    expect(members.requests).toHaveLength(0);
+    await builder.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect.element(builder.getByText('Enter a name for the segment')).toBeVisible();
+    await expect
+      .element(builder.getByText('Add a filter to choose who is in the segment'))
+      .toBeVisible();
+    expect(segmentWrites.requests).toHaveLength(0);
+
+    await addFreeFilter();
+    await expect.element(builder.getByText('Matching members')).toBeVisible();
+    await expect.element(builder.getByText('Noah Bennett')).toBeVisible();
+    await expect.element(builder.getByRole('columnheader', { name: 'Status' })).toBeVisible();
+    expect(members.requests.at(-1)?.filter).toBe('status:free');
+    await expect
+      .element(builder.getByText('Add a filter to choose who is in the segment'))
+      .not.toBeInTheDocument();
+    await builder.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect.element(builder.getByText('Matching members')).not.toBeInTheDocument();
+    await expect.element(builder.getByText('Noah Bennett')).not.toBeInTheDocument();
+
+    await addFreeFilter();
+    await expect.element(builder.getByText('Andres Lebsack')).toBeVisible();
+    await name.fill('Free readers');
+    await builder.getByRole('button', { name: 'Create', exact: true }).click();
+
+    await expect.element(builder).not.toBeInTheDocument();
+    await expect.element(picker).toHaveTextContent('Free readers');
+    expect(segmentWrites.requests).toMatchObject([
+      {
+        method: 'POST',
+        body: { segments: [{ name: 'Free readers', filter: 'status:free' }] },
+      },
+    ]);
+    await expect.element(picker).toHaveFocus();
+  });
+
+  it('retries matching members that fail to load', async () => {
+    fakeAutomations([]);
+    fakeSegmentWrites();
+    fakeMembers([]);
+    fakeAdminEndpoint('GET', /^\/members\/\?/, () => new Response(null, { status: 500 }));
+
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await page.getByRole('option', { name: 'New segment' }).click();
+    const builder = page.getByRole('dialog', { name: 'Create segment' });
+    await builder.getByRole('button', { name: 'Add filter', exact: true }).click();
+    await page.getByRole('option', { name: 'Member status', exact: true }).click();
+    await page.getByRole('option', { name: 'Free', exact: true }).click();
+    await expect.element(builder.getByText('Couldn’t load results')).toBeVisible();
+
+    fakeMembers([]);
+    await builder.getByRole('button', { name: 'Retry', exact: true }).click();
+    await expect.element(builder.getByText('No members match', { exact: true })).toBeVisible();
+    await expect.element(builder.getByText('Couldn’t load results')).not.toBeInTheDocument();
   });
 
   it('locks the segment while the automation is on', async () => {

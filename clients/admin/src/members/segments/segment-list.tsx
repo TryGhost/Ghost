@@ -7,8 +7,9 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandSeparator,
 } from '@tryghost/shade/components';
-import { formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 
 /** How many members a segment has. Nothing while it isn't known. */
 function MemberCount({ filter }: { filter: string }) {
@@ -28,15 +29,20 @@ interface SegmentListProps {
   onRetry?: () => void;
   selectedId?: string;
   onSelect: (segment: Segment) => void;
+  onNewSegment: () => void;
 }
 
-/** Each segment with its member count. A search, once there are too many to see at once. */
+/**
+ * Each segment with its member count, and a last row that starts a new one. A search, once there
+ * are too many to see at once.
+ */
 export function SegmentList({
   segments,
   isLoading,
   onRetry,
   selectedId,
   onSelect,
+  onNewSegment,
 }: SegmentListProps) {
   const isEmpty = segments.length === 0 && !isLoading && !onRetry;
   const hasSearch = segments.length > MAX_WITHOUT_SEARCH;
@@ -74,6 +80,13 @@ export function SegmentList({
             </CommandItem>
           </CommandGroup>
         )}
+        <CommandSeparator className="-mx-1 my-1" />
+        <CommandGroup className="p-0" forceMount>
+          <CommandItem value="__new-segment__" forceMount onSelect={onNewSegment}>
+            <LucideIcon.Plus className="size-4 shrink-0" />
+            New segment
+          </CommandItem>
+        </CommandGroup>
       </CommandList>
     </Command>
   );
