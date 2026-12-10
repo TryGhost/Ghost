@@ -42,7 +42,9 @@ export function parseHashtagQuery(query: string): string | null {
 // - Misskey and its forks: <a href="https://misskey.example/tags/foo" rel="tag">#foo</a>
 // - Pixelfed: <a class="u-url hashtag" rel="external nofollow noopener">#foo</a>
 // The text alone isn't enough, as an ordinary link can read "#33149". The
-// hashtag name is the link text without the leading "#"
+// marker alone isn't enough either: WordPress marks its category and tag links
+// with rel="category tag" and no "#" in the text. The link text has to start
+// with "#", and the hashtag name is the text after it
 export function getHashtagFromLink(link: Element): string | null {
   const isHashtagLink =
     (link.getAttribute('rel') ?? '').split(/\s+/).includes('tag') ||
@@ -52,7 +54,13 @@ export function getHashtagFromLink(link: Element): string | null {
     return null;
   }
 
-  const name = (link.textContent ?? '').trim().replace(/^#/, '');
+  const text = (link.textContent ?? '').trim();
+
+  if (!text.startsWith('#')) {
+    return null;
+  }
+
+  const name = text.slice(1);
 
   return isValidHashtagName(name) ? name : null;
 }

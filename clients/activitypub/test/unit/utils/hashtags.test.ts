@@ -41,10 +41,19 @@ describe('hashtags', function () {
       expect(getHashtagFromLink(link)).toBe('foo');
     });
 
-    it('detects a link marked with rel="tag" when the text has no leading #', function () {
-      const link = renderLink('<a href="https://example.com/tag/foo/" rel="tag">foo</a>');
-
-      expect(getHashtagFromLink(link)).toBe('foo');
+    it('ignores WordPress category and tag links, whose text has no leading #', function () {
+      expect(
+        getHashtagFromLink(
+          renderLink(
+            '<a href="https://blog.example/category/politics/" rel="category tag">Politics</a>',
+          ),
+        ),
+      ).toBeNull();
+      expect(
+        getHashtagFromLink(
+          renderLink('<a href="https://blog.example/tag/news/" rel="tag">news</a>'),
+        ),
+      ).toBeNull();
     });
 
     it('detects a link marked with the hashtag class alone', function () {
@@ -197,6 +206,16 @@ describe('hashtags', function () {
 
     it('leaves other links alone', function () {
       const { event, navigate } = click('<a href="https://example.com">Example</a>', 'a');
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('leaves WordPress category links to the browser', function () {
+      const { event, navigate } = click(
+        '<a href="https://blog.example/category/politics/" rel="category tag">Politics</a>',
+        'a',
+      );
 
       expect(navigate).not.toHaveBeenCalled();
       expect(event.defaultPrevented).toBe(false);
