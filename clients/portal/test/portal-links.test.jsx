@@ -35,9 +35,10 @@ const setup = async ({
   giftResponse = defaultGiftResponse,
   giftError = null,
   offer = null,
+  customFields = () => Promise.resolve([]),
 }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
-  ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
+  ghostApi.member.customFields = vi.fn(customFields);
 
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
@@ -862,6 +863,40 @@ describe('Portal Data links:', () => {
       const utils = await ready;
       const page = within((await utils.findByTitle(/portal-popup/i)).contentDocument);
       expect(await page.findByLabelText("Recipient's email")).toHaveValue('latest@example.com');
+    });
+
+    test('opens a page chosen during setup after the link turns out to be redeemed', async () => {
+      let completeCustomFields;
+      const customFields = new Promise((resolve) => {
+        completeCustomFields = resolve;
+      });
+      // Clearing the link takes the hash with it, as in a browser.
+      vi.spyOn(window.history, 'pushState').mockImplementation(() => {
+        window.location.hash = '';
+      });
+      const otherRequests = window.fetch.getMockImplementation();
+      window.fetch.mockImplementation((url, options) =>
+        url.includes('/gifts/manage/')
+          ? Promise.resolve(json(200, { gifts: [{ state: 'closed', status: 'redeemed' }] }))
+          : otherRequests(url, options),
+      );
+      window.location.search = '';
+      window.location.hash = `#/portal/gift/manage/${giftId}/${key}`;
+      const ready = setup({
+        site: FixtureSite.singleTier.basic,
+        member: FixtureMember.free,
+        showPopup: false,
+        customFields: () => customFields,
+      });
+      await waitFor(() => expect(window.history.pushState).toHaveBeenCalled());
+      await act(async () => {
+        window.location.hash = '#/portal/account';
+        window.dispatchEvent(new Event('hashchange'));
+        completeCustomFields([]);
+      });
+      const utils = await ready;
+      const page = within((await utils.findByTitle(/portal-popup/i)).contentDocument);
+      expect(await page.findByText('Your account')).toBeInTheDocument();
     });
 
     test.each([200, 404])(

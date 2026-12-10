@@ -406,23 +406,31 @@ export default class App extends React.Component {
   async fetchData() {
     const { site: apiSiteData, member, offers } = await this.fetchApiData();
     const { site: devSiteData, ...restDevData } = this.fetchDevData();
+    // The hash listener is not installed until startup finishes. The initial
+    // lookup (or the parallel custom fields request) can outlast its route.
+    // The hash is read once each lookup settles, as a lookup that opens no
+    // page clears its own link: only a later change means the visitor moved on.
+    let linkHash;
+    let isManageLink = isGiftManageHash(window.location.hash);
+    const readLinkData = async () => {
+      const data = await this.fetchLinkData(apiSiteData, member);
+      linkHash = window.location.hash;
+      return data;
+    };
     // Asked for beside the link data rather than after it: the account settings page is
     // drawn from these, and a member who opens it should not wait for a round trip that
     // could have been made while the page was still loading.
-    let linkHash = window.location.hash;
     let [linkData, customFields] = await Promise.all([
-      this.fetchLinkData(apiSiteData, member),
+      readLinkData(),
       fetchMemberCustomFields({ api: this.GhostApi, member }),
     ]);
-    // The hash listener is not installed until startup finishes. The initial
-    // lookup (or the parallel custom fields request) can outlast its route.
     while (
       linkData?.staleGiftManageRequest ||
       (linkHash !== window.location.hash &&
-        (linkData?.page === 'giftManage' || isGiftManageHash(window.location.hash)))
+        (isManageLink || isGiftManageHash(window.location.hash)))
     ) {
-      linkHash = window.location.hash;
-      linkData = await this.fetchLinkData(apiSiteData, member);
+      isManageLink = isGiftManageHash(window.location.hash);
+      linkData = await readLinkData();
     }
     const { site: linkSiteData, ...restLinkData } = linkData?.staleGiftRedemptionRequest
       ? {}
