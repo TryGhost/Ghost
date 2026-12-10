@@ -305,16 +305,16 @@ async function initExpressApps({ frontend, backend, config }) {
 }
 
 /**
- * Initialize prometheus client
+ * Initialize prometheus client: the composition's client when
+ * `prometheus:enabled` is set, and `null` otherwise
+ * @param {object} options
+ * @param {import('./boot-composition').BootComposition} options.composition
  */
-function initPrometheusClient({ config }) {
-  if (config.get('prometheus:enabled')) {
-    debug('Begin: initPrometheusClient');
-    const prometheusClient = require('./shared/prometheus-client');
-    debug('End: initPrometheusClient');
-    return prometheusClient;
-  }
-  return null;
+function initPrometheusClient({ composition }) {
+  debug('Begin: initPrometheusClient');
+  const prometheusClient = composition.providePrometheusClient();
+  debug('End: initPrometheusClient');
+  return prometheusClient;
 }
 
 /**
@@ -784,7 +784,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Initialize prometheus client early to enable metrics collection during boot
     // Note: this does not start the metrics server yet to avoid increasing boot time
-    const prometheusClient = initPrometheusClient({ config });
+    const prometheusClient = initPrometheusClient({ composition });
 
     // Step 2 - Start server with minimal app in global maintenance mode
     debug('Begin: load server + minimal app');

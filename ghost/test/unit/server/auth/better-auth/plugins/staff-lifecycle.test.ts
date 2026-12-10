@@ -6,6 +6,7 @@ import { createAuthEndpoint } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth';
 import { z } from 'zod';
 import { ghostStaffLifecycle } from '../../../../../../core/server/auth/better-auth/plugins/staff-lifecycle';
+import { staffStatuses } from '../../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 
@@ -84,6 +85,7 @@ function setup(users: Array<{ id: string; status: string }>) {
     logger: { disabled: true },
     plugins: [
       ghostStaffLifecycle({
+        staffStatuses,
         sendPasswordResetEmail: async (email) => {
           resetEmails.push(email);
         },

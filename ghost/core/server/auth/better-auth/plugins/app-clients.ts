@@ -1,10 +1,13 @@
 import { getCurrentAdapter } from '@better-auth/core/context';
+import type { oauthProvider } from '@better-auth/oauth-provider';
 import type { AuthContext, Where } from 'better-auth';
 import { z } from 'zod';
 import { DbJson } from '#support/database';
-import { APP_PROVIDER_ID } from '../app-tokens';
 
 type Adapter = Awaited<ReturnType<typeof getCurrentAdapter>>;
+
+/** The OAuth provider plugin's id. */
+const APP_PROVIDER_ID = 'oauth-provider' satisfies ReturnType<typeof oauthProvider>['id'];
 
 /**
  * The grant the user client lists, and that the tokens Ghost issues are labelled with. No

@@ -1,6 +1,7 @@
 const moment = require('moment-timezone');
 const semver = require('semver');
-const _ = require('lodash');
+const orderBy = require('lodash/orderBy');
+const remove = require('lodash/remove');
 const errors = require('@tryghost/errors');
 const ghostVersion = require('@tryghost/version');
 const tpl = require('@tryghost/tpl');
@@ -84,7 +85,7 @@ class Notifications {
 
   browse({ user }) {
     let allNotifications = this.fetchAllNotifications();
-    allNotifications = _.orderBy(allNotifications, 'addedAt', 'desc');
+    allNotifications = orderBy(allNotifications, 'addedAt', 'desc');
     const blogVersion = semver.clean(ghostVersion.full);
 
     allNotifications = allNotifications.filter((notification) => {
@@ -180,7 +181,7 @@ class Notifications {
 
     // CASE: remove any existing release notifications if a new release notification comes in
     if (hasReleaseNotification) {
-      _.remove(allNotifications, (el) => {
+      remove(allNotifications, (el) => {
         return !el.custom;
       });
     }
@@ -199,7 +200,7 @@ class Notifications {
       notificationsToAdd = notificationsToAdd.filter((notification) => {
         return notification.custom;
       });
-      notificationsToAdd.push(_.orderBy(releaseNotificationsToAdd, 'created_at', 'desc')[0]);
+      notificationsToAdd.push(orderBy(releaseNotificationsToAdd, 'created_at', 'desc')[0]);
     }
 
     return { allNotifications, notificationsToAdd };

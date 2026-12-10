@@ -8,6 +8,7 @@ import {
 } from '../../../../../core/server/auth/better-auth/client-ip';
 import { createAuth } from '../../../../../core/server/auth/better-auth/create-auth';
 import { normalizeIP } from '../../../../../core/server/web/shared/middleware/api/backoff-limiter';
+import { coreAuthDeps } from '../../../../utils/better-auth-deps';
 
 // Never blocks; the rate limits have their own tests
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
@@ -69,6 +70,7 @@ describe('setClientIPHeader', function () {
       sendDeviceVerificationCode: async () => {},
       getRequestOrigin: (headers) => headers.get('origin'),
       apps: false,
+      ...coreAuthDeps,
     });
     const { options } = await auth.$context;
 
