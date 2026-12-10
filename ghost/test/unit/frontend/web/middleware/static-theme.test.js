@@ -395,7 +395,7 @@ describe('staticTheme', function () {
 
       const options = expressStaticStub.firstCall.args[1];
       const setHeaderStub = sinon.stub();
-      options.setHeaders({ setHeader: setHeaderStub });
+      options.setHeaders({ setHeader: setHeaderStub, removeHeader: sinon.stub() });
       sinon.assert.calledWith(setHeaderStub, 'Content-Type', 'text/plain');
     });
 
