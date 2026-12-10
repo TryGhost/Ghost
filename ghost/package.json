@@ -82,7 +82,7 @@
     "lint": "pnpm run '/^lint:(server|shared|frontend|test)$/'"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1185.0",
+    "@aws-sdk/client-s3": "3.1186.0",
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@breejs/later": "catalog:",
