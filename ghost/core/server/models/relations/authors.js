@@ -425,7 +425,8 @@ module.exports.extendModel = function extendModel(Post, Posts, ghostBookshelf) {
         if (isContributor && isEdit) {
           hasUserPermission = !isChangingAuthors() && isCoAuthor();
         } else if ((isContributor || isAuthor) && isAdd) {
-          hasUserPermission = isOwner();
+          // Creating pages is for Editors and above
+          hasUserPermission = isOwner() && unsafeAttrs.type !== 'page';
         } else if ((isContributor || isAuthor) && isDestroy) {
           hasUserPermission = Boolean(postModel) && isPrimaryAuthor();
         } else if (isAuthor && isEdit) {

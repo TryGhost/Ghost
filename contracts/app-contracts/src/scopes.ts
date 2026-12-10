@@ -45,19 +45,25 @@ export const APP_SCOPES = {
     wording: 'List, search and read every post and page, drafts included.',
   },
   'post:read': { resource: 'post', wording: 'Read any post or page.' },
-  // A create can publish straight away, and can create tags by naming them.
-  'post:add': {
-    resource: 'post',
-    wording:
-      'Create posts and pages, including published ones, choose who can read them and their authors, and create tags for them.',
-  },
-  // Editing also publishes, sends newsletters and changes who can read a post, until finer
-  // scopes split those out.
+  // A new post is a draft by the acting staff user, readable as the site's default says. The
+  // finer scopes below allow more.
+  'post:add': { resource: 'post', wording: 'Create draft posts and pages.' },
   'post:edit': {
     resource: 'post',
-    wording:
-      'Edit, publish and email posts and pages, change who can read them and their authors, and create tags for them.',
+    wording: 'Edit posts and pages, including ones already published.',
   },
+  // Finer scopes: Ghost allows each only together with `post:add` or `post:edit`, and checks
+  // it against what a write would change.
+  'post:set_status': {
+    resource: 'post',
+    wording: 'Publish, schedule and unpublish posts and pages.',
+  },
+  'post:send_newsletter': {
+    resource: 'post',
+    wording: 'Send posts to your members by email.',
+  },
+  'post:set_access': { resource: 'post', wording: 'Change who can read a post or page.' },
+  'post:set_authors': { resource: 'post', wording: 'Change the authors of posts and pages.' },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
   // A finer scope: Ghost allows it only together with the permission of the routes it is used
   // on, `post:read`. It also opens a newsletter's member counts on the newsletter routes
