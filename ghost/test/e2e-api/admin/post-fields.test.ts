@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { posts } from '../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
+import { addNewsletterAndTier } from '../../utils/post-relations';
 
 const { agentProvider, fixtureManager } = require('../../utils/e2e-framework');
 const models = require('../../../core/server/models');
@@ -35,27 +36,10 @@ describe('Post fields in Admin API responses', function () {
     await agent.loginAsOwner();
 
     // No fixture sends a post with a newsletter, marks a post sent or limits one to tiers
-    const post = fixtureManager.get('posts', 0);
-    await models.Base.knex('posts')
-      .where({ id: post.id })
-      .update({ newsletter_id: fixtureManager.get('newsletters', 0).id });
+    await addNewsletterAndTier(agent, fixtureManager.get('posts', 0).id);
     await models.Base.knex('posts')
       .where({ id: fixtureManager.get('emails', 0).post_id })
       .update({ status: 'sent' });
-    const { body } = await agent.get('tiers/?filter=type:paid&limit=1').expectStatus(200);
-    const { body: read } = await agent.get(`posts/${post.id}/`).expectStatus(200);
-    await agent
-      .put(`posts/${post.id}/`)
-      .body({
-        posts: [
-          {
-            visibility: 'tiers',
-            tiers: [{ id: body.tiers[0].id }],
-            updated_at: read.posts[0].updated_at,
-          },
-        ],
-      })
-      .expectStatus(200);
   });
 
   for (const include of [undefined, ...posts.INCLUDES.map((name) => [name]), [...posts.INCLUDES]]) {

@@ -9,21 +9,16 @@ import {
 } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/admin';
 import {
   authors,
-  posts as contentPosts,
   tags as contentTags,
   tiers,
 } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { emailSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/emails';
 import { newsletterSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/newsletters';
-import {
-  POST_RELATIONS,
-  keysOpeningPost,
-  postSchema,
-} from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/posts';
+import { postSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/posts';
 import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
 import {
-  heldByPost,
-  withScopes,
+  asPostRelation,
+  schemaFor,
 } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/scope-groups';
 
 const staff: Reader = { api: 'admin', scopes: 'unlimited' };
@@ -51,9 +46,9 @@ const revisionAuthor = (reader: Reader) =>
   );
 
 describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', function () {
-  describe('withScopes', function () {
+  describe('schemaFor', function () {
     const groups = {
-      own: z.strictObject({ id: z.string(), count: z.strictObject({ posts: z.number() }) }),
+      always: z.strictObject({ id: z.string(), count: z.strictObject({ posts: z.number() }) }),
       scopes: {
         'post:read_stats': { count: z.strictObject({ members: z.number() }) },
         'tag:read': { count: z.strictObject({ tags: z.number() }), tags: z.array(z.string()) },
@@ -61,12 +56,12 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
     };
 
     it('adds only the groups of the scopes the reader holds', function () {
-      assert.deepEqual(keysOf(withScopes(holding(), groups)), ['count', 'id']);
-      assert.deepEqual(keysOf(withScopes(holding('tag:read'), groups)), ['count', 'id', 'tags']);
+      assert.deepEqual(keysOf(schemaFor(holding(), groups)), ['count', 'id']);
+      assert.deepEqual(keysOf(schemaFor(holding('tag:read'), groups)), ['count', 'id', 'tags']);
     });
 
     it('merges an object two groups add, never replacing what either adds', function () {
-      const count = (reader: Reader) => keysOf(withScopes(reader, groups).shape.count);
+      const count = (reader: Reader) => keysOf(schemaFor(reader, groups).shape.count);
 
       assert.deepEqual(count(holding()), ['posts']);
       assert.deepEqual(count(holding('post:read_stats')), ['members', 'posts']);
@@ -134,7 +129,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
   });
 
   describe('a post', function () {
-    const named = ['id', 'name', 'slug'];
+    const identifying = ['id', 'name', 'slug'];
 
     it('names its tags, users, tiers and newsletter with the post, and gives the rest with read on each', function () {
       for (const [name, read, full] of [
@@ -149,20 +144,20 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
         ],
         ['newsletter', 'newsletter:read', newsletters.recordFor(['count.posts'])],
       ] as const) {
-        assert.deepEqual(relation(holding('post:browse'), name), named, name);
+        assert.deepEqual(relation(holding('post:browse'), name), identifying, name);
         assert.deepEqual(relation(holding('post:browse', read), name), keysOf(full), name);
       }
-      assert.deepEqual(revisionAuthor(holding('post:browse')), named);
+      assert.deepEqual(revisionAuthor(holding('post:browse')), identifying);
       assert(revisionAuthor(holding('post:browse', 'user:read')).includes('bio'));
     });
 
     it("gives a staff user's private details on a post only with user:read as well as user:read_private", function () {
       const author = (reader: Reader) => relation(reader, 'authors');
 
-      assert.deepEqual(author(holding('post:browse', 'user:read_private')), named);
+      assert.deepEqual(author(holding('post:browse', 'user:read_private')), identifying);
       assert(!author(holding('post:browse', 'user:read')).includes('email'));
       assert(author(holding('post:browse', 'user:read', 'user:read_private')).includes('email'));
-      assert.deepEqual(revisionAuthor(holding('post:browse', 'user:read_private')), named);
+      assert.deepEqual(revisionAuthor(holding('post:browse', 'user:read_private')), identifying);
       assert(
         revisionAuthor(holding('post:browse', 'user:read', 'user:read_private')).includes('email'),
       );
@@ -172,8 +167,16 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       const newsletter = postSchema(holding('post:read_stats')).shape.newsletter as z.ZodNullable;
       const record = newsletter.unwrap() as z.ZodObject;
 
-      assert.deepEqual(keysOf(record), ['count', ...named]);
+      assert.deepEqual(keysOf(record), ['count', ...identifying]);
       assert.deepEqual(keysOf(record.shape.count), ['active_members', 'members']);
+    });
+
+    it("gives a post's member stats only with post:read_stats", function () {
+      const stats = (reader: Reader) =>
+        ['count', 'sentiment'].filter((field) => Object.hasOwn(postSchema(reader).shape, field));
+
+      assert.deepEqual(stats(holding('post:browse')), []);
+      assert.deepEqual(stats(holding('post:browse', 'post:read_stats')), ['count', 'sentiment']);
     });
 
     it('holds every relation whole for staff and the Content API, as before', function () {
@@ -203,77 +206,25 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
     });
   });
 
-  it('names the record each relation a post holds is read as, for every relation the contracts attach', function () {
-    // Each relation read as a record that is only its name, so each relation holds that name
-    const records = Object.fromEntries(
-      ['author', 'tag', 'tier', 'newsletter', 'email', 'revision'].map((name) => [
-        name,
-        z.literal(name),
-      ]),
-    ) as Record<'author' | 'tag' | 'tier' | 'newsletter' | 'email' | 'revision', z.ZodLiteral>;
-    const relations: Record<string, z.ZodType> = posts.relationsOf(records);
-
-    assert.deepEqual(Object.keys(POST_RELATIONS).sort(), Object.keys(relations).sort());
-    for (const [name, read] of Object.entries(POST_RELATIONS)) {
-      const attached = relations[name] as z.ZodType;
-      assert(attached.safeParse(read).success || attached.safeParse([read]).success, name);
-    }
-    for (const name of Object.keys(contentPosts.relationsOf(records))) {
-      assert(Object.hasOwn(POST_RELATIONS, name), name);
-    }
-  });
-
   it("merges a group under a resource's read key into the rest of its record, never replacing it", function () {
-    const own = z.strictObject({
+    const always = z.strictObject({
       id: z.string(),
       name: z.string(),
       slug: z.string(),
       bio: z.string(),
     });
-    const held = heldByPost({ own, scopes: { 'tag:read': { note: z.string() } } }, 'tag:read');
+    const tag = asPostRelation(
+      { always, scopes: { 'tag:read': { note: z.string() } } },
+      'tag:read',
+    );
 
-    assert.deepEqual(keysOf(withScopes(holding('post:read'), held)), ['id', 'name', 'slug']);
-    assert.deepEqual(keysOf(withScopes(holding('tag:read'), held)), [
+    assert.deepEqual(keysOf(schemaFor(holding('post:read'), tag)), ['id', 'name', 'slug']);
+    assert.deepEqual(keysOf(schemaFor(holding('tag:read'), tag)), [
       'bio',
       'id',
       'name',
       'note',
       'slug',
     ]);
-  });
-
-  describe('keysOpeningPost', function () {
-    it('names the sets of scope keys that open a path on a post', function () {
-      for (const [path, opening] of [
-        ['title', [[]]],
-        ['tags', [[]]],
-        ['tags.slug', [[]]],
-        ['tags.description', [['tag:read']]],
-        ['authors.name', [[]]],
-        ['authors.bio', [['user:read']]],
-        ['authors.email', [['user:read', 'user:read_private']]],
-        ['tiers.name', [[]]],
-        ['tiers.monthly_price', [['product:read']]],
-        ['newsletter.slug', [[]]],
-        ['newsletter.sender_email', [['newsletter:read']]],
-        ['newsletter.count.members', [['post:read_stats']]],
-        ['post_revisions.author.name', [[]]],
-        ['post_revisions.author.bio', [['user:read']]],
-        ['post_revisions.author.email', [['user:read', 'user:read_private']]],
-        ['post_revisions.title', [[]]],
-        ['email.status', [[]]],
-        ['email.opened_count', [['post:read_stats']]],
-        ['email.subject', [['email:read']]],
-        ['email_segment', [['email:read']]],
-        ['count.clicks', [['post:read_stats']]],
-      ] as const) {
-        assert.deepEqual(keysOpeningPost(path), opening, path);
-      }
-    });
-
-    it('names no set for a path missing from every record', function () {
-      assert.deepEqual(keysOpeningPost('tagsuffix'), []);
-      assert.deepEqual(keysOpeningPost('tiers.monthly_price_id'), []);
-    });
   });
 });

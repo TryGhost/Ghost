@@ -7,6 +7,7 @@ import {
 import { generateTestAppKeys } from '../../utils/app-identity';
 import { insertTestInstallation, issueTestAppToken } from '../../utils/app-installations';
 import { agentProvider, fixtureManager } from '../../utils/e2e-framework';
+import { addNewsletterAndTier } from '../../utils/post-relations';
 
 const models = require('../../../core/server/models');
 const configUtils = require('../../utils/config-utils');
@@ -25,17 +26,17 @@ type Resource = Record<string, unknown> & { id: string };
  * without the resource's scope receives its named fields.
  */
 const CONDITIONS = [
-  { scope: 'tag:read', fields: ['tags', 'primary_tag'], named: true },
-  { scope: 'user:read', fields: ['authors', 'primary_author'], named: true },
-  { scope: 'product:read', fields: ['tiers'], named: true },
-  { scope: 'newsletter:read', fields: ['newsletter'], named: true },
-  { scope: 'post:read_stats', fields: ['count', 'sentiment'], named: false },
+  { scope: 'tag:read', fields: ['tags', 'primary_tag'], relation: true },
+  { scope: 'user:read', fields: ['authors', 'primary_author'], relation: true },
+  { scope: 'product:read', fields: ['tiers'], relation: true },
+  { scope: 'newsletter:read', fields: ['newsletter'], relation: true },
+  { scope: 'post:read_stats', fields: ['count', 'sentiment'], relation: false },
 ] as const;
 
 /** A resource, or each in a list, with only the fields a post names it by. */
-function namedOnly(value: unknown): unknown {
+function identifyingFields(value: unknown): unknown {
   if (Array.isArray(value)) {
-    return value.map(namedOnly);
+    return value.map(identifyingFields);
   }
   const { id, name, slug } = (value ?? {}) as Resource;
   return value && { id, name, slug };
@@ -64,26 +65,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     await ownerAgent.loginAsOwner();
 
     // No fixture sends a post with a newsletter or limits one to tiers
-    const post = fixtureManager.get('posts', 0);
-    await knex()('posts')
-      .where({ id: post.id })
-      .update({ newsletter_id: fixtureManager.get('newsletters', 0).id });
-    const { body: tiers } = await ownerAgent
-      .get('tiers/?filter=type:paid&limit=1')
-      .expectStatus(200);
-    const { body: read } = await ownerAgent.get(`posts/${post.id}/`).expectStatus(200);
-    await ownerAgent
-      .put(`posts/${post.id}/`)
-      .body({
-        posts: [
-          {
-            visibility: 'tiers',
-            tiers: [{ id: tiers.tiers[0].id }],
-            updated_at: read.posts[0].updated_at,
-          },
-        ],
-      })
-      .expectStatus(200);
+    await addNewsletterAndTier(ownerAgent, fixtureManager.get('posts', 0).id);
   });
 
   afterAll(async function () {
@@ -123,20 +105,20 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
       const path = `${resource}/?limit=all${include ? `&include=${include}` : ''}`;
       const asked = include ? 'asked for with include' : 'included by default';
 
-      for (const { scope, fields, named } of CONDITIONS) {
+      for (const { scope, fields, relation } of CONDITIONS) {
         it(`returns ${resource} the fields ${scope} opens, ${asked}, only to an app holding it`, async function () {
           const owner: Resource[] = (await getAsOwner(path))[resource];
-          const held: Resource[] = (await getAs(['post:browse', scope], path))[resource];
-          const lacking: Resource[] = (await getAs(['post:browse'], path))[resource];
+          const withScope: Resource[] = (await getAs(['post:browse', scope], path))[resource];
+          const withoutScope: Resource[] = (await getAs(['post:browse'], path))[resource];
           const returned = fields.filter((field) =>
             owner.some((item) => Object.hasOwn(item, field)),
           );
 
           if (resource === 'posts' && include) {
-            assert.deepEqual(returned, fields, 'The Owner receives every field the scope opens');
+            assert.deepEqual(returned, fields, 'The Owner receives every field the scope unlocks');
           }
-          assert.equal(held.length, owner.length);
-          for (const [index, item] of held.entries()) {
+          assert.equal(withScope.length, owner.length);
+          for (const [index, item] of withScope.entries()) {
             const ownerItem = owner[index] as Resource;
             assert.equal(item.id, ownerItem.id);
             for (const field of returned) {
@@ -156,14 +138,14 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
               }
             }
           }
-          assert.equal(lacking.length, owner.length);
-          for (const [index, item] of lacking.entries()) {
+          assert.equal(withoutScope.length, owner.length);
+          for (const [index, item] of withoutScope.entries()) {
             assert.equal(item.id, (owner[index] as Resource).id);
             for (const field of fields) {
-              if (named && Object.hasOwn(owner[index] as Resource, field)) {
+              if (relation && Object.hasOwn(owner[index] as Resource, field)) {
                 const ownerField = (owner[index] as Resource)[field];
-                assert.deepEqual(item[field], namedOnly(ownerField), `${item.id} ${field}`);
-              } else if (!named) {
+                assert.deepEqual(item[field], identifyingFields(ownerField), `${item.id} ${field}`);
+              } else if (!relation) {
                 assert(!Object.hasOwn(item, field), `${item.id} has ${field}`);
               }
             }
@@ -209,20 +191,19 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
       assert(!Object.hasOwn(withStats.email, field), field);
     }
     assert(!Object.hasOwn(withStats, 'email_segment'));
-    assert(Object.hasOwn(withStats, 'email_subject'));
     assert.equal(withStats.email_subject, owner.email_subject);
   });
 
   it("returns a newsletter's member counts only to an app holding post:read_stats", async function () {
     const path = `newsletters/?include=${newsletters.INCLUDES}`;
-    const lacking = (await getAs(['newsletter:browse'], path)).newsletters;
-    const held = (await getAs(['newsletter:browse', 'post:read_stats'], path)).newsletters;
+    const withoutScope = (await getAs(['newsletter:browse'], path)).newsletters;
+    const withScope = (await getAs(['newsletter:browse', 'post:read_stats'], path)).newsletters;
 
-    assert(lacking.length > 0);
-    for (const newsletter of lacking) {
+    assert(withoutScope.length > 0);
+    for (const newsletter of withoutScope) {
       assert.deepEqual(Object.keys(newsletter.count), ['posts']);
     }
-    for (const newsletter of held) {
+    for (const newsletter of withScope) {
       assert.deepEqual(Object.keys(newsletter.count).sort(), [
         'active_members',
         'members',

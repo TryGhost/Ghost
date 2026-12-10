@@ -31,6 +31,8 @@ const scopedStaff = (scopes: string[]) =>
 const scopedReader = scopedStaff(['tag:read', 'user:read', 'product:browse']);
 const readsPrivate = scopedStaff(['user:browse', 'user:read', 'user:read_private']);
 
+const fail = (path: string) => assert.fail(path);
+
 const user = () => ({
   id: 'user-1',
   name: 'Joe',
@@ -62,7 +64,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
             meta: { pagination: { page: 1 } },
           },
           responseSchema(reader),
-          (path) => assert.fail(path),
+          fail,
         );
 
         const users = [
@@ -88,7 +90,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     const stripped = stripToSchema(
       { users: [user()], posts: [{ authors: [user()] }] },
       responseSchema(scopedStaff(['user:browse', 'user:read_private'])),
-      (path) => assert.fail(path),
+      fail,
     );
 
     assert.deepEqual(Object.keys(stripped.users[0]), ['id', 'name', 'email']);
@@ -100,9 +102,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     const reported: string[] = [];
 
     const forAdmin = stripToSchema(tags(), responseSchema(admin), (path) => reported.push(path));
-    const forScoped = stripToSchema(tags(), responseSchema(scopedReader), (path) =>
-      assert.fail(path),
-    );
+    const forScoped = stripToSchema(tags(), responseSchema(scopedReader), fail);
 
     assert.deepEqual(reported, ['tags[].a_new_column']);
     assert.equal(forAdmin.tags[0].a_new_column, 'value');
@@ -113,7 +113,6 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     const posts = () => ({
       posts: [{ tiers: [{ id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' }] }],
     });
-    const fail = (path: string) => assert.fail(path);
 
     const [forAdmin] = stripToSchema(posts(), responseSchema(admin), fail).posts[0].tiers;
     const [forScoped] = stripToSchema(posts(), responseSchema(scopedReader), fail).posts[0].tiers;
@@ -157,7 +156,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
           meta: { pagination: { page: 1 } },
         },
         responseSchema(reader),
-        (path) => assert.fail(path),
+        fail,
       );
 
       assert.deepEqual(stripped, { tags: [], meta: { pagination: { page: 1 } } });
@@ -196,7 +195,6 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
       emails: [{ ...status, ...delivery, ...emailContent }],
       posts: [{ email_segment: 'all', email: { ...status, ...delivery, ...emailContent } }],
     });
-    const fail = (path: string) => assert.fail(path);
 
     for (const [scopes, email, segment] of [
       [[], status, false],

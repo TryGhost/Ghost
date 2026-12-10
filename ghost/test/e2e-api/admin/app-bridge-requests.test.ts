@@ -15,14 +15,14 @@ type Post = Record<string, unknown> & { authors?: Array<Record<string, unknown>>
 
 // A post names each resource it holds, and gives whether it went out as an email, whatever the
 // app's other scopes
-const NAMED = ['id', 'name', 'slug'];
-const HELD: Record<string, string[]> = {
-  tags: NAMED,
-  primary_tag: NAMED,
-  authors: NAMED,
-  primary_author: NAMED,
-  tiers: NAMED,
-  newsletter: NAMED,
+const IDENTIFYING = ['id', 'name', 'slug'];
+const ALWAYS_RETURNED: Record<string, string[]> = {
+  tags: IDENTIFYING,
+  primary_tag: IDENTIFYING,
+  authors: IDENTIFYING,
+  primary_author: IDENTIFYING,
+  tiers: IDENTIFYING,
+  newsletter: IDENTIFYING,
   email: ['id', 'post_id', 'status'],
 };
 
@@ -32,11 +32,11 @@ const HELD: Record<string, string[]> = {
  */
 function uncovered(post: Post): string[] {
   const found = ['count', 'sentiment'].filter((key) => key in post);
-  for (const [relation, named] of Object.entries(HELD)) {
-    for (const held of [post[relation] ?? []].flat() as Array<Record<string, unknown>>) {
+  for (const [relation, allowed] of Object.entries(ALWAYS_RETURNED)) {
+    for (const related of [post[relation] ?? []].flat() as Array<Record<string, unknown>>) {
       found.push(
-        ...Object.keys(held)
-          .filter((key) => !named.includes(key))
+        ...Object.keys(related)
+          .filter((key) => !allowed.includes(key))
           .map((key) => `${relation}.${key}`),
       );
     }
@@ -128,7 +128,7 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
           // The fields asked for, with the id Ghost adds to a read of one post, and the
           // resources the post names
           const unasked = Object.keys(post).filter(
-            (key) => !asked.includes(key) && !Object.hasOwn(HELD, key) && key !== 'id',
+            (key) => !asked.includes(key) && !Object.hasOwn(ALWAYS_RETURNED, key) && key !== 'id',
           );
           assert.ok('authors' in post, label);
           assert.deepEqual(unasked, [], label);

@@ -13,6 +13,8 @@ const siteDatetime = z.iso.datetime({ offset: true });
 
 const text = z.string().nullable();
 
+export const status = z.enum(['draft', 'published', 'scheduled', 'sent']);
+
 /**
  * A post as the Content API returns it, without the resources it holds. It has the formats the
  * request asks for, and a member without access to it reads it with its gated content removed.
@@ -59,7 +61,7 @@ export const record = z.strictObject({
 export const stats = z.strictObject({ sentiment: z.number().int().nonnegative() });
 
 /** The resources a post holds, each read as the given record. */
-export const relationsOf = <
+export const relationFields = <
   Author extends z.ZodType,
   Tag extends z.ZodType,
   Tier extends z.ZodType,
@@ -75,7 +77,7 @@ export const relationsOf = <
   tiers: z.array(records.tier),
 });
 
-const relations = relationsOf({
+const defaultRelations = relationFields({
   author: authors.record,
   tag: tags.record,
   tier: tiers.postTierRecord,
@@ -84,14 +86,14 @@ const relations = relationsOf({
 /** The fields the given `include` adds to a post or page, with its resources read as `relations`. */
 export const includedFields = (
   include: readonly string[],
-  read: Pick<typeof relations, keyof typeof relations> = relations,
+  relations: Pick<typeof defaultRelations, keyof typeof defaultRelations> = defaultRelations,
 ) => ({
   ...(include.includes('authors') && {
-    authors: read.authors,
-    primary_author: read.primary_author,
+    authors: relations.authors,
+    primary_author: relations.primary_author,
   }),
-  ...(include.includes('tags') && { tags: read.tags, primary_tag: read.primary_tag }),
-  ...(include.includes('tiers') && { tiers: read.tiers }),
+  ...(include.includes('tags') && { tags: relations.tags, primary_tag: relations.primary_tag }),
+  ...(include.includes('tiers') && { tiers: relations.tiers }),
   ...(include.includes('sentiment') && stats.shape),
 });
 
@@ -100,7 +102,7 @@ export const recordFor = (include: readonly string[]) => record.extend(includedF
 
 /** A post or page previewed as a member would read it, with its status and type. */
 export const previewRecord = record.extend({
-  status: z.enum(['draft', 'published', 'scheduled', 'sent']),
+  status,
   type: z.enum(['post', 'page']),
   show_title_and_feature_image: z.boolean().optional(),
 });

@@ -38,8 +38,6 @@ export const DEFAULT_INCLUDES = [
 
 export const FORMATS = ['html', 'plaintext', 'mobiledoc', 'lexical'] as const;
 
-const status = z.enum(['draft', 'published', 'scheduled', 'sent']);
-
 /** The filter of members a post's email went to. */
 export const emailSegment = z.strictObject({ email_segment: z.string() });
 
@@ -56,7 +54,7 @@ export const recordWithoutEmailSegment = contentPosts.record
     published_at: datetime.nullable(),
     mobiledoc: z.string().nullable().optional(),
     lexical: z.string().nullable().optional(),
-    status,
+    status: contentPosts.status,
     email_only: z.boolean(),
   });
 
@@ -88,7 +86,7 @@ export const revisionRecord = z.strictObject({
   created_at_ts: z.number().int(),
   created_at: datetime,
   title: z.string().nullable(),
-  post_status: status.nullable(),
+  post_status: contentPosts.status.nullable(),
   reason: z.string().nullable(),
   feature_image: z.string().nullable(),
   feature_image_alt: z.string().nullable(),
@@ -100,15 +98,17 @@ export const revisionRecord = z.strictObject({
  * The resources a revision holds: its author, read as the stored user, without the URL the users
  * serialiser adds.
  */
-export const revisionRelationsOf = <Author extends z.ZodObject>(records: { author: Author }) => ({
+export const revisionRelationFields = <Author extends z.ZodObject>(records: {
+  author: Author;
+}) => ({
   author: records.author.omit({ url: true }),
 });
 
 /**
  * The resources a post holds, each read as the given record. A revision is read with the
- * resources it holds, as `revisionRelationsOf` gives them.
+ * resources it holds, as `revisionRelationFields` gives them.
  */
-export const relationsOf = <
+export const relationFields = <
   Author extends z.ZodType,
   Tag extends z.ZodType,
   Tier extends z.ZodType,
@@ -123,7 +123,7 @@ export const relationsOf = <
   email: Email;
   revision: Revision;
 }) => ({
-  ...contentPosts.relationsOf(records),
+  ...contentPosts.relationFields(records),
   newsletter: records.newsletter.nullable(),
   email: records.email.nullable(),
   post_revisions: z.array(records.revision),
@@ -131,13 +131,15 @@ export const relationsOf = <
 
 /** The fields the given `include` adds to a post or page. */
 export const includedFields = (include: readonly string[]) => {
-  const relations = relationsOf({
+  const relations = relationFields({
     author: users.recordFor(include.includes('authors.roles') ? ['roles'] : []),
     tag: tags.record,
     tier: tiers.postTierRecord,
     newsletter: newsletters.record,
     email: emails.record,
-    revision: revisionRecord,
+    revision: include.includes('post_revisions.author')
+      ? revisionRecord.extend(revisionRelationFields({ author: users.record }))
+      : revisionRecord,
   });
   // Any count asked for adds both feedback counts
   const counted = include.flatMap((name) =>
@@ -149,11 +151,7 @@ export const includedFields = (include: readonly string[]) => {
     ...(include.includes('newsletter') && { newsletter: relations.newsletter }),
     ...(include.includes('email') && { email: relations.email }),
     ...(include.some((name) => name.startsWith('post_revisions')) && {
-      post_revisions: z.array(
-        include.includes('post_revisions.author')
-          ? revisionRecord.extend(revisionRelationsOf({ author: users.record }))
-          : revisionRecord,
-      ),
+      post_revisions: relations.post_revisions,
     }),
     ...(counted.length && {
       count: counts.pick(

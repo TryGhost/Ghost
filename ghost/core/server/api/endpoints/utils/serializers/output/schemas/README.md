@@ -39,7 +39,7 @@ API.
 
 A post's `record` holds only its own fields. The resources it holds, its
 authors, tags, tiers and, in the Admin API, its newsletter, email and
-revisions, come from `relationsOf`, which takes the record each of them is
+revisions, come from `relationFields`, which takes the record each of them is
 read as. Its member counts and feedback score are `stats`. Keeping the three
 apart lets `postSchema` read each relation as the reader may receive it.
 The Admin API's post is not a superset of the Content API's: it has the source
@@ -100,15 +100,15 @@ not in the app scope registry.
 ## Scope groups
 
 A record a reader receives is built from groups. Each resource's schema
-function gives its `Groups`: `own`, which comes with whatever gives the reader
-the record, such as the route's scope or the post holding it, and a table from
-scope key to the group that key adds. Contract records stay plain zod, and
-the groups are built from them:
+function gives its `ScopeGroups`: `always`, which comes with whatever gives the
+reader the record, such as the route's scope or the post holding it, and a
+table from scope key to the group that key adds. Contract records stay plain
+zod, and the groups are built from them:
 
 ```ts
-export function emailGroups(reader: Reader): Groups {
+export function emailGroups(reader: Reader): ScopeGroups {
   return {
-    own: enforcedForScoped(reader, emails.emailStatus),
+    always: enforcedForScoped(reader, emails.emailStatus),
     scopes: {
       'post:read_stats': emails.emailDelivery.shape,
       'email:read': emails.emailContent.shape,
@@ -117,20 +117,20 @@ export function emailGroups(reader: Reader): Groups {
 }
 ```
 
-`withScopes(reader, groups)` gives the reader the own group, extended with
+`schemaFor(reader, groups)` gives the reader the `always` group, extended with
 the group of each scope it holds. Where two groups add the same object, such
 as a newsletter's `count`, its fields are merged, never replaced. A field or
 relation in no group reaches no reader.
 
-A post names each resource it holds. `heldByPost(groups, read)` gives a tag,
-user, tier or newsletter as a post holds it: its `id`, `name` and `slug` come
-with the post, the rest of its own group with `read` on its resource, and its
-other groups with their own keys. Loading a related record is a read of it, so
-`browse` isn't enough, and a relation never needs it. A relation the reader's
-scopes don't open, whether Ghost includes it by default or the caller asks for
-it with `include`, comes back with only its named fields. A relation's shape,
-such as an array or a nullable, is written once, in the contract's
-`relationsOf`, which takes the record each relation is read as. A revision's
+A post names each resource it holds. `asPostRelation(groups, readScope)` gives
+a tag, user, tier or newsletter as a post holds it: its `id`, `name` and `slug`
+come with the post, the rest of its `always` group with `read` on its resource,
+and its other groups with their own keys. Loading a related record is a read of
+it, so `browse` isn't enough, and a relation never needs it. A relation the
+reader's scopes don't open, whether Ghost includes it by default or the caller
+asks for it with `include`, comes back with only its named fields. A relation's
+shape, such as an array or a nullable, is written once, in the contract's
+`relationFields`, which takes the record each relation is read as. A revision's
 author is a user the revision holds, so its groups sit under `author` in the
 revision's groups.
 
@@ -167,13 +167,6 @@ No scope opens a tier's Stripe price IDs under a post, so a reader with a
 scope list never receives them; readers with unlimited scopes keep them.
 Neither `user:read_private` nor `email:read` is in the app scope registry, so
 no app can hold them.
-
-`keysOpeningPost(path)` answers which sets of scope keys open a path on a
-post, such as `tags.description`, from the same groups the response is
-stripped by. `POST_RELATIONS` names the record each relation of a post is read
-as, so a path into a relation, such as `tags.description`, is answered from
-that resource's groups, and any other path from the post's. `[[]]` means the
-post's own scope opens it, and `[]` that no key does.
 
 ## How a response is stripped
 
