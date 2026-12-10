@@ -3,14 +3,14 @@ import { newsletters as contentNewsletters } from './api-contracts/content';
 import { enforcedForScoped, type Reader } from './reader';
 import { schemaFor, type ScopeGroups } from './scope-groups';
 
-// With every field an include can add, as a response may hold any of them, apart from the member
-// counts, which are stats about members
+// The Admin API record has `count.posts` but not the member counts, which require
+// `post:read_stats`
 const records = {
   content: contentNewsletters.record,
   admin: adminNewsletters.recordFor(['count.posts']),
 };
 
-/** A newsletter in groups. Only the Admin API counts a newsletter's members. */
+/** A newsletter's scope groups. Only the Admin API returns a newsletter's member counts. */
 export function newsletterGroups(reader: Reader): ScopeGroups {
   return {
     always: enforcedForScoped(reader, records[reader.api]),
@@ -19,7 +19,6 @@ export function newsletterGroups(reader: Reader): ScopeGroups {
   };
 }
 
-/** A newsletter as the reader may receive it. */
 export function newsletterSchema(reader: Reader) {
   return schemaFor(reader, newsletterGroups(reader));
 }

@@ -55,7 +55,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       },
     };
 
-    it('adds only the groups of the scopes the reader holds', function () {
+    it('adds only the groups of the scopes the reader has', function () {
       assert.deepEqual(keysOf(schemaFor(holding(), groups)), ['count', 'id']);
       assert.deepEqual(keysOf(schemaFor(holding('tag:read'), groups)), ['count', 'id', 'tags']);
     });
@@ -74,7 +74,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
     const delivery = Object.keys(emails.emailDelivery.shape);
     const content = Object.keys(emails.emailContent.shape);
 
-    it('holds its status for any reader, its counts with post:read_stats and its content with email:read', function () {
+    it('returns its status to any reader, its counts with post:read_stats and its content with email:read', function () {
       for (const [scopes, received] of [
         [[], status],
         [['post:read_stats'], [...status, ...delivery]],

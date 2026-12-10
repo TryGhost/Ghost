@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** What the Admin API and the Members API show anyone about the site. */
+/** The site's public details, which the Admin API and the Members API return to any caller. */
 export const record = z.strictObject({
   title: z.string().nullable(),
   description: z.string().nullable(),
