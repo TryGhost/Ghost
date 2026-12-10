@@ -265,19 +265,29 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
   // Shown large above the page's header, the title is that heading; the one
   // in the header is a stand-in, shown when the header sticks
   if (largeTitle) {
+    const compactHeading = (
+      <H1
+        ref={setCompact}
+        aria-hidden="true"
+        className={cn(
+          'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
+          className,
+        )}
+        data-page-header="title"
+      >
+        {headingChildren}
+      </H1>
+    );
     return (
       <>
-        <H1
-          ref={setCompact}
-          aria-hidden="true"
-          className={cn(
-            'large-title-header-title text-lg font-semibold tracking-[0.1px] whitespace-nowrap',
-            className,
-          )}
-          data-page-header="title"
-        >
-          {headingChildren}
-        </H1>
+        {subTextChildren.length ? (
+          <Stack data-page-header="title-with-subtext" gap="none">
+            {compactHeading}
+            {subTextChildren}
+          </Stack>
+        ) : (
+          compactHeading
+        )}
         {largeTitle.slot &&
           createPortal(
             <Stack data-page-header="large-title" gap="none">
@@ -292,7 +302,6 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
               >
                 {headingChildren}
               </H1>
-              {subTextChildren}
             </Stack>,
             largeTitle.slot,
           )}

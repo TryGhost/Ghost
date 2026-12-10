@@ -43,6 +43,7 @@ async function shadeAppPage({
   inactiveList = false,
   noTitle = false,
   episodeTitle = '',
+  episodeDescription = '',
 } = {}) {
   const rootScroll = listPage && tall ? 'html { overflow-y: scroll; }' : '';
   const script = await commands.bundleFrameScript('src/apps/app-page-frame.test-app.tsx');
@@ -50,7 +51,7 @@ async function shadeAppPage({
   const literal = (value: unknown) => JSON.stringify(value).replaceAll('</', '<\\/');
   return [
     '<!doctype html><html><head><title>Podcast app</title>',
-    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle, episodeTitle })};</script>`,
+    `<script>window.process = { env: { NODE_ENV: 'development' } }; window.__SDK_VERSION__ = '0.0.0'; window.__frameFlags = ${literal({ tall, listPage, inactiveList, noTitle, episodeTitle, episodeDescription })};</script>`,
     `<style>${appStylesheet.replaceAll('</style', '<\\/style')}${CLASSIC_SCROLLBARS}${rootScroll}</style>`,
     '</head><body>',
     `<script type="module">${script.replaceAll('</script', '<\\/script')}</script>`,
@@ -359,34 +360,53 @@ describe('An app’s page beneath Admin’s chrome', () => {
       },
     );
 
-    it('keeps a title readable on both sides of the sticky threshold', async () => {
-      await page.viewport(1050, 720);
-      onTestFinished(() => page.viewport(1280, 720));
-      await openApp(
-        'full',
-        await shadeAppPage({
-          tall: true,
-          listPage: true,
-          episodeTitle:
-            'Behind the scenes of independent publishing and the people making their voices heard around the world',
-        }),
-      );
-      const large = '[data-large-title]';
-      const compact = '[data-page-header="title"]';
-      await expect.poll(() => inApp('opacity', large)).toBe(1);
-      const header = (await inApp('rect', '[data-list-page="header"]'))!;
-      const beforeSticky = Math.ceil(header.top) - 1;
-      for (const [offset, visible, hidden] of [
-        [beforeSticky, large, compact],
-        [beforeSticky + 2, compact, large],
-        [beforeSticky, large, compact],
-      ] as const) {
-        await inApp('scrollTo', offset);
-        await expect.poll(async () => (await inApp('scroll')).y).toBe(offset);
-        await expect.poll(() => inApp('opacity', visible)).toBe(1);
-        expect(await inApp('opacity', hidden)).toBe(0);
-      }
-    });
+    it.each([
+      { width: 1050, episodeDescription: '' },
+      {
+        width: 1700,
+        episodeDescription:
+          'Notes from this week’s conversations with independent publishers. '.repeat(24),
+      },
+    ])(
+      'keeps a title readable on both sides of the sticky threshold at $width px',
+      async ({ width, episodeDescription }) => {
+        await page.viewport(width, 720);
+        onTestFinished(() => page.viewport(1280, 720));
+        await openApp(
+          'full',
+          await shadeAppPage({
+            tall: true,
+            episodeDescription,
+            listPage: true,
+            episodeTitle:
+              'Behind the scenes of independent publishing and the people making their voices heard around the world',
+          }),
+        );
+        const large = '[data-large-title]';
+        const compact = '[data-page-header="title"]';
+        await expect.poll(() => inApp('opacity', large)).toBe(1);
+        const header = (await inApp('rect', '[data-list-page="header"]'))!;
+        if (episodeDescription) {
+          const description = (await inApp('rect', '[data-page-header="description"]'))!;
+          const title = (await inApp('rect', large))!;
+          expect(description.top).toBeGreaterThanOrEqual(title.top + title.height);
+        }
+        const beforeSticky = Math.ceil(header.top) - 1;
+        for (const [offset, visible, hidden] of [
+          [beforeSticky, large, compact],
+          [beforeSticky + 2, compact, large],
+          [beforeSticky, large, compact],
+        ] as const) {
+          await inApp('scrollTo', offset);
+          await expect.poll(async () => (await inApp('scroll')).y).toBe(offset);
+          await expect.poll(() => inApp('opacity', visible)).toBe(1);
+          expect(await inApp('opacity', hidden)).toBe(0);
+          const title = (await inApp('rect', visible))!;
+          expect(title.top).toBeGreaterThanOrEqual(0);
+          expect(title.top + title.height).toBeLessThan(720);
+        }
+      },
+    );
 
     it('hands the title to the sticky header on scroll and uses the compact header in mobile Admin', async () => {
       await openApp('full', await shadeAppPage({ listPage: true, tall: true }));

@@ -339,6 +339,13 @@ html.theme-switching *::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Descriptions belong below the visible heading, even when its large line
+   extends past the action row. Keep the compact heading centred in that row. */
+[data-page-header='title-with-subtext'] > .large-title-header-title {
+  align-content: center;
+  min-block-size: var(--control-height);
+  margin-block-end: max(0px, calc((var(--large-title-size) * 1.15 - var(--control-height)) / 2));
+}
 [data-fit-title] {
   inline-size: max-content;
   max-inline-size: var(--title-wrap-width, none);
