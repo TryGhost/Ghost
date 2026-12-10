@@ -2,7 +2,7 @@ import { faker } from '@faker-js/faker';
 import errors from '@tryghost/errors';
 import { TableImporter } from './table-importer';
 import { randomDateBetween } from '../utils/random';
-import { fromDatabaseDate, toDatabaseDate, type DatabaseDate } from '../../../lib/db-types/date';
+import { fromDatabaseDate, toDatabaseDate, type DatabaseDate } from '#support/database';
 import type { Knex } from 'knex';
 
 type Offer = {

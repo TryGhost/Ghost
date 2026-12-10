@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
-import { type DatabaseDate, fromDatabaseDate } from '../../../../core/server/lib/db-types/date';
+import { type DatabaseDate, fromDatabaseDate } from '#support/database';
 import type {
   ActionToInsert,
   EdgeRow,

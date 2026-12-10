@@ -2,7 +2,7 @@ import { faker } from '@faker-js/faker';
 import { slugify } from '@tryghost/string';
 import { luck } from '../utils/random';
 import { TableImporter } from './table-importer';
-import { toDatabaseDate } from '../../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import type { Knex } from 'knex';
 
 type Newsletter = {
