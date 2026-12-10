@@ -13,6 +13,7 @@ import {
   type DeviceVerificationCode,
 } from '../../../../../../core/server/auth/better-auth/plugins/device-verification';
 import { ghostSessionGate } from '../../../../../../core/server/auth/better-auth/plugins/session-gate';
+import { staffStatuses } from '../../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 
@@ -195,7 +196,7 @@ function setup({
     logger: { disabled: true },
     advanced: { cookies: { [DEVICE_TRUST_COOKIE]: { name: DEVICE_COOKIE } } },
     // The gate makes unverified sessions anonymous, as createAuth registers it
-    plugins: [ghostSessionGate(), ghostDeviceVerification(options), testEndpoints],
+    plugins: [ghostSessionGate({ staffStatuses }), ghostDeviceVerification(options), testEndpoints],
   });
 
   // A browser: requests carry the cookies earlier responses set

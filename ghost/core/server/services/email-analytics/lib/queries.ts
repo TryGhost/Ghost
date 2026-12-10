@@ -1,4 +1,4 @@
-import _ from 'lodash';
+import max from 'lodash/max';
 import debugFactory from '@tryghost/debug';
 import logging from '@tryghost/logging';
 import ObjectID from 'bson-objectid';
@@ -124,7 +124,7 @@ export class Queries {
       return date instanceof Date ? date : new Date(date);
     });
 
-    const lastSeenEventTimestamp = _.max(normalizedTimestamps) ?? null;
+    const lastSeenEventTimestamp = max(normalizedTimestamps) ?? null;
     debug(`getLastEventTimestamp: finished in ${Date.now() - startDate.getTime()}ms`);
 
     return lastSeenEventTimestamp;

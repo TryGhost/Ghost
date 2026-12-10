@@ -7,7 +7,6 @@ import { setSessionCookie } from 'better-auth/cookies';
 import { z } from 'zod';
 import { ROUTES, SSO_PREFIX } from '../routes';
 import { deleteAppTokens } from './app-clients';
-import { isActiveStaffStatus, WARN_STAFF_STATUSES } from '../../../../shared/staff-status';
 
 /**
  * A user row's `status`, which Better Auth's internal adapter returns but
@@ -39,11 +38,20 @@ const isPasswordlessSignIn = (path: string | undefined) =>
 
 export type StaffUser = User & { status?: string | null };
 
+/** Ghost's staff statuses, which the `User` model reads too; bootstrap passes them in */
+export type StaffStatuses = {
+  /** Whether a user with this status may sign in and act */
+  isActive(status: unknown): boolean;
+  /** Statuses of a user who has failed some sign-ins and isn't locked yet */
+  warn: readonly string[];
+};
+
 type Adapter = Awaited<ReturnType<typeof getCurrentAdapter>>;
 
 export type StaffLifecycleOptions = {
   /** Emails a password reset link, as the legacy session endpoint does for a locked user */
   sendPasswordResetEmail(email: string): Promise<void>;
+  staffStatuses: StaffStatuses;
 };
 
 const refusal = (status: unknown) =>
@@ -69,10 +77,10 @@ const setStatus = (adapter: Adapter, userId: string, from: readonly string[], to
 export async function admitStaffUser(
   adapter: Adapter,
   user: Pick<User, 'id'>,
-  { passwordless }: { passwordless: boolean },
+  { passwordless, staffStatuses }: { passwordless: boolean; staffStatuses: StaffStatuses },
 ): Promise<void> {
   const status = staffStatus(user);
-  if (isActiveStaffStatus(status)) {
+  if (staffStatuses.isActive(status)) {
     return;
   }
   if (status === 'locked' && passwordless) {
@@ -125,6 +133,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
                   }
                   await admitStaffUser(adapter, user, {
                     passwordless: isPasswordlessSignIn(endpoint?.path),
+                    staffStatuses: options.staffStatuses,
                   });
                 },
                 // Bookkeeping only: the session exists by now, so a failure is logged, not thrown
@@ -139,7 +148,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
                       where: [{ field: 'id', value: session.userId }],
                       update: { last_seen: new Date() },
                     });
-                    await setStatus(adapter, session.userId, WARN_STAFF_STATUSES, 'active');
+                    await setStatus(adapter, session.userId, options.staffStatuses.warn, 'active');
                   } catch (err) {
                     authContext.logger.error('Updating the user after sign-in failed', err);
                   }

@@ -20,6 +20,12 @@ registers the instance with the legacy registry. Readers call `getBetterAuth()` 
 when nothing is registered, as under legacy. It is not a `defineService` root.
 See [Working in transitional code](../../../../../docs/codebase/direction.md#working-in-transitional-code) for the registry convention.
 
+The module is `index.ts` and the files it imports. `app-tokens.ts`,
+`cleanup.ts`, `clear-expired-auth-rows-job.ts`, `client-ip.ts`,
+`credential-password.ts`, `session-controller.ts`, `staff-sessions.ts` and
+`stripe-connect-state.ts` are Core code that uses Better Auth, and stay in Core
+when PLA-704 moves the module to `ghost/shared/`.
+
 Better Auth needs MySQL. On SQLite the config schema
 ([`shared/config/schema.ts`](../../../shared/config/schema.ts)) turns
 `better-auth` into `legacy` with a warning, so everything that reads
@@ -55,7 +61,9 @@ until Phase 4, except app tokens (see [App tokens](#app-tokens)), which are
 authenticated ahead of the key check.
 
 - `create-auth.ts`: `createAuth()` builds the instance with Ghost's options
-  (plan §3.1) from injected dependencies.
+  (plan §3.1) from injected dependencies. Ghost's cookie names, its client IP
+  header, the app token prefix and the staff statuses are Core's, so bootstrap
+  passes them in rather than the module importing them.
 - `rate-limit.ts`: the `customStorage` that maps native credential routes to
   Ghost's limiters.
 - `index.ts`: the `betterAuth` shared module, which bootstrap starts under the
@@ -415,10 +423,10 @@ in the app contracts' `src/bridge/server-gaps.ts`.
 | `AppTokens`                 | `app-tokens.ts`                                | The interface Ghost's code uses for app tokens                      |
 | `AppTokensAvailability`     | `app-tokens.ts`                                | `ready`, `legacy_engine` or `needs_restart`                         |
 | `AppTokenInstallation`      | `app-tokens.ts`                                | What a client is kept in step with: id, active, scopes              |
-| `AppTokenRequest`           | `app-tokens.ts`                                | Who a token is for: installation, user, staff session, scopes       |
+| `AppTokenRequest`           | `plugins/apps.ts`                              | Who a token is for: installation, user, staff session, scopes       |
 | `IssuedAppToken`            | `app-tokens.ts`                                | The token and how many seconds it lasts                             |
-| `AppTokenRefusal`           | `app-tokens.ts`                                | Why none was issued: client, user or session                        |
-| `ValidatedAppToken`         | `app-tokens.ts`                                | Who a valid token acts for, and its staff session                   |
+| `AppTokenRefusal`           | `plugins/apps.ts`                              | Why none was issued: client, user or session                        |
+| `ValidatedAppToken`         | `plugins/apps.ts`                              | Who a valid token acts for, and its staff session                   |
 | `AppClientInstallation`     | `plugins/app-clients.ts`                       | `AppTokenInstallation` as `ghostApps`'s endpoint receives it        |
 | `AppClientOwner`            | `plugins/app-clients.ts`                       | Which installation a client belongs to, and which of its clients    |
 | `InstallationAccess`        | `services/app-installations`                   | An installation's id, status and approved scopes                    |

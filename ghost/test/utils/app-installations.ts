@@ -67,7 +67,7 @@ export async function createTestStaffSession(
   knex: Knex,
   userId: string,
 ): Promise<{ id: string; setCookies: string[] }> {
-  const { SESSION_COOKIE_NAME } = require('../../core/server/auth/better-auth/create-auth');
+  const { SESSION_COOKIE_NAME } = require('../../core/server/auth/admin-cookies');
   const setCookies: string[] =
     await require('../../core/server/auth').staffSessions.createVerifiedSession(userId);
   const prefix = `${SESSION_COOKIE_NAME}=`;

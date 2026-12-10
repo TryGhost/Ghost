@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import * as security from '@tryghost/security';
 import { BASE_PATH, createAuth } from '../../../core/server/auth/better-auth/create-auth';
 import { PASSWORD_PLACEHOLDER } from '../../../core/server/auth/better-auth/credential-password';
+import { coreAuthDeps } from '../../utils/better-auth-deps';
 
 const {
   agentProvider,
@@ -53,6 +54,7 @@ function betterAuth() {
     sendDeviceVerificationCode: async () => {},
     getRequestOrigin: (headers) => headers.get('origin'),
     apps: false,
+    ...coreAuthDeps,
   });
   const origin = urlUtils.getAdminOrigin();
 

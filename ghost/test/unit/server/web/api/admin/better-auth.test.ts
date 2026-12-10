@@ -8,6 +8,7 @@ import {
   BODY_SIZE_LIMIT,
   betterAuthRouter,
 } from '../../../../../../core/server/web/api/endpoints/admin/better-auth';
+import { coreAuthDeps } from '../../../../../utils/better-auth-deps';
 
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
 
@@ -41,6 +42,7 @@ function buildAuth() {
     sendDeviceVerificationCode: async () => {},
     getRequestOrigin: (headers) => headers.get('origin'),
     apps: false,
+    ...coreAuthDeps,
   });
 }
 

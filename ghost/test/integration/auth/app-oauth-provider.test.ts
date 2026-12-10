@@ -31,6 +31,7 @@ import { appTokensAuth, createAppTokens } from '../../../core/server/auth/better
 
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
+import { coreAuthDeps } from '../../utils/better-auth-deps';
 
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
 const limiters = {
@@ -60,6 +61,7 @@ function build({ apps, logger }: { apps: boolean; logger?: Logger }) {
     sendDeviceVerificationCode: async () => {},
     getRequestOrigin: (headers) => headers.get('origin'),
     apps,
+    ...coreAuthDeps,
   });
 }
 
@@ -67,7 +69,10 @@ type AppRoute = { method: string; path: string; serverOnly: boolean };
 
 /** Every route the provider and jwt plugins declare, one per method */
 function appRoutes(): AppRoute[] {
-  return appOAuthPlugins({ adminOrigin: urlUtils.getAdminOrigin() }).flatMap((plugin) =>
+  return appOAuthPlugins({
+    adminOrigin: urlUtils.getAdminOrigin(),
+    appTokenPrefix: APP_TOKEN_PREFIX,
+  }).flatMap((plugin) =>
     Object.values(plugin.endpoints).flatMap(({ path, options }) => {
       if (!path) {
         return [];
@@ -377,7 +382,7 @@ describe("Better Auth's OAuth provider for apps", function () {
         plugins: [
           jwt({ schema: ghostJwtSchema, disableSettingJwtHeader: true }),
           oauthProvider({
-            ...appProviderOptions({ adminOrigin: origin }),
+            ...appProviderOptions({ adminOrigin: origin, appTokenPrefix: APP_TOKEN_PREFIX }),
             scopes: ['post:browse'],
             // Ghost's provider supports no grant, so it registers no client of its own
             grantTypes: ['authorization_code'],

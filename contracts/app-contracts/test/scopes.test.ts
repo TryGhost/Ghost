@@ -27,9 +27,11 @@ describe('the scope registry', () => {
     expect(APP_PERMISSION_KEYS.filter((name) => name.startsWith('page:'))).toEqual([]);
   });
 
-  // Ghost gives a staff user's private details only to a reader holding this scope
-  it("offers no scope to read a staff user's private details", () => {
+  // Ghost gives a staff user's private details, and who an email went to and what it said, only
+  // to a reader holding these scopes
+  it("offers no scope to read a staff user's private details or a whole email", () => {
     expect(isAppPermissionKey('user:read_private')).toBe(false);
+    expect(isAppPermissionKey('email:read')).toBe(false);
   });
 
   it('knows its own names only', () => {
