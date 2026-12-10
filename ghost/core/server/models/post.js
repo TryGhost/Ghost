@@ -329,7 +329,7 @@ Post = ghostBookshelf.Model.extend(
 
     orderRawQuery: function orderRawQuery(field, direction, withRelated) {
       if (field === 'sentiment') {
-        if (withRelated.includes('count.sentiment')) {
+        if (withRelated?.includes('count.sentiment')) {
           // Internally sentiment can be included via the count.sentiment relation. We can do a quick optimisation of the query in that case.
           return {
             orderByRaw: `count__sentiment ${direction}`,

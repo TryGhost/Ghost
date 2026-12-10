@@ -51,16 +51,20 @@ describe('createAdminApiFetch', () => {
     expect((fetchMock.mock.calls[0]?.[0] as URL).href).toBe(`${API_ROOT}tiers/`);
   });
 
-  it('refuses an include the installation wasn’t approved for, before sending anything', async () => {
-    await expect(
-      adminApiFetch({ path: '/posts/?include=count.clicks' }, session.signal),
-    ).rejects.toThrow(
-      "blocked: This app wasn't approved for post:read_stats, which including count.clicks needs",
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
+  // Ghost's server holds the response to the app's scopes, so the bridge sends any include.
+  it('sends an include as the app wrote it, and none when the app names none', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(new Response('{}')));
+
+    await adminApiFetch({ path: '/posts/?include=authors.roles,count.clicks' }, session.signal);
+    await adminApiFetch({ path: '/posts/' }, session.signal);
+
+    expect(fetchMock.mock.calls.map(([url]) => (url as URL).href)).toEqual([
+      `${API_ROOT}posts/?include=authors.roles,count.clicks`,
+      `${API_ROOT}posts/`,
+    ]);
   });
 
-  it('includes how posts performed for an app approved for post:read_stats', async () => {
+  it('refuses a sort by a post’s stats unless the installation was approved for post:read_stats', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(new Response('{}')));
     const withStats = createAdminApiFetch({
       apiRoot: new URL(API_ROOT),
@@ -68,14 +72,17 @@ describe('createAdminApiFetch', () => {
       token,
     });
 
-    await withStats({ path: '/posts/?include=email,count.clicks' }, session.signal);
-    // With nothing named, Ghost's defaults, how posts performed included.
-    await withStats({ path: '/posts/' }, session.signal);
+    await expect(
+      adminApiFetch({ path: '/posts/?order=sentiment%20desc' }, session.signal),
+    ).rejects.toThrow(
+      "blocked: This app wasn't approved for post:read_stats, which ordering by sentiment needs",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
 
-    expect(fetchMock.mock.calls.map(([url]) => (url as URL).href)).toEqual([
-      `${API_ROOT}posts/?include=email,count.clicks`,
-      `${API_ROOT}posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter%2Ccount.clicks`,
-    ]);
+    await withStats({ path: '/posts/?order=sentiment%20desc' }, session.signal);
+    expect((fetchMock.mock.calls[0]?.[0] as URL).href).toBe(
+      `${API_ROOT}posts/?order=sentiment%20desc`,
+    );
   });
 
   it('sends Admin’s own headers and drops any the app set to replace them', async () => {
@@ -145,10 +152,7 @@ describe('createAdminApiFetch', () => {
       body: '{"posts":[]}',
     });
     const [url, init] = fetchMock.mock.calls[0];
-    // With no include named, the app gets the defaults it may have, without how posts performed.
-    expect(url).toEqual(
-      new URL(`${API_ROOT}posts/?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter`),
-    );
+    expect(url).toEqual(new URL(`${API_ROOT}posts/?limit=5`));
     // The app's token is the only credential: the staff session's cookie isn't sent.
     expect(init).toMatchObject({
       method: 'GET',
@@ -165,17 +169,8 @@ describe('createAdminApiFetch', () => {
 
   it('refuses a request a server-gap check refuses, or a path that leaves the API, without sending it', async () => {
     await expect(
-      adminApiFetch(
-        {
-          path: '/posts/6500000000000000000000a1/?include=authors.roles',
-          method: 'PUT',
-          body: '{"posts":[{}]}',
-        },
-        session.signal,
-      ),
-    ).rejects.toThrow(
-      "blocked: Apps can't include authors.roles on PUT /posts/6500000000000000000000a1/",
-    );
+      adminApiFetch({ path: '/pages/?order=count.signups' }, session.signal),
+    ).rejects.toThrow(/^blocked: /);
     await expect(adminApiFetch({ path: '/../content/' }, session.signal)).rejects.toThrow(
       /^invalid_path: /,
     );
@@ -245,7 +240,7 @@ describe('createAdminApiFetch', () => {
     expect(answer.status).toBe(401);
     expect(answer.body).toBe('{"errors":[]}');
     expect(handleSessionExpiry).toHaveBeenCalledExactlyOnceWith(
-      new URL(`${API_ROOT}posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter`),
+      new URL(`${API_ROOT}posts/`),
       response,
     );
   });

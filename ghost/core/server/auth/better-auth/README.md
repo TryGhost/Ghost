@@ -422,8 +422,9 @@ staff their reset emails. On the `legacy` engine the gate refuses every app
 token, as only Better Auth issues app tokens.
 
 Admin's bridge sends any Admin API path, so the gate decides which routes an
-app reaches. The bridge still makes a few checks the server doesn't make yet,
-in the app contracts' `src/bridge/server-gaps.ts`.
+app reaches. The bridge still makes the one check the server doesn't make
+yet, on a sort of posts or pages by their stats, in the app contracts'
+`src/bridge/server-gaps.ts`.
 
 ### The types
 

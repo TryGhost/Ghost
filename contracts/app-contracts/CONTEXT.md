@@ -239,19 +239,14 @@ _Avoid_: proxy, API access, app token
 
 **Server gap**:
 Something Ghost's server doesn't check yet in an app's request, which the
-bridge refuses or rewrites until it does, with a plain check in
-`server-gaps.ts`. Each check names the issue that moves it to the server, and
-is deleted when that lands. The checks refuse an include no app may have, and
-hold the other includes and sorts of a post, page or newsletter to the app's
-scopes. Including a related object needs no scope: an app without `read` on
-its resource receives only the object's `id`, `name` and `slug`. How a post
-performed needs `post:read_stats`. When an app names no `include` on a post or
-page request, the bridge names the includes it may have, as Ghost's defaults
-include how a post performed. It does so whatever
-`fields` says, as Ghost honours `fields` only on a read, and only when it
-parses it as a list, so a write that sends it gets Ghost's defaults. Each check
-finds the route a request is for with `isRoute`, and parses the query as a URL
-parser does. The checks are no list of what apps may call.
+bridge refuses until it does, with a plain check in `server-gaps.ts`. Each
+check names the issue that moves it to the server, and is deleted when that
+lands. One is left: sorting a list of posts or pages by how they performed
+needs `post:read_stats`. An `include` is no server gap: Ghost's server returns
+only what the app's scopes cover, so the bridge sends any `include` as the app
+wrote it and names none itself. Each check finds the route a request is for
+with `isRoute`, and parses the query as a URL parser does. The checks are no
+list of what apps may call.
 _Avoid_: allowlist, blocklist, permissions
 
 **App routes**:

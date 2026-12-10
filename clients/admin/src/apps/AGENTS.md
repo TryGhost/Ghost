@@ -25,5 +25,8 @@ do lasting harm until the server checks it. Delete it, with its tests, once the
 server checks for itself.
 
 The checks parse the query as a URL parser does, so an unusual spelling such as
-`include[]` gets past them. They mark what the server must check, and the issue
+`order[]` gets past them. They mark what the server must check, and the issue
 each names makes it safe.
+
+Ghost's server returns only what an app's scopes cover, whatever the request
+includes. Don't check or set an `include` in the bridge.

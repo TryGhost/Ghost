@@ -58,9 +58,9 @@ test.describe('Ghost Admin - App install lifecycle', () => {
     expect(refusals).toContainEqual(['/ghost/api/admin/users/me/token/', 403]);
 
     // Admin refuses a request a server-gap check refuses, without sending it.
-    await appPage.app.callAdminApi('/posts/?include=authors.roles');
+    await appPage.app.callAdminApi('/posts/?order=sentiment%20desc');
     await expect(appPage.app.result).toHaveText(
-      "blocked: Apps can't include authors.roles on GET /posts/",
+      "blocked: This app wasn't approved for post:read_stats, which ordering by sentiment needs",
     );
   });
 

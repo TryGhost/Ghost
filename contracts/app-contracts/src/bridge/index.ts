@@ -67,10 +67,4 @@ export {
   type StartContext,
   type Theme,
 } from './rules.ts';
-export {
-  DEFAULT_INCLUDES,
-  POST_FIELD_SCOPES,
-  scopeForField,
-  type FieldScopes,
-} from './server-gaps.ts';
 export { TitleSchema } from './title.ts';

@@ -25,155 +25,93 @@ function sent(path: string, { method = 'GET', approved = APPROVED }: Sent = {}) 
   return (result as { url: URL }).url.search;
 }
 
-const refused = (detail: string | RegExp) => ({
-  refused: typeof detail === 'string' ? detail : expect.stringMatching(detail),
-});
+const refused = (detail: string) => ({ refused: detail });
 
 // A check uses isRoute() to tell which route a request is for, as Ghost's server does.
 // The tests of isRoute() are in app-routes.test.ts.
 describe('matching a request to a route', () => {
-  const withStats = (method: FetchMethod, path: string) =>
-    sent(`${path}?include=sentiment`, { method });
-
-  it('checks a route with an :id only for an object id, and sends any other path for Ghost to refuse', () => {
-    expect(withStats('PUT', `/posts/${ID}/`)).toMatchObject({ refused: expect.any(String) });
-    for (const id of [ID.toUpperCase(), 'bulk', 'not-an-object-id']) {
-      expect(withStats('PUT', `/posts/${id}/`), id).toBeTypeOf('string');
-    }
-    expect(withStats('PUT', '/posts/a/b/')).toBeTypeOf('string');
-  });
+  const sortedByStats = (method: FetchMethod, path: string) =>
+    sent(`${path}?order=sentiment%20desc`, { method });
 
   it('matches fixed segments in any case, with or without a trailing slash', () => {
-    for (const path of ['/posts', '/posts/', '/POSTS/', '/Posts']) {
-      expect(withStats('POST', path), path).toMatchObject({ refused: expect.any(String) });
+    for (const path of ['/posts', '/posts/', '/POSTS/', '/Pages']) {
+      expect(sortedByStats('GET', path), path).toMatchObject({ refused: expect.any(String) });
     }
-    expect(sent('/Posts/SLUG/welcome?include=sentiment')).toMatchObject({
-      refused: expect.any(String),
-    });
+  });
+
+  // Ghost sorts only a list, so the check reads `order` only on the routes that list
+  it('sends a request for any other route unchanged, for Ghost to answer', () => {
+    for (const [method, path] of [
+      ['GET', `/posts/${ID}/`],
+      ['GET', '/posts/slug/welcome/'],
+      ['PUT', `/posts/${ID}/`],
+      ['POST', '/posts/'],
+      ['GET', '/tags/'],
+      ['GET', '/newsletters/'],
+    ] as const) {
+      expect(sortedByStats(method, path), `${method} ${path}`).toBe('?order=sentiment%20desc');
+    }
   });
 });
 
-describe('the include and order of a post, page or newsletter request', () => {
-  const included = (path: string, options: Sent = {}) => {
-    const search = sent(path, options);
-    return typeof search === 'string' ? new URLSearchParams(search).get('include') : search;
-  };
+describe('the order of a list of posts or pages', () => {
+  const stats = { approved: new Set<AppPermissionKey>([...APPROVED, 'post:read_stats']) };
 
-  // Ghost's default includes for a post hold its stats.
-  // So the bridge names the includes the app has scopes for, in place of Ghost's defaults.
-  it('names the includes the app has scopes for when the request names none', () => {
-    expect(included('/posts/')).toBe('tags,authors,email,tiers,newsletter');
-    expect(included(`/posts/${ID}/`)).toBe('tags,authors,email,tiers,newsletter');
-    expect(included('/pages/?include=,')).toBe('tags,authors,tiers');
-    expect(included('/posts/?include=%20')).toBe('tags,authors,email,tiers,newsletter');
-    expect(included('/posts/?include')).toBe('tags,authors,email,tiers,newsletter');
-    expect(included('/posts/', { approved: new Set(['post:browse']) })).toBe(
-      'tags,authors,email,tiers,newsletter',
-    );
-    expect(included('/posts/', { approved: new Set([...APPROVED, 'post:read_stats']) })).toBe(
-      'tags,authors,email,tiers,newsletter,count.clicks',
-    );
-    expect(included('/pages/', { approved: new Set([...APPROVED, 'post:read_stats']) })).toBe(
-      'tags,authors,tiers,count.signups,count.paid_conversions',
-    );
-  });
-
-  it('keeps the rest of the query, and puts its own include where the app’s was', () => {
-    expect(sent('/posts/?limit=5&include=&filter=tag:news')).toBe(
-      '?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter&filter=tag%3Anews',
-    );
-    expect(sent('/posts/?limit=5')).toBe(
-      '?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter',
-    );
-  });
-
-  // Ghost leaves out its defaults for some values of `fields`, and only on a read.
-  // The bridge names the includes on every request, so it doesn't have to copy that rule.
-  it('names the includes whatever fields says, on a read and on a write', () => {
-    for (const fields of ['id,title', '', 'false', 'true', '%20']) {
-      expect(included(`/posts/?fields=${fields}`), fields).toBe(
-        'tags,authors,email,tiers,newsletter',
-      );
-      expect(included(`/pages/${ID}/?fields=${fields}`), fields).toBe('tags,authors,tiers');
-    }
-    expect(included('/posts/?fields=id', { method: 'POST' })).toBe(
-      'tags,authors,email,tiers,newsletter',
-    );
-    expect(included(`/pages/${ID}/?fields=id`, { method: 'PUT' })).toBe('tags,authors,tiers');
-  });
-
-  it('sends an include the app named as it wrote it, when the app has its scopes', () => {
-    expect(included('/posts/?include=authors')).toBe('authors');
-    expect(included('/posts/?include=%20Tags%20,,authors&fields=id')).toBe(' Tags ,,authors');
-    expect(included('/newsletters/')).toBeNull();
-    expect(included('/newsletters/?include=count.posts')).toBe('count.posts');
-  });
-
-  // Without `read` on a related object's resource, Ghost returns only its id, name and slug
-  it('sends an include of a related object whatever scopes the app has', () => {
-    const only = (scope: AppPermissionKey) => ({ approved: new Set<AppPermissionKey>([scope]) });
-    expect(included('/posts/?include=tags', only('post:browse'))).toBe('tags');
-    expect(included('/pages/?include=authors,tiers', only('post:browse'))).toBe('authors,tiers');
-    expect(included(`/posts/${ID}/?include=newsletter,email`, only('post:read'))).toBe(
-      'newsletter,email',
-    );
-    expect(included('/posts/?include=authors,post_revisions', only('post:browse'))).toBe(
-      'authors,post_revisions',
-    );
-  });
-
-  it('refuses a relation apps can’t include', () => {
-    expect(included('/posts/?include=authors.roles')).toEqual(
-      refused("Apps can't include authors.roles on GET /posts/"),
-    );
-    expect(included('/posts/?include=counts')).toEqual(
-      refused("Apps can't include counts on GET /posts/"),
-    );
-    expect(included('/pages/?include=tags,post_revisions.author')).toEqual(
-      refused("Apps can't include post_revisions.author on GET /pages/"),
-    );
-  });
-
-  it('refuses a newsletter’s member counts without post:read_stats', () => {
-    const stats = { approved: new Set<AppPermissionKey>([...APPROVED, 'post:read_stats']) };
-    for (const path of ['/newsletters/', `/newsletters/${ID}/`]) {
-      for (const count of ['count.members', 'count.active_members']) {
-        expect(included(`${path}?include=count.posts,${count}`), count).toEqual(
-          refused(`This app wasn't approved for post:read_stats, which including ${count} needs`),
+  it('refuses a sort by post stats without post:read_stats', () => {
+    for (const [order, field] of [
+      ['sentiment%20desc', 'sentiment'],
+      ['title%20asc,%20count.clicks%20DESC', 'count.clicks'],
+      ['Email.open_rate', 'Email.open_rate'],
+    ] as const) {
+      for (const path of ['/posts/', '/pages/']) {
+        expect(sent(`${path}?order=${order}`), order).toEqual(
+          refused(`This app wasn't approved for post:read_stats, which ordering by ${field} needs`),
         );
-        expect(included(`${path}?include=count.posts,${count}`, stats), count).toBe(
-          `count.posts,${count}`,
-        );
+        expect(sent(`${path}?order=${order}`, stats), order).toBe(`?order=${order}`);
       }
     }
   });
 
-  it('refuses an include or order of post stats without post:read_stats', () => {
-    const stats = { approved: new Set<AppPermissionKey>([...APPROVED, 'post:read_stats']) };
-    for (const include of ['email.open_rate', 'count.clicks', 'COUNT.Signups', 'sentiment']) {
-      expect(included(`/posts/?include=${include}`), include).toEqual(
-        refused(`This app wasn't approved for post:read_stats, which including ${include} needs`),
-      );
-      expect(included(`/posts/?include=${include}`, stats), include).toBe(include);
-    }
-    for (const order of ['sentiment desc', 'title asc, count.clicks DESC', 'email.open_rate']) {
-      const field = order.includes('count') ? 'count.clicks' : order.split(' ')[0];
-      expect(sent(`/posts/?order=${order}`), order).toEqual(
-        refused(`This app wasn't approved for post:read_stats, which ordering by ${field} needs`),
-      );
-      expect(sent(`/posts/?order=${order}`, stats), order).toBeTypeOf('string');
-    }
-    // Other fields need no scope. Ghost decides which fields it sorts by.
-    expect(sent('/posts/?order=published_at desc,title')).toBeTypeOf('string');
-    expect(sent('/pages/?order=')).toBeTypeOf('string');
+  // Ghost reads a repeated parameter as a list, so the check reads each value.
+  it('reads every order when the parameter repeats', () => {
+    expect(sent('/posts/?order=title&order=sentiment%20desc')).toEqual(
+      refused("This app wasn't approved for post:read_stats, which ordering by sentiment needs"),
+    );
   });
 
-  it('checks a write’s include and order the same way', () => {
-    expect(sent('/posts/?include=sentiment', { method: 'POST' })).toEqual(
-      refused("This app wasn't approved for post:read_stats, which including sentiment needs"),
-    );
-    expect(sent(`/pages/${ID}/?include=count.signups`, { method: 'PUT' })).toEqual(
-      refused("This app wasn't approved for post:read_stats, which including count.signups needs"),
-    );
+  // Ghost decides which fields it sorts by.
+  it('sends a sort by any other field', () => {
+    for (const query of ['?order=published_at%20desc,title', '?order=', '?order=sentimental']) {
+      expect(sent(`/posts/${query}`), query).toBe(query);
+    }
+  });
+});
+
+// Ghost's server holds each response to the app's scopes, so the bridge doesn't read `include`.
+describe('the include of a request', () => {
+  it('is sent as the app wrote it, whatever scopes the app has', () => {
+    const none = { approved: new Set<AppPermissionKey>() };
+    for (const [path, method] of [
+      ['/posts/?include=count.clicks,sentiment', 'GET'],
+      ['/posts/?include=authors.roles&include=email.open_rate', 'GET'],
+      [`/pages/${ID}/?include=%20Tags%20,,post_revisions.author&fields=id`, 'GET'],
+      ['/posts/?include=sentiment', 'POST'],
+      [`/pages/${ID}/?include=count.signups`, 'PUT'],
+      ['/newsletters/?include=count.members,count.active_members', 'GET'],
+    ] as const) {
+      expect(sent(path, { method, ...none }), path).toBe(`?${path.split('?')[1]}`);
+    }
+  });
+
+  it('is left out when the app names none, so Ghost applies its defaults', () => {
+    for (const [path, method] of [
+      ['/posts/', 'GET'],
+      [`/posts/${ID}/?fields=id,title`, 'GET'],
+      ['/pages/?limit=5&include=&filter=tag:news', 'GET'],
+      ['/posts/?fields=id', 'POST'],
+      [`/pages/${ID}/?formats=lexical`, 'PUT'],
+    ] as const) {
+      expect(sent(path, { method }), path).toBe(path.includes('?') ? `?${path.split('?')[1]}` : '');
+    }
   });
 });
