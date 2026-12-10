@@ -104,8 +104,8 @@ catalog:
   '@testing-library/jest-dom': 8.0.0
   '@testing-library/preact': 3.2.6
   '@testing-library/react': 16.3.3
-  '@tryghost/color-utils': 0.2.25
-  '@tryghost/custom-fonts': 1.0.16
+  '@tryghost/color-utils': 0.2.26
+  '@tryghost/custom-fonts': 1.0.17
   '@tryghost/debug': 2.3.23
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.112
@@ -120,7 +120,7 @@ catalog:
   '@tryghost/request': 4.1.0
   '@tryghost/security': 4.0.4
   '@tryghost/string': 0.3.11
-  '@tryghost/timezone-data': 1.0.5
+  '@tryghost/timezone-data': 1.0.6
   '@tryghost/tpl': 2.3.22
   '@tryghost/url-utils': 5.5.2
   '@types/csso': 5.0.5
