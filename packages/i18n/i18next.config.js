@@ -66,8 +66,15 @@ export default {
   locales: LOCALE_DATA.map((locale) => locale.code),
   extract: {
     input: INPUTS[namespace],
-    // Declaration files hold no `t()` calls, and some fail i18next-cli's parser.
-    ignore: ['../../ghost/core/frontend/public/*.min.js', '../../ghost/core/**/*.d.ts'],
+    ignore: [
+      '../../ghost/core/frontend/public/*.min.js',
+      // Declaration files hold no `t()` calls, and some fail i18next-cli's parser.
+      '../../ghost/core/**/*.d.ts',
+      // Without this, i18next-cli also opens every other JSON file in a locale
+      // folder, and an unfinished one stops extraction. The namespace being
+      // extracted is still read.
+      'locales/**/*.json',
+    ],
     output: 'locales/{{language}}/{{namespace}}.json',
     defaultNS: namespace,
     ignoreNamespaces: Object.keys(INPUTS).filter((ns) => ns !== namespace),
