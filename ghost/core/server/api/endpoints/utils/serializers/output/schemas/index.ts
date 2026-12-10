@@ -3,6 +3,7 @@ import { meta } from './api-contracts';
 import { postSchema } from './posts';
 import { isScoped, type Reader } from './reader';
 import { tagSchema } from './tags';
+import { tierSchema } from './tiers';
 import { userSchema } from './users';
 
 /**
@@ -25,7 +26,7 @@ export function responseSchema(reader: Reader) {
     pages: posts,
     previews: posts,
     email_posts: posts,
-    tiers: unrecorded,
+    tiers: z.array(tierSchema(reader)).optional(),
     newsletters: unrecorded,
     slugs: unrecorded,
     site: unrecorded,

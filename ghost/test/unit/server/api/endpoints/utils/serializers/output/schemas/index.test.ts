@@ -98,6 +98,19 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.equal(Object.hasOwn(forScoped.tags[0], 'a_new_column'), false);
   });
 
+  it("leaves out a post's tier Stripe price IDs for a reader with a scope list", function () {
+    const posts = () => ({
+      posts: [{ tiers: [{ id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' }] }],
+    });
+    const fail = (path: string) => assert.fail(path);
+
+    const [forAdmin] = stripToSchema(posts(), responseSchema(admin), fail).posts[0].tiers;
+    const [forScoped] = stripToSchema(posts(), responseSchema(scopedReader), fail).posts[0].tiers;
+
+    assert.deepEqual(forAdmin, { id: 'tier-1', monthly_price_id: 'p1', yearly_price_id: 'p2' });
+    assert.deepEqual(forScoped, { id: 'tier-1' });
+  });
+
   it('returns a reader with a scope list only the root keys it declares', function () {
     for (const reader of [app, scopedReader]) {
       const stripped = stripToSchema(

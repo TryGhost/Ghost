@@ -30,6 +30,7 @@ export const APP_ROUTES = {
   'tag:edit': ['PUT /tags/:id'],
   'tag:destroy': ['DELETE /tags/:id'],
   'product:browse': ['GET /tiers'],
+  'product:read': ['GET /tiers/:id'],
   'newsletter:browse': ['GET /newsletters'],
   'slug:generate': ['GET /slugs/:type/:name', 'GET /slugs/:type/:name/:id'],
   'user:browse': ['GET /users', 'GET /search-index/users'],
