@@ -180,15 +180,6 @@ function failsIdentity(err: InstanceType<typeof errors.ValidationError>): boolea
   return isUnconfirmedAppCode(err.code) || err.code === 'APP_MANIFEST_OTHER_APP';
 }
 
-/** Whether `current` is active with the manifest URL and pinned identity `checked` had. */
-function stillChecked(current: Installation, checked: Installation): boolean {
-  return (
-    current.status === 'active' &&
-    current.manifest_url === checked.manifest_url &&
-    current.identity_key_thumbprint === checked.identity_key_thumbprint
-  );
-}
-
 /** The reviewed manifest is for a different app than the installed one. */
 function forAnotherApp(appId: string) {
   return new errors.ValidationError({
@@ -830,37 +821,26 @@ export class AppInstallationsService {
     before: Installation,
     err: InstanceType<typeof errors.ValidationError>,
   ): Promise<void> {
-    let current: Installation | undefined = before;
-    for (let attempt = 1; current && stillChecked(current, before); attempt++) {
-      if (attempt > 3 || (await this.endSessionsUnlessChanged(current)) !== 'changed') {
-        throw unavailable(err);
-      }
-      current = await this.currentInstallation(before.id);
+    if (before.status !== 'active') {
+      return;
     }
-  }
-
-  /** Ends an installation's open sessions and deletes their tokens, unless it changed. */
-  private async endSessionsUnlessChanged(
-    installation: Installation,
-  ): Promise<'ended' | 'changed' | 'failed'> {
     let ended: WriteOutcome<void>;
     try {
       ended = await retryOnDeadlock(() =>
         this.knex.transaction((transacting) =>
-          this.repository.whileUnchanged(installation, (locked) => locked.endSessions(), {
+          this.repository.whileChecked(before, (locked) => locked.endSessions(), {
             transacting,
           }),
         ),
       );
-    } catch (err) {
-      this.logging.error(err);
-      return 'failed';
+    } catch (failure) {
+      this.logging.error(failure);
+      throw unavailable(err);
     }
-    if (ended.status !== 'written') {
-      return 'changed';
+    if (ended.status === 'written') {
+      await this.sessionTokens.keepClientInStep(before.id);
+      throw unavailable(err);
     }
-    await this.sessionTokens.keepClientInStep(installation.id);
-    return 'ended';
   }
 
   /** The installation, unless it doesn't exist or has been uninstalled. */

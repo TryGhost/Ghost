@@ -52,10 +52,20 @@ const installation: Installation = {
 };
 
 /** A transaction in which locking the installation finds `locked`. */
+/** A transaction whose locked installation row is `locked`, approving the manifest `approved`. */
 function lockingFinds(
-  locked: { status: string; revision: number; session_revision: number } | undefined,
+  locked: Record<string, unknown> | undefined,
+  approved?: Record<string, unknown>,
 ) {
   const trx = (table: string) => {
+    if (table === 'app_installation_manifests') {
+      return {
+        where: (where: Record<string, unknown>) => {
+          assert.deepEqual(where, { id: 'approved' });
+          return { first: async () => approved };
+        },
+      };
+    }
     assert.equal(table, 'app_installations');
     return {
       where: (where: Record<string, unknown>) => {
@@ -254,6 +264,49 @@ describe('AppInstallationsRepository whileUnchanged', function () {
       }),
       { status: 'written', value: 'written' },
     );
+  });
+});
+
+describe('AppInstallationsRepository whileChecked', function () {
+  const checked = {
+    status: 'active',
+    manifest_id: 'approved',
+    identity_key_thumbprint: installation.identity_key_thumbprint,
+  };
+  const atUrl = { manifest_url: installation.manifest_url };
+
+  it('writes while the installation keeps the URL and identity that were checked, however often it changed', async function () {
+    const { repository, transacting } = lockingFinds(checked, atUrl);
+
+    assert.deepEqual(
+      await repository.whileChecked(installation, async () => 'written', { transacting }),
+      { status: 'written', value: 'written' },
+    );
+  });
+
+  it('refuses to write once the installation is uninstalled, inactive, moved or pinned to another identity', async function () {
+    const moved = { manifest_url: 'https://audio.example.org/ghost-app.json' };
+    for (const [locked, approved, refused] of [
+      [undefined, atUrl, 'uninstalled'],
+      [{ ...checked, status: 'uninstalled' }, atUrl, 'uninstalled'],
+      [{ ...checked, status: 'suspended' }, atUrl, 'changed'],
+      [checked, moved, 'changed'],
+      [{ ...checked, identity_key_thumbprint: 'another-thumbprint' }, atUrl, 'changed'],
+    ] as const) {
+      const { repository, transacting } = lockingFinds(locked, approved);
+      let wrote = false;
+
+      const result = await repository.whileChecked(
+        installation,
+        async () => {
+          wrote = true;
+        },
+        { transacting },
+      );
+
+      assert.deepEqual(result, { status: refused });
+      assert.equal(wrote, false);
+    }
   });
 });
 

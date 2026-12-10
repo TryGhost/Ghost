@@ -74,6 +74,14 @@ const LockedRow = DbAppInstallation.pick({
   session_revision: true,
 });
 
+const CheckedRow = DbAppInstallation.pick({
+  status: true,
+  manifest_id: true,
+  identity_key_thumbprint: true,
+});
+
+const ManifestUrlRow = DbAppInstallationManifest.pick({ manifest_url: true });
+
 const AccessStatusRow = DbAppInstallation.pick({ id: true, status: true });
 
 // Only the scopes are read from the approved manifest, so nothing else in it is decoded
@@ -145,8 +153,8 @@ function nextRevision(db: Knex | Knex.Transaction, { endsSessions }: { endsSessi
 }
 
 /**
- * An installation `whileUnchanged` has locked, and the writes to it. Only `whileUnchanged`
- * makes one, so these writes only happen under the lock, and only to that installation.
+ * An installation `whileUnchanged` or `whileChecked` has locked, and the writes to it. Only
+ * they make one, so these writes only happen under the lock, and only to that installation.
  */
 export class LockedInstallation {
   private trx: Knex.Transaction;
@@ -532,6 +540,47 @@ export class AppInstallationsRepository {
     return {
       status: 'written',
       value: await write(new LockedInstallation(transacting, installation.id)),
+    };
+  }
+
+  /**
+   * Runs `write` under the installation's row lock while it is active with the manifest URL and
+   * pinned identity `checked` had, whatever else changed since. A check of the app made then
+   * still holds for it.
+   */
+  async whileChecked<T>(
+    checked: Installation,
+    write: (locked: LockedInstallation) => Promise<T>,
+    { transacting }: { transacting: Knex.Transaction },
+  ): Promise<WriteOutcome<T>> {
+    const row = await transacting(INSTALLATIONS)
+      .where({ id: checked.id })
+      .forUpdate()
+      .first<z.input<typeof CheckedRow> | undefined>(
+        'status',
+        'manifest_id',
+        'identity_key_thumbprint',
+      );
+    const locked = row ? z.decode(CheckedRow, row) : undefined;
+    if (!locked || locked.status === 'uninstalled') {
+      return { status: 'uninstalled' };
+    }
+    if (
+      locked.status !== 'active' ||
+      locked.identity_key_thumbprint !== checked.identity_key_thumbprint
+    ) {
+      return { status: 'changed' };
+    }
+    // Manifest rows are only ever added, so the approved one needs no lock of its own
+    const approved = await transacting(MANIFESTS)
+      .where({ id: locked.manifest_id })
+      .first<z.input<typeof ManifestUrlRow> | undefined>('manifest_url');
+    if (!approved || z.decode(ManifestUrlRow, approved).manifest_url !== checked.manifest_url) {
+      return { status: 'changed' };
+    }
+    return {
+      status: 'written',
+      value: await write(new LockedInstallation(transacting, checked.id)),
     };
   }
 
