@@ -206,7 +206,8 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       ['scheduled', 'sending', 'sent', 'bounced', 'failed'].includes(gift?.state) &&
       ['id', 'tier_name', 'today', 'max_delivery_date'].every(
         (field) => typeof gift[field] === 'string',
-      );
+      ) &&
+      (typeof gift.recipient_email === 'string' || gift.recipient_email === null);
     if (!isFinished && !isOpen) {
       throw new Error(fallbackMessage);
     }

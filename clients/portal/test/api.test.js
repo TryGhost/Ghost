@@ -271,6 +271,14 @@ describe('Portal API gift delivery details', () => {
       { name: 'an empty gift list', body: { gifts: [] } },
       { name: 'a gift without a state', body: { gifts: [{ ...openGift, state: undefined }] } },
       { name: 'an open gift without its dates', body: { gifts: [{ ...openGift, today: null }] } },
+      {
+        name: 'an open gift without its recipient email',
+        body: { gifts: [{ ...openGift, recipient_email: undefined }] },
+      },
+      {
+        name: 'an open gift whose recipient email is not text',
+        body: { gifts: [{ ...openGift, recipient_email: 123 }] },
+      },
       { name: 'a finished gift without a status', body: { gifts: [{ state: 'closed' }] } },
     ])('rejects a successful response with $name', async ({ body }) => {
       respondWith(body);
