@@ -91,9 +91,10 @@ exist.
 A write answers with the whole post, page or tag when your app can read it,
 with the resource's `read` or `browse`. Otherwise the answer holds a post's
 or page's `id`, `updated_at` and `url`, or a tag's `id`, `name` and `slug`,
-which is enough to write to it again. The `url` of a post that isn't published
-is its preview link. An edit sends the post's current `updated_at`, so editing
-a post your app didn't write needs `post:read` to learn it.
+which is enough to write to it again. The `url` of a draft or scheduled post
+is its preview link, and of a post sent by email only, the page that shows
+its email. An edit sends the post's current `updated_at`, so editing a post
+your app didn't write needs `post:read` or `post:browse` to learn it.
 
 Name a post's authors by `id` or `slug`. Ghost answers `422` for an author
 named by email. An author that matches no staff user is a change of authors,
@@ -102,10 +103,11 @@ so it needs `post:set_authors`, and with it Ghost answers `422`. Name a tag by
 visibility is `tiers`, so Ghost leaves out the tiers sent for any other post
 unless your app holds `post:set_access`.
 
-No app can change the code injection of a post, page or tag, change the
-`mobiledoc` of a post or page, or use the `source`, `force_rerender` and
-`convert_to_lexical` parameters: Ghost answers `403 APP_NOT_ALLOWED`. Write
-content as `lexical`.
+No app can change the code injection of a post, page or tag, send a new
+`mobiledoc` body for a post or page, or use the `source`, `force_rerender`
+and `convert_to_lexical` parameters: Ghost answers `403 APP_NOT_ALLOWED`.
+Write content as `lexical`. A `mobiledoc` of `null`, as Ghost returns for a
+post written in `lexical`, is no new body.
 
 Including a post's tags, authors, tiers or newsletter needs no scope. Each is
 returned with its `id`, `name` and `slug`. The rest of its fields are returned
