@@ -112,7 +112,7 @@ for (const role of [...staffRoles, ...integrationRoles, 'Unknown Role']) {
     principal: {
       kind: 'app',
       method: 'oauth_authorization_code',
-      app: { id: 'installation' },
+      app: { id: 'installation', slot: null },
       actingFor: userView([role]),
       scopes: everyKey,
     },

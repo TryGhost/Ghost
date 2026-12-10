@@ -1,3 +1,5 @@
+export * as marketplaceInstallations from './marketplace-installations';
+export type { MarketplaceInstallationRecord } from './marketplace-installations';
 export * as users from './users';
 export type { UserRecord, UserResponse, UsersBrowseResponse } from './users';
 export * as tags from './tags';

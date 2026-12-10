@@ -216,17 +216,20 @@ describe('approvalWrite', function () {
 
 describe('recheckWrite', function () {
   it('writes nothing for the approved manifest or the pending one', function () {
-    assert.deepEqual(recheckWrite({ current, pending: null, loaded: loaded() }), {
+    assert.deepEqual(recheckWrite({ current, pending: null, loaded: loaded() }, 'publisher'), {
       kind: 'nothing',
     });
-    assert.deepEqual(recheckWrite({ current, pending, loaded: loaded(needsApproval) }), {
-      kind: 'nothing',
-    });
+    assert.deepEqual(
+      recheckWrite({ current, pending, loaded: loaded(needsApproval) }, 'publisher'),
+      {
+        kind: 'nothing',
+      },
+    );
   });
 
   it('adds a row for silent changes, which becomes the approved manifest', function () {
     const manifest = loaded(silent);
-    assert.deepEqual(recheckWrite({ current, pending: null, loaded: manifest }), {
+    assert.deepEqual(recheckWrite({ current, pending: null, loaded: manifest }, 'publisher'), {
       kind: 'add_approved',
       row: { loaded: manifest, source: 'update', requiresApproval: false, changes: SILENT_CHANGES },
     });
@@ -234,7 +237,7 @@ describe('recheckWrite', function () {
 
   it('adds a resume row when the app reverted the pending changes, which lifts the suspension', function () {
     const manifest = loaded();
-    assert.deepEqual(recheckWrite({ current, pending, loaded: manifest }), {
+    assert.deepEqual(recheckWrite({ current, pending, loaded: manifest }, 'publisher'), {
       kind: 'add_approved',
       row: { loaded: manifest, source: 'resume', requiresApproval: false, changes: [] },
     });
@@ -242,7 +245,7 @@ describe('recheckWrite', function () {
 
   it('adds a row for changes that need approval, which becomes the pending manifest', function () {
     const manifest = loaded(needsApproval);
-    assert.deepEqual(recheckWrite({ current, pending: null, loaded: manifest }), {
+    assert.deepEqual(recheckWrite({ current, pending: null, loaded: manifest }, 'publisher'), {
       kind: 'add_pending',
       row: {
         loaded: manifest,
@@ -250,6 +253,39 @@ describe('recheckWrite', function () {
         requiresApproval: true,
         changes: APPROVAL_CHANGES,
       },
+    });
+  });
+});
+
+describe('recheckWrite for an app the site’s config approves', function () {
+  it('applies changes that need approval, without suspending the app', function () {
+    const manifest = loaded(needsApproval);
+    assert.deepEqual(recheckWrite({ current, pending: null, loaded: manifest }, 'config'), {
+      kind: 'add_approved',
+      row: {
+        loaded: manifest,
+        source: 'update',
+        requiresApproval: false,
+        changes: APPROVAL_CHANGES,
+      },
+    });
+  });
+
+  it('approves a manifest left pending from before, rather than waiting on it', function () {
+    assert.deepEqual(recheckWrite({ current, pending, loaded: loaded(needsApproval) }, 'config'), {
+      kind: 'approve_existing',
+      manifestId: pending.id,
+    });
+  });
+
+  it('applies silent changes and writes nothing for the approved manifest, as for any app', function () {
+    const manifest = loaded(silent);
+    assert.deepEqual(
+      recheckWrite({ current, pending: null, loaded: manifest }, 'config'),
+      recheckWrite({ current, pending: null, loaded: manifest }, 'publisher'),
+    );
+    assert.deepEqual(recheckWrite({ current, pending: null, loaded: loaded() }, 'config'), {
+      kind: 'nothing',
     });
   });
 });
@@ -272,10 +308,13 @@ describe('a change to scopes alone', function () {
 
   it('applies a removed scope at once, as it narrows access', function () {
     const manifest = loaded();
-    assert.deepEqual(recheckWrite({ current: reading, pending: null, loaded: manifest }), {
-      kind: 'add_approved',
-      row: { loaded: manifest, source: 'update', requiresApproval: false, changes: removed },
-    });
+    assert.deepEqual(
+      recheckWrite({ current: reading, pending: null, loaded: manifest }, 'publisher'),
+      {
+        kind: 'add_approved',
+        row: { loaded: manifest, source: 'update', requiresApproval: false, changes: removed },
+      },
+    );
   });
 
   it('approves a removed scope as a new row, not the old manifest again', function () {
@@ -288,7 +327,10 @@ describe('a change to scopes alone', function () {
 
   it('suspends the app for a new scope, and lists it in the preview', function () {
     const manifest = loaded({ scopes: ['post:edit'] });
-    assert.equal(recheckWrite({ current, pending: null, loaded: manifest }).kind, 'add_pending');
+    assert.equal(
+      recheckWrite({ current, pending: null, loaded: manifest }, 'publisher').kind,
+      'add_pending',
+    );
     assert.deepEqual(changesFrom(current, manifest), [
       { kind: 'scope', scope: 'post:edit', change: 'added' },
     ]);

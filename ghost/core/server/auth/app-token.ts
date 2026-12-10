@@ -75,7 +75,7 @@ export function createAppTokenAuthentication(deps: AppTokenDeps): RequestHandler
       principal: {
         kind: 'app',
         method: 'app_user_token',
-        app: { id: installation.id },
+        app: { id: installation.id, slot: installation.slot },
         actingFor: userView(user),
         session: sessionView({
           ...validated.session,

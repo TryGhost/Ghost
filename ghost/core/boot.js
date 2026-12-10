@@ -662,6 +662,13 @@ async function initBackgroundServices({ config }) {
     await runIsolated(scheduleJob);
   }
 
+  // Install the apps the config names for the system slots, such as the marketplace, before
+  // anyone opens them. Not awaited: it waits on each app's server, and a slot it can't fill yet
+  // is filled when it's first opened.
+  if (require('./shared/labs').isSet('apps')) {
+    require('./server/services/app-installations').default.service.fillSlots();
+  }
+
   // Remote feature-flag overrides (config-gated; inert unless explicitly configured).
   const remoteFlags = require('./server/services/remote-flags');
   remoteFlags.init(config);

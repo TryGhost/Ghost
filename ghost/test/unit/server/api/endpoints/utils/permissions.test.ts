@@ -58,7 +58,12 @@ describe('API permissions for apps', function () {
     ].sort();
 
   it('knows every Admin API method that checks no standard permission', function () {
-    const allowlisted = [...permissions.APP_UNCHECKED_ALLOWLIST];
+    const allowlisted = [
+      ...permissions.APP_UNCHECKED_ALLOWLIST,
+      ...[...permissions.APP_SLOT_UNCHECKED_ALLOWLIST.values()].flatMap((methods) => [
+        ...(methods as Set<string>),
+      ]),
+    ];
 
     assert.deepEqual(unchecked(), [...REFUSED_FOR_APPS, ...allowlisted].sort());
   });
@@ -91,6 +96,16 @@ describe('API permissions for apps', function () {
     } finally {
       permissions.APP_UNCHECKED_ALLOWLIST.delete('posts.browse');
     }
+  });
+
+  it("allows only the app filling a slot on that slot's methods", async function () {
+    const call = (slot: string | null) =>
+      permissions.handleUnchecked(
+        { docName: 'marketplace_installations', method: 'browse' },
+        { options: { context: { principal: { kind: 'app', app: { id: 'installation', slot } } } } },
+      );
+    await call('marketplace');
+    await assert.rejects(call(null), errors.NoPermissionError);
   });
 
   it('leaves every other principal to the method', async function () {

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from '../src/app-routes.ts';
+import { APP_ROUTES, SLOT_APP_ROUTES, UNSCOPED_APP_ROUTES, isRoute } from '../src/app-routes.ts';
+import { APP_SLOTS } from '../src/slots.ts';
 import { FETCH_METHODS } from '../src/bridge/rules.ts';
 import { APP_PERMISSION_KEYS } from '../src/scopes.ts';
 
 const ROUTES: Record<string, readonly string[]> = APP_ROUTES;
-const EVERY_ROUTE = [...Object.values(ROUTES).flat(), ...UNSCOPED_APP_ROUTES];
+const SLOT_ROUTES: Record<string, readonly string[]> = SLOT_APP_ROUTES;
+const EVERY_ROUTE = [
+  ...Object.values(ROUTES).flat(),
+  ...UNSCOPED_APP_ROUTES,
+  ...Object.values(SLOT_ROUTES).flat(),
+];
 
 const ID = '5ddc9141c35e7700383b2937';
 
@@ -24,7 +30,11 @@ describe('APP_ROUTES', () => {
     }
   });
 
-  it('lists each route once, under one scope or none', () => {
+  it('has an entry for every slot, and no other', () => {
+    expect(Object.keys(SLOT_ROUTES).sort()).toEqual([...APP_SLOTS].sort());
+  });
+
+  it('lists each route once, under one scope, one slot or none', () => {
     expect(new Set(EVERY_ROUTE).size).toBe(EVERY_ROUTE.length);
   });
 });

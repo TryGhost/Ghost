@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AppSlot } from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
@@ -12,7 +13,7 @@ import { createIdentityChecker, readTrustedOrigins } from './identity-check';
 import { createManifestLoader } from './load-manifest';
 import { AppInstallationsService } from './service';
 
-export type { InstallationAccess } from './app-installations-repository';
+export type { InstallationAccess, InstallationSummary } from './app-installations-repository';
 export type { Installation, InstallationWithHistory } from './codec';
 export type { AppInstallation } from './serializers';
 export type { AppInstallationPreview, AppSession, AppSessionToken } from './service';
@@ -26,6 +27,8 @@ export type { AppInstallationPreview, AppSession, AppSessionToken } from './serv
  * - `trustedOrigins` lists the origins the site trusts to skip the challenge. It's read at
  *   boot, so an entry that isn't an origin stops Ghost starting instead of failing every
  *   app.
+ * - `slots.<slot>.manifestUrl` names the app that fills each system slot, such as
+ *   `marketplace`. A slot without one is empty.
  */
 /** A config entry as an error shows it, which is logged, so without a URL's credentials. */
 function shown(entry: unknown): string {
@@ -45,7 +48,22 @@ function shown(entry: unknown): string {
   return JSON.stringify(entry);
 }
 
+/** A system slot's config: the manifest URL of the app that fills it, if any. */
+const SlotConfig = z.object({
+  manifestUrl: z
+    .string()
+    .refine((url) => URL.canParse(url), { message: 'Expected a URL' })
+    .nullable()
+    .default(null),
+});
+
 const AppsConfig = z.object({
+  slots: z
+    .object({ marketplace: SlotConfig.default({ manifestUrl: null }) } satisfies Record<
+      AppSlot,
+      unknown
+    >)
+    .default({ marketplace: { manifestUrl: null } }),
   localhostAlias: z.string().min(1).nullable().default(null),
   trustedOrigins: z
     .unknown()
@@ -125,6 +143,8 @@ export default defineService(
       // Better Auth's OAuth provider issues app tokens; it says whether it can on this site
       appTokens: auth.appTokens,
       logging,
+      // Read per use, not once at boot: it's config, which tests change.
+      getSlotManifestUrl: (slot) => appsConfig().slots[slot].manifestUrl,
     });
   },
 );

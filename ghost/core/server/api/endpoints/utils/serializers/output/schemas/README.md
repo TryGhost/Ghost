@@ -117,11 +117,12 @@ reader with unlimited scopes holds every scope, so the groups restrict only
 readers with a scope list, and the responses of staff, integrations and the
 Content API are as before. What the groups give so far:
 
-| Resource   | With the route            | Scope groups                                                            |
-| ---------- | ------------------------- | ----------------------------------------------------------------------- |
-| Staff user | the public author record  | private details with `user:read_private`                                |
-| Newsletter | its fields                | member counts with `post:read_stats`                                    |
-| Email      | `id`, `post_id`, `status` | counts and timestamps with `post:read_stats`, content with `email:read` |
+| Resource                 | With the route            | Scope groups                                                            |
+| ------------------------ | ------------------------- | ----------------------------------------------------------------------- |
+| Staff user               | the public author record  | private details with `user:read_private`                                |
+| Newsletter               | its fields                | member counts with `post:read_stats`                                    |
+| Email                    | `id`, `post_id`, `status` | counts and timestamps with `post:read_stats`, content with `email:read` |
+| Marketplace installation | its app ID and status     | none                                                                    |
 
 An email's counts come with `track_opens`, `track_clicks` and
 `feedback_enabled`, which say whether a count of zero was measured at all.
@@ -145,7 +146,9 @@ For a reader with unlimited scopes it is loose and keeps every other key as the
 endpoint's serialiser left it. The root keys of the other routes apps can
 call have no record yet, so they are declared as `unknown` and returned whole:
 `site`, `slugs`, and `stats`, which holds counts keyed by post. None of them
-holds a user.
+holds a user. `installations` holds the marketplace's summary of each
+installation, which only the app filling the marketplace slot can read, with a
+record of its own.
 
 A scoped reader's `meta` is a browse response's `meta`, which holds only
 pagination. Staff endpoints each add their own keys to `meta`, such as a

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Knex } from 'knex';
+import { APP_SLOTS } from '@tryghost/app-contracts';
 import { AppManifestSchema, ManifestChangeSchema } from '@tryghost/app-contracts/manifest';
 import { DbBoolean, DbJson } from '#support/database';
 import { DbDate } from '../../lib/db-types/date';
@@ -18,6 +19,8 @@ export const DbAppInstallation = z.object({
   status: AppInstallationStatus,
   manifest_id: z.string(),
   pending_manifest_id: z.string().nullable(),
+  // Mirrors schema.ts's `isIn` on the column.
+  slot: z.enum(APP_SLOTS).nullable(),
   revision: z.number().int().nonnegative(),
   created_at: DbDate,
   updated_at: DbDate.nullable(),

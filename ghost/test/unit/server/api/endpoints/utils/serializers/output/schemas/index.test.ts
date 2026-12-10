@@ -9,7 +9,7 @@ const admin = { api: 'admin', scopes: 'unlimited' } as const;
 const app = readerOf('admin', {
   kind: 'app',
   method: 'oauth_client_credentials',
-  app: { id: 'installation' },
+  app: { id: 'installation', slot: null },
   actingFor: null,
   scopes: ['user:browse', 'user:read'],
 });

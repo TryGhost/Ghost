@@ -56,6 +56,10 @@ module.exports = {
     return require('./app-tokens');
   },
 
+  get marketplace_installations() {
+    return require('./marketplace-installations');
+  },
+
   get segments() {
     return require('./segments');
   },

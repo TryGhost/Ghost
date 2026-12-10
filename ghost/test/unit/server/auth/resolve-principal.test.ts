@@ -468,7 +468,7 @@ describe('applyPrincipal', function () {
   });
 
   describe('app principal', function () {
-    const app = { id: 'installation' };
+    const app = { id: 'installation', slot: null };
     const appPrincipal = (actingFor: Principal | null = null): Principal => ({
       kind: 'app',
       method: actingFor ? 'oauth_authorization_code' : 'oauth_client_credentials',

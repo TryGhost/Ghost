@@ -24,6 +24,17 @@ const messages = {
  */
 const APP_UNCHECKED_ALLOWLIST = new Set(['site.read']);
 
+/**
+ * The methods only the app filling a slot may call although they check their own permission,
+ * by slot. Each is a route in the slot's `SLOT_APP_ROUTES`, which the app request gate lets only
+ * that app's token reach.
+ *
+ * - `marketplace_installations.browse`: which apps are installed, for the marketplace.
+ */
+const APP_SLOT_UNCHECKED_ALLOWLIST = new Map([
+  ['marketplace', new Set(['marketplace_installations.browse'])],
+]);
+
 /** The object type a docName names in permissions, e.g. `posts` → `post` */
 const singularOf = (docName) =>
   docName.match(/ies$/) ? docName.replace(/ies$/, 'y') : docName.replace(/s$/, '');
@@ -153,16 +164,22 @@ module.exports = {
    * @param {import('@tryghost/api-framework').Frame} frame
    */
   async handleUnchecked(apiConfig, frame) {
-    if (frame.options.context?.principal?.kind !== 'app') {
+    const principal = frame.options.context?.principal;
+    if (principal?.kind !== 'app') {
       return;
     }
-    if (APP_UNCHECKED_ALLOWLIST.has(`${apiConfig.docName}.${apiConfig.method}`)) {
+    const method = `${apiConfig.docName}.${apiConfig.method}`;
+    if (APP_UNCHECKED_ALLOWLIST.has(method)) {
+      return;
+    }
+    if (APP_SLOT_UNCHECKED_ALLOWLIST.get(principal.app?.slot)?.has(method)) {
       return;
     }
     throw appNotAllowed();
   },
 
   APP_UNCHECKED_ALLOWLIST,
+  APP_SLOT_UNCHECKED_ALLOWLIST,
   actionOf,
   permissionKey,
 };

@@ -405,10 +405,12 @@ checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codei
 
 `APP_ROUTES` lists the Admin API routes an app can call with each scope.
 `UNSCOPED_APP_ROUTES` lists the routes any app can call, whatever its scopes.
-Ghost's server refuses an app's request to any other route as
-`403 APP_NOT_ALLOWED`. Ghost's server and Admin's bridge both match a request
-to a route with `isRoute`. The root entry point exports all three, so Ghost's
-server can read them without loading the bridge's schemas.
+`SLOT_APP_ROUTES` lists, for each system slot in `APP_SLOTS`, the routes only
+the app filling that slot can call. Ghost's server refuses an app's request to
+any other route as `403 APP_NOT_ALLOWED`. Ghost's server and Admin's bridge
+both match a request to a route with `isRoute`. The root entry point exports
+them all, so Ghost's server can read them without loading the bridge's
+schemas.
 
 ## Develop
 

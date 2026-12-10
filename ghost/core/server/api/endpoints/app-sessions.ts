@@ -1,3 +1,4 @@
+import { APP_SLOTS, type AppSlot } from '@tryghost/app-contracts';
 import type { Controller, Frame } from '@tryghost/api-framework';
 import type { Principal } from '../../auth/principal';
 import appInstallations from '../../services/app-installations';
@@ -9,6 +10,14 @@ type SessionOptions = {
 };
 
 type SessionFrame = Frame<{ options: SessionOptions }>;
+
+type SlotSessionFrame = Frame<{
+  options: {
+    slot: AppSlot;
+    context: { principal?: Principal | null };
+    [key: string]: unknown;
+  };
+}>;
 
 const controller = {
   docName: 'app_sessions',
@@ -31,6 +40,24 @@ const controller = {
       );
     },
   },
-} satisfies Controller<{ start: SessionFrame }>;
+
+  // Admin starts a slot's session when it opens the part of Admin the slot provides, such as
+  // the marketplace. There's no body: the site's config names the app. Ghost fills the slot
+  // once it boots, but if it couldn't yet, this session fills it, with no review, as the config
+  // is the approval. So this takes the same permission as starting any app's session, which
+  // only Administrators and the Owner hold.
+  startForSlot: {
+    headers: { cacheInvalidate: false },
+    options: ['slot'],
+    validation: { options: { slot: { required: true, values: [...APP_SLOTS] } } },
+    permissions: { docName: 'app_installations', method: 'read' },
+    query(frame: SlotSessionFrame) {
+      return appInstallations.service.startSlotSession(
+        frame.options.slot,
+        frame.options.context.principal ?? null,
+      );
+    },
+  },
+} satisfies Controller<{ start: SessionFrame; startForSlot: SlotSessionFrame }>;
 
 module.exports = controller;

@@ -1,4 +1,9 @@
-import type { AppFailureCode, ManifestChange } from '@tryghost/app-contracts';
+import {
+  APP_SLOTS,
+  type AppFailureCode,
+  type AppSlot,
+  type ManifestChange,
+} from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import type { GhostLogger } from '@tryghost/logging';
 import type { Knex } from 'knex';
@@ -16,6 +21,7 @@ import {
   retryOnDeadlock,
   type AddedRow,
   type InstallationAccess,
+  type InstallationSummary,
   type WriteOutcome,
 } from './app-installations-repository';
 import type { AppInstallationHistoryEntry, Installation, InstallationWithHistory } from './codec';
@@ -102,6 +108,28 @@ function notInstalled() {
     message: 'This app is not installed.',
     code: 'APP_NOT_INSTALLED' satisfies AppFailureCode,
   });
+}
+
+/** The site's config names no app for the slot. */
+function slotEmpty(slot: AppSlot) {
+  return new errors.NotFoundError({
+    message: `No app is set up for the ${slot} slot.`,
+    code: 'APP_SLOT_EMPTY' satisfies AppFailureCode,
+  });
+}
+
+/** The app fills a slot, which the site's config decides, so a publisher can't uninstall it. */
+function systemApp() {
+  return new errors.NoPermissionError({
+    message: "This app is part of Admin, so it can't be uninstalled.",
+    code: 'APP_SYSTEM_APP' satisfies AppFailureCode,
+  });
+}
+
+/** Two URLs name the same address once parsed, so a config written another way still matches. */
+function sameUrl(a: string, b: string): boolean {
+  const [first, second] = [URL.parse(a), URL.parse(b)];
+  return first !== null && second !== null && first.href === second.href;
 }
 
 /** The installation has been uninstalled, so there's nothing to approve. */
@@ -200,8 +228,12 @@ export class AppInstallationsService {
   private identity: IdentityChecker;
   private fetchIcon: FetchIcon;
   private sessionTokens: AppSessionTokens;
+  private getSlotManifestUrl: (slot: AppSlot) => string | null;
+  private logging: Pick<GhostLogger, 'error'>;
   /** Re-checks in progress, by installation ID. Sessions that start together share one. */
   private rechecking = new Map<string, Promise<void>>();
+  /** Slots being filled, by slot. Sessions that start together share one fill. */
+  private filling = new Map<AppSlot, Promise<string>>();
 
   constructor({
     knex,
@@ -211,6 +243,7 @@ export class AppInstallationsService {
     fetchIcon,
     appTokens,
     logging,
+    getSlotManifestUrl,
   }: {
     knex: Knex;
     /** Called with each change a command makes, inside the command's transaction. */
@@ -220,6 +253,8 @@ export class AppInstallationsService {
     fetchIcon: FetchIcon;
     appTokens: AppTokens;
     logging: Pick<GhostLogger, 'error'>;
+    /** The manifest URL the site's config names for a slot, or null for none. Read per use. */
+    getSlotManifestUrl: (slot: AppSlot) => string | null;
   }) {
     this.knex = knex;
     this.repository = new AppInstallationsRepository(knex);
@@ -227,6 +262,8 @@ export class AppInstallationsService {
     this.loadManifest = loadManifest;
     this.identity = identity;
     this.fetchIcon = fetchIcon;
+    this.getSlotManifestUrl = getSlotManifestUrl;
+    this.logging = logging;
     this.sessionTokens = new AppSessionTokens({
       appTokens,
       findInstallation: (id) => this.currentInstallation(id),
@@ -234,9 +271,17 @@ export class AppInstallationsService {
     });
   }
 
-  /** Lists installed apps, suspended ones included. Uninstalled apps aren't listed. */
+  /**
+   * Lists installed apps, suspended ones included. Uninstalled apps aren't listed, and nor are
+   * apps filling a slot, which are part of Admin rather than apps the site installed.
+   */
   async browse(): Promise<Installation[]> {
     return this.repository.list();
+  }
+
+  /** What the marketplace shows of each installation `browse` lists: its app and status. */
+  async summaries(): Promise<InstallationSummary[]> {
+    return await this.repository.summaries();
   }
 
   /**
@@ -289,13 +334,7 @@ export class AppInstallationsService {
     executor: Knex = this.knex,
   ): Promise<Installation> {
     const { loaded } = await this.fetchReviewed(manifestUrl, digest);
-    const iconDataUrl = await this.fetchIcon(loaded.manifest.icon).catch(async (error: unknown) => {
-      // An installed app can't be installed, whatever went wrong with its icon. The insert
-      // reports the same when the app is installed after the fetch.
-      throw (await this.repository.isInstalled(loaded.manifest.id))
-        ? alreadyInstalled(loaded.manifest.id)
-        : error;
-    });
+    const iconDataUrl = await this.installIcon(loaded);
     const install = () =>
       ensureTransaction(executor, async (transacting) => {
         const installation = await this.repository.insert(
@@ -312,6 +351,17 @@ export class AppInstallationsService {
     const installation = await (transactionOf(executor) ? install() : retryOnDeadlock(install));
     await this.keepClientInStepOnCommit(executor, installation.id);
     return installation;
+  }
+
+  /** The copy of a new installation's icon, fetched before its transaction opens. */
+  private async installIcon(loaded: LoadedManifest): Promise<string | null> {
+    return await this.fetchIcon(loaded.manifest.icon).catch(async (error: unknown) => {
+      // An installed app can't be installed, whatever went wrong with its icon. The insert
+      // reports the same when the app is installed after the fetch.
+      throw (await this.repository.isInstalled(loaded.manifest.id))
+        ? alreadyInstalled(loaded.manifest.id)
+        : error;
+    });
   }
 
   /**
@@ -383,10 +433,19 @@ export class AppInstallationsService {
    * an app user token for the staff user, a suspended one with the review of its pending
    * manifest. The re-check is the only fetch, so the review always matches the suspension.
    * Nothing about the session is stored.
+   *
+   * An app filling a slot is never suspended, so its session doesn't wait for the re-check: it
+   * opens on the approved manifest straight away, and the re-check runs in the background. A
+   * manifest the re-check can't use is logged, and the app keeps running the approved one.
    */
   async startSession(id: string, principal: Principal | null): Promise<AppSession> {
     const staff = this.sessionTokens.staffSessionFor(principal);
-    await this.recheck(id);
+    const before = await this.currentInstallation(id);
+    if (before?.slot) {
+      this.recheck(id).catch((err: unknown) => this.logging.error(err));
+    } else {
+      await this.recheck(id);
+    }
     const installation = await this.read(id);
     // A re-check that suspended the app, or an uninstall, ends its tokens
     await this.sessionTokens.keepClientInStep(id);
@@ -402,6 +461,188 @@ export class AppInstallationsService {
     return token
       ? { installation, token, preview: null }
       : this.sessionWithoutToken(await this.read(id));
+  }
+
+  /**
+   * Starts a session of the app filling a slot, as `startSession` does, when Admin opens the
+   * part of Admin the slot provides. Ghost fills its slots in the background once it boots, so
+   * the app is usually installed by then; if not, this fills the slot first.
+   *
+   * The staff user's session is checked before anything else, so only those who can open apps
+   * can make a session fill a slot.
+   */
+  async startSlotSession(slot: AppSlot, principal: Principal | null): Promise<AppSession> {
+    this.sessionTokens.staffSessionFor(principal);
+    return await this.startSession(await this.fillSlot(slot), principal);
+  }
+
+  /**
+   * Fills every slot as the site's config says, as Ghost does in the background once it boots,
+   * so each slot's app is installed before anyone opens it. A slot that can't be filled is
+   * logged, and its next session tries again.
+   */
+  async fillSlots(): Promise<void> {
+    for (const slot of APP_SLOTS) {
+      await this.fillSlot(slot).catch((err: unknown) => {
+        // An empty slot is the config's choice, not a failure.
+        if (!(err instanceof errors.NotFoundError && err.code === 'APP_SLOT_EMPTY')) {
+          this.logging.error(err);
+        }
+      });
+    }
+  }
+
+  /**
+   * The ID of the installation filling the slot, once it fills it as the site's config says.
+   *
+   * The config stands in for a publisher's review, and no staff member made the change, so
+   * nothing goes into the staff history: the manifest rows record it.
+   */
+  private fillSlot(slot: AppSlot): Promise<string> {
+    const inFlight = this.filling.get(slot);
+    if (inFlight) {
+      return inFlight;
+    }
+    const run = this.fillSlotOnce(slot).finally(() => this.filling.delete(slot));
+    this.filling.set(slot, run);
+    return run;
+  }
+
+  private async fillSlotOnce(slot: AppSlot): Promise<string> {
+    const manifestUrl = this.getSlotManifestUrl(slot);
+    const filled = await this.repository.findBySlot(slot);
+    if (!manifestUrl) {
+      // The config no longer names an app, so the one that filled the slot has nothing to do.
+      if (filled) {
+        await this.uninstallFromSlot(filled.id);
+      }
+      throw slotEmpty(slot);
+    }
+    if (filled && sameUrl(filled.manifest_url, manifestUrl)) {
+      return filled.id;
+    }
+
+    let checked: CheckedManifest;
+    try {
+      const { loaded, started } = await this.load(manifestUrl);
+      checked = await this.review(loaded, started);
+    } catch (err) {
+      // As in the re-check: the app served something that can't be used, such as a manifest
+      // signed with another key than the site pinned for it.
+      const failure = err instanceof errors.ValidationError ? unavailable(err) : err;
+      if (!filled) {
+        throw failure;
+      }
+      // The app that filled the slot keeps running, as it does through a re-check, and the next
+      // session tries the config's app again.
+      this.logging.error(failure);
+      return filled.id;
+    }
+
+    try {
+      const installation = checked.installation
+        ? await this.moveSlotToInstalled(slot, checked.loaded, checked.installation, filled)
+        : await this.installInSlot(slot, checked.loaded, filled);
+      if (filled && filled.id !== installation) {
+        await this.sessionTokens.keepClientInStep(filled.id);
+      }
+      await this.sessionTokens.keepClientInStep(installation);
+      return installation;
+    } catch (err) {
+      // Another server filled the slot, or changed the installation, meanwhile: use what it did.
+      const raced =
+        err instanceof errors.ConflictError &&
+        (err.code === 'APP_ALREADY_INSTALLED' || err.code === 'APP_INSTALLATION_CHANGED');
+      const now = raced ? await this.repository.findBySlot(slot) : undefined;
+      if (now && sameUrl(now.manifest_url, manifestUrl)) {
+        return now.id;
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Installs a loaded manifest's app into the slot, uninstalling the app that filled it before,
+   * in one transaction. Returns the new installation's ID.
+   */
+  private async installInSlot(
+    slot: AppSlot,
+    loaded: LoadedManifest,
+    filled: Installation | undefined,
+  ): Promise<string> {
+    const iconDataUrl = await this.installIcon(loaded);
+    return await retryOnDeadlock(() =>
+      this.knex.transaction(async (transacting) => {
+        // First, as the slot is unique: an uninstalled app fills none.
+        if (filled) {
+          await this.repository.lock(filled.id, { transacting });
+          await this.repository.uninstall(filled.id, { transacting });
+        }
+        const installation = await this.repository.insert(
+          loaded,
+          iconDataUrl,
+          installChanges(loaded),
+          { transacting },
+        );
+        await this.repository.fillSlot(installation.id, slot, { transacting });
+        return installation.id;
+      }),
+    );
+  }
+
+  /**
+   * Makes the site's installation of the checked manifest's app fill the slot, approving the
+   * manifest, and uninstalls the app that filled it before if it's another, in one transaction.
+   * That's the same app at a new manifest URL, or one a publisher installed before the config
+   * named it. Returns the installation's ID.
+   */
+  private async moveSlotToInstalled(
+    slot: AppSlot,
+    loaded: LoadedManifest,
+    current: Installation,
+    filled: Installation | undefined,
+  ): Promise<string> {
+    const write = await this.withIconCopy(
+      approvalWrite({ current, pending: await this.pendingManifestOf(current), loaded }),
+    );
+    const replaced = filled && filled.id !== current.id ? filled : undefined;
+    const stored = await this.knex.transaction(async (transacting) => {
+      // Both rows are locked before anything is read, in ID order, so two servers moving the
+      // slot can't each hold the lock the other waits for.
+      for (const id of [current.id, replaced?.id].filter((each) => each !== undefined).sort()) {
+        await this.repository.lock(id, { transacting });
+      }
+      const outcome = await this.store(current, write, { transacting });
+      if (outcome.status !== 'written') {
+        return outcome;
+      }
+      if (replaced) {
+        await this.repository.uninstall(replaced.id, { transacting });
+      }
+      if (current.slot !== slot) {
+        await this.repository.fillSlot(current.id, slot, { transacting });
+      }
+      return outcome;
+    });
+    if (stored.status === 'uninstalled') {
+      throw uninstalled();
+    }
+    if (stored.status === 'changed') {
+      throw new errors.ConflictError({
+        message: 'The installation changed while the slot was being filled.',
+        code: 'APP_INSTALLATION_CHANGED' satisfies AppFailureCode,
+      });
+    }
+    return current.id;
+  }
+
+  /** Uninstalls the app filling a slot, once the config names no app for it. */
+  private async uninstallFromSlot(id: string): Promise<void> {
+    await this.knex.transaction(async (transacting) => {
+      await this.repository.lock(id, { transacting });
+      await this.repository.uninstall(id, { transacting });
+    });
+    await this.sessionTokens.keepClientInStep(id);
   }
 
   private async sessionWithoutToken(installation: Installation): Promise<AppSession> {
@@ -429,6 +670,10 @@ export class AppInstallationsService {
       // Before any plain read, which would fix the snapshot and miss a manifest applied meanwhile.
       await this.repository.lock(id, { transacting });
       const installation = await this.read(id, { executor: transacting });
+      // Only the site's config can take an app out of a slot.
+      if (installation.slot) {
+        throw systemApp();
+      }
 
       if (await this.repository.uninstall(id, { transacting })) {
         await this.onAppInstallationUpdated(
@@ -701,6 +946,8 @@ export class AppInstallationsService {
    * be loaded when a new row needs storing, even for a silent change; a re-check that stores
    * nothing doesn't fetch it. The challenge goes out with the manifest fetch, so a session
    * start waits for one round trip to the app, not two.
+   * An app filling a slot is re-checked in the background instead, so the failure is logged
+   * and the app keeps running the approved manifest.
    *
    * Everything is looked up by installation ID, never app ID, so a re-check that started
    * before an uninstall can't bring that installation back or change a newer installation
@@ -729,7 +976,11 @@ export class AppInstallationsService {
       }
       await this.identity.check(loaded, pinned, fetched.started);
       write = await this.withIconCopy(
-        recheckWrite({ current: before, pending: await this.pendingManifestOf(before), loaded }),
+        recheckWrite(
+          { current: before, pending: await this.pendingManifestOf(before), loaded },
+          // The site's config approves a slot's app, so nothing it changes suspends it.
+          before.slot ? 'config' : 'publisher',
+        ),
       );
     } catch (err) {
       // A ValidationError means the app served something that can't be used. Anything else

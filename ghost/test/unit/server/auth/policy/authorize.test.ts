@@ -40,7 +40,7 @@ const integration = (role: string | null, scopes?: string[]): Principal => ({
 const appPrincipal = (roles: string[] | null, scopes: string[] | undefined): Principal => ({
   kind: 'app',
   method: roles ? 'oauth_authorization_code' : 'oauth_client_credentials',
-  app: { id: 'installation' },
+  app: { id: 'installation', slot: null },
   actingFor: roles ? userView(roles) : null,
   scopes: scopes as string[],
 });

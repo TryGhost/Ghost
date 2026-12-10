@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { meta } from './api-contracts';
+import { marketplaceInstallations } from './api-contracts/admin';
 import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
 import { postSchema } from './posts';
-import { isScoped, type Reader } from './reader';
+import { enforcedForScoped, isScoped, type Reader } from './reader';
 import { tagSchema } from './tags';
 import { tierSchema } from './tiers';
 import { userSchema } from './users';
@@ -34,6 +35,8 @@ export function responseSchema(reader: Reader) {
     slugs: unrecorded,
     site: unrecorded,
     stats: unrecorded,
+    // The marketplace's view of installed apps, which only the app filling its slot can read
+    installations: z.array(enforcedForScoped(reader, marketplaceInstallations.record)).optional(),
     // Each staff endpoint adds its own keys to meta, so only a scoped reader's meta has a record
     meta: isScoped(reader) ? meta.optional() : unrecorded,
   };

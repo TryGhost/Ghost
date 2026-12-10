@@ -1,4 +1,5 @@
 import type { AppPermissionKey } from './scopes.ts';
+import type { AppSlot } from './slots.ts';
 
 /**
  * The Admin API routes an app can call with each scope.
@@ -46,6 +47,17 @@ export const APP_ROUTES = {
  * route that does the same.
  */
 export const UNSCOPED_APP_ROUTES = ['GET /site'] as const;
+
+/**
+ * The Admin API routes only the app filling a slot can call, whatever its scopes. No manifest
+ * can ask for them: the site's config decides which app fills each slot.
+ *
+ * - `marketplace`: which apps the site has installed, so the marketplace can show them as
+ *   installed. Each holds only the app's ID and whether it's suspended.
+ */
+export const SLOT_APP_ROUTES = {
+  marketplace: ['GET /apps/marketplace/installations'],
+} as const satisfies Record<AppSlot, readonly string[]>;
 
 // A Ghost object id
 const OBJECT_ID = /^[0-9a-f]{24}$/;

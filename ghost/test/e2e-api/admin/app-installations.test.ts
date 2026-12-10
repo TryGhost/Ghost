@@ -2772,6 +2772,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         'manifest',
         'manifest_url',
         'revision',
+        'slot',
         'status',
         'updated_at',
       ]);
