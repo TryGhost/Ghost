@@ -61,8 +61,8 @@ test.describe('Ghost Admin - App access approval', () => {
     // The app reaches only what it was approved for.
     await appPage.app.callAdminApi('/posts/');
     await expect(appPage.app.result).toHaveText(/^200 \{"posts":/);
-    // Not how its posts performed, which needs post:read_stats: no member counts on a post, and
-    // no counts on its email, which says only whether the post went out.
+    // Post stats require post:read_stats, which the app lacks: a post has no member counts, and
+    // its email has no counts, only its status.
     await expect(appPage.app.result).not.toHaveText(/"count":\{|"email_count"|"opened_count"/);
     // Ghost's server refuses a route the app has no scope for, and the app gets the refusal.
     await appPage.app.callAdminApi('/tags/');
@@ -71,7 +71,7 @@ test.describe('Ghost Admin - App access approval', () => {
     await expect(appPage.app.result).toContainText(
       '"message":"This app was not approved for the tag:browse scope"',
     );
-    // Admin refuses an include of how its posts performed, without sending it.
+    // Admin refuses an include of post stats without sending the request.
     await appPage.app.callAdminApi('/posts/?include=count.clicks');
     await expect(appPage.app.result).toHaveText(
       "blocked: This app wasn't approved for post:read_stats, which including count.clicks needs",

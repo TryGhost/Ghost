@@ -63,9 +63,9 @@ all. Admin checks an `include` or `order` against your app's scopes until
 Ghost does, so `/posts/?include=count.clicks` without `post:read_stats`
 rejects rather than resolving with a `403`.
 
-A post's tags, authors, tiers and newsletter need no scope to include. Each
-comes back as its `id`, `name` and `slug`, and with the rest of its fields
-when your app holds `read` on that resource, such as `tag:read`.
+Including a post's tags, authors, tiers or newsletter needs no scope. Each is
+returned with its `id`, `name` and `slug`. The rest of its fields are returned
+only when your app has the `read` scope for that resource, such as `tag:read`.
 
 ## Signing the manifest
 

@@ -8,7 +8,7 @@ export const INCLUDES = ['authors', 'tags', 'tiers', 'sentiment'] as const;
 
 export const FORMATS = ['html', 'plaintext'] as const;
 
-/** The Content API gives a post's dates in the site's timezone. */
+/** The Content API returns a post's dates in the site's timezone. */
 const siteDatetime = z.iso.datetime({ offset: true });
 
 const text = z.string().nullable();
@@ -16,8 +16,8 @@ const text = z.string().nullable();
 export const status = z.enum(['draft', 'published', 'scheduled', 'sent']);
 
 /**
- * A post as the Content API returns it, without the resources it holds. It has the formats the
- * request asks for, and a member without access to it reads it with its gated content removed.
+ * The Content API post, without its relations. `html` and `plaintext` depend on the request's
+ * `formats`. When `access` is false, the post's gated content has been removed.
  */
 export const record = z.strictObject({
   id,
@@ -57,10 +57,13 @@ export const record = z.strictObject({
   feature_image_caption: text,
 });
 
-/** What members thought of a post: its feedback score, as a percentage. */
+/** A post's member stats: its feedback score, as a percentage. */
 export const stats = z.strictObject({ sentiment: z.number().int().nonnegative() });
 
-/** The resources a post holds, each read as the given record. */
+/**
+ * Returns a post's relation fields, such as `tags` and `primary_tag`, using the given record for
+ * each kind of related record.
+ */
 export const relationFields = <
   Author extends z.ZodType,
   Tag extends z.ZodType,
@@ -83,7 +86,7 @@ const defaultRelations = relationFields({
   tier: tiers.postTierRecord,
 });
 
-/** The fields the given `include` adds to a post or page, with its resources read as `relations`. */
+/** The fields the given `include` adds to a post or page, taken from `relations`. */
 export const includedFields = (
   include: readonly string[],
   relations: Pick<typeof defaultRelations, keyof typeof defaultRelations> = defaultRelations,
@@ -100,7 +103,10 @@ export const includedFields = (
 /** The post record returned for the given `include`. */
 export const recordFor = (include: readonly string[]) => record.extend(includedFields(include));
 
-/** A post or page previewed as a member would read it, with its status and type. */
+/**
+ * A preview of a post or page: the Content API post plus its `status`, its `type` and a page's
+ * `show_title_and_feature_image`.
+ */
 export const previewRecord = record.extend({
   status,
   type: z.enum(['post', 'page']),

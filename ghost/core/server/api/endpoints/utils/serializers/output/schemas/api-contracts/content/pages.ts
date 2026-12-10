@@ -6,7 +6,7 @@ export const INCLUDES = ['authors', 'tags', 'tiers'] as const;
 
 export const FORMATS = posts.FORMATS;
 
-/** A page as the Content API returns it: a post that is never sent as an email. */
+/** The Content API page. A page is never sent as an email, so it has no `email_subject`. */
 export const record = posts.record
   .omit({ email_subject: true })
   .extend({ show_title_and_feature_image: z.boolean() });

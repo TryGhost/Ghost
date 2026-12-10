@@ -4,14 +4,14 @@ import type { Capability } from '../../../../../../auth/policy/capabilities';
 import { isFinerScope } from '../../../../../../auth/policy/scopes';
 import { holds, type Reader } from './reader';
 
-/** What each scope key adds to a record: the fields it adds, each with its record. */
+/** The fields each scope adds to a record. */
 export type FieldsByScope = { readonly [scope: Capability]: z.ZodRawShape };
 
 /**
- * A record in groups. `always` comes with whatever gives the reader the record, such as the
- * route's scope or the post holding it, and each key in `scopes` adds its group. A field or
- * relation in no group reaches no reader, so a relation added to a contract stays hidden until a
- * group names it.
+ * A record's fields, grouped by the scope a reader needs to receive them. Every reader who can
+ * read the record receives `always`. Each key in `scopes` adds its fields for a reader with that
+ * scope. A field that is in neither is never returned, so a field added to a contract is not
+ * returned until it is added to a group.
  */
 export interface ScopeGroups {
   always: z.ZodObject;
@@ -19,9 +19,9 @@ export interface ScopeGroups {
 }
 
 /**
- * The keys a reader needs for a key's group. A finer scope sits on top of its resource's read, so
- * where the table also has that read, as when a post holds the resource, the group needs both.
- * Elsewhere whatever gives the reader the record, such as the route's scope, is its base.
+ * Returns the scopes a reader needs for the group under `scope`. A finer scope, such as
+ * `user:read_private`, also requires its resource's read scope when `scopes` has a group for that
+ * read scope, as it does for a user on a post. Otherwise `scope` alone is enough.
  */
 function requiredScopes(scope: Capability, scopes: FieldsByScope): Capability[] {
   const readScope: Capability = `${scope.split(':')[0]}:read`;
@@ -31,7 +31,7 @@ function requiredScopes(scope: Capability, scopes: FieldsByScope): Capability[] 
 }
 
 /**
- * The record a reader receives: its `always` group, extended with the group of each key it holds.
+ * Returns the record for a reader: `always`, extended with the group of each scope the reader has.
  * Where two groups add the same object, such as a newsletter's `count`, its fields are merged.
  */
 export function schemaFor(reader: Reader, { always, scopes }: ScopeGroups): z.ZodObject {
@@ -47,6 +47,7 @@ export function schemaFor(reader: Reader, { always, scopes }: ScopeGroups): z.Zo
   return schema;
 }
 
+/** Extends `schema` with `fields`. A field that is an object in both is merged, not replaced. */
 function extendDeep(schema: z.ZodObject, fields: z.ZodRawShape): z.ZodObject {
   return schema.extend(
     _.mapValues(fields, (field, key) => {
@@ -58,12 +59,14 @@ function extendDeep(schema: z.ZodObject, fields: z.ZodRawShape): z.ZodObject {
   );
 }
 
-// What a post gives of a resource it holds, such as a tag or tier: enough to name and link to it
+// The fields of a related record, such as a tag or tier, that are returned with a post whatever
+// scopes the reader has
 const IDENTIFYING_FIELDS = { id: true, name: true, slug: true } as const;
 
 /**
- * A related record as a post holds it: its identifying fields come with the post, the rest of its
- * `always` group with `readScope`, and each of its other groups with its own key.
+ * Returns the groups of a record when it is related to a post. Its identifying fields need no
+ * extra scope, the rest of `always` requires `readScope`, and each of its other groups still
+ * requires its own scope.
  */
 export function asPostRelation(
   { always, scopes }: ScopeGroups,

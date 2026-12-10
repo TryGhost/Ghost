@@ -13,8 +13,7 @@ const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
 
 type Post = Record<string, unknown> & { authors?: Array<Record<string, unknown>> };
 
-// A post names each resource it holds, and gives whether it went out as an email, whatever the
-// app's other scopes
+// The fields of each relation that Ghost returns with a post whatever scopes the app has
 const IDENTIFYING = ['id', 'name', 'slug'];
 const ALWAYS_RETURNED: Record<string, string[]> = {
   tags: IDENTIFYING,
@@ -27,8 +26,8 @@ const ALWAYS_RETURNED: Record<string, string[]> = {
 };
 
 /**
- * What a post or page in a response carries that the app's scopes here never cover: how it
- * performed, and any field of a resource it holds beyond those the post names it by.
+ * Returns the fields of a post or page that the app scopes in these tests don't cover: its stats,
+ * and any relation field that isn't in `ALWAYS_RETURNED`.
  */
 function uncovered(post: Post): string[] {
   const found = ['count', 'sentiment'].filter((key) => key in post);
@@ -109,7 +108,7 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
 
   // The bridge names the includes on every post and page request that names none, a read with
   // `fields` included, so Ghost's default includes never apply.
-  it('answers a read with the fields it asks for and the resources a post names, and nothing else', async function () {
+  it("answers a read with the fields it asks for and the post's relations, and nothing else", async function () {
     const send = await appWith(['post:browse', 'post:read']);
     const postId = fixtureManager.get('posts', 0).id;
 
@@ -125,8 +124,8 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
         const asked = fields.split(',');
         for (const post of answered.body[resource] as Post[]) {
           assert.deepEqual(uncovered(post), [], label);
-          // The fields asked for, with the id Ghost adds to a read of one post, and the
-          // resources the post names
+          // The fields asked for, the id Ghost adds to a read of one post, and the post's
+          // relations
           const unasked = Object.keys(post).filter(
             (key) => !asked.includes(key) && !Object.hasOwn(ALWAYS_RETURNED, key) && key !== 'id',
           );

@@ -157,7 +157,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
     ['posts', posts],
     ['pages', pages],
   ] as const) {
-    it(`reads ${resource} as their record declares, with every scope, and with every user in them as a public author record`, async function () {
+    it(`returns ${resource} as their record declares to an app with every scope, with each user as a public author record`, async function () {
       await agent.loginAsOwner();
       const { body: added } = await agent
         .post(`${resource}/`)
@@ -197,7 +197,7 @@ describe.skipIf(!isBetterAuth)('Response fields for an app acting for the Owner'
       assert(body[resource][0].post_revisions.length > 0);
       resourceResponse(
         resource,
-        // An app reads how a post's email went, never who it went to or what it said
+        // An app receives an email's status and delivery counts, never its recipients or content
         'email' in record.shape
           ? record.omit({ email_segment: true }).extend({
               email: emails.emailStatus.extend(emails.emailDelivery.shape).nullable(),

@@ -11,15 +11,14 @@ import { postTierGroups } from './tiers';
 import { userGroups } from './users';
 
 /**
- * A post's revision in groups, with its author as a post holds a user. The author's groups sit
- * under `author`, so each key opens as much of the author on a revision as on the post.
+ * The scope groups of a post revision. Its author has the same groups as a post's author, nested
+ * under `author`, so a scope unlocks the same author fields on a revision as on the post.
  */
 function revisionGroups(reader: Reader): ScopeGroups {
   const user = userGroups(reader);
   const { author: authorRecord } = adminPosts.revisionRelationFields({ author: user.always });
   const author = asPostRelation({ always: authorRecord, scopes: user.scopes }, 'user:read');
-  // Report-only like the post for a reader with unlimited scopes, while the user under it stays
-  // enforced
+  // Report-only for an unlimited reader, like the post. The author stays enforced.
   const revision = enforcedForScoped(reader, adminPosts.revisionRecord);
 
   return {
@@ -28,7 +27,7 @@ function revisionGroups(reader: Reader): ScopeGroups {
   };
 }
 
-/** The resources a post holds, each read as the record the reader may receive. */
+/** Returns the post's relations for `api`, each with the fields the reader's scopes unlock. */
 function relationsFor(reader: Reader, api: Reader['api']): Record<string, z.ZodType> {
   const related = {
     author: asPostRelation(userGroups(reader), 'user:read'),
@@ -45,20 +44,19 @@ function relationsFor(reader: Reader, api: Reader['api']): Record<string, z.ZodT
     : adminPosts.relationFields(records);
 }
 
-/**
- * A post's own record, and the API whose relations and stats it takes. The Admin API's posts give
- * `emailSegment`, the filter of members the post's email went to, apart from the record, so that
- * `email:read` can add it.
- */
+/** The parts of the contracts that a post, page or preview schema is built from. */
 type PostContract = {
+  /** The API whose relations and stats are added to `record`. */
   api: Reader['api'];
   record: z.ZodObject;
+  /** `email_segment`, which only an Admin API post has. It is not in `record`. */
   emailSegment?: z.ZodObject;
 };
 
 /**
- * A post in groups. Each resource it holds comes with it, as `relationsFor` gives it, and its
- * member stats and the filter of members its email went to need scopes of their own.
+ * Returns the post's fields, grouped by the scope that unlocks them. The post's own fields and its
+ * relations are in `always`, and `relationsFor` decides which fields of each relation the reader
+ * receives. Member stats require `post:read_stats` and `emailSegment` requires `email:read`.
  */
 function postGroups(reader: Reader, { api, record, emailSegment }: PostContract): ScopeGroups {
   const fields = enforcedForScoped(reader, record);
@@ -91,25 +89,22 @@ const PAGES: Record<Reader['api'], PostContract> = {
   admin: { api: 'admin', record: adminPages.record },
 };
 
-// Previews are shown on the site, so they take the Content API's shape
+// A preview is shown on the site, so it uses the Content API's relations and stats
 const PREVIEW: PostContract = { api: 'content', record: contentPosts.previewRecord };
 
-/** A post as the reader may receive it. */
 export function postSchema(reader: Reader) {
   return schemaFor(reader, postGroups(reader, POSTS[reader.api]));
 }
 
-/** A page as the reader may receive it. */
 export function pageSchema(reader: Reader) {
   return schemaFor(reader, postGroups(reader, PAGES[reader.api]));
 }
 
-/** A post or page previewed on the site. */
 export function previewSchema(reader: Reader) {
   return schemaFor(reader, postGroups(reader, PREVIEW));
 }
 
-/** A post sent as an email, as its web version shows it: the Content API's post. */
+/** An email post is the web version of an emailed post, so it uses the Content API post. */
 export function emailPostSchema(reader: Reader) {
   return schemaFor(reader, postGroups(reader, POSTS.content));
 }

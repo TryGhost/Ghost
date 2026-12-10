@@ -221,9 +221,8 @@ describe('the include and order of a post, page or newsletter request', () => {
     expect(included('/newsletters/?include=count.posts')).toBe('count.posts');
   });
 
-  // A post names each related object it holds, so Ghost returns those it holds outside the
-  // app's scopes with only their id, name and slug
-  it('sends an include of a related object whatever the app’s other scopes', () => {
+  // Without `read` on a related object's resource, Ghost returns only its id, name and slug
+  it('sends an include of a related object whatever scopes the app has', () => {
     const only = (scope: AppPermissionKey) => ({ approved: new Set<AppPermissionKey>([scope]) });
     expect(included('/posts/?include=tags', only('post:browse'))).toBe('tags');
     expect(included('/pages/?include=authors,tiers', only('post:browse'))).toBe('authors,tiers');

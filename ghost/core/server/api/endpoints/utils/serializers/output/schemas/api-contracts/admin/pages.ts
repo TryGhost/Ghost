@@ -14,7 +14,7 @@ export const INCLUDES = [
   'post_revisions.author',
 ] as const;
 
-/** What a request without `include` includes. */
+/** The includes Ghost applies to a request that has no `include`. */
 export const DEFAULT_INCLUDES = [
   'tags',
   'authors',
@@ -26,7 +26,7 @@ export const DEFAULT_INCLUDES = [
 
 export const FORMATS = posts.FORMATS;
 
-/** A page as the Admin API returns it: a post that is never sent as an email. */
+/** The Admin API page. A page is never sent as an email, so it has no email fields. */
 export const record = posts.record
   .omit({ email_subject: true, email_segment: true, email_only: true })
   .extend(contentPages.record.pick({ show_title_and_feature_image: true }).shape);

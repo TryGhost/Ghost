@@ -86,7 +86,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     });
   });
 
-  it("gives a staff user's private details on the users endpoints with user:read_private, and on a post only with user:read as well", function () {
+  it("returns a staff user's private details on the users endpoints with user:read_private, and on a post only with user:read as well", function () {
     const stripped = stripToSchema(
       { users: [user()], posts: [{ authors: [user()] }] },
       responseSchema(scopedStaff(['user:browse', 'user:read_private'])),
@@ -121,7 +121,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(forScoped, { id: 'tier-1' });
   });
 
-  it('reports and keeps a field a post or its revision is missing for staff, but not for its author', function () {
+  it('keeps and reports a field missing from the post or revision record for staff, and removes one missing from the author record', function () {
     const reported: string[] = [];
 
     const stripped = stripToSchema(
@@ -187,7 +187,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(keptWhole, []);
   });
 
-  it("gives a reader with a scope list an email's status with the post, its counts with post:read_stats and its content with email:read", function () {
+  it("returns a scoped reader an email's status with no extra scope, its counts with post:read_stats and its content with email:read", function () {
     const status = { id: 'email-1', post_id: 'post-1', status: 'submitted' };
     const delivery = { email_count: 2, submitted_at: '2026-12-03T00:00:00Z' };
     const emailContent = { recipient_filter: 'all', subject: 'Hi', error_data: 'provider request' };

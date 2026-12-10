@@ -25,7 +25,7 @@ export const INCLUDES = [
   'post_revisions.author',
 ] as const;
 
-/** What a request without `include` includes. */
+/** The includes Ghost applies to a request that has no `include`. */
 export const DEFAULT_INCLUDES = [
   'tags',
   'authors',
@@ -38,13 +38,13 @@ export const DEFAULT_INCLUDES = [
 
 export const FORMATS = ['html', 'plaintext', 'mobiledoc', 'lexical'] as const;
 
-/** The filter of members a post's email went to. */
+/** The member filter that selected who received the post's email. */
 export const emailSegment = z.strictObject({ email_segment: z.string() });
 
 /**
- * A post as the Admin API returns it, without the resources it holds or `emailSegment`, so a reader
- * can receive a post apart from who its email went to: the Content API's post with its source
- * formats, status and email settings, and without a member's access to it.
+ * The Admin API post without its relations and without `email_segment`, so a response can leave
+ * `email_segment` out. It is the Content API post plus the source formats, `status` and
+ * `email_only`, without the member-specific `access` and `comments`.
  */
 export const recordWithoutEmailSegment = contentPosts.record
   .omit({ access: true, comments: true })
@@ -58,7 +58,7 @@ export const recordWithoutEmailSegment = contentPosts.record
     email_only: z.boolean(),
   });
 
-/** A post as the Admin API returns it, without the resources it holds. */
+/** The Admin API post, without its relations. */
 export const record = recordWithoutEmailSegment.extend(emailSegment.shape);
 
 const count = z.number().int().nonnegative();
@@ -72,13 +72,13 @@ const counts = z.strictObject({
   negative_feedback: count,
 });
 
-/** What members did with a post: the counts asked for, and its feedback score. */
+/** A post's member stats: the counts the request includes, and its feedback score. */
 export const stats = z.strictObject({
   count: counts.partial(),
   sentiment: contentPosts.stats.shape.sentiment,
 });
 
-/** A saved version of a post's content, as the editor's history lists it. */
+/** A saved version of a post's content, as listed in the editor's history. */
 export const revisionRecord = z.strictObject({
   id,
   post_id: id,
@@ -95,8 +95,8 @@ export const revisionRecord = z.strictObject({
 });
 
 /**
- * The resources a revision holds: its author, read as the stored user, without the URL the users
- * serialiser adds.
+ * Returns a revision's relation fields. Its author is the given user record without `url`, which
+ * only the users serialiser adds.
  */
 export const revisionRelationFields = <Author extends z.ZodObject>(records: {
   author: Author;
@@ -105,8 +105,9 @@ export const revisionRelationFields = <Author extends z.ZodObject>(records: {
 });
 
 /**
- * The resources a post holds, each read as the given record. A revision is read with the
- * resources it holds, as `revisionRelationFields` gives them.
+ * Returns a post's relation fields, such as `tags` and `primary_tag`, using the given record for
+ * each kind of related record. A revision's `author` is not added here. The caller adds it to the
+ * revision record with `revisionRelationFields`.
  */
 export const relationFields = <
   Author extends z.ZodType,
@@ -141,7 +142,7 @@ export const includedFields = (include: readonly string[]) => {
       ? revisionRecord.extend(revisionRelationFields({ author: users.record }))
       : revisionRecord,
   });
-  // Any count asked for adds both feedback counts
+  // Including any count also returns both feedback counts
   const counted = include.flatMap((name) =>
     name.startsWith('count.') ? [name.slice(6), 'positive_feedback', 'negative_feedback'] : [],
   );

@@ -22,8 +22,8 @@ type Agent = Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>> & {
 type Resource = Record<string, unknown> & { id: string };
 
 /**
- * The fields of a post or page each scope opens. A post names each resource it holds, so an app
- * without the resource's scope receives its named fields.
+ * The post and page fields each scope unlocks. Without the scope, a relation is still returned
+ * with only its `id`, `name` and `slug`, and any other field is removed.
  */
 const CONDITIONS = [
   { scope: 'tag:read', fields: ['tags', 'primary_tag'], relation: true },
@@ -33,7 +33,7 @@ const CONDITIONS = [
   { scope: 'post:read_stats', fields: ['count', 'sentiment'], relation: false },
 ] as const;
 
-/** A resource, or each in a list, with only the fields a post names it by. */
+/** Returns a related record, or each one in a list, with only its `id`, `name` and `slug`. */
 function identifyingFields(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(identifyingFields);
@@ -42,8 +42,8 @@ function identifyingFields(value: unknown): unknown {
   return value && { id, name, slug };
 }
 
-// The Owner holds every scope, so an app holding a field's scope receives the field as the Owner
-// does, and an app without it never receives it
+// The Owner has every scope. An app with a field's scope receives the field as the Owner does, and
+// an app without the scope never receives it.
 describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', function () {
   let agent: Agent;
   let ownerAgent: Agent;
@@ -64,7 +64,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     );
     await ownerAgent.loginAsOwner();
 
-    // No fixture sends a post with a newsletter or limits one to tiers
+    // No fixture has a post with a newsletter or a post limited to tiers
     await addNewsletterAndTier(ownerAgent, fixtureManager.get('posts', 0).id);
   });
 
@@ -106,7 +106,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
       const asked = include ? 'asked for with include' : 'included by default';
 
       for (const { scope, fields, relation } of CONDITIONS) {
-        it(`returns ${resource} the fields ${scope} opens, ${asked}, only to an app holding it`, async function () {
+        it(`returns the ${resource} fields ${scope} unlocks, ${asked}, only to an app with that scope`, async function () {
           const owner: Resource[] = (await getAsOwner(path))[resource];
           const withScope: Resource[] = (await getAs(['post:browse', scope], path))[resource];
           const withoutScope: Resource[] = (await getAs(['post:browse'], path))[resource];
@@ -129,7 +129,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
                 );
                 assert.deepEqual(item.tiers, withoutPriceIds, `${item.id} tiers`);
               } else if (field === 'authors' || field === 'primary_author') {
-                // An app reads a staff user as the public author record, so compare who they are
+                // An app receives a staff user as the public author record, so compare only ids
                 const ids = (users: unknown) =>
                   [users].flat().map((user) => (user as Resource | null)?.id);
                 assert.deepEqual(ids(item[field]), ids(ownerItem[field]), `${item.id} ${field}`);
@@ -172,7 +172,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     assert(body.posts.some((post: { sentiment: number }) => post.sentiment > 0));
   });
 
-  it('returns an app that a post went out as an email, and how sending went with post:read_stats', async function () {
+  it("returns an email's id, post_id and status to any app, and its counts only with post:read_stats", async function () {
     const path = `posts/${fixtureManager.get('emails', 0).post_id}/?include=email`;
     const [owner] = (await getAsOwner(path)).posts;
     const [post] = (await getAs(['post:read'], path)).posts;
@@ -194,7 +194,7 @@ describe.skipIf(!isBetterAuth)('What an app reads depends on its scopes', functi
     assert.equal(withStats.email_subject, owner.email_subject);
   });
 
-  it("returns a newsletter's member counts only to an app holding post:read_stats", async function () {
+  it("returns a newsletter's member counts only to an app with post:read_stats", async function () {
     const path = `newsletters/?include=${newsletters.INCLUDES}`;
     const withoutScope = (await getAs(['newsletter:browse'], path)).newsletters;
     const withScope = (await getAs(['newsletter:browse', 'post:read_stats'], path)).newsletters;

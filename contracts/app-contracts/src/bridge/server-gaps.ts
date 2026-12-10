@@ -161,10 +161,11 @@ function newsletterIncludes(request: AppRequest) {
  */
 export type FieldScopes = Readonly<Record<string, AppPermissionKey | null>>;
 
-// A post names each tag, author, tier and newsletter it holds, and says whether it went out as an
-// email, so including them needs no scope: Ghost gives the rest of each only to an app holding
-// `read` on its resource, and an email's counts only with `post:read_stats`. `authors.roles` and
-// `post_revisions.author` aren't listed, so apps can't include them.
+// Including a post's tags, authors, tiers or newsletter needs no scope: without `read` on the
+// related resource, Ghost returns only its `id`, `name` and `slug`. Including `email` needs none
+// either: Ghost returns its `id`, `post_id` and `status`, and its counts only with
+// `post:read_stats`. `authors.roles` and `post_revisions.author` aren't listed, so apps can't
+// include them.
 export const POST_FIELD_SCOPES: FieldScopes = {
   tags: null,
   authors: null,

@@ -35,7 +35,7 @@ describe('Post fields in Admin API responses', function () {
     );
     await agent.loginAsOwner();
 
-    // No fixture sends a post with a newsletter, marks a post sent or limits one to tiers
+    // No fixture has a post with a newsletter, a sent post or a post limited to tiers
     await addNewsletterAndTier(agent, fixtureManager.get('posts', 0).id);
     await models.Base.knex('posts')
       .where({ id: fixtureManager.get('emails', 0).post_id })

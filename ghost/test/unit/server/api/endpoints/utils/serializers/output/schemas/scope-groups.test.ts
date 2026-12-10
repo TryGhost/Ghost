@@ -131,7 +131,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
   describe('a post', function () {
     const identifying = ['id', 'name', 'slug'];
 
-    it('names its tags, users, tiers and newsletter with the post, and gives the rest with read on each', function () {
+    it('returns only the id, name and slug of its tags, users, tiers and newsletter, and the rest with read on each', function () {
       for (const [name, read, full] of [
         ['tags', 'tag:read', tags.recordFor(tags.INCLUDES)],
         ['primary_tag', 'tag:read', tags.recordFor(tags.INCLUDES)],
@@ -151,7 +151,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert(revisionAuthor(holding('post:browse', 'user:read')).includes('bio'));
     });
 
-    it("gives a staff user's private details on a post only with user:read as well as user:read_private", function () {
+    it("returns a staff user's private details on a post only with both user:read and user:read_private", function () {
       const author = (reader: Reader) => relation(reader, 'authors');
 
       assert.deepEqual(author(holding('post:browse', 'user:read_private')), identifying);
@@ -163,7 +163,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       );
     });
 
-    it("gives a newsletter's member counts on a post with post:read_stats alone", function () {
+    it("returns a newsletter's member counts on a post with post:read_stats alone", function () {
       const newsletter = postSchema(holding('post:read_stats')).shape.newsletter as z.ZodNullable;
       const record = newsletter.unwrap() as z.ZodObject;
 
@@ -171,7 +171,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert.deepEqual(keysOf(record.shape.count), ['active_members', 'members']);
     });
 
-    it("gives a post's member stats only with post:read_stats", function () {
+    it("returns a post's member stats only with post:read_stats", function () {
       const stats = (reader: Reader) =>
         ['count', 'sentiment'].filter((field) => Object.hasOwn(postSchema(reader).shape, field));
 
@@ -179,7 +179,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert.deepEqual(stats(holding('post:browse', 'post:read_stats')), ['count', 'sentiment']);
     });
 
-    it('holds every relation whole for staff and the Content API, as before', function () {
+    it('returns every relation in full to staff and the Content API', function () {
       for (const [name, full] of [
         ['tags', tags.recordFor(tags.INCLUDES)],
         ['authors', users.recordFor(users.INCLUDES)],
@@ -206,7 +206,7 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
     });
   });
 
-  it("merges a group under a resource's read key into the rest of its record, never replacing it", function () {
+  it("merges a group already under a relation's read scope with the rest of its record", function () {
     const always = z.strictObject({
       id: z.string(),
       name: z.string(),

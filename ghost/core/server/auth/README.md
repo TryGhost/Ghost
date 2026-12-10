@@ -69,7 +69,7 @@ check `user:read_private` instead, wherever a user appears, and
 | The posts CSV export            | `post:browse`              | `post:export`       |
 | Bulk delete of posts or pages   | `post:destroy`             | `post:bulk_destroy` |
 | A user on the users endpoints   | The route's own            | `user:read_private` |
-| A user a post holds             | `user:read`                | `user:read_private` |
+| A user on a post                | `user:read`                | `user:read_private` |
 
 Roles hold permissions only, so a staff user, or an integration with no
 scopes, needs only the route's permission; a scoped principal, such as an app,
@@ -81,12 +81,13 @@ scope but a permission of their own, `stat:browse`, as they are about the site
 rather than its posts.
 
 A staff user's email, status, last seen, roles and notification settings are
-private details, so the response schemas give them only to a reader holding
-`user:read_private`, and on a post only with `user:read` as well. Any other
-reader receives the user as the Content API's public author, or on a post
-without `user:read`, as its `id`, `name` and `slug`. Staff sessions, staff
-tokens and integration keys have unlimited scopes, so they hold it. It is not
-in the app scope registry, so no app can.
+private details. The response schemas return them only to a reader with
+`user:read_private`. For a user on a post, the reader needs `user:read` as
+well. Any other reader receives the Content API's public author record. For a
+user on a post, a reader without `user:read` receives only the user's `id`,
+`name` and `slug`. Staff sessions, staff tokens and integration keys have
+unlimited scopes, so they have `user:read_private`. It is not in the app scope
+registry, so no app can have it.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.
