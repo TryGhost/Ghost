@@ -262,9 +262,7 @@ export default class App extends React.Component {
         }
         if (page === 'giftRedemption' && pageData?.token) {
           const redemptionRequest = this.startGiftRedemptionRequest(pageData.token);
-          const giftLinkData = await this.fetchGiftRedemptionData({
-            token: pageData.token,
-          });
+          const giftLinkData = await this.fetchGiftRedemptionData(redemptionRequest);
 
           if (!this.isCurrentGiftRedemptionRequest(redemptionRequest)) {
             return;
@@ -312,6 +310,7 @@ export default class App extends React.Component {
     return {
       requestId: this._redemptionRequestId,
       token,
+      hash: window.location.hash,
     };
   }
 
@@ -320,8 +319,12 @@ export default class App extends React.Component {
     this.currentRedemptionToken = null;
   }
 
-  isCurrentGiftRedemptionRequest({ requestId, token }) {
-    return this._redemptionRequestId === requestId && this.currentRedemptionToken === token;
+  isCurrentGiftRedemptionRequest({ requestId, token, hash }) {
+    return (
+      this._redemptionRequestId === requestId &&
+      this.currentRedemptionToken === token &&
+      window.location.hash === hash
+    );
   }
 
   /** Initialize portal setup on load, fetch data and setup state*/
@@ -425,6 +428,7 @@ export default class App extends React.Component {
       fetchMemberCustomFields({ api: this.GhostApi, member }),
     ]);
     while (
+      linkData?.staleGiftRedemptionRequest ||
       linkData?.staleGiftManageRequest ||
       (linkHash !== window.location.hash &&
         (isManageLink || isGiftManageHash(window.location.hash)))
@@ -432,9 +436,7 @@ export default class App extends React.Component {
       isManageLink = isGiftManageHash(window.location.hash);
       linkData = await readLinkData();
     }
-    const { site: linkSiteData, ...restLinkData } = linkData?.staleGiftRedemptionRequest
-      ? {}
-      : linkData;
+    const { site: linkSiteData, ...restLinkData } = linkData;
     const { site: previewSiteData, ...restPreviewData } = this.fetchPreviewData();
     const { site: notificationSiteData, ...restNotificationData } = this.fetchNotificationData();
     const page = '';
@@ -679,7 +681,8 @@ export default class App extends React.Component {
   }
 
   /** Fetch state from Portal Links */
-  async fetchGiftRedemptionData({ token }) {
+  async fetchGiftRedemptionData(request) {
+    const { token } = request;
     try {
       const response = await this.GhostApi.gift.fetchRedemptionData({ token });
 
@@ -693,6 +696,10 @@ export default class App extends React.Component {
         },
       };
     } catch (error) {
+      // The link in the address bar may no longer be this one.
+      if (!this.isCurrentGiftRedemptionRequest(request)) {
+        return staleGiftRedemptionRequestResult;
+      }
       removePortalLinkFromUrl();
 
       const notification = createNotification({
@@ -938,9 +945,7 @@ export default class App extends React.Component {
 
       preloadGiftCardTextures(site.url);
       const redemptionRequest = this.startGiftRedemptionRequest(decodedToken);
-      const giftLinkData = await this.fetchGiftRedemptionData({
-        token: decodedToken,
-      });
+      const giftLinkData = await this.fetchGiftRedemptionData(redemptionRequest);
 
       if (!this.isCurrentGiftRedemptionRequest(redemptionRequest)) {
         return staleGiftRedemptionRequestResult;
