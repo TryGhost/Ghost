@@ -1,4 +1,4 @@
-const { ValidationError, VersionMismatchError } = require('@tryghost/errors');
+const { InternalServerError, ValidationError, VersionMismatchError } = require('@tryghost/errors');
 const debug = require('@tryghost/debug')('stripe');
 const ghostConfig = require('../../../shared/config');
 const stripe = require('stripe');
@@ -22,6 +22,7 @@ const {
   StripeSetupIntent,
   StripeSubscription,
   SubscriptionReference,
+  ChangedSubscription,
   readResponse,
   removeEmailAddresses,
 } = require('./stripe-api-responses');
@@ -1304,6 +1305,68 @@ module.exports = class StripeAPI {
   }
 
   /**
+   * Changes the price of a member's subscription while the member is there to pay for it, ending
+   * its trial if `endTrial`, and reactivating it if it's set to cancel at period end.
+   *
+   * Stripe charges the difference straight away. The change is made as a pending update, so it
+   * waits on that charge rather than being made unpaid: when the member's bank asks them to
+   * authenticate the payment (3D Secure), or declines it, the subscription stays on its price and
+   * Stripe returns the payment intent the member can complete it with. Stripe makes the change once
+   * the invoice is paid, sending `customer.subscription.updated`, and discards it, voiding the
+   * invoice, if it isn't paid within 23 hours. Made unpaid, as Stripe makes a change by default,
+   * the subscription would go past due and be canceled once Stripe stopped retrying.
+   *
+   * The trial is ended in the same update because a later `trial_end` discards a pending update.
+   *
+   * @param {string} subscriptionId
+   * @param {string} itemId - The subscription item whose price changes
+   * @param {string} price - The ID of the new price
+   * @param {object} options
+   * @param {boolean} options.endTrial
+   *
+   * @returns {Promise<{subscription: import('./stripe-api-responses').SubscriptionReference, pendingPayment: PendingPayment | null}>}
+   * The payment is the one the change waits on, with what Stripe.js needs to confirm it, or null
+   * once the change is made.
+   *
+   * @typedef {object} PendingPayment
+   * @property {string} status - The payment intent's, such as `requires_action` when the member's bank
+   * asks them to authenticate it, or `requires_payment_method` when it was declined
+   * @property {string} clientSecret - The payment intent's client secret
+   * @property {string} publicKey - The publishable key to confirm it with
+   */
+  async changeSubscriptionPrice(subscriptionId, itemId, price, { endTrial }) {
+    await this._rateLimitBucket.throttle();
+    const subscription = readResponse(
+      ChangedSubscription,
+      await this._stripe.subscriptions.update(subscriptionId, {
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'pending_if_incomplete',
+        items: [{ id: itemId, price }],
+        ...(endTrial ? { trial_end: 'now' } : {}),
+        cancel_at_period_end: false,
+        metadata: { cancellation_reason: null },
+        expand: ['latest_invoice.payment_intent'],
+      }),
+      `subscription ${subscriptionId}`,
+    );
+    const paymentIntent = subscription.latest_invoice?.payment_intent;
+    if (!subscription.pending_update) {
+      return { subscription, pendingPayment: null };
+    }
+    if (!paymentIntent) {
+      throw new InternalServerError({
+        message: 'Stripe left a change of plan pending without a payment to complete it',
+        context: `subscription ${subscriptionId}`,
+      });
+    }
+    const { status, client_secret: clientSecret } = paymentIntent;
+    return {
+      subscription,
+      pendingPayment: { status, clientSecret, publicKey: this.getPublicKey() },
+    };
+  }
+
+  /**
    * Create a new Stripe Subscription for a Customer by ID and Price ID.
    *
    * @param {string} customer - The ID of the Customer to create the subscription for
@@ -1384,21 +1447,6 @@ module.exports = class StripeAPI {
       default_payment_method: paymentMethod,
     });
     return readResponse(SubscriptionReference, updated, `subscription ${subscription}`);
-  }
-
-  /**
-   * Cancel the trial for a Stripe Subscription by ID.
-   *
-   * @param {string} id - The ID of the subscription to cancel the trial for
-   *
-   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
-   */
-  async cancelSubscriptionTrial(id) {
-    await this._rateLimitBucket.throttle();
-    const subscription = await this._stripe.subscriptions.update(id, {
-      trial_end: 'now',
-    });
-    return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**

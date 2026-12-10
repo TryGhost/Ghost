@@ -6,6 +6,7 @@ import {
   member as FixtureMember,
 } from './utils/test-fixtures';
 import setupGhostApi from '../src/utils/api.js';
+import { getMemberData, getSubscriptionData } from '../src/utils/fixtures-generator';
 
 const offerSetup = async ({ site, member = null, offer }) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
@@ -681,5 +682,100 @@ describe('Logged-in complimentary member', () => {
         cadence: 'year',
       });
     });
+  });
+});
+
+describe('Logged-in paid member', () => {
+  afterEach(() => {
+    window.location.hash = '';
+    delete window.Stripe;
+  });
+
+  // When a member changes plan, Stripe charges the difference straight away. If the member's bank
+  // requires Strong Customer Authentication (3D Secure), Ghost makes the change wait on that
+  // payment and answers with it, rather than making the change unpaid, which left the subscription
+  // past due until Stripe canceled it. Portal has the member authenticate the payment with Stripe.js,
+  // and the plan changes once Stripe tells the site it's paid.
+  const site = FixtureSite.multipleTiers.onlyPaidPlans;
+  const [bronze, silver] = site.products.filter((p) => p.type === 'paid');
+  const pendingPayment = {
+    status: 'requires_action',
+    clientSecret: 'pi_123_secret_456',
+    publicKey: 'pk_test_123',
+  };
+  const memberOn = (tier) =>
+    getMemberData({
+      paid: true,
+      status: 'paid',
+      subscriptions: [
+        getSubscriptionData({
+          id: 'sub_sca',
+          status: 'active',
+          interval: 'month',
+          amount: tier.monthlyPrice.amount,
+          currency: tier.monthlyPrice.currency,
+          priceId: tier.monthlyPrice.id,
+          tier,
+          offer: null,
+        }),
+      ],
+    });
+
+  /**
+   * A member on Bronze who changes to Silver monthly, whose bank asks them to authenticate the
+   * payment, with Stripe.js reporting the payment intent `settledAs` once they've done so.
+   */
+  async function changingToSilver({ settledAs }) {
+    const stripe = {
+      confirmCardPayment: vi.fn(() => Promise.resolve({ paymentIntent: { status: settledAs } })),
+      retrievePaymentIntent: vi.fn(() => Promise.resolve({ paymentIntent: { status: settledAs } })),
+    };
+    window.Stripe = vi.fn(() => stripe);
+
+    window.location.hash = '#/portal/account/plans';
+    const { ghostApi, findByTitle } = await multiTierSetup({ site, member: memberOn(bronze) });
+    ghostApi.member.updateSubscription = vi.fn(() => Promise.resolve(pendingPayment));
+    // Once paid, Stripe tells the site and the member is on Silver.
+    ghostApi.member.sessionData = vi.fn(() => Promise.resolve(memberOn(silver)));
+
+    const popupFrame = await findByTitle(/portal-popup/i);
+    const popup = within(popupFrame.contentDocument);
+    await popup.findByText('Change plan');
+    fireEvent.click(await popup.findByText('Monthly'));
+    // The tiers the member can change to, Bronze being the plan they're on.
+    const silverCard = popup.getByText(silver.name).closest('.gh-portal-product-card');
+    fireEvent.click(within(silverCard).getByRole('button', { name: 'Choose' }));
+    fireEvent.click(await popup.findByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => {
+      expect(ghostApi.member.updateSubscription).toHaveBeenCalledWith(
+        expect.objectContaining({ subscriptionId: 'sub_sca', tierId: silver.id, cadence: 'month' }),
+      );
+    });
+    return { ghostApi, popup, stripe };
+  }
+
+  test('authenticates the payment the change waits on, and is told once the plan has changed', async () => {
+    const { ghostApi, popup, stripe } = await changingToSilver({ settledAs: 'succeeded' });
+
+    expect(await popup.findByText('Subscription plan updated successfully')).toBeInTheDocument();
+    expect(window.Stripe).toHaveBeenCalledWith(pendingPayment.publicKey);
+    expect(stripe.confirmCardPayment).toHaveBeenCalledWith(pendingPayment.clientSecret);
+    expect(ghostApi.member.sessionData).toHaveBeenCalled();
+  });
+
+  test('is told their plan has not changed when they do not complete the payment', async () => {
+    const { ghostApi, popup, stripe } = await changingToSilver({
+      settledAs: 'requires_payment_method',
+    });
+
+    expect(
+      await popup.findByText(
+        "We couldn't take the payment for your new plan, so your plan hasn't changed. Please try again, or update your billing info.",
+      ),
+    ).toBeInTheDocument();
+    expect(stripe.confirmCardPayment).toHaveBeenCalledWith(pendingPayment.clientSecret);
+    expect(popup.queryByText('Subscription plan updated successfully')).not.toBeInTheDocument();
+    expect(ghostApi.member.sessionData).not.toHaveBeenCalled();
   });
 });

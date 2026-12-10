@@ -587,21 +587,22 @@ describe('StripeAPI', function () {
     });
   });
 
-  describe('cancelSubscriptionTrial', function () {
-    const mockSubscription = {
-      id: 'sub_123',
-      customer: 'cus_123',
-      status: 'active',
-    };
+  describe('changeSubscriptionPrice', function () {
+    /** Stripe's answer to the change, with `fields` set on the subscription. */
+    function answered(fields) {
+      return { id: 'sub_123', customer: 'cus_123', status: 'active', ...fields };
+    }
+
     beforeEach(function () {
       mockStripe = {
         subscriptions: {
-          update: sinon.stub().resolves(mockSubscription),
+          update: sinon.stub(),
         },
       };
       sinon.stub(stripe, 'Stripe').returns(mockStripe);
       api.configure({
         secretKey: '',
+        publicKey: 'pk_test_123',
       });
     });
 
@@ -609,15 +610,85 @@ describe('StripeAPI', function () {
       sinon.restore();
     });
 
-    it('cancels a subscription trial', async function () {
-      const result = await api.cancelSubscriptionTrial(mockSubscription.id);
+    it('makes the change wait on its payment, reactivating the subscription', async function () {
+      mockStripe.subscriptions.update.resolves(answered({ pending_update: null }));
+
+      await api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: false });
+
+      sinon.assert.calledOnceWithExactly(mockStripe.subscriptions.update, 'sub_123', {
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'pending_if_incomplete',
+        items: [{ id: 'si_123', price: 'price_new' }],
+        cancel_at_period_end: false,
+        metadata: { cancellation_reason: null },
+        expand: ['latest_invoice.payment_intent'],
+      });
+    });
+
+    it('ends the trial in the same update, as a later one discards a pending change', async function () {
+      mockStripe.subscriptions.update.resolves(answered({ pending_update: null }));
+
+      await api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: true });
 
       sinon.assert.calledOnce(mockStripe.subscriptions.update);
+      assert.equal(mockStripe.subscriptions.update.args[0][1].trial_end, 'now');
+    });
 
-      assert.equal(mockStripe.subscriptions.update.args[0][0], mockSubscription.id);
-      assert.deepEqual(mockStripe.subscriptions.update.args[0][1], { trial_end: 'now' });
+    it('reports no payment to complete once the change is made', async function () {
+      mockStripe.subscriptions.update.resolves(
+        answered({
+          pending_update: null,
+          latest_invoice: { payment_intent: { status: 'succeeded', client_secret: 'pi_secret' } },
+        }),
+      );
 
-      assert.deepEqual(result, mockSubscription);
+      const { pendingPayment } = await api.changeSubscriptionPrice(
+        'sub_123',
+        'si_123',
+        'price_new',
+        {
+          endTrial: false,
+        },
+      );
+
+      assert.equal(pendingPayment, null);
+    });
+
+    it('reports the payment a pending change waits on, with the key to confirm it', async function () {
+      mockStripe.subscriptions.update.resolves(
+        answered({
+          pending_update: { expires_at: 1 },
+          latest_invoice: {
+            payment_intent: { status: 'requires_action', client_secret: 'pi_secret' },
+          },
+        }),
+      );
+
+      const { pendingPayment } = await api.changeSubscriptionPrice(
+        'sub_123',
+        'si_123',
+        'price_new',
+        {
+          endTrial: false,
+        },
+      );
+
+      assert.deepEqual(pendingPayment, {
+        status: 'requires_action',
+        clientSecret: 'pi_secret',
+        publicKey: 'pk_test_123',
+      });
+    });
+
+    it('fails when Stripe leaves a change pending without a payment to complete it', async function () {
+      mockStripe.subscriptions.update.resolves(
+        answered({ pending_update: { expires_at: 1 }, latest_invoice: { payment_intent: null } }),
+      );
+
+      await assert.rejects(
+        api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: false }),
+        { message: 'Stripe left a change of plan pending without a payment to complete it' },
+      );
     });
   });
 

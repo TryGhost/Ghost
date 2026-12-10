@@ -328,6 +328,7 @@
     "View plans": "Vedi piani",
     "We couldn't deliver your gift": "",
     "We couldn't deliver your gift to {recipientEmail}. Send them the gift link below so they can redeem it.": "",
+    "We couldn't take the payment for your new plan, so your plan hasn't changed. Please try again, or update your billing info.": "",
     "We couldn't unsubscribe you as the email address was not found. Please contact the site owner.": "Non è stato possibile disiscriverti poiché l'indirizzo email non è stato trovato. Si prega di contattare il proprietario del sito.",
     "We emailed it to {recipientEmail} on {sentDate}.": "",
     "We'd hate to see you leave. How about a special offer to stay?": "Ci dispiacerebbe vederti andare via. Che ne dici di un’offerta speciale per restare?",

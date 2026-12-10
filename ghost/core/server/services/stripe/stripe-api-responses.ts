@@ -240,6 +240,24 @@ export const SubscriptionReference = z
 export type SubscriptionReference = z.output<typeof SubscriptionReference>;
 
 /**
+ * A subscription as Stripe returns it after a member changes its price with a pending update (see
+ * `StripeAPI.changeSubscriptionPrice`), with its latest invoice's payment intent expanded. Stripe
+ * sets `pending_update` while the change waits on that invoice being paid, such as when the
+ * member's bank asks them to authenticate the payment, and leaves it null once the change is made.
+ */
+export const ChangedSubscription = SubscriptionReference.extend({
+  pending_update: z.object({}).loose().nullish(),
+  latest_invoice: z
+    .object({
+      payment_intent: z.object({ status: z.string(), client_secret: z.string() }).loose().nullish(),
+    })
+    .loose()
+    .nullish(),
+}).loose();
+
+export type ChangedSubscription = z.output<typeof ChangedSubscription>;
+
+/**
  * A setup intent from a checkout that saves a member's new card: the card, and the Stripe customer
  * Ghost created the checkout for. Setup intents from older Ghost versions also name the
  * subscription to put the card on. Both are Ghost's own metadata, which a setup intent Ghost

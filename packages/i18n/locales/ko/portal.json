@@ -326,6 +326,7 @@
     "View plans": "플랜 보기",
     "We couldn't deliver your gift": "",
     "We couldn't deliver your gift to {recipientEmail}. Send them the gift link below so they can redeem it.": "",
+    "We couldn't take the payment for your new plan, so your plan hasn't changed. Please try again, or update your billing info.": "",
     "We couldn't unsubscribe you as the email address was not found. Please contact the site owner.": "이메일 주소를 찾을 수 없어 구독을 취소할 수 없어요. 사이트 관리자에게 문의해 주세요.",
     "We emailed it to {recipientEmail} on {sentDate}.": "",
     "We'd hate to see you leave. How about a special offer to stay?": "떠나신다니 아쉬워요. 계속 함께하실 수 있도록 특별 혜택은 어떠세요?",
