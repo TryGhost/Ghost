@@ -24,6 +24,7 @@ const MANIFEST_URL = 'https://podcast.example.com/ghost-app.json';
 const RULES: ManifestRules = {
   ghostUrls: ['https://site.example.com', 'https://site.example.com/ghost/'],
   allowLocalhost: false,
+  ghostVersion: '7.0',
 };
 
 let keys: TestAppKeys;

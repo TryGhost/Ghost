@@ -4,6 +4,7 @@ import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import nock from 'nock';
 import sinon from 'sinon';
+import ghostVersion from '@tryghost/version';
 import { CHALLENGE_PATH, thumbprintOf } from '@tryghost/app-contracts/identity';
 import {
   answerTestChallenge,
@@ -270,6 +271,31 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal(installed.revision, 0);
     });
 
+    it('installs a manifest written for a later Ghost, storing only what it knows', async function () {
+      const later = {
+        author: { name: 'Example Audio', url: 'https://example.com', avatar: '/me.png' },
+        surfaces: [
+          { type: 'post_sidebar', url: '/sidebar' },
+          { type: 'admin_page', url: '/admin', label: 'Podcast' },
+        ],
+        scopes: ['post:read'],
+        optional_scopes: ['post:edit', 'comment:moderate'],
+        events: ['post.published'],
+      };
+      const installation = await install(later);
+
+      const [stored] = await manifestRows();
+      assert.deepEqual(JSON.parse(stored.manifest), {
+        ...installation.manifest,
+        author: { name: 'Example Audio', url: 'https://example.com/' },
+        surfaces: [{ type: 'admin_page', url: `${MANIFEST_HOST}/admin` }],
+        scopes: ['post:read'],
+      });
+      for (const field of ['optional_scopes', 'events']) {
+        assert.equal(field in installation.manifest, false, field);
+      }
+    });
+
     it('refuses a second installation of an app that is already installed', async function () {
       await install();
       await assert.rejects(install(), { errorType: 'ConflictError' });
@@ -455,6 +481,26 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       );
     });
 
+    it('refuses an app that needs a later Ghost, naming the version', async function () {
+      serve(manifest({ min_ghost_version: '99.0', scopes: ['comment:moderate'] }));
+
+      const error = await preview(MANIFEST_URL, 422);
+
+      assert.equal(error.code, 'APP_GHOST_TOO_OLD');
+      assert.equal(
+        error.context,
+        `This app needs Ghost 99.0 or later. This site runs Ghost ${ghostVersion.safe}.`,
+      );
+    });
+
+    it('accepts an app that runs on the Ghost the site runs', async function () {
+      serve(manifest({ min_ghost_version: ghostVersion.safe }));
+
+      const result = await preview();
+
+      assert.equal(result.manifest.min_ghost_version, ghostVersion.safe);
+    });
+
     // Every path in a manifest is on the manifest's origin, so this keeps the whole app off
     // Ghost's host, where browsers would send it Ghost's cookies whatever the port.
     it('refuses a manifest URL on the site’s own host, on any port, before fetching anything', async function () {
@@ -544,6 +590,19 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal((await models.Base.knex('app_installations')).length, 0);
       assert.equal((await manifestRows()).length, 0);
       assert.equal((await actions()).length, 0);
+    });
+
+    it('refuses an app that needs a later Ghost, and stores nothing', async function () {
+      serve(manifest());
+      const { digest } = await preview();
+      serve(manifest({ min_ghost_version: '99.0' }));
+
+      const { body } = await confirm(digest, 422);
+
+      assert.equal(body.errors[0].code, 'APP_GHOST_TOO_OLD');
+      assert.match(body.errors[0].context, /^This app needs Ghost 99\.0 or later\./);
+      assert.equal((await models.Base.knex('app_installations')).length, 0);
+      assert.equal((await manifestRows()).length, 0);
     });
 
     it('refuses to install an app that is already installed', async function () {
@@ -1440,6 +1499,30 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal((await manifestRows()).length, 1);
       assert.equal((await installationRow(installed.id)).revision, 0);
       assert.match(body.errors[0].context, /^accent_color: /);
+    });
+
+    it('fails as unavailable once the app needs a later Ghost, saying which, changing nothing', async function () {
+      const installed = await install();
+      serve(manifest({ min_ghost_version: '99.0' }));
+
+      const { body } = await start(installed.id, 409);
+
+      assert.equal(body.errors[0].code, 'APP_GHOST_TOO_OLD');
+      assert.equal(body.errors[0].message, 'This app needs Ghost 99.0 or later.');
+      assert.equal(body.errors[0].context, `This site runs Ghost ${ghostVersion.safe}.`);
+      assert.equal((await manifestRows()).length, 1);
+      assert.equal((await installationRow(installed.id)).revision, 0);
+    });
+
+    it('changes nothing when the app adds only fields Ghost doesn’t know', async function () {
+      const installed = await install();
+      serve(manifest({ events: ['post.published'], optional_scopes: ['comment:moderate'] }));
+
+      const { body } = await start(installed.id);
+
+      assert.equal(body.app_sessions[0].installation.status, 'active');
+      assert.equal((await manifestRows()).length, 1);
+      assert.equal((await installationRow(installed.id)).revision, 0);
     });
 
     it('fails with its own code when the manifest URL serves another app, saying why', async function () {

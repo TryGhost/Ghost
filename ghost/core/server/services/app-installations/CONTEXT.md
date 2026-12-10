@@ -213,13 +213,16 @@ an app session starts, with the challenge to its origin sent at the same time,
 running the identity check, and storing what changed. The icon is only fetched
 when a new version is stored, so a stored copy never changes. Every new version
 gets a fresh copy, so an app can change its icon with a silent change or a
-resume. A manifest that can't be loaded, fails the identity check, or is for
-another app, or a new version's icon that can't be loaded, makes the app
-unavailable: the session fails with that failure's own code and the manifest
-isn't stored, so the app opens again once it's fixed. When Ghost can't confirm
-the app is the one installed, or finds another app, it also ends the sessions
-already open, though the app stays active.
-An app that can't be reached, or serves a manifest Ghost can't use, ends none.
+resume. A manifest that can't be loaded, needs a later Ghost than the site
+runs, fails the identity check, or is for another app, or a new version's icon
+that can't be loaded, makes the app unavailable: the session fails with that
+failure's own code and the manifest isn't stored, so the app opens again once
+it's fixed. When Ghost can't confirm the app is the one installed, or finds
+another app, it also ends the sessions already open, though the app stays
+active. An app that can't be reached, serves a manifest Ghost can't use, or
+needs a later Ghost, ends none. Fields Ghost doesn't know are never stored, so
+they never change anything. Once an upgraded Ghost knows a field an app already
+declared, the re-check finds it as a change against the approved manifest.
 _Avoid_: refresh, sync, poll
 
 **Silent change**:

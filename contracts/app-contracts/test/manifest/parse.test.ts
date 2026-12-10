@@ -7,7 +7,6 @@ import {
   formatManifestErrors,
   parseManifest,
   parseManifestUrl,
-  type ParseManifestOptions,
 } from '../../src/manifest/index.ts';
 import {
   BACKEND_KEY,
@@ -127,7 +126,7 @@ describe('parseManifest', () => {
 });
 
 describe('parseManifestUrl', () => {
-  type UrlRules = Omit<ParseManifestOptions, 'manifestUrl'>;
+  type UrlRules = Parameters<typeof parseManifestUrl>[1];
 
   function manifestUrlOf(input: string, rules: UrlRules = options) {
     const result = parseManifestUrl(input, rules);

@@ -12,17 +12,24 @@ describe('shape', () => {
     expect(errorsOf([manifest()])).toHaveLength(1);
   });
 
-  it('rejects unknown fields at every level', () => {
-    expect(errorsOf(manifest({ allowed_origins: ['https://podcast.example.com'] }))).toEqual([
-      { path: '', message: expect.stringContaining('allowed_origins') },
+  it('leaves out fields Ghost doesn’t know, at every level', () => {
+    const parsed = manifestOf(
+      manifest({
+        events: [{ type: 'post.published' }],
+        optional_scopes: ['post:edit', 'comment:moderate'],
+        author: { name: 'Example Audio', url: 'https://example.com', avatar: '/me.png' },
+        icon: { url: '/icon.svg', dark_url: '/icon-dark.svg' },
+        surfaces: [{ type: 'admin_page', url: '/admin', label: 'Podcast' }],
+      }),
+    );
+    expect(parsed).toEqual(manifestOf(manifest()));
+    expect(JSON.stringify(storedOf(parsed))).toBe(JSON.stringify(storedOf(manifestOf(manifest()))));
+  });
+
+  it('still checks the fields Ghost knows alongside ones it doesn’t', () => {
+    expect(errorsOf(manifest({ events: [], accent_color: 'red' }))).toEqual([
+      { path: 'accent_color', message: expect.stringContaining('hex colour') },
     ]);
-    expect(
-      errorsOf(
-        manifest({
-          surfaces: [{ type: 'admin_page', url: '/admin', label: 'Podcast' }],
-        }),
-      ),
-    ).toEqual([{ path: 'surfaces[0]', message: expect.stringContaining('label') }]);
   });
 
   it('reports every problem, each with its path', () => {
@@ -383,7 +390,13 @@ describe('AppManifestSchema', () => {
     const stored = storedOf(parsed);
     expect(AppManifestSchema.safeParse({ ...stored, id: 'Podcast' }).success).toBe(false);
     expect(AppManifestSchema.safeParse({ ...stored, icon: {} }).success).toBe(false);
-    expect(AppManifestSchema.safeParse({ ...stored, extra: true }).success).toBe(false);
+  });
+
+  it('reads back a manifest stored with a field it doesn’t know, without it', () => {
+    const stored = storedOf(manifestOf(manifest()));
+    expect(AppManifestSchema.parse({ ...stored, events: [] })).toEqual(
+      AppManifestSchema.parse(stored),
+    );
   });
 });
 
@@ -435,21 +448,6 @@ describe('scopes', () => {
     expect(errorsOf(withScopes(['post:read', 'post:read', 'post:publish']))).toEqual([
       { path: 'scopes[2]', message: expect.stringContaining('permission key Ghost knows') },
       { path: 'scopes[1]', message: 'Expected post:read only once' },
-    ]);
-  });
-
-  it('refuses optional scopes until Ghost supports them', () => {
-    expect(errorsOf(manifest({ optional_scopes: ['post:edit'] }))).toEqual([
-      { path: '', message: 'Optional scopes aren’t supported yet' },
-    ]);
-  });
-
-  it('still names any other unknown field alongside optional scopes', () => {
-    expect(errorsOf(manifest({ optional_scopes: ['post:edit'], permissions: [] }))).toEqual([
-      {
-        path: '',
-        message: 'Optional scopes aren’t supported yet. Unrecognized key: "permissions"',
-      },
     ]);
   });
 
