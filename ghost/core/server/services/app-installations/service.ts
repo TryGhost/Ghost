@@ -557,6 +557,12 @@ export class AppInstallationsService {
       if (now && sameUrl(now.manifest_url, manifestUrl)) {
         return now.id;
       }
+      // The new app's icon couldn't be copied, so it can't be installed yet. As above, the app
+      // that filled the slot keeps running, and an empty slot is tried again next session.
+      if (filled && err instanceof errors.ValidationError) {
+        this.logging.error(unavailable(err));
+        return filled.id;
+      }
       throw err;
     }
   }

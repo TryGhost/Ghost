@@ -348,6 +348,59 @@ describe.skipIf(!isBetterAuth)('System slots Admin API', function () {
       assert.equal(rows[0].slot, 'marketplace');
     });
 
+    it('keeps opening the slot’s app when another app the config names has an icon that won’t load', async function () {
+      configure(MARKETPLACE_URL);
+      serve(manifest());
+      await fillSlots();
+      const [filled] = await installations();
+      const otherKeys = await generateTestAppKeys();
+      configure(MOVED_URL);
+      serve(
+        manifest({ id: 'com.example.directory', icon: { url: '/icon.svg' } }, otherKeys),
+        MOVED_URL,
+        otherKeys,
+      );
+      nock(new URL(MOVED_URL).origin).get('/icon.svg').reply(404);
+      // The re-check of the app that keeps running.
+      serve(manifest());
+      const error = sinon.stub(logging, 'error');
+
+      const { body } = await startMarketplace();
+      await rechecked();
+
+      assert.equal(body.app_sessions[0].installation.id, filled.id);
+      sinon.assert.calledOnce(error);
+      const rows = await installations();
+      assert.deepEqual(
+        rows.map(({ id, status, slot }: Record<string, unknown>) => [id, status, slot]),
+        [[filled.id, 'active', 'marketplace']],
+      );
+    });
+
+    it('keeps opening the slot’s app when it moves to a URL whose icon won’t load', async function () {
+      configure(MARKETPLACE_URL);
+      serve(manifest());
+      await fillSlots();
+      const [filled] = await installations();
+      configure(MOVED_URL);
+      serve(manifest({ icon: { url: '/icon.svg' } }), MOVED_URL);
+      nock(new URL(MOVED_URL).origin).get('/icon.svg').reply(404);
+      // The re-check of the app that keeps running.
+      serve(manifest());
+      const error = sinon.stub(logging, 'error');
+
+      const { body } = await startMarketplace();
+      await rechecked();
+
+      assert.equal(body.app_sessions[0].installation.id, filled.id);
+      sinon.assert.calledOnce(error);
+      const rows = await installations();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].manifest_id, filled.manifest_id);
+      assert.equal(rows[0].status, 'active');
+      assert.equal(rows[0].slot, 'marketplace');
+    });
+
     it('refuses a slot that doesn’t exist', async function () {
       await agent.post('apps/slots/anything/sessions/').expectStatus(422);
     });
