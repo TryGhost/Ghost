@@ -80,6 +80,7 @@ function granted(principal: Principal): ReadonlySet<Capability> {
     case 'internal':
       return ALL;
     case 'anonymous':
+    case 'member':
       return NONE;
     case 'user':
       return staffGrants(names(principal.user.roles));
@@ -106,6 +107,7 @@ function scopeLimit(principal: Principal): Capabilities['scopes'] {
   switch (principal.kind) {
     case 'internal':
     case 'anonymous':
+    case 'member':
       return 'unlimited';
     // An app is always scoped, so missing scopes mean no access rather than none to apply
     case 'app':
