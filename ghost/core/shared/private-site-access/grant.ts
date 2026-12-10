@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { timingSafeStringEqual } from '../timing-safe-string-equal';
+import { timingSafeStringEqual } from '#support/crypto';
 
 const GRANT_LIFETIME_MS = 60 * 1000;
 
