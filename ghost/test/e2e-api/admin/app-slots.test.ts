@@ -325,6 +325,29 @@ describe.skipIf(!isBetterAuth)('System slots Admin API', function () {
       assert.equal(row.status, 'active');
     });
 
+    it('keeps opening the slot’s app when the app the config names now can’t be used', async function () {
+      configure(MARKETPLACE_URL);
+      serve(manifest());
+      await fillSlots();
+      const [filled] = await installations();
+      const impostor = await generateTestAppKeys();
+      configure(MOVED_URL);
+      serve(manifest({}, impostor), MOVED_URL, impostor);
+      // The re-check of the app that keeps running.
+      serve(manifest());
+      const error = sinon.stub(logging, 'error');
+
+      const { body } = await startMarketplace();
+      await rechecked();
+
+      assert.equal(body.app_sessions[0].installation.id, filled.id);
+      sinon.assert.calledOnce(error);
+      const rows = await installations();
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].status, 'active');
+      assert.equal(rows[0].slot, 'marketplace');
+    });
+
     it('refuses a slot that doesn’t exist', async function () {
       await agent.post('apps/slots/anything/sessions/').expectStatus(422);
     });

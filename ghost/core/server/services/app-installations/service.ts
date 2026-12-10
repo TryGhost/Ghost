@@ -529,7 +529,14 @@ export class AppInstallationsService {
     } catch (err) {
       // As in the re-check: the app served something that can't be used, such as a manifest
       // signed with another key than the site pinned for it.
-      throw err instanceof errors.ValidationError ? unavailable(err) : err;
+      const failure = err instanceof errors.ValidationError ? unavailable(err) : err;
+      if (!filled) {
+        throw failure;
+      }
+      // The app that filled the slot keeps running, as it does through a re-check, and the next
+      // session tries the config's app again.
+      this.logging.error(failure);
+      return filled.id;
     }
 
     try {

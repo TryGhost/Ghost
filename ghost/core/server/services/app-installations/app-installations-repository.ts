@@ -266,8 +266,8 @@ export class AppInstallationsRepository {
   }
 
   /** The installation filling a slot, if any. Only a current installation fills one. */
-  async findBySlot(slot: AppSlot, executor: Knex = this.knex): Promise<Installation | undefined> {
-    const row = await this.withApprovedManifest(executor)
+  async findBySlot(slot: AppSlot): Promise<Installation | undefined> {
+    const row = await this.withApprovedManifest(this.knex)
       .where('installation.slot', slot)
       .first<z.input<typeof InstallationRow> | undefined>(INSTALLATION_COLUMNS);
     return row ? z.decode(InstallationRow, row) : undefined;
