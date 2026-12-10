@@ -270,7 +270,8 @@ function EditorContent({
     documentFacts,
   );
   const outdated = editLease.locked && editLease.reason === 'outdated';
-  useEffect(() => {
+  // Before paint, so a save dispatched by the next keystroke already sees it.
+  useLayoutEffect(() => {
     outdatedRef.current = outdated;
   }, [outdated]);
   const release = releaseOutdated(releasing, outdated, presence.lease);
