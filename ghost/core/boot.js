@@ -118,8 +118,10 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // The shared phase starts the shared modules, listed in ghost/shared/README.md,
-  // and adds their interfaces to the site dependencies. It runs before settings,
+  // The shared phase starts the limits and mail shared modules and adds their
+  // interfaces to the site dependencies. Better Auth, also a shared module,
+  // starts on its own through startBetterAuth() below, after settings and only
+  // under its engine. The shared phase runs before settings,
   // so that limits are available for calculated settings; mail's sender policy
   // reads settings only when it is used. Code that cannot take arguments yet reads
   // them through the legacy registry when it uses them.

@@ -236,8 +236,9 @@ on the phases before it:
 1. **Framework.** Build the runtime dependencies Foundation provides, such as
    the logger, metrics and the adapter manager.
 2. **Shared.** Build and start the shared modules, each after the shared
-   modules it depends on. Bootstrap's `startShared()` does this; `initCore`
-   calls it before settings.
+   modules it depends on. Bootstrap's `startShared()` does this for limits and
+   mail; `initCore` calls it before settings. Better Auth starts on its own
+   through `startBetterAuth()`, after settings and only under its engine.
 3. **Application.** Start the services, and later the domains. They are given
    what the first two phases built. Boot describes which of them depend on
    which.

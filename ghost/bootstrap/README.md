@@ -195,9 +195,11 @@ accessor because boot passes it the manager or its adapters (PLA-666).
 
 ## Shared modules
 
-[`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
+[`shared.ts`](shared.ts) starts limits and mail, two of the `defineModule`
 modules under `ghost/shared/` that its [index](../shared/README.md) lists.
-`startShared()` starts each one with the config, database, logger and getters
+Better Auth, the other, starts on its own through `startBetterAuth()`, after
+settings and only under its engine; see [Better Auth](#better-auth).
+`startShared()` starts each of limits and mail with the config, database, logger and getters
 it needs and resolves with their public interfaces, such as
 `{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, copies the returned
