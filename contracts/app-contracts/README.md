@@ -358,12 +358,11 @@ and a refused token is `401 APP_TOKEN_INVALID`, which Admin handles by
 renewing the token.
 
 Admin makes the checks the server doesn't make yet, with
-`checkAdminApiRequest({ path, method, body }, apiRoot, approvedScopes)`, which
+`checkAdminApiRequest({ path, method }, apiRoot, approvedScopes)`, which
 returns the URL to request, or the reason it refused. The checks are plain
 functions in `src/bridge/server-gaps.ts`, each naming the issue that moves it
-to the server: the parameters that email a post or take HTML as its content,
-those that re-render a post or convert it to Lexical, code injection and
-mobiledoc in a write, and the scopes a post's includes and sorts need. When the
+to the server. They refuse an include no app may have, and hold the other
+includes and sorts of a post, page or newsletter to the app's scopes. When the
 server takes a check over, the check and its tests are deleted.
 
 The checks parse the query as a URL parser does, so an unusual spelling such
@@ -395,10 +394,10 @@ checkAdminApiRequest({ path: '/posts/?limit=5&filter=tag:news' }, root, approved
 checkAdminApiRequest({ path: '/../content/' }, root, approved); // { problem: 'invalid_path' }
 checkAdminApiRequest({ path: '/db/' }, root, approved);
 // { url: …/ghost/api/admin/db/, pathname: '/db/' }, which Ghost answers with a 403 APP_NOT_ALLOWED
-checkAdminApiRequest({ path: '/posts/?source=html', method: 'POST', body: '{"posts":[{}]}' }, root, approved);
-// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't use the source parameter on POST /posts/" }
-checkAdminApiRequest({ path: '/posts/', method: 'POST', body: '{"posts":[{"codeinjection_head":""}]}' }, root, approved);
-// { problem: 'blocked', …, detail: "Apps can't send codeinjection_head to POST /posts/" }
+checkAdminApiRequest({ path: '/posts/?include=authors.roles' }, root, approved);
+// { problem: 'blocked', pathname: '/posts/', detail: "Apps can't include authors.roles on GET /posts/" }
+checkAdminApiRequest({ path: '/posts/?include=sentiment', method: 'POST' }, root, approved);
+// { problem: 'blocked', …, detail: "This app wasn't approved for post:read_stats, which including sentiment needs" }
 ```
 
 ## App routes

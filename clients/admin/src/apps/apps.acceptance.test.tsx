@@ -2377,14 +2377,14 @@ describe('Managing apps', () => {
           name,
         ).toMatch(/^invalid_argument: /);
       }
-      // A body in UTF-7 would carry code injection past the checks on what a write contains.
+      // The app can't say how its body is encoded
       expect(
         refusal(
           await callHostRaw(APP_ORIGIN, 'fetch', {
             path: '/posts/',
             method: 'POST',
             headers: { 'Content-Type': 'application/json; charset=utf-7' },
-            body: '{"posts":[{"codeinjection_head":"+ADw-script+AD4-"}]}',
+            body: '{"posts":[{"title":"From an app"}]}',
           }),
         ),
       ).toBe('invalid_argument: Expected no content-type header, which only Admin sets');
@@ -2511,35 +2511,26 @@ describe('Managing apps', () => {
     it('refuses a request a server-gap check refuses, without sending it', async () => {
       await fakeAppPage(postsApp());
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('POST', `/posts/?${DEFAULT_INCLUDE}`, ({ body }) => body, {
-        status: 201,
-      });
+      const postsApi = fakeAdminEndpoint(
+        'POST',
+        '/posts/?include=authors.roles',
+        ({ body }) => body,
+        {
+          status: 201,
+        },
+      );
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
-      for (const [post, refused] of [
-        [{ codeinjection_head: '<script></script>' }, 'codeinjection_head'],
-        [{ mobiledoc: '{"version":"0.3.1","cards":[],"sections":[]}' }, 'mobiledoc'],
-      ] as const) {
-        expect(
-          refusal(
-            await callAppFrame(APP_ORIGIN, 'fetch', {
-              path: '/posts/',
-              method: 'POST',
-              body: JSON.stringify({ posts: [{ title: 'Hello', ...post }] }),
-            }),
-          ),
-        ).toBe(`blocked: Apps can't send ${refused} to POST /posts/`);
-      }
       expect(
         refusal(
           await callAppFrame(APP_ORIGIN, 'fetch', {
-            path: '/posts/?source=html',
+            path: '/posts/?include=authors.roles',
             method: 'POST',
-            body: JSON.stringify({ posts: [{ title: 'Hello', html: '<script></script>' }] }),
+            body: JSON.stringify({ posts: [{ title: 'Hello' }] }),
           }),
         ),
-      ).toBe("blocked: Apps can't use the source parameter on POST /posts/");
+      ).toBe("blocked: Apps can't include authors.roles on POST /posts/");
       expect(postsApi.requests).toHaveLength(0);
     });
 

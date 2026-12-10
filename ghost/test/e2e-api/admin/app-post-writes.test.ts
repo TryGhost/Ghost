@@ -523,6 +523,30 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         assert.deepEqual(await namesOf(target.id), [name]);
       });
 
+      it('take no code injection from the write that creates them', async function () {
+        const name = `Injected through a ${one}`;
+        const target = await existing(resource);
+
+        const edited = await edit(['post:edit', 'tag:add'], target, {
+          tags: [{ name, codeinjection_head: '<script>app()</script>' }],
+        });
+
+        assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        assert.deepEqual(await namesOf(target.id), [name]);
+        const created = await knex()('tags').where({ name }).first('id', 'codeinjection_head');
+        assert.equal(created.codeinjection_head, null);
+
+        // Nor does a tag that exists, from a write that names it
+        const other = await existing(resource);
+        const attached = await edit(['post:edit'], other, {
+          tags: [{ id: created.id, codeinjection_head: '<script>app()</script>' }],
+        });
+        assert.equal(attached.status, 200, JSON.stringify(attached.body));
+        assert.deepEqual(await namesOf(other.id), [name]);
+        const kept = await knex()('tags').where({ name }).first('codeinjection_head');
+        assert.equal(kept.codeinjection_head, null);
+      });
+
       it('are not renamed by an app approved for post:edit alone', async function () {
         const tag = await existingTag(`Kept on a ${one}`);
 
