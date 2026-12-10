@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { LimitService } from '@tryghost/limit-service';
+import { LimitService, parseHostLimits } from '@tryghost/limit-service';
 import { getGhostPaths } from '../utils/helpers';
 import { useFetchApi, type RequestOptions } from '../utils/api/fetch-api';
 import { HostLimitError } from '../utils/errors';
@@ -94,18 +94,18 @@ const getStringAtPath = (maybeObj: unknown, path: Iterable<PropertyKey>): null |
   return typeof current === 'string' ? current : null;
 };
 
-/** A limit service holding only the uploads limit, or null when it can't be loaded. */
+/** A limit service holding only the uploads limit, or null when the host's limit is invalid. */
 const createUploadsLimitService = (
   limit: NonNullable<HostLimits['uploads']>,
 ): LimitService | null => {
-  try {
-    const limitService = new LimitService();
-    limitService.loadLimits({ limits: { uploads: limit }, errors: LIMIT_SERVICE_ERRORS });
-    return limitService;
-  } catch {
-    // A limit that can't be loaded is left for the server to decide
+  // The same rules the server applies: an invalid limit is not loaded, so uploads are unlimited.
+  const { limits } = parseHostLimits({ uploads: limit });
+  if (!limits.uploads) {
     return null;
   }
+  const limitService = new LimitService();
+  limitService.loadLimits({ limits, errors: LIMIT_SERVICE_ERRORS });
+  return limitService;
 };
 
 /** The message the server would reject this file with, or null when it fits the limit. */

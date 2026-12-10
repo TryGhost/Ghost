@@ -445,6 +445,52 @@ describe('useKoenigFileUpload', () => {
       expect(posted()).toBe(true);
     });
 
+    it.each([['5MB'], [true], [''], [-1]])(
+      'leaves an invalid limit of %j to the server, as the server leaves it unlimited',
+      async (max) => {
+        withUploadsLimit({ ...UPLOADS_LIMIT, max });
+        const { result } = renderHook(() => useKoenigFileUpload('file'));
+
+        const uploadResult = await act(
+          async () => await result.current.upload([makeFileOfSize('archive.zip', 50 * MB)]),
+        );
+
+        expect(uploadResult).not.toBeNull();
+        expect(posted()).toBe(true);
+      },
+    );
+
+    it('shows the refusal of an older server that still applies an invalid limit', async () => {
+      // Servers before the strict rules read a max of '' as 0, and refuse every upload.
+      withUploadsLimit({ ...UPLOADS_LIMIT, max: '' });
+      uploadResponse = hostLimitUploadResponse;
+      const { result } = renderHook(() => useKoenigFileUpload('file'));
+
+      const uploadResult = await act(
+        async () => await result.current.upload([makeFileOfSize('archive.zip', 1 * MB)]),
+      );
+
+      expect(uploadResult).toBeNull();
+      expect(posted()).toBe(true);
+      expect(result.current.errors[0]?.message).toBe(
+        'Your plan supports uploads up to 5.24288MB. Please upgrade to upload larger files.',
+      );
+    });
+
+    it('checks a limit written as digits as that number', async () => {
+      withUploadsLimit({ ...UPLOADS_LIMIT, max: '5000000' });
+      const { result } = renderHook(() => useKoenigFileUpload('file'));
+
+      await act(async () => {
+        await result.current.upload([makeFileOfSize('archive.zip', 5 * MB + 1)]);
+      });
+
+      expect(posted()).toBe(false);
+      expect(result.current.errors[0]?.message).toBe(
+        'Your plan supports uploads up to 5MB. Please upgrade to upload larger files.',
+      );
+    });
+
     it('falls back to the default message when the limit sets none', async () => {
       withUploadsLimit({ max: 5 * MB });
       const { result } = renderHook(() => useKoenigFileUpload('file'));
