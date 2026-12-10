@@ -6,22 +6,7 @@ const { readerOf } = require('./schemas/reader');
 const { reportUndeclaredKey } = require('./utils/report-undeclared-key');
 const { stripToSchema } = require('./utils/strip-to-schema');
 
-// Strips the legacy `published_by` field (a posts/pages column) from API
-// responses. This runs after every endpoint, so the walk avoids per-key tuple
-// allocations, array literals, and lodash calls in the hot path.
-const removeXBY = (object) => {
-  for (const key of Object.keys(object)) {
-    // CASE: go deeper
-    const value = object[key];
-    if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
-      removeXBY(value);
-    } else if (key === 'published_by') {
-      delete object[key];
-    }
-  }
-
-  return object;
-};
+const { removeXBY } = require('./utils/remove-x-by');
 
 const INTERNAL = Object.freeze({ kind: 'internal' });
 
