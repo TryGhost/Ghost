@@ -2,13 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import {
-  LARGE_TITLE_HANDOVER,
-  LARGE_TITLE_HEADER_OVERLAP,
-  useLargeTitleCondense,
-  usePageChrome,
-  useScrolledPast,
-} from './large-page-title';
+import { useLargeTitleCondense, usePageChrome, useScrolledPast } from './large-page-title';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
@@ -20,8 +14,7 @@ const ListPageLargeTitleState = createContext<{
 }>({ active: false, condensed: false });
 
 // Under a large title, the header is see-through until the title has handed
-// over, then solid (a layer the handover fades in), with its padding set by
-// LARGE_TITLE_HEADER_OVERLAP; overriding Admin's page chrome, hence important
+// over, then solid. Its padding overrides the standard Admin header padding.
 const LARGE_TITLE_HEADER_CLASS_NAME =
   'bg-none! pt-4! pb-0! backdrop-blur-none! before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-background';
 
@@ -54,18 +47,11 @@ function ListPageLargeTitleSlot({
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0"
         data-large-title-marker=""
-        style={{
-          // Centre the handover where the header sticks, shortening it when there
-          // is less than half a handover to scroll before the header reaches the top.
-          top: `max(0px, calc(100% - ${LARGE_TITLE_HEADER_OVERLAP} - ${LARGE_TITLE_HANDOVER / 2}px))`,
-          height: `clamp(1px, calc((100% - ${LARGE_TITLE_HEADER_OVERLAP}) * 2), ${LARGE_TITLE_HANDOVER}px)`,
-        }}
       />
       <div
         ref={hidden ? undefined : stickMarkerRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 h-px"
-        style={{ bottom: LARGE_TITLE_HEADER_OVERLAP }}
+        className="pointer-events-none absolute inset-x-0 bottom-(--large-title-header-overlap) h-px"
       />
     </div>
   );
@@ -82,7 +68,7 @@ function ListPageLargeTitleSlot({
  * Pass `sticky={false} blurredBackground={false}` to `PageHeader` when using
  * it here — stickiness and blur are handled by `ListPage.Header` instead.
  */
-function ListPageHeader({ className, children, style, ...rest }: ListPageProps) {
+function ListPageHeader({ className, children, ...rest }: ListPageProps) {
   const { active, condensed, headerRef } = useContext(ListPageLargeTitleState);
 
   return (
@@ -100,8 +86,6 @@ function ListPageHeader({ className, children, style, ...rest }: ListPageProps) 
       data-large-title-header={active ? '' : undefined}
       data-list-page="header"
       gap="lg"
-      // Pulled up beside the large title
-      style={active ? { marginTop: `calc(-1 * ${LARGE_TITLE_HEADER_OVERLAP})`, ...style } : style}
       {...rest}
     >
       {children}

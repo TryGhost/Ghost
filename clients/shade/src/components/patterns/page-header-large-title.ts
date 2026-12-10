@@ -15,36 +15,44 @@ export interface PageHeaderLargeTitle {
  */
 export const PageHeaderLargeTitleContext = createContext<PageHeaderLargeTitle | null>(null);
 
-/** The normal header row's flex layout reserves the gap and space used by its actions.
- * Fit the large heading into the same column, keeping its natural width for measurement. */
-export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement | null) {
+/** Fit the large title in the space the header row leaves beside its actions. */
+function fitListTitle(title: HTMLElement, compactTitle: HTMLElement, column: HTMLElement) {
+  title.style.removeProperty('--title-wrap-width');
+  const naturalWidth = title.offsetWidth;
+  if (naturalWidth === 0) {
+    return;
+  }
+
+  const compactFontSize = parseFloat(getComputedStyle(compactTitle).fontSize);
+  const largeFontSize = parseFloat(getComputedStyle(title).fontSize);
+  const minimumScale = compactFontSize / largeFontSize;
+
+  // The compact title's width can move wide actions to the next row. Measure
+  // the available space after the header has laid out those actions.
+  column.style.setProperty('--compact-title-width', `${naturalWidth * minimumScale}px`);
+  const availableWidth = column.clientWidth;
+  if (availableWidth === 0) {
+    return;
+  }
+
+  const scale = Math.min(1, Math.max(minimumScale, availableWidth / naturalWidth));
+  title.style.setProperty('--title-scale', String(scale));
+  if (naturalWidth * scale > availableWidth) {
+    // Wrapping happens before the CSS scale is applied.
+    title.style.setProperty('--title-wrap-width', `${availableWidth / scale}px`);
+  }
+}
+
+export function useListTitleFit(title: HTMLElement | null, compactTitle: HTMLElement | null) {
   useLayoutEffect(() => {
-    const column = compact?.closest<HTMLElement>('[data-page-header="left"]');
-    if (!title || !column || !compact) {
+    if (!title || !compactTitle) {
       return;
     }
-    const fit = () => {
-      title.style.removeProperty('--title-wrap-width');
-      const natural = title.offsetWidth;
-      if (!natural) {
-        return;
-      }
-      const minimum =
-        parseFloat(getComputedStyle(compact).fontSize) /
-        parseFloat(getComputedStyle(title).fontSize);
-      // A short title needs only its own compact width. For long titles keep a
-      // readable minimum, so a group of wide actions can wrap to the next row.
-      column.style.setProperty('--compact-title-width', `${natural * minimum}px`);
-      const room = column.clientWidth;
-      if (!room) {
-        return;
-      }
-      const scale = Math.min(1, Math.max(minimum, room / natural));
-      if (natural * scale > room) {
-        title.style.setProperty('--title-wrap-width', `${room / scale}px`);
-      }
-      title.style.setProperty('--title-scale', String(scale));
-    };
+    const column = compactTitle.closest<HTMLElement>('[data-page-header="left"]');
+    if (!column) {
+      return;
+    }
+    const fit = () => fitListTitle(title, compactTitle, column);
     fit();
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(fit);
     observer?.observe(column);
@@ -59,5 +67,5 @@ export function useListTitleFit(title: HTMLElement | null, compact: HTMLElement 
       observer?.disconnect();
       fonts?.removeEventListener('loadingdone', fit);
     };
-  }, [title, compact]);
+  }, [title, compactTitle]);
 }

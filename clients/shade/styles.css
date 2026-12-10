@@ -253,6 +253,23 @@ html.theme-switching *::after {
   }
 }
 
+[data-responsive-page] {
+  --list-gutter: var(--page-grid-gutter);
+  --list-content-width: var(--page-grid-column);
+}
+
+[data-list-mobile-gutter] {
+  --list-gutter: var(--page-grid-gutter-mobile);
+}
+
+[data-list-wide-column] {
+  --list-content-width: var(--page-grid-column-wide);
+}
+
+[data-responsive-page='admin']:not(.mobile-page-spacing) {
+  --list-gutter: var(--page-gutter);
+}
+
 [data-responsive-page='admin']:has([data-list-page='list-page']) {
   padding-inline: var(--page-safe-end, 0px);
   --list-safe-end: var(--page-safe-end, 0px);
@@ -262,6 +279,27 @@ html.theme-switching *::after {
 [data-responsive-page='app'] {
   --list-safe-end: var(--ghost-safe-area-inset-right, 0px);
   --list-nav-width: max(0px, calc(var(--ghost-safe-area-inset-left, 0px) - var(--list-safe-end)));
+}
+
+/* The safe area already supplies part of the list gutter when navigation is unpinned. */
+[data-responsive-page] .max-w-page:has([data-list-page='list-page']) {
+  max-width: calc(
+    var(--list-content-width) - 2 * min(var(--list-gutter), var(--list-safe-end, 0px))
+  );
+}
+
+[data-responsive-page] [data-list-page='list-page'] {
+  --list-page-gutter: max(0px, calc(var(--list-gutter) - var(--list-safe-end, 0px)));
+}
+
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='list-page'],
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
+  padding-inline: var(--list-page-gutter, var(--page-gutter));
+}
+
+:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
+  margin-inline: calc(-1 * var(--list-page-gutter, var(--page-gutter)));
+  padding-top: 28px;
 }
 
 /* Admin's title scale and top spacing both follow the page area beside navigation. */
@@ -275,14 +313,6 @@ html.theme-switching *::after {
   --title-page-area: calc(var(--list-viewport-width, 100vw) - var(--list-nav-width, 0px));
   --title-column: var(--list-content-width);
   --title-gutter: var(--list-gutter);
-}
-
-[data-responsive-page] {
-  --list-gutter: var(--list-responsive-gutter);
-}
-
-[data-responsive-page='admin']:not(.mobile-page-spacing) {
-  --list-gutter: var(--page-gutter);
 }
 
 .large-page-titles,
@@ -326,24 +356,25 @@ html.theme-switching *::after {
   overflow-x: clip;
 }
 
-[data-responsive-page] .max-w-page:has([data-list-page='list-page']) {
-  max-width: calc(
-    var(--list-content-width) - 2 * min(var(--list-gutter), var(--list-safe-end, 0px))
+/* Align the centre of the title's last line (line-height 1.15) with the header controls. */
+[data-list-page='large-title'],
+[data-large-title-header] {
+  --large-title-header-overlap: calc(
+    var(--large-title-size) * 1.15 / 2 + 16px + var(--control-height) / 2
   );
 }
 
-[data-responsive-page] [data-list-page='list-page'] {
-  --list-page-gutter: max(0px, calc(var(--list-gutter) - var(--list-safe-end, 0px)));
+[data-large-title-header] {
+  margin-top: calc(-1 * var(--large-title-header-overlap));
 }
 
-:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='list-page'],
-:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
-  padding-inline: var(--list-page-gutter, var(--page-gutter));
-}
-
-:is(.list-page-chrome, [data-responsive-page='app']) [data-list-page='header'] {
-  margin-inline: calc(-1 * var(--list-page-gutter, var(--page-gutter)));
-  padding-top: 28px;
+/* The fade spans up to 80px, centred where the header sticks. On short title
+   slots the fade starts at the top and the title is fully visible at rest. */
+[data-large-title-marker] {
+  --sticky-start: calc(100% - var(--large-title-header-overlap));
+  --handover-distance: 80px;
+  top: max(0px, calc(var(--sticky-start) - var(--handover-distance) / 2));
+  height: clamp(1px, calc(2 * var(--sticky-start)), var(--handover-distance));
 }
 
 /* A list page's large title handing over to its sticky header as the page
