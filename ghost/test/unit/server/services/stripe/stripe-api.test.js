@@ -634,6 +634,24 @@ describe('StripeAPI', function () {
       assert.equal(mockStripe.subscriptions.update.args[0][1].trial_end, 'now');
     });
 
+    it('marks the change for its discount to be removed, held with the change until it is paid', async function () {
+      mockStripe.subscriptions.update.resolves(answered({ pending_update: null }));
+
+      await api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', {
+        endTrial: false,
+        removeDiscount: true,
+      });
+
+      sinon.assert.calledOnce(mockStripe.subscriptions.update);
+      const params = mockStripe.subscriptions.update.args[0][1];
+      assert.deepEqual(params.metadata, {
+        cancellation_reason: null,
+        ghost_remove_discount: 'true',
+      });
+      // Stripe removes a discount sent with the change straight away, even while the change waits.
+      assert.equal('discounts' in params, false);
+    });
+
     it('reports no payment to complete once the change is made', async function () {
       mockStripe.subscriptions.update.resolves(
         answered({
@@ -689,6 +707,33 @@ describe('StripeAPI', function () {
         api.changeSubscriptionPrice('sub_123', 'si_123', 'price_new', { endTrial: false }),
         { message: 'Stripe left a change of plan pending without a payment to complete it' },
       );
+    });
+  });
+
+  describe('removePlanChangeDiscount', function () {
+    beforeEach(function () {
+      mockStripe = { subscriptions: { update: sinon.stub() } };
+      sinon.stub(stripe, 'Stripe').returns(mockStripe);
+      api.configure({ secretKey: '' });
+    });
+
+    afterEach(function () {
+      sinon.restore();
+    });
+
+    it('removes every discount and clears the marker in one update', async function () {
+      mockStripe.subscriptions.update.resolves({
+        id: 'sub_123',
+        customer: 'cus_123',
+        status: 'active',
+      });
+
+      await api.removePlanChangeDiscount('sub_123');
+
+      sinon.assert.calledOnceWithExactly(mockStripe.subscriptions.update, 'sub_123', {
+        discounts: '',
+        metadata: { ghost_remove_discount: null },
+      });
     });
   });
 

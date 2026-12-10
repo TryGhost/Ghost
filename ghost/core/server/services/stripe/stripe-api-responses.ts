@@ -186,13 +186,23 @@ const StripeDiscount = z
   .loose();
 
 /**
+ * The subscription metadata key that marks a subscription whose discount Ghost removes because
+ * the member changed its price. A member's change of price is held as a pending update until its
+ * payment is made, and Stripe holds metadata with it, so the marker is set only once the change is
+ * made: Ghost then removes the discount when Stripe reports the change, and clears the marker. A
+ * change that's never paid leaves the discount in place.
+ */
+export const PLAN_CHANGE_DISCOUNT_MARKER = 'ghost_remove_discount';
+
+/**
  * The metadata Ghost writes into a subscription: where the member came from, written when their
- * checkout starts, the reason they gave when they canceled in Portal, and the subscription a
- * migration replaced it with.
+ * checkout starts, the reason they gave when they canceled in Portal, the subscription a
+ * migration replaced it with, and the marker for a discount to remove after a change of plan.
  */
 const SubscriptionMetadata = AttributionMetadata.extend({
   cancellation_reason: z.string().optional(),
   ghost_migrated_to: z.string().optional(),
+  [PLAN_CHANGE_DISCOUNT_MARKER]: z.string().optional(),
 });
 
 /**
