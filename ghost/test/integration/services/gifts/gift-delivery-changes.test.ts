@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { GiftBookshelfRepository } from '../../../../core/server/services/gifts/gift-bookshelf-repository';
 import type { GiftDeliveryBookshelfRepository } from '../../../../core/server/services/gifts/gift-delivery-bookshelf-repository';
 import type { GiftBuyerService } from '../../../../core/server/services/gifts/gift-buyer-service';
+import { createLoggingFake } from '../../../utils/logging-utils';
 
 // Loaded with require, as the models are, so both share one copy of the filter module.
 const {
@@ -229,6 +230,7 @@ describe('Changing a scheduled gift delivery (integration)', function () {
         },
         settingsCache: { get: () => 'Etc/UTC' },
         urlUtils: { getSiteUrl: () => 'https://example.com/' },
+        logging: createLoggingFake(),
       });
     });
 

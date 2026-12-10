@@ -1,5 +1,5 @@
 import errors from '@tryghost/errors';
-import logging from '@tryghost/logging';
+import type { GhostLogger } from '@tryghost/logging';
 import { addDays, daysBetween, localDateOf, resolveTimeZone, startOfLocalDay } from '#support/time';
 import { GIFT_MAX_SCHEDULE_DAYS, GIFT_SEND_HOUR } from './constants';
 import type { Gift, GiftStatus } from './gift';
@@ -36,6 +36,7 @@ interface GiftBuyerServiceDeps {
   giftDeliveryService: GiftDeliveryDispatcher;
   settingsCache: { get(key: string): unknown };
   urlUtils: { getSiteUrl(): string };
+  logging: Pick<GhostLogger, 'error'>;
 }
 
 /** Where a gift's email is, in the buyer's terms, while there's a page to show. */
@@ -244,14 +245,20 @@ export class GiftBuyerService {
       await this.deps.giftDeliveryService.dispatchForGift({ giftId: id });
     } catch (err) {
       // The pending delivery remains eligible for the recovery job.
-      logging.error({ err, giftId: id }, 'Failed to dispatch gift delivery after saving changes');
+      this.deps.logging.error(
+        { err, giftId: id },
+        'Failed to dispatch gift delivery after saving changes',
+      );
       return committed;
     }
 
     try {
       return await this.read(id);
     } catch (err) {
-      logging.error({ err, giftId: id }, 'Failed to reload gift delivery after saving changes');
+      this.deps.logging.error(
+        { err, giftId: id },
+        'Failed to reload gift delivery after saving changes',
+      );
       return committed;
     }
   }

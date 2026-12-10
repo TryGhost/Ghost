@@ -157,6 +157,7 @@ export function init(options: GiftServiceInitOptions): void {
     giftDeliveryService,
     settingsCache,
     urlUtils,
+    logging,
   });
   rescheduleDeliveriesOnBoot = Boolean(options.schedulerAdapter.rescheduleOnBoot);
   controller = new GiftController({

@@ -7,6 +7,7 @@ import {
 } from '../../../../../core/server/services/gifts/gift-buyer-service';
 import type { Gift } from '../../../../../core/server/services/gifts/gift';
 import type { GiftDeliveryData } from '../../../../../core/server/services/gifts/gift-delivery-schema';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import { buildGift, buildGiftDelivery } from './utils';
 
 const transacting = 'trx' as unknown as Knex.Transaction;
@@ -62,6 +63,7 @@ describe('GiftBuyerService', function () {
       giftDeliveryService,
       settingsCache: { get: () => 'Europe/London' },
       urlUtils: { getSiteUrl: () => 'https://example.com/' },
+      logging: createLoggingFake(),
     });
   });
 
