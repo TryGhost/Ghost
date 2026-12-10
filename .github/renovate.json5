@@ -324,16 +324,18 @@
       matchPackageNames: ['react', 'react-dom', '@types/react', '@types/react-dom'],
     },
     {
-      description: 'Express runtime + its type defs bump together',
+      description: 'Express runtime, its type defs and its body-parser bump together',
       groupName: 'Express',
-      matchPackageNames: ['express', '@types/express'],
+      matchPackageNames: ['express', '@types/express', 'body-parser'],
     },
     // Express 5 is measurably slower for Ghost's routing, so we stay on 4.
+    // body-parser 2 is the Express 5 line (Express 4 depends on 1.x, and the
+    // pnpm override forces one copy), so it stays on 1 with it.
     // Disabled rather than capped so the dashboard stops offering it; 4.x
     // patches and minors still flow through the group above.
     {
-      description: 'Stay on Express 4: no Express or @types/express majors',
-      matchPackageNames: ['express', '@types/express'],
+      description: 'Stay on Express 4: no Express, @types/express or body-parser majors',
+      matchPackageNames: ['express', '@types/express', 'body-parser'],
       matchUpdateTypes: ['major'],
       enabled: false,
     },
