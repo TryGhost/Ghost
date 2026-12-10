@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TagPicker } from './tag-picker';
 
 const tag = (id: string, name: string) => ({ id, name, slug: id, visibility: 'public' });
+type MockTag = ReturnType<typeof tag>;
 
 const browse = vi.hoisted(() => ({
   fetchNextPage: vi.fn(),
@@ -17,20 +18,30 @@ const browse = vi.hoisted(() => ({
   }>,
 }));
 
+// A site where the first page of names containing "news" runs out before "News".
+const CONTAINS_NEWS = [tag('ace', 'ACE Newspaper Awards'), tag('alder', 'Aldershot News')];
+const PREFIX_NEWS = [tag('news', 'News'), tag('newsletter', 'Newsletter')];
+const ALL_TAGS = [tag('news', 'News'), tag('sport', 'Sport')];
+
+// Like the real hook, one answer keeps its identity from render to render.
+const answers = new WeakMap<MockTag[], { tags: MockTag[] }>();
+function answer(tags: MockTag[]) {
+  let data = answers.get(tags);
+  if (!data) {
+    data = { tags };
+    answers.set(tags, data);
+  }
+  return data;
+}
+
 vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
   useBrowseTags: ({ searchParams }: { searchParams: { filter?: string } }) => {
-    // A site where the first page of names containing "news" runs out before "News".
     if (searchParams.filter === "tags.name:~'news'") {
       if (browse.containsPending) {
         return { data: undefined, isFetching: true };
       }
       return {
-        data: {
-          tags: browse.containsTags ?? [
-            tag('ace', 'ACE Newspaper Awards'),
-            tag('alder', 'Aldershot News'),
-          ],
-        },
+        data: answer(browse.containsTags ?? CONTAINS_NEWS),
         hasNextPage: true,
         fetchNextPage: browse.fetchNextPage,
       };
@@ -39,12 +50,9 @@ vi.mock('@tryghost/admin-x-framework/api/tags', () => ({
       if (browse.prefixPending) {
         return { data: undefined, isFetching: true };
       }
-      return {
-        data: { tags: [tag('news', 'News'), tag('newsletter', 'Newsletter')] },
-        isFetching: browse.prefixFetching,
-      };
+      return { data: answer(PREFIX_NEWS), isFetching: browse.prefixFetching };
     }
-    return { data: { tags: [tag('news', 'News'), tag('sport', 'Sport')] }, isFetching: false };
+    return { data: answer(ALL_TAGS), isFetching: false };
   },
 }));
 
@@ -175,12 +183,22 @@ describe('TagPicker search', () => {
     expect(browse.fetchNextPage).toHaveBeenCalled();
   });
 
+  it('keeps the last answered rows, narrowed, while the next term is read', () => {
+    browse.containsPending = true;
+    const { input } = renderPicker();
+    search(input, 'news');
+
+    expect(optionNames()).toEqual(['News']);
+    expect(screen.queryByText('No tags found')).toBeNull();
+  });
+
   it('holds the rows until the prefix search answers, so the exact name never lands under the highlight', () => {
     browse.prefixPending = true;
     const { input, onAdd, rerender } = renderPicker();
     search(input, 'news');
 
-    expect(optionNames()).toEqual([]);
+    // Still the rows answered before the term, not the contains page alone.
+    expect(optionNames()).toEqual(['News']);
 
     browse.prefixPending = false;
     rerender();

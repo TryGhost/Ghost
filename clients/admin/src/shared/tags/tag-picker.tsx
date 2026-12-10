@@ -19,6 +19,7 @@ import {
 const SEARCH_DEBOUNCE_MS = 250;
 const TAG_PAGE_LIMIT = '100';
 const PREFIX_LIMIT = '20';
+const NO_TAGS: Tag[] = [];
 
 interface TagPickerProps {
   selected: ReadonlyArray<TagLike>;
@@ -103,11 +104,23 @@ export function TagPicker({
       filter: `tags.name:~^${escapeNqlString(debouncedTerm)}`,
     },
   });
-  // Rows wait for both searches: the picker re-checks its end only when the row
-  // count changes, and the highlight is a position that rows landing late would move.
+  // Rows switch only once both searches have answered, so a late answer never moves
+  // rows under the highlight, which is a position. Until then the last answered rows
+  // stay, narrowed by what is typed, so the list never empties between terms.
   const prefixAnswered = !prefixEnabled || prefixData !== undefined || prefixFailed;
+  const answeredContains = data?.tags;
+  const answeredPrefix = prefixData?.tags ?? NO_TAGS;
+  const [shown, setShown] = useState({ contains: NO_TAGS, prefix: NO_TAGS });
+  // The hook keeps an answer's identity between renders, so this runs once per answer.
+  if (
+    answeredContains &&
+    prefixAnswered &&
+    (shown.contains !== answeredContains || shown.prefix !== answeredPrefix)
+  ) {
+    setShown({ contains: answeredContains, prefix: answeredPrefix });
+  }
   // Ranked by what is typed now, which the rows are narrowed by during the debounce.
-  const tags = data && prefixAnswered ? rankTags(prefixData?.tags ?? [], data.tags, term) : [];
+  const tags = rankTags(shown.prefix, shown.contains, term);
   // Paging waits only for the list it pages: a prefix read ending later can leave
   // the row count unchanged, so the picker would never check its end again.
   const containsSettled = !isFetching && term === debouncedTerm;
