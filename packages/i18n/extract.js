@@ -36,8 +36,15 @@ config.plugins.push({
     return;
   }
 
+  // i18next-cli also returns every other JSON file beside the locale files, and
+  // a namespace whose keys all went away. i18next-parser left those alone.
+  const namespaces = new Set(Array.from(extractedKeys.values(), ({ ns }) => ns));
+
   const outdated = [];
   for (const { path, namespace, newTranslations, existingTranslations } of results) {
+    if (!namespaces.has(namespace)) {
+      continue;
+    }
     // newTranslations also holds existing keys that i18next-cli chose to keep;
     // start from the extracted keys only and let mergeCatalog choose.
     const extracted = Object.fromEntries(
