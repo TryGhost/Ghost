@@ -43,6 +43,7 @@ const installation: Installation = {
   manifest_id: 'approved',
   pending_manifest_id: null,
   revision: 3,
+  session_revision: 3,
   manifest_url: 'https://podcast.example.com/ghost-app.json',
   manifest,
   icon_data_url: null,

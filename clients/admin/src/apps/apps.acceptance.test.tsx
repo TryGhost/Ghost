@@ -1299,17 +1299,38 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
-  it('ends the session when the installation’s revision increases, and starts a new one', async () => {
+  it('keeps the session when the installation changes without ending its sessions, and shows the change around the app', async () => {
+    const { sessionsApi, set } = await fakeAppPage(installation());
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.frame()).toBeVisible();
+    const frame = appsScreen.frame().element();
+
+    set(
+      installation({
+        revision: 1,
+        session_revision: 0,
+        manifest: manifest({ name: 'Podcast Studio' }),
+      }),
+    );
+    window.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast Studio by Example Audio');
+
+    expect(sessionsApi.requests).toHaveLength(1);
+    expect(appsScreen.frame().element()).toBe(frame);
+    expect(frame.getAttribute('title')).toBe('Podcast Studio');
+  });
+
+  it('ends the session when the installation’s session revision increases, and starts a new one', async () => {
     const { sessionsApi, readApi, set } = await fakeAppPage(installation());
     await renderAdminApp(APP_ROUTE, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
     expect((await appState()).context?.session).toEqual({ revision: 0 });
     expect(readApi.requests).toHaveLength(0);
 
-    // Changed while the publisher was away from the tab. The tab reads it again when they return.
+    // Moved while the publisher was away from the tab. The tab reads it again when they return.
     set(installation({ revision: 1, manifest: manifest({ description: 'Episodes.' }) }));
     // Changed again before the next session starts, so the read the previous session left in the
-    // cache shows a lower revision than the new session's.
+    // cache shows a lower session revision than the new session's.
     sessionsApi.set(installation({ revision: 2 }));
     window.dispatchEvent(new Event('visibilitychange'));
 
@@ -1322,10 +1343,10 @@ describe('Managing apps', () => {
     expect(readApi.requests).toHaveLength(1);
   });
 
-  it('doesn’t end the session when a read shows a lower revision', async () => {
+  it('doesn’t end the session or show the installation when a read is older than the session', async () => {
     // This happens when a read is sent before the session starts and its response arrives after.
     const { sessionsApi, readApi } = await fakeAppPage(installation({ revision: 1 }));
-    sessionsApi.set(installation({ revision: 2 }));
+    sessionsApi.set(installation({ revision: 2, manifest: manifest({ name: 'Podcast Studio' }) }));
     const { queryClient } = await renderAdminApp(APP_ROUTE, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -1336,6 +1357,8 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(1);
     expect((await appState()).context?.session).toEqual({ revision: 2 });
     await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast Studio by Example Audio');
+    expect(appsScreen.frame().element().getAttribute('title')).toBe('Podcast Studio');
   });
 
   it('restarts the app in place when its page reloads itself', async () => {
@@ -2247,7 +2270,7 @@ describe('Managing apps', () => {
       expect(postsApi.requests).toHaveLength(2);
       expect(renewApi.requests).toHaveLength(1);
       expect(renewApi.requests[0].body).toEqual({
-        app_tokens: [{ revision: postsApp().revision }],
+        app_tokens: [{ session_revision: postsApp().session_revision }],
       });
       expect(appsScreen.frame().element()).toBe(frame);
       expect(sessionsApi.requests).toHaveLength(1);

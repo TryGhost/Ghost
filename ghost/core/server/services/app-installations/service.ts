@@ -23,6 +23,7 @@ import { ensureTransaction, transactionOf } from '../../lib/ensure-transaction';
 import {
   approvalWrite,
   changesFrom,
+  endsSessions,
   installChanges,
   recheckWrite,
   type ManifestWrite,
@@ -36,6 +37,7 @@ import type { AppTokens } from '../../auth/better-auth/app-tokens';
 import type { Principal } from '../../auth/principal';
 import type { AppSessionToken } from './serializers';
 import { AppSessionTokens } from './session-tokens';
+import type { StaffSession } from './staff-session';
 
 export type { AppInstallationHistoryEntry } from './codec';
 export type { AppSessionToken } from './serializers';
@@ -76,9 +78,9 @@ export interface AppInstallationPreview {
 }
 
 /**
- * The session is pinned to `installation.revision` as it was when the session started.
- * Every change to the installation increments the revision, so the session ends once it
- * changes. Only an active installation gets a token.
+ * The session is pinned to `installation.session_revision` as it was when the session started,
+ * and ends once it changes: on a suspension, an uninstall, a move or any change of scopes, but not
+ * on a silent change that leaves the scopes alone. Only an active installation gets a token.
  */
 export interface AppSession {
   installation: Installation;
@@ -390,6 +392,14 @@ export class AppInstallationsService {
     const installation = await this.read(id);
     // A re-check that suspended the app, or an uninstall, ends its tokens
     await this.sessionTokens.keepClientInStep(id);
+    return this.sessionOf(id, installation, staff);
+  }
+
+  private async sessionOf(
+    id: string,
+    installation: Installation,
+    staff: StaffSession,
+  ): Promise<AppSession> {
     // Uninstalled after the re-check, or during a re-check this session shared.
     if (installation.status === 'uninstalled') {
       throw notInstalled();
@@ -397,11 +407,14 @@ export class AppInstallationsService {
     if (installation.status !== 'active') {
       return this.sessionWithoutToken(installation);
     }
-    // Null when the app was suspended while issuing, which reconciled its client again
-    const token = await this.sessionTokens.issue(installation, staff);
+    // Null when the app was suspended, or its sessions ended, while issuing. The session then
+    // starts from the installation as it is now, so it never opens what a move left behind.
+    const token = await this.sessionTokens.issue(installation, staff, {
+      atSessionRevision: installation.session_revision,
+    });
     return token
       ? { installation, token, preview: null }
-      : this.sessionWithoutToken(await this.read(id));
+      : this.sessionOf(id, await this.read(id), staff);
   }
 
   private async sessionWithoutToken(installation: Installation): Promise<AppSession> {
@@ -410,9 +423,16 @@ export class AppInstallationsService {
     return { installation, token: null, preview };
   }
 
-  /** A fresh app user token for a session started at `revision`; see `AppSessionTokens.renew`. */
-  createToken(id: string, revision: number, principal: Principal | null): Promise<AppSessionToken> {
-    return this.sessionTokens.renew(id, revision, principal);
+  /**
+   * A fresh app user token for a session started at `sessionRevision`; see
+   * `AppSessionTokens.renew`.
+   */
+  createToken(
+    id: string,
+    sessionRevision: number,
+    principal: Principal | null,
+  ): Promise<AppSessionToken> {
+    return this.sessionTokens.renew(id, sessionRevision, principal);
   }
 
   /**
@@ -655,11 +675,14 @@ export class AppInstallationsService {
           case 'nothing':
             return null;
           case 'approve_existing':
-            await locked.activate(write.manifestId);
+            // The approved manifest again, or the pending one of a suspended installation
+            await locked.activate(write.manifestId, {
+              endsSessions: current.status !== 'active' || write.manifestId !== current.manifest_id,
+            });
             return write.manifestId;
           case 'add_approved': {
             const added = await locked.addManifest(write.row);
-            await locked.activate(added);
+            await locked.activate(added, { endsSessions: endsSessions(current, write.row.loaded) });
             return added;
           }
           case 'add_pending': {

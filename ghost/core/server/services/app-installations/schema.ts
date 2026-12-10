@@ -19,6 +19,7 @@ export const DbAppInstallation = z.object({
   manifest_id: z.string(),
   pending_manifest_id: z.string().nullable(),
   revision: z.number().int().nonnegative(),
+  session_revision: z.number().int().nonnegative(),
   created_at: DbDate,
   updated_at: DbDate.nullable(),
 });
@@ -53,10 +54,14 @@ export const DbAppInstallationManifest = z.object({
   created_at: DbDate,
 });
 
-// `revision` is only incremented in SQL (`revision + 1`), so two concurrent changes can't
+// The revisions are only incremented in SQL (`revision + 1`), so two concurrent changes can't
 // write the same number.
-type AppInstallationUpdate = Omit<RowUpdate<'app_installations'>, 'revision'> & {
+type AppInstallationUpdate = Omit<
+  RowUpdate<'app_installations'>,
+  'revision' | 'session_revision'
+> & {
   revision?: Knex.Raw<number>;
+  session_revision?: Knex.Raw<number>;
 };
 
 declare module 'knex/types/tables' {

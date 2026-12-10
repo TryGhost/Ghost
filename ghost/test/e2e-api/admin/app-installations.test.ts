@@ -1701,13 +1701,13 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
 
       /** Disables or enables the installation's client, as reconciling it would. */
       const reconcileAs = (id: string, active: boolean) =>
-        appTokens().reconcileClient({ id, active, scopes: [] });
+        appTokens().reconcileClient({ id, active, scopes: [], sessionRevision: 0 });
 
-      /** Renews a session started at `revision`, as Admin does before its token expires. */
-      const renew = (id: string, revision: number, status = 201) =>
+      /** Renews a session started at `sessionRevision`, as Admin does before its token expires. */
+      const renew = (id: string, sessionRevision: number, status = 201) =>
         agent
           .post(`apps/installations/${id}/tokens/`)
-          .body({ app_tokens: [{ revision }] })
+          .body({ app_tokens: [{ session_revision: sessionRevision }] })
           .expectStatus(status);
 
       it('gives an active installation an app user token for an hour, holding no more than its approved scopes', async function () {
@@ -1754,7 +1754,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         assert.equal((await tokenRowsOf(installed.id)).length, 0);
       });
 
-      it('renews the token for the revision the session started with, without fetching the manifest', async function () {
+      it('renews the token for the session revision the session started at, without fetching the manifest', async function () {
         const installed = await install({ scopes: ['post:browse'] });
         serve(manifest({ scopes: ['post:browse'] }));
         const { body: started } = await start(installed.id);
@@ -1774,13 +1774,100 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         );
       });
 
-      it('ends the session when the installation changed since it started', async function () {
+      it('keeps the session and its token when the app changes only its description', async function () {
         const installed = await install();
+        serve(manifest());
+        const { body: started } = await start(installed.id);
         serve(manifest({ description: 'Changed' }));
         await start(installed.id);
 
-        const { body } = await renew(installed.id, 0, 409);
+        assert.equal((await installationRow(installed.id)).revision, 1);
+        assert.ok(await appTokens().validate(started.app_sessions[0].token.access_token));
+        await renew(installed.id, started.app_sessions[0].installation.session_revision);
+      });
 
+      it('ends the session and deletes its tokens when the app drops a scope', async function () {
+        const installed = await install({ scopes: ['post:browse', 'tag:browse'] });
+        serve(manifest({ scopes: ['post:browse', 'tag:browse'] }));
+        const { body: started } = await start(installed.id);
+        const { access_token: token } = started.app_sessions[0].token;
+        serve(manifest({ scopes: ['post:browse'] }));
+        const { body: restarted } = await start(installed.id);
+
+        assert.equal(restarted.app_sessions[0].installation.session_revision, 1);
+        assert.equal(await appTokens().validate(token), null);
+        const { body } = await renew(
+          installed.id,
+          started.app_sessions[0].installation.session_revision,
+          409,
+        );
+        assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
+        const { body: refused } = await agent
+          .get('tags/')
+          .header('Authorization', `Bearer ${restarted.app_sessions[0].token.access_token}`)
+          .expectStatus(403);
+        assert.equal(refused.errors[0].code, 'APP_SCOPE_REQUIRED');
+      });
+
+      it('ends the session and deletes its tokens when the app moves to a new URL', async function () {
+        const installed = await install();
+        serve(manifest());
+        const { body: started } = await start(installed.id);
+        const movedTo = 'https://audio.example.org/ghost-app.json';
+        serve(manifest(), movedTo);
+        const reviewed = await preview(movedTo);
+        serve(manifest(), movedTo);
+
+        await agent
+          .put(`apps/installations/${installed.id}/`)
+          .body({
+            app_installations: [
+              {
+                manifest_url: movedTo,
+                digest: reviewed.digest,
+                revision: reviewed.installation.revision,
+              },
+            ],
+          })
+          .expectStatus(200);
+
+        await waitFor(async () => (await tokenRowsOf(installed.id)).length === 0);
+        const { body } = await renew(
+          installed.id,
+          started.app_sessions[0].installation.session_revision,
+          409,
+        );
+        assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
+      });
+
+      it('ends the session and deletes its tokens when the publisher approves an added scope', async function () {
+        const installed = await install();
+        serve(manifest());
+        const { body: started } = await start(installed.id);
+        serve(manifest({ scopes: ['post:browse', 'tag:browse'] }));
+        const reviewed = await preview();
+        serve(manifest({ scopes: ['post:browse', 'tag:browse'] }));
+
+        await agent
+          .put(`apps/installations/${installed.id}/`)
+          .body({
+            app_installations: [
+              {
+                manifest_url: MANIFEST_URL,
+                digest: reviewed.digest,
+                revision: reviewed.installation.revision,
+              },
+            ],
+          })
+          .expectStatus(200);
+
+        await waitFor(async () => (await tokenRowsOf(installed.id)).length === 0);
+        assert.equal((await installationRow(installed.id)).session_revision, 1);
+        const { body } = await renew(
+          installed.id,
+          started.app_sessions[0].installation.session_revision,
+          409,
+        );
         assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
       });
 
@@ -1788,9 +1875,9 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         const installed = await install();
         serve(manifest({ name: 'Podcasts' }));
         const { body: started } = await start(installed.id);
-        const { revision } = started.app_sessions[0].installation;
+        const { session_revision: sessionRevision } = started.app_sessions[0].installation;
 
-        const { body } = await renew(installed.id, revision, 409);
+        const { body } = await renew(installed.id, sessionRevision, 409);
 
         assert.equal(body.errors[0].code, 'APP_SESSION_ENDED');
       });
@@ -1899,7 +1986,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
 
         const { body } = await renew(
           installed.id,
-          started.app_sessions[0].installation.revision,
+          started.app_sessions[0].installation.session_revision,
           409,
         );
 
@@ -1920,7 +2007,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
 
         const { body } = await renew(
           installed.id,
-          started.app_sessions[0].installation.revision,
+          started.app_sessions[0].installation.session_revision,
           404,
         );
 
@@ -1966,12 +2053,12 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         );
       });
 
-      it('needs the revision the session started with, as a whole number', async function () {
+      it('needs the session revision the session started at, as a whole number', async function () {
         const installed = await install();
 
         await agent
           .post(`apps/installations/${installed.id}/tokens/`)
-          .body({ app_tokens: [{ revision: 'latest' }] })
+          .body({ app_tokens: [{ session_revision: 'latest' }] })
           .expectStatus(422);
         // Refused by the framework before the revision is read
         await agent.post(`apps/installations/${installed.id}/tokens/`).expectStatus(400);
@@ -2772,6 +2859,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         'manifest',
         'manifest_url',
         'revision',
+        'session_revision',
         'status',
         'updated_at',
       ]);
@@ -3020,7 +3108,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       await start(installation.id, 404);
       await agent
         .post(`apps/installations/${installation.id}/tokens/`)
-        .body({ app_tokens: [{ revision: 0 }] })
+        .body({ app_tokens: [{ session_revision: 0 }] })
         .expectStatus(404);
       await agent.delete(`apps/installations/${installation.id}/`).expectStatus(404);
       assert.equal((await service().read(installation.id)).status, 'active');
@@ -3060,7 +3148,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       await agent.post(`apps/installations/${installationId}/sessions/`).expectStatus(403);
       await agent
         .post(`apps/installations/${installationId}/tokens/`)
-        .body({ app_tokens: [{ revision: 0 }] })
+        .body({ app_tokens: [{ session_revision: 0 }] })
         .expectStatus(403);
       await agent.delete(`apps/installations/${installationId}/`).expectStatus(403);
       assert.equal((await service().read(installationId)).status, 'active');
