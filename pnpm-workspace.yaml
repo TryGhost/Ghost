@@ -180,7 +180,7 @@ catalog:
   file-type: 21.3.4
   flexsearch: 0.7.43
   fs-extra: 11.4.1
-  glob: 14.0.8
+  glob: 15.0.2
   globals: 17.15.0
   got: 16.2.0
   highlight.js: 11.12.0
