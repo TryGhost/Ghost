@@ -163,8 +163,9 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       );
     });
 
-    it("returns a newsletter's member counts on a post with post:read_stats alone", function () {
-      const newsletter = postSchema(holding('post:read_stats')).shape.newsletter as z.ZodNullable;
+    it("returns a newsletter's member counts on a post with post:read_stats, without newsletter:read", function () {
+      const newsletter = postSchema(holding('post:browse', 'post:read_stats')).shape
+        .newsletter as z.ZodNullable;
       const record = newsletter.unwrap() as z.ZodObject;
 
       assert.deepEqual(keysOf(record), ['count', ...identifying]);

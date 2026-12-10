@@ -60,7 +60,7 @@ function extendDeep(schema: z.ZodObject, fields: z.ZodRawShape): z.ZodObject {
 
 // The fields of a related record, such as a tag or tier, that are returned with a post whatever
 // scopes the reader has
-const IDENTIFYING_FIELDS = { id: true, name: true, slug: true } as const;
+export const IDENTIFYING_FIELDS = { id: true, name: true, slug: true } as const;
 
 /**
  * Returns the groups of a record when it is related to a post. Its identifying fields need no

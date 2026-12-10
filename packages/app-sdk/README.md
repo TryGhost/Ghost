@@ -88,6 +88,13 @@ and `post:send_newsletter` to unschedule, which also turns email-only off,
 `post:set_access` to change access, and `tag:add` to add a tag that doesn't
 exist.
 
+A write answers with the whole post, page or tag when your app can read it,
+with the resource's `read` or `browse`. Otherwise the answer holds a post's
+or page's `id`, `updated_at` and `url`, or a tag's `id`, `name` and `slug`,
+which is enough to write to it again. The `url` of a post that isn't published
+is its preview link. An edit sends the post's current `updated_at`, so editing
+a post your app didn't write needs `post:read` to learn it.
+
 Name a post's authors by `id` or `slug`. Ghost answers `422` for an author
 named by email. An author that matches no staff user is a change of authors,
 so it needs `post:set_authors`, and with it Ghost answers `422`. Name a tag by

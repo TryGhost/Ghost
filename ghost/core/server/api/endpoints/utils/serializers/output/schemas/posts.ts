@@ -4,7 +4,7 @@ import { pages as adminPages, posts as adminPosts } from './api-contracts/admin'
 import { pages as contentPages, posts as contentPosts } from './api-contracts/content';
 import { emailGroups } from './emails';
 import { newsletterGroups } from './newsletters';
-import { enforcedForScoped, type Reader } from './reader';
+import { enforcedForScoped, reads, type Reader } from './reader';
 import { asPostRelation, schemaFor, type ScopeGroups } from './scope-groups';
 import { tagGroups } from './tags';
 import { postTierGroups } from './tiers';
@@ -91,12 +91,23 @@ const PAGES: Record<Reader['api'], PostContract> = {
 // A preview is shown on the site, so it uses the Content API's relations and stats
 const PREVIEW: PostContract = { api: 'content', record: contentPosts.previewRecord };
 
+// What a write gives of the post or page it wrote: enough to write to it again, and where the
+// site shows it
+const WRITTEN = { id: true, updated_at: true, url: true } as const;
+
+/** A post or page a route gave the reader, or the little a write gives a reader that can't read it. */
+function readOrWritten(reader: Reader, contract: PostContract): z.ZodObject {
+  const whole = schemaFor(reader, postGroups(reader, contract));
+
+  return reads(reader, 'post') ? whole : whole.pick(WRITTEN);
+}
+
 export function postSchema(reader: Reader) {
-  return schemaFor(reader, postGroups(reader, POSTS[reader.api]));
+  return readOrWritten(reader, POSTS[reader.api]);
 }
 
 export function pageSchema(reader: Reader) {
-  return schemaFor(reader, postGroups(reader, PAGES[reader.api]));
+  return readOrWritten(reader, PAGES[reader.api]);
 }
 
 export function previewSchema(reader: Reader) {

@@ -13,8 +13,8 @@ import type { Capabilities, Capability } from './capabilities';
 export const FINER_SCOPES = Object.freeze([
   // How each post performed, and its feedback. The stats and feedback routes use it with
   // `post:read`, for one post or a batch. The response schemas also check it, for a post's own
-  // counts and its email's on any route that gives the post, and for a newsletter's member
-  // counts.
+  // counts and its email's on any route that gives the post to a principal that can read it,
+  // and for a newsletter's member counts.
   'post:read_stats',
   // The posts CSV export. Used with `post:browse`.
   'post:export',

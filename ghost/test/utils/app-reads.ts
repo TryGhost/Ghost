@@ -79,6 +79,13 @@ const POSTS: Reads = {
   ],
 };
 const TAGS: Reads = { columns: { tags: '*', posts_tags: '*' }, rows: ['tags', 'posts_tags'] };
+// A post's url holds its slug once it is published, and its uuid until then. That is so on a
+// site's default routes, which the tests run on: a site's own routes decide a published url.
+const WRITTEN_POST: Reads = {
+  columns: { posts: ['updated_at', 'slug', 'uuid', 'status'] },
+  rows: [],
+};
+const WRITTEN_TAG: Reads = { columns: { tags: NAMED }, rows: [] };
 // A tier as a visitor sees it: its benefits by name, and what its members must give, with the
 // member field each answer is saved into while members can read that field. Stripe's price ids
 // are Ghost's link to Stripe, not part of a tier.
@@ -113,11 +120,11 @@ const STAFF: Reads = {
 export const APP_READS: Partial<Record<string, Reads>> = {
   'post:browse': POSTS,
   'post:read': POSTS,
-  // Writing a record lets the writer read back what it wrote
-  'post:add': POSTS,
-  'post:edit': POSTS,
-  'tag:add': TAGS,
-  'tag:edit': TAGS,
+  // A write returns only enough of what it wrote to write to it again
+  'post:add': WRITTEN_POST,
+  'post:edit': WRITTEN_POST,
+  'tag:add': WRITTEN_TAG,
+  'tag:edit': WRITTEN_TAG,
   'tag:browse': TAGS,
   'tag:read': TAGS,
   'product:browse': TIERS,
