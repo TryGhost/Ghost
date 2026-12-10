@@ -256,7 +256,7 @@ catalog:
   '@quilted/threads': 4.1.0
   form-data: 4.0.6
   '@dnd-kit/core': 6.3.1
-  '@dnd-kit/sortable': 7.0.2
+  '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
   shell-quote: 1.12.0
