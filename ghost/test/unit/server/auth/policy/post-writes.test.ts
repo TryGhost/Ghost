@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
+  bulkPostEditRefusal,
   postWriteLimits,
+  scopesForBulkPostEdit,
   scopesForPostWrite,
   type TagUse,
   type NamedAuthor,
@@ -394,6 +396,59 @@ describe('Scopes of a post write', function () {
           'No staff user has the `id` or `slug` an author is named by.',
         ]);
       });
+    });
+  });
+  describe('a bulk edit', function () {
+    it('needs post:set_status to unpublish, and post:send_newsletter too to unschedule', function () {
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'unpublish' }), ['post:set_status']);
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'unschedule' }), [
+        'post:set_status',
+        'post:send_newsletter',
+      ]);
+    });
+
+    it('needs post:set_access to change who can read the posts', function () {
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'access' }), ['post:set_access']);
+    });
+
+    it('needs tag:add to add a tag that doesn’t exist', function () {
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'addTag', tags: ['attached'] }), []);
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'addTag' }), []);
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'addTag', tags: ['attached', 'created'] }), [
+        'tag:add',
+      ]);
+    });
+
+    it('needs nothing more to feature or unfeature', function () {
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'feature' }), []);
+      assert.deepEqual(scopesForBulkPostEdit({ action: 'unfeature' }), []);
+    });
+
+    it('is refused an app for an action the rules don’t know, and no one without scopes', async function () {
+      const unknown = async () => ({ action: 'archive' });
+
+      assert.equal(scopesForBulkPostEdit({ action: 'archive' }), undefined);
+      assert.equal(scopesForBulkPostEdit({ action: undefined }), undefined);
+      const refusal = await bulkPostEditRefusal(app('post:edit', 'post:set_status'), unknown);
+      assert.equal(refusal?.statusCode, 403);
+      assert.equal(refusal?.code, 'APP_NOT_ALLOWED');
+      assert.equal(refusal?.message, 'Apps are not allowed to take this bulk action');
+      assert.equal(await bulkPostEditRefusal(staff, unknown), undefined);
+    });
+
+    it('is refused an app that lacks the scope, and no one without scopes', async function () {
+      const unpublish = async () => ({ action: 'unpublish' });
+
+      const refusal = await bulkPostEditRefusal(app('post:edit'), unpublish);
+      assert.equal(refusal?.message, 'This app was not approved for the post:set_status scope');
+      assert.equal(
+        await bulkPostEditRefusal(app('post:edit', 'post:set_status'), unpublish),
+        undefined,
+      );
+      assert.equal(
+        await bulkPostEditRefusal(staff, async () => assert.fail('described the edit')),
+        undefined,
+      );
     });
   });
 });

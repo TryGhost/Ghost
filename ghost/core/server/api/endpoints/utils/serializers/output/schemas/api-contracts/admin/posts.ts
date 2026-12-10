@@ -185,3 +185,8 @@ export type AdminPostRecord = z.output<typeof record>;
 export type AdminPostsBrowseResponse = z.output<typeof responses.browse>;
 /** The body of a `read`, `add`, `edit` or `copy` response. */
 export type AdminPostResponse = z.output<typeof responses.read>;
+
+/** What a bulk edit of posts or pages did: how many it applied to, and how many it failed on. */
+export const bulkEditRecord = z.strictObject({
+  meta: z.strictObject({ stats: z.strictObject({ successful: count, unsuccessful: count }) }),
+});
