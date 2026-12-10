@@ -1,0 +1,63 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main, seven]
+  pull_request:
+    branches: [main, seven]
+    # Pull requests that change nothing CodeQL reads, such as dependency bumps,
+    # skip the scan. Pushes to main and seven are always scanned.
+    paths:
+      - '**.js'
+      - '**.jsx'
+      - '**.mjs'
+      - '**.cjs'
+      - '**.ts'
+      - '**.tsx'
+      - '**.mts'
+      - '**.cts'
+      - '**.html'
+      - '**.hbs'
+      - '**/tsconfig*.json'
+      - '.github/workflows/**'
+      - '.github/actions/**'
+      - '.github/codeql/**'
+  schedule:
+    - cron: '17 4 * * 1'
+
+# A newer push to a pull request cancels its running scan. Other runs get a
+# group of their own, so every main commit keeps its scan.
+concurrency:
+  group: codeql-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+
+      # Default setup's category, so existing alerts and dismissals carry over.
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          category: /language:${{ matrix.language }}
