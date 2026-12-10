@@ -135,9 +135,11 @@ when existing tests protect it.
   does not guard it.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
-- The root exposes only `init`, `stop` and `service`. A helper that callers
-  need beside the service becomes a method on the service, as signing keys'
-  `scheduleCheckJob` is.
+- The root exposes only `init`, `stop` and `service`. A helper that needs the
+  service's instance becomes a method on the service, as signing keys'
+  `scheduleCheckJob` is. Any other helper goes to its proper owner, as the
+  placement guidance above says: `actingContext`, for example, lives in
+  `server/lib/actor.ts`.
 - Boot calls and **awaits** `init()` in the appropriate phase, even for a
   root without a `start` hook. Initialize before eager consumers read `.service`.
   Importing a root early is fine; evaluating its guarded getter early is not.
