@@ -14,6 +14,7 @@ const myAccount = {
   followingCount: 0,
   followerCount: 0,
   likedCount: 0,
+  supportsHashtags: true,
 };
 
 // A single page of posts, so no follow-up page is requested
@@ -64,13 +65,6 @@ const appShellRequests = {
     path: /\/v1\/recommendations/,
     response: { accounts: [] },
   },
-  // The ActivityPub service supports hashtags if it rejects an invalid one
-  getHashtagSupport: {
-    method: 'GET',
-    path: '/v1/feed/hashtag/_',
-    response: {},
-    responseStatus: 400,
-  },
 };
 
 test.describe('Hashtags', async () => {
@@ -98,12 +92,12 @@ test.describe('Hashtags', async () => {
     });
 
     // Hashtag links are only opened in-app once hashtag support is confirmed
-    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    const myAccountLoaded = page.waitForResponse(/\/v1\/account\/me$/);
     await page.goto('#/notes');
 
     const feedItems = page.getByTestId('feed-item');
     await expect(feedItems).toHaveCount(10);
-    await hashtagSupport;
+    await myAccountLoaded;
 
     const hashtagLink = feedItems.first().getByRole('link', { name: '#ghost' });
     await hashtagLink.click();
@@ -139,12 +133,12 @@ test.describe('Hashtags', async () => {
       options: { useActivityPub: true },
     });
 
-    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    const myAccountLoaded = page.waitForResponse(/\/v1\/account\/me$/);
     await page.goto('#/notes');
 
     const feedItems = page.getByTestId('feed-item');
     await expect(feedItems).toHaveCount(10);
-    await hashtagSupport;
+    await myAccountLoaded;
 
     const hashtagLink = feedItems.first().getByRole('link', { name: '#Coffee' });
     await expect(hashtagLink).toHaveAttribute('href', /#\/hashtags\/coffee$/);
@@ -180,12 +174,12 @@ test.describe('Hashtags', async () => {
       options: { useActivityPub: true },
     });
 
-    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    const myAccountLoaded = page.waitForResponse(/\/v1\/account\/me$/);
     await page.goto('#/notes');
 
     const feedItems = page.getByTestId('feed-item');
     await expect(feedItems).toHaveCount(10);
-    await hashtagSupport;
+    await myAccountLoaded;
 
     await feedItems.first().getByRole('button', { name: 'Show post' }).click();
     await feedItems.first().getByRole('link', { name: '#ghost' }).click();
@@ -220,12 +214,12 @@ test.describe('Hashtags', async () => {
     });
 
     await page.route('https://chat.example/**', (route) => route.fulfill({ body: 'Chat' }));
-    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    const myAccountLoaded = page.waitForResponse(/\/v1\/account\/me$/);
     await page.goto('#/notes');
 
     const feedItems = page.getByTestId('feed-item');
     await expect(feedItems).toHaveCount(10);
-    await hashtagSupport;
+    await myAccountLoaded;
 
     await expect(feedItems.first().getByRole('link', { name: '#33149' })).toHaveAttribute(
       'href',
@@ -429,11 +423,10 @@ test.describe('Hashtags', async () => {
       page,
       requests: {
         ...appShellRequests,
-        getHashtagSupport: {
+        getMyAccount: {
           method: 'GET',
-          path: '/v1/feed/hashtag/_',
-          response: {},
-          responseStatus: 404,
+          path: '/v1/account/me',
+          response: { ...myAccount, supportsHashtags: undefined },
         },
         getFeed: {
           method: 'GET',
@@ -450,12 +443,12 @@ test.describe('Hashtags', async () => {
     });
 
     await page.route('https://test.instance/**', (route) => route.fulfill({ body: 'Hashtag page' }));
-    const hashtagSupport = page.waitForResponse(/\/v1\/feed\/hashtag\/_$/);
+    const myAccountLoaded = page.waitForResponse(/\/v1\/account\/me$/);
     await page.goto('#/notes');
 
     // Wait for the feed to settle so the layout isn't re-rendered while the dialog opens
     await expect(page.getByTestId('feed-item')).toHaveCount(10);
-    await hashtagSupport;
+    await myAccountLoaded;
 
     await page.getByText('Search the social web').click();
     await page.getByPlaceholder('Search by name, handle, or URL...').fill('#ghost');
