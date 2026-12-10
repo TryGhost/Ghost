@@ -1137,6 +1137,11 @@ export default class App extends React.Component {
   /** Handle actions from across App and update App state */
   async dispatchAction(action, data) {
     clearTimeout(this.timeoutId);
+    // Opening a page leaves the hash alone, so a pending delivery details
+    // lookup would otherwise still count as current and replace it.
+    if (action === 'openPopup') {
+      this.giftManageRequest = null;
+    }
     this.setState({
       action: `${action}:running`,
       actionErrorMessage: null,
