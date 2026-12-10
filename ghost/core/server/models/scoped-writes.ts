@@ -5,6 +5,11 @@ import type {
   PostWrite,
   TagUse,
 } from '../auth/policy/post-writes';
+import {
+  changesCodeInjection,
+  NO_CODE_INJECTION,
+  type CodeInjection,
+} from '../auth/policy/code-injection';
 
 const ghostBookshelf = require('./base');
 
@@ -29,6 +34,11 @@ type WriteContext = {
   user?: string | null;
 };
 
+const codeInjectionOf = (model: { get(attr: string): unknown }): CodeInjection => ({
+  head: (model.get('codeinjection_head') as string | null | undefined) ?? null,
+  foot: (model.get('codeinjection_foot') as string | null | undefined) ?? null,
+});
+
 /** A new post before the request sets anything: Ghost's defaults, by the acting staff user. */
 function newPost(context: WriteContext): PostState {
   const defaults = ghostBookshelf.model('Post').prototype.defaults() as {
@@ -44,6 +54,8 @@ function newPost(context: WriteContext): PostState {
     visibility: defaults.visibility,
     tierIds: defaults.tiers.map((tier) => tier.id),
     authorIds: context.user ? [context.user] : [],
+    codeInjection: NO_CODE_INJECTION,
+    mobiledoc: null,
   };
 }
 
@@ -72,6 +84,8 @@ async function stored(post: StoredPostModel): Promise<PostState> {
       .filter((tier) => tier.get('type') === 'paid')
       .map((tier) => tier.id),
     authorIds: post.related('authors').map((author) => author.id),
+    codeInjection: codeInjectionOf(post),
+    mobiledoc: (post.get('mobiledoc') as string | null | undefined) ?? null,
   };
 }
 
@@ -92,6 +106,7 @@ type TagEntry = {
   id?: string;
   name?: string;
   slug?: string;
+  [field: string]: unknown;
 };
 
 /**
@@ -187,23 +202,25 @@ export async function describePostWrite(
 }
 
 /**
- * What a bulk `addTag` does with each tag entry, as the posts service resolves them: it drops an
- * entry whose `id`, or else whose `name` in any case, an earlier one has. One with an `id` is
- * attached, and any other is matched on the slug its `slug` or `name` generates, and created
- * when no tag has it, or when it gives no `slug` or `name` to match on.
+ * What a bulk `addTag` does with each tag entry it keeps, as the posts service resolves them: it
+ * drops an entry whose `id`, or else whose `name` in any case, an earlier one has. One with an
+ * `id` is attached, and any other is matched on the slug its `slug` or `name` generates, and
+ * created when no tag has it, or when it gives no `slug` or `name` to match on.
  */
-async function bulkTagUses(entries: readonly (TagEntry | null)[]): Promise<TagUse[]> {
+async function bulkTagUses(
+  entries: readonly (TagEntry | null)[],
+): Promise<{ entry: TagEntry | null; use: TagUse }[]> {
   const Tag = ghostBookshelf.model('Tag');
   const seen = new Set<string>();
-  const uses: TagUse[] = [];
+  const uses: { entry: TagEntry | null; use: TagUse }[] = [];
   for (const entry of entries) {
     if (!entry || entry.id) {
-      uses.push('attached');
+      uses.push({ entry, use: 'attached' });
       continue;
     }
     const from = entry.slug || entry.name;
     if (typeof from !== 'string') {
-      uses.push('created');
+      uses.push({ entry, use: 'created' });
       continue;
     }
     const key = typeof entry.name === 'string' ? entry.name.toLocaleLowerCase() : undefined;
@@ -214,7 +231,7 @@ async function bulkTagUses(entries: readonly (TagEntry | null)[]): Promise<TagUs
       seen.add(key);
     }
     const slug = await ghostBookshelf.Model.generateSlug(Tag, from, { skipDuplicateChecks: true });
-    uses.push((await Tag.findOne({ slug })) ? 'attached' : 'created');
+    uses.push({ entry, use: (await Tag.findOne({ slug })) ? 'attached' : 'created' });
   }
   return uses;
 }
@@ -224,8 +241,28 @@ export async function describeBulkPostEdit(
   bulk: { action?: string; meta?: { tags?: unknown } } | undefined,
 ): Promise<BulkPostEdit> {
   const tags = bulk?.action === 'addTag' ? bulk.meta?.tags : undefined;
+  if (!Array.isArray(tags)) {
+    return { action: bulk?.action };
+  }
+  const uses = await bulkTagUses(tags);
   return {
     action: bulk?.action,
-    tags: Array.isArray(tags) ? await bulkTagUses(tags) : undefined,
+    tags: uses.map(({ use }) => use),
+    // A tag the edit creates takes every field its entry gives, and the save decides again
+    // whether an entry without an `id` creates one
+    tagCodeInjection: uses.some(
+      ({ entry }) => !entry?.id && changesCodeInjection(entry ?? {}, NO_CODE_INJECTION),
+    ),
   };
+}
+
+/** The code injection a stored tag has, or none when `tagId` names no tag. */
+export async function tagCodeInjection(tagId: string | undefined): Promise<CodeInjection> {
+  const tag = tagId
+    ? await ghostBookshelf
+        .model('Tag')
+        .forge({ id: tagId })
+        .fetch({ columns: ['id', 'codeinjection_head', 'codeinjection_foot'], require: false })
+    : null;
+  return tag ? codeInjectionOf(tag) : NO_CODE_INJECTION;
 }

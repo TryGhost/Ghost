@@ -3,6 +3,7 @@ import type { Principal } from '../principal';
 import { appInputNotAllowed } from './app-refusals';
 import { noPermission, outOfScope } from './authorize';
 import { capabilities, type Capabilities, type Capability } from './capabilities';
+import { changesCodeInjection, codeInjectionRefusal, type CodeInjection } from './code-injection';
 import { missingScope } from './scopes';
 
 /**
@@ -21,6 +22,9 @@ export type PostState = {
   tierIds: readonly string[];
   /** In order, the primary author first */
   authorIds: readonly string[];
+  codeInjection: CodeInjection;
+  /** The body in Ghost's former format, when the post has one */
+  mobiledoc: string | null;
 };
 
 /** An author the request names. */
@@ -39,8 +43,8 @@ export type TagUse = 'attached' | 'created' | 'edited';
 
 export type PostWrite = {
   /**
-   * The fields the request sends, as the permission stage picks them. `newsletter` and
-   * `email_segment` are the query options of those names.
+   * The fields and query options the request sends, as `postWriteAttrs` picks them for the
+   * permission stage
    */
   attrs: Record<string, unknown>;
   /** What the write starts from */
@@ -135,6 +139,9 @@ export function scopesForPostWrite(write: PostWrite): Capability[] {
   if (changesAuthors(write)) {
     needed.push('post:set_authors');
   }
+  if (changesCodeInjection(write.attrs, write.from.codeInjection)) {
+    needed.push('post:set_code_injection');
+  }
   if (write.tags?.includes('created')) {
     needed.push('tag:add');
   }
@@ -143,6 +150,32 @@ export function scopesForPostWrite(write: PostWrite): Capability[] {
   }
   return needed;
 }
+
+// `source` and `convert_to_lexical` rebuild a post's content from HTML or mobiledoc, and
+// `force_rerender` renders the stored content again
+export const LEGACY_OPTIONS = ['source', 'force_rerender', 'convert_to_lexical'] as const;
+
+/**
+ * The refusal of an input no scoped principal may send, as no scope stands for it: a query
+ * option that rebuilds or re-renders the post's content, and a changed `mobiledoc` body.
+ */
+function legacyInputRefusal(principal: Principal, { attrs, from }: PostWrite) {
+  const option = LEGACY_OPTIONS.find((name) => attrs[name] !== undefined);
+  const changesMobiledoc =
+    attrs.mobiledoc !== undefined && attrs.mobiledoc !== null && attrs.mobiledoc !== from.mobiledoc;
+  if (option === undefined && !changesMobiledoc) {
+    return undefined;
+  }
+  return principal.kind === 'app'
+    ? appInputNotAllowed(option ? `use the ${option} parameter` : 'change a mobiledoc body')
+    : noPermission();
+}
+
+/** The refusal of a write that lacks `missing`. */
+const lacking = (principal: Principal, missing: Capability) =>
+  missing === 'post:set_code_injection' || missing === 'tag:set_code_injection'
+    ? codeInjectionRefusal(principal)
+    : outOfScope(principal, missing);
 
 const invalidAuthors = (message: string) =>
   new errors.ValidationError({ message, property: 'authors' });
@@ -189,7 +222,9 @@ function limitsFor(
   const missing = missingScope(scopes, scopesForPostWrite(write));
   const refusal =
     namingRefusal(scopes, write.authors) ??
-    (missing === undefined ? unknownAuthorRefusal(write.authors) : outOfScope(principal, missing));
+    (missing === undefined
+      ? (legacyInputRefusal(principal, write) ?? unknownAuthorRefusal(write.authors))
+      : lacking(principal, missing));
   return refusal ? { refusal, excludedAttrs: [] } : { excludedAttrs: fieldsLeftOut(scopes, write) };
 }
 
@@ -218,13 +253,19 @@ export type BulkPostEdit = {
   action: string | undefined;
   /** What an `addTag` would do with each tag it names */
   tags?: readonly TagUse[];
+  /** Whether an `addTag` gives code injection for a tag it names without an `id` */
+  tagCodeInjection?: boolean;
 };
 
 /**
  * The scopes a bulk edit needs beside `post:edit`, by what its action does to each post, or
  * `undefined` for an action the rules don't know, which no scoped principal may take.
  */
-export function scopesForBulkPostEdit({ action, tags }: BulkPostEdit): Capability[] | undefined {
+export function scopesForBulkPostEdit({
+  action,
+  tags,
+  tagCodeInjection,
+}: BulkPostEdit): Capability[] | undefined {
   switch (action) {
     case 'unpublish':
       return ['post:set_status'];
@@ -234,7 +275,10 @@ export function scopesForBulkPostEdit({ action, tags }: BulkPostEdit): Capabilit
     case 'access':
       return ['post:set_access'];
     case 'addTag':
-      return tags?.includes('created') ? ['tag:add'] : [];
+      return [
+        ...(tags?.includes('created') ? (['tag:add'] as const) : []),
+        ...(tagCodeInjection ? (['tag:set_code_injection'] as const) : []),
+      ];
     case 'feature':
     case 'unfeature':
       return [];
@@ -263,5 +307,5 @@ export async function bulkPostEditRefusal(
     return principal.kind === 'app' ? appInputNotAllowed('take this bulk action') : noPermission();
   }
   const missing = missingScope(scopes, needed);
-  return missing === undefined ? undefined : outOfScope(principal, missing);
+  return missing === undefined ? undefined : lacking(principal, missing);
 }
