@@ -4,7 +4,6 @@ import {
   LoginPage,
   PostsPage,
   SidebarPage,
-  SitePage,
 } from '@/admin-pages';
 import { Page } from '@playwright/test';
 import { expect, test, withIsolatedPage } from '@/helpers/playwright';
@@ -29,6 +28,16 @@ test.describe('Ghost Admin - Staff role smoke', () => {
     }
   }
 
+  /** Staff without admin access land on a home screen with their navigation. */
+  async function expectStaffHome(page: Page, navigation: { visible: string[]; hidden: string[] }) {
+    await new LoginPage(page).waitForStaffHome();
+
+    const sidebarPage = new SidebarPage(page);
+    await expectNavigation(sidebarPage, navigation);
+    // With admin7Design on, View site is a place in the top bar for every role
+    await expect(sidebarPage.sidebar.getByRole('link', { name: 'View site' })).toHaveCount(0);
+  }
+
   test('administrator first login - lands on analytics with full navigation', async ({
     browser,
     baseURL,
@@ -49,7 +58,7 @@ test.describe('Ghost Admin - Staff role smoke', () => {
     });
   });
 
-  test('editor first login - lands on site view with content navigation', async ({
+  test('editor first login - lands on a home screen with content navigation', async ({
     browser,
     baseURL,
     ghostAccountEditor,
@@ -57,17 +66,14 @@ test.describe('Ghost Admin - Staff role smoke', () => {
     await withIsolatedPage(browser, { baseURL }, async ({ page }) => {
       await signInFirstTime(page, ghostAccountEditor);
 
-      const sitePage = new SitePage(page);
-      await sitePage.waitForPageToFullyLoad();
-
-      await expectNavigation(new SidebarPage(page), {
+      await expectStaffHome(page, {
         visible: ['Posts', 'Pages', 'Tags', 'Settings'],
-        hidden: ['Analytics', 'View site', 'Members'],
+        hidden: ['Analytics', 'Members'],
       });
     });
   });
 
-  test('super editor first login - lands on site view with members navigation', async ({
+  test('super editor first login - lands on a home screen with members navigation', async ({
     browser,
     baseURL,
     ghostAccountSuperEditor,
@@ -75,17 +81,14 @@ test.describe('Ghost Admin - Staff role smoke', () => {
     await withIsolatedPage(browser, { baseURL }, async ({ page }) => {
       await signInFirstTime(page, ghostAccountSuperEditor);
 
-      const sitePage = new SitePage(page);
-      await sitePage.waitForPageToFullyLoad();
-
-      await expectNavigation(new SidebarPage(page), {
+      await expectStaffHome(page, {
         visible: ['Posts', 'Pages', 'Tags', 'Members', 'Settings'],
-        hidden: ['Analytics', 'View site'],
+        hidden: ['Analytics'],
       });
     });
   });
 
-  test('author first login - lands on site view with posts and pages navigation', async ({
+  test('author first login - lands on a home screen with posts and pages navigation', async ({
     browser,
     baseURL,
     ghostAccountAuthor,
@@ -93,12 +96,9 @@ test.describe('Ghost Admin - Staff role smoke', () => {
     await withIsolatedPage(browser, { baseURL }, async ({ page }) => {
       await signInFirstTime(page, ghostAccountAuthor);
 
-      const sitePage = new SitePage(page);
-      await sitePage.waitForPageToFullyLoad();
-
-      await expectNavigation(new SidebarPage(page), {
+      await expectStaffHome(page, {
         visible: ['Posts', 'Pages'],
-        hidden: ['Analytics', 'View site', 'Tags', 'Members', 'Settings'],
+        hidden: ['Analytics', 'Tags', 'Members', 'Settings'],
       });
     });
   });

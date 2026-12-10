@@ -97,7 +97,7 @@ describe('Commands and transactions', function () {
     const memberId = await createMember();
     const { values } = metafields.booted();
     const planned = await values.planWrite(values.unwrapWire({ custom: { [key]: 'Bex' } }), {
-      kind: 'staff',
+      kind: 'ghost',
     });
     return { memberId, planned };
   }
@@ -181,6 +181,7 @@ describe('Commands and transactions', function () {
         metafields
           .booted()
           .definitions.add(
+            metafields.GHOST,
             context,
             CUSTOM_NAMESPACE,
             [{ name: 'Company', type: 'short_text' }],
@@ -196,7 +197,14 @@ describe('Commands and transactions', function () {
         return (executor) =>
           metafields
             .booted()
-            .definitions.edit(context, CUSTOM_NAMESPACE, key, { name: 'Employer' }, executor);
+            .definitions.edit(
+              metafields.GHOST,
+              context,
+              CUSTOM_NAMESPACE,
+              key,
+              { name: 'Employer' },
+              executor,
+            );
       },
     },
     {
@@ -210,6 +218,7 @@ describe('Commands and transactions', function () {
           metafields
             .booted()
             .definitions.reorder(
+              metafields.GHOST,
               context,
               CUSTOM_NAMESPACE,
               [{ key: second }, { key: first }],
@@ -228,7 +237,9 @@ describe('Commands and transactions', function () {
           .body({ members_metafields: [{ status: 'archived' }] })
           .expectStatus(200);
         return (executor) =>
-          metafields.booted().definitions.destroy(context, CUSTOM_NAMESPACE, key, executor);
+          metafields
+            .booted()
+            .definitions.destroy(metafields.GHOST, context, CUSTOM_NAMESPACE, key, executor);
       },
     },
     {
@@ -480,6 +491,7 @@ describe('Commands and transactions', function () {
           metafields
             .booted()
             .definitions.add(
+              metafields.GHOST,
               context,
               CUSTOM_NAMESPACE,
               [{ name: 'Company', type: 'short_text' }],
@@ -488,7 +500,7 @@ describe('Commands and transactions', function () {
         read: (executor) =>
           metafields
             .booted()
-            .definitions.browse({ namespace: CUSTOM_NAMESPACE }, { kind: 'staff' }, executor),
+            .definitions.browse({ namespace: CUSTOM_NAMESPACE }, { kind: 'ghost' }, executor),
       }),
     },
     {
@@ -498,8 +510,15 @@ describe('Commands and transactions', function () {
         const { definitions } = metafields.booted();
         return {
           change: (trx) =>
-            definitions.edit(context, CUSTOM_NAMESPACE, key, { name: 'Employer' }, trx),
-          read: (executor) => definitions.read(CUSTOM_NAMESPACE, key, { kind: 'staff' }, executor),
+            definitions.edit(
+              metafields.GHOST,
+              context,
+              CUSTOM_NAMESPACE,
+              key,
+              { name: 'Employer' },
+              trx,
+            ),
+          read: (executor) => definitions.read(CUSTOM_NAMESPACE, key, { kind: 'ghost' }, executor),
         };
       },
     },
@@ -510,7 +529,7 @@ describe('Commands and transactions', function () {
         const { values } = metafields.booted();
         return {
           change: (trx) => values.applyImportedWrite(memberId, planned, trx),
-          read: (executor) => values.getValuesFor(memberId, { kind: 'staff' }, executor),
+          read: (executor) => values.getValuesFor(memberId, { kind: 'ghost' }, executor),
         };
       },
     },
@@ -521,7 +540,7 @@ describe('Commands and transactions', function () {
         const { values } = metafields.booted();
         return {
           change: (trx) => values.applyImportedWrite(memberId, planned, trx),
-          read: (executor) => values.getValuesForMany([memberId], { kind: 'staff' }, executor),
+          read: (executor) => values.getValuesForMany([memberId], { kind: 'ghost' }, executor),
         };
       },
     },
@@ -543,6 +562,7 @@ describe('Commands and transactions', function () {
         return {
           change: (trx) =>
             definitions.add(
+              metafields.GHOST,
               context,
               CUSTOM_NAMESPACE,
               [{ name: 'Nickname', type: 'short_text' }],
@@ -553,7 +573,7 @@ describe('Commands and transactions', function () {
           read: async (executor) => {
             const { writes } = await values.planOrRefuse(
               values.unwrapWire({ custom: { nickname: 'Bex' } }),
-              { kind: 'staff' },
+              { kind: 'ghost' },
               undefined,
               executor,
             );
@@ -569,6 +589,7 @@ describe('Commands and transactions', function () {
         return {
           change: (trx) =>
             definitions.add(
+              metafields.GHOST,
               context,
               CUSTOM_NAMESPACE,
               [{ name: 'Nickname', type: 'short_text' }],
@@ -578,7 +599,7 @@ describe('Commands and transactions', function () {
             values
               .planWrite(
                 values.unwrapWire({ custom: { nickname: 'Bex' } }),
-                { kind: 'staff' },
+                { kind: 'ghost' },
                 executor,
               )
               .then(

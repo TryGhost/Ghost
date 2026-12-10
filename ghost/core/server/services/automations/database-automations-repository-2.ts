@@ -286,6 +286,38 @@ export const createDatabaseAutomationsRepository2 = ({
       return rows.map((row) => firstActionRevisionRowSchema.parse(row));
     },
 
+    async findNextActionRevision(connection, sourceActionId, automationRunId) {
+      const row = await connection('automation_action_edges as edge')
+        .select(
+          'action.id as action_id',
+          'revision.id as automation_action_revision_id',
+          'action.type as type',
+          'revision.wait_hours as wait_hours',
+        )
+        .innerJoin('automation_actions as action', 'action.id', 'edge.target_action_id')
+        .innerJoin('automation_action_revisions as revision', 'revision.action_id', 'action.id')
+        .where('edge.source_action_id', sourceActionId)
+        .whereExists(function () {
+          this.select(connection.raw('1'))
+            .from('automation_runs as run')
+            .innerJoin('automations as automation', 'automation.id', 'run.automation_id')
+            .where('run.id', automationRunId)
+            .where('automation.status', 'active');
+        })
+        .whereNull('action.deleted_at')
+        .where(
+          'revision.created_at',
+          connection('automation_action_revisions')
+            .max('created_at')
+            .where('action_id', connection.ref('action.id')),
+        )
+        .orderBy('revision.created_at', 'desc')
+        .orderBy('revision.id', 'desc')
+        .first();
+
+      return row ? nextActionRevisionRowSchema.parse(row) : null;
+    },
+
     async getMemberEnrollments(connection, memberId) {
       const ids = await connection('automation_runs')
         .distinct()

@@ -1,7 +1,5 @@
 // import AudienceSelect from './components/AudienceSelect';
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import NewsletterKPIs from './components/newsletters-kpis';
-import NewsletterSelect from '@/analytics/views/stats/components/newsletter-select';
 import React, { useMemo, useState } from 'react';
 import SortButton from '@/analytics/views/stats/components/sort-button';
 import StatsHeader from '@/analytics/views/stats/layout/stats-header';
@@ -15,7 +13,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyIndicator,
-  NavbarActions,
   SkeletonTable,
   Select,
   SelectContent,
@@ -282,7 +279,7 @@ const NewsletterTableRows: React.FC<{
       <TableRow className="border-none hover:bg-transparent">
         <TableCell className="text-center group-hover:bg-transparent!" colSpan={colSpan}>
           <EmptyIndicator
-            className="size-full py-20"
+            className="size-full py-20 analytics-phone:py-12"
             title={`No newsletters ${getPeriodText(range)}`}
           >
             <LucideIcon.Mail strokeWidth={1.5} />
@@ -466,7 +463,13 @@ const TopNewslettersTable: React.FC<{
       >
         <Table className={mobile ? 'table-fixed @max-[680px]/newsletters:block' : undefined}>
           <NewsletterTableHeader range={range} setSortBy={setSortBy} sortBy={sortBy} />
-          <TableBody className={mobile ? '@max-[680px]/newsletters:block' : undefined}>
+          <TableBody
+            className={
+              mobile
+                ? '@max-[680px]/newsletters:block @max-[680px]/newsletters:[&_[colspan]]:block @max-[680px]/newsletters:[&>tr:has(>[colspan])]:block'
+                : undefined
+            }
+          >
             <NewsletterTableRows
               range={range}
               selectedNewsletterId={selectedNewsletterId}
@@ -637,16 +640,11 @@ const Newsletters: React.FC = () => {
 
   return (
     <StatsLayout>
-      <StatsHeader>
-        <NavbarActions>
-          <NewsletterSelect newsletters={newslettersData?.newsletters} />
-          <DateRangeSelect />
-        </NavbarActions>
-      </StatsHeader>
+      <StatsHeader newsletters={newslettersData?.newsletters} />
       <StatsView isLoading={false} loadingComponent={<></>}>
         <>
           <Card data-testid="newsletters-card">
-            <CardContent>
+            <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
               <NewsletterKPIs
                 avgsData={avgsData}
                 clickError={

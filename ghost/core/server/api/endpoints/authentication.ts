@@ -3,7 +3,7 @@ import * as errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import tpl from '@tryghost/tpl';
 import auth from '../../auth';
-import adapterManager from '../../services/adapter-manager';
+import { getAdapterManager } from '../../../legacy-registry/adapter-manager';
 import invites from '../../services/invites';
 import usersService from '../../services/users';
 import type { Req as SessionRequest } from '../../auth/session/session-service';
@@ -13,7 +13,7 @@ const api = require('./index');
 const models = require('../../models');
 const spamPrevention: SpamPrevention = require('../../web/shared/middleware/api/spam-prevention');
 
-const schedulerAdapter = adapterManager.getAdapter('scheduling');
+const schedulerAdapter = getAdapterManager().getAdapter('scheduling');
 
 // Chosen once at load, as in auth/authenticate.ts
 const isBetterAuth = auth.isBetterAuth;

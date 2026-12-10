@@ -1,4 +1,5 @@
 import type { AutomationRunHistory } from '@tryghost/admin-x-framework/api/automation-run-history';
+import type { AutomationTriggerRule } from '@tryghost/admin-x-framework/api/automations';
 import { formatNumber } from '@tryghost/shade/utils';
 import { emailTextExcerpt } from './history-email-preview';
 import { WELCOME_EMAIL_SLUGS } from '@/settings/api';
@@ -183,14 +184,27 @@ const mapEnd = (
   }
 };
 
+type TriggerType = AutomationTriggerRule['trigger_type'];
+const triggerTitles = {
+  free_signup: 'Signed up',
+  paid_subscription_started: 'Signed up',
+  paid_subscription_changed: 'Signed up',
+  label_added: 'Label added',
+  segment_entered: 'Entered segment',
+} as const satisfies Record<TriggerType, string>;
+
+const triggerTitle = (triggerType: TriggerType | undefined): string =>
+  triggerType ? triggerTitles[triggerType] : 'Signed up';
+
 export const mapRunHistory = (
   history: AutomationRunHistory,
   automationSlug?: string | null,
+  triggerType?: TriggerType,
 ): HistoryCardData[] => [
   {
     id: `entry:${history.id}`,
     kind: 'trigger',
-    title: 'Signed up',
+    title: triggerTitle(triggerType),
     state: 'occurred',
     statusLabel: 'Entered',
     timestamp: { label: 'Entered', value: history.created_at },

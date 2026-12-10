@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { DbDate } from '../../lib/db-types/date';
-import { ObjectIdSchema } from '../../lib/db-types/object-id';
+import { ObjectIdSchema } from '#support/database';
 
 const membershipTriggerRules = [
   z.object({

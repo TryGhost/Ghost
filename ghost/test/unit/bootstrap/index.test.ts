@@ -4,6 +4,8 @@ import { boot, composition } from '../../../bootstrap';
 import { provideAdapterManager } from '../../../bootstrap/adapters';
 import { startBetterAuth } from '../../../bootstrap/better-auth';
 import { provideLogger } from '../../../bootstrap/logging';
+import { provideMetrics } from '../../../bootstrap/metrics';
+import { providePrometheusClient } from '../../../bootstrap/prometheus';
 import { startShared } from '../../../bootstrap/shared';
 
 const legacyBootPath = require.resolve(path.resolve(__dirname, '../../../core/boot'));
@@ -42,7 +44,9 @@ describe('bootstrap boot()', function () {
     assert.deepEqual(calls[0], [{ ...options, composition }]);
     assert.deepEqual(composition, {
       provideLogger,
+      provideMetrics,
       provideAdapterManager,
+      providePrometheusClient,
       startShared,
       startBetterAuth,
     });

@@ -8,7 +8,10 @@ const PostAnalyticsContent = forwardRef<HTMLElement, React.HTMLAttributes<HTMLEl
         ref={ref}
         // Isolated, so its raised layers (chart hover cards) stay under the
         // sticky header above it
-        className={cn('isolate flex size-full grow flex-col gap-6 py-8', className)}
+        className={cn(
+          'isolate flex size-full grow flex-col gap-6 py-8 analytics-phone:gap-4 analytics-phone:text-pretty',
+          className,
+        )}
         {...props}
       >
         {children}

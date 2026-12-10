@@ -2,8 +2,8 @@
 
 ## Usage
 
-The root exposes its repository through `extras` until link tracking migrates.
-See [Working in transitional code](../../../../../docs/codebase/direction.md#working-in-transitional-code).
+Boot initialises the root, and callers use `service`. Link tracking turns redirect rows into
+link redirects through the service's `fromModel()`.
 
 ## Develop
 

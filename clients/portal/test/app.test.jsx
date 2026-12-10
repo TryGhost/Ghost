@@ -368,6 +368,148 @@ describe('App', function () {
     expect(app.setState).toHaveBeenCalledTimes(1);
   });
 
+  test('keeps a delivery details link opened while an earlier gift redemption lookup fails', async () => {
+    const app = new App({ siteUrl: 'http://example.com' });
+    const redemption = {};
+    redemption.promise = new Promise((resolve, reject) => {
+      redemption.reject = reject;
+    });
+    app.GhostApi = {
+      gift: {
+        fetchRedemptionData: vi.fn(() => redemption.promise),
+        fetchManageData: vi.fn(() =>
+          Promise.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] }),
+        ),
+      },
+    };
+    app.setState = vi.fn((updatedState) => {
+      app.state = { ...app.state, ...updatedState };
+    });
+    app.state = {
+      ...app.state,
+      initStatus: 'success',
+      site: FixtureSite.singleTier.basic,
+      member: null,
+    };
+    const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
+
+    try {
+      window.location.hash = '#/portal/gift/redeem/gift-token';
+      const redemptionUpdate = app.updateStateForPreviewLinks();
+      window.location.hash = '#/portal/gift/manage/gift-id/key';
+      await app.updateStateForPreviewLinks();
+      redemption.reject(new Error('Failed to fetch'));
+      await redemptionUpdate;
+
+      expect(app.state).toMatchObject({ showPopup: true, page: 'giftManage' });
+      expect(pushState).not.toHaveBeenCalled();
+    } finally {
+      pushState.mockRestore();
+    }
+  });
+
+  test('opens a delivery details link opened while the gift redemption link is loading', async () => {
+    const ghostApi = setupApi();
+    const redemption = createDeferred();
+    ghostApi.gift.fetchRedemptionData = vi.fn(() => redemption.promise);
+    ghostApi.gift.fetchManageData = vi.fn(() =>
+      Promise.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] }),
+    );
+    const app = new App({ siteUrl: 'http://example.com', api: ghostApi });
+    window.location.hash = '#/portal/gift/redeem/gift-token';
+
+    const data = app.fetchData();
+    await vi.waitFor(() => expect(ghostApi.gift.fetchRedemptionData).toHaveBeenCalled());
+    window.location.hash = '#/portal/gift/manage/gift-id/key';
+    redemption.resolve({ gifts: [{ token: 'gift-token' }] });
+
+    expect(await data).toMatchObject({ showPopup: true, page: 'giftManage' });
+  });
+
+  test.each([
+    ['succeeds', (request) => request.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] })],
+    ['fails', (request) => request.reject(new Error('Failed to fetch'))],
+  ])(
+    'keeps a page opened by a custom trigger when an earlier gift management lookup %s',
+    async (_, finishLookup) => {
+      const app = new App({ siteUrl: 'http://example.com' });
+      const lookup = {};
+      lookup.promise = new Promise((resolve, reject) => {
+        lookup.resolve = resolve;
+        lookup.reject = reject;
+      });
+      app.GhostApi = { gift: { fetchManageData: vi.fn(() => lookup.promise) } };
+      app.setState = vi.fn((updatedState) => {
+        app.state = { ...app.state, ...updatedState };
+      });
+      app.dispatchAction = vi.fn((action, data) => {
+        app.setState({ showPopup: true, page: data.page });
+      });
+      app.state = {
+        ...app.state,
+        initStatus: 'success',
+        site: FixtureSite.singleTier.basic,
+        member: FixtureMember.free,
+      };
+      const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
+      window.location.hash = '#/portal/gift/manage/gift-id/key';
+
+      try {
+        const update = app.updateStateForPreviewLinks();
+        await app.clickHandler({
+          preventDefault: vi.fn(),
+          currentTarget: { dataset: { portal: 'signin' } },
+        });
+        finishLookup(lookup);
+        await update;
+
+        expect(app.state).toMatchObject({ showPopup: true, page: 'signin' });
+        expect(pushState).not.toHaveBeenCalled();
+      } finally {
+        pushState.mockRestore();
+      }
+    },
+  );
+
+  test.each([
+    ['succeeds', (request) => request.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] })],
+    ['fails', (request) => request.reject(new Error('Failed to fetch'))],
+  ])(
+    'keeps a page opened by the Portal button when an earlier gift management lookup %s',
+    async (_, finishLookup) => {
+      const app = new App({ siteUrl: 'http://example.com' });
+      const lookup = {};
+      lookup.promise = new Promise((resolve, reject) => {
+        lookup.resolve = resolve;
+        lookup.reject = reject;
+      });
+      app.GhostApi = { gift: { fetchManageData: vi.fn(() => lookup.promise) } };
+      app.setState = vi.fn((updatedState) => {
+        app.state = { ...app.state, ...updatedState };
+      });
+      app.state = {
+        ...app.state,
+        initStatus: 'success',
+        site: FixtureSite.singleTier.basic,
+        member: null,
+      };
+      const pushState = vi.spyOn(window.history, 'pushState').mockImplementation(() => {});
+      window.location.hash = '#/portal/gift/manage/gift-id/key';
+
+      try {
+        const update = app.updateStateForPreviewLinks();
+        await app.dispatchAction('openPopup', { page: 'signup' });
+        finishLookup(lookup);
+        await update;
+
+        expect(app.state).toMatchObject({ showPopup: true, page: 'signup' });
+        expect(pushState).not.toHaveBeenCalled();
+      } finally {
+        pushState.mockRestore();
+      }
+    },
+  );
+
   test('parses retention offer preview query data into account cancellation flow', () => {
     const app = new App({ siteUrl: 'http://example.com' });
     const previewData = app.fetchOfferQueryStrData(

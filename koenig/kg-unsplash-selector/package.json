@@ -53,7 +53,7 @@
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-dts": "5.0.3",
+    "vite-plugin-dts": "5.1.2",
     "vite-plugin-svgr": "catalog:",
     "vitest": "catalog:"
   },

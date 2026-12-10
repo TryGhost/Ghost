@@ -48,6 +48,7 @@ to this package.
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `adapter-manager` | `AdapterManager`, `loadAdapterClass()`, `resolveAdapterEntryPoint()`, `resolveAdapterExport()`, `resolveAdapterOptions()`, `getConfiguredFeatures()`; adapter and registry types |
 | `logging`         | `createLogger()`; types `Logger`, `LoggerOptions`                                                                                                                                |
+| `metrics`         | `createMetrics()`; types `Metrics`, `MetricsOptions`                                                                                                                             |
 
 ### Adapter manager
 
@@ -102,6 +103,19 @@ Built on the side-effect-free `@tryghost/logging/factory` entry point.
 Ghost's logging composition lives in
 [`ghost/bootstrap/logging.ts`](../../ghost/bootstrap/logging.ts), which builds
 the logger from `ghost/loggingrc.js` and decides how Ghost shares it.
+
+### Metrics
+
+Built on the side-effect-free `@tryghost/metrics/factory` entry point.
+
+- `createMetrics(options)` builds a metrics instance from `options`: its
+  transports, metadata, sample rates and batching under `options.metrics`, and
+  the Elasticsearch connection under `options.elasticsearch`. Each call builds
+  a new one; it registers nothing and remembers nothing.
+
+Ghost's metrics composition lives in
+[`ghost/bootstrap/metrics.ts`](../../ghost/bootstrap/metrics.ts), which builds
+the instance from `ghost/loggingrc.js` and decides how Ghost shares it.
 
 ## Develop
 

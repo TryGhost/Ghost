@@ -1,4 +1,3 @@
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
 import GrowthKPIs from './components/growth-kpis';
 import GrowthSources from './components/growth-sources';
@@ -25,7 +24,6 @@ import {
   CardHeader,
   CardTitle,
   EmptyIndicator,
-  NavbarActions,
   Skeleton,
   Table,
   TableBody,
@@ -219,18 +217,14 @@ const Growth: React.FC = () => {
 
   return (
     <StatsLayout>
-      <StatsHeader>
-        <NavbarActions>
-          <DateRangeSelect />
-        </NavbarActions>
-      </StatsHeader>
+      <StatsHeader />
       <StatsView
         data={isPageLoading ? undefined : chartData}
         isLoading={false}
         loadingComponent={<></>}
       >
         <Card data-testid="total-members-card">
-          <CardContent>
+          <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
             <GrowthKPIs
               chartData={chartData}
               currencySymbol={currencySymbol}
@@ -242,7 +236,7 @@ const Growth: React.FC = () => {
           </CardContent>
         </Card>
         {paidMembersEnabled && currentKpiTab === 'paid-members' && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)] analytics-phone:gap-4">
             <PaidMembersChangeChart
               dateFrom={dateFrom}
               isLoading={isPageLoading}

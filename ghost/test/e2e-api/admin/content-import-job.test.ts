@@ -11,7 +11,7 @@ const { agentProvider, fixtureManager, mockManager } = require('../../utils/e2e-
 const configUtils = require('../../utils/config-utils');
 const jobs = require('../../../core/server/services/jobs-service');
 const importer = require('../../../core/server/data/importer');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const ContentImportJob =
   require('../../../core/server/data/importer/jobs/content-import-job').default;
 const models = require('../../../core/server/models');

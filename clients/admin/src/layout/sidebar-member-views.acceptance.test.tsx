@@ -99,20 +99,20 @@ describe('Sidebar member views', () => {
       await renderWithViews('/members', memberViews(7), { labs });
 
       await expectMemberViews([1, 2, 3, 4, 5], [6, 7]);
-      await expect.element(showButton()).toHaveTextContent('Show 2 more');
+      await expect.element(showButton()).toMatchTextContent('Show 2 more');
       await expect.element(showButton()).toHaveAttribute('aria-expanded', 'false');
 
       await showButton().click();
 
       await expectMemberViews([1, 2, 3, 4, 5, 6, 7], []);
-      await expect.element(showButton()).toHaveTextContent('Show less');
+      await expect.element(showButton()).toMatchTextContent('Show less');
       await expect.element(showButton()).toHaveAttribute('aria-expanded', 'true');
       await expect.poll(preferences.savedShowAll).toMatchObject({ showAllMemberViews: true });
 
       await showButton().click();
 
       await expectMemberViews([1, 2, 3, 4, 5], [6, 7]);
-      await expect.element(showButton()).toHaveTextContent('Show 2 more');
+      await expect.element(showButton()).toMatchTextContent('Show 2 more');
       await expect.poll(preferences.savedShowAll).toMatchObject({ showAllMemberViews: false });
     },
   );
@@ -129,17 +129,17 @@ describe('Sidebar member views', () => {
     await showButton().click();
 
     await expectMemberViews([1, 2, 3, 4, 5, 6, 7], []);
-    await expect.element(showButton()).toHaveTextContent('Show less');
+    await expect.element(showButton()).toMatchTextContent('Show less');
     await expect
       .element(sidebarScreen.errorToast())
-      .toHaveTextContent("Couldn't save your sidebar");
+      .toMatchTextContent("Couldn't save your sidebar");
   });
 
   it('shows the whole list to a staff user who opened it before', async () => {
     await renderWithViews('/members', memberViews(7), { showAllMemberViews: true });
 
     await expectMemberViews([1, 2, 3, 4, 5, 6, 7], []);
-    await expect.element(showButton()).toHaveTextContent('Show less');
+    await expect.element(showButton()).toMatchTextContent('Show less');
   });
 
   it('does not fold a list when that would hide a single view', async () => {
@@ -154,7 +154,7 @@ describe('Sidebar member views', () => {
 
     await expectMemberViews([1, 2, 3, 4, 5, 7], [6, 8]);
     await expect.element(sidebarScreen.navLink('Group 7')).toHaveAttribute('aria-current', 'page');
-    await expect.element(showButton()).toHaveTextContent('Show 2 more');
+    await expect.element(showButton()).toMatchTextContent('Show 2 more');
   });
 
   it('keeps the row when the open view leaves a single view to hide', async () => {
@@ -162,12 +162,12 @@ describe('Sidebar member views', () => {
     await renderWithViews(memberViewRoute(7), memberViews(7));
 
     await expectMemberViews([1, 2, 3, 4, 5, 7], [6]);
-    await expect.element(showButton()).toHaveTextContent('Show 1 more');
+    await expect.element(showButton()).toMatchTextContent('Show 1 more');
 
     await showButton().click();
 
     await expectMemberViews([1, 2, 3, 4, 5, 6, 7], []);
-    await expect.element(showButton()).toHaveTextContent('Show less');
+    await expect.element(showButton()).toMatchTextContent('Show less');
   });
 
   it.each(
@@ -331,7 +331,7 @@ describe('Sidebar member views', () => {
       await expect.poll(() => segments.savedOrders()).toEqual([[3, 1, 2]]);
       await expect
         .element(sidebarScreen.errorToast())
-        .toHaveTextContent("Couldn't save the new order");
+        .toMatchTextContent("Couldn't save the new order");
       await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3, 4]);
     });
 
@@ -350,8 +350,8 @@ describe('Sidebar member views', () => {
       await expect.poll(() => reorderApi.requests).toHaveLength(1);
       await expect
         .element(sidebarScreen.errorToast())
-        .toHaveTextContent("Couldn't save the new order");
-      await expect.element(sidebarScreen.errorToast()).not.toHaveTextContent('ER_LOCK_DEADLOCK');
+        .toMatchTextContent("Couldn't save the new order");
+      await expect.element(sidebarScreen.errorToast()).not.toMatchTextContent('ER_LOCK_DEADLOCK');
       await expect.poll(() => listedViews('Group')).toEqual([1, 2, 3]);
     });
 
@@ -364,7 +364,7 @@ describe('Sidebar member views', () => {
 
       await expect.poll(() => segments.savedOrders()).toEqual([[1, 7, 2, 3, 4, 5, 6, 8]]);
       await expect.poll(() => listedViews('Group')).toEqual([1, 7, 2, 3, 4]);
-      await expect.element(showButton()).toHaveTextContent('Show 3 more');
+      await expect.element(showButton()).toMatchTextContent('Show 3 more');
     });
 
     it('keeps a view in sight that is dropped on the open view a folded list shows', async () => {
@@ -402,7 +402,7 @@ describe('Sidebar member views', () => {
 
       await expect.poll(() => segments.savedOrders()).toEqual([[1, 3, 4, 5, 2, 6, 7, 8]]);
       await expect.poll(() => listedViews('Group')).toEqual([1, 3, 4, 5, 2]);
-      await expect.element(showButton()).toHaveTextContent('Show 3 more');
+      await expect.element(showButton()).toMatchTextContent('Show 3 more');
     });
 
     it('moves a view across the fold once the whole list shows', async () => {

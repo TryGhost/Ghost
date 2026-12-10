@@ -17,7 +17,8 @@ const {
 const PostScheduling =
   require('../../../../../core/server/services/post-scheduling/post-scheduling').default;
 const nock = require('nock');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const api = require('../../../../../core/server/api').endpoints;
 const postScheduling = require('../../../../../core/server/services/posts/post-scheduling');
 

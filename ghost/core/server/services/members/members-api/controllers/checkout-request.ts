@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
 import { Attribution } from '../../../../lib/db-types/attribution';
-import { DbJson } from '../../../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import type { SignupContext } from '../../../../lib/member-signup-contexts';
 import { AttributionMetadata, StripeAttribution } from '../../../stripe/attribution-metadata';
 import { PENDING_CHECKOUT_KEY, PendingCheckout } from '../../../stripe/pending-checkouts/models';

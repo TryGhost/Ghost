@@ -23,7 +23,7 @@ describe('Acceptance toast isolation', { shuffle: false, concurrent: false }, ()
 
     await expect
       .element(sidebarScreen.errorToast())
-      .toHaveTextContent("Couldn't sign out. Please try again.");
+      .toMatchTextContent("Couldn't sign out. Please try again.");
 
     // A save continuation can publish after the app unmounts, while the
     // harness is draining requests. It must be cleared alongside live toasts.
@@ -63,6 +63,6 @@ describe('Acceptance toast isolation', { shuffle: false, concurrent: false }, ()
     ).toHaveCount(0);
 
     toast.error('A new error', { id: 'acceptance-toast', duration: Infinity });
-    await expect.element(sidebarScreen.errorToast()).toHaveTextContent('A new error');
+    await expect.element(sidebarScreen.errorToast()).toMatchTextContent('A new error');
   });
 });

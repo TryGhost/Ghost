@@ -2,17 +2,29 @@
 
 Full-app tests: the **real admin app** (the same provider stack as `src/main.tsx`) booted in a **real Chromium** instance via Vitest Browser Mode, against a **fake Ghost Admin API** — a simplified working implementation served in-browser through MSW, the same test-double family as e2e's fake-stripe-server and fake-mailgun-server. The shell's boot chrome (settings/config/site/me, sidebar members count, active theme, the ghost.org changelog feed) is handled by default — specs never mention it.
 
-CI uploads `admin-acceptance-results-<shard>` artifacts containing Vitest's JSON
-report at `clients/admin/test-results/acceptance.json`, for both passing and failing
-runs. Each shard's GitHub Actions summary shows test counts, elapsed suite time,
+CI uploads Vitest's JSON report at
+`clients/admin/test-results/acceptance-<shard>.json` for both passing and failing
+runs: in the `app-acceptance-reports` artifact when the suites run on Nx Cloud
+workers, and in `admin-acceptance-results-<shard>` artifacts on GitHub runners. Each shard's GitHub Actions summary shows test counts, elapsed suite time,
 failed tests, and the slowest files and tests. Use the JSON report's suite
 start/end times and assertion durations to compare shard work, identify slow
 journeys, and investigate timeouts. A failure alone does not prove flakiness;
-compare repeated runs of the same commit. Console output stays minimal;
-failure screenshots remain separate artifacts.
+compare repeated runs of the same commit. Console output stays minimal.
+Failure screenshots go in the same `app-acceptance-reports` artifact on Nx
+Cloud workers, and in `admin-failure-screenshots-<shard>` on GitHub runners.
 
-Local runs also write the JSON report. A successful Nx cache hit restores
-`test-results/acceptance.json` for the requested shard, so CI summaries and
+`--shard` splits files by their duration in `timings.json`, so the slowest files
+spread across shards; a file missing from it counts as the median. Refresh it
+when shard times drift apart. Empty `clients/admin/test-results/`, put the JSON
+reports of every shard of one run in it, then from `clients/admin`:
+
+```bash
+jq -s '[.[].testResults[] | {key: (.name | sub(".*/clients/admin/"; "")), value: (((.endTime - .startTime) / 1000) | round)}] | sort_by(.key) | from_entries' test-results/acceptance-*.json > timings.tmp.json && mv timings.tmp.json test-utils/acceptance/timings.json
+```
+
+Local runs also write the JSON report: `test-results/acceptance.json`, or
+`test-results/acceptance-<shard>.json` from a shard target. A successful Nx
+cache hit restores the report for the requested shard, so CI summaries and
 artifacts remain available when the browser suite is reused. Report timings
 describe the original execution; use `--skip-nx-cache` when measuring a new run.
 
@@ -26,7 +38,7 @@ Use [`src/tags/tags.acceptance.test.tsx`](../../src/tags/tags.acceptance.test.ts
 
 | Asserting         | Idiom                                                                                                                                                                |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Element state     | `await expect.element(locator).toBeVisible() / toHaveTextContent() / toHaveAttribute()`                                                                              |
+| Element state     | `await expect.element(locator).toBeVisible() / toMatchTextContent() / toHaveAttribute()`                                                                             |
 | Element counts    | `await expect(locator).toHaveCount(n)`                                                                                                                               |
 | Captured requests | `await expect(membersApi).toHaveSentFilter("label:[VIP]")` / `toHaveSentSearch(...)` — string for an exact match against the decoded param, RegExp for a partial one |
 | Edited settings   | `await expect(settingsApi).toHaveEditedSettings([{key: "title", value: "New title"}])` — exact settings in the latest `PUT /settings/` payload; order-independent    |
@@ -144,21 +156,19 @@ pnpm test:acceptance:watch                         # watch mode
 pnpm test:acceptance:watch -- --browser.headless=false   # headed, watch the browser
 ```
 
-CI splits this suite across two runners using Vitest's `--shard` option. To
-reproduce either shard from the repository root, including dependency builds:
+CI splits this suite into four shard targets. To reproduce one from the
+repository root, including dependency builds:
 
 ```bash
-pnpm nx run @tryghost/admin:test:acceptance --shard=1/2
-pnpm nx run @tryghost/admin:test:acceptance --shard=2/2
+pnpm nx run @tryghost/admin:test:acceptance:shard-1   # through shard-4
 ```
 
-Each shard uploads its own failure screenshots. Running without `--shard` still
-runs the full suite.
+Running without `--shard` still runs the full suite.
 
 ## Debugging
 
 - Runs print a final summary and failure details, including console output from failing tests, locally and in CI. To see all console output and individual test results, run `pnpm test:acceptance --silent=false --reporter=verbose` (optionally add a test file path). The same flags work with `test:acceptance:watch`.
-- **Failure screenshots** land in `__screenshots__/` (gitignored) — the fastest way to see what actually rendered.
+- **Failure screenshots** land in `.vitest/attachments/failure-screenshots/` (gitignored), the fastest way to see what actually rendered.
 - **418 bodies** name the unhandled request and list what is faked.
 - There are **no Playwright traces** in this tier — a spec that needs trace-level debugging belongs in `e2e/`.
 

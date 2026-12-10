@@ -146,12 +146,18 @@ module does not import the domain.
 
 Two commands check some of the rules above. `pnpm lint:boundaries` checks
 imports. It scans `ghost/core`, `ghost/bootstrap`, `ghost/shared`, `ghost/bin`,
-`clients`, `framework` and `contracts`, clients' tests and the `test/` folders
-in `ghost/shared` and `ghost/bootstrap` included; `ghost/test/` and tooling such as `tools/gx` are not scanned. It also checks the folders of
-`ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
+`clients`, `framework` and `contracts`, including clients' tests and `test/`
+folders under `ghost/shared/`, `ghost/bootstrap/` and `ghost/core/server/services/`.
+The default scan does not start
+from `ghost/test/`, `tools/gx` or `ghost/MigratorConfig.mts`; review imports there.
+A module's own unit tests may import its implementation. The check also inspects
+the folders of `ghost/shared/` and the runtime imports between their files. `pnpm lint:oxlint`
 runs the `ghost/shared-module-shape` rule on each `ghost/shared/<name>/index.ts`. The
 [dependency rules](../practices/dependencies.md#where-the-rules-are-checked)
 say how the scan treats type-only imports.
+
+The shared-module rules below describe `ghost/shared/`. Until Better Auth moves
+there, its Core entry point has a [documented exception](../../ghost/bootstrap/README.md#better-auth).
 
 | Rule                                                                      | Checked by                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -204,11 +210,13 @@ Ask these questions in order and stop at the first yes:
 One capability often spans layers. Split it along these lines rather than
 choosing one home for all of it:
 
-| Capability | Framework                                    | Bootstrap                                      | Shared module       | Domain or service |
-| ---------- | -------------------------------------------- | ---------------------------------------------- | ------------------- | ----------------- |
-| Logging    | `createLogger()` in Foundation               | `provideLogger()`, options from `loggingrc.js` | None                | Is given a logger |
-| Adapters   | The adapter manager in Foundation            | Ghost's adapter registry, paths and config     | None                | Uses its adapters |
-| Limits     | None: `@tryghost/limit-service` is a library | Builds Ghost's limits                          | Ghost's plan policy | Checks limits     |
+| Capability | Framework                                         | Bootstrap                                             | Shared module       | Domain or service   |
+| ---------- | ------------------------------------------------- | ----------------------------------------------------- | ------------------- | ------------------- |
+| Logging    | `createLogger()` in Foundation                    | `provideLogger()`, options from `loggingrc.js`        | None                | Is given a logger   |
+| Metrics    | `createMetrics()` in Foundation                   | `provideMetrics()`, options from `loggingrc.js`       | None                | Is given metrics    |
+| Adapters   | The adapter manager in Foundation                 | Ghost's adapter registry, paths and config            | None                | Uses its adapters   |
+| Prometheus | None: `@tryghost/prometheus-metrics` is a library | `providePrometheusClient()`, from `prometheus` config | None                | Is given the client |
+| Limits     | None: `@tryghost/limit-service` is a library      | Builds Ghost's limits                                 | Ghost's plan policy | Checks limits       |
 
 ## Dependency injection
 
@@ -235,7 +243,7 @@ Boot is moving to three phases that match the layers. Each phase depends only
 on the phases before it:
 
 1. **Framework.** Build the runtime dependencies Foundation provides, such as
-   the logger and the adapter manager.
+   the logger, metrics and the adapter manager.
 2. **Shared.** Build and start the shared modules, each after the shared
    modules it depends on. Bootstrap's `startShared()` does this; `initCore`
    calls it before settings.
@@ -244,7 +252,9 @@ on the phases before it:
    which.
 
 Order can matter inside a phase too: `provideLogger()` runs after config has
-loaded and throws if anything loaded `@tryghost/logging` first. The
+loaded and throws if anything loaded `@tryghost/logging` first, and
+`provideMetrics()` runs straight after it and throws if anything loaded
+`@tryghost/metrics` first. The
 [bootstrap guide](../../ghost/bootstrap/README.md) gives each provider's
 requirements. `core/boot.js` owns the boot order today and does not separate
 these phases fully yet.

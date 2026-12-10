@@ -75,6 +75,25 @@ describe('Cards', function () {
         expect(output).toBe(expected);
     });
 
+    it('preserves comment-like text in image alt text and titles on the web and in email', async function () {
+        const alt = 'Artwork <!--edition-note-->';
+        const title = 'Autumn cover <!--print-note-->';
+        lexicalState.root.children.push({
+            type: 'image',
+            src: '/content/images/cover.jpg',
+            alt,
+            title
+        });
+
+        for (const target of ['html', 'email'] as const) {
+            const output = await new Renderer({nodes}).render(JSON.stringify(lexicalState), {...options, target});
+
+            const image = JSDOM.fragment(output).querySelector('img');
+            expect(image?.getAttribute('alt')).toBe(alt);
+            expect(image?.getAttribute('title')).toBe(title);
+        }
+    });
+
     it('renders a paywall card', async function () {
         const paywallCard = {
             type: 'paywall'

@@ -3,7 +3,7 @@ import type { GhostLogger } from '@tryghost/logging';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import { databaseNow, toDatabaseDate } from '../../../lib/db-types/date';
-import { DbJson } from '../../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import type { StripeTracking } from '../tracking';
 import { PENDING_CHECKOUT_LIFETIME, PendingCheckout } from './models';
 import './schema';

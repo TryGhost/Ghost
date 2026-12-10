@@ -5,7 +5,7 @@ import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
 import { DbDate, toDatabaseDate } from '../../lib/db-types/date';
-import { DbJson } from '../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import {
   ApprovedManifestFields,
   InstallationFields,

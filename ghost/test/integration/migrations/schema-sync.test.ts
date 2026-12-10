@@ -379,7 +379,10 @@ async function createMigratedDatabase(knex: Knex) {
     executed.push({ name: recordedName(name), version: 'init', currentVersion: V4_VERSION });
   }
   for (const version of fs.readdirSync(path.join(MIGRATIONS_PATH, 'versions'))) {
-    if (semver.lte(semver.coerce(version)!, semver.coerce(V4_VERSION)!)) {
+    // `coerce` returns null for `next`, which has no version in its name. Skip that folder:
+    // its migrations are unreleased, so this database never ran them.
+    const folderVersion = semver.coerce(version);
+    if (folderVersion && semver.lte(folderVersion, semver.coerce(V4_VERSION)!)) {
       for (const name of fs.readdirSync(path.join(MIGRATIONS_PATH, 'versions', version))) {
         executed.push({ name: recordedName(name), version, currentVersion: V4_VERSION });
       }

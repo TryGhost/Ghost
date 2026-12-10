@@ -5,16 +5,7 @@ const metrics = require('@tryghost/metrics');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const { builder: f, defaultUnless, narrow } = require('../../lib/filters');
-const ALLOWED_INCLUDES = [
-  'tags',
-  'authors',
-  'authors.roles',
-  'tiers',
-  'count.signups',
-  'count.paid_conversions',
-  'post_revisions',
-  'post_revisions.author',
-];
+const { pages } = require('./utils/serializers/output/schemas/api-contracts/admin');
 const UNSAFE_ATTRS = ['status', 'authors', 'visibility'];
 const pagesOnly = narrow(f.eq('type', 'page'));
 const pageFilterTransforms = [
@@ -54,7 +45,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -89,7 +80,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         formats: {
           values: models.Post.allowedFormats,
@@ -121,7 +112,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         source: {
           values: ['html'],
@@ -162,7 +153,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         id: {
           required: true,
@@ -257,7 +248,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: pages.INCLUDES,
         },
         id: {
           required: true,

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { parseArgs as baseParseArgs } from 'node:util';
 import semver from 'semver';
@@ -8,10 +8,17 @@ import { setTimeout } from 'node:timers/promises';
 import type { ExecSyncOptionsWithStringEncoding } from 'node:child_process';
 
 import { ROOT_DIR } from '../lib/constants.ts';
+import {
+  assertNextMigrationsFolderUnchanged,
+  moveNextMigrations,
+  planNextMigrations,
+  updateMovedMigrationPaths,
+} from './next-migrations.ts';
 import { resolveBaseTag } from './resolve-base-tag.ts';
 import { readJsonSync, writeJsonSync } from '../lib/utils.ts';
 
 const GHOST_CORE_PKG = join(ROOT_DIR, 'ghost/package.json');
+const MIGRATION_VERSIONS_DIR = join(ROOT_DIR, 'ghost/core/server/data/migrations/versions');
 const CASPER_DIR = join(ROOT_DIR, 'ghost/content/themes/casper');
 const SOURCE_DIR = join(ROOT_DIR, 'ghost/content/themes/source');
 
@@ -135,15 +142,18 @@ function detectBumpType(baseTag: string, bumpType: string): string {
     // old paths are in the diff. A rename still counts as new unless it keeps its
     // path within the versions directory.
     const versionsRelative = (file: string) => file.split('/migrations/versions/')[1] ?? null;
+    // A dot file such as versions/next/.gitkeep is not a migration.
+    const isMigration = (file: string) =>
+      file.startsWith(migrationsPath) && !basename(file).startsWith('.');
     const changes = run(`git diff --name-status --find-renames ${baseTag} HEAD`);
     const added = changes
       .split('\n')
       .map((line) => line.split('\t'))
       .some(
         ([status, from = '', to = '']) =>
-          (status === 'A' && from.startsWith(migrationsPath)) ||
+          (status === 'A' && isMigration(from)) ||
           (status?.startsWith('R') &&
-            to.startsWith(migrationsPath) &&
+            isMigration(to) &&
             versionsRelative(from) !== versionsRelative(to)),
       );
     if (added) {
@@ -430,16 +440,35 @@ function planRelease(bumpType: string): string {
   log(`New version: ${newVersion}`);
 
   logStep('Checking remote tags');
-  try {
-    const tagCheck = run(`git ls-remote --tags origin refs/tags/v${newVersion}`);
-    if (tagCheck) {
-      console.error(`Tag v${newVersion} already exists on remote. Cannot release this version.`);
-      process.exit(1);
-    }
-  } catch {
-    // ls-remote returns non-zero if no match — that's what we want
+  // ls-remote prints nothing and exits with 0 when no tag matches, so a failure
+  // here is a real one and stops the release.
+  if (run(`git ls-remote --tags origin refs/tags/v${newVersion}`)) {
+    console.error(`Tag v${newVersion} already exists on remote. Cannot release this version.`);
+    process.exit(1);
   }
   log(`Tag v${newVersion} does not exist on remote`);
+
+  // Fails here, before the wait for CI, when this version cannot take the
+  // migrations in versions/next. The move itself happens after the wait.
+  logStep('Checking unreleased migrations');
+  const nextMigrations = planNextMigrations({
+    versionsDir: MIGRATION_VERSIONS_DIR,
+    packageVersion: currentVersion,
+    newVersion,
+  });
+  if (nextMigrations) {
+    assertNextMigrationsFolderUnchanged({
+      rootDir: ROOT_DIR,
+      versionsDir: MIGRATION_VERSIONS_DIR,
+      packageFile: GHOST_CORE_PKG,
+      planned: nextMigrations,
+    });
+    log(
+      `${nextMigrations.files.length} migration(s) in versions/next will move to versions/${nextMigrations.folder}`,
+    );
+  } else {
+    log('No unreleased migrations');
+  }
 
   return newVersion;
 }
@@ -487,19 +516,44 @@ async function main() {
     logStep('Skipping theme updates (not main branch)');
   }
 
-  // 4. Bump versions
+  // 4. Move unreleased migrations into their version folder
+  // Before the bump, because the folder comes from the version still in package.json.
+  logStep('Moving unreleased migrations');
+  const movedMigrations = moveNextMigrations({
+    versionsDir: MIGRATION_VERSIONS_DIR,
+    packageVersion: readPkgVersion(GHOST_CORE_PKG),
+    newVersion,
+  });
+  if (movedMigrations) {
+    log(
+      `Moved ${movedMigrations.files.length} migration(s) from versions/next to versions/${movedMigrations.folder}`,
+    );
+    const updated = updateMovedMigrationPaths({ rootDir: ROOT_DIR, moved: movedMigrations });
+    for (const file of updated) {
+      log(`Updated migration paths in ${file}`);
+    }
+    // A numbered folder name can be longer than `next`, and push a line past the width limit.
+    // oxfmt fails when it formats none of the files it is given, such as a lone test fixture.
+    if (updated.length) {
+      run(`pnpm format --no-error-on-unmatched-pattern ${updated.map(quoteArg).join(' ')}`);
+    }
+  } else {
+    log('No unreleased migrations');
+  }
+
+  // 5. Bump versions
   logStep(`Bumping version to ${newVersion}`);
   writePkgVersion(GHOST_CORE_PKG, newVersion);
 
-  // 4b. Consume changesets → version the publishable workspace packages
+  // 5b. Consume changesets → version the publishable workspace packages
   // (kg-*, packages/*, ...). These changes land in the Ghost release commit
   // below, tying every package version to the Ghost release that carries its
   // content; publishing (tools/scripts/release/publish-packages.ts) reads those off npm.
   logStep('Applying changeset versions to publishable packages');
   applyChangesetVersions();
 
-  // 5. Commit and tag
-  // Stage everything: the Ghost manifest plus whatever `pnpm version -r`
+  // 6. Commit and tag
+  // Stage everything: the Ghost manifest, the moved migrations, plus whatever `pnpm version -r`
   // touched (package.jsons, workspace-range rewrites, removed changesets,
   // pnpm-lock.yaml). Theme submodule bumps are already committed above.
   run('git add -A');
@@ -507,20 +561,20 @@ async function main() {
   run(`git tag v${newVersion}`);
   log(`Created tag v${newVersion}`);
 
-  // 6. Push
+  // 7. Push
   if (opts.dryRun) {
     logStep('DRY RUN — skipping push');
     log(`Would push branch ${opts.branch} and tag v${newVersion}`);
   } else {
     logStep('Pushing');
-    run('git push origin HEAD');
-    run(`git push origin v${newVersion}`);
+    // Atomic, so a failed tag push cannot leave the release commit on the branch without its tag.
+    run(`git push --atomic origin HEAD refs/tags/v${newVersion}`);
     log('Pushed branch and tag');
   }
 
-  // 7. Advance to next RC
-  // Default to the next patch RC. If a migration lands during the cycle,
-  // tools/gx/create-migration.ts promotes this to the next minor RC.
+  // 8. Advance to next RC
+  // Default to the next patch RC. Migrations that land during the cycle go into
+  // versions/next, and leave this version as it is.
   // detectBumpType resolves the actual bump (patch vs minor) at the next release.
   logStep('Advancing to next RC');
   const nextPatch = semver.inc(newVersion, 'patch');

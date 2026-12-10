@@ -18,6 +18,12 @@ export interface RecoverableGiftDelivery {
   gift: Gift;
 }
 
+/** A change to a delivery that hasn't started. A field left undefined is kept. */
+export interface PendingGiftDeliveryChanges {
+  recipientEmail?: string;
+  scheduledAt?: Date;
+}
+
 export interface GiftDeliveryRepository {
   getById(id: string, options?: RepositoryTransactionOptions): Promise<GiftDeliveryData | null>;
   getByGiftId(
@@ -44,6 +50,11 @@ export interface GiftDeliveryRepository {
   ): Promise<boolean>;
   markFailed(id: string): Promise<boolean>;
   markCancelled(id: string): Promise<boolean>;
+  updatePending(
+    id: string,
+    changes: PendingGiftDeliveryChanges,
+    options?: RepositoryTransactionOptions,
+  ): Promise<boolean>;
   cancelPendingForGift(token: string, options?: RepositoryTransactionOptions): Promise<boolean>;
   recordOutcome(data: {
     providerMessageId: string;
@@ -268,6 +279,27 @@ export class GiftDeliveryBookshelfRepository implements GiftDeliveryRepository {
       status: 'cancelled',
       started_at: null,
     });
+  }
+
+  // Only while the delivery is still pending: a send that has already started
+  // keeps the details it started with. Returns whether the delivery changed.
+  async updatePending(
+    id: string,
+    changes: PendingGiftDeliveryChanges,
+    options: RepositoryTransactionOptions = {},
+  ): Promise<boolean> {
+    const data: Record<string, unknown> = {};
+    if (changes.recipientEmail !== undefined) {
+      data.recipient_email = changes.recipientEmail;
+    }
+    if (changes.scheduledAt !== undefined) {
+      data.scheduled_at = toDatabaseDate(changes.scheduledAt);
+    }
+
+    const db = options.transacting ?? this.knex;
+    const updated = await db('gift_deliveries').where({ id, status: 'pending' }).update(data);
+
+    return updated === 1;
   }
 
   async cancelPendingForGift(

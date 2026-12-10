@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { DbJson } from '../../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import { SIGNUP_CONTEXTS, type SignupContext } from '../../../lib/member-signup-contexts';
 import { StripeBuyerEmail } from '../../gifts/gift-service';
 import { AttributionMetadata, StripeAttribution } from '../attribution-metadata';

@@ -367,14 +367,27 @@ test('rejects invalid and reserved names without changing files', () => {
   assert.equal(existsSync(path.join(root, 'ghost/shared/new')), false);
 });
 
+test('wires a module whose names appear only in comments', () => {
+  const root = fixture();
+  const file = 'ghost/bootstrap/shared.ts';
+  writeFileSync(path.join(root, file), `// ${camel}\n/** ${pascal} */\n${read(root, file)}`);
+  createSharedModule({ name, rootDir: root });
+  assertWired(root, name);
+});
+
 test('refuses an existing module, test or clashing name without changing files', () => {
   const root = fixture();
   mkdirSync(path.join(root, 'ghost/shared/existing'));
   writeFileSync(path.join(root, 'ghost/shared/existing/index.ts'), 'keep');
   mkdirSync(path.join(root, 'ghost/test/unit/shared/test-only'));
+  const file = 'ghost/bootstrap/shared.ts';
+  writeFileSync(path.join(root, file), `${read(root, file)}\nconst marker = '/* ${camel} */';\n`);
   const before = snapshot(root);
   assert.throws(() => createSharedModule({ name: 'existing', rootDir: root }), /already exists/);
   assert.throws(() => createSharedModule({ name: 'test-only', rootDir: root }), /already exists/);
+  assert.throws(() => createSharedModule({ name, rootDir: root }), /already uses the name/);
+  assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
+  assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
   // SiteDependencies already holds the logger as logging.
   assert.throws(
     () => createSharedModule({ name: 'logging', rootDir: root }),

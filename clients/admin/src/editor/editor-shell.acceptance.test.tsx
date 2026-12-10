@@ -982,7 +982,7 @@ describe('Floating editor shell', () => {
     await editorScreen.body().click();
     await userEvent.keyboard('{End} more');
     await userEvent.keyboard('{Meta>}s{/Meta}');
-    await expect.element(editorScreen.status()).toHaveTextContent(message);
+    await expect.element(editorScreen.status()).toMatchTextContent(message);
     const status = editorScreen.status().element();
     const bounds = status.getBoundingClientRect();
     expect(bounds.right).toBeLessThanOrEqual(window.innerWidth);

@@ -2,6 +2,7 @@
 // bootstrap checks what it builds against these types.
 import type { AdapterManager } from '#foundation/adapter-manager';
 import type { Logger } from '#foundation/logging';
+import type { Metrics } from '#foundation/metrics';
 import type { SchedulingBase } from '@tryghost/adapter-base-scheduling';
 import type { SSOBase } from '@tryghost/adapter-base-sso';
 import type { CacheBase } from '@tryghost/adapter-base-cache';
@@ -42,6 +43,7 @@ export type GhostAdapterManager = AdapterManager<GhostAdapterBaseClasses>;
  */
 export type SiteDependencies = {
   readonly logging: Logger;
+  readonly metrics: Metrics;
   readonly adapterManager: GhostAdapterManager;
   /** Ghost's limit service, the limits shared module's public interface. Added in the shared phase. */
   readonly limits: LimitService;
