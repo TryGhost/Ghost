@@ -43,6 +43,7 @@ const AdminSubscription = z.object({
 const StripeSubscription = z.object({
   items: z.object({ data: z.array(z.object({ price: z.object({ id: z.string() }) })) }),
   discount: z.object({ coupon: z.object({ percent_off: z.number() }) }).nullish(),
+  metadata: z.record(z.string(), z.unknown()).nullish(),
   status: z.string(),
   trial_end: z.number().nullish(),
 });
@@ -181,7 +182,9 @@ describe('Discounts on a member’s Stripe subscription', function () {
       const subscription = await subscriptionOf(member.id);
       assert.equal(subscription.tier.id, to.id);
       assert.equal(subscription.offer, null);
-      assert.equal(heldByStripe(member.subscriptionId).discount, null);
+      const held = heldByStripe(member.subscriptionId);
+      assert.equal(held.discount, null);
+      assert.equal(held.metadata?.ghost_remove_discount, undefined, 'clears the marker');
     },
   );
 

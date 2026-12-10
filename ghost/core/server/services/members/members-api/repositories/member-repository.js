@@ -2345,21 +2345,28 @@ module.exports = class MemberRepository {
       if (data.subscription.price !== subscriptionItem.price.id) {
         // Only a member changes price here, so they're there to authenticate the payment: the
         // change waits on it rather than leaving the subscription past due.
+        const removeDiscount = Boolean(subscription.discount);
         const change = await this._stripeAPIService.changeSubscriptionPrice(
           subscription.id,
           subscriptionItem.id,
           data.subscription.price,
-          { endTrial: subscriptionModel.get('status') === SUBSCRIPTION_STATUS_TRIALING },
+          {
+            endTrial: subscriptionModel.get('status') === SUBSCRIPTION_STATUS_TRIALING,
+            removeDiscount,
+          },
         );
         pendingPayment = change.pendingPayment;
+        updatedSubscription = change.subscription;
         // The discount is removed after the change of price rather than in the same update, so
         // Stripe's prorated charge for the rest of the current period on the new price still has
-        // the discount applied. In the same update, Stripe charges that time at the full new price.
-        // Removing it doesn't discard a change still waiting on its payment: only a later change
-        // of items, trial or billing cycle does.
-        updatedSubscription = await this._stripeAPIService.removeCouponFromSubscription(
-          subscription.id,
-        );
+        // the discount applied. A change waiting on its payment keeps the discount until it's
+        // paid, when Stripe reports the change and Ghost removes it (see
+        // `PLAN_CHANGE_DISCOUNT_MARKER`), so a member who doesn't complete the payment keeps it.
+        if (removeDiscount && !pendingPayment) {
+          updatedSubscription = await this._stripeAPIService.removePlanChangeDiscount(
+            subscription.id,
+          );
+        }
       }
     }
 

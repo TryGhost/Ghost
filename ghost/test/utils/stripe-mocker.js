@@ -89,6 +89,28 @@ function customerSessionRefusal(body, customer) {
 }
 
 /**
+ * Makes `change` to a subscription as Stripe does: its metadata is merged into the subscription's
+ * as strings, with a key sent empty removed, and each other field replaces the subscription's.
+ *
+ * @param {object} subscription
+ * @param {object} change
+ */
+function applySubscriptionChange(subscription, { metadata, ...fields }) {
+  Object.assign(subscription, fields);
+  if (metadata) {
+    const merged = { ...subscription.metadata, ...metadata };
+    for (const [key, value] of Object.entries(merged)) {
+      if (value === '' || value === null) {
+        delete merged[key];
+      } else {
+        merged[key] = String(value);
+      }
+    }
+    subscription.metadata = merged;
+  }
+}
+
+/**
  * Each metadata hash in a request as Stripe decodes it, with the parameter Stripe names it by,
  * such as `metadata` or `subscription_data[metadata]`.
  *
@@ -758,14 +780,16 @@ class StripeMocker {
             latest_invoice: latestInvoice,
           });
         } else {
-          Object.assign(subscription, change, {
+          applySubscriptionChange(subscription, change);
+          Object.assign(subscription, {
             status: 'past_due',
             latest_invoice: latestInvoice,
           });
         }
         return [200, subscription];
       }
-      decoded = change;
+      applySubscriptionChange(subscription, change);
+      return [200, subscription];
     }
 
     Object.assign(subscription, decoded);
@@ -782,7 +806,8 @@ class StripeMocker {
       throw new Error(`Subscription ${id} has no pending update`);
     }
     const { change } = subscription.pending_update;
-    Object.assign(subscription, change, {
+    applySubscriptionChange(subscription, change);
+    Object.assign(subscription, {
       pending_update: null,
       latest_invoice: {
         ...subscription.latest_invoice,
