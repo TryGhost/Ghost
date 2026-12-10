@@ -94,10 +94,11 @@ const server = config.get('server');
 `config.get('server')` returns a plain object, so read `server.port` rather than
 calling `server.get('port')`.
 
-A `defineService` root takes the same instance from the site dependencies boot
-passes it, as `config` in its `Pick` of `SiteDependencies`, and passes its
-components config or the values they read. Bootstrap's `provideConfig()`
-returns the instance to boot. See
+Boot also puts the same instance on the site dependencies it passes
+`defineService` roots, as `config`. A root can take it in its `Pick` of
+`SiteDependencies` and pass its components config or the values they read;
+existing roots still import config until they move to it. Bootstrap's
+`provideConfig()` returns the instance to boot. See
 [what boot hands a root](../../ghost/core/server/services/README.md#what-boot-hands-a-root).
 
 Use the shared instance rather than creating another `nconf` provider. The

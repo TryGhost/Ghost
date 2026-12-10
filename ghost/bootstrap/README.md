@@ -107,8 +107,9 @@ imports it share one object, and a test that changes config changes what both
 read. Config is Ghost's own: its sources, defaults, schema and paths live in
 `core/shared/config/`, and Foundation has no factory for it. `core/boot.js`
 calls it through `composition` first in step 0, before the logger, because
-[`loggingrc.js`](../loggingrc.js) reads config, and hands it to the services
-that take it as `site.config`. Ghost's test setup files call it before
+[`loggingrc.js`](../loggingrc.js) reads config, and adds it to `site` as
+`site.config`, where a root can take it; existing roots still import config
+until they move to it. Ghost's test setup files call it before
 `provideLogger()`.
 
 ## Logging

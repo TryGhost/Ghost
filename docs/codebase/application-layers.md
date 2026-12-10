@@ -203,12 +203,15 @@ choosing one home for all of it:
 
 | Capability | Framework                                         | Bootstrap                                             | Shared module       | Domain or service   |
 | ---------- | ------------------------------------------------- | ----------------------------------------------------- | ------------------- | ------------------- |
-| Config     | None: Ghost's sources, schema and defaults        | `provideConfig()`, Core's config instance             | None                | Is given config     |
+| Config     | None: Ghost's sources, schema and defaults        | `provideConfig()`, Core's config instance             | None                | Can be given config |
 | Logging    | `createLogger()` in Foundation                    | `provideLogger()`, options from `loggingrc.js`        | None                | Is given a logger   |
 | Metrics    | `createMetrics()` in Foundation                   | `provideMetrics()`, options from `loggingrc.js`       | None                | Is given metrics    |
 | Adapters   | The adapter manager in Foundation                 | Ghost's adapter registry, paths and config            | None                | Uses its adapters   |
 | Prometheus | None: `@tryghost/prometheus-metrics` is a library | `providePrometheusClient()`, from `prometheus` config | None                | Is given the client |
 | Limits     | None: `@tryghost/limit-service` is a library      | Builds Ghost's limits                                 | Ghost's plan policy | Checks limits       |
+
+A service root can take config from `site.config`; existing roots still import
+it until they move to it.
 
 ## Dependency injection
 

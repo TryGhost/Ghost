@@ -256,18 +256,17 @@ root whose `create` takes an argument. Its type is
 `metrics`, `adapterManager`, and one key for each
 [shared module](../../../shared/README.md)'s public interface, such as
 `limits` and `mail`. `config` is Ghost's config, the instance a direct import
-of `core/shared/config` returns. It
+of `core/shared/config` returns; a root can take it from `site`, and existing
+roots still import it until they move to `site.config`. It
 holds no services and no domain APIs. A root names what it uses as a
 destructured `Pick` of that type and hands its components single values, never
 the object:
 
 ```ts
-export default defineService(
-  'Export Requests',
-  ({ config, logging }: Pick<SiteDependencies, 'config' | 'logging'>) => {
-    return new ExportRequestsService({ config, logging, request: require('@tryghost/request') });
-  },
-);
+export default defineService('Export Requests', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+  const config = require('../../../shared/config');
+  return new ExportRequestsService({ config, logging, request: require('@tryghost/request') });
+});
 ```
 
 Using something else boot already builds changes only the root's `Pick`, not
