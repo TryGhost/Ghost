@@ -495,10 +495,30 @@ describe('Local Images Storage', function () {
 
         swapKeepingStat('2024/06/evicted.png', gifOfSize(fixture('ghosticon.jpg').length));
 
-        // Push the entry out of a cache bounded at 1000
-        for (let i = 0; i < 1001; i++) {
-          writeImage(`2024/06/evict-filler-${i}.png`, 'ghost-logo.png');
-          await store._getServeContentType(`/2024/06/evict-filler-${i}.png`);
+        // Push the entry out of a cache bounded at 1000. Each lookup of the one
+        // filler file reports a new mtime, which makes it a new cache entry
+        // without writing a thousand files. Lookups can run together because
+        // the evicted entry is the oldest whichever order they finish in
+        writeImage('2024/06/evict-filler.png', 'ghost-logo.png');
+        const fillerPath = path.join(serveDir, '2024/06/evict-filler.png');
+        const fillerStats = fs.statSync(fillerPath);
+        const originalStat = fsPromises.stat;
+        let fillerMtimeMs = fillerStats.mtimeMs;
+        sinon.stub(fsPromises, 'stat').callsFake(async (file, opts) => {
+          if (file !== fillerPath) {
+            return originalStat(file, opts);
+          }
+          fillerMtimeMs += 1;
+          return Object.assign(Object.create(Object.getPrototypeOf(fillerStats)), fillerStats, {
+            mtimeMs: fillerMtimeMs,
+          });
+        });
+
+        const lookUpFiller = () => store._getServeContentType('/2024/06/evict-filler.png');
+        // In batches, so the open files stay under a low limit such as macOS's 256
+        for (let done = 0; done < 1001; done += 100) {
+          const batch = Array.from({ length: Math.min(100, 1001 - done) }, lookUpFiller);
+          assert.deepEqual(new Set(await Promise.all(batch)), new Set(['image/png']));
         }
 
         // The stale answer is gone, so the contents are read afresh
