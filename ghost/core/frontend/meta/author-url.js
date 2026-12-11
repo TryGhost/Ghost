@@ -9,14 +9,14 @@ function getAuthorUrl(data, absolute) {
   if (data.author) {
     return urlService.getUrlForResource(
       { ...data.author, type: 'authors' },
-      { absolute: absolute, withSubdirectory: true },
+      { absolute, withSubdirectory: true },
     );
   }
 
   if (contextObject && contextObject.primary_author) {
     return urlService.getUrlForResource(
       { ...contextObject.primary_author, type: 'authors' },
-      { absolute: absolute, withSubdirectory: true },
+      { absolute, withSubdirectory: true },
     );
   }
 

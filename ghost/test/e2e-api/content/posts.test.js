@@ -64,6 +64,7 @@ describe('Posts Content API', function () {
       'api_keys',
       'newsletters',
       'members:newsletters',
+      'feedback',
     );
     await agent.authenticate();
 
@@ -290,6 +291,18 @@ describe('Posts Content API', function () {
     }
   });
 
+  it('Ignores filters on staff data that is not exposed inside a negated group', async function () {
+    // Every author's email has an @, so each filter would match no post if it were applied
+    for (const filter of ["-(authors.email:~'@')", "-(primary_author.email:~'@')"]) {
+      await agent
+        .get(`posts/?limit=all&filter=${encodeURIComponent(filter)}`)
+        .expectStatus(200)
+        .expect(({ body }) => {
+          assert.equal(body.posts.length, 13, `filter "${filter}" should be ignored`);
+        });
+    }
+  });
+
   it('Ignores ordering by fields that are not exposed', async function () {
     const { body: defaultBody } = await agent.get('posts/?limit=all').expectStatus(200);
     const defaultIds = defaultBody.posts.map((post) => post.id);
@@ -397,6 +410,20 @@ describe('Posts Content API', function () {
       .matchBodySnapshot({
         posts: new Array(13).fill(postMatcherShallowIncludes),
       });
+  });
+
+  it('Can include sentiment', async function () {
+    // The feedback fixture gives this post a single positive score
+    const post = fixtureManager.get('posts', 1);
+
+    const readRes = await agent.get(`posts/${post.id}/?include=sentiment`).expectStatus(200);
+    assert.equal(readRes.body.posts[0].sentiment, 100);
+
+    const slugRes = await agent.get(`posts/slug/${post.slug}/?include=sentiment`).expectStatus(200);
+    assert.equal(slugRes.body.posts[0].sentiment, 100);
+
+    const browseRes = await agent.get('posts/?include=sentiment').expectStatus(200);
+    assert.equal(browseRes.body.posts.find(({ id }) => id === post.id).sentiment, 100);
   });
 
   it('Can request posts from different origin', async function () {

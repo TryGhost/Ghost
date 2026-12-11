@@ -3,7 +3,7 @@ import * as errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import tpl from '@tryghost/tpl';
 import auth from '../../auth';
-import adapterManager from '../../services/adapter-manager';
+import { getAdapterManager } from '../../../legacy-registry/adapter-manager';
 import invites from '../../services/invites';
 import usersService from '../../services/users';
 import type { Req as SessionRequest } from '../../auth/session/session-service';
@@ -13,7 +13,7 @@ const api = require('./index');
 const models = require('../../models');
 const spamPrevention: SpamPrevention = require('../../web/shared/middleware/api/spam-prevention');
 
-const schedulerAdapter = adapterManager.getAdapter('scheduling');
+const schedulerAdapter = getAdapterManager().getAdapter('scheduling');
 
 // Chosen once at load, as in auth/authenticate.ts
 const isBetterAuth = auth.isBetterAuth;
@@ -53,6 +53,26 @@ async function destroyRequestSession(req?: RequestSession['req']) {
 const messages = {
   notTheBlogOwner: 'You are not the site owner.',
 };
+
+/**
+ * Sends a password reset email. Does nothing for an unknown or suspended
+ * email address
+ */
+async function sendPasswordResetEmail(email: string) {
+  let token: Awaited<ReturnType<typeof auth.passwordreset.generateToken>>;
+
+  try {
+    token = await auth.passwordreset.generateToken(email, api.settings);
+  } catch (err) {
+    if (err instanceof errors.NotFoundError || err instanceof errors.NoPermissionError) {
+      return;
+    }
+
+    throw err;
+  }
+
+  await auth.passwordreset.sendResetNotification(token, api.mail);
+}
 
 const controller = {
   docName: 'authentication',
@@ -140,11 +160,12 @@ const controller = {
     options: ['email'],
     async query(frame: GenerateResetTokenFrame) {
       await auth.setup.assertSetupCompleted(true)();
-      const token = await auth.passwordreset.generateToken(
-        frame.data.password_reset[0].email,
-        api.settings,
-      );
-      return auth.passwordreset.sendResetNotification(token, api.mail);
+
+      // Sent in the background, so the endpoint responds the same way, and as
+      // quickly, whether or not a staff user has that email address
+      sendPasswordResetEmail(frame.data.password_reset[0].email).catch((err: unknown) => {
+        logging.error(err);
+      });
     },
   },
 

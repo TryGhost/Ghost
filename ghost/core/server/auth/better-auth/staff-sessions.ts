@@ -1,5 +1,6 @@
-import type { GhostAuth } from './create-auth';
+import type { GhostAuth } from '../../../../shared/better-auth';
 import { sessionCookies } from './session-controller';
+import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 export type StaffSessionsDeps = {
   /** Read per call: the instance is built by boot */
@@ -15,12 +16,23 @@ export type StaffSessionsDeps = {
 /** Session changes on security events under `better-auth` (plan §5.4, Phase 2 steps 7–8). */
 export function createStaffSessions(deps: StaffSessionsDeps) {
   return {
-    /** Also deletes legacy rows, so a rollback to `legacy` can't revive them (plan §8) */
+    /**
+     * Also deletes legacy rows, so a rollback to `legacy` can't revive them (plan §8), and the
+     * user's app tokens. Legacy rows are deleted even when revoking the rest fails.
+     */
     async revokeUserSessions(userId: string) {
-      await deps.getAuth().revokeUserSessions({ body: { userId } });
-      await deps.deleteLegacyUserSessions(userId);
+      const results = await Promise.allSettled([
+        deps.getAuth().revokeUserSessions({ body: { userId } }),
+        deps.deleteLegacyUserSessions(userId),
+      ]);
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          throw result.reason;
+        }
+      }
     },
 
+    /** Also deletes every app token. */
     async revokeAllSessions() {
       await deps.getAuth().revokeAllSessions();
     },
@@ -59,12 +71,11 @@ let staffSessions: StaffSessions | undefined;
 /** Better Auth loads only under its engine, so callers check it first */
 export default function getStaffSessions(): StaffSessions {
   if (!staffSessions) {
-    const betterAuth = require('./index').default;
     const { knex } = require('../../data/db');
     const urlUtils = require('../../../shared/url-utils').default;
 
     staffSessions = createStaffSessions({
-      getAuth: () => betterAuth.service.api,
+      getAuth: () => getBetterAuth().api,
       deleteLegacyUserSessions: (userId) => knex('sessions').where({ user_id: userId }).del(),
       getAdminOrigin: () => urlUtils.getAdminOrigin(),
     });

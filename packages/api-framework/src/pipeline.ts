@@ -7,6 +7,7 @@ import type { Dictionary, FrameConfiguration } from './frame.ts';
 import type { MethodSchemas, SchemaControllerMethod } from './define-method.ts';
 import parseRequest from './parse-request.ts';
 import serializers from './serializers/index.ts';
+import parseSharedOptions, { type FilterTexts, filterTextsOf } from './shared-options.ts';
 import validators from './validators/index.ts';
 
 const debug = createDebug('pipeline');
@@ -30,6 +31,7 @@ export interface ControllerMethod<TFrame extends Frame = Frame> {
   schema?: MethodSchemas;
   cache?: Cache;
   data?: FrameConfiguration['data'];
+  filterTransforms?: unknown;
   generateCacheKeyData?: (frame: TFrame) => AsyncResult;
   headers?: Dictionary;
   options?: FrameConfiguration['options'];
@@ -54,10 +56,20 @@ export type Controller<TFrames extends ControllerFrameMap = ControllerFrameMap> 
   ? Record<string, ControllerMethod | string | undefined>
   : { [TMethod in keyof TFrames]: ControllerMethod<TFrames[TMethod]> });
 interface ApiUtils {
-  permissions?: { handle(config: Dictionary, frame: Frame): AsyncResult };
+  prepareFilter?(transforms: unknown, frame: Frame, texts: FilterTexts | null): AsyncResult;
+  permissions?: {
+    handle(config: Dictionary, frame: Frame): AsyncResult;
+    /**
+     * Runs before a method whose `permissions` is `false` or its own function, or one written as a
+     * single function, which `handle` never sees; a rejection stops the method
+     */
+    handleUnchecked?(config: ApiConfiguration, frame: Frame): AsyncResult;
+  };
   serializers?: { input?: Dictionary; output?: Dictionary };
   validators?: { input?: Dictionary };
 }
+
+type ForReader = (response: unknown, apiConfig: ApiConfiguration, frame: Frame) => unknown;
 
 // Replacer for JSON.stringify that returns every plain object with its keys
 // sorted, so the serialized output is deterministic at every depth. Unlike an
@@ -133,6 +145,22 @@ const STAGES = {
     },
   },
 
+  filter(
+    apiUtils: ApiUtils,
+    _apiConfig: ApiConfiguration,
+    apiImpl: ControllerMethod,
+    frame: Frame,
+  ) {
+    debug('stages: filter');
+    if (!apiUtils.prepareFilter) {
+      return apiImpl.filterTransforms
+        ? Promise.reject(new IncorrectUsageError())
+        : Promise.resolve();
+    }
+    const texts = filterTextsOf(parseSharedOptions(frame));
+    return Promise.resolve(apiUtils.prepareFilter(apiImpl.filterTransforms ?? [], frame, texts));
+  },
+
   serialisation: {
     /**
      * @description Input Serialisation.
@@ -191,6 +219,17 @@ const STAGES = {
         frame,
       );
     },
+
+    /**
+     * Returns the part of a response that the caller may receive, using the output serializers'
+     * `all.forReader`. It runs after the response cache, on cached and fresh responses alike, so
+     * one cached response serves every caller. It must not change the response it is given, which
+     * may be the cached value itself.
+     */
+    forReader(response: unknown, apiUtils: ApiUtils, apiConfig: ApiConfiguration, frame: Frame) {
+      const all = apiUtils.serializers?.output?.all as { forReader?: ForReader } | undefined;
+      return all?.forReader ? all.forReader(response, apiConfig, frame) : response;
+    },
   },
 
   /**
@@ -220,16 +259,19 @@ const STAGES = {
       return Promise.reject(new IncorrectUsageError());
     }
 
-    // CASE: handle permissions completely yourself
-    if (typeof apiImpl.permissions === 'function') {
-      debug('permissions function call');
-      return Promise.resolve(apiImpl.permissions(frame));
-    }
+    const ownCheck = apiImpl.permissions;
+    if (typeof ownCheck === 'function' || ownCheck === false) {
+      return Promise.resolve(apiUtils.permissions?.handleUnchecked?.(apiConfig, frame)).then(() => {
+        // CASE: handle permissions completely yourself
+        if (typeof ownCheck === 'function') {
+          debug('permissions function call');
+          return ownCheck(frame);
+        }
 
-    // CASE: skip stage completely
-    if (apiImpl.permissions === false) {
-      debug('disabled permissions');
-      return Promise.resolve();
+        // CASE: skip stage completely
+        debug('disabled permissions');
+        return undefined;
+      });
     }
 
     const permissionConfig =
@@ -276,6 +318,12 @@ const STAGES = {
 };
 
 const controllerMap = new Map<object, Record<string, ControllerHandler>>();
+const apiConfigs = new WeakMap<object, Readonly<ApiConfiguration>>();
+
+/** The docName and method of a controller method the pipeline built, or undefined */
+export function apiConfigOf(controllerMethod: unknown): Readonly<ApiConfiguration> | undefined {
+  return typeof controllerMethod === 'function' ? apiConfigs.get(controllerMethod) : undefined;
+}
 type PipelineResult<T> = {
   [K in Exclude<keyof T, 'docName'>]: T[K] & ControllerCall;
 };
@@ -299,10 +347,11 @@ type PipelineController<T> = {
  * The stages are executed in the following order:
  *
  * 1. Input validation - General & schema validation
- * 2. Input serialisation - Modification of incoming data e.g. force filters, auto includes, url transformation etc.
- * 3. Permissions - Runs after validation & serialisation because the body structure must be valid (see unsafeAttrs)
- * 4. Controller - Execute the controller implementation & receive model response.
- * 5. Output Serialisation - Output formatting, Deprecations, Extra attributes etc...
+ * 2. Filter - Reads the `filter` option and applies the method's filter transforms
+ * 3. Input serialisation - Modification of incoming data e.g. auto includes, url transformation etc.
+ * 4. Permissions - Runs after validation & serialisation because the body structure must be valid (see unsafeAttrs)
+ * 5. Controller - Execute the controller implementation & receive model response.
+ * 6. Output Serialisation - Output formatting, Deprecations, Extra attributes etc...
  *
  * @param {import('@tryghost/api-framework').Controller} apiController
  * @param {Object} apiUtils - Local utils (validation & serialisation) from target API version
@@ -388,8 +437,10 @@ function pipeline(
       }
 
       // CASE: api controller *can* be a single function, but it's not recommended to disable the framework.
+      // It checks no permission, so it runs only once `handleUnchecked` allows the caller.
       if (typeof apiImpl === 'function') {
         debug('ctrl function call');
+        await apiUtils.permissions?.handleUnchecked?.(apiConfig, frame);
         return (apiImpl as ControllerHandler)(frame);
       }
 
@@ -397,6 +448,7 @@ function pipeline(
       frame.docName = docName;
       frame.method = method;
 
+      parseSharedOptions(frame);
       const validatedRequest = apiImpl.schema
         ? await parseRequest(apiImpl.schema, frame)
         : undefined;
@@ -431,13 +483,14 @@ function pipeline(
       if (!apiImpl.schema) {
         await STAGES.validation.input(apiUtils, apiConfig, apiImpl, frame);
       }
+      await STAGES.filter(apiUtils, apiConfig, apiImpl, frame);
       await STAGES.serialisation.input(apiUtils, apiConfig, apiImpl, frame);
       await STAGES.permissions(apiUtils, apiConfig, apiImpl, frame);
 
       if (apiImpl.cache) {
         const response = await apiImpl.cache.get(cacheKey, getResponse);
         if (response) {
-          return response;
+          return STAGES.serialisation.forReader(response, apiUtils, apiConfig, frame);
         }
       }
 
@@ -453,11 +506,12 @@ function pipeline(
         await apiImpl.cache.set(cacheKey, response);
       }
 
-      return response;
+      return STAGES.serialisation.forReader(response, apiUtils, apiConfig, frame);
     } as ControllerHandler;
     obj[method] = implWrapper;
 
     Object.assign(implWrapper, apiImpl);
+    apiConfigs.set(implWrapper, Object.freeze({ docName, method }));
     return obj;
   }, {});
 

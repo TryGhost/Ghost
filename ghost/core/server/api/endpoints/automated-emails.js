@@ -5,12 +5,13 @@ const errors = require('@tryghost/errors');
 const models = require('../../models');
 const { lockAutomationLimit } = require('../../services/automations/automation-limit');
 const memberWelcomeEmails = require('../../services/member-welcome-emails').default;
-const emailAddressService = require('../../services/email-address');
+const { getSenderPolicy } = require('../../../legacy-registry/mail');
 const {
   DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
   MEMBER_WELCOME_EMAIL_SLUGS,
 } = require('../../services/member-welcome-emails/constants');
 const { validateEmailSenderFields } = require('./utils/validate-email-sender-fields');
+const { builder: f } = require('../../lib/filters');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 
 const messages = {
@@ -40,9 +41,9 @@ const DEFAULT_DESCRIPTION_BY_SLUG = {
 const EMAIL_FIELDS = ['subject', 'lexical', 'email_design_setting_id'];
 const SENDER_FIELDS = ['sender_name', 'sender_email', 'sender_reply_to'];
 
-const MEMBER_WELCOME_EMAIL_FILTER = Object.values(MEMBER_WELCOME_EMAIL_SLUGS)
-  .map((slug) => `slug:${slug}`)
-  .join(',');
+const MEMBER_WELCOME_EMAIL_FILTER = f
+  .on('automations')
+  .in('slug', Object.values(MEMBER_WELCOME_EMAIL_SLUGS));
 
 function flattenAutomation(
   automation,
@@ -175,8 +176,7 @@ const controller = {
       const senderData = _.pick(data, SENDER_FIELDS);
       const automationData = _.pick(data, AUTOMATION_FIELDS);
       automationData.description = DEFAULT_DESCRIPTION_BY_SLUG[data.slug];
-      emailAddressService.init();
-      validateEmailSenderFields(emailAddressService.service, senderData);
+      validateEmailSenderFields(getSenderPolicy(), senderData);
 
       return models.Base.transaction(async (transacting) => {
         const automation = await models.Automation.add(automationData, {
@@ -278,8 +278,7 @@ const controller = {
           ? getChangedSenderData(senderData, designSettings)
           : {};
 
-        emailAddressService.init();
-        validateEmailSenderFields(emailAddressService.service, changedSenderData);
+        validateEmailSenderFields(getSenderPolicy(), changedSenderData);
 
         if (hasEmailContent && Object.keys(emailData).length > 0) {
           email = await models.WelcomeEmailAutomatedEmail.edit(emailData, {

@@ -1,21 +1,11 @@
 const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const bulkFilters = require('../../../../../core/server/models/base/plugins/bulk-filters');
-const { byNQL, byColumnValues, byIds } = bulkFilters;
+const { byColumnValues, byIds } = bulkFilters;
 
 describe('Models: bulk-filters', function () {
   afterEach(function () {
     sinon.restore();
-  });
-
-  describe('byNQL', function () {
-    it('yields a single query modifier function', function () {
-      const strategy = byNQL('status:published');
-      const results = [...strategy];
-
-      assert.equal(results.length, 1);
-      assert.equal(typeof results[0], 'function');
-    });
   });
 
   describe('byColumnValues', function () {

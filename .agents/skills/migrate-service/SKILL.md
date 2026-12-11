@@ -17,7 +17,7 @@ complete the root instead.
 
 - Read the root and nearest `AGENTS.md`, the
   [services guide](../../../ghost/core/server/services/README.md),
-  [kernel contract](../../../ghost/core/kernel/README.md#service-initialization),
+  [Support contract](../../../framework/support/README.md#service),
   [testing guide](../../../docs/contributing/testing.md) and
   [contribution workflow](../../../docs/contributing/workflow.md).
 - Inspect status, existing branches/worktrees and related PRs. Preserve unrelated
@@ -38,7 +38,7 @@ separate actions, job handlers, CLI use and CommonJS consumers. Also inspect
 shared boot harnesses and tests that construct routers or renderers indirectly;
 a search for the service name alone misses those fixtures. Record:
 
-- Existing runtime/type exports and the intended instance and extras surfaces.
+- Existing runtime/type exports and the intended instance surface.
 - Who constructs each instance and whether consumers capture it during import.
 - Dependencies acquired at import, boot, request, dispatch and job execution.
 - Configuration captured once versus read again for each operation.
@@ -51,14 +51,21 @@ initializer merely to keep its directory.
 
 Read `.dependency-cruiser.cjs` and `.oxlintrc.json` on the actual base. The
 `service-dependencies` rule covers every implementation file in the directory,
-not just the main class. Only the top-level wiring `index.ts` is exempt in lint.
-`pnpm gx services audit` also exempts a legacy `index.js` root, so its output
-omits that root's imports.
+not just the main class. Lint and `pnpm gx services audit` both exclude the
+top-level `index.ts` or `index.js` from that rule. Inspect the root's wiring yourself.
 Implementations must not retrieve collaborators through their own root.
 
 Wire application instances, models, logging, `DomainEvents` and configured
-adapters in the root. The guide's dependency boundaries cover `fs`, lodash,
-deferred lookups and live configuration reads.
+adapters in the root. Take what bootstrap built, such as the logger and the
+adapter manager, from the argument boot passes `create`: a destructured
+`Pick<SiteDependencies, ...>`, with boot calling `init(site)`, as
+[export requests](../../../ghost/core/server/services/export-requests/index.ts)
+does. A root can take `config` the same way, from `site.config`; existing roots,
+export requests among them, still import config until they move to it. Pass the
+implementation single values. A root never imports an accessor
+from `ghost/core/legacy-registry/`, and a migrated root takes `adapterManager` from
+the argument. The guide's dependency boundaries cover `fs`, lodash, deferred lookups and live
+configuration reads.
 Keep approved libraries imported where used and use explicit type-only imports.
 Type injected logging as `GhostLogger` (or a `Pick` of it) from
 `@tryghost/logging`, never a hand-written shape; class tests inject
@@ -100,7 +107,7 @@ Run those suites with their neighboring consumers in one worker to check isolati
 Cover the real risk: retained consumers, configuration timing, transaction or
 cache behavior, boot ordering and resource cleanup. Use existing cold-boot
 HTTP/job coverage where it already proves readiness. Do not copy a boot harness
-for every service or duplicate generic kernel concurrency/retry tests.
+for every service or duplicate generic Support concurrency/retry tests.
 For async ordering tests, verify both a missing required await and a harmless
 extra await: the first must fail and the second must pass. Avoid checks that
 count microtask turns; follow the testing guide's async-ordering advice.
@@ -121,15 +128,22 @@ when existing tests protect it.
 ## 4. Make the smallest initializer change
 
 - Create a TypeScript top-level `index.ts` default-exporting `defineService`
-  from the kernel. Return one fully ready instance from its factory, or one
-  typed object when several objects are built together.
+  from Support. Its `create` returns one instance synchronously, or one typed
+  object when several objects are built together; the types reject a `create`
+  that returns a promise. Move startup work the old initializer awaited into a
+  `start` hook, which `init()` awaits. Two Ghost processes can start together
+  for one site, so startup work that writes, calls an external service, sends
+  or schedules must be correct when both run it at once; an in-memory flag
+  does not guard it.
 - Expose normal operations on `.service`. Keep classes and implementation
   contracts in implementation files; root named exports are type-only.
-- Use optional `extras` only for justified transitional concerns. Catalogue each
-  helper's purpose, callers, timing, dependencies, failure policy and destination.
-  Extras are not automatic lifecycle hooks or a substitute for readiness.
+- The root exposes only `init`, `stop` and `service`. A helper that needs the
+  service's instance becomes a method on the service, as signing keys'
+  `scheduleCheckJob` is. Any other helper goes to its proper owner, as the
+  placement guidance above says: `actingContext`, for example, lives in
+  `server/lib/actor.ts`.
 - Boot calls and **awaits** `init()` in the appropriate phase, even for a
-  synchronous factory. Initialize before eager consumers read `.service`.
+  root without a `start` hook. Initialize before eager consumers read `.service`.
   Importing a root early is fine; evaluating its guarded getter early is not.
 - Adapt every production consumer. Retain CommonJS `.default` at existing
   boundaries; do not convert boot wholesale or add a wrapper solely for it.
@@ -141,7 +155,7 @@ when existing tests protect it.
 - If startup acquires resources, clean up that attempt before rejecting. Do not
   dispose borrowed shared resources or change normal shutdown ownership.
 
-If the service requires new kernel features, a restart/replacement policy, an API
+If the service requires new Support features, a restart/replacement policy, an API
 redesign or broad boot orchestration, record the concrete mismatch and separate
 that decision from the small migration. Do not silently expand its scope.
 
@@ -167,10 +181,10 @@ A migrated service is no longer legacy:
   history keeps the audit record.
 - Delete all its entries from `.dependency-cruiser-known-violations.json`. A
   service that is not legacy cannot have any.
-- If the root declares extras, move their catalogue to the service's entry in
-  the inventory's `followUps` section. A suggested future home, and
-  notes on what `defineService` does not do for the service yet, go there too.
-  That entry holds nothing else; leave it out when nothing is open.
+- Record a suggested future home, and notes on what `defineService` does not
+  do for the service yet, in the service's entry in the inventory's
+  `followUps` section. That entry holds nothing else; leave it out when
+  nothing is open.
 - Move any bug the entry's `blockers` describe to the inventory's `knownBugs`
   section, so deleting the entry does not lose it.
 - Repair affected file references and startup-order descriptions in other

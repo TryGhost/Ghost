@@ -13,6 +13,7 @@ const {
   MESSAGES,
 } = require('../../../core/server/services/member-welcome-emails/constants');
 const memberWelcomeEmails = require('../../../core/server/services/member-welcome-emails').default;
+const linkTracking = require('../../../core/server/services/link-tracking');
 
 function parseDatabaseDate(date) {
   if (date instanceof Date) {
@@ -226,13 +227,25 @@ describe('Member Welcome Emails Integration', function () {
       });
     }
 
-    async function sendAutomationEmail({ trackOpens, reuseService = false } = {}) {
+    async function sendAutomationEmail({
+      trackOpens = false,
+      trackClicks = false,
+      automationActionRevisionId = 'revision-id',
+      automationRunStepId = 'run-step-id',
+      reuseService = false,
+      children = [{ type: 'text', text: 'Hello' }],
+      member = {
+        email: 'automation-member@example.com',
+        name: 'Automation Member',
+        uuid: '99999999-9999-4999-8999-999999999999',
+      },
+    } = {}) {
       if (!reuseService) {
         // The boot-owned instance is retained, so reload to drop the cached sender options.
         await memberWelcomeEmails.service.loadMemberWelcomeEmails();
       }
 
-      return await memberWelcomeEmails.service.sendAutomationEmail({
+      return await memberWelcomeEmails.service.sendAutomationEmailBatch({
         email: {
           designSettingId: defaultEmailDesignSettingId,
           lexical: JSON.stringify({
@@ -240,7 +253,7 @@ describe('Member Welcome Emails Integration', function () {
               children: [
                 {
                   type: 'paragraph',
-                  children: [{ type: 'text', text: 'Hello' }],
+                  children,
                 },
               ],
               direction: null,
@@ -252,12 +265,10 @@ describe('Member Welcome Emails Integration', function () {
           }),
           subject: 'Automation email',
         },
-        member: {
-          email: 'automation-member@example.com',
-          name: 'Automation Member',
-          uuid: '99999999-9999-4999-8999-999999999999',
-        },
         trackOpens,
+        trackClicks,
+        automationActionRevisionId,
+        recipients: [{ stepId: automationRunStepId, member }],
       });
     }
 
@@ -575,13 +586,21 @@ describe('Member Welcome Emails Integration', function () {
       );
     });
 
-    it('returns the mail transport response for automation emails', async function () {
-      const sendResponse = { id: '<mailgun-message-id>' };
-      MailgunClient.prototype.send.resolves(sendResponse);
+    it('returns the Message-Id the Mailgun client builds for each step', async function () {
+      MailgunClient.prototype.send.callsFake(async (message, recipientData) => {
+        for (const recipientEmail of Object.keys(recipientData)) {
+          message.buildRecipientMessageId({ recipientEmail, domain: 'mg.example.com' });
+        }
+        return { id: null };
+      });
 
       const result = await sendAutomationEmail();
 
-      assert.equal(result, sendResponse);
+      assert.deepEqual([...result.keys()], ['run-step-id']);
+      assert.match(
+        result.get('run-step-id')?.mailgunMessageId,
+        /^run-step-id\.[a-f0-9]{32}@mg\.example\.com$/,
+      );
     });
 
     it('uses email design sender details for automation emails', async function () {
@@ -659,14 +678,69 @@ describe('Member Welcome Emails Integration', function () {
       const message = sendCall.args[0];
       const recipientData = sendCall.args[1];
 
+      const { list_unsubscribe: listUnsubscribe, unsubscribe_url: unsubscribeUrl } =
+        recipientData['automation-member@example.com'];
+      assert.match(message.html, /href="%recipient\.unsubscribe_url%"/);
       assert.match(
-        message.html,
-        /\/unsubscribe\/\?uuid=99999999-9999-4999-8999-999999999999&amp;key=[a-f0-9]+&amp;updatesandannouncements=1/,
-      );
-      assert.match(
-        recipientData['automation-member@example.com'].list_unsubscribe,
+        listUnsubscribe,
         /^http.*\/unsubscribe\/\?uuid=99999999-9999-4999-8999-999999999999&key=[a-f0-9]+&updatesandannouncements=1$/,
       );
+      assert.equal(unsubscribeUrl, listUnsubscribe);
+    });
+
+    describe('automation click tracking', function () {
+      const linkChildren = [
+        {
+          type: 'link',
+          url: 'https://external.example/page',
+          children: [{ type: 'text', text: 'Read more' }],
+        },
+      ];
+      let addAutomationTrackingToUrl;
+
+      beforeEach(function () {
+        addAutomationTrackingToUrl = sinon
+          .stub(linkTracking.service, 'addAutomationTrackingToUrl')
+          .callsFake(async (url, revisionId, runStepId, memberUuid) => {
+            const tracked = new URL('https://example.com/r/abc123');
+            tracked.searchParams.set('m', memberUuid);
+            tracked.searchParams.set('step', runStepId);
+            return tracked;
+          });
+      });
+
+      async function sendTracked(options = {}) {
+        await sendAutomationEmail({
+          children: linkChildren,
+          trackClicks: true,
+          ...options,
+        });
+        return MailgunClient.prototype.send.firstCall.args;
+      }
+
+      it('tracks links once for the batch, with the member UUID and run step ID as recipient variables', async function () {
+        const [message, recipientData] = await sendTracked();
+
+        sinon.assert.calledOnce(addAutomationTrackingToUrl);
+        assert(
+          message.html.includes(
+            'href="https://example.com/r/abc123?m=%recipient.uuid%&amp;step=%recipient.step_id%"',
+          ),
+        );
+        assert.equal(
+          recipientData['automation-member@example.com'].uuid,
+          '99999999-9999-4999-8999-999999999999',
+        );
+        assert.equal(recipientData['automation-member@example.com'].step_id, 'run-step-id');
+      });
+
+      it('does not track links when click tracking is off', async function () {
+        const [message] = await sendTracked({ trackClicks: false });
+
+        sinon.assert.notCalled(addAutomationTrackingToUrl);
+        assert(message.html.includes('href="https://external.example/page"'));
+        assert.doesNotMatch(message.html, /\/r\/abc123/);
+      });
     });
 
     it('does not add an unsubscribe link or one-click headers when automations is disabled', async function () {

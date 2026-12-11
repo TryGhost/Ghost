@@ -22,11 +22,31 @@ This flow is implemented in
 1. Ghost receives a request to create a checkout session for a tier and billing
    cadence.
 2. Ghost checks that the tier is not archived.
-3. Ghost looks for the Stripe Price associated with the tier and cadence.
-4. Ghost checks the price against Stripe.
-5. If needed, Ghost creates the Stripe Product and Price and stores them
+3. Ghost records what the buyer gave as a pending checkout: their name, the
+   newsletters they chose, the offer, how they can sign in once they've paid,
+   and where they came from.
+4. Ghost looks for the Stripe Price associated with the tier and cadence.
+5. Ghost checks the price against Stripe.
+6. If needed, Ghost creates the Stripe Product and Price and stores them
    locally.
-6. Ghost creates a Stripe Checkout Session with that price.
+7. Ghost creates a Stripe Checkout Session with that price. The session's
+   metadata names the pending checkout by `ghost_checkout_id`, and the
+   subscription's metadata holds where the buyer came from.
+
+When the buyer has paid, the `checkout.session.completed` webhook reads the
+pending checkout back by that id and makes the buyer a paid member with what
+they gave. Stripe's metadata takes at most 50 keys of 500 characters, and
+anyone with access to the Stripe account can read it, so Ghost keeps these
+details itself. A session opened before Ghost kept pending checkouts carries
+the details in its own metadata, and the webhook reads them from there. If
+Ghost can't read the pending checkout back, the buyer still becomes a paid
+member, on the site's default newsletters.
+
+Ghost deletes each pending checkout no sooner than 31 days after the checkout
+started: a session stays open for at most a day, and Stripe can send its
+events for 30 days after that. A daily job deletes the expired ones. The
+Stripe domain keeps pending checkouts in a repository, in
+[`services/stripe/pending-checkouts`](../../ghost/core/server/services/stripe/pending-checkouts/).
 
 ## Creating a tier
 

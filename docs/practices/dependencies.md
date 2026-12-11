@@ -29,6 +29,28 @@ mailer. An object the service shares with another part of Ghost is an instance
 too, even when its class needs nothing stateful: the redirect manager holds the
 site's redirects and is mounted by the web layer, so only the root builds it.
 
+## What boot hands Core
+
+Bootstrap builds Ghost's runtime instances, such as the logger and the adapter
+manager. Core reaches them one of two ways:
+
+- **Code that can take arguments receives them.** Boot builds one object,
+  `site`, typed `SiteDependencies` in
+  [`ghost/core/site-dependencies.ts`](../../ghost/core/site-dependencies.ts),
+  and passes it to every edge: a `defineService` root whose `create` takes an
+  argument, and later other entry points boot calls. The edge names what it
+  uses as a `Pick` of that type and passes its components single values. See
+  [what boot hands a root](../../ghost/core/server/services/README.md#what-boot-hands-a-root).
+- **Code that cannot take arguments yet reads through the legacy registry.** Models, API
+  validators and middleware import an accessor from `ghost/core/legacy-registry/`,
+  such as `getAdapterManager()`, and call it when they use the instance. The
+  files allowed to do so are recorded in the known-violations file. A new
+  reader fails unless an entry is added, which CODEOWNERS reviews, and the list
+  should only shrink. See
+  [the legacy registry](../../ghost/bootstrap/README.md#the-legacy-registry).
+
+Core never imports `ghost/bootstrap/`. Bootstrap imports the types Core declares.
+
 ## Site facts and process facts
 
 Ghost is moving towards one process serving many sites, so a fact about the
@@ -85,8 +107,15 @@ and handles cookies before calling it.
 A contract defines the shape of data that crosses a boundary, such as the
 custom field types shared by Admin, the API and member services. Contracts live
 in the top-level `contracts/` folder. Like types, they may be imported
-anywhere, so nothing needs to be added to an allowlist to use one. The
-contracts so far are `@tryghost/app-contracts` and `@tryghost/metafield-types`.
+anywhere outside `framework/`, so nothing needs to be added to an allowlist to
+use one. Framework code does not import contracts, a rule that can be lifted if
+a real use case is found; see [`framework/README.md`](../../framework/README.md).
+The contracts so far are `@tryghost/app-contracts` and `@tryghost/metafield-types`.
+In return, a contract may import only other contracts and a reviewed list of
+third-party libraries; see [`contracts/README.md`](../../contracts/README.md).
+A type that crosses a boundary belongs in a contract, which Ghost code imports
+it from, never the other way round; see rule 1 in
+[`contracts/README.md`](../../contracts/README.md).
 
 ## Import forms
 
@@ -94,10 +123,16 @@ Some libraries are allowed only in one form:
 
 - **Lodash:** import individual functions, such as `lodash/pick`. The whole
   `lodash` package is not allowed. Plain JavaScript is often simpler.
-- **Dates and times:** use the [kernel clock](../../ghost/core/kernel/clock.ts).
+- **Dates and times:** use [`#support/time`](../../framework/support/README.md#time).
   Do not import Moment, Moment Timezone, Luxon or any other date library
-  elsewhere. The clock's deprecated `moment` export keeps existing date logic
-  working while it moves.
+  elsewhere. The only exception is `serviceMomentImporters` in the
+  [dependency-cruiser config](../../.dependency-cruiser.cjs): the service
+  files it lists, whose existing date logic still imports Moment Timezone
+  directly. The
+  list shrinks as that logic moves to `#support/time`. A service migration
+  that still needs Moment adds its files to that list, so the addition is
+  reviewed. [`#support/database`](../../framework/support/README.md#database)
+  reads and writes datetime columns itself, without a date library.
 - **Files, the operating system and networking:** do not import `fs`,
   `fs-extra`, `os` or `net`. Code that needs files is given a loader limited to
   those files, like `readTemplate` in the
@@ -105,6 +140,10 @@ Some libraries are allowed only in one form:
   A library that reads or writes files itself, such as `glob` or `gscan`, is
   passed in the same way. So is anything taken from the machine or the network,
   such as a temporary folder.
+- **Better Auth:** import values from a subpath, such as `better-auth/api` or
+  `@better-auth/core/context`. The root `better-auth` entry point also loads
+  Better Auth's Kysely adapter, about 260 modules that Ghost never uses, each
+  time Ghost boots. Types may come from the root.
 
 ## Where the rules are checked
 
@@ -129,9 +168,19 @@ type is not a runtime dependency:
 - `specialist-dependencies`;
 - `service-roots-in-services`;
 - `core-sharp-via-image-transform`;
-- `public-apps-not-field-rules`.
+- `core-better-auth-via-subpaths`;
+- `public-apps-not-field-rules`;
+- `support-no-instances` and `foundation-composition-only`, the framework
+  rules described in
+  [`framework/README.md`](../../framework/README.md#checks);
+- `shared-modules-started-by-bootstrap` and `define-module-in-shared-roots`.
 
-Every other rule, such as `kernel-not-application`, covers types as well.
+Every other rule covers types as well. That includes the rules about which
+layer may depend on which, such as `framework-not-application`,
+`support-not-foundation` and `core-not-bootstrap`:
+a type import there is still a dependency in the wrong direction. A type-only
+import of `#foundation/*` still needs Foundation built to type-check, so
+`pnpm lint:framework` counts it when it checks Nx build dependencies.
 
 Mark an import that is used only for types as type-only. The compiler drops an
 ordinary import whose names are used only as types, but the scan reads the
@@ -142,6 +191,22 @@ A package that publishes type declarations and no JavaScript, such as
 type-only label. `typesOnlyPackages` in the config names these packages so the
 service rules skip them.
 
-`pnpm gx services report` groups the remaining violations by those decisions.
-Apart from specialist dependencies, code outside services is not checked yet.
-Apply the same rules when you change it.
+The [legacy registry guide](../../ghost/bootstrap/README.md#the-legacy-registry)
+explains which Core imports `legacy-registry-accessors` rejects and how to
+retire a recorded reader.
+
+Each known-violations entry is transitional; the JSON file stays.
+Transitional: exists until its import is fixed. Delete when the scan no longer reports that pair.
+
+Shared modules under `ghost/shared/` have their own rules. The
+[application layers guide](../codebase/application-layers.md#checked-rules-and-review-judgments)
+states them and says which rule checks each.
+
+`pnpm gx services report` groups the remaining service violations by those
+decisions. The service allowlist does not classify every package Core imports.
+Outside services, rules such as `specialist-dependencies` still restrict
+particular imports; apply the [stateless rule](#import-only-what-is-stateless)
+by review where no check covers it.
+
+The [framework guide](../../framework/README.md#checks) describes the rules
+for Support and Foundation and what is left to review.

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { STRIPE_CHECKOUT_BORDER_STYLES, STRIPE_CHECKOUT_FONTS } from '@tryghost/checkout';
 import { KeySchema } from '@tryghost/metafield-types/identity';
 import { COLLECTED_PARTS, type CollectedPart } from '@tryghost/checkout';
-import type { CamelToSnake, SnakeToCamel } from '../../lib/case-keys';
+import type { CamelToSnake, SnakeToCamel } from '#support/objects';
 
 /**
  * A color as a 6-digit hex code. It is lowercased, so the same color is always stored the same
@@ -102,13 +102,6 @@ export const COLLECTED_NOUNS = {
   shipping: 'shipping address',
   phone: 'phone number',
 } as const satisfies Record<CollectedSection, string>;
-
-/**
- * The private flag the collected parts are behind. Staff only see and save the collected parts
- * while it's on, checkouts and the completed-checkout webhook only act on them while it's on,
- * and tiers only list what their members must give while it's on.
- */
-export const COLLECTION_FLAG = 'stripeCheckoutCollection';
 
 /**
  * What a checkout needs to know about every collected part to ask for it: the tiers it asks on.

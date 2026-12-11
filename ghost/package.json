@@ -1,6 +1,6 @@
 {
   "name": "ghost",
-  "version": "6.79.0-rc.0",
+  "version": "6.83.1-rc.0",
   "description": "The professional publishing platform",
   "keywords": [
     "blog",
@@ -20,6 +20,8 @@
     "url": "git://github.com/TryGhost/Ghost.git"
   },
   "files": [
+    "bootstrap/",
+    "shared/",
     "core/",
     "!core/built/**/*.map",
     "content/*/README.md",
@@ -36,12 +38,16 @@
     "nodemon.json",
     "tsconfig.json"
   ],
+  "imports": {
+    "#support/*": "@tryghost/support/*",
+    "#foundation/*": "@tryghost/foundation/*"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "archive": "node scripts/pack.mjs",
+    "archive": "node scripts/pack.mts",
     "dev": "nodemon index.js",
     "build:assets": "pnpm run '/^build:assets:/'",
     "build:assets:js": "node scripts/minify-assets.mts",
@@ -58,26 +64,27 @@
     "test:unit": "vitest run",
     "test:integration": "vitest run -c vitest.config.db.ts --project integration --project integration-migrations",
     "test:e2e": "vitest run -c vitest.config.db.ts --project e2e --project e2e-api --project e2e-isolated",
-    "test:e2e:better-auth": "auth__engine=better-auth vitest run -c vitest.config.db.ts --project e2e-api --project e2e-isolated",
+    "test:e2e:better-auth": "auth__engine=better-auth labs__apps=true vitest run -c vitest.config.db.ts --project e2e-api --project e2e-isolated",
     "test:legacy": "vitest run -c vitest.config.db.ts --project legacy",
     "test:ci:e2e": "COVERAGE_LANE=e2e pnpm test:e2e --coverage",
+    "test:ci:e2e:better-auth": "COVERAGE_LANE=e2e-better-auth pnpm test:e2e:better-auth --coverage",
     "test:ci:integration": "COVERAGE_LANE=integration pnpm test:integration --coverage",
     "test:ci:unit": "vitest run --coverage --coverage.reportsDirectory=coverage-unit --coverage.reporter=cobertura --coverage.reporter=text-summary",
     "test:int:slow": "pnpm test:integration",
     "test:e2e:slow": "vitest run -c vitest.config.db.ts --project e2e --project e2e-api --reporter=verbose",
     "test:leg:slow": "vitest run -c vitest.config.db.ts --project legacy --reporter=verbose",
     "test:types": "tsc --noEmit && tsc --noEmit -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
-    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
-    "lint:kernel": "eslint 'core/kernel/**/*.{js,ts}' --cache",
+    "lint:server": "eslint 'core/server/**/*.{js,ts}' 'core/*.{js,ts}' 'bootstrap/**/*.ts' 'shared/**/*.ts' '*.{js,ts,mts}' 'bin/**/*.{js,ts}' 'scripts/**/*.{js,ts}' 'types/**/*.ts' --cache",
     "lint:shared": "eslint 'core/shared/**/*.{js,ts}' --cache",
     "lint:frontend": "eslint 'core/frontend/**/*.{js,ts}' --cache",
     "lint:test": "eslint 'test/**/*.{js,ts}' --cache",
-    "lint:code": "pnpm run '/^lint:(server|kernel|shared|frontend)$/'",
-    "lint": "pnpm run '/^lint:(server|kernel|shared|frontend|test)$/'"
+    "lint:code": "pnpm run '/^lint:(server|shared|frontend)$/'",
+    "lint": "pnpm run '/^lint:(server|shared|frontend|test)$/'"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "3.1161.0",
+    "@aws-sdk/client-s3": "3.1186.0",
     "@better-auth/core": "catalog:",
+    "@better-auth/oauth-provider": "catalog:",
     "@breejs/later": "catalog:",
     "@extractus/oembed-extractor": "catalog:",
     "@faker-js/faker": "catalog:",
@@ -95,14 +102,15 @@
     "@tryghost/bookshelf-plugins": "2.3.25",
     "@tryghost/checkout": "workspace:*",
     "@tryghost/color-utils": "catalog:",
-    "@tryghost/config-url-helpers": "1.0.31",
+    "@tryghost/config-url-helpers": "1.0.33",
     "@tryghost/custom-fonts": "catalog:",
     "@tryghost/database-info": "2.4.0",
     "@tryghost/debug": "catalog:",
-    "@tryghost/domain-events": "catalog:",
+    "@tryghost/domain-events": "workspace:*",
     "@tryghost/errors": "catalog:",
+    "@tryghost/foundation": "workspace:*",
     "@tryghost/helpers": "catalog:",
-    "@tryghost/html-to-plaintext": "1.0.17",
+    "@tryghost/html-to-plaintext": "1.0.19",
     "@tryghost/i18n": "workspace:*",
     "@tryghost/image-transform": "workspace:*",
     "@tryghost/kg-card-factory": "workspace:*",
@@ -119,21 +127,22 @@
     "@tryghost/metrics": "catalog:",
     "@tryghost/mg-clean-html": "catalog:",
     "@tryghost/mongo-knex": "catalog:",
-    "@tryghost/mongo-utils": "0.6.6",
-    "@tryghost/mw-error-handler": "3.4.0",
+    "@tryghost/mongo-utils": "0.7.1",
+    "@tryghost/mw-error-handler": "workspace:*",
     "@tryghost/mw-vhost": "3.4.0",
     "@tryghost/nodemailer": "2.4.0",
     "@tryghost/nql": "catalog:",
     "@tryghost/nql-lang": "catalog:",
     "@tryghost/nql-string": "workspace:*",
     "@tryghost/parse-email-address": "workspace:*",
-    "@tryghost/prometheus-metrics": "5.0.11",
-    "@tryghost/referrer-parser": "0.1.26",
+    "@tryghost/prometheus-metrics": "5.0.13",
+    "@tryghost/referrer-parser": "0.1.28",
     "@tryghost/request": "catalog:",
     "@tryghost/root-utils": "2.4.0",
     "@tryghost/security": "catalog:",
-    "@tryghost/social-urls": "0.1.67",
+    "@tryghost/social-urls": "0.1.69",
     "@tryghost/string": "catalog:",
+    "@tryghost/support": "workspace:*",
     "@tryghost/tpl": "catalog:",
     "@tryghost/url-utils": "catalog:",
     "@tryghost/validator": "catalog:",
@@ -144,13 +153,12 @@
     "@x402/hono": "catalog:",
     "archiver": "8.0.0",
     "better-auth": "catalog:",
-    "body-parser": "catalog:",
     "bookshelf": "1.2.0",
-    "bookshelf-relations": "3.0.0",
+    "bookshelf-relations": "4.0.0",
     "bson-objectid": "catalog:",
     "cache-manager": "4.1.0",
     "cache-manager-ioredis": "2.1.0",
-    "chalk": "4.1.2",
+    "chalk": "catalog:",
     "cheerio": "catalog:",
     "chrono-node": "catalog:",
     "clsx": "catalog:",
@@ -168,25 +176,25 @@
     "downsize-cjs": "1.1.2",
     "entities": "4.5.0",
     "express": "catalog:",
-    "express-hbs": "4.1.0",
+    "express-hbs": "4.2.1",
     "express-jwt": "8.5.1",
     "express-lazy-router": "1.0.6",
     "express-session": "1.19.0",
     "fastq": "catalog:",
-    "file-type": "21.3.4",
+    "file-type": "catalog:",
     "form-data": "catalog:",
     "fs-extra": "catalog:",
     "ghost-storage-base": "workspace:*",
     "glob": "catalog:",
     "got": "catalog:",
-    "gscan": "6.7.0",
+    "gscan": "6.8.0",
     "handlebars": "4.7.10",
     "heic-convert": "2.1.0",
     "hono": "catalog:",
     "html-to-text": "catalog:",
     "html5parser": "2.0.2",
     "iconv-lite": "0.7.3",
-    "image-size": "2.0.4",
+    "image-size": "2.3.0",
     "intl-messageformat": "5.4.3",
     "ipaddr.js": "catalog:",
     "jose": "catalog:",
@@ -198,7 +206,7 @@
     "juice": "catalog:",
     "knex": "catalog:",
     "knex-migrator": "catalog:",
-    "leaky-bucket": "2.2.0",
+    "leaky-bucket": "4.1.4",
     "lodash": "catalog:",
     "lru-cache": "catalog:",
     "luxon": "3.7.2",
@@ -209,29 +217,29 @@
     "moment-timezone": "catalog:",
     "mppx": "catalog:",
     "multer": "2.5.0",
-    "mysql2": "3.24.6",
+    "mysql2": "3.26.4",
     "nconf": "0.13.0",
     "node-html-markdown": "catalog:",
     "nodemailer": "catalog:",
     "on-headers": "1.1.0",
     "otplib": "12.0.1",
-    "papaparse": "5.5.4",
+    "papaparse": "5.7.1",
     "path-match": "1.2.4",
     "probability-distributions": "0.9.1",
-    "probe-image-size": "7.4.0",
+    "probe-image-size": "7.5.0",
     "rate-limiter-flexible": "catalog:",
     "rss": "1.2.2",
-    "sanitize-html": "2.18.1",
+    "sanitize-html": "2.18.2",
     "semver": "catalog:",
     "simple-dom": "1.4.0",
     "snakecase-keys": "catalog:",
     "stoppable": "1.1.0",
     "stripe": "8.222.0",
     "temporal-polyfill": "catalog:",
-    "terser": "5.48.0",
+    "terser": "5.51.4",
     "tldts": "catalog:",
     "type-fest": "catalog:",
-    "ua-parser-js": "1.0.41",
+    "ua-parser-js": "1.0.42",
     "undici": "catalog:",
     "unidecode": "catalog:",
     "zod": "catalog:"
@@ -252,7 +260,7 @@
     "@types/js-yaml": "catalog:",
     "@types/jsdom": "catalog:",
     "@types/jsonwebtoken": "9.0.10",
-    "@types/lodash": "4.17.27",
+    "@types/lodash": "4.17.28",
     "@types/lodash-es": "4.17.12",
     "@types/luxon": "catalog:",
     "@types/mime-types": "3.0.1",
@@ -272,8 +280,9 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-plugin-ghost": "catalog:",
-    "globals": "17.14.0",
-    "html-validate": "11.21.1",
+    "fast-check": "catalog:",
+    "globals": "17.15.0",
+    "html-validate": "11.27.0",
     "lodash-es": "4.18.1",
     "nock": "catalog:",
     "nodemon": "3.1.14",
@@ -298,12 +307,17 @@
   },
   "engines": {
     "cli": "^1.29.1",
-    "node": "^22.23.5 || ^24.22.3"
+    "node": "^22.24.0 || ^24.24.0 || ^26.15.0"
   },
   "nx": {
     "tags": [
       "i18n"
     ],
+    "namedInputs": {
+      "nextMigrationsContract": [
+        "{workspaceRoot}/tools/scripts/release/next-migrations.ts"
+      ]
+    },
     "targets": {
       "build:tsc": {
         "dependsOn": [
@@ -336,6 +350,21 @@
         "dependsOn": [
           "build:assets",
           "^build"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          {
+            "runtime": "node -v"
+          },
+          "nextMigrationsContract"
+        ]
+      },
+      "test:types": {
+        "inputs": [
+          "default",
+          "^default",
+          "nextMigrationsContract"
         ]
       },
       "test:e2e": {
@@ -371,6 +400,15 @@
           "{projectRoot}/coverage-e2e/cobertura-coverage.xml"
         ]
       },
+      "test:ci:e2e:better-auth": {
+        "dependsOn": [
+          "build:assets",
+          "^build"
+        ],
+        "outputs": [
+          "{projectRoot}/coverage-e2e-better-auth/cobertura-coverage.xml"
+        ]
+      },
       "test:ci:integration": {
         "dependsOn": [
           "build:assets",
@@ -384,6 +422,11 @@
         "dependsOn": [
           "build:assets",
           "^build"
+        ],
+        "inputs": [
+          "default",
+          "^default",
+          "nextMigrationsContract"
         ],
         "outputs": [
           "{projectRoot}/coverage-unit/cobertura-coverage.xml"

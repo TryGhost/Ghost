@@ -1,7 +1,7 @@
 import type { OptionalKeysOf, SetOptional } from 'type-fest';
 import { z } from 'zod';
-import { DbDate } from '../../lib/db-types/date';
-import type { CamelKeys } from '../../lib/case-keys';
+import { DbDate } from '#support/database';
+import type { CamelKeys } from '#support/objects';
 
 export const GiftCadenceSchema = z.enum(['month', 'year']);
 export const GiftStatusSchema = z.enum([

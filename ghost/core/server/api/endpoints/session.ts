@@ -4,6 +4,7 @@ import * as errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import type { SpamPrevention } from '../../web/shared/middleware/api/spam-prevention';
 import urlUtils from '../../../shared/url-utils';
+import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 const models = require('../../models');
 const auth = require('../../auth');
@@ -24,7 +25,7 @@ function getBetterAuthSession(): BetterAuthSession {
     const { createSessionController } = require('../../auth/better-auth/session-controller');
 
     betterAuthSession = createSessionController({
-      getAuth: () => auth.betterAuth.service.api,
+      getAuth: () => getBetterAuth().api,
       getOriginOfRequest: auth.session.getOriginOfRequest,
       getAdminOrigin: () => urlUtils.getAdminOrigin(),
       resetUserLogin: (req: Request) => spamPrevention.userLogin().resetRequest(req),
@@ -43,7 +44,11 @@ type SessionRequest = Request & { user?: unknown; skipVerification?: boolean };
 
 type SessionMiddleware = (req: SessionRequest, res: Response, next: NextFunction) => unknown;
 
+// Its methods are single functions, which the pipeline runs with none of its stages, only the
+// refusal of apps on methods that check no standard permission
 const controller = {
+  docName: 'session',
+
   add(frame: SessionFrame): Promise<SessionMiddleware> {
     const object = frame.data;
 

@@ -1,5 +1,5 @@
 const FullPostLink = require('./full-post-link');
-const _ = require('lodash');
+const pick = require('lodash/pick');
 
 /**
  * @typedef {import('bson-objectid').default} ObjectID
@@ -9,17 +9,17 @@ const _ = require('lodash');
 module.exports = class PostLinkRepository {
   /** @type {Object} */
   #LinkRedirect;
-  /** @type {Object} */
-  #linkRedirectRepository;
+  /** @type {{fromModel: (model: object) => object}} */
+  #linkRedirectService;
 
   /**
    * @param {object} deps
    * @param {object} deps.LinkRedirect Bookshelf Model
-   * @param {object} deps.linkRedirectRepository Bookshelf Model
+   * @param {{fromModel: (model: object) => object}} deps.linkRedirectService converts redirect rows to link redirects
    */
   constructor(deps) {
     this.#LinkRedirect = deps.LinkRedirect;
-    this.#linkRedirectRepository = deps.linkRedirectRepository;
+    this.#linkRedirectService = deps.linkRedirectService;
   }
 
   /**
@@ -28,13 +28,9 @@ module.exports = class PostLinkRepository {
    * @returns {Promise<InstanceType<FullPostLink>[]>}
    */
   async getAll(options) {
-    // Create a collection with applied filters
-    const itemCollection = this.#LinkRedirect.forge();
-
-    // Apply default and custom filters from the options
-    if (options.filter) {
-      itemCollection.applyDefaultAndCustomFilters({ filter: options.filter });
-    }
+    // Create a collection with the filter from the options applied, or every link without one
+    const filter = await this.#LinkRedirect.resolveFilter({ filter: options.filter });
+    const itemCollection = filter.collection();
 
     // Apply ordering
     itemCollection.query((qb) => {
@@ -47,7 +43,7 @@ module.exports = class PostLinkRepository {
     const result = [];
 
     for (const model of collection.models) {
-      const link = this.#linkRedirectRepository.fromModel(model);
+      const link = this.#linkRedirectService.fromModel(model);
 
       result.push(
         new FullPostLink({
@@ -64,7 +60,7 @@ module.exports = class PostLinkRepository {
   }
 
   async updateLinks(linkIds, updateData, options) {
-    const bulkUpdateOptions = _.pick(options, ['transacting']);
+    const bulkUpdateOptions = pick(options, ['transacting']);
 
     const bulkActionResult = await this.#LinkRedirect.bulkEdit(linkIds, 'redirects', {
       ...bulkUpdateOptions,

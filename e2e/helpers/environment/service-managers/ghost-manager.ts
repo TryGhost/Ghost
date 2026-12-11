@@ -27,7 +27,7 @@ import type { GhostConfig } from '@/helpers/playwright/fixture';
 const debug = baseDebug('e2e:GhostManager');
 
 // Backend source mounted into dev-mode Ghost containers
-const DEV_SOURCE_DIRS = ['ghost', 'koenig', 'configs', 'packages', 'contracts'];
+const DEV_SOURCE_DIRS = ['ghost', 'koenig', 'configs', 'packages', 'contracts', 'framework'];
 
 type GhostEnvOverrides = GhostConfig | Record<string, string>;
 const READINESS_POLL_INTERVAL_MS = 250;
@@ -73,6 +73,10 @@ export class GhostManager {
     this.config = config;
   }
 
+  private get ghostName(): string {
+    return `${E2E_CONTAINER_PREFIX}-worker-${this.config.workerIndex}`;
+  }
+
   get ghostContainerId(): string | null {
     return this.ghostContainer?.id ?? null;
   }
@@ -106,7 +110,7 @@ export class GhostManager {
       await this.verifyBuildImageExists();
     }
 
-    const ghostName = `${E2E_CONTAINER_PREFIX}-worker-${this.config.workerIndex}`;
+    const ghostName = this.ghostName;
     const gatewayName = `${E2E_CONTAINER_PREFIX}-gateway-${this.config.workerIndex}`;
 
     // Start the egress monitor first so Ghost can use it as its DNS server.
@@ -148,7 +152,7 @@ export class GhostManager {
           `For local development, "dev" mode is recommended instead.\n\n` +
           `To fix this, either:\n` +
           `  1. (Recommended) Run "pnpm dev" first, then re-run tests — dev mode is auto-detected and doesn't need this image\n` +
-          `  2. Build locally: pnpm --filter @tryghost/e2e build:docker (with GHOST_E2E_BASE_IMAGE set)\n` +
+          `  2. Build locally: pnpm --filter @tryghost/e2e build:docker (set GHOST_E2E_BASE_IMAGE to layer onto an existing image)\n` +
           `  3. Pull from registry: docker pull ${BUILD_IMAGE}\n` +
           `  4. Use a different image: GHOST_E2E_MODE=build GHOST_E2E_IMAGE=<image> pnpm --filter @tryghost/e2e test`,
       );
@@ -242,22 +246,34 @@ export class GhostManager {
     this.egressMonitor = monitor;
   }
 
-  async restartWithDatabase(databaseName: string, extraConfig?: GhostEnvOverrides): Promise<void> {
+  /**
+   * Remove this worker's Ghost so nothing writes to its database while it is reset.
+   */
+  async removeGhost(): Promise<void> {
     if (!this.ghostContainer) {
       throw new Error('Ghost container not initialized');
     }
 
-    debug('Restarting Ghost with database:', databaseName);
+    try {
+      await this.ghostContainer.remove({ force: true, v: true });
+    } catch (error) {
+      if ((error as { statusCode?: number })?.statusCode !== 404) {
+        throw error;
+      }
+    }
 
-    const info = await this.ghostContainer.inspect();
-    const containerName = info.Name.replace(/^\//, '');
+    debug('Ghost removed:', this.ghostName);
+  }
 
-    // Remove old and create new with updated database
-    await this.removeContainer(this.ghostContainer);
-    this.ghostContainer = await this.createGhostContainer(containerName, databaseName, extraConfig);
+  async startGhost(databaseName: string, extraConfig?: GhostEnvOverrides): Promise<void> {
+    this.ghostContainer = await this.createGhostContainer(
+      this.ghostName,
+      databaseName,
+      extraConfig,
+    );
     await this.ghostContainer.start();
 
-    debug('Ghost restarted with database:', databaseName);
+    debug('Ghost started with database:', databaseName);
   }
 
   /**
@@ -459,7 +475,7 @@ export class GhostManager {
     const binds: string[] = [`${caddyfilePath}:/etc/caddy/Caddyfile:ro`];
 
     if (mode === 'dev') {
-      binds.push(`${REPO_ROOT}/apps:/srv/apps:ro`);
+      binds.push(`${REPO_ROOT}/clients:/srv/clients:ro`);
     }
 
     // Environment variables for Caddy

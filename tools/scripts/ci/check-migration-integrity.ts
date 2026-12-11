@@ -4,6 +4,7 @@ import path from 'node:path';
 
 const MIGRATIONS_PATH = 'ghost/core/server/data/migrations/versions';
 const VERSIONS_DIR = '/migrations/versions/';
+const INIT_PATH = 'ghost/core/server/data/migrations/init';
 const PACKAGE_JSON_PATH = 'ghost/package.json';
 
 interface MinorVersion {
@@ -25,11 +26,12 @@ interface PublishedVersion extends MinorVersion {
  * Throws an Error including stderr/stdout on failure so callers can surface a
  * useful message instead of an opaque exec error.
  */
-function runGit(args: string[]): string {
+function runGit(args: string[], cwd?: string): string {
   try {
     // stderr piped, not inherited: the fallback below probes a ref that may
     // not exist, and git's complaint should reach the thrown error, not the log.
     return execFileSync('git', args, {
+      cwd,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
@@ -38,7 +40,7 @@ function runGit(args: string[]): string {
     const stderr = failure.stderr ? failure.stderr.toString().trim() : '';
     const stdout = failure.stdout ? failure.stdout.toString().trim() : '';
     const message = stderr || stdout || failure.message;
-    throw new Error(`Failed to run "git ${args.join(' ')}": ${message}`);
+    throw new Error(`Failed to run "git ${args.join(' ')}": ${message}`, { cause: error });
   }
 }
 
@@ -72,10 +74,30 @@ function getSafeVersion(): SafeVersion {
   };
 }
 
+function recordedName(file: string): string {
+  return file.replace(/\.([cm]?)ts$/, '.$1js');
+}
+
+// Parses `git diff --name-status -z`, whose paths are never quoted.
+function parseNameStatus(nameStatus: string) {
+  const fields = nameStatus.split('\0').filter(Boolean);
+  const entries: [status: string, from: string, to?: string][] = [];
+  while (fields.length > 0) {
+    const status = fields.shift()!;
+    const from = fields.shift()!;
+    entries.push(/^[RC]/.test(status) ? [status, from, fields.shift()] : [status, from]);
+  }
+  return entries;
+}
+
 /**
  * Migrations added by a `git diff --name-status` listing. A rename counts as
  * an add unless it keeps its path within the versions directory, so moving
  * the whole directory adds nothing but moving a file into a version folder does.
+ *
+ * knex-migrator records a TypeScript migration under its compiled name, so
+ * converting `x.js` to `x.ts` in place adds nothing, however git pairs the
+ * files up: a rename, a delete plus an add, or a rename across two similar files.
  */
 function addedMigrations(nameStatus: string): string[] {
   const versionsRelative = (file: string) => {
@@ -83,27 +105,26 @@ function addedMigrations(nameStatus: string): string[] {
     return index === -1 ? null : file.slice(index + VERSIONS_DIR.length);
   };
 
-  return nameStatus
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => line.split('\t') as [status: string, from: string, to?: string])
+  const entries = parseNameStatus(nameStatus);
+  const removed = new Set(
+    entries
+      .filter(([status]) => status === 'D' || status.startsWith('R'))
+      .map(([, from]) => recordedName(from)),
+  );
+
+  return entries
     .filter(([status, from, to]) => {
-      if (status === 'A') {
-        return from.startsWith(MIGRATIONS_PATH + '/');
+      const added = status === 'A' ? from : status.startsWith('R') ? to : undefined;
+      if (!added?.startsWith(MIGRATIONS_PATH + '/') || removed.has(recordedName(added))) {
+        return false;
       }
-      return (
-        status.startsWith('R') &&
-        to !== undefined &&
-        to.startsWith(MIGRATIONS_PATH + '/') &&
-        versionsRelative(from) !== versionsRelative(to)
-      );
+      return status === 'A' || versionsRelative(from) !== versionsRelative(added);
     })
     .map(([status, from, to]) => (status === 'A' ? from : to!));
 }
 
 /**
- * Resolve the last published stable version from git tags (matching the logic
- * used by tools/gx/create-migration.ts). Returns null if no stable tag is
+ * Resolve the last published stable version from git tags. Returns null if no stable tag is
  * found (e.g. a shallow checkout without tags).
  */
 function getLastPublishedMinor(): PublishedVersion | null {
@@ -165,35 +186,231 @@ function checkOrphanedFolders(safeVersion: SafeVersion): string | null {
   if (orphaned.length > 0) {
     return (
       `Migration folders exceed package.json version (${safeVersion.raw}, safe: ${safeVersion.safe}): ${orphaned.join(', ')}\n` +
-      'Run `pnpm gx generate migration <slug>` from the repository root (tools/gx/create-migration.ts handles the version bump automatically), ' +
-      'or manually bump package.json to the next minor rc.'
+      'Unreleased migrations belong in versions/next. Move the migrations in these folders there and delete the folders.'
     );
   }
   return null;
 }
 
 /**
- * Check 2: New migration files in this PR must be placed in a folder that is
- * strictly greater than the last published stable version's minor.
+ * Check 3: New migration files in this PR must be in `versions/next`. A
+ * release moves them into a numbered folder, so a pull request that adds a
+ * file to a numbered folder either targets a released version, where
+ * knex-migrator skips it for anyone already past that version, or makes a
+ * second place for unreleased migrations.
  *
- * knex-migrator filters migrations by the installed Ghost version's
- * major.minor — so a migration added to a folder that's already been published
- * (e.g. dropping a 6.35/ migration into a PR after v6.35.0 has shipped) will
- * be silently skipped for any user who has already migrated past 6.35.
+ * A file moved out of `versions/next` under the same name may go into a
+ * numbered folder that is not released yet. The release asks for that move by
+ * hand when a migration was recorded under an earlier folder than the one it
+ * would use, such as after a promotion to a new major.
  *
- * This mirrors tools/gx/create-migration.ts, which always targets at
- * least lastPublishedMinor + 1 when picking the folder for a new migration.
- *
- * Falls back to the package.json safe version as a floor if the last published
- * tag can't be resolved (e.g. a checkout without tags), which is the looser
- * pre-patch-RC check.
+ * "Released" is at or below the last published tag. Without tags, such as in a
+ * shallow checkout, it falls back to below the package version, which is looser.
  */
-function checkStalePlacements(
+export function checkNewMigrationPlacements(
   safeVersion: SafeVersion,
   lastPublishedMinor: PublishedVersion | null,
-  baseSha: string,
-  compareSha: string,
+  nameStatus: string,
 ): string | null {
+  const nextPrefix = `${MIGRATIONS_PATH}/next/`;
+  const movedOutOfNext = new Set(
+    parseNameStatus(nameStatus)
+      .filter(
+        ([status, from]) =>
+          (status === 'D' || status.startsWith('R')) && from.startsWith(nextPrefix),
+      )
+      .map(([, from]) => recordedName(path.posix.basename(from))),
+  );
+
+  const misplaced: string[] = [];
+  const stale: string[] = [];
+
+  for (const file of addedMigrations(nameStatus)) {
+    // e.g. ghost/core/server/data/migrations/versions/6.27/some-migration.js → 6.27
+    const folderName = file.replace(MIGRATIONS_PATH + '/', '').split('/')[0] ?? '';
+    // knex-migrator skips dot files, and reads every other name here as a version folder.
+    if (folderName === 'next' || folderName.startsWith('.')) {
+      continue;
+    }
+
+    // A name that is not `major.minor`, such as `6.83.0` or a misspelt `next`, is no place
+    // for a migration either: the checks here and the release only know `major.minor`.
+    const folderVersion = parseVersionFolder(folderName);
+    if (!folderVersion || !movedOutOfNext.has(recordedName(path.posix.basename(file)))) {
+      misplaced.push(`  ${file}`);
+      continue;
+    }
+
+    const isReleased = lastPublishedMinor
+      ? compareVersions(folderVersion, lastPublishedMinor) <= 0
+      : compareVersions(folderVersion, safeVersion) < 0;
+    if (isReleased) {
+      stale.push(`  ${file}`);
+    }
+  }
+
+  const errors: string[] = [];
+  if (misplaced.length > 0) {
+    errors.push(
+      `New migration(s) added outside versions/next:\n${misplaced.join('\n')}\n\n` +
+        'New migrations belong in versions/next, and the next release moves them into a numbered folder.\n' +
+        'Run `pnpm gx generate migration <slug>` from the repository root to create them there.',
+    );
+  }
+  if (stale.length > 0) {
+    const versionContext = lastPublishedMinor
+      ? `Last published version is ${lastPublishedMinor.tag}, so every folder up to ${lastPublishedMinor.major}.${lastPublishedMinor.minor}/ is already released.`
+      : `The current package version is ${safeVersion.raw} (safe: ${safeVersion.safe}), so every folder below ${safeVersion.safe}/ is already released.`;
+    errors.push(
+      `Migration(s) moved from versions/next into already-released version folders:\n${stale.join('\n')}\n\n` +
+        `${versionContext}\n` +
+        'Migrations in those folders will not run for users who have already migrated past that version.',
+    );
+  }
+  return errors.length > 0 ? errors.join('\n\n') : null;
+}
+
+/**
+ * The folder that migrations in `versions/next` are recorded under: the minor
+ * that a minor release would cut from the package version. A prerelease of
+ * `X.Y.0` is released as `X.Y.0`, and every other version moves to the minor after it.
+ *
+ * This is `nextMigrationsVersion()` in tools/scripts/release/next-migrations.ts
+ * without semver, because this script runs in CI before dependencies are
+ * installed. A test keeps the two equal.
+ *
+ * Examples:
+ *   6.82.1-rc.0 → 6.83
+ *   6.83.0-rc.0 → 6.83
+ *   6.82.0      → 6.83
+ */
+export function nextMigrationsFolder(packageVersion: string): string {
+  const match = packageVersion.match(/^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/);
+  if (!match) {
+    throw new Error(`Unable to parse version from ${PACKAGE_JSON_PATH}: ${packageVersion}`);
+  }
+  const [, major, minor, patch, prerelease] = match;
+  return prerelease && patch === '0' ? `${major}.${minor}` : `${major}.${Number(minor) + 1}`;
+}
+
+/**
+ * Check 2: `versions/next` must not hold migrations while the numbered folder
+ * they are recorded under exists. knex-migrator would record both under the
+ * same version, so it refuses to run. The numbered folder is from before
+ * `versions/next` was in use, or was made by hand.
+ *
+ * @param versionFolders - the names in the versions directory
+ * @param nextHasMigrations - whether versions/next holds a file that is not a dot file
+ * @param packageVersion - the version in ghost/package.json
+ */
+export function checkNextFolderCollision(
+  versionFolders: string[],
+  nextHasMigrations: boolean,
+  packageVersion: string,
+): string | null {
+  if (!nextHasMigrations) {
+    return null;
+  }
+  const folder = nextMigrationsFolder(packageVersion);
+  if (!versionFolders.includes(folder)) {
+    return null;
+  }
+  return (
+    `Unreleased migrations found in both versions/next and versions/${folder}.\n` +
+    `Move the migrations in versions/${folder} into versions/next and delete the folder. ` +
+    'They stay recorded under the same version, so they do not run again.'
+  );
+}
+
+/**
+ * What Check 2 needs to know about the tree that merging `headSha` into
+ * `baseSha` makes. The pull request's own tree is not enough: the base branch
+ * may have gained a numbered folder, or migrations in `versions/next`, since
+ * the pull request branched off, and each side passes Check 2 on its own.
+ *
+ * Returns null when the two do not merge cleanly. The pull request then has to
+ * take the base branch in, after which its own tree is the merged one. Throws
+ * when git cannot merge them at all, so that the check is never skipped unseen.
+ *
+ * @param cwd - the repository to read, the current directory by default
+ */
+export function readMergedMigrations(
+  baseSha: string,
+  headSha: string,
+  cwd?: string,
+): { versionFolders: string[]; nextHasMigrations: boolean; packageVersion: string } | null {
+  let tree: string;
+  try {
+    tree = runGit(['merge-tree', '--write-tree', baseSha, headSha], cwd);
+  } catch (error) {
+    // On a conflict git exits with 1 and still prints the tree it made. It also exits with 1,
+    // and prints no tree, for a commit it cannot read.
+    const { status, stdout } = (error as Error).cause as { status?: number; stdout?: string };
+    if (status === 1 && stdout?.trim()) {
+      return null;
+    }
+    throw error;
+  }
+  const list = (dir: string) => {
+    try {
+      return runGit(['ls-tree', '--name-only', `${tree}:${dir}`], cwd)
+        .split('\n')
+        .filter(Boolean);
+    } catch {
+      // The directory is not in the tree.
+      return [];
+    }
+  };
+  const pkg = JSON.parse(runGit(['show', `${tree}:${PACKAGE_JSON_PATH}`], cwd)) as {
+    version: string;
+  };
+  return {
+    versionFolders: list(MIGRATIONS_PATH),
+    nextHasMigrations: list(`${MIGRATIONS_PATH}/next`).some((file) => !file.startsWith('.')),
+    packageVersion: pkg.version,
+  };
+}
+
+/**
+ * Check 4: Init scripts must not be added, removed or renamed. A new one can
+ * mark pending versioned migrations as applied on upgrade without running
+ * them, and test DB builders skip the existing two by position. Editing a
+ * script in place, or converting it between .js and .ts, is fine.
+ */
+export function checkInitScripts(nameStatus: string): string | null {
+  const before = new Set<string>();
+  const after = new Set<string>();
+  const addInit = (set: Set<string>, file?: string) => {
+    if (file?.startsWith(INIT_PATH + '/')) {
+      set.add(recordedName(file));
+    }
+  };
+
+  for (const [status, from, to] of parseNameStatus(nameStatus)) {
+    if (status === 'D' || status.startsWith('R')) {
+      addInit(before, from);
+    }
+    addInit(after, status === 'A' ? from : status.startsWith('R') ? to : undefined);
+  }
+
+  const changed = [
+    ...[...before].filter((file) => !after.has(file)).map((file) => `  removed ${file}`),
+    ...[...after].filter((file) => !before.has(file)).map((file) => `  added ${file}`),
+  ];
+  if (changed.length === 0) {
+    return null;
+  }
+  return (
+    `Init scripts added, removed or renamed:\n${changed.join('\n')}\n\n` +
+    'On upgrade, knex-migrator runs a new init script and then marks every pending migration as applied ' +
+    'without running it. Put schema changes in a versioned migration instead.'
+  );
+}
+
+/**
+ * The PR's changes as a `git diff --name-status` listing against its merge-base.
+ */
+function prNameStatus(baseSha: string, compareSha: string): string {
   let mergeBaseSha;
   try {
     mergeBaseSha = runGit(['merge-base', baseSha, compareSha]);
@@ -206,59 +423,13 @@ function checkStalePlacements(
 
   // No pathspec: rename detection needs both sides in the diff, so a moved
   // migrations directory reads as renames rather than adds.
-  const newFiles = addedMigrations(
-    runGit(['diff', '--name-status', '--find-renames', mergeBaseSha, compareSha]),
-  );
-
-  if (newFiles.length === 0) {
-    return null;
-  }
-
-  const stale: { file: string; folder: string }[] = [];
-
-  for (const file of newFiles) {
-    // Extract the version folder from the path
-    // e.g. ghost/core/server/data/migrations/versions/6.27/some-migration.js → 6.27
-    const relativePath = file.replace(MIGRATIONS_PATH + '/', '');
-    const folderName = relativePath.split('/')[0] ?? '';
-    const folderVersion = parseVersionFolder(folderName);
-
-    if (!folderVersion) {
-      continue;
-    }
-
-    // A migration is stale if it's in a folder at or below lastPublishedMinor
-    // (i.e. already shipped). When lastPublishedMinor is unavailable, fall
-    // back to safeVersion - any folder strictly below safe is still wrong.
-    const isStale = lastPublishedMinor
-      ? compareVersions(folderVersion, lastPublishedMinor) <= 0
-      : compareVersions(folderVersion, safeVersion) < 0;
-
-    if (isStale) {
-      stale.push({ file, folder: folderName });
-    }
-  }
-
-  if (stale.length > 0) {
-    const fileList = stale.map((s) => `  ${s.file} (in ${s.folder}/)`).join('\n');
-    const versionContext = lastPublishedMinor
-      ? `Last published version is ${lastPublishedMinor.tag}, so new migrations must be in a folder above ${lastPublishedMinor.major}.${lastPublishedMinor.minor}/.`
-      : `The current package version is ${safeVersion.raw} (safe: ${safeVersion.safe}), so new migrations should be in the ${safeVersion.safe}/ folder.`;
-    return (
-      `New migration(s) added to already-released version folders:\n${fileList}\n\n` +
-      `${versionContext}\n` +
-      'Migrations in older folders will not run for users who have already migrated past that version.\n' +
-      'Run `pnpm gx generate migration <slug>` from the repository root to create new migrations in the correct folder.'
-    );
-  }
-
-  return null;
+  return runGit(['diff', '--name-status', '-z', '--find-renames', mergeBaseSha, compareSha]);
 }
 
 /**
- * Entry point. Runs the orphaned-folder check unconditionally and the
- * stale-placement check when PR_BASE_SHA / PR_COMPARE_SHA env vars are
- * present. Aggregates failures into a single thrown error so the CI job
+ * Entry point. Runs the orphaned-folder and next-folder checks unconditionally and the
+ * new migration placement, init and merged next-folder checks when PR_BASE_SHA /
+ * PR_COMPARE_SHA env vars are present. Aggregates failures into a single thrown error so the CI job
  * reports every problem at once.
  */
 function main() {
@@ -272,7 +443,19 @@ function main() {
     errors.push(orphanedError);
   }
 
-  // Check 2: Stale placements (needs git context, only on PRs).
+  // Check 2: versions/next beside the folder its migrations are recorded under (no git context needed)
+  const versionsDir = path.resolve(import.meta.dirname, '../../../', MIGRATIONS_PATH);
+  const nextDir = path.join(versionsDir, 'next');
+  const collisionError = checkNextFolderCollision(
+    fs.readdirSync(versionsDir),
+    fs.existsSync(nextDir) && fs.readdirSync(nextDir).some((file) => !file.startsWith('.')),
+    safeVersion.raw,
+  );
+  if (collisionError) {
+    errors.push(collisionError);
+  }
+
+  // Check 3: New migration placements (needs git context, only on PRs).
   // `pull_request.base.sha` (PR_BASE_SHA) freezes when the event fires and goes
   // stale as the base branch moves on; prefer the live tip of the base ref,
   // which this job's workflow fetches right before running.
@@ -288,12 +471,35 @@ function main() {
   const compareSha = process.env.PR_COMPARE_SHA || process.env.GITHUB_SHA;
 
   if (baseSha && compareSha) {
-    const staleError = checkStalePlacements(safeVersion, lastPublishedMinor, baseSha, compareSha);
-    if (staleError) {
-      errors.push(staleError);
+    const nameStatus = prNameStatus(baseSha, compareSha);
+    const placementError = checkNewMigrationPlacements(safeVersion, lastPublishedMinor, nameStatus);
+    if (placementError) {
+      errors.push(placementError);
+    }
+    const initError = checkInitScripts(nameStatus);
+    if (initError) {
+      errors.push(initError);
+    }
+
+    // Check 2 again, on the tree this pull request makes once it is merged.
+    const merged = collisionError ? null : readMergedMigrations(baseSha, compareSha);
+    const mergedCollisionError =
+      merged &&
+      checkNextFolderCollision(
+        merged.versionFolders,
+        merged.nextHasMigrations,
+        merged.packageVersion,
+      );
+    if (mergedCollisionError) {
+      errors.push(
+        `Once merged into ${baseRef ?? 'the base branch'}: ${mergedCollisionError}\n` +
+          'Take the base branch into this pull request first.',
+      );
     }
   } else {
-    console.log('No PR context (PR_BASE_SHA not set). Skipping stale placement check.');
+    console.log(
+      'No PR context (PR_BASE_SHA not set). Skipping new migration placement and init checks.',
+    );
   }
 
   if (errors.length > 0) {

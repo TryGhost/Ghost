@@ -69,7 +69,7 @@ module.exports = async (model, frame, options = {}) => {
 
   // Iterate over all known formats, and if they are not in the keep list, remove them
   const stripUnrequestedFormats = () => {
-    _.each(['mobiledoc', 'lexical', 'html', 'plaintext'], function (format) {
+    ['mobiledoc', 'lexical', 'html', 'plaintext'].forEach(function (format) {
       if (formatsToKeep.indexOf(format) === -1 || (format === 'html' && frame.forcedGatingHtml)) {
         delete jsonModel[format];
       }
@@ -110,15 +110,11 @@ module.exports = async (model, frame, options = {}) => {
     previewRendering.forPost(jsonModel, frame);
     stripUnrequestedFormats();
 
-    if (jsonModel.access) {
-      if (commentsService.service.api.enabled !== 'off') {
-        jsonModel.comments = true;
-      } else {
-        jsonModel.comments = false;
-      }
-    } else {
-      jsonModel.comments = false;
-    }
+    // A sent email-only post is read on its email page, which has no comments section
+    jsonModel.comments =
+      !!jsonModel.access &&
+      jsonModel.status !== 'sent' &&
+      commentsService.service.api.enabled !== 'off';
 
     // Strip any source formats
     delete jsonModel.mobiledoc;
@@ -131,7 +127,7 @@ module.exports = async (model, frame, options = {}) => {
   }
 
   // Transforms post/page metadata to flat structure
-  const metaAttrs = _.keys(_.omit(postsMetaSchema, ['id', 'post_id']));
+  const metaAttrs = Object.keys(_.omit(postsMetaSchema, ['id', 'post_id']));
   _(metaAttrs)
     .filter((k) => {
       return !frame.options.columns || (frame.options.columns && frame.options.columns.includes(k));

@@ -1,8 +1,7 @@
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { DispatchEnvelope } from '@tryghost/adapter-base-jobs';
-import { DbDate } from '../../lib/db-types/date';
-import { DbJson } from '../../lib/db-types/json';
+import { DbDate, DbJson } from '#support/database';
 
 const TABLE = 'jobs_outbox';
 // knex's generated name for the schema's ['submitted_at', 'available_at'] index on this table.
@@ -171,8 +170,9 @@ export class JobsOutbox {
   }
 
   // Hands over again rows no process has renewed within staleAfterMs. A job
-  // type that is not replayed has its own recovery, so its rows are deleted
-  // rather than handed over again.
+  // type that is not replayed may not be safe to run again from the start, so
+  // its rows are deleted rather than handed over again. Only some of those
+  // types recover the work another way.
   async releaseSubmitted({
     replays,
     staleAfterMs,

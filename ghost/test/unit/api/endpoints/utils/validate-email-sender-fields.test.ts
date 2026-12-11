@@ -1,40 +1,40 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import type { EmailAddressService } from '../../../../../core/server/services/email-address/email-address-service';
+import type { SenderPolicy } from '../../../../../shared/mail';
 import { validateEmailSenderFields } from '../../../../../core/server/api/endpoints/utils/validate-email-sender-fields';
 
-type ValidationResult = ReturnType<EmailAddressService['validate']>;
+type ValidationResult = ReturnType<SenderPolicy['validate']>;
 
-function buildEmailAddressService(
+function buildSenderPolicy(
   result: ValidationResult = {
     allowed: true,
     verificationEmailRequired: false,
   },
 ) {
   const validate = sinon.stub().returns(result);
-  const emailAddressService: Pick<EmailAddressService, 'validate'> = {
+  const senderPolicy: Pick<SenderPolicy, 'validate'> = {
     validate,
   };
 
   return {
     validate,
-    emailAddressService,
+    senderPolicy,
   };
 }
 
 describe('validateEmailSenderFields', function () {
   it('does not validate when sender fields are missing', function () {
-    const { validate, emailAddressService } = buildEmailAddressService();
+    const { validate, senderPolicy } = buildSenderPolicy();
 
-    validateEmailSenderFields(emailAddressService, {});
+    validateEmailSenderFields(senderPolicy, {});
 
     sinon.assert.notCalled(validate);
   });
 
   it('does not validate empty sender fields', function () {
-    const { validate, emailAddressService } = buildEmailAddressService();
+    const { validate, senderPolicy } = buildSenderPolicy();
 
-    validateEmailSenderFields(emailAddressService, {
+    validateEmailSenderFields(senderPolicy, {
       sender_email: '',
       sender_reply_to: '',
     });
@@ -43,9 +43,9 @@ describe('validateEmailSenderFields', function () {
   });
 
   it('validates sender email and reply-to with correct address types', function () {
-    const { validate, emailAddressService } = buildEmailAddressService();
+    const { validate, senderPolicy } = buildSenderPolicy();
 
-    validateEmailSenderFields(emailAddressService, {
+    validateEmailSenderFields(senderPolicy, {
       sender_email: 'sender@example.com',
       sender_reply_to: 'reply@example.com',
     });
@@ -56,14 +56,14 @@ describe('validateEmailSenderFields', function () {
   });
 
   it('throws when sender email is not allowed', function () {
-    const { emailAddressService } = buildEmailAddressService({
+    const { senderPolicy } = buildSenderPolicy({
       allowed: false,
       verificationEmailRequired: false,
     });
 
     assert.throws(
       () => {
-        validateEmailSenderFields(emailAddressService, {
+        validateEmailSenderFields(senderPolicy, {
           sender_email: 'sender@example.com',
         });
       },
@@ -75,14 +75,14 @@ describe('validateEmailSenderFields', function () {
   });
 
   it('throws when sender reply-to requires verification', function () {
-    const { emailAddressService } = buildEmailAddressService({
+    const { senderPolicy } = buildSenderPolicy({
       allowed: true,
       verificationEmailRequired: true,
     });
 
     assert.throws(
       () => {
-        validateEmailSenderFields(emailAddressService, {
+        validateEmailSenderFields(senderPolicy, {
           sender_reply_to: 'reply@example.com',
         });
       },

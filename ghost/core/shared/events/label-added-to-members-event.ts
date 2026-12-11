@@ -1,11 +1,14 @@
+type LabelAddedToMembersOptions = {
+  readonly labelId: string;
+  readonly memberIds: readonly string[];
+  readonly isBulk: boolean;
+};
+
 export class LabelAddedToMembersEvent {
   readonly timestamp = new Date();
-  readonly data: {
-    readonly labelId: string;
-    readonly memberIds: readonly string[];
-  };
+  readonly data: LabelAddedToMembersOptions;
 
-  constructor(labelId: string, memberIds: readonly string[]) {
-    this.data = { labelId, memberIds: [...memberIds] };
+  constructor(options: LabelAddedToMembersOptions) {
+    this.data = { ...options, memberIds: [...options.memberIds] };
   }
 }

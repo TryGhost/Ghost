@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { IncorrectUsageError } from '@tryghost/errors';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
+import { parseCondition } from '../../../../../core/server/lib/filters';
 import type { IncomingRecommendationService as IncomingService } from '../../../../../core/server/services/recommendations/service/incoming-recommendation-service';
 
 // Use the same classes and dependency objects as the root.
@@ -14,7 +16,6 @@ const {
 const SettingsBREADService = require('../../../../../core/server/services/settings/settings-bread-service');
 const MentionCreatedEvent = require('../../../../../core/server/services/mentions/mention-created-event');
 const DomainEvents = require('@tryghost/domain-events');
-const logging = require('@tryghost/logging');
 const config = require('../../../../../core/shared/config');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const sentry = require('../../../../../core/shared/sentry');
@@ -22,7 +23,8 @@ const urlUtils = require('../../../../../core/shared/url-utils').default;
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const externalRequest = require('../../../../../core/server/lib/request-external');
-const oembedService = require('../../../../../core/server/services/oembed');
+const oembedRoot = require('../../../../../core/server/services/oembed').default;
+const OEMBED_PATH = require.resolve('../../../../../core/server/services/oembed');
 const mentionsRoot = require('../../../../../core/server/services/mentions').default;
 const staff = require('../../../../../core/server/services/staff').default;
 const ROOT_PATH = require.resolve('../../../../../core/server/services/recommendations');
@@ -69,6 +71,15 @@ describe('Recommendations service root', function () {
   let error: sinon.SinonStub;
   let outgoingInit: sinon.SinonStub;
   let incomingInit: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
+
+  // Boot initializes oEmbed before this root reads it.
+  beforeAll(async function () {
+    await oembedRoot.init({
+      logging: createLoggingFake(),
+      adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+    });
+  });
 
   beforeEach(function () {
     // Load a fresh root per test so each case initializes the index's own wiring, then
@@ -100,8 +111,9 @@ describe('Recommendations service root', function () {
     getSetting
       .withArgs('recommendations_enabled', { resolve: false })
       .returns({ key: 'recommendations_enabled', value: 'false', group: 'recommendations' });
-    info = sandbox.stub(logging, 'info');
-    error = sandbox.stub(logging, 'error');
+    logging = createLoggingFake();
+    info = logging.info;
+    error = logging.error;
     outgoingInit = sandbox.stub(RecommendationService.prototype, 'init').resolves();
     incomingInit = sandbox.stub(IncomingRecommendationService.prototype, 'init').resolves();
     root = require(ROOT_PATH).default;
@@ -136,7 +148,7 @@ describe('Recommendations service root', function () {
   });
 
   it('publishes repositories, services and controllers wired to the shared models and helpers', async function () {
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init({ logging }), undefined);
 
     // Consumers read only the three controllers; the graph behind them is reached through them.
     const published = root.service;
@@ -172,7 +184,7 @@ describe('Recommendations service root', function () {
   it('rejects init without publishing anything while Mentions is not ready, and initializes once it is', async function () {
     mentionsReady = false;
 
-    await assert.rejects(root.init(), IncorrectUsageError);
+    await assert.rejects(root.init({ logging }), IncorrectUsageError);
 
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(addMapper);
@@ -181,8 +193,41 @@ describe('Recommendations service root', function () {
     sinon.assert.notCalled(incomingInit);
 
     mentionsReady = true;
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init({ logging }), undefined);
     assert.equal(root.service.controller.service.mentionSendingService, sendingService);
+  });
+
+  it('rejects init without publishing anything while oEmbed is not ready, and initializes once it is', async function () {
+    // A fresh oEmbed root stands in for one boot has not initialized yet. The
+    // shared root is restored for the other files in this worker.
+    const sharedOembed = require.cache[OEMBED_PATH];
+    delete require.cache[OEMBED_PATH];
+    try {
+      await assert.rejects(
+        root.init({ logging }),
+        (failure: unknown) =>
+          failure instanceof IncorrectUsageError &&
+          /^oEmbed used before init\(\)/.test(failure.message),
+      );
+
+      assert.throws(() => root.service, IncorrectUsageError);
+      sinon.assert.notCalled(addMapper);
+      sinon.assert.notCalled(subscribe);
+      sinon.assert.notCalled(outgoingInit);
+      sinon.assert.notCalled(incomingInit);
+
+      await require(OEMBED_PATH).default.init({
+        logging: createLoggingFake(),
+        adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
+      });
+      assert.equal(await root.init({ logging }), undefined);
+      sinon.assert.calledOnce(addMapper);
+    } finally {
+      delete require.cache[OEMBED_PATH];
+      if (sharedOembed) {
+        require.cache[OEMBED_PATH] = sharedOembed;
+      }
+    }
   });
 
   for (const enabled of [undefined, true] as const) {
@@ -194,7 +239,7 @@ describe('Recommendations service root', function () {
       incomingInit.returns(incoming.promise);
 
       try {
-        const initialization = root.init();
+        const initialization = root.init({ logging });
 
         // Both refreshes start during the synchronous composition and init does not wait for them.
         sinon.assert.calledOnce(outgoingInit);
@@ -216,7 +261,7 @@ describe('Recommendations service root', function () {
   it('skips both background initializers and logs when the config disables them', async function () {
     getConfig.withArgs('services:recommendations:enabled').returns(false);
 
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init({ logging }), undefined);
 
     sinon.assert.notCalled(outgoingInit);
     sinon.assert.notCalled(incomingInit);
@@ -230,7 +275,7 @@ describe('Recommendations service root', function () {
     const failure = new Error('Metadata refresh unavailable');
     outgoingInit.rejects(failure);
 
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init({ logging }), undefined);
     await setImmediate();
 
     sinon.assert.calledOnceWithExactly(error, failure);
@@ -239,10 +284,10 @@ describe('Recommendations service root', function () {
   });
 
   it('retains the first graph and installs the mapper and subscriber once across repeated init', async function () {
-    await root.init();
+    await root.init({ logging });
     const published = root.service;
 
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init({ logging }), undefined);
 
     assert.equal(root.service, published);
     sinon.assert.calledOnce(addMapper);
@@ -281,7 +326,7 @@ describe('Recommendations service root', function () {
       const restore = breakConstruction(failure);
 
       try {
-        await assert.rejects(root.init(), (err: unknown) => err === failure);
+        await assert.rejects(root.init({ logging }), (err: unknown) => err === failure);
       } finally {
         restore();
       }
@@ -294,7 +339,7 @@ describe('Recommendations service root', function () {
       sinon.assert.notCalled(info);
 
       // The failed attempt is discarded, so a retry composes a complete graph once.
-      assert.equal(await root.init(), undefined);
+      assert.equal(await root.init({ logging }), undefined);
       const service = root.service.controller.service;
       assert.ok(service.repository instanceof BookshelfRecommendationRepository);
       assert.equal(bound(service.clickEventRepository).Model, models.RecommendationClickEvent);
@@ -310,7 +355,7 @@ describe('Recommendations service root', function () {
   }
 
   it('maps recommendation well-known URLs to their site for mentions metadata', async function () {
-    await root.init();
+    await root.init({ logging });
     const mapper = installedMapper();
     const source = new URL('https://other.example/blog/.well-known/recommendations.json?ref=a');
 
@@ -325,7 +370,7 @@ describe('Recommendations service root', function () {
   });
 
   it('emails a verified recommendation mention through the published incoming service', async function () {
-    await root.init();
+    await root.init({ logging });
     const handler = installedHandler();
     const sendRecommendationEmail = sandbox
       .stub(root.service.incomingRecommendationController.service, 'sendRecommendationEmail')
@@ -346,7 +391,7 @@ describe('Recommendations service root', function () {
     ['a verified mention of another page', mention('https://other.example/recommendations.json')],
   ] as const) {
     it(`does not email ${description}`, async function () {
-      await root.init();
+      await root.init({ logging });
       const handler = installedHandler();
       const sendRecommendationEmail = sandbox
         .stub(root.service.incomingRecommendationController.service, 'sendRecommendationEmail')
@@ -360,7 +405,7 @@ describe('Recommendations service root', function () {
   }
 
   it('sends incoming recommendation emails to alert users through GhostMailer and the staff renderer read at send time', async function () {
-    await root.init();
+    await root.init({ logging });
     const getEmailAlertUsers = sandbox.stub(models.User, 'getEmailAlertUsers').resolves([
       { email: 'owner@site.example', slug: 'owner', name: 'Owner' },
       { email: 'admin@site.example', slug: 'admin', name: 'Admin' },
@@ -416,7 +461,7 @@ describe('Recommendations service root', function () {
   });
 
   it('browses incoming recommendations through the shared mentions API and the published repository', async function () {
-    await root.init();
+    await root.init({ logging });
     mentionsApi.listMentions.resolves({
       data: [
         mention(RECOMMENDATION_SOURCE),
@@ -436,7 +481,7 @@ describe('Recommendations service root', function () {
     });
 
     sinon.assert.calledOnceWithExactly(mentionsApi.listMentions, {
-      filter: `source:~$'/.well-known/recommendations.json'`,
+      filter: parseCondition(`source:~$'/.well-known/recommendations.json'`),
       page: 2,
       limit: 1,
     });
@@ -470,9 +515,9 @@ describe('Recommendations service root', function () {
   });
 
   it('fetches recommendation metadata through the shared external request client and falls back to oEmbed', async function () {
-    await root.init();
+    await root.init({ logging });
     const get = sandbox.stub(externalRequest, 'get').resolves({ statusCode: 404, body: '' });
-    const fetchOembed = sandbox.stub(oembedService, 'fetchOembedDataFromUrl').resolves({
+    const fetchOembed = sandbox.stub(oembedRoot.service, 'fetchOembedDataFromUrl').resolves({
       version: '1.0',
       type: 'mention',
       url: 'https://other.example/',
@@ -506,7 +551,7 @@ describe('Recommendations service root', function () {
 
   describe('recommendations_enabled setting', function () {
     it('reads the current setting synchronously on every call as a string', async function () {
-      await root.init();
+      await root.init({ logging });
       const enabler = root.service.controller.service.recommendationEnablerService;
 
       assert.equal(enabler.getSetting(), 'false');
@@ -519,7 +564,7 @@ describe('Recommendations service root', function () {
     });
 
     it('resolves setSetting before the internal settings edit settles', async function () {
-      await root.init();
+      await root.init({ logging });
       const pending = Promise.withResolvers<unknown[]>();
       const edit = sandbox.stub(SettingsBREADService.prototype, 'edit').returns(pending.promise);
       let settled = false;

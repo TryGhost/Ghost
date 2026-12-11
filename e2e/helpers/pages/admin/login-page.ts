@@ -1,5 +1,6 @@
 import { AdminPage } from './admin-page';
 import { Locator, Page } from '@playwright/test';
+import { userMenuTrigger } from '@tryghost/test-data/selectors/sidebar';
 
 export class LoginPage extends AdminPage {
   readonly emailAddressField: Locator;
@@ -26,6 +27,17 @@ export class LoginPage extends AdminPage {
     await this.emailAddressField.fill(email);
     await this.passwordField.fill(password);
     await this.signInButton.click();
+  }
+
+  /**
+   * Waits out the redirect after an Editor, Super Editor or Author signs in. Their home
+   * is View site, or Posts with admin7Design on, where View site has no sidebar.
+   */
+  async waitForStaffHome() {
+    await this.page.waitForURL(/\/ghost\/#\/(site|posts)\/?$/);
+    await this.page
+      .getByRole('button', { name: userMenuTrigger, exact: true })
+      .waitFor({ state: 'visible' });
   }
 
   async requestPasswordReset(email: string) {

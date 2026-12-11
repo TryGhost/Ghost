@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import type { GhostLogger } from '@tryghost/logging';
+import { createLoggingFake } from '../../../../utils/logging-utils';
+import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
+import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 
 const DomainEvents = require('@tryghost/domain-events');
 const handlebars = require('handlebars');
-const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const settingsCache = require('../../../../../core/shared/settings-cache');
@@ -30,8 +33,12 @@ const STRIPE_PATHS = [
 ];
 
 type Handler = (event: unknown) => Promise<void>;
-type Root = { init(): Promise<void>; readonly service: StaffApi };
+type Root = {
+  init(site: { logging: ReturnType<typeof createLoggingFake> }): Promise<void>;
+  readonly service: StaffApi;
+};
 type StaffApi = {
+  logging: GhostLogger;
   emails: { mailer: unknown };
   memberAttributionService: unknown;
   DomainEvents: unknown;
@@ -67,6 +74,7 @@ describe('Staff service root', function () {
   let send: sinon.SinonStub;
   let attribution: Record<string, sinon.SinonStub>;
   let getAttribution: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(function () {
     // Capture the handlers instead of installing them on the shared event bus.
@@ -78,8 +86,9 @@ describe('Staff service root', function () {
       fetchResource: sandbox.stub().resolves(null),
     };
     getAttribution = sandbox.stub(memberAttribution, 'service').get(() => attribution);
-    sandbox.stub(logging, 'warn');
-    sandbox.stub(logging, 'error');
+    logging = createLoggingFake();
+    logging.warn;
+    logging.error;
     const getSetting = sandbox.stub(settingsCache, 'get').callThrough();
     getSetting.withArgs('title').returns('Staff Site');
     getSetting.withArgs('accent_color').returns('#123456');
@@ -111,7 +120,7 @@ describe('Staff service root', function () {
       assert.deepEqual(Object.keys(root), ['init', 'stop', 'service']);
       assert.throws(() => root.service, BEFORE_INIT);
 
-      const initialization = root.init();
+      const initialization = root.init({ logging });
       assert.ok(initialization instanceof Promise);
       assert.equal(await initialization, undefined);
       assert.ok(root.service instanceof StaffService);
@@ -119,22 +128,23 @@ describe('Staff service root', function () {
 
     it('composes the service with the ready attribution instance, its emails helper and mailer', async function () {
       const root = createRoot();
-      await root.init();
+      await root.init({ logging });
 
       const api = root.service;
       assert.equal(api.memberAttributionService, attribution);
       assert.equal(api.DomainEvents, DomainEvents);
+      assert.equal(api.logging, logging);
       assert.ok(api.emails instanceof StaffServiceEmails);
       assert.ok(api.emails.mailer instanceof mail.GhostMailer);
     });
 
     it('subscribes the four notification handlers once, in order, across repeated init', async function () {
       const root = createRoot();
-      await root.init();
+      await root.init({ logging });
       const api = root.service;
       const emails = api.emails;
 
-      await root.init();
+      await root.init({ logging });
 
       assert.equal(root.service, api);
       assert.equal(root.service.emails, emails);
@@ -154,12 +164,12 @@ describe('Staff service root', function () {
       });
       const root = createRoot();
 
-      await assert.rejects(root.init(), (error) => error === failure);
+      await assert.rejects(root.init({ logging }), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
       sinon.assert.notCalled(subscribe);
 
       getAttribution.get(() => attribution);
-      await root.init();
+      await root.init({ logging });
 
       assert.equal(root.service.memberAttributionService, attribution);
       sinon.assert.callCount(subscribe, 4);
@@ -170,12 +180,12 @@ describe('Staff service root', function () {
       const create = sandbox.stub(handlebars, 'create').throws(failure);
       const root = createRoot();
 
-      await assert.rejects(root.init(), (error) => error === failure);
+      await assert.rejects(root.init({ logging }), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
       sinon.assert.notCalled(subscribe);
 
       create.restore();
-      await root.init();
+      await root.init({ logging });
 
       assert.ok(root.service instanceof StaffService);
       sinon.assert.callCount(subscribe, 4);
@@ -189,11 +199,11 @@ describe('Staff service root', function () {
       subscribe.onThirdCall().throws(failure);
       const root = createRoot();
 
-      await assert.rejects(root.init(), (error) => error === failure);
+      await assert.rejects(root.init({ logging }), (error) => error === failure);
       assert.throws(() => root.service, BEFORE_INIT);
       sinon.assert.callCount(subscribe, 3);
 
-      await assert.rejects(root.init(), {
+      await assert.rejects(root.init({ logging }), {
         name: 'IncorrectUsageError',
         message: /partly subscribed by an earlier failed init/,
       });
@@ -204,7 +214,7 @@ describe('Staff service root', function () {
 
     it('keeps using the attribution instance captured at init after the attribution root changes', async function () {
       const root = createRoot();
-      await root.init();
+      await root.init({ logging });
       const replacement = {
         getMemberCreatedAttribution: sandbox.stub().resolves(null),
         fetchResource: sandbox.stub().resolves(null),
@@ -253,7 +263,7 @@ describe('Staff service root', function () {
     async function assertReadOnEachAccess(deps: { staffServiceEmails: unknown }) {
       assert.throws(() => deps.staffServiceEmails, BEFORE_INIT);
 
-      await staff.init();
+      await staff.init({ logging });
       assert.equal(deps.staffServiceEmails, staff.service.emails);
 
       const replacement = {};
@@ -263,8 +273,33 @@ describe('Staff service root', function () {
 
     it('gives Stripe donation checkout the staff emails read at each access', async function () {
       const stripe = require('../../../../../core/server/services/stripe');
+      const donations = require('../../../../../core/server/services/donations').default;
+      // Stripe saves each donation before it tells the site's staff about it.
+      sandbox.stub(donations, 'service').get(() => ({
+        existsByCheckoutSessionId: async () => false,
+        save: async () => undefined,
+      }));
+      const donation: DonationCheckout = {
+        sessionId: 'cs_1',
+        amount: 1000,
+        currency: 'usd',
+        customerId: null,
+        donor: { name: 'A reader', email: 'reader@example.com' },
+        message: null,
+        attribution: Attribution.parse({}),
+      };
+      const recordDonation = () => stripe.webhookCommands.donation_checkout(donation);
 
-      await assertReadOnEachAccess(stripe.webhookController.checkoutSessionEventService.deps);
+      await assert.rejects(recordDonation(), BEFORE_INIT);
+
+      await staff.init({ logging });
+      await recordDonation();
+      sinon.assert.calledOnce(send);
+
+      const replacement = { notifyDonationReceived: sandbox.stub().resolves() };
+      sandbox.stub(staff, 'service').get(() => ({ emails: replacement }));
+      await recordDonation();
+      sinon.assert.calledOnce(replacement.notifyDonationReceived);
     });
 
     it('gives Gifts the staff emails read at each access', async function () {
@@ -323,7 +358,7 @@ describe('Staff service root', function () {
 
     it('mails a saved milestone whose email was scheduled', async function () {
       const root = createRoot();
-      await root.init();
+      await root.init({ logging });
       const event = await reachMembersMilestone();
       assert.ok(event instanceof MilestoneCreatedEvent);
       assert.ok(event.data.milestone instanceof Milestone);
@@ -338,7 +373,7 @@ describe('Staff service root', function () {
     it('does not mail a saved milestone suppressed by a recent import', async function () {
       hasImportedMembers = true;
       const root = createRoot();
-      await root.init();
+      await root.init({ logging });
       const event = await reachMembersMilestone();
       // The production entity carries the reason beside the milestone, not on it.
       assert.equal(event.data.meta.reason, 'import');
@@ -354,7 +389,7 @@ describe('Staff service root', function () {
       // entity never has. Production only attaches a reason when emailSentAt is
       // null, so this combination does not occur from MilestonesService today.
       const root = createRoot();
-      await root.init();
+      await root.init({ logging });
       const milestone = await Milestone.create({
         type: 'members',
         value: 1000,

@@ -188,6 +188,92 @@ describe('Pipeline', function () {
         });
       });
 
+      it('waits for the unchecked handler before a method that checks for itself', async function () {
+        let finishUnchecked = () => {};
+        const unchecked = new Promise<void>((resolve) => {
+          finishUnchecked = resolve;
+        });
+        const utils = {
+          permissions: {
+            handle: sinon.stub().resolves(),
+            handleUnchecked: sinon.stub().returns(unchecked),
+          },
+        };
+        const apiConfig = { docName: 'posts', method: 'browse' };
+        const apiImpl = { permissions: sinon.stub().resolves() };
+        const frame = new shared.Frame();
+
+        const stage = shared.pipeline.STAGES.permissions(utils, apiConfig, apiImpl, frame);
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+
+        assert.equal(utils.permissions.handleUnchecked.calledWith(apiConfig, frame), true);
+        assert.equal(apiImpl.permissions.called, false);
+
+        finishUnchecked();
+        await stage;
+
+        assert.equal(apiImpl.permissions.calledOnceWith(frame), true);
+      });
+
+      it('runs the unchecked handler for a method with no permission check', async function () {
+        const utils = {
+          permissions: {
+            handle: sinon.stub().resolves(),
+            handleUnchecked: sinon.stub().resolves(),
+          },
+        };
+        const apiConfig = { docName: 'posts', method: 'browse' };
+        const frame = new shared.Frame();
+
+        await shared.pipeline.STAGES.permissions(utils, apiConfig, { permissions: false }, frame);
+
+        assert.equal(utils.permissions.handleUnchecked.calledOnceWith(apiConfig, frame), true);
+      });
+
+      it('stops before the method when the unchecked handler refuses', async function () {
+        const refusal = new errors.NoPermissionError();
+        const utils = {
+          permissions: {
+            handle: sinon.stub().resolves(),
+            handleUnchecked: sinon.stub().rejects(refusal),
+          },
+        };
+        const apiImpl = { permissions: sinon.stub().resolves() };
+
+        await assert.rejects(
+          shared.pipeline.STAGES.permissions(
+            utils,
+            { docName: 'posts', method: 'browse' },
+            apiImpl,
+            new shared.Frame(),
+          ),
+          refusal,
+        );
+        assert.equal(apiImpl.permissions.called, false);
+      });
+
+      it("doesn't run the unchecked handler for a standard permission check", async function () {
+        const utils = {
+          permissions: {
+            handle: sinon.stub().resolves(),
+            handleUnchecked: sinon.stub().resolves(),
+          },
+        };
+        const frame = new shared.Frame();
+
+        await shared.pipeline.STAGES.permissions(
+          utils,
+          { docName: 'posts', method: 'browse' },
+          { permissions: true },
+          frame,
+        );
+
+        assert.equal(utils.permissions.handleUnchecked.called, false);
+        assert.equal(utils.permissions.handle.calledOnce, true);
+      });
+
       it('default', function () {
         const apiConfig = { docName: '', method: '' };
         const apiImpl = {
@@ -251,6 +337,20 @@ describe('Pipeline', function () {
           assert.equal(before.calledOnceWithExactly(frame), true);
           assert.equal(apiUtils.permissions.handle.calledOnce, true);
         });
+      });
+    });
+
+    describe('filter', function () {
+      it('rejects a method with filter transforms when nothing prepares the filter', async function () {
+        await assert.rejects(
+          shared.pipeline.STAGES.filter(
+            {},
+            {},
+            { filterTransforms: () => ({}) },
+            new shared.Frame(),
+          ),
+          errors.IncorrectUsageError,
+        );
       });
     });
 
@@ -411,6 +511,24 @@ describe('Pipeline', function () {
       });
     });
 
+    it('runs an api controller fn only once handleUnchecked allows it', async function () {
+      const refusal = new errors.NoPermissionError();
+      const add = sinon.stub().resolves('response');
+      const handleUnchecked = sinon.stub().rejects(refusal);
+      const result = shared.pipeline(
+        { docName: 'posts', add },
+        { permissions: { handle: sinon.stub().resolves(), handleUnchecked } },
+      );
+
+      await assert.rejects(result.add({ context: { principal: { kind: 'app' } } }), refusal);
+      assert.equal(add.called, false);
+
+      handleUnchecked.resolves();
+      assert.equal(await result.add({ context: {} }), 'response');
+      const frame = add.firstCall.args[0];
+      assert.equal(handleUnchecked.calledWith({ docName: 'posts', method: 'add' }, frame), true);
+    });
+
     it('uses existing frame instance and generateCacheKeyData', async function () {
       const apiController = {
         browse: {
@@ -459,6 +577,70 @@ describe('Pipeline', function () {
 
       assert.equal(first, second);
     });
+
+    it('refuses a filter that cannot be turned into text', async function () {
+      const result = shared.pipeline({ browse: { options: ['filter'] } }, {});
+
+      await assert.rejects(result.browse({ filter: { toString: 'x' } }), errors.ValidationError);
+    });
+
+    it('hands prepareFilter the filter that custom validation leaves', async function () {
+      let received: unknown;
+      const result = shared.pipeline(
+        {
+          browse: {
+            options: ['filter'],
+            validation(frame: shared.Frame) {
+              frame.options.filter = 'status:published';
+            },
+          },
+        },
+        {
+          prepareFilter(_transforms: unknown, _frame: shared.Frame, texts: unknown) {
+            received = texts;
+          },
+        },
+      );
+
+      validationInputStub.callThrough();
+      serialisationInputStub.resolves();
+      permissionsStub.resolves();
+      queryStub.resolves();
+
+      await result.browse({ filter: 'status:draft' });
+      assert.deepEqual(received, ['status:published']);
+    });
+
+    const handed: Array<[string, unknown, unknown]> = [
+      ['no filter', undefined, null],
+      ['a null filter', null, null],
+      ['empty filter text', '', null],
+      ['an empty list', [], null],
+      ['one filter text', 'tag:news', ['tag:news']],
+      ['a list of filter texts', ['tag:news', 'tag:sport'], ['tag:news', 'tag:sport']],
+    ];
+
+    for (const [name, filter, texts] of handed) {
+      it(`hands prepareFilter ${name} as ${JSON.stringify(texts)}`, async function () {
+        let received: unknown;
+        const result = shared.pipeline(
+          { browse: { options: ['filter'] } },
+          {
+            prepareFilter(_transforms: unknown, _frame: shared.Frame, handedTexts: unknown) {
+              received = handedTexts;
+            },
+          },
+        );
+
+        validationInputStub.resolves();
+        serialisationInputStub.resolves();
+        permissionsStub.resolves();
+        queryStub.resolves();
+
+        await result.browse({ filter });
+        assert.deepEqual(received, texts);
+      });
+    }
   });
 
   describe('caching', function () {
@@ -593,6 +775,47 @@ describe('Pipeline', function () {
       assert.equal(apiController.browse.cache.set.calledOnce, false);
     });
 
+    it('caches the response before forReader, and runs forReader on every response', async function () {
+      const cached = new Map<string, unknown>();
+      const cache = {
+        async get(key: string, loader: () => Promise<unknown>) {
+          if (!cached.has(key)) {
+            cached.set(key, await loader());
+          }
+          return cached.get(key);
+        },
+        set: sinon.stub(),
+      };
+      const forReader = sinon.fake(
+        (response: unknown, _apiConfig: unknown, frame: shared.Frame) => ({
+          response,
+          reader: (frame.options.context?.principal as { kind: string }).kind,
+        }),
+      );
+      const result = shared.pipeline(
+        { docName: 'posts', browse: { cache } },
+        { serializers: { output: { all: { forReader } } } },
+      );
+
+      validationInputStub.resolves();
+      serialisationInputStub.resolves();
+      permissionsStub.resolves();
+      queryStub.resolves('response');
+      serialisationOutputStub.callsFake(
+        function (response, _apiUtils, _apiConfig, _apiImpl, frame) {
+          frame.response = response;
+        },
+      );
+
+      const fresh = await result.browse({ context: { principal: { kind: 'user' } } });
+      const hit = await result.browse({ context: { principal: { kind: 'app' } } });
+
+      assert.deepEqual([...cached.values()], ['response']);
+      assert.deepEqual(fresh, { response: 'response', reader: 'user' });
+      assert.deepEqual(hit, { response: 'response', reader: 'app' });
+      assert.equal(queryStub.calledOnce, true);
+    });
+
     it.each(['Editor', 'Author', 'Contributor'])(
       'denies %s access to a response cached by an Owner',
       async function (role) {
@@ -713,6 +936,31 @@ describe('Pipeline', function () {
       const firstKey = cache.get.firstCall.args[0];
       assert.equal(cache.get.secondCall.args[0], firstKey);
       assert.deepEqual(JSON.parse(firstKey).context, { user: '1' });
+    });
+
+    it('caches in-process filters that read as different text apart', async function () {
+      const store = new Map<string, unknown>();
+      const cache = {
+        get: (key: string) => store.get(key),
+        set: (key: string, value: unknown) => {
+          store.set(key, value);
+        },
+      };
+      const result = shared.pipeline({ browse: { options: ['filter'], cache } }, {});
+
+      validationInputStub.resolves();
+      serialisationInputStub.resolves();
+      permissionsStub.resolves();
+      queryStub.callsFake((_apiUtils, _apiConfig, _apiImpl, frame) => frame.options.filter);
+      serialisationOutputStub.callsFake(
+        function (response, _apiUtils, _apiConfig, _apiImpl, frame) {
+          frame.response = response;
+        },
+      );
+
+      const browse = (text: string) => result.browse({ filter: { toString: () => text } });
+      assert.equal(await browse('tag:news'), 'tag:news');
+      assert.equal(await browse('tag:sport'), 'tag:sport');
     });
 
     it('produces distinct cache keys when cacheKeyData objects differ only in nested fields', async function () {

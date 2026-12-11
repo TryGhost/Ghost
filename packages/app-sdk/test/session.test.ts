@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 
 import {
@@ -212,6 +213,62 @@ describe('fetch', () => {
     expect(host.fetch).toHaveBeenCalledWith(expect.objectContaining({ body: '{"a":1}' }));
   });
 
+  it('sends request data created in a same-origin child iframe as JSON', async () => {
+    const { ghost, host } = await started();
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    try {
+      const child = iframe.contentWindow as Window & typeof globalThis;
+      const body = child.JSON.parse('{"posts":[{"title":"From child frame"}]}') as Record<
+        string,
+        unknown
+      >;
+      assert.equal(Object.getPrototypeOf(body), child.Object.prototype);
+      assert.notEqual(Object.getPrototypeOf(body), Object.prototype);
+
+      await ghost.fetch('/posts/', { method: 'POST', body });
+
+      assert.deepEqual(host.fetch.mock.calls, [
+        [{ path: '/posts/', method: 'POST', body: '{"posts":[{"title":"From child frame"}]}' }],
+      ]);
+    } finally {
+      iframe.remove();
+    }
+  });
+
+  it.each(['constructor descriptor', 'prototype parent', 'revoked prototype'])(
+    'rejects with invalid_argument when the body has an unreadable %s',
+    async (unreadable) => {
+      const { ghost, host } = await started();
+      const failure = new Error('Cannot inspect this prototype');
+      let prototype: object;
+      if (unreadable === 'revoked prototype') {
+        const revocable = Proxy.revocable({}, {});
+        revocable.revoke();
+        prototype = revocable.proxy;
+      } else {
+        const fail = () => {
+          throw failure;
+        };
+        prototype = new Proxy(
+          {},
+          unreadable === 'constructor descriptor'
+            ? { getOwnPropertyDescriptor: fail }
+            : { getPrototypeOf: fail },
+        );
+      }
+      const body = Object.create(prototype) as Record<string, unknown>;
+
+      const error: unknown = await ghost
+        .fetch('/posts/', { method: 'POST', body })
+        .catch((e: unknown) => e);
+
+      assert.ok(error instanceof sdk.GhostAppError);
+      assert.equal(error.code, 'invalid_argument');
+      assert.deepEqual(host.fetch.mock.calls, []);
+    },
+  );
+
   it.each([
     ['nothing', undefined],
     ['a status out of range', { status: 101, statusText: '', headers: {}, body: '' }],
@@ -269,7 +326,7 @@ describe('a refused argument', () => {
 
 describe('when Admin refuses a call', () => {
   it.each([
-    ['blocked', 'Apps can’t use /db/'],
+    ['blocked', 'Apps can’t use PUT /posts/bulk/'],
     ['invalid_path', 'Expected an Admin API path within the Admin API'],
     ['invalid_argument', 'Expected a method of: GET'],
     ['network_error', 'Couldn’t reach the Admin API: TypeError'],
@@ -279,7 +336,7 @@ describe('when Admin refuses a call', () => {
     host.fetch.mockRejectedValue(new Error(`${code}: ${detail}`));
     const { ghost } = await started(host);
 
-    const error = await ghost.fetch('/db/').catch((caught: unknown) => caught);
+    const error = await ghost.fetch('/posts/').catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(sdk.GhostAppError);
     expect(error).toMatchObject({ code, message: detail });
     expect(ghost.connected).toBe(true);
@@ -608,7 +665,9 @@ describe('the Ghost object an app gets', () => {
       'onSessionEnd',
       'onThemeChange',
       'open',
+      'overlay',
       'path',
+      'scopes',
       'session',
       'site',
       'theme',
@@ -628,6 +687,7 @@ describe('the context', () => {
       [ghost.site, 'title'],
       [ghost.user, 'role'],
       [ghost.session, 'revision'],
+      [ghost.scopes, '0'],
       [ghost.theme, 'mode'],
     ];
     for (const [value, key] of writes) {
@@ -638,6 +698,59 @@ describe('the context', () => {
     }
     expect(ghost.site.title).toBe('Example');
     expect(ghost.session.revision).toBe(3);
+    expect(ghost.scopes).toEqual(['post:browse', 'post:edit']);
+  });
+});
+
+describe('safe area', () => {
+  const insets = () =>
+    ['top', 'right', 'bottom', 'left'].map((edge) =>
+      document.documentElement.style.getPropertyValue(`--ghost-safe-area-inset-${edge}`),
+    );
+
+  beforeEach(() => {
+    document.documentElement.removeAttribute('style');
+  });
+
+  it("sets Admin's safe area as CSS variables on the page's root before the app starts", async () => {
+    frame();
+    admin = new FakeAdmin(hostExports());
+    let atStart: string[] = [];
+    const connecting = sdk.connect().then((ghost) => {
+      atStart = insets();
+      return ghost;
+    });
+    admin.connect();
+    await admin.start(startContext());
+    await connecting;
+
+    expect(atStart).toEqual(['0px', '0px', '57px', '285px']);
+  });
+
+  it('follows the layout as Admin changes it', async () => {
+    const { admin: fake } = await started();
+
+    await fake.thread.imports.layoutChanged({
+      safeArea: { top: 0, right: 24, bottom: 57.5, left: 24 },
+      overlaySafeArea: { top: 44, right: 32, bottom: 65.5, left: 32 },
+    });
+
+    expect(insets()).toEqual(['0px', '24px', '57.5px', '24px']);
+  });
+
+  it('refuses a layout it does not understand, keeping the one it has', async () => {
+    const { admin: fake } = await started();
+    for (const layout of [
+      null,
+      {},
+      { ...startContext().layout, safeArea: { top: 0, right: 0, bottom: -1, left: 0 } },
+      { safeArea: startContext().layout.safeArea },
+    ]) {
+      await expect(fake.thread.imports.layoutChanged(layout as never)).rejects.toThrow(
+        "invalid_argument: Ghost sent a layout this SDK doesn't understand",
+      );
+    }
+    expect(insets()).toEqual(['0px', '0px', '57px', '285px']);
   });
 });
 

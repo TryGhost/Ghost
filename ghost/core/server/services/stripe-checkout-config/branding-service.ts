@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import type { GhostLogger } from '@tryghost/logging';
 import { z } from 'zod';
-import { camelKeys } from '../../lib/case-keys';
+import { camelKeys } from '#support/objects';
 import { SnakeDesign } from './codec';
 import type { StripeCheckoutBranding } from './models';
 

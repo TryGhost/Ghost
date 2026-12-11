@@ -1,6 +1,7 @@
-const _ = require('lodash');
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
+const ObjectId = require('bson-objectid').default;
+const { fromDatabaseDate } = require('#support/database');
 const MembersSSR = require('./members-ssr');
 const db = require('../../data/db');
 const MembersConfigProvider = require('./members-config-provider');
@@ -9,6 +10,7 @@ const { resolveInlineThreshold } = require('./import-export/config');
 const MembersStats = require('./stats/members-stats');
 const urlUtils = require('../../../shared/url-utils').default;
 const settingsCache = require('../../../shared/settings-cache');
+const { builder: f } = require('../../lib/filters');
 const config = require('../../../shared/config');
 const models = require('../../models');
 const { GhostMailer } = require('../../lib/mail');
@@ -39,8 +41,8 @@ const membersConfig = new MembersConfigProvider({
 });
 
 const membersStats = new MembersStats({
-  db: db,
-  settingsCache: settingsCache,
+  db,
+  settingsCache,
   isSQLite: DatabaseInfo.isSQLite(db.knex),
 });
 
@@ -65,11 +67,7 @@ const buildImporterDeps = ({ stripeAPIService }) => {
       return tiersService.service.api.readDefaultTier();
     },
     getTierByName: async (name) => {
-      const tiers = await tiersService.service.api.browse({
-        filter: {
-          name,
-        },
-      });
+      const tiers = await tiersService.service.api.browse({ filter: f.eq('name', name) });
 
       if (tiers.data.length > 0) {
         // It is possible that there are multiple tiers with the same name so return the last one in the array -
@@ -96,20 +94,46 @@ const buildImporterDeps = ({ stripeAPIService }) => {
   };
 };
 
-const countRecentEmailRecipients = async (since) => {
-  const result = await db
+const recentAutomatedRecipients = (since) => {
+  // As a query optimization, we exploit the fact that [ObjectIds include timestamps][0].
+  // Alternatively, we could add a new database index on `created_at`.
+  // [0]: https://www.mongodb.com/docs/manual/reference/bson-types/#std-label-objectid
+  const seconds = Math.floor(fromDatabaseDate(since).getTime() / 1000);
+  const firstId = ObjectId.createFromTime(seconds).toHexString();
+  return db
+    .knex('automated_email_recipients as er')
+    .where('er.id', '>=', firstId)
+    .where('er.created_at', '>', since);
+};
+
+const countRecentEmailRecipients = async (since, limit) => {
+  const newsletterResult = await db
     .knex('emails')
     .sum('email_count', { as: 'count' })
     .where('created_at', '>', since)
     .first();
+  const newsletterCount = Number(newsletterResult?.count || 0);
 
-  return Number(result?.count) || 0;
+  // As an optimization, we don't have to check automations if we're already above the limit.
+  if (newsletterCount >= limit) {
+    return newsletterCount;
+  }
+
+  const recentAutomations = recentAutomatedRecipients(since)
+    .select('er.id')
+    .limit(limit - newsletterCount);
+  const automationResult = await db.knex
+    .from(recentAutomations.as('recent_automations'))
+    .count('*', { as: 'count' })
+    .first();
+
+  return newsletterCount + Number(automationResult.count);
 };
 
 // Matched on address, not member id, so changing a member's email counts as removing them.
 // The limit lets a clear case stop early rather than scanning every recipient
 const countRemovedEmailRecipients = async (since, limit) => {
-  const rows = await db
+  const newsletterRecipients = db
     .knex('email_recipients as er')
     .distinct('er.member_email')
     .join('emails as e', 'e.id', 'er.email_id')
@@ -118,19 +142,32 @@ const countRemovedEmailRecipients = async (since, limit) => {
     .whereNull('m.id')
     .limit(limit);
 
-  return rows.length;
+  const automatedRecipients = recentAutomatedRecipients(since)
+    .distinct('er.member_email')
+    .leftJoin('members as m', 'm.email', 'er.member_email')
+    .whereNull('m.id')
+    .limit(limit);
+
+  // Use `UNION` to count email addresses just once, even if you received a newsletter and an automation email.
+  const removedRecipients = db.knex
+    .select('member_email')
+    .from(newsletterRecipients.as('newsletters'))
+    .union(db.knex.select('member_email').from(automatedRecipients.as('automations')))
+    .limit(limit);
+  const result = await db.knex
+    .from(removedRecipients.as('removed_recipients'))
+    .count('*', { as: 'count' })
+    .first();
+  return Number(result.count);
 };
 
 const initVerificationTrigger = () => {
   return new VerificationTrigger({
-    getApiTriggerThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.apiThreshold'),
-    getAdminTriggerThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.adminThreshold'),
-    getImportTriggerThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.importThreshold'),
+    getApiTriggerThreshold: () => config.get('hostSettings')?.emailVerification?.apiThreshold,
+    getAdminTriggerThreshold: () => config.get('hostSettings')?.emailVerification?.adminThreshold,
+    getImportTriggerThreshold: () => config.get('hostSettings')?.emailVerification?.importThreshold,
     getRemovedRecipientsThreshold: () =>
-      _.get(config.get('hostSettings'), 'emailVerification.removedRecipientsThreshold'),
+      config.get('hostSettings')?.emailVerification?.removedRecipientsThreshold,
     isVerified: () => config.get('hostSettings:emailVerification:verified') === true,
     isVerificationRequired: () => settingsCache.get('email_verification_required') === true,
     setVerificationRequired: (value) => settingsCache.set('email_verification_required', { value }),

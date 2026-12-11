@@ -3,6 +3,8 @@ import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
 import type donationsRoot from '../../../../../core/server/services/donations';
 import type { DonationPaymentEvent } from '../../../../../core/server/services/donations/donation-payment-event';
+import { Attribution } from '../../../../../core/server/lib/db-types/attribution';
+import type { DonationCheckout } from '../../../../../core/server/services/stripe/webhook/webhook-event';
 
 // Keep the real CommonJS identities used by the factory and Stripe's composition.
 const models = require('../../../../../core/server/models');
@@ -17,15 +19,15 @@ const { IncorrectUsageError } = require('@tryghost/errors');
 
 type DonationsRoot = typeof donationsRoot;
 
-function donationSession() {
+function donation(): DonationCheckout {
   return {
-    mode: 'payment',
-    customer: null,
-    customer_details: { name: 'A reader', email: 'reader@example.com' },
-    amount_total: 2500,
+    sessionId: 'cs_donation_root',
+    amount: 2500,
     currency: 'gbp',
-    custom_fields: [{ key: 'donation_message', text: { value: 'Keep writing' } }],
-    metadata: { ghost_donation: 'true', utm_source: 'newsletter' },
+    customerId: null,
+    donor: { name: 'A reader', email: 'reader@example.com' },
+    message: 'Keep writing',
+    attribution: Attribution.parse({ utmSource: 'newsletter' }),
   };
 }
 
@@ -44,6 +46,7 @@ describe('donations root with its Stripe consumer', function () {
     previousModule = require.cache[ROOT_PATH];
     delete require.cache[ROOT_PATH];
     add = sandbox.stub(models.DonationPaymentEvent, 'add').resolves({ id: 'saved-donation' });
+    sandbox.stub(models.DonationPaymentEvent, 'findOne').resolves(null);
     notifyDonationReceived = sandbox
       .stub<[{ donationPaymentEvent: DonationPaymentEvent }], Promise<void>>()
       .resolves();
@@ -99,10 +102,9 @@ describe('donations root with its Stripe consumer', function () {
     await root.init();
     const save = sandbox.spy(root.service, 'save');
 
-    const result =
-      await stripe.webhookController.checkoutSessionEventService.handleEvent(donationSession());
+    const result = await stripe.webhookCommands.donation_checkout(donation());
 
-    assert.equal(result, undefined);
+    assert.deepEqual(result, { result: 'handled' });
     sinon.assert.calledOnce(save);
     assert.equal(await save.firstCall.returnValue, undefined);
     sinon.assert.calledOnceWithExactly(add, {
@@ -111,6 +113,7 @@ describe('donations root with its Stripe consumer', function () {
       member_id: null,
       amount: 2500,
       currency: 'gbp',
+      stripe_checkout_session_id: 'cs_donation_root',
       donation_message: 'Keep writing',
       attribution_id: null,
       attribution_url: null,
@@ -139,8 +142,8 @@ describe('donations root with its Stripe consumer', function () {
     await root.init();
 
     let completed = false;
-    const handling: Promise<void> = stripe.webhookController.checkoutSessionEventService
-      .handleEvent(donationSession())
+    const handling: Promise<void> = stripe.webhookCommands
+      .donation_checkout(donation())
       .then(() => {
         completed = true;
       });
@@ -169,7 +172,7 @@ describe('donations root with its Stripe consumer', function () {
     await root.init();
 
     await assert.rejects(
-      stripe.webhookController.checkoutSessionEventService.handleEvent(donationSession()),
+      stripe.webhookCommands.donation_checkout(donation()),
       (error: unknown) => error === failure,
     );
 

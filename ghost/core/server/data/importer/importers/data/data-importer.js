@@ -1,4 +1,3 @@
-const _ = require('lodash');
 const ObjectId = require('bson-objectid').default;
 const semver = require('semver');
 const { IncorrectUsageError, DataImportError } = require('@tryghost/errors');
@@ -15,6 +14,9 @@ const StripePricesImporter = require('./stripe-prices-importer');
 const CustomThemeSettingsImporter = require('./custom-theme-settings-importer');
 const RevueSubscriberImporter = require('./revue-subscriber-importer');
 const RolesImporter = require('./roles-importer');
+const { CustomFieldsImporter } = require('./custom-fields-importer');
+const { SegmentsImporter } = require('./segments-importer');
+const { StripeCheckoutConfigImporter } = require('./stripe-checkout-config-importer');
 const { slugify } = require('@tryghost/string/lib');
 
 const importers = {};
@@ -34,9 +36,12 @@ const DataImporter = {
     importers.tags = new TagsImporter(importData.data);
     importers.newsletters = new NewslettersImporter(importData.data);
     importers.settings = new SettingsImporter(importData.data);
+    importers.members_metafields = new CustomFieldsImporter(importData.data);
+    importers.segments = new SegmentsImporter(importData.data);
     importers.products = new ProductsImporter(importData.data);
     importers.stripe_products = new StripeProductsImporter(importData.data);
     importers.stripe_prices = new StripePricesImporter(importData.data);
+    importers.stripe_checkout_config = new StripeCheckoutConfigImporter(importData.data);
     importers.posts = new PostsImporter(importData.data);
     importers.custom_theme_settings = new CustomThemeSettingsImporter(importData.data);
     importers.revue_subscribers = new RevueSubscriberImporter(importData.data);
@@ -128,19 +133,19 @@ const DataImporter = {
     return models.Base.transaction(async function (transacting) {
       modelOptions.transacting = transacting;
 
-      _.each(importers, function (importer) {
+      Object.values(importers).forEach(function (importer) {
         ops.push(async function doModelImport() {
           await importer.fetchExisting(modelOptions, importOptions);
           await importer.beforeImport(modelOptions, importOptions);
 
           if (importer.options.requiredImportedData.length) {
-            _.each(importer.options.requiredImportedData, (key) => {
+            importer.options.requiredImportedData.forEach((key) => {
               importer.requiredImportedData[key] = importers[key].importedData;
             });
           }
 
           if (importer.options.requiredExistingData.length) {
-            _.each(importer.options.requiredExistingData, (key) => {
+            importer.options.requiredExistingData.forEach((key) => {
               importer.requiredExistingData[key] = importers[key].existingData;
             });
           }
@@ -171,11 +176,11 @@ const DataImporter = {
         const importedProducts = importers.products.importedData;
         const productOps = [];
 
-        _.forEach(importedProducts, (importedProduct) => {
-          return _.forEach(['monthly_price_id', 'yearly_price_id'], (field) => {
-            const mappedPrice = _.find(importedStripePrices, {
-              originalId: importedProduct[field],
-            });
+        importedProducts.forEach((importedProduct) => {
+          ['monthly_price_id', 'yearly_price_id'].forEach((field) => {
+            const mappedPrice = importedStripePrices.find(
+              (price) => price.originalId === importedProduct[field],
+            );
             if (mappedPrice) {
               productOps.push(() => {
                 return models.Product.edit(
@@ -211,7 +216,7 @@ const DataImporter = {
       return {
         data: importedData,
         originalData: importData.data,
-        problems: problems,
+        problems,
       };
     });
   },

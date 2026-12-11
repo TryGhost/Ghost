@@ -1,6 +1,7 @@
 const errors = require('@tryghost/errors');
 const DomainEvents = require('@tryghost/domain-events');
 const { MemberCreatedEvent } = require('../../shared/events');
+const { builder: f } = require('../lib/filters');
 
 const messages = {
   emailVerificationNeeded: `We're hard at work processing your import. To make sure you get great deliverability, we'll need to enable some extra features for your account. A member of our team will be in touch by email to review your account and make sure everything is configured correctly so you're ready to go.`,
@@ -13,14 +14,14 @@ class VerificationTrigger {
    * @param {() => number} deps.getApiTriggerThreshold Threshold for triggering API&Import sourced verifications
    * @param {() => number} deps.getAdminTriggerThreshold Threshold for triggering Admin sourced verifications
    * @param {() => number} deps.getImportTriggerThreshold Threshold for triggering Import sourced verifications
-   * @param {() => number} [deps.getRemovedRecipientsThreshold] Threshold for triggering on recent newsletter recipients who are no longer members
+   * @param {() => number} [deps.getRemovedRecipientsThreshold] Threshold for triggering on recent email recipients who are no longer members
    * @param {() => boolean} deps.isVerified Check Ghost config to see if we are already verified
    * @param {() => boolean} deps.isVerificationRequired Check Ghost settings to see whether verification has been requested
    * @param {(value: boolean) => void} deps.setVerificationRequired Directly update the settings cache for email_verification_required
    * @param {(content: {amountTriggered: number, threshold: number, method: string}) => Promise<boolean>} deps.sendVerificationWebhook Sends a webhook to the escalation service to confirm that customer needs to be verified
    * @param {any} deps.Settings Ghost Settings model
    * @param {any} deps.eventRepository For querying events
-   * @param {(since: string) => Promise<number>} [deps.countRecentEmailRecipients] Sums newsletter recipients since the given date
+   * @param {(since: string, limit: number) => Promise<number>} [deps.countRecentEmailRecipients] Counts, up to the limit, email recipients since the given date
    * @param {(since: string, limit: number) => Promise<number>} [deps.countRemovedEmailRecipients] Counts, up to the limit, recipients since the given date whose address no longer belongs to a member
    */
   constructor({
@@ -92,12 +93,10 @@ class VerificationTrigger {
       createdAt.setDate(createdAt.getDate() - 30);
       const events = await this._eventRepository.getSignupEvents(
         {},
-        {
-          source,
-          created_at: {
-            $gt: createdAt.toISOString().replace('T', ' ').substring(0, 19),
-          },
-        },
+        f.and(
+          f.eq('source', source),
+          f.gt('created_at', createdAt.toISOString().replace('T', ' ').substring(0, 19)),
+        ),
       );
 
       // TODO: Fix off-by-one issue in event dispatch: https://linear.app/ghost/issue/BER-3507/off-by-one-errors-in-event-query-pagination
@@ -107,12 +106,7 @@ class VerificationTrigger {
       const currentImport = events.meta.pagination.total + (addOneForCurrentEvent ? 1 : 0);
 
       const membersTotal = (
-        await this._eventRepository.getSignupEvents(
-          {},
-          {
-            source: 'member',
-          },
-        )
+        await this._eventRepository.getSignupEvents({}, f.eq('source', 'member'))
       ).meta.pagination.total;
 
       const effectiveThreshold = Math.max(sourceThreshold, membersTotal);
@@ -123,7 +117,7 @@ class VerificationTrigger {
           threshold: effectiveThreshold,
           method: source,
           throwOnTrigger: false,
-          source: source,
+          source,
         });
       }
     }
@@ -166,35 +160,30 @@ class VerificationTrigger {
       return volumeThreshold;
     }
 
-    const membersTotal = (
-      await this._eventRepository.getSignupEvents(
-        {},
-        {
-          source: 'member',
-        },
-      )
-    ).meta.pagination.total;
+    const membersTotal = (await this._eventRepository.getSignupEvents({}, f.eq('source', 'member')))
+      .meta.pagination.total;
     return Math.max(membersTotal, volumeThreshold);
   }
 
   /**
-   * Returns false if email verification is required to send an email. It also updates the verification check and might activate email verification.
+   * Returns true if email verification is required to send an email. It also updates the verification check and might activate email verification.
    * Use this when sending emails.
    *
    * @param {object} [options]
-   * @param {boolean} [options.newsletterSend] Also run the checks that are only worth their cost before a newsletter send
+   * @param {boolean} [options.emailSend] Also run the checks that are needed before a newsletter or automation send
+   * @returns {Promise<boolean>}
    */
-  async checkVerificationRequired({ newsletterSend = false } = {}) {
+  async checkVerificationRequired({ emailSend = false } = {}) {
     // Check if import threshold is reached (could happen that a long import is in progress and we didn't check the threshold yet)
     await this.testImportThreshold();
-    if (newsletterSend) {
+    if (emailSend) {
       await this.testRemovedRecipientsThreshold();
     }
     return this._isVerificationRequired() && !this._isVerified();
   }
 
   /**
-   * Catches newsletters sent to members who are then deleted or have their address changed, which
+   * Catches emails sent to members who are then deleted or have their address changed, which
    * lets a site email far more people than it keeps as members without adding to any other count
    */
   async testRemovedRecipientsThreshold() {
@@ -211,8 +200,8 @@ class VerificationTrigger {
     createdAt.setDate(createdAt.getDate() - 30);
     const since = createdAt.toISOString().replace('T', ' ').substring(0, 19);
 
-    // Cheap bound first: fewer recipients in total than the threshold can't have enough removed ones
-    if ((await this._countRecentEmailRecipients(since)) <= threshold) {
+    // Exactly the threshold is allowed. One more recipient is enough to justify checking for removals.
+    if ((await this._countRecentEmailRecipients(since, threshold + 1)) <= threshold) {
       return;
     }
 
@@ -248,24 +237,16 @@ class VerificationTrigger {
     createdAt.setDate(createdAt.getDate() - 30);
     const events = await this._eventRepository.getSignupEvents(
       {},
-      {
-        source: 'import',
-        created_at: {
-          $gt: createdAt.toISOString().replace('T', ' ').substring(0, 19),
-        },
-      },
+      f.and(
+        f.eq('source', 'import'),
+        f.gt('created_at', createdAt.toISOString().replace('T', ' ').substring(0, 19)),
+      ),
     );
 
     const currentImport = events.meta.pagination.total;
 
-    const membersTotal = (
-      await this._eventRepository.getSignupEvents(
-        {},
-        {
-          source: 'member',
-        },
-      )
-    ).meta.pagination.total;
+    const membersTotal = (await this._eventRepository.getSignupEvents({}, f.eq('source', 'member')))
+      .meta.pagination.total;
 
     // Import threshold is either the total number of members (discounting any created by imports in
     // the last 30 days) or the threshold defined in config, whichever is greater.

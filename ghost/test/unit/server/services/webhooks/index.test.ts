@@ -9,10 +9,9 @@ import ghostVersion from '@tryghost/version';
 const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
 const models = require('../../../../../core/server/models');
-const { limitService } = require('../../../../../core/server/services/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 const urlService = require('../../../../../core/server/services/url');
 const membersService = require('../../../../../core/server/services/members');
-const { ADMIN } = require('../../../../../core/server/services/members-metafields');
 const tiersService = require('../../../../../core/server/services/tiers').default;
 const { Post } = require('../../../../../core/server/models/post');
 const { Member } = require('../../../../../core/server/models/member');
@@ -146,7 +145,7 @@ describe('Webhooks service root', function () {
     };
     models.Webhook = Webhook;
 
-    sandbox.stub(limitService, 'isLimited').returns(false);
+    sandbox.stub(getLimitService(), 'isLimited').returns(false);
     sandbox.stub(urlService, 'getRequiredRelations').returns([]);
     sandbox.stub(logging, 'info');
     sandbox.stub(logging, 'warn');
@@ -337,7 +336,7 @@ describe('Webhooks service root', function () {
       return model;
     }
 
-    it('reads the member’s Admin metafields from the members API current when the event arrives', async function () {
+    it('reads every one of the member’s metafields from the members API current when the event arrives', async function () {
       configUtils.set('security:allowWebhookInternalIPs', true);
       Webhook.findAllByEvent.resolves({ models: [webhookFor('member.added', '/members')] });
       const received = receive('/members');
@@ -353,7 +352,10 @@ describe('Webhooks service root', function () {
       events.emit('member.added', memberModel(), {});
 
       const body = JSON.parse((await received).body);
-      sinon.assert.calledOnceWithExactly(readMetafieldsForMember, 'member-id', ADMIN);
+      // Read as Ghost, which reaches every field, as staff do.
+      sinon.assert.calledOnceWithExactly(readMetafieldsForMember, 'member-id', {
+        kind: 'ghost',
+      });
       assert.equal(body.member.current.email, 'member@example.com');
       assert.deepEqual(body.member.current.metafields, { custom: { favourite_colour: 'teal' } });
       await edited;

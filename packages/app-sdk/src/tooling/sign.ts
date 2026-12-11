@@ -22,6 +22,7 @@ import {
   type ReadKeysOptions,
 } from './keys.ts';
 import { UNKNOWN_GHOST_URL } from '../shared/manifest.ts';
+import { checkSource } from './check.ts';
 import type { ManifestError, SignedManifest } from './types.ts';
 
 /** The readable manifest a project keeps, which the tooling signs. */
@@ -46,12 +47,15 @@ export type SignResult =
       signed: SignedManifest;
       /** The manifest as signed, with the fields the tooling added. */
       manifest: Record<string, unknown>;
+      /** Surfaces newer than `min_ghost_version`, which earlier Ghosts leave out. */
+      warnings: ManifestError[];
     }
   | {
       success: false;
       /**
        * As Ghost would refuse it: `APP_MANIFEST_INVALID`, `APP_MANIFEST_URL_INVALID`, or
-       * `APP_MANIFEST_TOO_LARGE` for one larger than Ghost fetches.
+       * `APP_MANIFEST_TOO_LARGE` for one larger than Ghost fetches. `APP_MANIFEST_INVALID` also
+       * covers the SDK's own checks, listed on `signAppManifest`.
        */
       code: 'APP_MANIFEST_INVALID' | 'APP_MANIFEST_URL_INVALID' | 'APP_MANIFEST_TOO_LARGE';
       errors: ManifestError[];
@@ -68,7 +72,9 @@ const refuse = (code: Refusal['code'], message: string, path = ''): Refusal => (
 
 /**
  * Adds the manifest URL, both public keys and the development flag to a manifest, and signs it
- * with the identity key, unless Ghost would refuse it.
+ * with the identity key, unless Ghost would refuse it. It also refuses a field or surface type
+ * Ghost would leave out, a scope newer than `min_ghost_version`, or only surfaces newer than it.
+ * One newer surface among others comes back as a warning.
  */
 export async function signAppManifest(source: unknown, options: SignOptions): Promise<SignResult> {
   // A JWK carries both halves, so one passed in, rather than read from a file, could pair a
@@ -116,10 +122,15 @@ export async function signAppManifest(source: unknown, options: SignOptions): Pr
     manifestUrl: address.manifestUrl,
     ghostUrls: [UNKNOWN_GHOST_URL],
     allowLocalhost: true,
+    ghostVersion: null,
   });
   if (!parsed.success) {
     // A mismatch can't happen, as the manifest URL was just set; any failure is invalid.
     return { success: false, code: 'APP_MANIFEST_INVALID', errors: parsed.errors };
+  }
+  const { errors, warnings } = checkSource(manifest, parsed.manifest);
+  if (errors.length > 0) {
+    return { success: false, code: 'APP_MANIFEST_INVALID', errors };
   }
 
   const signed = await signManifest(JSON.stringify(manifest), options.identityKey);
@@ -131,7 +142,7 @@ export async function signAppManifest(source: unknown, options: SignOptions): Pr
       `Expected a signed manifest of at most ${Math.floor(SIGNED_MANIFEST_MAX_BYTES / 1024)} KB`,
     );
   }
-  return { success: true, signed, manifest };
+  return { success: true, signed, manifest, warnings };
 }
 
 /** A manifest's problems, one per line, as `path: message`, as Ghost lists them. */

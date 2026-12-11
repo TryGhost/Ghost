@@ -33,14 +33,15 @@ export = {
     return require('./reset-authentication').default;
   },
 
-  // Loads Better Auth; only boot under auth:engine better-auth should touch it
-  get betterAuth(): typeof import('./better-auth').default {
-    return require('./better-auth').default;
-  },
-
   // Better Auth's session revocation; only under auth:engine better-auth
   get staffSessions(): ReturnType<typeof import('./better-auth/staff-sessions').default> {
     return require('./better-auth/staff-sessions').default();
+  },
+
+  // App tokens from Better Auth's OAuth provider; under either engine, as it says whether apps
+  // can get tokens
+  get appTokens(): ReturnType<typeof import('./better-auth/app-tokens').default> {
+    return require('./better-auth/app-tokens').default();
   },
 
   // Stripe Connect's OAuth state; only under auth:engine better-auth

@@ -122,7 +122,10 @@ test('creates source and a root test without registering the service anywhere', 
   ]);
   // Not being listed as legacy is what applies every check to the new service.
   assert.deepEqual(metadata(root), before);
-  assert.match(read(root, files[0]!), /default defineService\('DeliveryReceiptsService'/);
+  assert.match(
+    read(root, files[0]!),
+    /default defineService\(\s*'DeliveryReceiptsService',\s*\(\{ logging \}: Pick<SiteDependencies, 'logging'>\)/,
+  );
   assert.match(read(root, files[1]!), /import type \{ GhostLogger \}/);
 });
 
@@ -261,7 +264,6 @@ test('the boot call the generator prints and the guides show is the one services
   );
   for (const [guide, service] of [
     ['ghost/core/server/services/README.md', name],
-    ['ghost/core/kernel/README.md', 'example'],
     ['.agents/skills/add-service/SKILL.md', name],
   ] as const) {
     const source = readFileSync(path.join(repo, guide), 'utf8');
@@ -279,7 +281,7 @@ test('generated output passes real lint, boundary and inventory checks with no r
   for (const file of [
     '.dependency-cruiser.cjs',
     'tools/scripts/ci/service-dependency-resolver.mjs',
-    'ghost/core/kernel/define-service.ts',
+    'ghost/core/site-dependencies.ts',
     'ghost/eslint.config.mjs',
     'ghost/package.json',
     'ghost/tsconfig.json',
@@ -289,6 +291,11 @@ test('generated output passes real lint, boundary and inventory checks with no r
   ]) {
     copy(root, file);
   }
+  // SiteDependencies names every shared module's type and Core's config type, so copy them all.
+  cpSync(path.join(repo, 'ghost/shared'), path.join(root, 'ghost/shared'), { recursive: true });
+  cpSync(path.join(repo, 'ghost/core/shared/config'), path.join(root, 'ghost/core/shared/config'), {
+    recursive: true,
+  });
   cpSync(path.join(repo, 'tools/configs/oxlint'), path.join(root, 'tools/configs/oxlint'), {
     recursive: true,
     filter: (source) => !source.includes('node_modules'),
@@ -299,7 +306,7 @@ test('generated output passes real lint, boundary and inventory checks with no r
     path.join(root, 'tools/configs/oxlint/node_modules'),
   );
   symlinkSync(path.join(repo, 'ghost/node_modules'), path.join(root, 'ghost/node_modules'));
-  mkdirSync(path.join(root, 'apps'));
+  mkdirSync(path.join(root, 'clients'));
   writeFileSync(path.join(root, '.dependency-cruiser-known-violations.json'), '[]');
   // No legacy entries: the generated service is the only one, and it is not listed.
   writeFileSync(path.join(root, inventoryPath), inventory());

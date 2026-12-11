@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 import { decode, verify, type JwtPayload, type VerifyOptions } from 'jsonwebtoken';
 import sinon from 'sinon';
 import type { IdentityTokenService } from '../../../../../core/server/services/identity-tokens/identity-token-service';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 type SigningKeys = typeof import('../../../../../core/server/services/signing-keys').default;
 type IdentityTokensRoot = {
@@ -11,7 +12,9 @@ type IdentityTokensRoot = {
   instance: IdentityTokenService | undefined;
 };
 type IdentitiesController = {
-  read: { query(frame: { user: unknown }): Promise<{ token: string }> };
+  read: {
+    query(frame: { user: unknown; options: { audience?: string } }): Promise<{ token: string }>;
+  };
 };
 
 // Use the CommonJS copy that the signing-keys root requires, so prototype stubs reach it.
@@ -85,7 +88,7 @@ describe('Identity tokens root', function () {
 
   it('does not obtain signing keys or publish an instance merely by importing', async function () {
     // Initialize signing keys first so an import-time init would be able to succeed.
-    await signingKeys.init();
+    await signingKeys.init({ logging: createLoggingFake() });
     check.resetHistory();
     rootPaths.slice(1).forEach((path) => delete require.cache[path]);
     root = require(rootPaths[1]);
@@ -98,7 +101,7 @@ describe('Identity tokens root', function () {
   });
 
   it('signs an identities endpoint response with the staff provider and configured admin issuer', async function () {
-    await signingKeys.init();
+    await signingKeys.init({ logging: createLoggingFake() });
     await root.init();
     const user = {
       load: sandbox.stub().resolves(),
@@ -106,7 +109,7 @@ describe('Identity tokens root', function () {
       relations: { roles: { toJSON: () => [{ name: 'Editor' }] } },
     };
 
-    const { token } = await identities.read.query({ user });
+    const { token } = await identities.read.query({ user, options: {} });
     const claims = claimsOf(token, keys[0], { issuer: 'https://example.com/blog/ghost/' });
 
     assert.equal(claims.sub, 'staff@example.com');
@@ -118,7 +121,7 @@ describe('Identity tokens root', function () {
   });
 
   it('retains the initialized instance and issuer while asking its provider for the current key', async function () {
-    await signingKeys.init();
+    await signingKeys.init({ logging: createLoggingFake() });
     await root.init();
     const retained = root.instance!;
     const firstToken = await retained.getTokenForUser('staff@example.com');
@@ -144,7 +147,7 @@ describe('Identity tokens root', function () {
   it('can retry after signing keys are initialized, without publishing early', async function () {
     await assert.rejects(root.init(), /Signing keys used before init/);
     assert.equal(root.instance, undefined);
-    await signingKeys.init();
+    await signingKeys.init({ logging: createLoggingFake() });
     await root.init();
 
     const token = await root.instance!.getTokenForUser('staff@example.com');
@@ -152,7 +155,7 @@ describe('Identity tokens root', function () {
   });
 
   it('can retry after selecting the staff provider fails', async function () {
-    await signingKeys.init();
+    await signingKeys.init({ logging: createLoggingFake() });
     const failure = new Error('Staff signing keys are unavailable');
     forPurpose.onFirstCall().throws(failure);
 
@@ -165,7 +168,7 @@ describe('Identity tokens root', function () {
   });
 
   it('propagates key lookup failures without replacing the usable service', async function () {
-    await signingKeys.init();
+    await signingKeys.init({ logging: createLoggingFake() });
     await root.init();
     const retained = root.instance!;
     const failure = new Error('Key lookup failed');

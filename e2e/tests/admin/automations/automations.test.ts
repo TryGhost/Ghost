@@ -43,8 +43,8 @@ test.describe('Ghost Admin - Automations', () => {
     const automations = new AutomationsPage(page);
     await automations.goto();
     await page.getByRole('button', { name: 'New automation', exact: true }).click();
+    await page.getByRole('button', { name: /^Free member signed up/ }).click();
 
-    // Without Stripe, the editor defaults to the free member signup trigger.
     const editor = new AutomationEditorPage(page);
     await editor.nameInput.fill('Free signup welcome');
     await expect(page.getByText('Free member signed up', { exact: true })).toBeVisible();
@@ -155,7 +155,7 @@ test.describe('Ghost Admin - Automations', () => {
   });
 
   test.describe('label added', () => {
-    test.use({ labs: { automations: true, automationsLeadMagnets: true } });
+    test.use({ labs: { automations: true } });
 
     test('label added to a member sends the published automation email', async ({
       page,
@@ -196,7 +196,11 @@ test.describe('Ghost Admin - Automations', () => {
         await memberDetails.labelsInput.click();
         await page.getByRole('combobox', { name: 'Labels' }).fill(label);
         await page.getByRole('option', { name: `${label} Edit label ${label}` }).click();
-        await memberDetails.save();
+        await memberDetails.saveButton.click();
+        const confirmation = page.getByRole('dialog', { name: 'Save changes?' });
+        await expect(confirmation).toContainText('Label welcome');
+        await confirmation.getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(memberDetails.savedButton).toBeVisible();
 
         await expectAutomationEmail(emailAddress, subject, body);
       });

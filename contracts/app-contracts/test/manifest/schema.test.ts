@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { AppManifestSchema } from '../../src/manifest/index.ts';
 import { URL_MAX_LENGTH } from '../../src/manifest/limits.ts';
-import { devManifest, devOptions, errorsOf, manifest, manifestOf } from './helpers.ts';
+import { devManifest, devOptions, errorsOf, manifest, manifestOf, storedOf } from './helpers.ts';
 
 describe('shape', () => {
   it('rejects anything that is not an object', () => {
@@ -12,17 +12,24 @@ describe('shape', () => {
     expect(errorsOf([manifest()])).toHaveLength(1);
   });
 
-  it('rejects unknown fields at every level', () => {
-    expect(errorsOf(manifest({ allowed_origins: ['https://podcast.example.com'] }))).toEqual([
-      { path: '', message: expect.stringContaining('allowed_origins') },
+  it('leaves out fields Ghost doesn’t know, at every level', () => {
+    const parsed = manifestOf(
+      manifest({
+        events: [{ type: 'post.published' }],
+        optional_scopes: ['post:edit', 'comment:moderate'],
+        author: { name: 'Example Audio', url: 'https://example.com', avatar: '/me.png' },
+        icon: { url: '/icon.svg', dark_url: '/icon-dark.svg' },
+        surfaces: [{ type: 'admin_page', url: '/admin', label: 'Podcast' }],
+      }),
+    );
+    expect(parsed).toEqual(manifestOf(manifest()));
+    expect(JSON.stringify(storedOf(parsed))).toBe(JSON.stringify(storedOf(manifestOf(manifest()))));
+  });
+
+  it('still checks the fields Ghost knows alongside ones it doesn’t', () => {
+    expect(errorsOf(manifest({ events: [], accent_color: 'red' }))).toEqual([
+      { path: 'accent_color', message: expect.stringContaining('hex colour') },
     ]);
-    expect(
-      errorsOf(
-        manifest({
-          surfaces: [{ type: 'admin_page', url: '/admin', label: 'Podcast' }],
-        }),
-      ),
-    ).toEqual([{ path: 'surfaces[0]', message: expect.stringContaining('label') }]);
   });
 
   it('reports every problem, each with its path', () => {
@@ -38,6 +45,7 @@ describe('shape', () => {
       'identity_key',
       'manifest_url',
       'name',
+      'scopes',
       'surfaces',
     ]);
   });
@@ -187,7 +195,9 @@ describe('author', () => {
       manifest({ author: { name: 'A', url: 'MAILTO:support@example.com' } }),
     );
     expect(accepted.author.url).toBe('mailto:support@example.com');
-    expect(AppManifestSchema.parse(accepted).author.url).toBe('mailto:support@example.com');
+    expect(AppManifestSchema.parse(storedOf(accepted)).author.url).toBe(
+      'mailto:support@example.com',
+    );
     expect(
       manifestOf(manifest({ author: { name: 'A', url: ' mailto:support@example.com' } })).author
         .url,
@@ -281,7 +291,7 @@ describe('manifest_url', () => {
   it('is held to by AppManifestSchema too', () => {
     const parsed = manifestOf(manifest());
     const result = AppManifestSchema.safeParse({
-      ...parsed,
+      ...storedOf(parsed),
       manifest_url: `${parsed.manifest_url}#`,
     });
     expect(result.error?.issues).toMatchObject([
@@ -333,7 +343,7 @@ describe('development on localhost', () => {
 
   it('is held to by AppManifestSchema too', () => {
     const parsed = manifestOf(devManifest(), devOptions);
-    const result = AppManifestSchema.safeParse({ ...parsed, development: false });
+    const result = AppManifestSchema.safeParse({ ...storedOf(parsed), development: false });
     expect(result.error?.issues).toMatchObject([{ path: ['development'], message: ON_LOCALHOST }]);
   });
 });
@@ -341,16 +351,15 @@ describe('development on localhost', () => {
 describe('AppManifestSchema', () => {
   it('accepts what parseManifest hands back, wherever Ghost is served from now', () => {
     const parsed = manifestOf(manifest());
-    expect(AppManifestSchema.parse(parsed)).toEqual(parsed);
-    expect(
-      AppManifestSchema.parse(manifestOf(manifest({ icon: { name: 'audio-lines' } }))),
-    ).toEqual(manifestOf(manifest({ icon: { name: 'audio-lines' } })));
+    expect(AppManifestSchema.parse(storedOf(parsed))).toEqual(parsed);
+    const named = manifestOf(manifest({ icon: { name: 'audio-lines' } }));
+    expect(AppManifestSchema.parse(storedOf(named))).toEqual(named);
   });
 
-  it('encodes a manifest back to the same shape it reads', () => {
+  it('encodes a manifest back to the shape it reads, which reads as the same manifest', () => {
     const parsed = manifestOf(manifest());
     expect(z.encode(AppManifestSchema, parsed)).toEqual(parsed);
-    expect(JSON.stringify(z.encode(AppManifestSchema, parsed))).toBe(JSON.stringify(parsed));
+    expect(AppManifestSchema.parse(JSON.parse(JSON.stringify(storedOf(parsed))))).toEqual(parsed);
   });
 
   it('reads back text stored before blank text was refused', () => {
@@ -361,7 +370,7 @@ describe('AppManifestSchema', () => {
       { ...parsed, description: '\u3164' },
       { ...parsed, author: { ...parsed.author, name: '\u3164' } },
     ]) {
-      expect(AppManifestSchema.parse(stored)).toEqual(stored);
+      expect(AppManifestSchema.parse(storedOf(stored))).toEqual(stored);
     }
   });
 
@@ -378,8 +387,74 @@ describe('AppManifestSchema', () => {
 
   it('still rejects what parseManifest rejects, other than the URL rules', () => {
     const parsed = manifestOf(manifest());
-    expect(AppManifestSchema.safeParse({ ...parsed, id: 'Podcast' }).success).toBe(false);
-    expect(AppManifestSchema.safeParse({ ...parsed, icon: {} }).success).toBe(false);
-    expect(AppManifestSchema.safeParse({ ...parsed, extra: true }).success).toBe(false);
+    const stored = storedOf(parsed);
+    expect(AppManifestSchema.safeParse({ ...stored, id: 'Podcast' }).success).toBe(false);
+    expect(AppManifestSchema.safeParse({ ...stored, icon: {} }).success).toBe(false);
+  });
+
+  it('reads back a manifest stored with a field it doesn’t know, without it', () => {
+    const stored = storedOf(manifestOf(manifest()));
+    expect(AppManifestSchema.parse({ ...stored, events: [] })).toEqual(
+      AppManifestSchema.parse(stored),
+    );
+  });
+});
+
+describe('scopes', () => {
+  const withScopes = (scopes: unknown) => manifest({ scopes });
+
+  it('is required, and may ask for nothing', () => {
+    expect(errorsOf(manifest({ scopes: undefined }))[0]?.path).toBe('scopes');
+    expect(manifestOf(withScopes([])).scopes).toEqual([]);
+  });
+
+  it('reads permission keys into the registry’s order', () => {
+    expect(manifestOf(withScopes(['slug:generate', 'post:edit', 'post:read'])).scopes).toEqual([
+      'post:read',
+      'post:edit',
+      'slug:generate',
+    ]);
+  });
+
+  it('refuses a permission key Ghost doesn’t know, and wildcards', () => {
+    expect(errorsOf(withScopes(['post:publish']))).toEqual([
+      { path: 'scopes[0]', message: expect.stringContaining('permission key Ghost knows') },
+    ]);
+    for (const key of ['post:*', '*']) {
+      expect(errorsOf(withScopes([key]))).toEqual([
+        { path: 'scopes[0]', message: 'Expected a full permission key: wildcards are not allowed' },
+      ]);
+    }
+  });
+
+  // Ghost's OAuth provider would otherwise put them in an app's token
+  it('refuses the OAuth scopes that would get an ID token or a refresh token', () => {
+    for (const key of ['openid', 'offline_access', 'profile', 'email']) {
+      expect(errorsOf(withScopes([key]))).toEqual([
+        { path: 'scopes[0]', message: expect.stringContaining('permission key Ghost knows') },
+      ]);
+    }
+  });
+
+  it('refuses a permission key listed twice, and anything but a list of keys', () => {
+    expect(errorsOf(withScopes(['post:read', 'post:read']))).toEqual([
+      { path: 'scopes[1]', message: 'Expected post:read only once' },
+    ]);
+    expect(errorsOf(withScopes({ post: ['post:read'] }))[0]?.path).toBe('scopes');
+    expect(errorsOf(withScopes([{ permission_key: 'post:read' }]))[0]?.path).toBe('scopes[0]');
+  });
+
+  it('reports a key listed twice alongside a key Ghost doesn’t know', () => {
+    expect(errorsOf(withScopes(['post:read', 'post:read', 'post:publish']))).toEqual([
+      { path: 'scopes[2]', message: expect.stringContaining('permission key Ghost knows') },
+      { path: 'scopes[1]', message: 'Expected post:read only once' },
+    ]);
+  });
+
+  it('stores the same scopes the same way, however they were written', () => {
+    const one = manifestOf(withScopes(['tag:edit', 'post:read']));
+    const other = manifestOf(withScopes(['post:read', 'tag:edit']));
+    expect(JSON.stringify(storedOf(one))).toBe(JSON.stringify(storedOf(other)));
+    expect(storedOf(one).scopes).toEqual(['post:read', 'tag:edit']);
   });
 });

@@ -72,7 +72,7 @@ module.exports = function (Bookshelf) {
        */
       findAll: async function findAll(unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'findAll');
-        const itemCollection = this.getFilteredCollection(options);
+        const itemCollection = (await this.resolveFilter(options)).collection();
 
         // @TODO: we can't use order raw when running migrations (see https://github.com/tgriesser/knex/issues/2763)
         if (this.orderDefaultRaw && !options.migrating) {
@@ -83,7 +83,7 @@ module.exports = function (Bookshelf) {
 
         const result = await itemCollection.fetchAll(options);
         if (options.withRelated) {
-          _.each(result.models, function each(item) {
+          result.models.forEach(function each(item) {
             item.withRelated = options.withRelated;
           });
         }
@@ -120,7 +120,7 @@ module.exports = function (Bookshelf) {
         const skipPagination = options.skipPagination === true;
         delete options.skipPagination;
 
-        const itemCollection = this.getFilteredCollection(options);
+        const itemCollection = (await this.resolveFilter(options)).collection();
         const requestedColumns = options.columns;
         // make sure we include plaintext and custom_excerpt if excerpt is requested
         requiredForExcerpt(requestedColumns);
@@ -132,7 +132,9 @@ module.exports = function (Bookshelf) {
         // and append default columns to fetch
         if (options.columns) {
           options.columns = _.intersection(options.columns, this.prototype.permittedAttributes());
-          options.columns = _.union(options.columns, this.prototype.defaultColumnsToFetch());
+          options.columns = [
+            ...new Set([...options.columns, ...this.prototype.defaultColumnsToFetch()]),
+          ];
         }
 
         if (options.order) {
@@ -168,20 +170,6 @@ module.exports = function (Bookshelf) {
           });
         }
 
-        if (Array.isArray(options.cte)) {
-          options.cte.forEach((cte) => {
-            itemCollection.query((qb) => {
-              qb.with(cte.name, qb.client.raw(cte.query));
-            });
-          });
-        }
-
-        if (options.from) {
-          itemCollection.query((qb) => {
-            qb.from(options.from);
-          });
-        }
-
         //option param to skip distinct from count query, distinct adds a lot of latency and in this case the result set will always be unique.
         if (unfilteredOptions.useBasicCount) {
           options.useBasicCount = unfilteredOptions.useBasicCount;
@@ -205,7 +193,7 @@ module.exports = function (Bookshelf) {
         });
 
         return {
-          data: data,
+          data,
           meta: buildPaginationMeta(skipPagination, response.pagination),
         };
       },
@@ -217,7 +205,7 @@ module.exports = function (Bookshelf) {
        * @param {Object} [unfilteredOptions]
        * @return {Promise<Bookshelf['Model']>} Single Model
        */
-      findOne: function findOne(data, unfilteredOptions) {
+      findOne: async function findOne(data, unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'findOne');
         data = this.filterData(data);
         const model = this.forge(data);
@@ -227,7 +215,8 @@ module.exports = function (Bookshelf) {
 
         // @NOTE: The API layer decides if this option is allowed
         if (options.filter) {
-          model.applyDefaultAndCustomFilters(options);
+          const filter = await this.resolveFilter(options);
+          filter.applyTo(model);
         }
 
         // Ensure only valid fields/columns are added to query
@@ -262,13 +251,16 @@ module.exports = function (Bookshelf) {
       edit: async function edit(data, unfilteredOptions) {
         const options = this.filterOptions(unfilteredOptions, 'edit');
         const id = options.id;
-        const model = this.forge({ id: id });
+        const model = this.forge({ id });
 
         data = this.filterData(data);
+        // The row to update is the one identified by `options.id`
+        delete data.id;
 
         // @NOTE: The API layer decides if this option is allowed
         if (options.filter) {
-          model.applyDefaultAndCustomFilters(options);
+          const filter = await this.resolveFilter(options);
+          filter.applyTo(model);
         }
 
         // We allow you to disable timestamps when run migration, so that the posts `updated_at` value is the same

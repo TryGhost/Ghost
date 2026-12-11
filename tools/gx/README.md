@@ -17,6 +17,17 @@ Package generation uses `packages/_template` and the shared helpers in
 Run `pnpm install` after generating a package; custom destinations must be covered
 by the workspace globs.
 
+`pnpm gx generate contract <name>` creates a private contract at
+`contracts/<name>` from `contracts/_template`, using the same template helpers.
+See [creating a contract](../../contracts/README.md#create-a-contract).
+
+`pnpm gx contract promote <name>` makes the repository changes that promote a
+pre-public contract to public: it removes `private`, sets the first version
+(`--version`, default `0.1.0`), adds `publishConfig.exports`, marks the
+contract public in the package table and records the first changeset. It then
+prints the steps that need a person. See
+[promoting a pre-public contract](../../contracts/README.md#promote-a-pre-public-contract).
+
 ## Development stacks
 
 Run `pnpm gx dev up`, `pnpm gx dev down`, `pnpm gx dev status` and
@@ -45,8 +56,8 @@ The command lives in `tools/gx`; its golden-post fixture remains under Ghost tes
 ## Database migration generator
 
 Run `pnpm gx generate migration <slug>` from the repository root. The slug must
-be kebab-case. The generator creates a timestamped TypeScript migration in the
-next minor-version folder and promotes package versions to RC when needed.
+be kebab-case. The generator creates a timestamped TypeScript migration in
+`versions/next`, the folder for migrations that are not released yet.
 See [database migrations](../../docs/practices/database-migrations.md) for the
 workflow.
 
@@ -70,6 +81,28 @@ its `init()` in boot, when a boot test is needed, and
 `pnpm gx services verify <name>` on the committed result. `services verify` finds the `init()` call through that binding,
 so keep the printed form. See [creating a service](../../ghost/core/server/services/README.md#creating-a-service)
 for the ownership, implementation and testing requirements.
+
+## Shared module generator
+
+Run `pnpm gx generate shared-module <name>` to create a shared module in
+`ghost/shared/<name>/` and wire it into boot. Use lowercase kebab-case
+beginning with a letter, for example:
+
+```sh
+pnpm gx generate shared-module sign-in-policy
+```
+
+It creates the module's `index.ts`, with one `defineModule` export, its public
+interface and dependencies type, a README and a unit test. It starts the module
+in `startShared()`, adds it to `SiteDependencies` and `registerShared()`, lists
+its compiled entry in `requiredFiles` in `ghost/scripts/pack.mts`, and adds a
+row to the module index. It refuses an existing module or test folder and a
+name that `shared.ts`, the site dependencies or the legacy registry already use, and
+writes nothing if it cannot identify the declarations or index table to edit.
+The checkout lock coordinates runs of this generator only. Avoid editing the
+wiring files while it runs; the five replacements are not one crash-atomic write.
+It leaves `.github/CODEOWNERS` alone and prints the steps left to the author. See
+[add a shared module](../../ghost/shared/README.md#add-a-shared-module).
 
 ## Rebuild development tables
 
@@ -101,6 +134,9 @@ setup and logging stay separate. See the [shared-tool pattern](../README.md#tool
 
 ## REPL and date shifting
 
+The REPL registers the dependencies its models still read through the legacy registry.
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
+
 Run `pnpm gx repl` for an interactive shell with `models`/`m` and `knex`/`k`.
 Clearing the REPL restores those bindings; exiting closes the connection.
 
@@ -131,7 +167,12 @@ finish.
 
 Wait steps use one millisecond per configured hour.
 
-Email steps use configured development mail transport.
+Email steps send through the bulk Mailgun client, as in production. Without
+Mailgun configured they finish without sending, so the timing covers rendering
+but not delivery. To include delivery without sending real email, start
+[fake Mailgun](../../docs/contributing/testing-email.md) and run the benchmark with
+`DEV_COMPOSE_FILES='-f compose.dev.fake-mailgun.yaml'`. With real Mailgun
+credentials in your environment, the benchmark sends through real Mailgun.
 
 Automation and members remain in development database under `Drain benchmark
 <automation-id>` and member emails beginning `benchmark-<automation-id>-`.
@@ -153,14 +194,14 @@ preparing a label segment. See [performance testing](../../docs/contributing/per
 These temporary commands combine the legacy service inventory with the current
 Dependency Cruiser audit. Run them from the repository root:
 
-| Command                                 | Output                                                                |
-| --------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm gx services report`               | Legacy and standard totals, ownership and remaining work              |
-| `pnpm gx services list`                 | Services, ownership, migration status and dependency counts           |
-| `pnpm gx services report email-address` | One legacy entry's notes, assessments, blockers and offending imports |
-| `pnpm gx services dependencies`         | Disallowed dependencies and their kind, ranked by importing files     |
-| `pnpm gx services audit`                | Dependency Cruiser's full native report                               |
-| `pnpm gx services verify email-address` | Pass or fail checks on a committed service change                     |
+| Command                                   | Output                                                                |
+| ----------------------------------------- | --------------------------------------------------------------------- |
+| `pnpm gx services report`                 | Legacy and standard totals, ownership and remaining work              |
+| `pnpm gx services list`                   | Services, ownership, migration status and dependency counts           |
+| `pnpm gx services report email-analytics` | One legacy entry's notes, assessments, blockers and offending imports |
+| `pnpm gx services dependencies`           | Disallowed dependencies and their kind, ranked by importing files     |
+| `pnpm gx services audit`                  | Dependency Cruiser's full native report                               |
+| `pnpm gx services verify email-analytics` | Pass or fail checks on a committed service change                     |
 
 List a group with `list --group <group>`. Report tables show group IDs;
 `list --help` lists all groups. For example:

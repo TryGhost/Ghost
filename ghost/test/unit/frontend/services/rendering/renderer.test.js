@@ -98,6 +98,47 @@ describe('Renderer', function () {
     sinon.assert.notCalled(res.send);
   });
 
+  describe('express-hbs render guards', function () {
+    function renderWithError(renderErr) {
+      req.next = sinon.spy();
+      res.render = sinon.stub().callsArgWith(2, renderErr);
+
+      renderer(req, res, {});
+
+      sinon.assert.calledOnce(req.next);
+      sinon.assert.notCalled(res.send);
+      return req.next.firstCall.args[0];
+    }
+
+    function assertNoAbsolutePath(err) {
+      for (const text of [err.message, err.context, err.help]) {
+        assert.doesNotMatch(text, /\/var\/lib/);
+      }
+    }
+
+    it('reports recursive layout inheritance as a theme error', function () {
+      const renderErr = new Error('Recursive layout inheritance: default.hbs → default.hbs');
+      renderErr.code = 'LAYOUT_CYCLE';
+      renderErr.layouts = [
+        '/var/lib/ghost/content/themes/casper/default.hbs',
+        '/var/lib/ghost/content/themes/casper/default.hbs',
+      ];
+
+      const err = renderWithError(renderErr);
+
+      assert.equal(err.errorType, 'IncorrectUsageError');
+      assert.equal(err.statusCode, 500);
+      assert.equal(err.code, 'LAYOUT_CYCLE');
+      assert.equal(
+        err.message,
+        'Theme template error: recursive layout inheritance: default.hbs → default.hbs.',
+      );
+      assert.match(err.help, /\{\{!< …\}\}/);
+      assertNoAbsolutePath(err);
+      assert.match(err.stack, /Recursive layout inheritance/);
+    });
+  });
+
   it('skips the render when the client hung up before it started', function () {
     res.destroyed = true;
     res.writableEnded = false;

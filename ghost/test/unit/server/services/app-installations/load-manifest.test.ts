@@ -24,6 +24,7 @@ const MANIFEST_URL = 'https://podcast.example.com/ghost-app.json';
 const RULES: ManifestRules = {
   ghostUrls: ['https://site.example.com', 'https://site.example.com/ghost/'],
   allowLocalhost: false,
+  ghostVersion: '7.0',
 };
 
 let keys: TestAppKeys;
@@ -41,6 +42,7 @@ function manifest(overrides: Record<string, unknown> = {}) {
     accent_color: '#ff5500',
     icon: { name: 'audio-lines' },
     surfaces: [{ type: 'admin_page', url: '/admin' }],
+    scopes: [],
     manifest_url: MANIFEST_URL,
     identity_key: keys.identity.publicJwk,
     backend_key: keys.backend.publicJwk,

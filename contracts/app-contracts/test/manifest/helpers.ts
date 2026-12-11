@@ -1,10 +1,18 @@
 import assert from 'node:assert/strict';
 
-import { parseManifest, type ParseManifestOptions } from '../../src/manifest/index.ts';
+import { z } from 'zod';
+
+import {
+  AppManifestSchema,
+  parseManifest,
+  type AppManifest,
+  type ParseManifestOptions,
+} from '../../src/manifest/index.ts';
 
 export const options: ParseManifestOptions = {
   manifestUrl: 'https://podcast.example.com/ghost-app.json',
   ghostUrls: ['https://site.example.com', 'https://admin.example.com/ghost/'],
+  ghostVersion: '7.0',
 };
 
 // Ghost on localhost, and the app on a name of its own under it, as Ghost refuses its own host
@@ -13,6 +21,7 @@ export const devOptions: ParseManifestOptions = {
   manifestUrl: 'http://my-app.localhost:8787/ghost-app.json',
   ghostUrls: ['http://localhost:2368'],
   allowLocalhost: true,
+  ghostVersion: '7.0',
 };
 
 export const IDENTITY_KEY = {
@@ -36,6 +45,7 @@ export function manifest(overrides: Record<string, unknown> = {}) {
     accent_color: '#FF5500',
     icon: { url: '/icon.svg' },
     surfaces: [{ type: 'admin_page', url: '/admin' }],
+    scopes: [],
     manifest_url: 'https://podcast.example.com/ghost-app.json',
     identity_key: IDENTITY_KEY,
     backend_key: BACKEND_KEY,
@@ -62,4 +72,9 @@ export function manifestOf(input: unknown, parseOptions = options) {
   const result = parseManifest(input, parseOptions);
   assert(result.success, 'Expected the manifest to be valid');
   return result.manifest;
+}
+
+/** A parsed manifest as Ghost stores it, which `AppManifestSchema` reads back. */
+export function storedOf(parsed: AppManifest) {
+  return z.encode(AppManifestSchema, parsed);
 }

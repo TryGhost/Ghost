@@ -19,6 +19,7 @@ export const SOURCE = {
   accent_color: '#ff5500',
   icon: { name: 'hand' },
   surfaces: [{ type: 'admin_page', url: '/' }],
+  scopes: [],
 };
 
 /** A project of its own, outside any repository, with a `ghost-app.json`. */
@@ -51,6 +52,7 @@ export async function readAsGhost(body: unknown, manifestUrl: string) {
     manifestUrl,
     ghostUrls: ['http://localhost:2368'],
     allowLocalhost: true,
+    ghostVersion: null,
   });
   if (!parsed.success) {
     throw new Error(JSON.stringify(parsed.errors));

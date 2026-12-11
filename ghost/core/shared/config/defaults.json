@@ -19,6 +19,7 @@
     "maxFreeSockets": 256
   },
   "updateCheck": {
+    "enabled": true,
     "url": "https://updates.ghost.org",
     "forceUpdate": false
   },
@@ -222,9 +223,15 @@
       "lifetime": 3600
     },
     "presence_block": {
-      "freeRetries": 11,
-      "minWait": 10000,
-      "maxWait": 10000,
+      "freeRetries": 29,
+      "minWait": 3000,
+      "maxWait": 3000,
+      "lifetime": 10
+    },
+    "presence_leave_block": {
+      "freeRetries": 59,
+      "minWait": 3000,
+      "maxWait": 3000,
       "lifetime": 10
     },
     "email_preview_block": {
@@ -418,7 +425,7 @@
   "bulkEmail": {
     "batchSize": 1000,
     "batchCreationConcurrency": 2,
-    "captureLinkClickBadMemberUuid": false
+    "resumeMaxAgeMs": 86400000
   },
   "disableJSBackups": false,
   "disableMigrationBackups": false,

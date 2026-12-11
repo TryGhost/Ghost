@@ -2,6 +2,8 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import { transactionsWaitingOn } from '../../utils/lock-waits';
+import { mockSystemTime } from '../../utils/clock-utils';
 
 const supertest = require('supertest');
 const DatabaseInfo = require('@tryghost/database-info');
@@ -104,6 +106,10 @@ describe('Members import — custom fields', function () {
     // here changes counts and listings that later files assert on. The imported members have
     // to go, not just their field values.
     await models.Base.knex('members').del();
+    // Every import labels its members for the minute it started. A test that runs in the same
+    // minute as an earlier one would otherwise find that label already there, and pass or fail
+    // depending on where the clock fell.
+    await models.Base.knex('labels').del();
     await models.Base.knex('actions')
       .whereIn('resource_type', ['member', 'member_custom_field'])
       .del();
@@ -464,21 +470,18 @@ describe('Members import — custom fields', function () {
 
   // These run on MySQL only, as SQLite only runs one write at a time.
   describe.runIf(DatabaseInfo.isMySQL(knex))('alongside other writes', function () {
-    // How many transactions are waiting for a lock on the table.
-    async function transactionsWaitingOn(table: string): Promise<number> {
-      const [rows] = await models.Base.knex.raw(
-        `
-        SELECT COUNT(DISTINCT waits.REQUESTING_ENGINE_TRANSACTION_ID) AS waiting
-        FROM performance_schema.data_lock_waits AS waits
-        JOIN performance_schema.data_locks AS requested
-          ON requested.ENGINE_LOCK_ID = waits.REQUESTING_ENGINE_LOCK_ID
-        WHERE requested.OBJECT_SCHEMA = DATABASE()
-          AND requested.OBJECT_NAME = ?
-      `,
-        [table],
-      );
-      return Number(rows[0].waiting);
-    }
+    // Stops the clock at a minute no earlier import in this database started in: a minute of its
+    // own in 2000, one later on each call. Two imports started together both insert the label for
+    // their minute. The cleanup deletes the labels of earlier imports, but InnoDB keeps a deleted
+    // name in the unique index until it purges the row. Two inserts of a name still there each
+    // lock the gap next to it while checking for a duplicate, then each waits to insert into the
+    // gap the other locked, and MySQL fails one import with a deadlock. Purge keeps up on an idle
+    // server but falls behind on CI, where many test files share one MySQL server.
+    let minutesUsed = 0;
+    const stopClockAtUnusedMinute = () => {
+      minutesUsed += 1;
+      return mockSystemTime(Date.UTC(2000, 0, 1, 0, minutesUsed));
+    };
 
     // An import row has to see the custom field values an Admin edit to the same member saved
     // just before it. Otherwise the row replaces only the values it saw, and leaves behind any
@@ -503,14 +506,17 @@ describe('Members import — custom fields', function () {
             .then((response: any) => response);
           await vi.waitFor(
             async () =>
-              assert.equal(await transactionsWaitingOn('members_metafield_change_events'), 1),
+              assert.equal(await transactionsWaitingOn(knex, 'members_metafield_change_events'), 1),
             { timeout: 5000 },
           );
 
           imported = importCSV(`email,metafields.custom.${key}\n${email},"Film, TV"\n`);
-          await vi.waitFor(async () => assert.equal(await transactionsWaitingOn('members'), 1), {
-            timeout: 5000,
-          });
+          await vi.waitFor(
+            async () => assert.equal(await transactionsWaitingOn(knex, 'members'), 1),
+            {
+              timeout: 5000,
+            },
+          );
           await gate.commit();
           assert.equal((await edit).status, 200);
           assert.equal((await imported).body.meta.stats.imported, 1);
@@ -538,13 +544,18 @@ describe('Members import — custom fields', function () {
         // A locking read of every member blocks every insert of a new one, so each import stops
         // just before it adds its member, once it has looked for one with its email.
         const gate = await models.Base.knex.transaction();
+        // Both imports insert the label for the minute they start in, at the same time.
+        const clock = stopClockAtUnusedMinute();
         let imports: Array<Promise<any>> = [];
         try {
           await gate('members').forUpdate();
           imports = emails.map((email) => importCSV(`email\n${email}\n`));
-          await vi.waitFor(async () => assert.equal(await transactionsWaitingOn('members'), 2), {
-            timeout: 5000,
-          });
+          await vi.waitFor(
+            async () => assert.equal(await transactionsWaitingOn(knex, 'members'), 2),
+            {
+              timeout: 5000,
+            },
+          );
           await gate.commit();
           for (const res of await Promise.all(imports)) {
             assert.equal(
@@ -554,6 +565,7 @@ describe('Members import — custom fields', function () {
             );
           }
         } finally {
+          clock.restore();
           if (!gate.isCompleted()) {
             await gate.rollback();
           }
@@ -562,6 +574,55 @@ describe('Members import — custom fields', function () {
 
         for (const email of emails) {
           assert.notEqual(await findMember(email), undefined);
+        }
+      });
+    });
+
+    // Two imports that start in the same minute label their members with the same label, which
+    // neither finds when it starts: the file's cleanup deletes every label after each test.
+    describe('while another import starts in the same minute', function () {
+      it('imports the members of both under the one label', async function () {
+        const emails = ['import-label-race-a@example.com', 'import-label-race-b@example.com'];
+
+        // A locking read of every label blocks every insert of a new one, so each import stops
+        // just before it adds the label, once it has looked for the label and not found it.
+        const gate = await models.Base.knex.transaction();
+        // The clock stops, so both imports start in the same minute.
+        const clock = stopClockAtUnusedMinute();
+        let imports: Array<Promise<any>> = [];
+        const labelSlugs: string[] = [];
+        try {
+          await gate('labels').forUpdate();
+          imports = emails.map((email) => importCSV(`email\n${email}\n`));
+          await vi.waitFor(
+            async () => assert.equal(await transactionsWaitingOn(knex, 'labels'), 2),
+            { timeout: 5000 },
+          );
+          await gate.commit();
+          for (const res of await Promise.all(imports)) {
+            assert.equal(
+              res.body.meta.stats.imported,
+              1,
+              JSON.stringify(res.body.meta.stats.invalid),
+            );
+            labelSlugs.push(res.body.meta.import_label.slug);
+          }
+        } finally {
+          clock.restore();
+          if (!gate.isCompleted()) {
+            await gate.rollback();
+          }
+          await Promise.allSettled(imports);
+        }
+
+        const [label, otherLabel] = labelSlugs;
+        assert.equal(otherLabel, label);
+        for (const email of emails) {
+          const member = await findMember(email);
+          assert.deepEqual(
+            member.labels.map((memberLabel: { slug: string }) => memberLabel.slug),
+            [label],
+          );
         }
       });
     });

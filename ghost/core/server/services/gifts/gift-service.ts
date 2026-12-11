@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { GiftEmailSchema, GiftDeliveryDateSchema } from './gift-delivery-input-schema';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import type { Knex } from 'knex';
@@ -13,9 +14,11 @@ import type {
 } from './gift-bookshelf-repository';
 import type { GiftDeliveryDispatchResult, GiftDeliveryService } from './gift-delivery-service';
 import type { SignedFlushScheduler } from '../../adapters/scheduling/signed-flush-scheduler';
-import { GiftCadenceSchema, type GiftCadence } from './gift-schema';
+import type { GiftCadence } from './gift-schema';
+import type { Condition } from '../../lib/filters';
 import tpl from '@tryghost/tpl';
 import {
+  GIFT_EMAIL_MAX_LENGTH,
   GIFT_MAX_SCHEDULE_DAYS,
   GIFT_REMINDER_FLOOR_DAYS,
   GIFT_REMINDER_LEAD_DAYS,
@@ -33,7 +36,6 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const GIFT_REMINDER_LEAD_MS = GIFT_REMINDER_LEAD_DAYS * MS_PER_DAY;
 const GIFT_REMINDER_FLOOR_MS = GIFT_REMINDER_FLOOR_DAYS * MS_PER_DAY;
 const GIFT_NAME_MAX_LENGTH = 191;
-const GIFT_EMAIL_MAX_LENGTH = 191;
 const GIFT_CHECKOUT_MESSAGE_MAX_LENGTH = 250;
 const GIFT_CHECKOUT_RETENTION_DAYS = 30;
 
@@ -92,7 +94,7 @@ type Tier = Omit<GiftCheckoutTier, 'currency'> & {
 
 interface TiersService {
   api: {
-    read(idString: string): Promise<Tier | null>;
+    read(idString: string, options?: { transacting?: Knex.Transaction }): Promise<Tier | null>;
   };
 }
 
@@ -106,6 +108,7 @@ interface GiftEmailService {
     expiresAt: Date;
     scheduledAt: Date | null;
     recipientEmail?: string | null;
+    giftId?: string | null;
   }): Promise<void>;
   sendReminder(data: {
     memberEmail: string;
@@ -137,22 +140,12 @@ interface StaffServiceEmails {
   }): Promise<void>;
 }
 
-const GiftPurchaseDataSchema = z.object({
-  token: z.string().min(1),
-  buyerEmail: z.string().min(1),
-  stripeCustomerId: z.string().min(1).nullable(),
-  tierId: z.string().min(1),
-  cadence: GiftCadenceSchema,
-  duration: z.number().int().positive(),
-  currency: z.string().min(1),
-  amount: z.number().int().nonnegative(),
-  stripeCheckoutSessionId: z.string().min(1),
-  stripePaymentIntentId: z.string().min(1),
-});
-
-export type GiftPurchaseData = z.input<typeof GiftPurchaseDataSchema>;
-
-const StripeBuyerEmailSchema = z.unknown().transform((value): string | null => {
+/**
+ * The email Stripe has for a gift's buyer, as the gift service stores it: trimmed, or null when
+ * it isn't a string, is empty or is longer than Ghost stores. Stripe checked it when the buyer
+ * typed it, so its format isn't checked again.
+ */
+export const StripeBuyerEmail = z.unknown().transform((value): string | null => {
   if (typeof value !== 'string') {
     return null;
   }
@@ -161,15 +154,18 @@ const StripeBuyerEmailSchema = z.unknown().transform((value): string | null => {
   return email && email.length <= GIFT_EMAIL_MAX_LENGTH ? email : null;
 });
 
-const GiftPaymentCompletionSchema = z.object({
-  giftId: z.string().min(1),
-  buyerEmail: StripeBuyerEmailSchema,
-  stripeCustomerId: z.string().min(1).nullable(),
-  stripeCheckoutSessionId: z.string().min(1),
-  stripePaymentIntentId: z.string().min(1),
-});
-
-export type GiftPaymentCompletionData = z.input<typeof GiftPaymentCompletionSchema>;
+/**
+ * A paid gift checkout, as the Stripe webhook reads it: the gift Ghost recorded when the buyer
+ * started the checkout, the Checkout session and payment intent that paid for it, and the buyer's
+ * Stripe customer and email when Stripe has them (see `StripeBuyerEmail`). Every id is non-empty.
+ */
+export interface GiftPaymentCompletion {
+  giftId: string;
+  buyerEmail: string | null;
+  stripeCustomerId: string | null;
+  stripeCheckoutSessionId: string;
+  stripePaymentIntentId: string;
+}
 
 interface GiftServiceDeps {
   giftRepository: GiftRepository;
@@ -236,7 +232,6 @@ const EmptyCheckoutStringSchema = z.preprocess(
 );
 
 const RequiredCheckoutStringSchema = (max: number) => z.string().trim().min(1).max(max);
-const CheckoutBuyerEmailSchema = z.string().trim().email().max(GIFT_EMAIL_MAX_LENGTH);
 
 const GiftCheckoutDeliverySchema = z.discriminatedUnion('deliveryMethod', [
   z.object({
@@ -249,16 +244,10 @@ const GiftCheckoutDeliverySchema = z.discriminatedUnion('deliveryMethod', [
   }),
   z.object({
     deliveryMethod: z.literal('email'),
-    recipientEmail: z.string().trim().email().max(GIFT_EMAIL_MAX_LENGTH),
+    recipientEmail: GiftEmailSchema,
     recipientName: NullableCheckoutStringSchema(GIFT_NAME_MAX_LENGTH),
     personalMessage: NullableCheckoutStringSchema(GIFT_CHECKOUT_MESSAGE_MAX_LENGTH),
-    deliveryDate: z
-      .string()
-      .trim()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .nullable()
-      .optional()
-      .default(null),
+    deliveryDate: GiftDeliveryDateSchema.nullable().optional().default(null),
     buyerName: RequiredCheckoutStringSchema(GIFT_NAME_MAX_LENGTH),
   }),
 ]);
@@ -328,7 +317,7 @@ export class GiftService {
   }
 
   async startCheckout(input: StartGiftCheckoutInput): Promise<{ url: string }> {
-    const parsedBuyerEmail = CheckoutBuyerEmailSchema.safeParse(input.buyer.email);
+    const parsedBuyerEmail = GiftEmailSchema.safeParse(input.buyer.email);
     if (!parsedBuyerEmail.success) {
       throw new errors.BadRequestError({
         message: 'Bad Request.',
@@ -507,14 +496,6 @@ export class GiftService {
     return token;
   }
 
-  async completePurchase(input: GiftPurchaseData | GiftPaymentCompletionData): Promise<boolean> {
-    if ('giftId' in input) {
-      return this.completePendingPurchase(input);
-    }
-
-    return this.completeLegacyPurchase(input);
-  }
-
   // The publication timezone setting, falling back to UTC when unset or
   // when the bundled tz data doesn't know the zone — an unknown name would
   // otherwise resolve to the host's zone and date gift lifecycle values
@@ -567,17 +548,13 @@ export class GiftService {
     };
   }
 
-  private async completePendingPurchase(input: GiftPaymentCompletionData): Promise<boolean> {
-    const parsed = GiftPaymentCompletionSchema.safeParse(input);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      throw new errors.ValidationError({
-        message: 'Invalid gift purchase data.',
-        property: issue.path.join('.'),
-        context: issue.message,
-      });
-    }
-    const data = parsed.data;
+  /**
+   * Completes the purchase of the gift Ghost recorded when the buyer started its checkout, once
+   * Stripe has received the payment, and sends the purchase emails. Returns false when there's no
+   * such gift, or it's no longer waiting for its payment, such as when Stripe sends the payment
+   * again. The payment is taken as the Stripe webhook read it (see `GiftPaymentCompletion`).
+   */
+  async completePurchase(data: GiftPaymentCompletion): Promise<boolean> {
     const purchasedAt = new Date();
     const member = data.stripeCustomerId
       ? await this.deps.memberRepository.get({ customer_id: data.stripeCustomerId })
@@ -652,48 +629,7 @@ export class GiftService {
         'Failed to dispatch purchased gift delivery',
       );
     }
-    await this.sendPurchaseNotifications(completed, member, delivery);
-    return true;
-  }
-
-  private async completeLegacyPurchase(input: GiftPurchaseData): Promise<boolean> {
-    const parsed = GiftPurchaseDataSchema.safeParse(input);
-    if (!parsed.success) {
-      const issue = parsed.error.issues[0];
-      throw new errors.ValidationError({
-        message: 'Invalid gift purchase data.',
-        property: issue.path.join('.'),
-        context: issue.message,
-      });
-    }
-    const data = parsed.data;
-    const purchasedAt = new Date();
-
-    if (await this.deps.giftRepository.existsByCheckoutSessionId(data.stripeCheckoutSessionId)) {
-      return false;
-    }
-
-    const member = data.stripeCustomerId
-      ? await this.deps.memberRepository.get({ customer_id: data.stripeCustomerId })
-      : null;
-
-    const gift = Gift.fromPurchase({
-      token: data.token,
-      buyerEmail: data.buyerEmail,
-      buyerMemberId: member?.id ?? null,
-      tierId: data.tierId,
-      cadence: data.cadence,
-      duration: data.duration,
-      currency: data.currency,
-      amount: data.amount,
-      stripeCheckoutSessionId: data.stripeCheckoutSessionId,
-      stripePaymentIntentId: data.stripePaymentIntentId,
-      purchasedAt,
-      expiryTimeZone: this.siteZone(),
-    });
-
-    await this.deps.giftRepository.create(gift);
-    await this.sendPurchaseNotifications(gift, member, null);
+    await this.sendPurchaseNotifications(completed, member, delivery, data.giftId);
     return true;
   }
 
@@ -701,6 +637,7 @@ export class GiftService {
     gift: Gift,
     member: MemberModel | null,
     delivery: GiftDeliveryDispatchResult | null,
+    giftId: string | null = null,
   ): Promise<void> {
     let tier: Tier | null;
     try {
@@ -759,6 +696,7 @@ export class GiftService {
         expiresAt: gift.expiresAt!,
         scheduledAt: delivery?.scheduledAt ?? null,
         recipientEmail: delivery?.recipientEmail ?? null,
+        giftId,
       });
     } catch (err) {
       logging.error('Failed to send gift purchase confirmation email', err);
@@ -1049,13 +987,16 @@ export class GiftService {
     };
   }
 
-  browsePurchaseEvents(options?: GiftEventBrowseOptions, filter?: unknown): Promise<GiftEventPage> {
+  browsePurchaseEvents(
+    options?: GiftEventBrowseOptions,
+    filter?: Condition,
+  ): Promise<GiftEventPage> {
     return this.deps.giftRepository.browsePurchaseEvents(options, filter);
   }
 
   browseRedemptionEvents(
     options?: GiftEventBrowseOptions,
-    filter?: unknown,
+    filter?: Condition,
   ): Promise<GiftEventPage> {
     return this.deps.giftRepository.browseRedemptionEvents(options, filter);
   }
@@ -1541,7 +1482,10 @@ export class GiftService {
       gift.token,
       options,
     );
-    const tier = await this.deps.tiersService.api.read(gift.tierId);
+    // A first read of the tiers goes through the transaction, as SQLite has one connection.
+    const tier = await this.deps.tiersService.api.read(gift.tierId, {
+      transacting: options.transacting,
+    });
 
     if (!tier) {
       throw new errors.InternalServerError({

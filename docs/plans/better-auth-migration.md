@@ -1,7 +1,7 @@
 # Better Auth migration plan
 
 Status: Phases 0 and 1 done; Phase 2 next. Findings and settled decisions are
-in the [Better Auth README](../../ghost/core/server/auth/better-auth/README.md#phase-0-findings).
+in the [Better Auth README](../../ghost/shared/better-auth/README.md#phase-0-findings).
 
 This plan moves Ghost's staff authentication onto
 [Better Auth](https://www.better-auth.com) without changing the wire contract of
@@ -155,8 +155,8 @@ needs an explicit pass-through. Internal keys (`ghost-scheduler`,
 `permissions_roles` and `permissions_users` tables are unused and unseeded and
 go in 7.0. `roles`, `roles_users` and `api_keys.role_id` remain.
 
-**Clients.** React Admin (`apps/admin`) owns every auth screen
-(`apps/admin/src/auth/`: sign-in, verify, reset, signup, setup, sign-out). The
+**Clients.** React Admin (`clients/admin`) owns every auth screen
+(`clients/admin/src/auth/`: sign-in, verify, reset, signup, setup, sign-out). The
 screens use an `AuthClient` contract shaped like the Better Auth client
 (`{data, error}`, codes `USER_NOT_FOUND`, `INVALID_PASSWORD`,
 `PASSWORD_RESET_REQUIRED`, `INVALID_CODE`, `twoFactorRedirect` with
@@ -166,12 +166,12 @@ screens use an `AuthClient` contract shaped like the Better Auth client
 `GET /users/me/`. `comments-ui` loads `/ghost/auth-frame`, which Core serves
 only when the cookie header contains `ghost-admin-api-session`.
 
-**Platform.** Node `^22.23.5 || ^24.22.3`; Core is TypeScript compiled to
+**Platform.** Node `^22.24.0 || ^24.24.0 || ^26.15.0`; Core is TypeScript compiled to
 CommonJS; Better Auth 1.7 is ESM-only and loads with `require(esm)`, which
 Ghost already relies on. Express 4: Better Auth's `toNodeHandler` must mount before
 `body-parser`. MySQL 8 via Knex (Kysely would add a second pool outside Ghost's
 transactions). Rate limiting is the `spam` limiters (rate-limiter-flexible on
-the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. Boot owns service initialisation (`kernel/define-service.ts`).
+the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. Boot owns service initialisation (`defineService` from `#support/service`).
 
 ## 3. Target architecture
 
@@ -196,8 +196,8 @@ the `rate_limits` table, `shared.middleware.rateLimiting`) with success resets. 
 
 ### 3.1 The Better Auth instance
 
-Built once at boot by `auth/better-auth/create-auth.ts` as a boot-owned service
-with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
+Built once at boot by `ghost/shared/better-auth/create-auth.ts`, as the `create` of a
+shared module that bootstrap starts, with injected Knex, settings cache, config, URL utils, mailer and i18n. It is
 built only when `auth:engine` is `better-auth`. Under `legacy` boot does not
 build or validate it. From Phase 2 the legacy engine keeps passwords in
 `user_accounts` where the table exists and in `users.password` where it does
@@ -232,7 +232,7 @@ Built-in plugins:
 
 ### 3.2 The Knex adapter
 
-`auth/better-auth/knex-adapter.ts`, built with `createAdapterFactory`. It takes
+`ghost/shared/better-auth/knex-adapter.ts`, built with `createAdapterFactory`. It takes
 a Knex instance and imports nothing else from Ghost, so it can become a package
 or an upstream contribution later (Better Auth has no Knex adapter).
 
@@ -251,8 +251,8 @@ or an upstream contribution later (Better Auth has no Knex adapter).
 
 ### 3.3 Ghost plugins
 
-Each is a `BetterAuthPlugin` in `auth/better-auth/plugins/`, with a client
-counterpart in `apps/admin-x-framework` where the browser needs one.
+Each is a `BetterAuthPlugin` in `ghost/shared/better-auth/plugins/`, with a client
+counterpart in `clients/admin-x-framework` where the browser needs one.
 Server-only endpoints use `createAuthEndpoint.serverOnly()`. Ghost operations
 that make several Better Auth writes open them with `runWithTransaction` from
 `@better-auth/core/context`, so `databaseHooks.*.before` hooks run in the
@@ -410,7 +410,7 @@ before Better Auth's limiter reads it:
 
 ```js
 if (config.get('auth:engine') === 'better-auth') {
-  apiApp.use(betterAuthRouter(auth.betterAuth.service));
+  apiApp.use(betterAuthRouter(getBetterAuth()));
 }
 ```
 
@@ -669,9 +669,12 @@ by Better Auth under the new engine. When the admin URL is HTTPS it is
 `__Secure-ghost-admin-api-session` (Better Auth's `useSecureCookies`) with
 `sameSite: none`, so browsers only accept it over HTTPS; otherwise `lax`.
 Today's cookie takes `secure` and `sameSite` from the site URL; this follows
-the admin URL, which is where the cookie lives. Not `__Host-`: that needs
-`Path=/`, which would send the admin session with every frontend request. The
-two engines' values are not interchangeable either way, so the name carries no
+the admin URL, which is where the cookie lives. When Ghost owns the whole
+admin host (its own hostname, no admin URL path, no subdirectory) the session
+and device-trust cookies are `__Host-` with `Path=/` instead; elsewhere
+`Path=/` would send the admin session to paths Ghost doesn't serve, such as
+every frontend request. Crossing that line renames them and signs staff out
+once. The two engines' values are not interchangeable either way, so the name carries no
 compatibility.
 
 ### 5.3 Error mapping
@@ -755,7 +758,7 @@ in its first week.
 1. Adapter: minimal Knex adapter passing Better Auth's adapter suite on MySQL,
    including ObjectIds, dates, booleans, JSON, transactions and the virtual
    `users` fields (§4.3).
-2. Confirm APIs and record exact names in `auth/better-auth/README.md`:
+2. Confirm APIs and record exact names in `ghost/shared/better-auth/README.md`:
    `SERVER_ONLY`, `returnHeaders`, cookie attributes with a path,
    `additionalFields` with `input: false`, `ctx.context.newSession`,
    `internalAdapter.createSession`, `apiKey` custom getter and `permissions`.
@@ -858,7 +861,7 @@ Exit: identical client experience for new-device verification and
 Runs alongside Phase 5, after Phase 4's token policy and scopes.
 
 1. In-development `oauth_*` tables; `@better-auth/oauth-provider` with the
-   Phase 4 scope vocabulary, Ghost-styled consent in `apps/admin/src/auth/`,
+   Phase 4 scope vocabulary, Ghost-styled consent in `clients/admin/src/auth/`,
    and token lifetimes. Decide Redis secondary storage for the token tables
    here (§4.1).
 2. Installing an app registers it as an OAuth client; uninstalling revokes
@@ -873,9 +876,9 @@ Runs alongside Phase 5, after Phase 4's token policy and scopes.
 ### Phase 5: New sign-in methods, token UI, Pro cohort (M)
 
 1. `magicLink` with Ghost mail, signing in to a verified Better Auth session,
-   surfaced in `apps/admin/src/auth/` through an `AuthClient` addition behind
+   surfaced in `clients/admin/src/auth/` through an `AuthClient` addition behind
    the `staffMagicLinks` labs flag.
-2. Personal Access Tokens UI in `apps/admin/src/settings/general/users/`
+2. Personal Access Tokens UI in `clients/admin/src/settings/general/users/`
    (name, scopes, expiry, list, revoke, shown once); site tokens in the
    Integrations settings, Administrators only. Document Bearer as the
    recommended Admin API method.
@@ -922,8 +925,8 @@ integration API responses.
 
 ### Phase 8: Better Auth client, team SSO, session management (L)
 
-1. Better Auth client in `apps/admin-x-framework` with the plugin clients;
-   `apps/admin/src/auth/client/better-auth-client.ts` implements `AuthClient`
+1. Better Auth client in `clients/admin-x-framework` with the plugin clients;
+   `clients/admin/src/auth/client/better-auth-client.ts` implements `AuthClient`
    and is chosen when `config.auth.engine` allows, keeping
    `ghost-auth-client.ts` for older servers.
 2. Team SSO with `@better-auth/sso` (OIDC and SAML), provisioning only existing
@@ -1137,16 +1140,17 @@ support impersonation via `impersonatedBy`.
 
 New (under `ghost/core/server` unless stated):
 
-- `auth/better-auth/create-auth.ts`, `knex-adapter.ts`, `errors.ts`, `README.md`
-- `auth/better-auth/plugins/staff-lifecycle.ts`, `device-verification.ts`,
-  `api-keys.ts`, `sso.ts`
+- `ghost/shared/better-auth/create-auth.ts`, `knex-adapter.ts`, `errors.ts`,
+  `README.md`, the shared module
+- `ghost/shared/better-auth/plugins/staff-lifecycle.ts`,
+  `device-verification.ts`, `api-keys.ts`, `sso.ts`
 - `auth/principal.ts`, `auth/resolve-principal.ts`
 - `auth/policy/scopes.ts`, `token-policy.ts`, `capabilities.ts`,
   `authorize.ts`, `rules/`
 - `data/migrations/versions/<next>/…` as tables graduate
-- `apps/admin-x-framework/src/auth/`, `src/api/personal-access-tokens.ts`
-- `apps/admin/src/auth/client/better-auth-client.ts`
-- `apps/admin/src/settings/general/users/` token, passkey and authenticator UI
+- `clients/admin-x-framework/src/auth/`, `src/api/personal-access-tokens.ts`
+- `clients/admin/src/auth/client/better-auth-client.ts`
+- `clients/admin/src/settings/general/users/` token, passkey and authenticator UI
 - `ghost/test/integration/auth/knex-adapter.test.ts`,
   `ghost/test/e2e-api/admin/auth-native.test.js`, `bearer-tokens.test.js`
 
@@ -1165,7 +1169,7 @@ Changed:
 - `data/schema/schema.ts`, `data/schema/in-development.ts`,
   `data/exporter/table-lists.js`, `ghost/test/unit/server/data/schema/integrity.test.ts`
 - `ghost/core/shared/config/defaults.json`, `ghost/core/shared/labs.js`
-- `apps/admin/src/auth/`, `apps/admin-x-framework/src/api/session.ts`
+- `clients/admin/src/auth/`, `clients/admin-x-framework/src/api/session.ts`
 - `docs/codebase/authentication.md`, `docs/codebase/direction.md`
 
 Removed in Phase 9 / 7.0: `auth/session/express-session.js`,

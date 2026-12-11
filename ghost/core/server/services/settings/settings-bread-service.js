@@ -1,4 +1,5 @@
-const _ = require('lodash');
+const invokeMap = require('lodash/invokeMap');
+const keyBy = require('lodash/keyBy');
 const tpl = require('@tryghost/tpl');
 const {
   NotFoundError,
@@ -50,7 +51,7 @@ class SettingsBREADService {
    * @param {Object} options.urlUtils
    * @param {Object} options.labsService - labs service instance
    * @param {Object} options.limitsService - limits service instance
-   * @param {{service: Object}} options.emailAddressService
+   * @param {Pick<import('../../../../shared/mail').SenderPolicy, 'validate'>} options.senderPolicy
    */
   constructor({
     SettingsModel,
@@ -60,13 +61,13 @@ class SettingsBREADService {
     mail,
     singleUseTokenProvider,
     urlUtils,
-    emailAddressService,
+    senderPolicy,
   }) {
     this.SettingsModel = SettingsModel;
     this.settingsCache = settingsCache;
     this.labs = labsService;
     this.limitsService = limitsService;
-    this.emailAddressService = emailAddressService;
+    this.senderPolicy = senderPolicy;
 
     /* email verification setup */
 
@@ -162,7 +163,7 @@ class SettingsBREADService {
       return Promise.reject(
         new NotFoundError({
           message: tpl(messages.problemFindingSetting, {
-            key: key,
+            key,
           }),
         }),
       );
@@ -293,7 +294,7 @@ class SettingsBREADService {
       await this.prepSettingsForEmailVerification(filteredSettings, getSetting);
 
     const modelArray = await this.SettingsModel.edit(refilteredSettings, options).then((result) => {
-      return this._formatBrowse(_.keyBy(_.invokeMap(result, 'toJSON'), 'key'), options.context);
+      return this._formatBrowse(keyBy(invokeMap(result, 'toJSON'), 'key'), options.context);
     });
 
     if (shouldLogAutomationsEnabled) {
@@ -352,7 +353,7 @@ class SettingsBREADService {
   }
 
   _formatBrowse(inputSettings, context) {
-    let settings = _.values(inputSettings);
+    let settings = Object.values(inputSettings);
     // CASE: no context passed (functional call)
     if (!context) {
       return Promise.resolve(
@@ -364,7 +365,7 @@ class SettingsBREADService {
 
     if (!context.internal) {
       // CASE: omit core settings unless internal request
-      settings = _.filter(settings, (setting) => {
+      settings = settings.filter((setting) => {
         const isCore = setting.group === 'core';
         return !isCore;
       });
@@ -424,7 +425,7 @@ class SettingsBREADService {
         const hasChanged = getSetting(setting).value !== email;
 
         if (await this.requiresEmailVerification({ email, hasChanged })) {
-          const validated = this.emailAddressService.service.validate(email, 'replyTo');
+          const validated = this.senderPolicy.validate(email, 'replyTo');
           if (!validated.allowed) {
             throw new ValidationError({
               message: messages.invalidEmail,

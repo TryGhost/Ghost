@@ -9,7 +9,7 @@ import DomainEvents from '@tryghost/domain-events';
 import * as db from '../../../core/server/data/db';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
-import adapterManager from '../../../core/server/services/adapter-manager';
+import { getAdapterManager } from '../../../core/legacy-registry/adapter-manager';
 import { getSignedAdminToken } from '../../../core/server/adapters/scheduling/utils';
 // @ts-expect-error This module lacks type definitions.
 import mailService from '../../../core/server/lib/mail';
@@ -237,7 +237,7 @@ describe('automations', function () {
 
   beforeEach(async function () {
     mockManager.mockLabsEnabled('automations');
-    const schedulerAdapter = adapterManager.getAdapter('scheduling');
+    const schedulerAdapter = getAdapterManager().getAdapter('scheduling');
     sinon.stub(schedulerAdapter, 'schedule');
     assert('_pingUrl' in schedulerAdapter);
     sinon.stub(schedulerAdapter, '_pingUrl');
@@ -443,9 +443,10 @@ describe('automations', function () {
       cancel_at_period_end: boolean;
       start_date: number;
       current_period_end: number;
-      canceled_at?: number;
+      canceled_at: number | null;
       items: {
         data: {
+          id: string;
           price: {
             id: string;
             product: string;
@@ -481,11 +482,13 @@ describe('automations', function () {
         customer: customerId,
         status: 'active',
         cancel_at_period_end: false,
+        canceled_at: null,
         start_date: now,
         current_period_end: now + 86400 * 31,
         items: {
           data: [
             {
+              id: 'si_123',
               price: {
                 id: 'price_123',
                 product: 'product_123',
@@ -535,6 +538,8 @@ describe('automations', function () {
 
     async function deliver(type: string) {
       const payload = JSON.stringify({
+        id: `evt_${ObjectId().toHexString()}`,
+        created: Math.floor(Date.now() / 1000),
         type,
         api_version: '2020-08-27',
         data: { object: subscription },

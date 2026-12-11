@@ -23,6 +23,7 @@ describe('register-job-handlers', function () {
   let mediaInliner: sinon.SinonStubbedInstance<ExternalMediaInliner>;
   let memberJobs: { cleanTokens: sinon.SinonStub; cleanExpiredComped: sinon.SinonStub };
   let giftService: { cleanup: sinon.SinonStub; processReminders: sinon.SinonStub };
+  let pendingCheckouts: { cleanUp: sinon.SinonStub };
   let mentionsController: { processWebmention: sinon.SinonStub };
   let mentionsSendingService: { sendWebmentions: sinon.SinonStub };
   let membersService: { handleImportJob: sinon.SinonStub };
@@ -56,6 +57,7 @@ describe('register-job-handlers', function () {
       cleanExpiredComped: sinon.stub().resolves(),
     };
     giftService = { cleanup: sinon.stub().resolves(), processReminders: sinon.stub().resolves() };
+    pendingCheckouts = { cleanUp: sinon.stub().resolves() };
     mentionsController = { processWebmention: sinon.stub().resolves() };
     mentionsSendingService = { sendWebmentions: sinon.stub().resolves() };
     membersService = { handleImportJob: sinon.stub().resolves() };
@@ -74,6 +76,7 @@ describe('register-job-handlers', function () {
       jobsService,
       memberJobs,
       giftService,
+      pendingCheckouts,
       mediaInliner,
       mentionsController,
       mentionsSendingService,
@@ -201,7 +204,7 @@ describe('register-job-handlers', function () {
   it('runs content-csv-import with the injected content import service', async function () {
     const job = new ContentCSVImportJob({
       importId: 'run_test',
-      file: { path: '/tmp/staged-import', name: 'posts.zip' },
+      file: { key: 'staged-import', name: 'posts.zip' },
       mapping: { Headline: 'title' },
       importTagNames: ['#Import 2026-01-01 10:30', '#Import Run run_test'],
       emailRecipient: 'owner@example.com',
@@ -266,6 +269,12 @@ describe('register-job-handlers', function () {
     signingKeys.check.rejects(error);
 
     await assert.rejects(handlerFor('check-signing-keys')({}), (thrown) => thrown === error);
+  });
+
+  it('runs clean-pending-checkouts with the injected pending checkouts', async function () {
+    await handlerFor('clean-pending-checkouts')({});
+
+    sinon.assert.calledOnceWithExactly(pendingCheckouts.cleanUp);
   });
 
   it('runs clear-expired-auth-rows with the injected auth cleanup', async function () {

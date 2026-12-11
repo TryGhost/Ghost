@@ -68,7 +68,7 @@ jobs:
     steps:
       - name: Get GitHub App token
         id: app-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.TRYGHOST_RENOVATE_APP_ID }}
           private-key: ${{ secrets.TRYGHOST_RENOVATE_APP_PRIVATE_KEY }}
@@ -89,8 +89,9 @@ jobs:
       #   hourly, and schedule limits.
       #
       # Below the cap, restrict PR creation to the number of slots left. At or
-      # above the cap, or when RENOVATE_MAINTENANCE_ONLY=true, force dashboard
-      # approval for new branches/PRs. Existing PRs keep updating and merging
+      # above the cap, with RENOVATE_RED_PR_LIMIT red PRs open, or when
+      # RENOVATE_MAINTENANCE_ONLY=true, force dashboard approval for new
+      # branches/PRs. Existing PRs keep updating and merging
       # on the normal schedule. That gives us "rebase and merge the 10, but
       # create no more."
       #
@@ -101,6 +102,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR_CAP: ${{ vars.RENOVATE_OPEN_PR_CAP || '10' }}
+          RED_LIMIT: ${{ vars.RENOVATE_RED_PR_LIMIT || '4' }}
           MAINTENANCE_ONLY: ${{ vars.RENOVATE_MAINTENANCE_ONLY || 'false' }}
           IGNORE_SCHEDULE: ${{ github.event_name == 'workflow_dispatch' && inputs.ignoreSchedule }}
         run: |
@@ -111,35 +113,76 @@ jobs:
             PR_CAP=10
           fi
 
-          # Count only the PRs Renovate can merge itself. Renovate states that
-          # per PR in the body ("Automerge: Enabled" / "Disabled by config"),
-          # which is the only live signal for it — `needs:review` was a proxy
-          # that missed every other automerge exclusion, letting parked PRs
-          # hold the cap shut forever. The cap is only released by Renovate
-          # merging something, so a PR it will never merge must not count.
-          # A body without the marker counts, so an unparseable PR tightens
-          # the cap rather than loosening it. `--limit` is well above any real
-          # backlog for the same reason: a truncated list undercounts, which
-          # would loosen the cap.
-          prs=$(gh pr list \
-            --repo "${{ github.repository }}" \
-            --author "app/tryghost-renovate" \
-            --state open \
-            --limit 1000 \
-            --json number,body)
+          if ! [[ "$RED_LIMIT" =~ ^[0-9]+$ ]]; then
+            echo "::warning::RENOVATE_RED_PR_LIMIT must be a non-negative integer; falling back to 4."
+            RED_LIMIT=4
+          fi
 
-          open_count=$(jq '[.[] | select((.body // "") | test("\\*\\*Automerge\\*\\*: Disabled") | not)] | length' <<<"$prs")
-          parked=$(jq -r '[.[] | select((.body // "") | test("\\*\\*Automerge\\*\\*: Disabled")) | .number | tostring] | join(", ")' <<<"$prs")
+          # Count only the PRs Renovate can merge itself. The cap is only
+          # released by Renovate merging something, so a PR it will never
+          # merge must not count. Three kinds of PR are excluded:
+          # - parked: the body says "Automerge: Disabled". Renovate states its
+          #   automerge setting per PR there; `needs:review` was a proxy that
+          #   missed every other automerge exclusion.
+          # - edited: a commit not authored by Renovate. Renovate stops
+          #   updating and automerging a branch someone else pushed to.
+          # - red: the head commit's checks failed. Renovate won't merge it
+          #   until a new version or a human fix turns it green, which took
+          #   weeks for some PRs, and each red PR shrank the cap by one.
+          # Red PRs are bounded separately by RED_LIMIT below, so a broken
+          # main or a bad release can't open the whole backlog as red PRs.
+          # Anything unknown counts: a body without the marker, or a head commit
+          # with no checks yet, tightens the cap rather than loosening it.
+          # `--paginate` fetches every page for the same reason, since a
+          # truncated list undercounts.
+          prs=$(gh api graphql --paginate \
+            -f searchQuery="repo:${{ github.repository }} is:pr is:open author:app/tryghost-renovate" \
+            -f query='
+              query($searchQuery: String!, $endCursor: String) {
+                search(query: $searchQuery, type: ISSUE, first: 50, after: $endCursor) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    ... on PullRequest {
+                      number
+                      body
+                      authors: commits(last: 100) { nodes { commit { author { email } } } }
+                      head: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+                    }
+                  }
+                }
+              }' \
+            | jq -s '[.[].data.search.nodes[] | {
+                number,
+                parked: ((.body // "") | test("\\*\\*Automerge\\*\\*: Disabled")),
+                edited: any(.authors.nodes[]; (.commit.author.email // "") | test("tryghost-renovate\\[bot\\]") | not),
+                red: ((.head.nodes[0].commit.statusCheckRollup.state // "") | IN("FAILURE", "ERROR"))
+              }]')
+
+          open_count=$(jq '[.[] | select((.parked or .edited or .red) | not)] | length' <<<"$prs")
+          red_count=$(jq '[.[] | select((.parked or .edited | not) and .red)] | length' <<<"$prs")
+          list() { jq -r "[.[] | select($1) | .number | tostring] | join(\", \")" <<<"$prs"; }
+          parked=$(list '.parked')
+          edited=$(list '.edited and (.parked | not)')
+          red=$(list '(.parked or .edited | not) and .red')
 
           echo "Renovate has $open_count open PRs it can merge itself (cap: $PR_CAP)"
 
           if [ -n "$parked" ]; then
             echo "Parked PRs excluded from the cap, each needs a human merge: $parked"
           fi
+          if [ -n "$edited" ]; then
+            echo "Edited PRs excluded from the cap, Renovate no longer updates or merges them: $edited"
+          fi
+          if [ -n "$red" ]; then
+            echo "Red PRs excluded from the cap ($red_count, limit $RED_LIMIT), each needs a fix or a newer version: $red"
+          fi
 
           if [ "$MAINTENANCE_ONLY" = "true" ]; then
             force='{"dependencyDashboardApproval":true,"prCreation":"approval","vulnerabilityAlerts":{"dependencyDashboardApproval":false}}'
             echo "::notice::RENOVATE_MAINTENANCE_ONLY=true. Running in maintenance-only mode: existing PRs may update/automerge, new PRs require dashboard approval."
+          elif [ "$red_count" -ge "$RED_LIMIT" ]; then
+            force='{"dependencyDashboardApproval":true,"prCreation":"approval","vulnerabilityAlerts":{"dependencyDashboardApproval":false}}'
+            echo "::warning::$red_count Renovate PRs have failing checks ($red), at or above RENOVATE_RED_PR_LIMIT=$RED_LIMIT. Running in maintenance-only mode until they are fixed or closed."
           elif [ "$open_count" -ge "$PR_CAP" ]; then
             force='{"dependencyDashboardApproval":true,"prCreation":"approval","vulnerabilityAlerts":{"dependencyDashboardApproval":false}}'
             echo "::notice::Renovate is at or above the open PR cap. Running in maintenance-only mode: existing PRs may update/automerge, new PRs require dashboard approval."
@@ -157,7 +200,7 @@ jobs:
           echo "RENOVATE_FORCE=$force" >> "$GITHUB_ENV"
 
       - name: Self-hosted Renovate
-        uses: renovatebot/github-action@230ce922b08968d0a4f6f70f295601daff09ef1d # v46.3.7
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
         with:
           token: ${{ steps.app-token.outputs.token }}
         env:

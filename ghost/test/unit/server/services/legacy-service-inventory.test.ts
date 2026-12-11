@@ -3,7 +3,6 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import yaml from 'js-yaml';
 import { z } from 'zod';
-import ts from 'typescript';
 
 const coreRoot = path.resolve(__dirname, '../../../..');
 const servicesRoot = path.join(coreRoot, 'core/server/services');
@@ -51,16 +50,6 @@ const migration = z
     sources: z.array(description).min(1),
   })
   .strict();
-const extraSchema = z
-  .object({
-    purpose: description,
-    callers: z.array(description).min(1),
-    timing: description,
-    dependencies: z.array(description),
-    failurePolicy: description,
-    destination: description,
-  })
-  .strict();
 const legacyEntry = z
   .object({
     kind: z.enum(['directory', 'file']),
@@ -83,9 +72,8 @@ const legacyEntry = z
   .strict();
 // What is still open for a service that already meets the standard. A test
 // below rejects any other field, so the failure names the entry.
-const followUpFields = ['extras', 'futureHome', 'lifecycle'];
+const followUpFields = ['futureHome', 'lifecycle'];
 const followUpEntry = z.object({
-  extras: z.record(description, extraSchema).optional(),
   futureHome: description.optional(),
   lifecycle: z.array(description).min(1).optional(),
 });
@@ -116,73 +104,30 @@ function assertFileWithin(root: string, relativePath: string) {
   assert.ok(statSync(resolved).isFile(), `Expected a file: ${relativePath}`);
 }
 
-// Extract catalogue names only. Oxlint separately enforces the root's source shape.
-function declaredExtras(fileName: string): string[] {
-  const source = ts.createSourceFile(
-    fileName,
-    readFileSync(fileName, 'utf8'),
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const constants = new Map<string, ts.Expression>();
-  let exported: ts.Expression | undefined;
-  for (const statement of source.statements) {
-    if (ts.isExportAssignment(statement)) {
-      exported = statement.expression;
-    }
-    if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name) && declaration.initializer) {
-          constants.set(declaration.name.text, declaration.initializer);
-        }
-      }
-    }
+// Evidence lives in Ghost, or in the framework code a service is built on.
+const frameworkEvidence = '../framework/';
+function assertEvidence(relativePath: string) {
+  if (relativePath.startsWith(frameworkEvidence)) {
+    assertFileWithin(
+      path.join(coreRoot, frameworkEvidence),
+      relativePath.slice(frameworkEvidence.length),
+    );
+  } else {
+    assertFileWithin(coreRoot, relativePath);
   }
-  function resolve(
-    expression: ts.Expression | undefined,
-    seen = new Set<string>(),
-  ): ts.Expression | undefined {
-    if (!expression) {
-      return;
-    }
-    if (
-      ts.isParenthesizedExpression(expression) ||
-      ts.isAsExpression(expression) ||
-      ts.isTypeAssertionExpression(expression) ||
-      ts.isSatisfiesExpression(expression) ||
-      ts.isNonNullExpression(expression)
-    ) {
-      return resolve(expression.expression, seen);
-    }
-    if (!ts.isIdentifier(expression)) {
-      return expression;
-    }
-    if (seen.has(expression.text)) {
-      return;
-    }
-    seen.add(expression.text);
-    return resolve(constants.get(expression.text), seen);
+}
+
+function assertTestEvidence(relativePath: string) {
+  if (relativePath.startsWith(frameworkEvidence)) {
+    assert.ok(
+      /^\.\.\/framework\/[^/]+\/test\//.test(relativePath),
+      `Expected a test path: ${relativePath}`,
+    );
+    assertEvidence(relativePath);
+    return;
   }
-  const initializer = resolve(exported);
-  assert.ok(
-    initializer && ts.isCallExpression(initializer),
-    `Cannot read initializer arguments: ${fileName}`,
-  );
-  if (!initializer.arguments[2]) {
-    return [];
-  }
-  const extras = resolve(initializer.arguments[2]);
-  assert.ok(
-    extras && ts.isObjectLiteralExpression(extras),
-    `Cannot read declared extras: ${fileName}`,
-  );
-  return extras.properties
-    .flatMap((property) =>
-      property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name))
-        ? [property.name.text]
-        : [],
-    )
-    .sort();
+  assert.ok(relativePath.startsWith('test/'), `Expected a test path: ${relativePath}`);
+  assertFileWithin(path.join(coreRoot, 'test'), relativePath.slice('test/'.length));
 }
 
 describe('legacy service inventory', function () {
@@ -259,31 +204,14 @@ describe('legacy service inventory', function () {
       );
       for (const bug of bugs) {
         for (const source of bug.sources) {
-          assertFileWithin(coreRoot, source);
+          assertEvidence(source);
         }
         for (const test of bug.tests ?? []) {
-          assert.ok(test.startsWith('test/'), `Expected a test path: ${test}`);
-          assertFileWithin(path.join(coreRoot, 'test'), test.slice('test/'.length));
+          assertTestEvidence(test);
         }
       }
     }
   });
-
-  for (const name of standard) {
-    it(`${name} has exactly the catalogued extras`, function () {
-      const extras = open[name]?.extras ?? {};
-      assert.deepEqual(
-        declaredExtras(path.join(servicesRoot, name, 'index.ts')),
-        Object.keys(extras).sort(),
-        'Catalogue every extra and remove stale catalogue entries',
-      );
-      for (const extra of Object.values(extras)) {
-        for (const caller of extra.callers) {
-          assertFileWithin(coreRoot, caller);
-        }
-      }
-    });
-  }
 
   for (const [name, service] of Object.entries(legacy)) {
     it(`${name} has valid evidence, migration assessment and explicit audit gaps`, function () {
@@ -315,10 +243,10 @@ describe('legacy service inventory', function () {
         );
       }
       for (const source of dependencies.sources) {
-        assertFileWithin(coreRoot, source);
+        assertEvidence(source);
       }
       for (const source of service.migration.sources) {
-        assertFileWithin(coreRoot, source);
+        assertEvidence(source);
       }
 
       assert.equal(new Set(service.entryPoints).size, service.entryPoints.length);
@@ -343,11 +271,10 @@ describe('legacy service inventory', function () {
       for (const contract of Object.values(service.contracts)) {
         assert.ok(contract);
         for (const source of contract.sources) {
-          assertFileWithin(coreRoot, source);
+          assertEvidence(source);
         }
         for (const test of contract.tests) {
-          assert.ok(test.startsWith('test/'), `Expected a test path: ${test}`);
-          assertFileWithin(path.join(coreRoot, 'test'), test.slice('test/'.length));
+          assertTestEvidence(test);
         }
       }
 

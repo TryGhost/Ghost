@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { AppScopesSchema } from './scopes-schema.ts';
+import { minGhostVersionField } from './ghost-version.ts';
 import { iconField } from './icon.ts';
 import { APP_ID_MAX_LENGTH, isValidAppId } from './id.ts';
 import { publicKeyField } from './keys.ts';
@@ -38,9 +40,10 @@ const parsedFields =
     issues.every(({ path = [] }) => path.length > 0 && !fields.has(path[0]!));
 
 /**
- * The manifest as a whole. Unknown fields are rejected at every level, so an app cannot
- * claim something Ghost has not designed, and adding a field is always a deliberate change
- * here.
+ * The manifest as a whole. Ghost leaves out fields it doesn't know, except in the keys, so a
+ * manifest for a later Ghost still installs and only what Ghost understands is stored. Anything
+ * added here must be safe for an older Ghost to leave out. `scopes` stays strict: running with
+ * less access than an app needs is what hurts.
  *
  * Defined once, with the URL and text rules left open. What a valid URL is depends on whether
  * the manifest is being parsed, when where Ghost is served from matters, or read back after it
@@ -51,13 +54,13 @@ const parsedFields =
 function manifestShape(url: UrlField, text: typeof plainText, contact: UrlField) {
   return (
     z
-      .strictObject({
+      .object({
         id: z.custom<string>(isValidAppId, {
           error: `Expected a lowercase reverse-domain ID such as com.example.app, at most ${APP_ID_MAX_LENGTH} characters`,
         }),
         name: text(NAME_MAX_LENGTH),
         description: text(DESCRIPTION_MAX_LENGTH),
-        author: z.strictObject(
+        author: z.object(
           {
             name: text(AUTHOR_NAME_MAX_LENGTH),
             // Where publishers reach the developer: a web page, which may be on the publisher's
@@ -72,6 +75,10 @@ function manifestShape(url: UrlField, text: typeof plainText, contact: UrlField)
           .toLowerCase(),
         icon: iconField(url),
         surfaces: surfacesField(url),
+        // The scopes the app needs, all of which the publisher approves at install.
+        scopes: AppScopesSchema,
+        // Older Ghosts refuse the app instead of running it without what it needs.
+        min_ghost_version: minGhostVersionField.optional(),
         // Where the signed manifest is served from: the app's one origin, which every path
         // in it resolves against. Ghost fetches it server-side and never loads it as a page.
         manifest_url: url(true).refine((address) => !hasFragment(address), FRAGMENT_PROBLEM),

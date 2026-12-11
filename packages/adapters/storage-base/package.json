@@ -1,6 +1,6 @@
 {
   "name": "ghost-storage-base",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "description": "Base class for Ghost storage adapters.",
   "keywords": [
     "adapter",

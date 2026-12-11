@@ -87,7 +87,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
 
       sinon.stub(cleanUtil, 'post').returns({});
       sinon.stub(cleanUtil, 'tag').returns({});
-      sinon.stub(cleanUtil, 'author').returns({});
 
       sinon.stub(memberAttribution, 'service').get(() => ({
         outboundLinkTagger: {
@@ -168,7 +167,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
 
       sinon.assert.calledOnce(cleanUtil.post);
       sinon.assert.calledOnce(cleanUtil.tag);
-      sinon.assert.calledOnce(cleanUtil.author);
 
       sinon.assert.calledOnce(urlUtil.forPost);
       sinon.assert.calledOnce(urlUtil.forTag);
@@ -336,6 +334,32 @@ describe('Unit: utils/serializers/output/mappers', function () {
         assert.equal(result.comments, true);
       });
 
+      it('reports comments on for a preview when the member has access', async function () {
+        const result = await mappers.posts(createPost(), { ...contentFrame(), isPreview: true });
+
+        assert.equal(result.comments, true);
+      });
+
+      it('reports comments off for a post hidden from the member', async function () {
+        const post = createJsonModel(
+          testUtils.DataGenerator.forKnex.createPost({ id: 'id1', visibility: 'paid' }),
+        );
+
+        const result = await mappers.posts(post, contentFrame());
+
+        assert.equal(result.comments, false);
+      });
+
+      it('reports comments off for a sent email-only post', async function () {
+        const post = createJsonModel(
+          testUtils.DataGenerator.forKnex.createPost({ id: 'id1', status: 'sent' }),
+        );
+
+        const result = await mappers.posts(post, contentFrame());
+
+        assert.equal(result.comments, false);
+      });
+
       it('rejects a Content API post before the comments service has initialized', async function () {
         // The unit harness never initialises the comments root, so the real
         // getter is the pre-init shape; the Content API only serves after boot.
@@ -353,7 +377,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
   describe('User Mapper', function () {
     beforeEach(function () {
       sinon.stub(urlUtil, 'forUser').returns({});
-      sinon.stub(cleanUtil, 'author').returns({});
     });
 
     it('calls utils', function () {
@@ -374,7 +397,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
 
       sinon.assert.calledOnce(urlUtil.forUser);
       assert.deepEqual(urlUtil.forUser.getCall(0).args, ['id1', user, frame.options]);
-      sinon.assert.calledOnce(cleanUtil.author);
     });
 
     it('strips columns force-loaded for the URL after the URL is computed', function () {

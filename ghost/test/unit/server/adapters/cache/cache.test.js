@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const MemoryCache = require('../../../../../core/server/adapters/cache/MemoryCache');
 
 describe('Cache Adapter', function () {

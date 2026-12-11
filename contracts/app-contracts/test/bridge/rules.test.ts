@@ -13,8 +13,10 @@ import {
   isConnectMessage,
   isContainedPath,
   isFetchResponse,
+  isLayout,
   isRecord,
   isReservedRequestHeader,
+  isSafeArea,
   isStartContext,
   isTheme,
   methodAllowsBody,
@@ -39,7 +41,12 @@ const context = {
   user: { id: '1', role: 'Owner' },
   theme,
   session: { revision: 3 },
+  scopes: ['post:browse', 'post:edit'],
   path: '/episodes/12',
+  layout: {
+    safeArea: { top: 0, right: 0, bottom: 57, left: 285 },
+    overlaySafeArea: { top: 44, right: 8, bottom: 65, left: 293 },
+  },
 };
 
 const response = {
@@ -148,6 +155,43 @@ describe('a theme', () => {
   });
 });
 
+describe('a safe area', () => {
+  const check = holds(isSafeArea);
+
+  it('has an inset of zero or more pixels from each edge', () => {
+    check({ top: 0, right: 0, bottom: 0, left: 0 }, true);
+    check({ top: 0, right: 8, bottom: 56.5, left: 285 }, true);
+    check({ top: 0, right: 0, bottom: 0, left: 0, somethingNew: 1 }, true);
+  });
+
+  it('rejects a missing, negative or non-finite inset', () => {
+    for (const value of [
+      null,
+      {},
+      { top: 0, right: 0, bottom: 0 },
+      { top: -1, right: 0, bottom: 0, left: 0 },
+      { top: 0, right: '8', bottom: 0, left: 0 },
+      { top: 0, right: 0, bottom: Infinity, left: 0 },
+      { top: 0, right: 0, bottom: 0, left: Number.NaN },
+    ]) {
+      check(value, false);
+    }
+  });
+});
+
+describe('a layout', () => {
+  const check = holds(isLayout);
+
+  it('has a safe area for the page, and for the overlay', () => {
+    check(context.layout, true);
+    check({ ...context.layout, somethingNew: true }, true);
+    check({}, false);
+    check({ ...context.layout, safeArea: { top: 0 } }, false);
+    check({ safeArea: context.layout.safeArea }, false);
+    check(null, false);
+  });
+});
+
 describe('a start context', () => {
   const check = holds(isStartContext);
 
@@ -155,6 +199,9 @@ describe('a start context', () => {
     check(context, true);
     check({ ...context, user: { ...context.user, email: 'person@example.com' }, extra: 1 }, true);
     check({ ...context, session: { revision: 0 } }, true);
+    check({ ...context, scopes: [] }, true);
+    // A newer Admin may know scopes this SDK doesn't.
+    check({ ...context, scopes: ['post:browse', 'member:browse'] }, true);
   });
 
   it('rejects a context missing anything the SDK relies on', () => {
@@ -168,8 +215,16 @@ describe('a start context', () => {
       { ...context, session: { revision: -1 } },
       { ...context, session: { revision: 1.5 } },
       { ...context, session: { revision: '3' } },
+      { ...context, scopes: undefined },
+      { ...context, scopes: 'post:browse' },
+      { ...context, scopes: ['post:browse', 1] },
       { ...context, path: 'episodes' },
       { ...context, path: '//evil.example' },
+      { ...context, layout: undefined },
+      {
+        ...context,
+        layout: { ...context.layout, safeArea: { top: 0, right: 0, bottom: -1, left: 0 } },
+      },
     ]) {
       check(value, false);
     }

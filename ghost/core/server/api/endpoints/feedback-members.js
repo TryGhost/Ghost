@@ -18,9 +18,13 @@ const controller = {
         },
       },
     },
+    // One post's feedback. A scoped principal also needs post:read_stats. Apps can't call it:
+    // they read a post's feedback as totals, in its counts.
     permissions: {
       docName: 'posts',
-      method: 'browse',
+      method: 'read',
+      finerScope: 'post:read_stats',
+      identifier: (frame) => frame.data.id,
     },
     query(frame) {
       return feedbackService.service.controller.browse(frame);

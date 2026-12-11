@@ -19,6 +19,7 @@ const manifest: AppManifest = {
   accent_color: '#ff5500',
   icon: { name: 'audio-lines' },
   surfaces: [{ type: 'admin_page', url: 'https://podcast.example.com/admin' }],
+  scopes: [],
   manifest_url: 'https://podcast.example.com/ghost-app.json',
   identity_key: FIXTURE_IDENTITY_KEY,
   backend_key: FIXTURE_BACKEND_KEY,
@@ -42,6 +43,7 @@ const installation: Installation = {
   manifest_id: 'approved',
   pending_manifest_id: null,
   revision: 3,
+  session_revision: 3,
   manifest_url: 'https://podcast.example.com/ghost-app.json',
   manifest,
   icon_data_url: null,
@@ -50,8 +52,20 @@ const installation: Installation = {
 };
 
 /** A transaction in which locking the installation finds `locked`. */
-function lockingFinds(locked: { status: string; revision: number } | undefined) {
+/** A transaction whose locked installation row is `locked`, approving the manifest `approved`. */
+function lockingFinds(
+  locked: Record<string, unknown> | undefined,
+  approved?: Record<string, unknown>,
+) {
   const trx = (table: string) => {
+    if (table === 'app_installation_manifests') {
+      return {
+        where: (where: Record<string, unknown>) => {
+          assert.deepEqual(where, { id: 'approved' });
+          return { first: async () => approved };
+        },
+      };
+    }
     assert.equal(table, 'app_installations');
     return {
       where: (where: Record<string, unknown>) => {
@@ -86,7 +100,15 @@ describe('AppInstallationsRepository insert', function () {
   it('stores the manifest text, digest and icon exactly as they were given', async function () {
     const { repository, transacting, insert, trx } = inserting();
 
-    const installed = await repository.insert(loaded, ICON_DATA_URL, { transacting });
+    const granted = [
+      {
+        kind: 'scope' as const,
+        scope: 'post:read' as const,
+        change: 'added' as const,
+      },
+    ];
+
+    const installed = await repository.insert(loaded, ICON_DATA_URL, granted, { transacting });
 
     assert.deepEqual(
       trx.mock.calls.map(([table]) => table),
@@ -102,6 +124,7 @@ describe('AppInstallationsRepository insert', function () {
       icon_data_url: ICON_DATA_URL,
       source: 'install',
       requires_approval: false,
+      changes: JSON.stringify(granted),
       created_at: insert.mock.calls[0][0].created_at,
     });
     assert.equal(installed.icon_data_url, ICON_DATA_URL);
@@ -113,7 +136,7 @@ describe('AppInstallationsRepository insert', function () {
       Object.assign(new Error('Duplicate app'), { code: 'ER_DUP_ENTRY' }),
     );
 
-    await assert.rejects(repository.insert(loaded, null, { transacting }), {
+    await assert.rejects(repository.insert(loaded, null, [], { transacting }), {
       errorType: 'ConflictError',
       code: 'APP_ALREADY_INSTALLED',
     });
@@ -176,7 +199,11 @@ describe('retryOnDeadlock', function () {
 
 describe('AppInstallationsRepository whileUnchanged', function () {
   it('writes while the installation is at the revision it was read at', async function () {
-    const { repository, transacting } = lockingFinds({ status: 'active', revision: 3 });
+    const { repository, transacting } = lockingFinds({
+      status: 'active',
+      revision: 3,
+      session_revision: 3,
+    });
 
     assert.deepEqual(
       await repository.whileUnchanged(installation, async () => 'written', { transacting }),
@@ -185,7 +212,11 @@ describe('AppInstallationsRepository whileUnchanged', function () {
   });
 
   it('tells a write whose result reads like a refusal apart from a refusal', async function () {
-    const { repository, transacting } = lockingFinds({ status: 'active', revision: 3 });
+    const { repository, transacting } = lockingFinds({
+      status: 'active',
+      revision: 3,
+      session_revision: 3,
+    });
 
     assert.deepEqual(
       await repository.whileUnchanged(installation, async () => 'changed', { transacting }),
@@ -196,13 +227,76 @@ describe('AppInstallationsRepository whileUnchanged', function () {
   it('refuses to write once the installation has been uninstalled or changed', async function () {
     for (const [locked, refused] of [
       [undefined, 'uninstalled'],
-      [{ status: 'uninstalled', revision: 4 }, 'uninstalled'],
-      [{ status: 'suspended', revision: 4 }, 'changed'],
+      [{ status: 'uninstalled', revision: 4, session_revision: 4 }, 'uninstalled'],
+      [{ status: 'suspended', revision: 4, session_revision: 4 }, 'changed'],
     ] as const) {
       const { repository, transacting } = lockingFinds(locked);
       let wrote = false;
 
       const result = await repository.whileUnchanged(
+        installation,
+        async () => {
+          wrote = true;
+        },
+        { transacting },
+      );
+
+      assert.deepEqual(result, { status: refused });
+      assert.equal(wrote, false);
+    }
+  });
+
+  it('refuses to write once sessions have ended, when asked to', async function () {
+    const ended = { status: 'active', revision: 3, session_revision: 4 };
+
+    const { repository, transacting } = lockingFinds(ended);
+    assert.deepEqual(
+      await repository.whileUnchanged(installation, async () => 'written', {
+        transacting,
+        sessions: true,
+      }),
+      { status: 'changed' },
+    );
+    const again = lockingFinds(ended);
+    assert.deepEqual(
+      await again.repository.whileUnchanged(installation, async () => 'written', {
+        transacting: again.transacting,
+      }),
+      { status: 'written', value: 'written' },
+    );
+  });
+});
+
+describe('AppInstallationsRepository whileChecked', function () {
+  const checked = {
+    status: 'active',
+    manifest_id: 'approved',
+    identity_key_thumbprint: installation.identity_key_thumbprint,
+  };
+  const atUrl = { manifest_url: installation.manifest_url };
+
+  it('writes while the installation keeps the URL and identity that were checked, however often it changed', async function () {
+    const { repository, transacting } = lockingFinds(checked, atUrl);
+
+    assert.deepEqual(
+      await repository.whileChecked(installation, async () => 'written', { transacting }),
+      { status: 'written', value: 'written' },
+    );
+  });
+
+  it('refuses to write once the installation is uninstalled, inactive, moved or pinned to another identity', async function () {
+    const moved = { manifest_url: 'https://audio.example.org/ghost-app.json' };
+    for (const [locked, approved, refused] of [
+      [undefined, atUrl, 'uninstalled'],
+      [{ ...checked, status: 'uninstalled' }, atUrl, 'uninstalled'],
+      [{ ...checked, status: 'suspended' }, atUrl, 'changed'],
+      [checked, moved, 'changed'],
+      [{ ...checked, identity_key_thumbprint: 'another-thumbprint' }, atUrl, 'changed'],
+    ] as const) {
+      const { repository, transacting } = lockingFinds(locked, approved);
+      let wrote = false;
+
+      const result = await repository.whileChecked(
         installation,
         async () => {
           wrote = true;
@@ -238,6 +332,7 @@ describe('AppInstallationsRepository retiredBackendKeysOf', function () {
       table.string('backend_key_thumbprint');
       table.text('icon_data_url');
       table.boolean('requires_approval');
+      table.text('changes');
       table.dateTime('created_at');
     });
     // Only the columns the lookup reads, so not a row the table's type would accept.
@@ -270,6 +365,7 @@ describe('AppInstallationsRepository retiredBackendKeysOf', function () {
     icon_data_url: null,
     source: 'update' as const,
     requires_approval: false,
+    changes: '[]',
     created_at: createdAt,
   });
 
@@ -359,5 +455,65 @@ describe('AppInstallationsRepository retiredBackendKeysOf', function () {
     await new AppInstallationsRepository(knex).retiredBackendKeysOf(manifest.id, 'identity');
 
     assert.deepEqual(returned, [2]);
+  });
+});
+
+describe('AppInstallationsRepository historyRows', function () {
+  let knex: Knex;
+
+  beforeEach(async function () {
+    knex = createKnex({ client: 'better-sqlite3', connection: ':memory:', useNullAsDefault: true });
+    await knex.schema.createTable('app_installation_manifests', (table) => {
+      for (const column of ['id', 'installation_id', 'source']) {
+        table.string(column);
+      }
+      table.boolean('requires_approval');
+      table.text('changes');
+      table.dateTime('created_at');
+    });
+    await knex.schema.createTable('actions', (table) => {
+      for (const column of ['id', 'resource_type', 'resource_id', 'event', 'actor_id']) {
+        table.string(column);
+      }
+      table.text('context');
+      table.dateTime('created_at');
+    });
+    await knex.schema.createTable('users', (table) => {
+      table.string('id');
+      table.string('name');
+    });
+  });
+
+  afterEach(async function () {
+    await knex.destroy();
+  });
+
+  it('keeps a manifest row whose changes no longer decode, without its changes', async function () {
+    const row = (id: string, changes: unknown[], minute: number) => ({
+      id,
+      installation_id: 'installation',
+      source: 'update',
+      requires_approval: true,
+      changes: JSON.stringify(changes),
+      created_at: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+    });
+    // Only the columns history reads, so not a row the table's type would accept.
+    await knex
+      .insert([
+        row('readable', [{ kind: 'scope', scope: 'post:read', change: 'added' }], 0),
+        // A scope the registry no longer has.
+        row('stale', [{ kind: 'scope', scope: 'post:publish', change: 'added' }], 1),
+      ])
+      .into('app_installation_manifests');
+
+    const { manifests } = await new AppInstallationsRepository(knex).historyRows('installation');
+
+    assert.deepEqual(
+      manifests.map(({ id, changes }) => [id, changes]),
+      [
+        ['readable', [{ kind: 'scope', scope: 'post:read', change: 'added' }]],
+        ['stale', []],
+      ],
+    );
   });
 });

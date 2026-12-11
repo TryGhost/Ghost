@@ -10,6 +10,7 @@ function createFrontendServicesHarness() {
   const customThemeSettings = { init: sinon.stub().resolves() };
   const themes = { init: sinon.stub().resolves() };
   const offers = { init: sinon.stub().resolves() };
+  const site = { adapterManager: {} };
   // Exercise the production orchestration without booting the services it starts.
   const initServicesForFrontend = loadBootFunction('initServicesForFrontend', {
     './server/services/route-settings': routeSettings,
@@ -20,13 +21,24 @@ function createFrontendServicesHarness() {
     './server/services/offers': offers,
   });
   return {
-    init: (): Promise<void> => initServicesForFrontend({ bootLogger: { metric: sinon.stub() } }),
+    init: (): Promise<void> =>
+      initServicesForFrontend({ bootLogger: { metric: sinon.stub() }, site }),
+    site,
+    linkRedirects,
     themes,
     offers,
   };
 }
 
 describe('Frontend services startup', function () {
+  it('passes the site dependencies to link redirection', async function () {
+    const boot = createFrontendServicesHarness();
+
+    await boot.init();
+
+    sinon.assert.calledOnceWithExactly(boot.linkRedirects.init, sinon.match.same(boot.site));
+  });
+
   it('initializes offers after themes and waits for it before the phase finishes', async function () {
     const boot = createFrontendServicesHarness();
     const ready = Promise.withResolvers<void>();

@@ -24,33 +24,37 @@ function templates(name: string) {
     .map((part) => part[0]!.toUpperCase() + part.slice(1))
     .join('')}Service`;
   return {
-    [`${SERVICES}/${name}/index.ts`]: `import { defineService } from '../../../kernel/define-service';
+    [`${SERVICES}/${name}/index.ts`]: `import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { ${className} } from './${name}-service';
 
-// Boot must initialize this root after any dependencies added below.
-export default defineService('${className}', () => {
-  // Require application instances here, so importing the root does no startup work.
+// Boot must initialize this root after any dependencies added below, passing it site.
+// Name what the root uses from the site dependencies boot passes, and hand the service
+// single values, never the object.
+export default defineService('${className}', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+  // Take config, like the logger, from the site dependencies: add 'config' to the Pick.
+  // Require other application instances here, so importing the root does no startup work.
   // Add only the dependencies this service needs, with matching implementation types:
   // const models = require('../../models');
   // const settingsCache = require('../../../shared/settings-cache');
-  // const config = require('../../../shared/config');
   // const DomainEvents = require('@tryghost/domain-events');
   // const tiers: typeof import('../tiers').default = require('../tiers').default;
   const service = new ${className}({
-    logging: require('@tryghost/logging'),
+    logging,
     // models, DomainEvents, tiers: tiers.service,
     // Keep settings live when they can change: getTitle: () => settingsCache.get('title'),
   });
 
-  // Complete required startup work before returning. If it can fail after acquiring
-  // resources, release those resources before rethrowing so init() can be retried.
+  // create stays synchronous. For startup work that must be awaited, or listeners and
+  // timers to release, pass { create, start, stop } instead. If construction can fail
+  // after acquiring resources, release them before rethrowing so init() can be retried.
   return service;
 });
 `,
     [`${SERVICES}/${name}/${name}-service.ts`]: `import type { GhostLogger } from '@tryghost/logging';
 
 // Import allowlisted libraries directly here; inject application instances from index.ts.
-// For example: import { getUnixTime } from '../../../kernel/clock';
+// For example: import { getUnixTime } from '#support/time';
 interface ${className}Deps {
   logging: GhostLogger;
 }
@@ -68,6 +72,7 @@ export class ${className} {
     [`${TESTS}/${name}/index.test.ts`]: `import assert from 'node:assert/strict';
 import { IncorrectUsageError } from '@tryghost/errors';
 import type serviceRoot from '../../../../../core/server/services/${name}';
+import type { SiteDependencies } from '../../../../../core/site-dependencies';
 
 // Match the root's CommonJS loading path so instanceof uses the same constructor.
 const { ${className} } = require('../../../../../core/server/services/${name}/${name}-service') as typeof import('../../../../../core/server/services/${name}/${name}-service');
@@ -93,14 +98,16 @@ describe('${className} root', function () {
   });
 
   it('requires initialization and retains one wired instance', async function () {
+    // Pass only what the root picks from the site dependencies.
+    const site = { logging: require('@tryghost/logging') as SiteDependencies['logging'] };
     assert.throws(() => root.service, IncorrectUsageError);
 
-    await Promise.all([root.init(), root.init()]);
+    await Promise.all([root.init(site), root.init(site)]);
     const service = root.service;
     assert.ok(service instanceof ${className});
-    assert.equal(service.logging, require('@tryghost/logging'));
+    assert.equal(service.logging, site.logging);
 
-    await root.init();
+    await root.init(site);
     assert.equal(root.service, service);
   });
 
@@ -120,13 +127,14 @@ export function bootLines(name: string) {
     : `${first}Service`;
   return [
     `const ${binding} = require('./server/services/${name}').default;`,
-    `await ${binding}.init();`,
+    `await ${binding}.init(site);`,
   ];
 }
 
 export function nextSteps(name: string) {
   return `Next steps:
   1. Implement the capability and inject its application dependencies in index.ts.
+     Take what bootstrap built, such as the logger, from the site dependencies.
   2. In ghost/core/boot.js, bind the root and await its init() in the right phase,
      after its dependencies are ready and before its consumers run:
 ${bootLines(name)
@@ -138,15 +146,15 @@ ${bootLines(name)
      initCore or initServicesForFrontend needs a stub in that phase's test.
   4. If the service owns listeners, timers or work to drain, acquire and release them
      in start and stop hooks, and register stop() with the server in boot.
-  5. Extend the root test. If the root declares extras, catalogue them in
-     ${legacyInventoryFile}.
+  5. Extend the root test with behaviour, dependency timing and failure or retry
+     coverage.
   6. Run pnpm nx run ghost:test:unit test/unit/server/services/${name}/index.test.ts,
      pnpm nx run ghost:test:unit test/unit/boot/ and pnpm check.
   7. Commit, then run pnpm gx services verify ${name}.
 `;
 }
 
-function formatSource(rootDir: string, file: string, source: string) {
+export function formatSource(rootDir: string, file: string, source: string) {
   return execFileSync(
     process.execPath,
     [FORMATTER, '--config', '.oxfmtrc.json', '--stdin-filepath', file],

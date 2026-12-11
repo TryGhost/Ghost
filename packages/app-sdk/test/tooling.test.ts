@@ -13,6 +13,7 @@ import {
   readSigningKeys,
   signAppManifest,
   signProject,
+  type ManifestSource,
 } from '../src/tooling/index.ts';
 import { SOURCE, git, makeProject, readAsGhost } from './helpers.ts';
 
@@ -386,6 +387,7 @@ describe('signing', () => {
       ...SOURCE,
       author: { ...SOURCE.author, url: 'https://example.com/' },
       surfaces: [{ type: 'admin_page', url: 'https://hello.example.com/' }],
+      scopes: [],
       manifest_url: MANIFEST_URL,
       identity_key: publicKeyOf(keys.identityKey),
       backend_key: keys.backendKey,
@@ -435,6 +437,54 @@ describe('signing', () => {
     expect(!result.success && result.errors.map((error) => error.path)).toEqual([
       'accent_color',
       'surfaces[0].url',
+    ]);
+  });
+
+  it('refuses a field or surface type Ghost would leave out, at any level', async () => {
+    const result = await signAppManifest(
+      {
+        ...SOURCE,
+        author: { ...SOURCE.author, avatar: '/me.png' },
+        surfaces: [
+          { type: 'post_sidebar', url: '/sidebar' },
+          { type: 'admin_page', url: '/', title: 'Hello' },
+        ],
+        min_ghost_verison: '7.4',
+        constructor: 'Object',
+      },
+      { manifestUrl: MANIFEST_URL, ...keys },
+    );
+    expect(!result.success && result.code).toBe('APP_MANIFEST_INVALID');
+    expect(!result.success && result.errors.map((error) => error.path)).toEqual([
+      'author.avatar',
+      'surfaces[0]',
+      'surfaces[1].title',
+      'min_ghost_verison',
+      'constructor',
+    ]);
+  });
+
+  it('signs optional_scopes, which Ghost reads once it has optional scopes, by the rules for scopes', async () => {
+    const signed = await signAppManifest(
+      { ...SOURCE, optional_scopes: ['post:edit'], min_ghost_version: '7.0' },
+      { manifestUrl: MANIFEST_URL, ...keys },
+    );
+    expect(signed.success && signed.warnings).toEqual([]);
+
+    const refused = await signAppManifest(
+      { ...SOURCE, optional_scopes: ['post:edit', 'post:publish', 'post:edit', 'post:*'] },
+      { manifestUrl: MANIFEST_URL, ...keys },
+    );
+    expect(!refused.success && refused.errors).toEqual([
+      {
+        path: 'optional_scopes[1]',
+        message: 'Expected a permission key Ghost knows, such as post:read',
+      },
+      {
+        path: 'optional_scopes[3]',
+        message: 'Expected a full permission key: wildcards are not allowed',
+      },
+      { path: 'optional_scopes[2]', message: 'Expected post:edit only once' },
     ]);
   });
 
@@ -523,5 +573,15 @@ describe('signing', () => {
       ...keys,
     });
     expect(result.success && result.manifest.manifest_url).toBe(MANIFEST_URL);
+  });
+});
+
+describe('the ghost-app.json type', () => {
+  // The SDK types scopes from the contracts' scope registry, so only its permission keys fit.
+  it('takes scopes as the scope registry names them', () => {
+    const scopes: ManifestSource['scopes'] = ['post:edit', 'post:browse', 'slug:generate'];
+    // @ts-expect-error Ghost has no such scope.
+    const unknown: ManifestSource['scopes'] = ['post:publish'];
+    expect([scopes, unknown]).toHaveLength(2);
   });
 });

@@ -1,4 +1,4 @@
-const _ = require('lodash');
+const cloneDeep = require('lodash/cloneDeep');
 const themeList = require('./list');
 const bridge = require('../../../bridge');
 const packageJSON = require('../../lib/package-json');
@@ -31,17 +31,18 @@ module.exports = function toJSON(name, themeErrors) {
     themeResult = packageJSON.filter(toFilter, settingsCache.get('active_theme'));
 
     if (themeErrors && themeErrors.warnings.length) {
-      themeResult[0].warnings = _.cloneDeep(themeErrors.warnings);
+      themeResult[0].warnings = cloneDeep(themeErrors.warnings);
     }
 
     if (themeErrors && themeErrors.errors.length) {
-      themeResult[0].errors = _.cloneDeep(themeErrors.errors);
+      themeResult[0].errors = cloneDeep(themeErrors.errors);
     }
   }
 
   // CASE: if you want a JSON response for a single theme, which is not active.
-  if (_.find(themeResult, { active: true }) && bridge.getActiveTheme()) {
-    _.find(themeResult, { active: true }).templates = bridge.getActiveTheme().customTemplates;
+  if (themeResult.find((theme) => theme.active === true) && bridge.getActiveTheme()) {
+    themeResult.find((theme) => theme.active === true).templates =
+      bridge.getActiveTheme().customTemplates;
   }
 
   return { themes: themeResult };

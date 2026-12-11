@@ -27,6 +27,7 @@ const serializeWebhook = createWebhookSerializer({
 const urlServiceUtils = require('../../utils/url-service-utils');
 const urlUtils = require('../../../core/shared/url-utils').default;
 const DomainEvents = require('@tryghost/domain-events');
+const mailService = require('../../../core/server/lib/mail/index');
 const { OfferRedemptionEvent } = require('../../../core/shared/events');
 const {
   anyContentVersion,
@@ -42,9 +43,20 @@ const {
 } = matchers;
 const settingsHelpers = require('../../../core/server/services/settings-helpers');
 const sinon = require('sinon');
+const { API_VERSION } = require('../../../core/server/services/stripe/stripe-api');
 
 let membersAgent;
 let adminAgent;
+
+/**
+ * Metadata as Stripe stores it: every value is a string, and a key set to nothing isn't kept, so
+ * an attribution without an id, such as a URL, has no `attribution_id`.
+ */
+function stripeMetadata(values) {
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== null && value !== undefined),
+  );
+}
 
 /**
  * Each span recorded under `name`, as its outcome, the type of its error when it failed, and its
@@ -60,6 +72,15 @@ function spansOf(metrics, name) {
 
 function createStripeID(prefix) {
   return `${prefix}_${crypto.randomBytes(16).toString('hex')}`;
+}
+
+function stripeEventPayload(fields) {
+  return JSON.stringify({
+    id: createStripeID('evt'),
+    created: Math.floor(Date.now() / 1000),
+    api_version: API_VERSION,
+    ...fields,
+  });
 }
 
 async function getPaidProduct() {
@@ -308,6 +329,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       // Create a new customer in Stripe
@@ -357,7 +379,7 @@ describe('Members API', function () {
       });
 
       // Send the webhook call to announce the cancelation
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'customer.subscription.updated',
         data: {
           object: subscription,
@@ -496,6 +518,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -511,7 +534,7 @@ describe('Members API', function () {
       await createMemberFromStripe();
 
       const sendSubscriptionUpdated = async () => {
-        const payload = JSON.stringify({
+        const payload = stripeEventPayload({
           type: 'customer.subscription.updated',
           data: {
             object: subscription,
@@ -606,6 +629,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(subscription, buildSubscription(first_subscription_id, 'item_first'));
@@ -635,7 +659,7 @@ describe('Members API', function () {
         cancel_at_period_end: true,
       });
 
-      const payload = JSON.stringify({
+      const payload = stripeEventPayload({
         type: 'customer.subscription.updated',
         data: {
           object: secondSubscription,
@@ -735,6 +759,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -765,7 +790,7 @@ describe('Members API', function () {
         current_period_end: renewedPeriodEnd,
       });
 
-      const payload = JSON.stringify({
+      const payload = stripeEventPayload({
         type: 'customer.subscription.updated',
         data: {
           object: subscription,
@@ -839,6 +864,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       // Create a new customer in Stripe
@@ -888,7 +914,7 @@ describe('Members API', function () {
       });
 
       // Send the webhook call to announce the cancelation
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'customer.subscription.deleted',
         data: {
           object: subscription,
@@ -1075,6 +1101,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       // Create a new customer in Stripe
@@ -1104,7 +1131,7 @@ describe('Members API', function () {
       });
 
       // Send the webhook call to announce the cancelation
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'customer.subscription.updated',
         data: {
           object: subscription,
@@ -1208,6 +1235,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
     });
 
@@ -1236,10 +1264,12 @@ describe('Members API', function () {
         assert.equal(body.members.length, 0, 'A member already existed');
       }
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -1327,6 +1357,111 @@ describe('Members API', function () {
       });
     });
 
+    it('Sends the signup email to the member’s own address when the customer’s address differs in accents', async function () {
+      // MySQL's default collation finds this member for the customer's spelling, another mailbox
+      await adminAgent
+        .post('/members/')
+        .body({ members: [{ email: 'checkout-accent-owner@email.com' }] })
+        .expectStatus(201);
+
+      const accentSubscription = { ...subscription, id: 'sub_accent', customer: 'cus_accent' };
+      subscriptionOverrides.sub_accent = accentSubscription;
+      set(customer, {
+        id: 'cus_accent',
+        name: 'Test Member',
+        email: 'checkout-accent-ownér@email.com',
+        subscriptions: { type: 'list', data: [accentSubscription] },
+      });
+
+      const webhookPayload = stripeEventPayload({
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
+            mode: 'subscription',
+            customer: customer.id,
+            subscription: accentSubscription.id,
+            metadata: {},
+          },
+        },
+      });
+
+      await membersAgent
+        .post('/webhooks/stripe/')
+        .body(webhookPayload)
+        .header('content-type', 'application/json')
+        .header(
+          'stripe-signature',
+          stripe.webhooks.generateTestHeaderString({
+            payload: webhookPayload,
+            secret: process.env.WEBHOOK_SECRET,
+          }),
+        )
+        .expectStatus(200);
+      await DomainEvents.allSettled();
+
+      await mockManager.assert.sentEmailEventually({
+        subject: '🙌 Thank you for signing up to Ghost!',
+        to: 'checkout-accent-owner@email.com',
+      });
+      // mockMail spies on the mailer's sendMail
+      const signupEmails = mailService.GhostMailer.prototype.sendMail
+        .getCalls()
+        .map((call) => call.args[0])
+        .filter((email) => /Thank you for signing up/.test(email.subject));
+      assert.deepEqual(
+        signupEmails.map((email) => email.to),
+        ['checkout-accent-owner@email.com'],
+      );
+    });
+
+    it('Links the subscription to the member whose email the customer’s has with spaces around it', async function () {
+      const owner = await models.Member.add({
+        email: 'checkout-padded@email.com',
+        email_disabled: false,
+      });
+
+      const paddedSubscription = { ...subscription, id: 'sub_padded', customer: 'cus_padded' };
+      subscriptionOverrides.sub_padded = paddedSubscription;
+      set(customer, {
+        id: 'cus_padded',
+        name: 'Test Member',
+        email: '\u2003checkout-padded@email.com',
+        subscriptions: { type: 'list', data: [paddedSubscription] },
+      });
+
+      const webhookPayload = stripeEventPayload({
+        type: 'checkout.session.completed',
+        data: {
+          object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
+            mode: 'subscription',
+            customer: customer.id,
+            subscription: paddedSubscription.id,
+            metadata: {},
+          },
+        },
+      });
+
+      await membersAgent
+        .post('/webhooks/stripe/')
+        .body(webhookPayload)
+        .header('content-type', 'application/json')
+        .header(
+          'stripe-signature',
+          stripe.webhooks.generateTestHeaderString({
+            payload: webhookPayload,
+            secret: process.env.WEBHOOK_SECRET,
+          }),
+        )
+        .expectStatus(200);
+
+      const member = await models.Member.findOne({ id: owner.id }, { require: true });
+      assert.equal(member.get('status'), 'paid');
+    });
+
     it('Will create a member with default newsletter subscriptions', async function () {
       set(customer, {
         id: 'cus_123',
@@ -1346,10 +1481,12 @@ describe('Members API', function () {
         assert.equal(body.members.length, 0, 'A member already existed');
       }
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -1399,10 +1536,12 @@ describe('Members API', function () {
         assert.equal(body.members.length, 0, 'A member already existed');
       }
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -1470,6 +1609,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 365,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -1482,10 +1622,12 @@ describe('Members API', function () {
         },
       });
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -1561,6 +1703,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -1627,6 +1770,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       // Register the comp subscription in overrides so the DELETE and GET handlers can find it
@@ -1647,6 +1791,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       // Update shared objects for the paid subscription
@@ -1663,10 +1808,12 @@ describe('Members API', function () {
       });
 
       // Send checkout.session.completed webhook
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: compCustomerId,
             subscription: paidSubscriptionId,
@@ -1714,6 +1861,9 @@ describe('Members API', function () {
         name: 'Comp Tier',
         slug: 'comp-tier-test',
         type: 'paid',
+        currency: 'usd',
+        monthly_price: 500,
+        yearly_price: 5000,
       });
 
       const compCustomerId = createStripeID('cust');
@@ -1782,6 +1932,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       set(subscription, paidSubscription);
@@ -1797,10 +1948,12 @@ describe('Members API', function () {
       });
 
       // Send checkout.session.completed webhook
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: compCustomerId,
             subscription: paidSubscriptionId,
@@ -1847,6 +2000,9 @@ describe('Members API', function () {
         name: 'Comp Tier Cancel',
         slug: 'comp-tier-cancel-test',
         type: 'paid',
+        currency: 'usd',
+        monthly_price: 500,
+        yearly_price: 5000,
       });
 
       const compCustomerId = createStripeID('cust');
@@ -1911,6 +2067,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       set(subscription, paidSubscription);
@@ -1926,10 +2083,12 @@ describe('Members API', function () {
       });
 
       // Send checkout.session.completed webhook to upgrade to paid
-      let webhookPayload = JSON.stringify({
+      let webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: compCustomerId,
             subscription: paidSubscriptionId,
@@ -1966,7 +2125,7 @@ describe('Members API', function () {
         },
       });
 
-      webhookPayload = JSON.stringify({
+      webhookPayload = stripeEventPayload({
         type: 'customer.subscription.deleted',
         data: {
           object: subscription,
@@ -2081,6 +2240,7 @@ describe('Members API', function () {
           start_date: beforeNow / 1000,
           current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
           cancel_at_period_end: false,
+          canceled_at: null,
         };
 
         set(subscription, paidSubscription);
@@ -2091,10 +2251,12 @@ describe('Members API', function () {
           subscriptions: { type: 'list', data: [paidSubscription] },
         });
 
-        const webhookPayload = JSON.stringify({
+        const webhookPayload = stripeEventPayload({
           type: 'checkout.session.completed',
           data: {
             object: {
+              id: createStripeID('cs'),
+              created: Math.floor(Date.now() / 1000),
               mode: 'subscription',
               customer: customerId,
               subscription: subscriptionId,
@@ -2254,6 +2416,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -2303,6 +2466,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       // Define the paid subscription
@@ -2335,13 +2499,14 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       // Register it so GET can find it
       subscriptionOverrides[paidSubscriptionId] = paidSubscription;
 
       // Send customer.subscription.created webhook for the paid subscription
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'customer.subscription.created',
         data: {
           object: paidSubscription,
@@ -2383,6 +2548,9 @@ describe('Members API', function () {
         name: 'Comp Tier Sub Event',
         slug: 'comp-tier-sub-event',
         type: 'paid',
+        currency: 'usd',
+        monthly_price: 500,
+        yearly_price: 5000,
       });
 
       const paidCustomerId = createStripeID('cust');
@@ -2451,6 +2619,7 @@ describe('Members API', function () {
         start_date: Date.now() / 1000,
         current_period_end: Date.now() / 1000 + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       };
 
       // Set up shared mocks
@@ -2470,10 +2639,12 @@ describe('Members API', function () {
 
       // First link the customer to the member via a checkout webhook
       // (subscription events alone don't create the stripe customer link)
-      const checkoutPayload = JSON.stringify({
+      const checkoutPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: paidCustomerId,
             subscription: paidSubscriptionId,
@@ -2602,6 +2773,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
         metadata: {},
       });
 
@@ -2615,10 +2787,12 @@ describe('Members API', function () {
         },
       });
 
-      let webhookPayload = JSON.stringify({
+      let webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -2658,7 +2832,7 @@ describe('Members API', function () {
           Math.floor(beforeNow / 1000) * 1000 + 60 * 60 * 24 * 31 * 1000,
         ),
         mrr: assert_mrr,
-        offer_id: offer_id,
+        offer_id,
       });
 
       // Check whether the offer attribute is passed correctly in the response when fetching a single member
@@ -2681,7 +2855,7 @@ describe('Members API', function () {
       });
 
       // Send the webhook call to announce the cancelation
-      webhookPayload = JSON.stringify({
+      webhookPayload = stripeEventPayload({
         type: 'customer.subscription.updated',
         data: {
           object: subscription,
@@ -2722,7 +2896,7 @@ describe('Members API', function () {
         plan_interval: interval,
         plan_currency: 'usd',
         mrr: 0,
-        offer_id: offer_id,
+        offer_id,
       });
 
       await assertMemberEvents({
@@ -3002,6 +3176,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -3014,10 +3189,12 @@ describe('Members API', function () {
         },
       });
 
-      let webhookPayload = JSON.stringify({
+      let webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -3081,7 +3258,7 @@ describe('Members API', function () {
       });
 
       // Send the webhook call to announce the cancelation
-      webhookPayload = JSON.stringify({
+      webhookPayload = stripeEventPayload({
         type: 'customer.subscription.updated',
         data: {
           object: subscription,
@@ -3207,6 +3384,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
 
       set(customer, {
@@ -3219,10 +3397,12 @@ describe('Members API', function () {
         },
       });
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -3392,8 +3572,9 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
         metadata: attribution
-          ? {
+          ? stripeMetadata({
               attribution_id: attribution.id,
               attribution_url: attribution.url,
               attribution_type: attribution.type,
@@ -3405,7 +3586,7 @@ describe('Members API', function () {
               utm_campaign: attribution.utmCampaign,
               utm_term: attribution.utmTerm,
               utm_content: attribution.utmContent,
-            }
+            })
           : {},
       });
 
@@ -3419,15 +3600,17 @@ describe('Members API', function () {
         },
       });
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
             metadata: attribution
-              ? {
+              ? stripeMetadata({
                   attribution_id: attribution.id,
                   attribution_url: attribution.url,
                   attribution_type: attribution.type,
@@ -3439,7 +3622,7 @@ describe('Members API', function () {
                   utm_campaign: attribution.utmCampaign,
                   utm_term: attribution.utmTerm,
                   utm_content: attribution.utmContent,
-                }
+                })
               : {},
           },
         },
@@ -3779,12 +3962,13 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
-        metadata: {
+        canceled_at: null,
+        metadata: stripeMetadata({
           // set the attribution on the subscription
           attribution_id: attribution.id,
           attribution_url: attribution.url,
           attribution_type: attribution.type,
-        },
+        }),
       });
 
       set(customer, {
@@ -3811,7 +3995,7 @@ describe('Members API', function () {
         .expectStatus(201);
       let member = res.body.members[0];
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'customer.subscription.created',
         data: {
           object: subscription,
@@ -3892,11 +4076,12 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
-        metadata: {
+        canceled_at: null,
+        metadata: stripeMetadata({
           attribution_id: attribution.id,
           attribution_url: attribution.url,
           attribution_type: attribution.type,
-        },
+        }),
       });
 
       set(customer, {
@@ -3909,10 +4094,12 @@ describe('Members API', function () {
         },
       });
 
-      const webhookPayload = JSON.stringify({
+      const webhookPayload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -4021,11 +4208,13 @@ describe('Members API', function () {
           customer: customerId,
           status: 'incomplete',
           cancel_at_period_end: false,
+          canceled_at: null,
           start_date: beforeNow / 1000,
           current_period_end: beforeNow / 1000 + 86400 * 31,
           items: {
             data: [
               {
+                id: 'si_123',
                 price: {
                   id: 'price_123',
                   product: 'product_123',
@@ -4050,7 +4239,7 @@ describe('Members API', function () {
       });
 
       async function deliver(type, object = subscription) {
-        const payload = JSON.stringify({ type, api_version: '2020-08-27', data: { object } });
+        const payload = stripeEventPayload({ type, data: { object } });
         const signature = stripe.webhooks.generateTestHeaderString({
           payload,
           secret: process.env.WEBHOOK_SECRET,
@@ -4144,6 +4333,7 @@ describe('Members API', function () {
         const checkout = {
           id: createStripeID('cs'),
           object: 'checkout.session',
+          created: Math.floor(Date.now() / 1000),
           mode: 'subscription',
           customer: customer.id,
           subscription: subscription.id,
@@ -4321,6 +4511,7 @@ describe('Members API', function () {
           const checkout = {
             id: createStripeID('cs'),
             object: 'checkout.session',
+            created: Math.floor(Date.now() / 1000),
             mode: 'subscription',
             customer: customer.id,
             subscription: subscription.id,
@@ -4397,6 +4588,7 @@ describe('Members API', function () {
         start_date: beforeNow / 1000,
         current_period_end: Math.floor(beforeNow / 1000) + 60 * 60 * 24 * 31,
         cancel_at_period_end: false,
+        canceled_at: null,
       });
     });
 
@@ -4460,6 +4652,7 @@ describe('Members API', function () {
     ) {
       const walletMethod = wallet && {
         id: 'pm_wallet',
+        billing_details: { name: null },
         card: {
           brand: 'visa',
           last4: '4242',
@@ -4484,10 +4677,11 @@ describe('Members API', function () {
           ],
         },
       });
-      const payload = JSON.stringify({
+      const payload = stripeEventPayload({
         type: 'checkout.session.completed',
         data: {
           object: {
+            id: createStripeID('cs'),
             mode: 'subscription',
             created,
             customer: customer.id,
@@ -4550,6 +4744,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
+          result: 'handled',
           member: 'new',
           shipping: 'saved',
           phone: 'saved',
@@ -4557,6 +4753,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
+          result: 'handled',
           member: 'new',
           shipping: 'refused',
           phone: 'none',
@@ -4564,6 +4762,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
+          result: 'handled',
           member: 'new',
           shipping: 'none',
           phone: 'none',
@@ -4588,6 +4788,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
+          result: 'handled',
           member: 'new',
           shipping: 'partly_saved',
           phone: 'no_destination',
@@ -4618,6 +4820,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
+          result: 'handled',
           member: 'unverified',
           shipping: 'saved',
           phone: 'none',
@@ -4625,6 +4829,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'metadata',
+          result: 'handled',
           member: 'signed_in',
           shipping: 'saved',
           phone: 'none',
@@ -4649,6 +4855,8 @@ describe('Members API', function () {
         {
           outcome: 'success',
           type: 'subscription',
+          signup: 'none',
+          result: 'handled',
           member: 'new',
           shipping: 'failed',
           phone: 'failed',
@@ -4670,14 +4878,26 @@ describe('Members API', function () {
           outcome: 'failure',
           error: 'Error',
           type: 'subscription',
+          signup: 'none',
           member: 'new',
           shipping: 'none',
           phone: 'none',
+          result: 'failed',
+          reason: 'unclassified',
+          owner: 'ghost',
         },
       ]);
-      assert.deepEqual(spansOf(metrics, 'stripe.webhook'), [
-        { outcome: 'failure', error: 'Error', type: 'checkout.session.completed' },
-      ]);
+      const [webhookSpan, ...otherWebhookSpans] = spansOf(metrics, 'stripe.webhook');
+      assert.deepEqual(otherWebhookSpans, []);
+      assertObjectMatches(webhookSpan, {
+        outcome: 'failure',
+        error: 'Error',
+        type: 'checkout.session.completed',
+        kind: 'subscription_checkout',
+        result: 'failed',
+        reason: 'unclassified',
+        owner: 'ghost',
+      });
     });
 
     // How often a wallet's number needs a country to be read, whether the checkout knew one, and

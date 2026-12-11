@@ -327,7 +327,7 @@ export async function pasteFiles(page, files) {
 
     await page.evaluate(async (clipboardData) => {
         document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: clipboardData,
+            clipboardData,
             bubbles: true,
             cancelable: true
         }));
@@ -345,7 +345,7 @@ export async function pasteFilesWithText(page, files, text = {}) {
         });
 
         document.activeElement.dispatchEvent(new ClipboardEvent('paste', {
-            clipboardData: clipboardData,
+            clipboardData,
             bubbles: true,
             cancelable: true
         }));
@@ -386,7 +386,7 @@ export async function dragMouse(
         toY += toBoundingBox.height;
     }
 
-    await page.mouse.move(toX, toY, {steps: steps});
+    await page.mouse.move(toX, toY, {steps});
 
     if (hover > 0) {
         await page.waitForTimeout(hover);

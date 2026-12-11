@@ -3,11 +3,12 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import type { Knex } from 'knex';
-import { createAuth } from '../../../../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../../../../shared/better-auth/create-auth';
 import {
   BODY_SIZE_LIMIT,
   betterAuthRouter,
 } from '../../../../../../core/server/web/api/endpoints/admin/better-auth';
+import { coreAuthDeps } from '../../../../../utils/better-auth-deps';
 
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
 
@@ -18,6 +19,8 @@ function buildAuth() {
     secret: 'a'.repeat(64),
     sessionMaxAgeMs: 15552000000,
     urlUtils: {
+      getSiteUrl: () => 'http://localhost/',
+      getAdminUrl: () => undefined,
       getAdminOrigin: () => 'http://localhost',
       getSubdir: () => '',
       isSSL: () => false,
@@ -38,6 +41,8 @@ function buildAuth() {
     isEmailMfaRequired: () => false,
     sendDeviceVerificationCode: async () => {},
     getRequestOrigin: (headers) => headers.get('origin'),
+    apps: false,
+    ...coreAuthDeps,
   });
 }
 

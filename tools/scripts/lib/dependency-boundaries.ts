@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { findPackageJSON } from 'node:module';
 import path from 'node:path';
 import type { ICruiseResult, IViolation } from 'dependency-cruiser';
@@ -12,26 +12,45 @@ import {
 
 export const knownViolationsFile = '.dependency-cruiser-known-violations.json';
 const servicePrefix = `${servicesRoot}/`;
-const knownViolationSchema = z.strictObject({
-  rule: z.enum([
-    'service-dependencies',
-    'service-own-root',
-    'service-unresolved',
-    'specialist-dependencies',
-  ]),
-  from: z.string().startsWith(servicePrefix),
-  to: z.string().min(1),
-});
+// The rules a legacy service may defer or list as known violations. Every
+// other rule, such as the framework rules, gates every file.
+const serviceRules = z.enum([
+  'service-dependencies',
+  'service-own-root',
+  'service-unresolved',
+  'specialist-dependencies',
+]);
+// Known violations are a legacy service's dependencies, or a Core file that
+// reads an instance through the legacy registry, recorded against the accessor
+// it imports.
+const knownViolationSchema = z.union([
+  z.strictObject({
+    rule: serviceRules,
+    from: z.string().startsWith(servicePrefix),
+    to: z.string().min(1),
+  }),
+  z.strictObject({
+    rule: z.literal('legacy-registry-accessors'),
+    from: z.string().startsWith('ghost/core/'),
+    // An accessor, never the module that registers.
+    to: z.string().regex(/^ghost\/core\/legacy-registry\/(?!index\.ts$)[^/]+\.ts$/),
+  }),
+]);
 type KnownViolation = z.infer<typeof knownViolationSchema>;
 type LegacyServices = Map<string, LegacyService>;
 
+const isServiceRule = (rule: string) => serviceRules.safeParse(rule).success;
 const serviceName = (file: string) => file.slice(servicePrefix.length).split('/')[0]!;
 // Some legacy services change too often for a file-level list to hold: it would
 // go stale between a pull request opening and merging. Their inventory entry
-// says `dependencyChecks: deferred`. Their findings stay in reports but neither
-// fail lint nor appear in the known-violations file.
-const isDeferred = (file: string, legacy: LegacyServices) =>
-  file.startsWith(servicePrefix) && legacy.get(serviceName(file))?.deferred === true;
+// says `dependencyChecks: deferred`. Their findings under the service rules stay
+// in reports but neither fail lint nor appear in the known-violations file.
+// Transitional: exists until all services can gate their dependency checks.
+// Delete when no service has `dependencyChecks: deferred`.
+const isDeferred = (rule: string, file: string, legacy: LegacyServices) =>
+  isServiceRule(rule) &&
+  file.startsWith(servicePrefix) &&
+  legacy.get(serviceName(file))?.deferred === true;
 
 // External package locations vary between pnpm stores and CI. Keep their exact
 // import specifier (including subpaths); local and workspace targets stay resolved
@@ -50,8 +69,9 @@ export function dependencyIdentity(violation: IViolation) {
 const key = ({ rule, from, to }: { rule: string; from: string; to: string }) =>
   JSON.stringify([rule, from, to]);
 
-// Only a legacy service can have known violations. A service that is not
-// listed in the legacy service inventory is checked from its first commit.
+// Only a legacy service can have known violations of the service rules. A
+// service that is not listed in the legacy service inventory is checked from
+// its first commit.
 export function readKnownViolations(
   repository: string,
   legacy: LegacyServices = readLegacyServices(repository),
@@ -61,12 +81,12 @@ export function readKnownViolations(
     .parse(JSON.parse(readFileSync(path.join(repository, knownViolationsFile), 'utf8')));
   const seen = new Set<string>();
   for (const item of known) {
-    if (isDeferred(item.from, legacy)) {
+    if (isDeferred(item.rule, item.from, legacy)) {
       throw new Error(
         `${knownViolationsFile}: ${item.from} belongs to a service with deferred enforcement. Remove the entry.`,
       );
     }
-    if (!legacy.has(serviceName(item.from))) {
+    if (isServiceRule(item.rule) && !legacy.has(serviceName(item.from))) {
       throw new Error(
         `${knownViolationsFile}: ${item.from} does not belong to a legacy service. Remove the entry.`,
       );
@@ -88,30 +108,48 @@ export function compareKnownViolations(
 ) {
   const current = new Set(graph.summary.violations.map((item) => key(dependencyIdentity(item))));
   const accepted = new Set(known.map(key));
-  const deferred = graph.summary.violations.filter((item) => isDeferred(item.from, legacy));
+  const deferred = graph.summary.violations.filter((item) =>
+    isDeferred(item.rule.name, item.from, legacy),
+  );
   return {
     newViolations: graph.summary.violations.filter(
-      (item) => !isDeferred(item.from, legacy) && !accepted.has(key(dependencyIdentity(item))),
+      (item) => !deferred.includes(item) && !accepted.has(key(dependencyIdentity(item))),
     ),
     stale: known.filter((item) => !current.has(key(item))),
     deferred,
   };
 }
 
-// The scan treats a JavaScript file beside a TypeScript file of the same name as
-// build output: it skips the JavaScript and reads the TypeScript. Node loads the
-// JavaScript, so a committed one would run without being checked. Build output
-// is never committed, so every tracked pair is an error. Outside a Git
-// repository nothing is committed and there is nothing to report. Any other
-// Git failure stops the check, so it cannot pass without having looked.
+// In the roots Ghost compiles in place, the scan skips a JavaScript file beside
+// a TypeScript file of the same name as build output (sourceExclusions()), so a
+// committed one would run without being checked. In framework the scan reads
+// such a JavaScript file, but an import of the .js resolves to the TypeScript,
+// so the graph links the importer to a file Node does not load. Build output is
+// never committed, so every tracked pair in these roots is an error.
+// Outside a Git repository nothing is committed and there is nothing to
+// report. Any other Git failure stops the check, so it cannot pass without
+// having looked.
 export function committedBuildOutput(repository: string) {
-  const result = spawnSync('git', ['ls-files', '-z', '--', 'ghost/core'], {
-    cwd: repository,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    // Git's messages are matched below, so keep them untranslated.
-    env: { ...process.env, LC_ALL: 'C' },
-  });
+  const result = spawnSync(
+    'git',
+    [
+      'ls-files',
+      '-z',
+      '--',
+      'ghost/core',
+      'ghost/bootstrap',
+      'ghost/shared',
+      'ghost/bin',
+      'framework',
+    ],
+    {
+      cwd: repository,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      // Git's messages are matched below, so keep them untranslated.
+      env: { ...process.env, LC_ALL: 'C' },
+    },
+  );
   if (result.error) {
     throw new Error(`Could not list tracked files: ${result.error.message}`);
   }
@@ -135,6 +173,94 @@ export function committedBuildOutput(repository: string) {
     const source = sources.find((candidate) => tracked.has(candidate));
     return source ? [{ file, source }] : [];
   });
+}
+
+// Every folder in ghost/shared/ is a shared module, and its index.ts is the
+// entry file the shape rule checks. A folder without one, such as one holding
+// only a README, or with a directory of that name, would escape that rule.
+export function sharedModulesWithoutEntry(repository: string) {
+  const shared = path.join(repository, 'ghost/shared');
+  if (!existsSync(shared)) {
+    return [];
+  }
+  // A symlinked folder is not a module: sharedModuleSymlinks rejects it.
+  return readdirSync(shared, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `ghost/shared/${entry.name}`)
+    .filter(
+      (folder) =>
+        !statSync(path.join(repository, folder, 'index.ts'), { throwIfNoEntry: false })?.isFile(),
+    )
+    .sort();
+}
+
+// The scan records a file under its real path, so a file reached through a
+// symlink in ghost/shared/, such as a linked module folder or a linked
+// index.ts, would be checked as code outside it. Nothing there may be a link.
+export function sharedModuleSymlinks(repository: string) {
+  const shared = path.join(repository, 'ghost/shared');
+  if (!existsSync(shared)) {
+    return [];
+  }
+  // A recursive listing does not follow links, so it reports each one.
+  return readdirSync(shared, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isSymbolicLink())
+    .map((entry) =>
+      path.relative(repository, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'),
+    )
+    .sort();
+}
+
+// Runtime imports in ghost/shared/ must not form a cycle; a type-only import,
+// and any import in a declaration file, runs nothing. Each group of files that
+// reach each other through runtime imports is one cycle, found as a strongly
+// connected component (Tarjan).
+const typeOnly = new Set(['type-only', 'type-import']);
+export function sharedRuntimeCycles(graph: ICruiseResult) {
+  const inShared = (file: string) =>
+    file.startsWith('ghost/shared/') && !/\.d\.[cm]?ts$/.test(file);
+  const imports = new Map(
+    graph.modules
+      .filter(({ source }) => inShared(source))
+      .map(({ source, dependencies }) => [
+        source,
+        dependencies
+          .filter(
+            ({ resolved, dependencyTypes }) =>
+              inShared(resolved) && !dependencyTypes.some((type) => typeOnly.has(type)),
+          )
+          .map(({ resolved }) => resolved),
+      ]),
+  );
+  const order = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const cycles: string[][] = [];
+  const visit = (file: string) => {
+    order.set(file, order.size);
+    low.set(file, order.get(file)!);
+    stack.push(file);
+    for (const next of imports.get(file) ?? []) {
+      if (!order.has(next)) {
+        visit(next);
+        low.set(file, Math.min(low.get(file)!, low.get(next)!));
+      } else if (stack.includes(next)) {
+        low.set(file, Math.min(low.get(file)!, order.get(next)!));
+      }
+    }
+    if (low.get(file) === order.get(file)) {
+      const group = stack.splice(stack.indexOf(file));
+      if (group.length > 1 || imports.get(file)!.includes(file)) {
+        cycles.push(group.sort());
+      }
+    }
+  };
+  for (const file of imports.keys()) {
+    if (!order.has(file)) {
+      visit(file);
+    }
+  }
+  return cycles.sort();
 }
 
 // dependency-cruiser loads the `typescript` package only if it can find it, and
@@ -184,7 +310,19 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     process.execPath,
     [
       cli,
-      ...(files.length ? files : ['ghost/core', 'apps']),
+      // A checkout without one of the optional roots, such as a test fixture,
+      // has none to scan. Scanning a root directly also covers files nothing
+      // in Core or the apps imports yet, such as framework tests and the
+      // ghost/bin tools.
+      ...(files.length
+        ? files
+        : [
+            'ghost/core',
+            'clients',
+            ...['ghost/bootstrap', 'ghost/shared', 'ghost/bin', 'framework', 'contracts'].filter(
+              (root) => existsSync(path.join(repository, root)),
+            ),
+          ]),
       '--config',
       '.dependency-cruiser.cjs',
       '--output-type',
@@ -224,5 +362,8 @@ export function readDependencyBoundaries(repository: string, files: string[] = [
     ...comparison,
     stale: files.length ? [] : comparison.stale,
     buildOutput: committedBuildOutput(repository),
+    missingEntries: sharedModulesWithoutEntry(repository),
+    symlinks: sharedModuleSymlinks(repository),
+    cycles: sharedRuntimeCycles(graph),
   };
 }

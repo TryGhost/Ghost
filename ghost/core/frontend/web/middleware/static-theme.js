@@ -2,7 +2,12 @@ const path = require('path');
 const config = require('../../../shared/config');
 const themeEngine = require('../../services/theme-engine');
 const express = require('../../../shared/express');
-const AASA_PATH = '/.well-known/apple-app-site-association';
+
+// Extensionless files fetched from fixed paths, served with an explicit Content-Type
+const EXTENSIONLESS_FILES = new Map([
+  ['/.well-known/apple-app-site-association', 'application/json'],
+  ['/.well-known/apple-developer-merchantid-domain-association', 'text/plain'],
+]);
 
 const DENIED_FILE_TYPES = ['.hbs', '.md', '.json', '.lock', '.log'];
 const DENIED_FILES = ['gulpfile.js', 'gruntfile.js'];
@@ -107,10 +112,11 @@ function forwardToExpressStatic(req, res, next, options = {}) {
 
 function staticTheme() {
   return function denyStatic(req, res, next) {
-    if (req.path === AASA_PATH) {
+    const contentType = EXTENSIONLESS_FILES.get(req.path);
+    if (contentType) {
       return forwardToExpressStatic(req, res, next, {
         setHeaders(response) {
-          response.setHeader('Content-Type', 'application/json');
+          response.setHeader('Content-Type', contentType);
         },
       });
     }

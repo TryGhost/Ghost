@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { snakeKeys } from '../../lib/case-keys';
+import { snakeKeys } from '#support/objects';
 import { GiftLink } from './models';
 
 const GiftLinkResource = z.object({

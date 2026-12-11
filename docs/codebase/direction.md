@@ -34,6 +34,8 @@ TypeScript and validate runtime boundaries with Zod.
 | Runtime boundaries   | Validate unknown data with Zod                       | Exploring        |
 | Server dependencies  | Inject stateful dependencies                         | Exploring        |
 | Data access          | Bookshelf to services, repositories, and Knex        | Exploring        |
+| Server structure     | Technical layers to product domains                  | Exploring        |
+| Framework code       | Separate framework code from application code        | Exploring        |
 | Server state         | Interchangeable, stateless instances                 | Active migration |
 | Repository layout    | Consolidate related projects into the monorepo       | Active migration |
 | Development patterns | Establish golden paths for recurring work            | Exploring        |
@@ -56,6 +58,29 @@ that every migration path is settled:
   use. Wiring moves toward the edge; this does not require a DI framework or
   prohibit ordinary imports. The [dependency rules](../practices/dependencies.md)
   say which imports are allowed.
+- **Organize by domain:** business logic should be grouped by the part of
+  the product it serves, such as members, newsletters or payments, rather than
+  by technical layer. A domain's services, data access, routes, jobs and tests
+  live together, it has one owning team, and other code uses it only through a
+  small public surface. Shared capabilities and framework code are not
+  domains. The list of domains, their layout and the rules between them are
+  not decided yet, and no domain folder exists. Until they are, put new
+  server code in the existing locations, placing service roots as the
+  [services guide](../../ghost/core/server/services/README.md) describes, and
+  do not invent other new ways of splitting a feature by layer.
+- **Separate application and framework code:** framework code provides
+  mechanisms with no knowledge of Ghost's product, such as loading
+  configuration, dispatching events, running jobs or constructing a logger.
+  It lives in [`framework/`](../../framework/README.md). Server application
+  code, including Ghost's configuration and the decisions about how Ghost is
+  put together, lives in `ghost/`. Application code may depend on framework code;
+  framework code must not depend on application code. Code used in many places
+  is not framework code for that reason alone: when in doubt, keep it in the
+  application. `framework/` is experimental for now. Its packages, rules and
+  APIs may change without notice, so build product features on Ghost's
+  existing services unless a framework package already covers what you need. The
+  [application layers guide](application-layers.md) describes how framework,
+  bootstrap, shared modules and domains fit together.
 - **Type safety:** TypeScript is the language direction and Zod is the runtime
   boundary direction. Exact schema ownership and sharing patterns still need
   golden paths where the codebase has no established answer.
@@ -75,9 +100,9 @@ that every migration path is settled:
 
 ### Build Admin features in React
 
-Build new Admin UI in [`apps/admin/`](../../apps/admin/) with
+Build new Admin UI in [`clients/admin/`](../../clients/admin/) with
 `admin-x-framework` for API access and Shade for UI. The
-[Admin README](../../apps/admin/README.md) describes the current integration.
+[Admin README](../../clients/admin/README.md) describes the current integration.
 
 ### Use TypeScript
 
@@ -183,6 +208,14 @@ Check the [Node.js compatibility table](../reference/node-compatibility.md)
 instead of inferring support from the version installed locally.
 
 ## Working in transitional code
+
+Use **legacy** for code that exists until legacy Core callers migrate. Reserve
+**composition** for bootstrap's work and its `BootComposition` object. Use
+**compatibility** for old configuration shapes Ghost still reads until a major release.
+
+Mark each transitional piece where it lives: `Transitional: exists until <X>. Delete when <Y>.`
+Name what can be deleted, especially when only a delegation or exception goes.
+If the file cannot contain comments, put the note in the document that describes it.
 
 - Do not assume the most numerous pattern is the preferred pattern.
 - Do not expand a legacy dependency when a supported new path exists.

@@ -1,4 +1,4 @@
-const { ValidationError, VersionMismatchError } = require('@tryghost/errors');
+const { InternalServerError, ValidationError, VersionMismatchError } = require('@tryghost/errors');
 const debug = require('@tryghost/debug')('stripe');
 const ghostConfig = require('../../../shared/config');
 const stripe = require('stripe');
@@ -15,6 +15,19 @@ const {
   taxSessionParams,
   withoutParts,
 } = require('./checkout-session-params');
+const {
+  PLAN_CHANGE_DISCOUNT_MARKER,
+  StripeCustomer,
+  StripePaymentMethod,
+  StripeProduct,
+  StripeSetupIntent,
+  StripeSubscription,
+  SubscriptionReference,
+  ChangedSubscription,
+  readResponse,
+  removeEmailAddresses,
+} = require('./stripe-api-responses');
+const { loadSubscriptionDescription } = require('./subscription-description');
 
 /** @import { CheckoutDefinition } from '../stripe-checkout-config' */
 /** @import { CheckoutSessionParts, Refusal } from './checkout-session-params' */
@@ -163,6 +176,8 @@ module.exports = class StripeAPI {
    * @param {object} deps.labs
    * @param {(key: string) => boolean} deps.labs.isSet
    * @param {StripeTracking} deps.tracking
+   * @param {() => string} deps.siteUuid This site's uuid, which every Checkout session it creates
+   *   records (see `CheckoutSession` in `webhook/webhook-event.ts`).
    */
   constructor(deps) {
     /** @type {Stripe} */
@@ -170,6 +185,7 @@ module.exports = class StripeAPI {
     this._configured = false;
     this.labs = deps.labs;
     this.tracking = deps.tracking;
+    this.siteUuid = deps.siteUuid;
   }
 
   /**
@@ -201,10 +217,11 @@ module.exports = class StripeAPI {
   }
 
   /**
-   * Asks Stripe to create the session. When Stripe refuses the request because of parts of the
-   * checkout (see `refusalOf`), sends the request again without those parts, until Stripe accepts
-   * it. The session fails instead when Stripe refuses a parameter Ghost sets itself, or keeps
-   * refusing once no parts are left, because then the checkout settings weren't the reason.
+   * Asks Stripe to create the session, recording that this site created it. When Stripe refuses
+   * the request because of parts of the checkout (see `refusalOf`), sends the request again
+   * without those parts, until Stripe accepts it. The session fails instead when Stripe refuses a
+   * parameter Ghost sets itself, or keeps refusing once no parts are left, because then the
+   * checkout settings weren't the reason.
    *
    * @private
    * @param {object} params
@@ -218,10 +235,14 @@ module.exports = class StripeAPI {
   async _createWithFallback(params, requestOptions, parts, onRefused) {
     try {
       return await this._stripe.checkout.sessions.create(
-        sessionCreateParams(params, parts),
+        sessionCreateParams(
+          { ...params, metadata: { ...params.metadata, ghost_site_uuid: this.siteUuid() } },
+          parts,
+        ),
         requestOptions,
       );
     } catch (err) {
+      removeEmailAddresses(err);
       const refusal = refusalOf(err, parts);
       if (!refusal) {
         throw err;
@@ -293,7 +314,10 @@ module.exports = class StripeAPI {
     }
 
     // Lazyloaded to protect sites without Stripe configured
-    const LeakyBucket = require('leaky-bucket');
+    const LeakyBucket = require('leaky-bucket').default;
+    // Allows `capacity` requests per second and queues bursts for up to 300 seconds
+    // before rejecting, instead of rejecting as soon as the bucket is full
+    const createBucket = (capacity) => new LeakyBucket({ capacity, interval: 1, timeout: 300 });
 
     const stripeConfig = {
       apiVersion: STRIPE_API_VERSION,
@@ -314,13 +338,12 @@ module.exports = class StripeAPI {
     this._config = config;
     this._testMode = config.secretKey && config.secretKey.startsWith('sk_test_');
     if (this._testMode) {
-      this._rateLimitBucket = new LeakyBucket(EXPECTED_API_EFFICIENCY * TEST_MODE_RATE_LIMIT, 1);
+      this._rateLimitBucket = createBucket(EXPECTED_API_EFFICIENCY * TEST_MODE_RATE_LIMIT);
     } else {
-      this._rateLimitBucket = new LeakyBucket(EXPECTED_API_EFFICIENCY * LIVE_MODE_RATE_LIMIT, 1);
+      this._rateLimitBucket = createBucket(EXPECTED_API_EFFICIENCY * LIVE_MODE_RATE_LIMIT);
     }
-    this._searchRateLimitBucket = new LeakyBucket(
+    this._searchRateLimitBucket = createBucket(
       EXPECTED_SEARCH_API_EFFICIENCY * SEARCH_MODE_RATE_LIMIT,
-      1,
     );
     this._configured = true;
   }
@@ -356,13 +379,13 @@ module.exports = class StripeAPI {
    * Create a new Stripe Product.
    * @param {IProductCreateParams} options
    *
-   * @returns {Promise<IProduct>}
+   * @returns {Promise<import('./stripe-api-responses').StripeProduct>}
    */
   async createProduct(options) {
     await this._rateLimitBucket.throttle();
     const product = await this._stripe.products.create(options);
 
-    return product;
+    return readResponse(StripeProduct, product, 'new product');
   }
 
   /**
@@ -408,16 +431,14 @@ module.exports = class StripeAPI {
    * @param {boolean} [options.active]
    * @param {string} [options.nickname]
    *
-   * @returns {Promise<IPrice>}
+   * @returns {Promise<void>}
    */
   async updatePrice(id, options) {
     await this._rateLimitBucket.throttle();
-    const price = await this._stripe.prices.update(id, {
+    await this._stripe.prices.update(id, {
       active: options.active,
       nickname: options.nickname,
     });
-
-    return price;
   }
 
   /**
@@ -427,15 +448,13 @@ module.exports = class StripeAPI {
    * @param {object} options
    * @param {string} options.name
    *
-   * @returns {Promise<IProduct>}
+   * @returns {Promise<void>}
    */
   async updateProduct(id, options) {
     await this._rateLimitBucket.throttle();
-    const product = await this._stripe.products.update(id, {
+    await this._stripe.products.update(id, {
       name: options.name,
     });
-
-    return product;
   }
 
   /**
@@ -444,7 +463,8 @@ module.exports = class StripeAPI {
    * @param {string} id
    * @param {ICustomerRetrieveParams} options
    *
-   * @returns {Promise<ICustomer|IDeletedCustomer>}
+   * @returns {Promise<import('./stripe-api-responses').StripeCustomer>} The customer, with its names
+   *   shortened to fit what Ghost stores.
    * @throws {Error}
    */
   async getCustomer(id, options = {}) {
@@ -458,9 +478,10 @@ module.exports = class StripeAPI {
       }
       const customer = await this._stripe.customers.retrieve(id, options);
       debug(`getCustomer(${id}, ${JSON.stringify(options)}) -> Success`);
-      return customer;
+      // Ghost saves a customer's names, which Stripe allows to be longer than Ghost stores.
+      return readResponse(StripeCustomer, customer, `customer ${id}`);
     } catch (err) {
-      debug(`getCustomer(${id}, ${JSON.stringify(options)}) -> ${err.type}`);
+      debug(`getCustomer(${id}, ${JSON.stringify(options)}) -> ${err.type ?? err.name}`);
       throw err;
     }
   }
@@ -699,6 +720,8 @@ module.exports = class StripeAPI {
    *
    * @param {object} options
    * @param {Object.<String, any>} options.metadata
+   * @param {Object.<String, string>} [options.subscriptionMetadata] Metadata for the subscription
+   *   the checkout starts
    * @param {string} options.successUrl
    * @param {string} options.cancelUrl
    * @param {string} options.customerEmail
@@ -771,6 +794,7 @@ module.exports = class StripeAPI {
    * @param {ICustomer | null} customer
    * @param {object} options
    * @param {Object.<String, any>} [options.metadata]
+   * @param {Object.<String, string>} [options.subscriptionMetadata]
    * @param {string} [options.successUrl]
    * @param {string} [options.cancelUrl]
    * @param {string} [options.customerEmail]
@@ -794,19 +818,7 @@ module.exports = class StripeAPI {
           plan: priceId,
         },
       ],
-      metadata: {
-        attribution_id: metadata?.attribution_id,
-        attribution_url: metadata?.attribution_url,
-        attribution_type: metadata?.attribution_type,
-        referrer_source: metadata?.referrer_source,
-        referrer_medium: metadata?.referrer_medium,
-        referrer_url: metadata?.referrer_url,
-        utm_source: metadata?.utm_source,
-        utm_medium: metadata?.utm_medium,
-        utm_campaign: metadata?.utm_campaign,
-        utm_term: metadata?.utm_term,
-        utm_content: metadata?.utm_content,
-      },
+      metadata: options.subscriptionMetadata,
     };
 
     /**
@@ -1133,21 +1145,32 @@ module.exports = class StripeAPI {
    * Retrieve the Stripe Subscription object by ID.
    *
    * @param {string} id
-   * @param {ISubscriptionRetrieveParams} options
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').StripeSubscription>}
    */
-  async getSubscription(id, options = {}) {
-    debug(`getSubscription(${id}, ${JSON.stringify(options)})`);
+  async getSubscription(id) {
+    debug(`getSubscription(${id})`);
     try {
       await this._rateLimitBucket.throttle();
-      const subscription = await this._stripe.subscriptions.retrieve(id, options);
-      debug(`getSubscription(${id}, ${JSON.stringify(options)}) -> Success`);
-      return subscription;
+      const subscription = await this._stripe.subscriptions.retrieve(id);
+      debug(`getSubscription(${id}) -> Success`);
+      return readResponse(StripeSubscription, subscription, `subscription ${id}`);
     } catch (err) {
-      debug(`getSubscription(${id}, ${JSON.stringify(options)}) -> ${err.type}`);
+      debug(`getSubscription(${id}) -> ${err.type}`);
       throw err;
     }
+  }
+
+  /**
+   * Stripe subscription `id` as Ghost links it to a member: Ghost's description of the subscription
+   * and the card it's paid with, read from Stripe (see `subscription-description.ts`).
+   *
+   * @param {string} id
+   *
+   * @returns {Promise<import('./subscription-description').SubscriptionDescription>}
+   */
+  async getSubscriptionToLink(id) {
+    return await loadSubscriptionDescription(this, id);
   }
 
   /**
@@ -1155,7 +1178,7 @@ module.exports = class StripeAPI {
    *
    * @param {string} id
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async cancelSubscription(id) {
     debug(`cancelSubscription(${id})`);
@@ -1163,7 +1186,7 @@ module.exports = class StripeAPI {
       await this._rateLimitBucket.throttle();
       const subscription = await this._stripe.subscriptions.del(id);
       debug(`cancelSubscription(${id}) -> Success`);
-      return subscription;
+      return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
     } catch (err) {
       debug(`cancelSubscription(${id}) -> ${err.type}`);
       throw err;
@@ -1176,7 +1199,7 @@ module.exports = class StripeAPI {
    * @param {string} id - The ID of the Subscription to modify
    * @param {string} [reason=''] - The user defined cancellation reason
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async cancelSubscriptionAtPeriodEnd(id, reason = '') {
     await this._rateLimitBucket.throttle();
@@ -1186,7 +1209,7 @@ module.exports = class StripeAPI {
         cancellation_reason: reason,
       },
     });
-    return subscription;
+    return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**
@@ -1194,7 +1217,7 @@ module.exports = class StripeAPI {
    *
    * @param {string} id - The ID of the Subscription to modify
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async continueSubscriptionAtPeriodEnd(id) {
     await this._rateLimitBucket.throttle();
@@ -1204,38 +1227,49 @@ module.exports = class StripeAPI {
         cancellation_reason: null,
       },
     });
-    return subscription;
+    return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**
-   * Remove the coupon from the Stripe Subscription by ID.
+   * Removes the discount from a subscription whose price a member has changed, and clears the
+   * marker that `changeSubscriptionPrice` left for it (see `PLAN_CHANGE_DISCOUNT_MARKER`).
    *
-   * @param {string} id - The ID of the subscription to remove coupon from
+   * Sent as `discounts` rather than `coupon`, as are coupons added to a subscription: Stripe
+   * refuses `coupon` on a subscription in flexible billing mode, which subscriptions created at
+   * Stripe API version 2025-09-30 or later default to, while `discounts` works in either billing
+   * mode. The Stripe SDK's types for Ghost's pinned API version predate `discounts` on
+   * subscriptions and declare only `coupon`, so a type error here isn't fixed by going back to
+   * `coupon`. `discounts` is sent as an empty string, which Stripe reads as removing every
+   * discount: the SDK leaves an empty list out of the request altogether.
    *
-   * @returns {Promise<ISubscription>}
+   * @param {string} id - The ID of the subscription to remove the discount from
+   *
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
-  async removeCouponFromSubscription(id) {
+  async removePlanChangeDiscount(id) {
     await this._rateLimitBucket.throttle();
     const subscription = await this._stripe.subscriptions.update(id, {
-      coupon: '',
+      discounts: '',
+      metadata: { [PLAN_CHANGE_DISCOUNT_MARKER]: null },
     });
-    return subscription;
+    return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**
-   * Add a coupon to the Stripe Subscription by ID.
+   * Add a coupon to the Stripe Subscription by ID, sent as `discounts` for the reason given on
+   * `removePlanChangeDiscount`.
    *
    * @param {string} id - The ID of the subscription to add coupon to
    * @param {string} couponId - The ID of the coupon to apply
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async addCouponToSubscription(id, couponId) {
     await this._rateLimitBucket.throttle();
     const subscription = await this._stripe.subscriptions.update(id, {
-      coupon: couponId,
+      discounts: [{ coupon: couponId }],
     });
-    return subscription;
+    return readResponse(SubscriptionReference, subscription, `subscription ${id}`);
   }
 
   /**
@@ -1248,12 +1282,13 @@ module.exports = class StripeAPI {
    * @param {object} [options={}] - Additional data to set on the subscription object
    * @param {('always_invoice'|'create_prorations'|'none')} [options.prorationBehavior='always_invoice'] - The proration behavior to use. See [Stripe docs](https://docs.stripe.com/api/subscriptions/update#update_subscription-proration_behavior) for more info
    * @param {string} [options.cancellationReason=null] - The user defined cancellation reason
+   * @param {boolean} [options.preserveCancellation=false] - Leave a scheduled cancellation and its reason as they are, instead of reactivating the subscription
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async updateSubscriptionItemPrice(subscriptionId, id, price, options = {}) {
     await this._rateLimitBucket.throttle();
-    const subscription = await this._stripe.subscriptions.update(subscriptionId, {
+    const params = {
       proration_behavior: options.prorationBehavior || 'always_invoice',
       items: [
         {
@@ -1261,12 +1296,88 @@ module.exports = class StripeAPI {
           price,
         },
       ],
-      cancel_at_period_end: false,
-      metadata: {
+    };
+    if (!options.preserveCancellation) {
+      params.cancel_at_period_end = false;
+      params.metadata = {
         cancellation_reason: options.cancellationReason ?? null,
-      },
-    });
-    return subscription;
+      };
+    }
+    const subscription = await this._stripe.subscriptions.update(subscriptionId, params);
+    return readResponse(SubscriptionReference, subscription, `subscription ${subscriptionId}`);
+  }
+
+  /**
+   * Changes the price of a member's subscription while the member is there to pay for it, ending
+   * its trial if `endTrial`, and reactivating it if it's set to cancel at period end.
+   *
+   * Stripe charges the difference straight away. The change is made as a pending update, so it
+   * waits on that charge rather than being made unpaid: when the member's bank asks them to
+   * authenticate the payment (3D Secure), or declines it, the subscription stays on its price and
+   * Stripe returns the payment intent the member can complete it with. Stripe makes the change once
+   * the invoice is paid, sending `customer.subscription.updated`, and discards it, voiding the
+   * invoice, if it isn't paid within 23 hours. Made unpaid, as Stripe makes a change by default,
+   * the subscription would go past due and be canceled once Stripe stopped retrying.
+   *
+   * The trial is ended in the same update because a later `trial_end` discards a pending update.
+   *
+   * With `removeDiscount`, the change also marks the subscription for its discount to be removed
+   * (see `PLAN_CHANGE_DISCOUNT_MARKER`). The discount itself can't go in the same update: Stripe
+   * removes it straight away rather than holding it with the pending change, so a member who
+   * didn't complete the payment would stay on their plan without their discount, and the prorated
+   * charge for the rest of the current period would be at the new price's full amount. Metadata is
+   * held with the pending change, so the marker is set only once the change is paid.
+   *
+   * @param {string} subscriptionId
+   * @param {string} itemId - The subscription item whose price changes
+   * @param {string} price - The ID of the new price
+   * @param {object} options
+   * @param {boolean} options.endTrial
+   * @param {boolean} options.removeDiscount
+   *
+   * @returns {Promise<{subscription: import('./stripe-api-responses').SubscriptionReference, pendingPayment: PendingPayment | null}>}
+   * The payment is the one the change waits on, with what Stripe.js needs to confirm it, or null
+   * once the change is made.
+   *
+   * @typedef {object} PendingPayment
+   * @property {string} status - The payment intent's, such as `requires_action` when the member's bank
+   * asks them to authenticate it, or `requires_payment_method` when it was declined
+   * @property {string} clientSecret - The payment intent's client secret
+   * @property {string} publicKey - The publishable key to confirm it with
+   */
+  async changeSubscriptionPrice(subscriptionId, itemId, price, { endTrial, removeDiscount }) {
+    await this._rateLimitBucket.throttle();
+    const subscription = readResponse(
+      ChangedSubscription,
+      await this._stripe.subscriptions.update(subscriptionId, {
+        proration_behavior: 'always_invoice',
+        payment_behavior: 'pending_if_incomplete',
+        items: [{ id: itemId, price }],
+        ...(endTrial ? { trial_end: 'now' } : {}),
+        cancel_at_period_end: false,
+        metadata: {
+          cancellation_reason: null,
+          ...(removeDiscount ? { [PLAN_CHANGE_DISCOUNT_MARKER]: 'true' } : {}),
+        },
+        expand: ['latest_invoice.payment_intent'],
+      }),
+      `subscription ${subscriptionId}`,
+    );
+    const paymentIntent = subscription.latest_invoice?.payment_intent;
+    if (!subscription.pending_update) {
+      return { subscription, pendingPayment: null };
+    }
+    if (!paymentIntent) {
+      throw new InternalServerError({
+        message: 'Stripe left a change of plan pending without a payment to complete it',
+        context: `subscription ${subscriptionId}`,
+      });
+    }
+    const { status, client_secret: clientSecret } = paymentIntent;
+    return {
+      subscription,
+      pendingPayment: { status, clientSecret, publicKey: this.getPublicKey() },
+    };
   }
 
   /**
@@ -1275,7 +1386,7 @@ module.exports = class StripeAPI {
    * @param {string} customer - The ID of the Customer to create the subscription for
    * @param {string} price - The ID of the new Price
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async createSubscription(customer, price) {
     await this._rateLimitBucket.throttle();
@@ -1283,7 +1394,7 @@ module.exports = class StripeAPI {
       customer,
       items: [{ price }],
     });
-    return subscription;
+    return readResponse(SubscriptionReference, subscription, `new subscription for ${customer}`);
   }
 
   /**
@@ -1292,11 +1403,12 @@ module.exports = class StripeAPI {
    * @param {string} id
    * @param {import('stripe').Stripe.SetupIntentRetrieveParams} options
    *
-   * @returns {Promise<import('stripe').Stripe.SetupIntent>}
+   * @returns {Promise<import('./stripe-api-responses').StripeSetupIntent>}
    */
   async getSetupIntent(id, options = {}) {
     await this._rateLimitBucket.throttle();
-    return await this._stripe.setupIntents.retrieve(id, options);
+    const setupIntent = await this._stripe.setupIntents.retrieve(id, options);
+    return readResponse(StripeSetupIntent, setupIntent, `setup intent ${id}`);
   }
 
   /**
@@ -1318,11 +1430,16 @@ module.exports = class StripeAPI {
    *
    * @param {string} id
    *
-   * @returns {Promise<import('stripe').Stripe.PaymentMethod|null>}
+   * @returns {Promise<import('./stripe-api-responses').StripePaymentMethod|null>} The payment
+   *   method, or null when it isn't a card.
    */
   async getCardPaymentMethod(id) {
     await this._rateLimitBucket.throttle();
-    const paymentMethod = await this._stripe.paymentMethods.retrieve(id);
+    const paymentMethod = readResponse(
+      StripePaymentMethod,
+      await this._stripe.paymentMethods.retrieve(id),
+      `payment method ${id}`,
+    );
     if (paymentMethod.type !== 'card') {
       return null;
     }
@@ -1336,27 +1453,14 @@ module.exports = class StripeAPI {
    * @param {string} subscription
    * @param {string} paymentMethod
    *
-   * @returns {Promise<ISubscription>}
+   * @returns {Promise<import('./stripe-api-responses').SubscriptionReference>}
    */
   async updateSubscriptionDefaultPaymentMethod(subscription, paymentMethod) {
     await this._rateLimitBucket.throttle();
-    return await this._stripe.subscriptions.update(subscription, {
+    const updated = await this._stripe.subscriptions.update(subscription, {
       default_payment_method: paymentMethod,
     });
-  }
-
-  /**
-   * Cancel the trial for a Stripe Subscription by ID.
-   *
-   * @param {string} id - The ID of the subscription to cancel the trial for
-   *
-   * @returns {Promise<ISubscription>}
-   */
-  async cancelSubscriptionTrial(id) {
-    await this._rateLimitBucket.throttle();
-    return this._stripe.subscriptions.update(id, {
-      trial_end: 'now',
-    });
+    return readResponse(SubscriptionReference, updated, `subscription ${subscription}`);
   }
 
   /**

@@ -1,34 +1,47 @@
 import errors from '@tryghost/errors';
 import { ActionLog } from '../../lib/action-log/action-log';
-import { limitService } from '../limits';
-import { MetafieldDefinitionsService } from './definitions-service';
-import { MetafieldValuesService } from './values-service';
-import { MetafieldBindingsService } from './bindings-service';
+import { recordMemberDefinitionChanges } from '../../lib/action-log/custom-fields';
+import { getLimitService } from '../../../legacy-registry/limits';
+import type { MetafieldDefinitionsService } from './metafields/definitions-service';
+import { MemberMetafieldActivity } from './member-activity';
+import type { MetafieldValuesService } from './metafields/values-service';
+import { MEMBERS_RESOURCE } from './members-resource';
+export { changedForMembers } from './members-resource';
+import type { MetafieldBindingsService } from './metafields/bindings-service';
 import { resolveMaxDefinitions } from './config';
-import { customFields } from './custom-fields';
-import { createNamespaces, type Namespaces } from './namespaces';
-import { fieldSource, type FieldSource } from './queries';
+import { definitionLimit } from './definition-limit';
+import { customFields } from './custom-fields/namespace';
+import { metafieldsFor } from './metafields/metafields';
+import type { Namespaces } from './metafields/namespaces';
+import type { FieldSource as ResourceFieldSource } from './metafields/queries';
 import { meter, tracer } from '../../lib/tracing';
-import { metafieldsTracking } from './tracking';
+import { metafieldsTracking } from './metafields/tracking';
 
-export type { Metafield } from './models';
-export type { FieldSource } from './queries';
-export { adminWriteOrigin } from './write-origin';
-export type { BoundField } from './bindings-service';
-export type { MetafieldChangeEvent, WriteOrigin, WrittenBy } from './schema';
-
-// Which door a request came through, which is what decides how much of a member's
-// answers it may see or change. Required wherever that is asked, so a new caller
-// has to name itself rather than inherit an answer by default.
+export type { Definition } from './metafields/models';
+/** The members' fields as this site reads them, for every read here and in the domains that join them. */
+export type FieldSource = ResourceFieldSource;
+/** What each member holds for each field. */
+export type MemberMetafieldValues = MetafieldValuesService;
+export type { MemberMetafieldActivity } from './member-activity';
 export {
-  ADMIN,
-  INTERNAL,
-  MEMBERS,
-  MEMBER_ACCESS,
-  canWrite,
-  type Audience,
-  type MemberAccess,
-} from './access';
+  refusalError,
+  type MetafieldPlan,
+  type PlannedWrite,
+  type Refusal,
+} from './metafields/values-service';
+/** Which member field each port another domain declares writes into. */
+export type MemberBindings = MetafieldBindingsService;
+/** The members' definitions, read and changed for every namespace. */
+export type MemberDefinitions = MetafieldDefinitionsService;
+export { adminWriteOrigin } from './write-origin';
+export type { BoundField } from './metafields/bindings-service';
+export type { FieldStatus, WriteOrigin, WrittenBy } from './metafields/schema';
+export type { MetafieldChangeEvent } from './members-resource';
+
+// Which party a request speaks for decides which fields it can read and write. Every read and
+// write takes one, so a new request has to say who it is for rather than get a default.
+export { MEMBER_ACCESS, requesterOf, type MemberAccess } from './requesters';
+export { GHOST, type Party, type Requester } from './metafields/parties';
 
 // Three services from one module, split along aggregate boundaries rather than
 // technical layers: `definitions` owns the field definitions, which belong to the
@@ -39,13 +52,15 @@ export {
 // crossing.
 //
 // Constructed by init() at boot, not at import: knex is only available once the DB has connected.
-/** The namespaces fields can be defined in, and the policy each one's fields follow. */
+/** The namespaces fields can be defined in, each with its owner, limits and access policy. */
 export let namespaces: Namespaces | undefined;
 /** The fields as this site reads them, for every read here and in the domains that join them. */
 export let fields: FieldSource | undefined;
-export let definitions: MetafieldDefinitionsService | undefined;
-export let values: MetafieldValuesService | undefined;
-export let bindings: MetafieldBindingsService | undefined;
+export let definitions: MemberDefinitions | undefined;
+export let values: MemberMetafieldValues | undefined;
+/** The activity feed members' metafield writes leave. */
+export let activity: MemberMetafieldActivity | undefined;
+export let bindings: MemberBindings | undefined;
 
 /**
  * Boot builds these before any request is served, so a call before then is a wiring fault and
@@ -53,22 +68,23 @@ export let bindings: MetafieldBindingsService | undefined;
  */
 export function booted(): {
   namespaces: Namespaces;
-  definitions: MetafieldDefinitionsService;
-  values: MetafieldValuesService;
-  bindings: MetafieldBindingsService;
+  definitions: MemberDefinitions;
+  values: MemberMetafieldValues;
+  bindings: MemberBindings;
+  activity: MemberMetafieldActivity;
 } {
-  if (!namespaces || !definitions || !values || !bindings) {
+  if (!namespaces || !definitions || !values || !bindings || !activity) {
     throw new errors.IncorrectUsageError({
       message: 'Members metafields were used before boot initialised them.',
     });
   }
-  return { namespaces, definitions, values, bindings };
+  return { namespaces, definitions, values, bindings, activity };
 }
 
 export function init(): void {
-  // The five are constructed together below, so checking all of them keeps the "all or
+  // These are constructed together below, so checking all of them keeps the "all or
   // none" invariant explicit rather than trusting one to stand in for the rest.
-  if (namespaces && fields && definitions && values && bindings) {
+  if (namespaces && fields && definitions && values && bindings && activity) {
     return;
   }
 
@@ -77,34 +93,28 @@ export function init(): void {
   // Resolved here, not in the service: reading config is this module's job, and
   // the service is handed a number. A getter rather than a value because the
   // ceiling is an operator setting that can change between requests, and a Ghost
-  // container holds no state across them.
+  // container holds no state across them. It is Members' limit on each namespace's
+  // fields, counted for each namespace alone.
   const config = require('../../../shared/config');
   const getMaxDefinitions = () =>
     resolveMaxDefinitions(config.get('members:metafields:maxDefinitions'));
 
-  // Custom fields are the one application of metafields so far, and the only namespace
-  // anyone can define fields in.
-  namespaces = createNamespaces([customFields({ limitService, getMaxDefinitions })]);
-  fields = fieldSource(namespaces);
-
-  const tracking = metafieldsTracking({ tracer, meter });
+  // Each write of a member's values is recorded on the member's activity feed, inside the write.
+  activity = new MemberMetafieldActivity({ knex });
   // A field type still in development can be created only where its Labs flag is on.
   const labs = require('../../../shared/labs');
-  definitions = new MetafieldDefinitionsService({
-    knex,
-    fields,
-    actionLog: new ActionLog(),
-    namespaces,
-    tracking,
-    labs,
-  });
-  // The values service reads the field definitions itself, so it needs knex, the fields and
-  // the ceiling, which also caps how many values one request can carry — no handle on the
-  // definitions service.
-  values = new MetafieldValuesService({ knex, fields, getMaxDefinitions, tracking });
 
-  // Built after the values, which is what a binding routes into. It has no handle on the
-  // definitions: making a field is not part of binding to one, so a caller that needs both
-  // asks for both.
-  bindings = new MetafieldBindingsService({ knex, fields, values });
+  ({ namespaces, fields, definitions, values, bindings } = metafieldsFor(MEMBERS_RESOURCE, {
+    knex,
+    // Custom fields are the one namespace registered on members so far, and the only one anyone
+    // can define fields in or reach.
+    namespaces: [customFields({ limitService: getLimitService() })],
+    definitionLimit: definitionLimit(getMaxDefinitions),
+    maxDefinitions: getMaxDefinitions,
+    // Each change to a definition is logged as a staff action inside the command that made it.
+    onDefinitionUpdated: recordMemberDefinitionChanges(new ActionLog()),
+    onValuesWritten: activity.record,
+    tracking: metafieldsTracking(MEMBERS_RESOURCE, { tracer, meter }),
+    labs,
+  }));
 }

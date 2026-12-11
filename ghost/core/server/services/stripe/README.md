@@ -24,9 +24,13 @@ See Stripe's [Webhooks Guide](https://docs.stripe.com/webhooks) for more informa
 
 This class is responsible for registering the webhook endpoints with Stripe, so Stripe knows where to send the webhooks.
 
+More than one Ghost can serve a site, each with its own memory. Creating or replacing the endpoint runs under a lock on the two settings that store its id and secret, so only one Ghost creates it and the others use the one it saved. A Ghost whose secret fails to verify an event reads the stored secret again, in case another Ghost has replaced the endpoint since.
+
 ### Webhook Controller
 
 This class is responsible for handling the webhook events. It accepts the webhook event payload and delegates it to the appropriate handler based on the event type.
+
+Each handler returns what it did with the event: handled, ignored, or refused with a reason the publisher's setup caused, such as a subscription with more than one price. A refusal also says whether Stripe should send the event again, and the controller responds with 200 unless it should, as Stripe retries every other status for three days. A refusal that can resolve itself, such as a subscription's first invoice arriving before the checkout that makes the buyer a member, keeps an error status so Stripe retries it. Only an error Ghost didn't expect fails the event and goes to Sentry.
 
 ### Events
 
@@ -37,6 +41,10 @@ The Webhook Controller listens for the following events:
 - `customer.subscription.created`
 - `invoice.payment_succeeded`
 - `checkout.session.completed`
+
+### Pending checkouts
+
+A paid signup's Checkout session doesn't carry what the buyer gave when they started it, such as their name and the newsletters they chose. Ghost records those as a pending checkout before it creates the session, and the session's metadata names the record by `ghost_checkout_id`. The `checkout.session.completed` handler reads the record back. The Stripe service owns the `PendingCheckoutRepository` (`pending-checkouts/`), which the members API is given to record checkouts, and runs its daily clean-up job (`jobs/`). See [Stripe subscription checkout](../../../../../docs/codebase/stripe-flows.md#stripe-subscription-checkout).
 
 ## Stripe Flows
 
@@ -51,7 +59,8 @@ sequenceDiagram
 
     Member->>Portal: Signs up for a paid plan
     Portal->>Ghost: Create checkout session
-    Ghost->>Stripe: Create checkout session
+    Ghost->>Ghost: Record pending checkout
+    Ghost->>Stripe: Create checkout session, naming the pending checkout
     Stripe-->>Ghost: Return session ID
     Ghost-->>Portal: Return session ID
     Portal->>Stripe: Redirect to checkout page
@@ -62,7 +71,7 @@ sequenceDiagram
         Stripe->>Ghost: customer.subscription.created
         Ghost->>Ghost: Upsert member and subscription
         Stripe->>Ghost: checkout.session.completed
-        Ghost->>Ghost: Upsert member and subscription
+        Ghost->>Ghost: Read pending checkout, upsert member and subscription
         Stripe->>Ghost: customer.subscription.updated
         Ghost->>Ghost: Upsert member and subscription
         Stripe->>Ghost: invoice.payment_succeeded

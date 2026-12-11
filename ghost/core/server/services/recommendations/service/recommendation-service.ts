@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 
+import type { Condition } from '../../../lib/filters';
 import { IncludeOption, OrderOption } from './bookshelf-repository';
 import { ClickEvent } from './click-event';
 import { AddRecommendation, Recommendation, RecommendationPlain } from './recommendation';
@@ -174,7 +175,7 @@ export class RecommendationService {
       this.logging.error('[Recommendations] Failed to fetch metadata for url ' + url, e);
 
       return {
-        url: url,
+        url,
         title: undefined,
         excerpt: undefined,
         featuredImage: undefined,
@@ -184,7 +185,7 @@ export class RecommendationService {
     }
 
     return {
-      url: url,
+      url,
       title: metadata.title ?? undefined,
       excerpt: metadata.excerpt ?? undefined,
       featuredImage: metadata.featuredImage ?? undefined,
@@ -259,7 +260,7 @@ export class RecommendationService {
    */
   async #listRecommendations(
     options: {
-      filter?: string;
+      filter?: Condition;
       order?: OrderOption<Recommendation>;
       page?: number;
       limit?: number | 'all';
@@ -280,7 +281,7 @@ export class RecommendationService {
 
   async listRecommendations(
     options: {
-      filter?: string;
+      filter?: Condition;
       order?: OrderOption<Recommendation>;
       page?: number;
       limit?: number | 'all';
@@ -291,7 +292,7 @@ export class RecommendationService {
     return list.map((e) => e.plain);
   }
 
-  async countRecommendations({ filter }: { filter?: string }) {
+  async countRecommendations({ filter }: { filter?: Condition }) {
     return await this.repository.getCount({ filter });
   }
 

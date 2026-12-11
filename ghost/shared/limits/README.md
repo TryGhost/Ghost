@@ -1,0 +1,127 @@
+# Limits
+
+`ghost/shared/limits/` owns Ghost's limits policy: which host limits apply, the
+subscription period that periodic limits count from, and which link a limit
+error points to. It configures one
+[`@tryghost/limit-service`](../../../packages/limit-service/README.md)
+instance, the generic library Admin also uses, and every consumer in Ghost
+checks limits with that instance.
+
+## Public interface
+
+Import from [`index.ts`](index.ts), following the
+[shared module import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
+
+```ts
+// Bootstrap and other shared modules only.
+import { limits } from '../shared/limits';
+// In Core: boot supplies the instance, so import only its types.
+import type { LimitService, LimitsDependencies } from '../shared/limits';
+```
+
+`limits` is a [`defineModule`](../../../framework/support/README.md#module)
+module:
+
+- **`create`** builds one `LimitService`, synchronously. It reads no config and
+  does not touch the database.
+- **`start({ config, db, logging })`** loads the host's limits into that
+  service and resolves with it. It reads `hostSettings:limits`,
+  `hostSettings:subscription` and the billing settings from `config`. The help
+  link is `hostSettings:billing:url` only when `hostSettings:billing:enabled`
+  is exactly `true` and the URL is a non-empty string; otherwise it is
+  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads the
+  limits and the subscription by the rules approved on
+  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it):
+  each limit on its own, so an invalid one is left out, which leaves its
+  feature unlimited, and every other one still loads. A periodic limit loads
+  only when the subscription has an ISO 8601 `start`, and then counts monthly
+  from it. Each problem the parse reports is logged with `logging.warn` and the
+  message `Host limit configuration outside the accepted rules`, with the
+  problem in `hostLimitConfig`: one for each entry it refuses, giving the first
+  reason and `limitLoaded: false`, and on an entry it loads, one for each count
+  written as digits, each flag's `disabled` written as `'true'` or `'false'`,
+  and each `error` that is neither text nor `null`. A refused entry is not
+  always a lost limit: a key spelled another way, such as `Staff`, is refused
+  while an exact `staff` beside it still applies. Parsing never throws, so a
+  misconfigured host still boots. Any error from loading rejects the start.
+- **`stop()`** then **`start()`** loads the limits again into the same service,
+  reading the config again.
+
+The public interface is the `LimitService`. Consumers call its methods, such as
+`isLimited()`, `checkWouldGoOverLimit()` and `errorIfWouldGoOverLimit()`.
+
+## Construction
+
+Bootstrap starts the module. [`startShared()`](../../bootstrap/shared.ts)
+starts it with Ghost's config, database and the logger bootstrap composes, and
+returns `{ limits, mail }`, where `limits` is the started `LimitService`.
+`core/boot.js` calls `startShared()` through `composition` in `initCore`,
+before settings, which calculate from the limits. It copies the returned
+`limits` and `mail` onto `site`, the `SiteDependencies`, and registers both
+with one call to `registerShared(site)` in the
+[legacy registry](../../bootstrap/README.md#the-legacy-registry).
+
+Each boot calls `startShared()` again, which stops and restarts the module, so
+it reads config again and every boot gets the same `LimitService`.
+
+Entry points that load the models without booting Ghost register the limits
+only when the models they load can check one. `pnpm gx repl` does, because a
+model method called there, such as `User.permissible`, checks the staff limit:
+it calls `startShared()` and registers the limit service alone with
+`registerLimits()`, so the REPL enforces the host's limits from config.
+`ghost/MigratorConfig.mts` does not:
+`knex-migrator init` loads the models to add its fixtures, but it adds them
+through `Model.add`, which checks no limit, and no migration calls a model
+method that checks one. Register the limits there if a migration or fixture
+ever reaches a limit check.
+
+## Consumption
+
+A `defineService` root receives the limit service from boot as `limits`, and
+names it in its `Pick` of `SiteDependencies`. The invites and newsletters roots
+do this:
+
+```ts
+export default defineService('Invites', ({ limits }: Pick<SiteDependencies, 'limits'>) => {
+  // ...
+  return new Invites({
+    // ...
+    invitationLimiter: new InvitationLimiter({ limitService: limits /* , ... */ }),
+  });
+});
+```
+
+Code that cannot take arguments yet, such as models, API validators and
+middleware, reads it with `getLimitService()` from
+[`core/legacy-registry/limits.ts`](../../core/legacy-registry/limits.ts) when it checks a
+limit, never when its file loads. `models/user.js` does this:
+
+```js
+const { getLimitService } = require('../../legacy-registry/limits');
+
+// Inside the method that checks the limit, not at the top of the file:
+await getLimitService().errorIfWouldGoOverLimit('staff');
+```
+
+Follow the [legacy accessor guide](../README.md#legacy-through-a-legacy-registry-accessor)
+when adding or retiring a reader.
+
+## Test
+
+Unit-test the policy with fakes, without booting Ghost: start the module with
+a config object that has a `get(key)` method, any `db`, and
+`createLoggingFake()` from `ghost/test/utils/logging-utils`. Ghost's test setup
+has already started it, and `start()` on a started module ignores new
+dependencies, so `await limits.stop()` before you start it with fakes. The module's own
+tests, in [`limits.test.ts`](../../test/unit/shared/limits/limits.test.ts), also
+call `loadHostLimits()`, its implementation, directly; nothing else should. Test
+a consumer by passing it a fake limit service, as the invites root test does.
+
+Ghost's test setup files call `startShared()` and register the result, as boot
+does, so code that reads the accessor in tests gets the same instance. A test
+that changes host config reloads the limits with `reloadHostLimits()` from
+`ghost/test/utils/host-limits-utils`.
+
+```bash
+pnpm nx run ghost:test:unit test/unit/shared/limits test/unit/bootstrap test/unit/boot
+```

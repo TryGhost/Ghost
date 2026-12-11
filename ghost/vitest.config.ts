@@ -37,6 +37,13 @@ const resolveSnapshotPath = (testPath: string, snapExtension: string) =>
 const shuffleSeed = Number(process.env.GHOST_UNIT_TEST_SEED) || undefined;
 const sequence = shuffleSeed ? { shuffle: true, seed: shuffleSeed } : {};
 
+// The first text render through sharp makes fontconfig index every font
+// installed on the machine, which takes seconds on macOS. Tests only need the
+// fonts they load from a file, so point fontconfig at a config with no font
+// directories. sharp reads this from the OS environment, which only the main
+// process can set: `test.env` only changes each worker thread's copy.
+process.env.FONTCONFIG_FILE = path.join(__dirname, 'test/utils/fixtures/fontconfig/fonts.conf');
+
 const unitConfig = {
   globals: true,
   environment: 'node' as const,
@@ -86,6 +93,15 @@ export default defineConfig({
         // need `ssr.resolve.conditions` to resolve to src/*.ts. Matches
         // the runtime backend's `--conditions=source` (nodemon.json).
         ssr: { resolve: { conditions: ['source', 'node'] } },
+        // See test/utils/domain-events-bridge.ts for why this one is aliased.
+        resolve: {
+          alias: {
+            '@tryghost/domain-events': path.resolve(
+              __dirname,
+              'test/utils/domain-events-bridge.ts',
+            ),
+          },
+        },
         test: {
           ...unitConfig,
           name: 'unit',
