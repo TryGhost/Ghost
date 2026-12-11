@@ -607,8 +607,8 @@ catalogs:
       specifier: 0.7.43
       version: 0.7.43
     form-data:
-      specifier: 4.0.6
-      version: 4.0.6
+      specifier: 4.0.7
+      version: 4.0.7
     fs-extra:
       specifier: 11.4.1
       version: 11.4.1
@@ -2639,7 +2639,7 @@ importers:
         version: 21.3.4(supports-color@10.2.2)
       form-data:
         specifier: 'catalog:'
-        version: 4.0.6
+        version: 4.0.7
       fs-extra:
         specifier: 'catalog:'
         version: 11.4.1
@@ -11972,8 +11972,8 @@ packages:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
     engines: {node: '>= 0.4'}
 
-  form-data@4.0.6:
-    resolution: {integrity: sha512-vKatAh4SlVfgbv+YtmhiRjhEMJsYpsG1Y2rMQtR+SVSbytsSD1YGzDIcrAJmdFec88u/+VoGmxnl+80gL1tRCQ==}
+  form-data@4.0.7:
+    resolution: {integrity: sha512-ih1mhUKO67ZUiadFzRnVmvt++G5h/Cvz2+NBUrxB9ll8z89J3sTnvxRWFXPNttCUE0+XYUnWm8zrBx2xJ89J5g==}
     engines: {node: '>= 6'}
 
   formatly@0.12.3:
@@ -20552,7 +20552,7 @@ snapshots:
       '@tryghost/jest-snapshot': 2.4.0
       cookiejar: 2.1.4
       express: 4.22.3(supports-color@10.2.2)
-      form-data: 4.0.6
+      form-data: 4.0.7
       mime-types: 3.0.2
 
   '@tryghost/helpers@1.1.112':
@@ -21094,7 +21094,7 @@ snapshots:
       '@types/cookiejar': 2.1.5
       '@types/methods': 1.1.4
       '@types/node': 22.20.7
-      form-data: 4.0.6
+      form-data: 4.0.7
 
   '@types/supertest@7.2.1':
     dependencies:
@@ -21837,7 +21837,7 @@ snapshots:
   axios@1.22.0(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       follow-redirects: 1.16.3(debug@4.4.3(supports-color@10.2.2))
-      form-data: 4.0.6
+      form-data: 4.0.7
       https-proxy-agent: 5.0.1(supports-color@10.2.2)
     transitivePeerDependencies:
       - debug
@@ -23790,7 +23790,7 @@ snapshots:
     dependencies:
       is-callable: 1.2.7
 
-  form-data@4.0.6:
+  form-data@4.0.7:
     dependencies:
       asynckit: 0.4.0
       combined-stream: 1.0.8
@@ -25876,7 +25876,7 @@ snapshots:
   nodemailer-mailgun-transport@2.1.5(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       consolidate: 1.0.4
-      form-data: 4.0.6
+      form-data: 4.0.7
       mailgun.js: 8.2.2(debug@4.4.3(supports-color@10.2.2))(supports-color@10.2.2)
     transitivePeerDependencies:
       - debug
@@ -28111,7 +28111,7 @@ snapshots:
       cookiejar: 2.1.4
       debug: 4.4.3(supports-color@10.2.2)
       fast-safe-stringify: 2.1.1
-      form-data: 4.0.6
+      form-data: 4.0.7
       formidable: 3.5.4
       methods: 1.1.2
       mime: 2.6.0
