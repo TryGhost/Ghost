@@ -322,7 +322,10 @@ Review how these entry points [register instances](#the-legacy-registry) by hand
 ## Verify
 
 Bootstrap is part of the `ghost` package, so the package's checks cover it.
-From the repository root, so Nx builds the workspace dependencies first:
+From the repository root, so Nx builds the workspace dependencies first. The
+integration suite needs MySQL running, so start the development services
+first, as [Run focused tests](../../docs/contributing/testing.md#run-focused-tests)
+describes:
 
 ```bash
 pnpm nx run ghost:test:types
