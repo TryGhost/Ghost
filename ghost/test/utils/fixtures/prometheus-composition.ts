@@ -10,7 +10,8 @@ import type { PrometheusClient } from '@tryghost/prometheus-metrics';
 const ghostRoot = path.join(__dirname, '../../..');
 const ghostRequire = createRequire(path.join(ghostRoot, 'index.js'));
 
-const config = ghostRequire('./core/shared/config');
+// As boot does, config comes from bootstrap before any provider runs.
+const config = ghostRequire('./bootstrap/config').provideConfig();
 const providerPath = ghostRequire.resolve('./bootstrap/prometheus');
 const { providePrometheusClient } = ghostRequire(providerPath);
 

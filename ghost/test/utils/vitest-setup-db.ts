@@ -105,12 +105,14 @@ const sessionPort = parseInt(process.env.server__port, 10);
 // vars set above.
 require('../../core/server/overrides');
 
-// Provide the logger and metrics through bootstrap, as boot does, before
-// anything loads @tryghost/logging or @tryghost/metrics: test files and helpers
-// still load them directly, and they must share boot's instances.
+// Provide config, then the logger and metrics, through bootstrap, as boot
+// does, before anything loads @tryghost/logging or @tryghost/metrics: test
+// files and helpers still load them directly, and they must share boot's
+// instances. Config is the instance a direct import returns.
 // provideLogger() and provideMetrics() throw if they got there first; each
 // later boot in this process gets the same instances back.
 const { composition } = require('../../bootstrap');
+composition.provideConfig();
 composition.provideLogger();
 composition.provideMetrics();
 

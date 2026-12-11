@@ -19,7 +19,7 @@ application. See [boot phases](../../docs/codebase/application-layers.md#boot-ph
 ## The composition object
 
 `composition` in [`index.ts`](index.ts) holds one named function per thing
-bootstrap builds, such as `provideLogger`, `provideMetrics` and `provideAdapterManager`. Core
+bootstrap builds, such as `provideConfig`, `provideLogger` and `provideAdapterManager`. Core
 declares its type, `BootComposition`, in
 [`core/boot-composition.ts`](../core/boot-composition.ts), and `composition`
 `satisfies` it. They are functions rather than built instances because each
@@ -30,7 +30,8 @@ becomes valid at a different point: the logger only once config has loaded.
 
 `site` is what boot hands every edge, such as a `defineService` root that takes
 an argument. It holds only what bootstrap built, one key per framework instance
-or shared module's public interface, and no services or domain APIs. See
+or shared module's public interface, and Ghost's config. It holds no services or
+domain APIs. See
 [what boot hands a root](../core/server/services/README.md#what-boot-hands-a-root).
 
 A new function in `composition` needs a member of `BootComposition`. A new
@@ -96,6 +97,20 @@ manager is registered in step 0, after the logger and metrics, because
 captures adapters when it loads. The limit service and the mail module are
 registered together with `registerShared()` in the shared phase of
 `initCore`, before settings, once `startShared()` has started them.
+
+## Config
+
+[`config.ts`](config.ts) hands boot Ghost's config. `provideConfig()` loads it
+the first time anything asks for it and returns the instance a direct import
+of `core/shared/config` returns, so code that receives config and code that
+imports it share one object, and a test that changes config changes what both
+read. Config is Ghost's own: its sources, defaults, schema and paths live in
+`core/shared/config/`, and Foundation has no factory for it. `core/boot.js`
+calls it through `composition` first in step 0, before the logger, because
+[`loggingrc.js`](../loggingrc.js) reads config, and adds it to `site` as
+`site.config`, where a root can take it; existing roots still import config
+until they move to it. Ghost's test setup files call it before
+`provideLogger()`.
 
 ## Logging
 

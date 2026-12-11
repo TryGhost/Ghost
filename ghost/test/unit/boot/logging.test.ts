@@ -9,16 +9,12 @@ function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
   const config = { name: 'config' };
   const exit = sinon.stub().throws(new Exited());
   const consoleError = sinon.stub();
-  const bootGhost = loadBootFunction(
+  const loadedBoot = loadBootFunction(
     'bootGhost',
     // As boot.js requires it: with `utils`, which its failure handling reads.
     { '@tryghost/version': {}, '@tryghost/errors': require('@tryghost/errors'), ...modules },
     {
       fallback(name) {
-        if (name === './shared/config') {
-          steps.push('config');
-          return config;
-        }
         if (name === './shared/flush') {
           return { flushLogsAndMetrics: async () => {} };
         }
@@ -29,10 +25,21 @@ function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
       globals: { process: { exit, on() {} }, console: { error: consoleError }, Date },
     },
   );
+  // Every composition provides config first, as bootstrap's does.
+  const bootGhost = ({ composition }: { composition?: Record<string, unknown> }) =>
+    loadedBoot({
+      composition: composition && {
+        provideConfig() {
+          steps.push('config');
+          return config;
+        },
+        ...composition,
+      },
+    });
   return { bootGhost, exit, consoleError };
 }
 
-describe('Boot step 0: logging, metrics and site dependencies', function () {
+describe('Boot step 0: config, logging, metrics and site dependencies', function () {
   it('composes logging after config, and on failure reports it on the console and exits', async function () {
     const failure = new Error('Something loaded @tryghost/logging before boot provided the logger');
     const steps: string[] = [];
