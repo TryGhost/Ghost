@@ -258,6 +258,9 @@ catalogs:
     '@floating-ui/react-dom':
       specifier: 2.1.9
       version: 2.1.9
+    '@hookform/resolvers':
+      specifier: 7.0.12
+      version: 7.0.12
     '@octokit/core':
       specifier: 7.0.8
       version: 7.0.8
@@ -965,7 +968,7 @@ importers:
   clients/activitypub:
     dependencies:
       '@hookform/resolvers':
-        specifier: 7.0.12
+        specifier: 'catalog:'
         version: 7.0.12(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.32)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
       '@radix-ui/react-form':
         specifier: 'catalog:'
@@ -1752,7 +1755,7 @@ importers:
         specifier: 'catalog:'
         version: 3.2.2(@types/react@18.3.32)(react@18.3.1)
       '@hookform/resolvers':
-        specifier: 7.0.12
+        specifier: 'catalog:'
         version: 7.0.12(@standard-schema/spec@1.1.0)(ajv-formats@3.0.1(ajv@8.20.0))(ajv@8.20.0)(react-hook-form@7.93.0(@types/react@18.3.32)(react@18.3.1))(yup@1.7.1)(zod@4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6))
       '@number-flow/react':
         specifier: 0.6.2

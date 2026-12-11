@@ -25,7 +25,7 @@
     "test:acceptance:full": "ALL_BROWSERS=1 pnpm test:acceptance"
   },
   "dependencies": {
-    "@hookform/resolvers": "7.0.12",
+    "@hookform/resolvers": "catalog:",
     "@radix-ui/react-form": "catalog:",
     "@tanstack/react-query": "catalog:",
     "@tryghost/admin-x-framework": "workspace:*",
