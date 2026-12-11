@@ -104,24 +104,12 @@
   // open Renovate PRs during the workday. Setting `updateNotScheduled:
   // false` keeps existing branch maintenance inside the same windows.
   updateNotScheduled: false,
-  schedule: [
-    // Run all weekend
-    '* * * * 0,6',
-    // Run on weekday evenings
-    '* 23 * * 1-5',
-    // Run on early weekday mornings (previous day 23:00 is already
-    // covered by the evening/weekend blocks above). Extends to 05:59 to
-    // absorb GitHub Actions scheduler drift — delayed ticks were landing
-    // outside the window and doing nothing.
-    '* 0-5 * * 1-6',
-  ],
-  automergeSchedule: [
-    // Allow automerge all weekend
-    '* * * * 0,6',
-    // Allow automerge overnight on weekday evenings (11pm-5:59am UTC)
-    '* 23 * * 1-5',
-    '* 0-5 * * 1-6',
-  ],
+  // `schedule` and `automergeSchedule` (weekends, and 23:00-05:59 UTC on
+  // weekdays) live in the global config that .github/workflows/renovate.yml
+  // passes as RENOVATE_CONFIG, not here. A manual run with ignoreSchedule
+  // drops them from the global config, so package rules' own schedules,
+  // such as the weekly groups, still apply. Forcing `schedule: null`
+  // instead would override every rule's schedule as well.
   // Vulnerability alerts normally bypass Renovate's PR concurrency, hourly
   // PR, and schedule limits. Let them keep doing that so security fixes can
   // still create PRs even when normal dependency updates are capped, but keep
@@ -172,9 +160,14 @@
     // isn't guaranteed present. Both commands must be allowlisted in the
     // runner via RENOVATE_ALLOWED_COMMANDS (see
     // .github/workflows/renovate.yml).
+    // The npm projects under .github/scripts (such as i18n-review) are not in
+    // the pnpm workspace and never need a changeset, and the task cannot run
+    // there (`spawn pnpm ENOENT`), which failed renovate/artifacts on every
+    // update to them.
     {
       description: 'Auto-generate changesets for publishable package updates',
       matchManagers: ['npm'],
+      matchFileNames: ['!.github/scripts/**'],
       postUpgradeTasks: {
         commands: [
           'pnpm install --no-frozen-lockfile --filter @internal/scripts --prod --ignore-scripts',
@@ -182,6 +175,25 @@
         ],
         fileFilters: ['.changeset/**'],
         executionMode: 'branch',
+      },
+    },
+
+    // A new oxfmt often formats a few files differently, so its PR failed
+    // `format:check` until someone pushed a reformat, which made the PR
+    // "edited" and stopped Renovate merging it. Reformat the repo with the
+    // new version before Renovate commits. Two passes, because oxfmt is not
+    // always idempotent (see tools/scripts/format.ts). This replaces the
+    // changeset task for the oxfmt update only: the root and tools/gx that
+    // use it are not publishable, and the other updates in its group keep
+    // the changeset task. Allowlisted in RENOVATE_ALLOWED_COMMANDS.
+    {
+      description: 'Reformat the repo with the new oxfmt on oxfmt updates',
+      matchManagers: ['npm'],
+      matchPackageNames: ['oxfmt'],
+      postUpgradeTasks: {
+        commands: ['pnpm dlx oxfmt@{{{newVersion}}}', 'pnpm dlx oxfmt@{{{newVersion}}}'],
+        fileFilters: ['**/*'],
+        executionMode: 'update',
       },
     },
 
@@ -345,6 +357,13 @@
       description: 'Stay on nock 14: 15.0.0 was an accidental release',
       matchPackageNames: ['nock'],
       allowedVersions: '<15',
+    },
+    // rolldown-plugin-dts 0.29 dropped support for the TypeScript Go (tsgo)
+    // build Ghost uses. Lift this once Ghost is on TypeScript 7.1.
+    {
+      description: 'Hold rolldown-plugin-dts below 0.29 until TypeScript 7.1',
+      matchPackageNames: ['rolldown-plugin-dts'],
+      allowedVersions: '<0.29',
     },
     // jest, supertest and sinon are test tooling, so their non-major updates
     // go to the shared preset's weekly "Test and lint tooling" group. Only
@@ -585,6 +604,19 @@
       matchUpdateTypes: ['major', 'minor', 'patch'],
       automerge: false,
       addLabels: ['needs:review'],
+    },
+
+    // The shared preset groups every github-actions manager update into the
+    // weekly "GitHub Actions" PR, including the job container and service
+    // images in workflows (MySQL, Redis). One reviewed image then held the
+    // whole group back from automerge, as the MySQL 8.0 -> 8.3 move did in
+    // #34036. Give each image its own PR. This comes before the "Docker
+    // image digests" group below, so the images listed there stay grouped.
+    {
+      description: 'Workflow container and service images get their own PR, not the GitHub Actions group',
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['container', 'service'],
+      groupName: null,
     },
 
     // Batch internal Docker digest pins into a single weekly PR and
