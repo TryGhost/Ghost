@@ -377,6 +377,55 @@ describe('Front-end members behavior', function () {
         .expect(401);
     });
 
+    describe('a POST unsubscribe that fails', function () {
+      let memberUUID;
+      let memberHmac;
+
+      beforeEach(async function () {
+        const newsletterId = fixtureManager.get('newsletters', 0).id;
+        const member = await createMember({
+          email: `unsubscribe-failed-${crypto.randomBytes(6).toString('hex')}@example.com`,
+          newsletters: [{ id: newsletterId }],
+        });
+        memberUUID = member.get('uuid');
+        sinon.stub(settingsHelpers, 'getMembersValidationKey').returns('test');
+        memberHmac = crypto.createHmac('sha256', 'test').update(memberUUID).digest('hex');
+      });
+
+      async function subscribedNewsletterCount() {
+        const res = await request
+          .get(`/members/api/member/newsletters?uuid=${memberUUID}&key=${memberHmac}`)
+          .expect(200);
+        return res.body.newsletters.length;
+      }
+
+      it('returns 400 without a key and keeps the member subscribed', async function () {
+        await request.post(`/unsubscribe/?uuid=${memberUUID}`).expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 400 with a wrong key and keeps the member subscribed', async function () {
+        const wrongKey = crypto.createHmac('sha256', 'wrong').update(memberUUID).digest('hex');
+
+        await request.post(`/unsubscribe/?uuid=${memberUUID}&key=${wrongKey}`).expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
+      it('returns 500 when the unsubscribe itself fails, so the sender can retry', async function () {
+        const update = sinon
+          .stub(members.api.members, 'update')
+          .rejects(new Error('Database unavailable'));
+
+        await request.post(`/unsubscribe/?uuid=${memberUUID}&key=${memberHmac}`).expect(500);
+
+        sinon.assert.calledOnce(update);
+        update.restore();
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+    });
+
     it('should do an actual unsubscribe on POST', async function () {
       const newsletterId = fixtureManager.get('newsletters', 0).id;
       const member = await createMember({
