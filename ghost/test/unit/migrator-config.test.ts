@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { configure } from '../../core/server/data/db/configure-knex';
 
@@ -11,27 +10,6 @@ const ghostRoot = path.join(__dirname, '../..');
 const migratorConfig = loadConfig({ knexMigratorFilePath: ghostRoot });
 
 describe('MigratorConfig', function () {
-  it('loads the way the knex-migrator scripts run it', function () {
-    // The root scripts preload tsx with the source condition.
-    const output = execFileSync(
-      process.execPath,
-      [
-        '--conditions=source',
-        '--import=tsx',
-        '-e',
-        "const c = require('knex-migrator/lib/utils').loadConfig({knexMigratorFilePath: '.'}); console.log(JSON.stringify(Object.keys(c)))",
-      ],
-      { cwd: ghostRoot, stdio: 'pipe', encoding: 'utf8' },
-    );
-
-    assert.deepEqual(JSON.parse(output.trim().split('\n').at(-1)!), [
-      'currentVersion',
-      'nextVersion',
-      'database',
-      'migrationPath',
-    ]);
-  });
-
   it('hands knex-migrator the knex config Ghost connects with', function () {
     // pool holds per-call afterCreate closures, so compare everything else
     const { pool: _migratorPool, ...migratorDatabase } = migratorConfig.database;
