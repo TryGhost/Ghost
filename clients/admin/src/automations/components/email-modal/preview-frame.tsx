@@ -2,12 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { LoadingIndicator } from '@tryghost/shade/components';
 import { cn } from '@tryghost/shade/utils';
 import type { EmailPreviewFrameState } from './use-email-preview';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import IsolatedEmailPreviewFrame from './isolated-preview-frame';
 
 interface EmailPreviewFrameProps {
   previewState: EmailPreviewFrameState;
 }
 
-const EmailPreviewFrame: React.FC<EmailPreviewFrameProps> = ({ previewState }) => {
+const LegacyEmailPreviewFrame: React.FC<EmailPreviewFrameProps> = ({ previewState }) => {
   const [previewHeight, setPreviewHeight] = useState<number | null>(null);
   const [isPreviewReady, setIsPreviewReady] = useState(false);
   const isPreviewReadyRef = useRef(false);
@@ -159,5 +161,17 @@ const EmailPreviewFrame: React.FC<EmailPreviewFrameProps> = ({ previewState }) =
     </div>
   );
 };
+
+/**
+ * With the `isolatedPreviews` flag, the preview shows the email in a sandboxed frame on the
+ * renderer's origin, running none of its scripts. The implementation above is the one it replaces,
+ * until the flag is removed.
+ */
+const EmailPreviewFrame: React.FC<EmailPreviewFrameProps> = (props) =>
+  useFeatureFlag('isolatedPreviews') ? (
+    <IsolatedEmailPreviewFrame {...props} />
+  ) : (
+    <LegacyEmailPreviewFrame {...props} />
+  );
 
 export default EmailPreviewFrame;
