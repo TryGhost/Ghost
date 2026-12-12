@@ -33,9 +33,23 @@ describe('describeScopes', () => {
     ]);
   });
 
-  it('says that creating a post can publish it, choose who reads it and create tags', () => {
-    expect(describeScopes(['post:add'])[0]?.actions).toEqual([
-      'Create posts and pages, including published ones, choose who can read them and their authors, and create tags for them.',
+  it('says what each scope for writing posts adds, in the order of the registry', () => {
+    expect(
+      describeScopes([
+        'post:set_authors',
+        'post:send_newsletter',
+        'post:edit',
+        'post:set_access',
+        'post:add',
+        'post:set_status',
+      ])[0]?.actions,
+    ).toEqual([
+      'Create draft posts and pages.',
+      'Edit posts and pages, including ones already published.',
+      'Publish, schedule and unpublish posts and pages.',
+      'Send posts to your members by email.',
+      'Change who can read a post or page.',
+      'Change the authors of posts and pages.',
     ]);
   });
 

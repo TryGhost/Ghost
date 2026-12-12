@@ -286,7 +286,12 @@ const STAGES = {
       if (!apiUtils.permissions) {
         return Promise.reject(new IncorrectUsageError());
       }
-      return apiUtils.permissions.handle(Object.assign({}, apiConfig, apiImpl.permissions), frame);
+      // A route's `permissions` can name another docName to check under. The request body stays
+      // under the controller's own, which `bodyName` keeps
+      return apiUtils.permissions.handle(
+        Object.assign({ bodyName: apiConfig.docName }, apiConfig, apiImpl.permissions),
+        frame,
+      );
     });
 
     return promiseUtils.sequence(tasks);
