@@ -1,0 +1,41 @@
+name: Container image audit
+
+on:
+  pull_request:
+    paths:
+      - "**/Dockerfile"
+      - "**/Dockerfile.*"
+      - "**/*.Dockerfile"
+      - "**/Containerfile"
+      - "**/compose.yaml"
+      - "**/compose.yml"
+      - "**/compose.*.yaml"
+      - "**/compose.*.yml"
+      - "**/docker-compose*.yaml"
+      - "**/docker-compose*.yml"
+      - "**/*.hcl"
+      - ".github/workflows/imgaudit.yml"
+      - ".imgaudit.yaml"
+  schedule:
+    # Weekly, Monday 06:00 UTC: images go end-of-life even when the code does not change.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imgaudit-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Audit container images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: amirparsadd/imgaudit@49a764e92fcfcb3407dccb8882510b6cccc145c6 # v1.1.2
+        with:
+          version: v1.1.2
+          fail-on: none
+          format: github
