@@ -318,6 +318,7 @@ module.exports = function apiRoutes() {
   router.get('/stats/subscriber-count', mw.authAdminApi, http(api.stats.subscriberCount));
   router.get('/stats/posts/:id/top-referrers', mw.authAdminApi, http(api.stats.postReferrers));
   router.get('/stats/posts/:id/growth', mw.authAdminApi, http(api.stats.postGrowthStats));
+  router.get('/stats/posts/:id/links', mw.authAdminApi, http(api.links.browsePost));
   router.get('/stats/top-sources-growth', mw.authAdminApi, http(api.stats.topSourcesGrowth));
   router.post('/stats/posts-visitor-counts', mw.authAdminApi, http(api.stats.postsVisitorCounts));
   router.post('/stats/posts-member-counts', mw.authAdminApi, http(api.stats.postsMemberCounts));

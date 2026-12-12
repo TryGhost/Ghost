@@ -78,7 +78,10 @@ without the route's permission allows nothing, and a `type:*` scope covers the
 type's finer scopes too. The batch count routes name posts, so they check
 `post:read` rather than `post:browse`. The site-wide stats are not a finer
 scope but a permission of their own, `stat:browse`, as they are about the site
-rather than its posts.
+rather than its posts. The links in one post's email, with their clicks, are
+that post's stats: `GET /stats/posts/:id/links` checks `post:read` for the
+post, and `post:read_stats`. The list of every post's links and the bulk link
+edit check `link:browse` and `link:edit`, which no app scope names.
 
 A staff user's email, status, last seen, roles and notification settings are
 private details. The response schemas return them only to a reader with
