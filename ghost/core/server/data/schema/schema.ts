@@ -2584,6 +2584,13 @@ const schema = {
       references: 'labels.id',
       restrictDelete: true,
     },
+    segment_id: {
+      type: 'string',
+      maxlength: 24,
+      nullable: true,
+      references: 'segments.id',
+      restrictDelete: true,
+    },
     created_at: { type: 'dateTime', nullable: false },
     // Note that this UNIQUE constraint allows duplicates if `product_id` is NULL. This is intentional.
     '@@UNIQUE_CONSTRAINTS@@': [['automation_id', 'product_id']],
