@@ -33,7 +33,10 @@ function restoreReplacementStrings(url) {
 const { DateTime } = require('luxon');
 const htmlToPlaintext = require('@tryghost/html-to-plaintext');
 const { formatAddressForDelivery } = require('../../lib/mail/format-address-for-delivery');
-const { getEmailDesign } = require('../../lib/email-rendering/email-design');
+const {
+  getEmailDesignOptions,
+  getNewsletterEmailDesign,
+} = require('../../lib/email-rendering/email-design');
 const { builder: f } = require('../../lib/filters');
 const { registerHelpers } = require('./helpers/register-helpers');
 const crypto = require('crypto');
@@ -220,6 +223,61 @@ function escapeRegExp(string) {
 }
 
 /**
+ * The left and right padding and borders an inline style adds, in px. Values in
+ * other units count as 0.
+ * @param {string} [style]
+ * @returns {number}
+ */
+function getHorizontalInset(style = '') {
+  const px = (value = '') => {
+    const match = /^(\d*\.?\d+)px$/.exec(value);
+    return match ? Number(match[1]) : 0;
+  };
+  // The [top, right, bottom, left] of a 1-4 value shorthand
+  const sides = (value) => {
+    const [top, right = top, bottom = top, left = right] = value.split(/\s+/);
+    return [top, right, bottom, left];
+  };
+  const borderWidth = (value) =>
+    /^(none|0)\b/.test(value) ? 0 : px(value.split(/\s+/).find((part) => px(part) > 0));
+
+  const inset = { paddingLeft: 0, paddingRight: 0, borderLeft: 0, borderRight: 0 };
+  for (const declaration of style.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon === -1) {
+      continue;
+    }
+    const property = declaration.slice(0, colon).trim().toLowerCase();
+    const value = declaration
+      .slice(colon + 1)
+      .replace('!important', '')
+      .trim();
+
+    if (property === 'padding') {
+      const [, right, , left] = sides(value);
+      inset.paddingLeft = px(left);
+      inset.paddingRight = px(right);
+    } else if (property === 'padding-left') {
+      inset.paddingLeft = px(value);
+    } else if (property === 'padding-right') {
+      inset.paddingRight = px(value);
+    } else if (property === 'border') {
+      inset.borderLeft = inset.borderRight = borderWidth(value);
+    } else if (property === 'border-left') {
+      inset.borderLeft = borderWidth(value);
+    } else if (property === 'border-right') {
+      inset.borderRight = borderWidth(value);
+    } else if (property === 'border-width') {
+      const [, right, , left] = sides(value);
+      inset.borderLeft = px(left);
+      inset.borderRight = px(right);
+    }
+  }
+
+  return inset.paddingLeft + inset.paddingRight + inset.borderLeft + inset.borderRight;
+}
+
+/**
  * Wrap `cheerio.load` with lazy loading.
  *
  * @param {Parameters<typeof cheerio.load>[0]} html
@@ -302,7 +360,7 @@ class EmailRenderer {
   #t;
   #dir;
 
-  /** @type {undefined | Promise<TemplateDelegate>} */
+  /** @type {undefined | Promise<{template: TemplateDelegate, cardLayoutWrapper: TemplateDelegate}>} */
   #compiledHandlebarsRendererPromise;
 
   /**
@@ -577,7 +635,11 @@ class EmailRenderer {
     const html = await this.#renderers.lexical.render(lexical, {
       target: 'email',
       postUrl,
-      design: this.#getEmailDesign(newsletter),
+      design: {
+        ...this.#getEmailDesign(newsletter),
+        // Only dividers inside the post follow the divider style
+        dividerStyle: this.#getEmailDesignOptions(newsletter).dividerStyle,
+      },
     });
     return html;
   }
@@ -781,7 +843,9 @@ class EmailRenderer {
     }
 
     // Convert DOM back to HTML
-    html = $.html(); // () Fix for vscode syntax highlighter
+    html = templateData.hasCardLayout
+      ? this.#fitMediaInOutlookCard($, templateData.contentGutter)
+      : $.html(); // () Fix for vscode syntax highlighter
 
     // Personalize the entire name row after CSS inlining so an absent name also
     // removes its label and markup, including in clients that discard stylesheets.
@@ -1143,7 +1207,7 @@ class EmailRenderer {
     return this.#labs;
   }
 
-  /** @returns {Promise<TemplateDelegate>} */
+  /** @returns {Promise<{template: TemplateDelegate, cardLayoutWrapper: TemplateDelegate}>} */
   async #compileHandlebarsRenderer() {
     const labs = this.getLabs();
     const handlebars = require('handlebars').create();
@@ -1158,6 +1222,8 @@ class EmailRenderer {
       cardStylesSource,
       contentStylesSource,
       emailWrapperSource,
+      cardLayoutWrapperSource,
+      cardLayoutStylesSource,
       feedbackButtonPartial,
       htmlTemplateSource,
       latestPostsPartial,
@@ -1168,6 +1234,8 @@ class EmailRenderer {
       fs.readFile(path.join(emailPartials, 'card-styles.hbs'), 'utf8'),
       fs.readFile(path.join(emailPartials, 'content-styles.hbs'), 'utf8'),
       fs.readFile(path.join(emailPartials, 'email-wrapper.hbs'), 'utf8'),
+      fs.readFile(path.join(emailTemplates, 'partials', 'card-layout-wrapper.hbs'), 'utf8'),
+      fs.readFile(path.join(emailTemplates, 'partials', 'card-layout-styles.hbs'), 'utf8'),
       fs.readFile(path.join(emailTemplates, 'partials', 'feedback-button.hbs'), 'utf8'),
       fs.readFile(path.join(emailTemplates, 'template.hbs'), 'utf8'),
       fs.readFile(path.join(emailTemplates, 'partials', 'latest-posts.hbs'), 'utf8'),
@@ -1176,6 +1244,7 @@ class EmailRenderer {
     ]);
 
     handlebars.registerPartial('baseStyles', baseStylesSource);
+    handlebars.registerPartial('cardLayoutStyles', cardLayoutStylesSource);
     handlebars.registerPartial('cardStyles', cardStylesSource);
     handlebars.registerPartial('contentStyles', contentStylesSource);
     handlebars.registerPartial('emailWrapper', emailWrapperSource);
@@ -1184,10 +1253,13 @@ class EmailRenderer {
     handlebars.registerPartial('paywall', paywallPartial);
     handlebars.registerPartial('styles', stylesPartialSource);
 
-    return handlebars.compile(htmlTemplateSource);
+    return {
+      template: handlebars.compile(htmlTemplateSource),
+      cardLayoutWrapper: handlebars.compile(cardLayoutWrapperSource),
+    };
   }
 
-  /** @returns {Promise<TemplateDelegate>} */
+  /** @returns {Promise<{template: TemplateDelegate, cardLayoutWrapper: TemplateDelegate}>} */
   #getCompiledHandlebarsRenderer() {
     if (!this.#compiledHandlebarsRendererPromise) {
       this.#compiledHandlebarsRendererPromise = this.#compileHandlebarsRenderer();
@@ -1200,30 +1272,166 @@ class EmailRenderer {
    * @returns {Promise<string>}
    */
   async renderTemplate(data) {
-    const renderTemplate = await this.#getCompiledHandlebarsRenderer();
-    return renderTemplate(data);
+    const { template, cardLayoutWrapper } = await this.#getCompiledHandlebarsRenderer();
+
+    // The card layout has its own wrapper, so every other newsletter keeps
+    // `email-wrapper.hbs` exactly as it is.
+    if (/** @type {{hasCardLayout?: boolean}} */ (data)?.hasCardLayout) {
+      return template(data, { partials: { emailWrapper: cardLayoutWrapper } });
+    }
+
+    return template(data);
   }
 
   /**
+   * The newsletter's colours. In the card layout they follow the card colour.
    * @param {Newsletter} newsletter
-   * @returns {ReturnType<typeof getEmailDesign>}
+   * @returns {ReturnType<typeof getNewsletterEmailDesign>}
    */
   #getEmailDesign(newsletter) {
-    return getEmailDesign({
-      accentColor: this.#settingsCache?.get('accent_color'),
-      backgroundColor: newsletter?.get('background_color'),
-      buttonColor: newsletter?.get('button_color'),
-      buttonCorners: newsletter?.get('button_corners'),
-      buttonStyle: newsletter?.get('button_style'),
-      dividerColor: newsletter?.get('divider_color'),
-      headerBackgroundColor: newsletter?.get('header_background_color'),
-      imageCorners: newsletter?.get('image_corners'),
-      linkColor: newsletter?.get('link_color'),
-      linkStyle: newsletter?.get('link_style'),
-      postTitleColor: newsletter?.get('post_title_color'),
-      sectionTitleColor: newsletter?.get('section_title_color'),
-      titleFontWeight: newsletter?.get('title_font_weight'),
+    return getNewsletterEmailDesign(
+      {
+        accentColor: this.#settingsCache?.get('accent_color'),
+        backgroundColor: newsletter?.get('background_color'),
+        buttonColor: newsletter?.get('button_color'),
+        buttonCorners: newsletter?.get('button_corners'),
+        buttonStyle: newsletter?.get('button_style'),
+        dividerColor: newsletter?.get('divider_color'),
+        headerBackgroundColor: newsletter?.get('header_background_color'),
+        imageCorners: newsletter?.get('image_corners'),
+        linkColor: newsletter?.get('link_color'),
+        linkStyle: newsletter?.get('link_style'),
+        postTitleColor: newsletter?.get('post_title_color'),
+        sectionTitleColor: newsletter?.get('section_title_color'),
+        titleFontWeight: newsletter?.get('title_font_weight'),
+      },
+      this.#getEmailDesignOptions(newsletter),
+    );
+  }
+
+  /**
+   * Outlook on Windows ignores max-width and border spacing. In the card layout
+   * it pads the text to its side margins instead, so anything with a fixed
+   * width wider than the space between them would stretch the card, and the
+   * text with it:
+   * - Images, which Outlook sizes by their width and height attributes. Every
+   *   other client sizes them with CSS. An image inside a card also loses the
+   *   card's side padding and borders. The header image sits outside the
+   *   margins and keeps its full width.
+   * - Call to action cards with a background. Their side padding is on the
+   *   table, which Outlook adds outside its 100% width. It moves to the
+   *   table's cells, which looks the same everywhere else.
+   * - The Outlook-only VML previews of video and embed cards, drawn 600px wide.
+   * @param {ReturnType<typeof cheerioLoad>} $
+   * @param {number} contentGutter
+   * @returns {string} the email's HTML
+   */
+  #fitMediaInOutlookCard($, contentGutter) {
+    const maxWidth = 600 - contentGutter * 2;
+    const scaledHeight = (width, height, newWidth) => Math.round(height * (newWidth / width));
+
+    $('table.kg-cta-card').each((i, elem) => {
+      const table = $(elem);
+      const style = table.attr('style') ?? '';
+      const padding = style.match(/(^|;)\s*padding: 0 (\d+)px;/);
+      if (!padding) {
+        return;
+      }
+
+      const side = padding[2];
+      table.attr('style', style.replace(padding[0], `${padding[1]} padding: 0;`));
+      table
+        .children('tr')
+        .add(table.children('tbody').children('tr'))
+        .children('td')
+        .each((j, cell) => {
+          const td = $(cell);
+          td.attr(
+            'style',
+            `${td.attr('style') ?? ''} padding-left: ${side}px; padding-right: ${side}px;`.trim(),
+          );
+        });
     });
+
+    $('img').each((i, elem) => {
+      const img = $(elem);
+      if (img.closest('.card-header-image').length) {
+        return;
+      }
+
+      // Styles are inlined by now, so each container's side padding and borders are in its style
+      const inset = img
+        .parentsUntil('td.card-content')
+        .toArray()
+        .reduce((sum, parent) => sum + getHorizontalInset($(parent).attr('style')), 0);
+      const limit = maxWidth - inset;
+      const width = Number(img.attr('width'));
+      if (!Number.isFinite(width) || width <= limit) {
+        return;
+      }
+
+      const height = Number(img.attr('height'));
+      if (Number.isFinite(height) && height > 0) {
+        img.attr('height', String(scaledHeight(width, height, limit)));
+      }
+      img.attr('width', String(limit));
+    });
+
+    // The VML sits in conditional comments, out of reach of the DOM. Its shapes
+    // are laid out in the group's coordinate space, so resizing the group
+    // scales them with it.
+    return $.html().replace(
+      /(<v:group\b[^>]*\bstyle="width:)(\d+)px;height:(\d+)px;/g,
+      (match, start, width, height) => {
+        if (Number(width) <= maxWidth) {
+          return match;
+        }
+        return `${start}${maxWidth}px;height:${scaledHeight(Number(width), Number(height), maxWidth)}px;`;
+      },
+    );
+  }
+
+  /**
+   * Layout, content width, line spacing, divider style and byline options, behind the
+   * private `newsletterDesignOptions` flag. With the flag off nothing saved on
+   * the newsletter is read, so the email renders exactly as before.
+   * @param {Newsletter} [newsletter]
+   * @returns {ReturnType<typeof getEmailDesignOptions>}
+   */
+  #getEmailDesignOptions(newsletter) {
+    if (!this.#labs?.isSet('newsletterDesignOptions')) {
+      return getEmailDesignOptions();
+    }
+
+    return getEmailDesignOptions({
+      backgroundColor: newsletter?.get('background_color'),
+      cardColor: newsletter?.get('card_color'),
+      cardCorners: newsletter?.get('card_corners'),
+      contentWidth: newsletter?.get('content_width'),
+      dividerStyle: newsletter?.get('divider_style'),
+      layout: newsletter?.get('layout'),
+      lineSpacing: newsletter?.get('line_spacing'),
+      showByline: newsletter?.get('show_byline'),
+      showViewInBrowser: newsletter?.get('show_view_in_browser'),
+    });
+  }
+
+  /**
+   * The newsletter's title and body font: `serif`, `sans_serif` or `mono`.
+   * System mono is one of the design options behind the private
+   * `newsletterDesignOptions` flag. With the flag off a saved `mono` falls back
+   * to the default, sans-serif.
+   * @param {Newsletter} newsletter
+   * @returns {{bodyFont: string, titleFont: string}}
+   */
+  #getFontCategories(newsletter) {
+    const allowMono = this.#labs?.isSet('newsletterDesignOptions');
+    const fontCategory = (value) => (value === 'mono' && !allowMono ? 'sans_serif' : value);
+
+    return {
+      bodyFont: fontCategory(newsletter.get('body_font_category')),
+      titleFont: fontCategory(newsletter.get('title_font_category')),
+    };
   }
 
   /**
@@ -1431,8 +1639,7 @@ class EmailRenderer {
       }
     }
 
-    const bodyFont = newsletter.get('body_font_category');
-    const titleFont = newsletter.get('title_font_category');
+    const { bodyFont, titleFont } = this.#getFontCategories(newsletter);
     const titleAlignment = newsletter.get('title_alignment');
     const showFeatureImage = newsletter.get('show_feature_image') && !!postFeatureImage;
 
@@ -1496,6 +1703,10 @@ class EmailRenderer {
 
       //CSS
       ...emailDesign,
+      ...this.#getEmailDesignOptions(newsletter),
+      // System mono goes where serif goes. Its styles are only added when it's used.
+      hasMonoTitleFont: titleFont === 'mono',
+      hasMonoBodyFont: bodyFont === 'mono',
       showBadge: newsletter.get('show_badge'),
       headerImage,
       headerImageWidth,
@@ -1513,11 +1724,13 @@ class EmailRenderer {
       classes: {
         container: clsx('container', {
           'title-serif': titleFont === 'serif',
+          'title-mono': titleFont === 'mono',
         }),
         title: clsx('post-title', {
           'post-title-with-excerpt': post.get('custom_excerpt'),
           'post-title-no-excerpt': !post.get('custom_excerpt'),
           'post-title-serif': titleFont === 'serif',
+          'post-title-mono': titleFont === 'mono',
           'post-title-left': titleAlignment === 'left',
         }),
         titleLink: clsx('post-title-link', {
@@ -1528,6 +1741,7 @@ class EmailRenderer {
           'post-excerpt-no-feature-image': !showFeatureImage,
           'post-excerpt-serif-serif': titleFont === 'serif' && bodyFont === 'serif',
           'post-excerpt-serif-sans': titleFont === 'serif' && bodyFont !== 'serif',
+          'post-excerpt-mono': titleFont === 'mono',
           'post-excerpt-left': titleAlignment === 'left',
         }),
         meta: clsx('post-meta', {
@@ -1536,7 +1750,9 @@ class EmailRenderer {
         }),
         body: clsx({
           'post-content-sans-serif': bodyFont === 'sans_serif',
+          // Mono builds on the serif body styles and swaps the font
           'post-content': bodyFont !== 'sans_serif',
+          'post-content-mono': bodyFont === 'mono',
         }),
       },
 

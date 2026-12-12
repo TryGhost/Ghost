@@ -99,25 +99,41 @@
                                                     </td>
                                                 </tr>
                                             {{/if}}
+                                            {{!-- With the byline and View in browser both hidden, the meta row and its bottom padding go too --}}
+                                            {{#if (or showByline showViewInBrowser)}}
                                             <tr>
                                                 <td width="100%" style="width: 100%" align="center">
                                                     <table class="post-meta-wrapper" role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%" style="padding-bottom: 32px;">
+                                                        {{#if showByline}}
                                                         <tr>
                                                             <td height="20" class="{{classes.meta}}" style="padding: 0;">
                                                                 {{{t 'By {authors}' authors=post.authors }}} • <span class="post-meta-date">{{t '{date}' date=post.publishedAt}} </span>
                                                             </td>
+                                                            {{#if showViewInBrowser}}
                                                             <td class="{{classes.meta}} view-online desktop">
                                                                 <a href="{{post.url}}" class="view-online-link">{{t 'View in browser'}}</a>
                                                             </td>
+                                                            {{/if}}
                                                         </tr>
+                                                        {{#if showViewInBrowser}}
                                                         <tr class="{{classes.meta}} view-online-mobile">
                                                             <td height="20" class="view-online">
                                                                 <a href="{{post.url}}" class="view-online-link">{{t 'View in browser'}}</a>
                                                             </td>
                                                         </tr>
+                                                        {{/if}}
+                                                        {{else}}
+                                                        {{!-- Without the byline, View in browser takes its place and follows the title alignment on desktop and phones --}}
+                                                        <tr>
+                                                            <td height="20" class="{{classes.meta}}" style="padding: 0;">
+                                                                <a href="{{post.url}}" class="view-online-link">{{t 'View in browser'}}</a>
+                                                            </td>
+                                                        </tr>
+                                                        {{/if}}
                                                     </table>
                                                 </td>
                                             </tr>
+                                            {{/if}}
                                         {{/if}}
 
                                         {{#if showFeatureImage }}
