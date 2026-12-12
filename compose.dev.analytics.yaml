@@ -39,7 +39,7 @@ services:
         condition: service_completed_successfully
 
   tinybird-local:
-    image: tinybirdco/tinybird-local:latest@sha256:2480f45194abd00f361417b7af6b815ffa661be284896e55eec257ffe70a7460
+    image: tinybirdco/tinybird-local:latest@sha256:76cb2b6d1067a43e59a9559f11a7eef756ccb3de02b9fc2d0ebadbb4a0b1b19a
     container_name: ghost-dev-tinybird
     platform: linux/amd64
     stop_grace_period: 2s

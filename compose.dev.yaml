@@ -56,7 +56,7 @@ services:
       retries: 120
 
   mailpit:
-    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
     container_name: ghost-dev-mailpit
     # Tags each message with the SMTP username, which `pnpm dev` sets to the checkout's name
     command: ['--quiet', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--tags-username']
@@ -187,7 +187,7 @@ services:
         condition: service_healthy
 
   stripe:
-    image: stripe/stripe-cli:latest@sha256:8d5a5b92f26b884638881b750e7a71aa462da6b37602b3ea61e13e6f5b418651
+    image: stripe/stripe-cli:latest@sha256:f4d6c76768863e4b59a5b6ab5a21ca6c3e2ff16cf28fd2a78e5a33bdbfa83c59
     container_name: ghost-dev-stripe
     entrypoint: ['/entrypoint.sh']
     profiles: ['stripe']
