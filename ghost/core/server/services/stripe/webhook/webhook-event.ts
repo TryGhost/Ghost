@@ -17,7 +17,8 @@ export type StripeObject = Record<string, unknown>;
 export type CheckoutSessionEventType =
   | 'checkout.session.completed'
   | 'checkout.session.async_payment_succeeded'
-  | 'checkout.session.async_payment_failed';
+  | 'checkout.session.async_payment_failed'
+  | 'checkout.session.expired';
 
 /** The subscription events Ghost handles. */
 export type SubscriptionEventType =
@@ -43,7 +44,10 @@ export type SubscriptionEventType =
  * - `not_a_ghost_checkout`: a Checkout session Ghost didn't create, such as a Stripe Payment Link
  *   sale, which is neither a subscription, a card update, a gift nor a donation. Also a card
  *   update whose setup intent Ghost didn't create, such as another app's on the same Stripe
- *   account, as its metadata names no Stripe customer.
+ *   account, as its metadata names no Stripe customer. Also an expired Checkout session that
+ *   records no site, as every session Ghost creates for a buyer records its site.
+ * - `checkout_preview`: a Checkout session Ghost created to preview checkout settings, or to read
+ *   the Stripe account's branding, expired. No buyer started it.
  * - `conflicting_checkout_markers`: a Checkout session marked as both a gift and a donation.
  * - `partial_refund`: a charge was refunded in part. Stripe sends `charge.refunded` for each
  *   refund, but only marks the charge refunded once its whole amount is, so Ghost refunds a gift
@@ -58,6 +62,7 @@ export type IgnoreReason =
   | 'donation_not_paid'
   | 'not_a_payment_checkout'
   | 'not_a_ghost_checkout'
+  | 'checkout_preview'
   | 'conflicting_checkout_markers'
   | 'partial_refund';
 
@@ -79,6 +84,7 @@ export interface WebhookEvents {
   card_update_checkout: CardUpdateCheckout;
   gift_checkout: GiftCheckout;
   donation_checkout: DonationCheckout;
+  expired_checkout: ExpiredCheckout;
   subscription: Subscription;
   invoice: Invoice;
   refund: Refund;
@@ -256,6 +262,8 @@ const isTrue = (value: unknown) => value === true || value === 'true';
  * - A gift is marked by `ghost_gift_id`, or by `ghost_gift` on a session from before Ghost
  *   recorded gifts ahead of their checkout, and a donation by `ghost_donation`. A session that has
  *   a `ghost_donation` key and a gift marker is marked as both, whatever the key's value.
+ * - A session Ghost created to preview checkout settings, or to read the Stripe account's
+ *   branding, is marked by `ghost_checkout_preview`.
  */
 const CheckoutSession = z
   .object({
@@ -274,8 +282,15 @@ const CheckoutSession = z
       gift,
       donation: isTrue(markers.ghost_donation),
       conflicting: gift && Object.hasOwn(markers, 'ghost_donation'),
+      preview: isTrue(markers.ghost_checkout_preview),
     };
   });
+
+type CheckoutSession = z.output<typeof CheckoutSession>;
+
+export interface ExpiredCheckout {
+  type: 'subscription' | 'setup' | 'gift' | 'donation';
+}
 
 /**
  * A completed card update: the setup intent that holds the member's new card. Ghost fetches the
@@ -446,13 +461,40 @@ const ignored = (reason: Exclude<IgnoreReason, 'listed_customer'>): WebhookEvent
   reason,
 });
 
+function expiredCheckoutEvent({
+  createdBy,
+  mode,
+  gift,
+  donation,
+  conflicting,
+  preview,
+}: CheckoutSession): WebhookEvent {
+  if (preview) {
+    return ignored('checkout_preview');
+  }
+  if (!createdBy) {
+    return ignored('not_a_ghost_checkout');
+  }
+  if (mode === 'setup' || mode === 'subscription') {
+    return { kind: 'expired_checkout', type: mode };
+  }
+  if (mode !== 'payment' || !(gift || donation)) {
+    return ignored('not_a_ghost_checkout');
+  }
+  if (conflicting) {
+    return ignored('conflicting_checkout_markers');
+  }
+  return { kind: 'expired_checkout', type: gift ? 'gift' : 'donation' };
+}
+
 /**
  * The webhook event for a Checkout session event, to the site whose uuid is `siteUuid`. Every
  * event for a session another site created is ignored. A completed session in `setup` mode saves
  * a member's new card, and one in `subscription` mode is a paid signup or upgrade. A session in
  * `payment` mode is a gift or a donation, by its markers. A gift or donation paid with a method
  * that settles later, such as a bank debit, completes on `checkout.session.async_payment_succeeded`,
- * so only a paid one is completed, whichever event carries it.
+ * so only a paid one is completed, whichever event carries it. An expired session is one its buyer
+ * never paid for, and only one this site created is an expired checkout.
  * Each kind carries the input its command takes, read from the session.
  */
 function checkoutEvent(
@@ -463,13 +505,13 @@ function checkoutEvent(
   if (type === 'checkout.session.async_payment_failed') {
     return ignored('payment_failed');
   }
-  const { createdBy, mode, paid, gift, donation, conflicting } = readPayload(
-    CheckoutSession,
-    received,
-    type,
-  );
+  const session = readPayload(CheckoutSession, received, type);
+  const { createdBy, mode, paid, gift, donation, conflicting } = session;
   if (createdBy && createdBy !== siteUuid) {
     return ignored('another_site');
+  }
+  if (type === 'checkout.session.expired') {
+    return expiredCheckoutEvent(session);
   }
   if (type === 'checkout.session.async_payment_succeeded') {
     if (mode !== 'payment') {
@@ -522,6 +564,10 @@ const KINDS = new Map<string, (object: StripeObject, site: WebhookSite) => Webho
     'checkout.session.async_payment_failed',
     (session, { siteUuid }) =>
       checkoutEvent('checkout.session.async_payment_failed', session, siteUuid),
+  ],
+  [
+    'checkout.session.expired',
+    (session, { siteUuid }) => checkoutEvent('checkout.session.expired', session, siteUuid),
   ],
   ['customer.subscription.created', subscriptionEvent('customer.subscription.created')],
   ['customer.subscription.updated', subscriptionEvent('customer.subscription.updated')],

@@ -30,14 +30,15 @@ import type { StripeEventEnvelope, WebhookEventKind } from './webhook/webhook-ev
 // touches its span. Each is handed an attempt object and reports to it what happened, in terms of
 // the checkout, and the functions below decide how each report is recorded on the span. The
 // checkout webhook also counts each phone number a completed checkout collects, as
-// `stripe_checkout.collected_phones`, and the daily clean-up of pending checkouts records a
-// `pending_checkouts.clean_up` span for each run.
+// `stripe_checkout.collected_phones`, and each checkout this site created that Stripe reports
+// expired unpaid, as `stripe_checkout.expire`, with the kind of checkout in `type`. The daily
+// clean-up of pending checkouts records a `pending_checkouts.clean_up` span for each run.
 
 type CheckoutType = 'subscription' | 'donation' | 'gift';
 
 /**
- * A completed checkout's kind: one a buyer starts, or `setup`, which saves a member's new card for
- * their subscription.
+ * The kind of a checkout that completed or expired: one a buyer starts, or `setup`, which saves a
+ * member's new card for their subscription.
  */
 type CompletedCheckoutType = CheckoutType | 'setup';
 
@@ -236,6 +237,7 @@ export type StripeTracking = ReturnType<typeof stripeTracking>;
 
 export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter }) {
   const collectedPhones = meter.createCounter('stripe_checkout.collected_phones');
+  const expiredCheckouts = meter.createCounter('stripe_checkout.expire');
   return {
     /**
      * Records one `stripe_checkout.start` span for each request a buyer makes to start a
@@ -426,6 +428,10 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
         phone_country: phone.country,
         phone_outcome: outcome,
       });
+    },
+
+    checkoutExpired(type: CompletedCheckoutType): void {
+      expiredCheckouts.add(1, { type });
     },
 
     /**
