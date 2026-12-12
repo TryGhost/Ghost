@@ -419,6 +419,9 @@ export interface SitePreviewRequest {
   /** The raw x-ghost-preview header; parse with URLSearchParams. */
   preview: string;
   accept: string | null;
+  /** The x-ghost-private-grant header, null without one. */
+  grant: string | null;
+  credentials: RequestCredentials;
 }
 
 export interface SitePreviewCapture {
@@ -447,6 +450,8 @@ export function fakeSitePreview(
         url: request.url,
         preview: request.headers.get('x-ghost-preview') ?? '',
         accept: request.headers.get('accept'),
+        grant: request.headers.get('x-ghost-private-grant'),
+        credentials: request.credentials,
       });
 
       // As a site the browser can't connect to answers
