@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { decode, verify, type JwtPayload } from 'jsonwebtoken';
 import sinon from 'sinon';
 
 import {
@@ -6,6 +8,13 @@ import {
   type ExplorePingServiceDeps,
 } from '../../../../../core/server/services/explore-ping/explore-ping-service';
 import { createLoggingFake } from '../../../../utils/logging-utils';
+import { staticSigningKeys } from '../../../../utils/signing-keys';
+
+const exploreKeys = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+});
 
 // The Ghost version the payload must report: package.json's version without any
 // build suffix, read independently of the @tryghost/version module the service uses.
@@ -35,6 +44,7 @@ describe('ExplorePingService', function () {
   let postsStub: PostsStub;
   let membersStub: MembersStub;
   let statsServiceStub: StatsServiceStub;
+  let signingKeys: ReturnType<typeof staticSigningKeys>;
 
   beforeEach(function () {
     // Setup stubs
@@ -94,6 +104,8 @@ describe('ExplorePingService', function () {
 
     statsServiceStub.api.mrr.getCurrentMrr.resolves([{ currency: 'usd', mrr: 1000 }]);
 
+    signingKeys = staticSigningKeys(exploreKeys.privateKey);
+
     explorePingService = new ExplorePingService({
       settingsCache: settingsCacheStub,
       config: configStub,
@@ -102,6 +114,7 @@ describe('ExplorePingService', function () {
       posts: postsStub,
       members: membersStub,
       statsService: statsServiceStub,
+      signingKeys,
     });
   });
 
@@ -239,6 +252,7 @@ describe('ExplorePingService', function () {
         posts: postsStub,
         members: membersStub,
         statsService: null,
+        signingKeys,
       });
       settingsCacheStub.get.withArgs('stripe_connect_livemode').returns(true);
 
@@ -250,27 +264,114 @@ describe('ExplorePingService', function () {
   });
 
   describe('makeRequest', function () {
-    it('makes request with correct parameters', async function () {
-      const payload = { test: 'data' };
+    const EXPLORE_URL = 'https://explore.testing.com/api/v1/update/';
+    // Non-ASCII text makes the UTF-8 body longer than the string, so hashing
+    // anything but the exact bytes sent gives a different digest.
+    const payload = {
+      ghost: '6.0.0',
+      site_uuid: '123e4567-e89b-12d3-a456-426614174000',
+      url: 'https://example.com/blog/',
+      theme: 'alto',
+      facebook: 'café',
+      twitter: '🐛',
+    };
+
+    function sent() {
+      sinon.assert.calledOnce(requestStub);
+      const [url, options] = requestStub.firstCall.args;
+      return {
+        url,
+        body: options.body as string,
+        headers: options.headers as Record<string, string>,
+      };
+    }
+
+    function publicKeyFor(kid: string | undefined) {
+      return signingKeys.getJwks().then(({ keys }) => {
+        const jwk = keys.find((key) => key.kid === kid);
+        assert.ok(jwk, `No published key for kid ${kid}`);
+        return crypto.createPublicKey({ key: jwk, format: 'jwk' });
+      });
+    }
+
+    it('sends the payload as JSON with a token signed by the published explore key', async function () {
       requestStub.resolves({ statusCode: 200, statusMessage: 'OK' });
 
-      await explorePingService.makeRequest('https://test.com', payload);
+      await explorePingService.makeRequest(EXPLORE_URL, payload);
 
-      sinon.assert.calledOnce(requestStub);
-      assert.equal(requestStub.firstCall.args[0], 'https://test.com');
-      assert.deepEqual(requestStub.firstCall.args[1], {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        headers: {
-          'Content-Type': 'application/json',
-        },
+      const { url, body, headers } = sent();
+      assert.equal(url, EXPLORE_URL);
+      assert.equal(body, JSON.stringify(payload));
+      assert.deepEqual(Object.keys(headers).toSorted(), ['Content-Type', 'X-Ghost-Explore-Token']);
+      assert.equal(headers['Content-Type'], 'application/json');
+
+      const token = headers['X-Ghost-Explore-Token'];
+      const header = decode(token, { complete: true })?.header;
+      assert.deepEqual(header, {
+        alg: 'RS256',
+        typ: 'JWT',
+        kid: (await signingKeys.getSigningKey()).kid,
       });
+      // Verifies against the JWKS entry for the token's kid, as Explore would
+      verify(token, await publicKeyFor(header?.kid), { algorithms: ['RS256'] });
+      sinon.assert.notCalled(loggingStub.warn);
+    });
+
+    it('binds the token to the site, the Explore URL and the exact body bytes for 5 minutes', async function () {
+      const now = Date.UTC(2026, 11, 12, 10, 0, 0);
+      sinon.useFakeTimers({ now, toFake: ['Date'] });
+      requestStub.resolves({ statusCode: 200, statusMessage: 'OK' });
+
+      await explorePingService.makeRequest(EXPLORE_URL, payload);
+
+      const { body, headers } = sent();
+      const claims = decode(headers['X-Ghost-Explore-Token']) as JwtPayload;
+      const bodyHash = crypto
+        .createHash('sha256')
+        .update(Buffer.from(body, 'utf8'))
+        .digest('base64')
+        .replace(/=+$/, '')
+        .replaceAll('+', '-')
+        .replaceAll('/', '_');
+      assert.deepEqual(claims, {
+        iss: 'https://example.com/blog/',
+        sub: '123e4567-e89b-12d3-a456-426614174000',
+        aud: EXPLORE_URL,
+        iat: now / 1000,
+        exp: now / 1000 + 5 * 60,
+        body_sha256: bodyHash,
+      });
+    });
+
+    it('still sends the ping, unsigned, when signing fails', async function () {
+      signingKeys.getSigningKey = sinon.stub().rejects(new Error('No explore signing key'));
+      requestStub.resolves({ statusCode: 200, statusMessage: 'OK' });
+
+      await explorePingService.makeRequest(EXPLORE_URL, payload);
+
+      const { body, headers } = sent();
+      assert.equal(body, JSON.stringify(payload));
+      assert.deepEqual(headers, { 'Content-Type': 'application/json' });
+      sinon.assert.calledOnceWithExactly(
+        loggingStub.warn,
+        'Failed to sign Explore ping, sending it unsigned',
+        { error: 'No explore signing key', context: 'explore-ping-service' },
+      );
+    });
+
+    it('sends the ping unsigned when the payload has no site UUID to sign for', async function () {
+      requestStub.resolves({ statusCode: 200, statusMessage: 'OK' });
+
+      await explorePingService.makeRequest(EXPLORE_URL, { ...payload, site_uuid: null });
+
+      assert.deepEqual(sent().headers, { 'Content-Type': 'application/json' });
+      sinon.assert.calledOnce(loggingStub.warn);
     });
 
     it('handles request errors gracefully', async function () {
       requestStub.rejects(new Error('Network error'));
 
-      await explorePingService.makeRequest('https://test.com', {});
+      await explorePingService.makeRequest(EXPLORE_URL, payload);
 
       sinon.assert.calledOnce(loggingStub.warn);
       assert.equal(loggingStub.warn.firstCall.args[0], 'Explore Error');
