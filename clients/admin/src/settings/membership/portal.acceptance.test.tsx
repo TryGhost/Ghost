@@ -4,9 +4,11 @@ import {
   fakeAdminEndpoint,
   fakeEditSettings,
   fakeSettingsScreens,
+  fakeSiteWithLinks,
   fakeTiers,
   renderAdminApp,
   settingsResponse,
+  siteResponse,
   tier,
 } from '@test-utils/acceptance';
 import { settingsScreen } from '@/settings/settings.screen';
@@ -54,6 +56,24 @@ describe('Portal settings', () => {
       { key: 'portal_name', value: false },
       { key: 'portal_plans', value: '["monthly","yearly"]' },
     ]);
+  });
+
+  it('keeps Admin where it is when a link in the preview targets the window above it', async () => {
+    fakeSettingsScreens();
+    fakeTiers([freeTier]);
+    const siteOrigin = new URL(String(siteResponse().site.url)).origin;
+    // The preview shows once Portal in the page says it's ready
+    const site = await fakeSiteWithLinks(
+      siteOrigin,
+      "parent.postMessage({ type: 'portal-preview-ready' }, '*');",
+    );
+    await renderAdminApp('/settings');
+
+    const modal = await openPortal();
+    await site.followLinks(modal.getByTestId('portal-preview'));
+
+    await expect.poll(site.lastPage).toBe(`${siteOrigin}/next/`);
+    expect(site.topStayed()).toBe(true);
   });
 
   it('saves the independent signup and account gift promotion settings', async () => {

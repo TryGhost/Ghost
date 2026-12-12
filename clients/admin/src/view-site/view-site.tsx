@@ -2,6 +2,7 @@ import { Suspense, forwardRef, lazy, useLayoutEffect, useRef, useState } from 'r
 import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { lazyDesignPanel } from '@/settings/api';
+import { SITE_FRAME_SANDBOX } from '@/shared/site-frame';
 import { VIEW_SITE_PATH, useCanCustomizeSite, useIsCustomizingSite } from './customize';
 
 const DesignPanel = lazy(lazyDesignPanel);
@@ -51,6 +52,7 @@ const SiteFrame = forwardRef<HTMLIFrameElement, { pageUrl: string }>(function Si
       ref={ref}
       className="absolute inset-0 size-full border-0"
       data-view-site-preview=""
+      sandbox={SITE_FRAME_SANDBOX}
       src={src}
       title="Site preview"
     />
