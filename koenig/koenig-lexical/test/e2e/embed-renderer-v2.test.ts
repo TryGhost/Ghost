@@ -1,6 +1,7 @@
 import path from 'path';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
+import type {Page} from '@playwright/test';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,13 +46,13 @@ test.describe('Embed renderer, version 2', () => {
         await page.route('http://embeds.test/**', route => route.fulfill({path: rendererFile, contentType: 'text/html'}));
     });
 
-    async function ready(page) {
+    async function ready(page: Page) {
         await page.goto(ADMIN);
         await expect.poll(() => page.evaluate(() => window.messages.find(message => message.type === 'kg-embed-ready'))).toBeTruthy();
-        return page.evaluate(() => window.messages.find(message => message.type === 'kg-embed-ready'));
+        return page.evaluate(() => window.messages.find(message => message.type === 'kg-embed-ready')!);
     }
 
-    function rendered(page) {
+    function rendered(page: Page) {
         return page.frameLocator('#host').frameLocator('iframe');
     }
 
@@ -76,7 +77,7 @@ test.describe('Embed renderer, version 2', () => {
     for (const [renderer, render, heard, unheard] of [
         ['its parent', 'renderFromHost', 'messages', 'ownMessages'],
         ['a window above its parent', 'render', 'ownMessages', 'messages']
-    ]) {
+    ] as const) {
         test(`reports a card's height to the window that rendered it: ${renderer}`, async ({page}) => {
             const {token} = await ready(page);
 
@@ -85,7 +86,7 @@ test.describe('Embed renderer, version 2', () => {
                 version: 2,
                 token,
                 html: '<div id="card" style="height: 240px">A card</div>'
-            }), [render, token]);
+            }), [render, token] as const);
 
             await expect(rendered(page).locator('#card')).toHaveText('A card');
             await expect.poll(() => page.evaluate(heard => window[heard].find(message => message.type === 'kg-embed-resize')?.height, heard)).toBe(240);
@@ -124,8 +125,8 @@ test.describe('Embed renderer, version 2', () => {
             document.body.append(sibling);
         }));
         const sibling = page.frames().find(frame => frame.url().startsWith('http://other.test/'));
-        await sibling.evaluate(token => {
-            window.top.frames[0].frames[0].postMessage({type: 'kg-embed-render', version: 2, token, sizing: false, html: '<p id="wrong">Sibling</p>'}, '*');
+        await sibling!.evaluate(token => {
+            window.top!.frames[0].frames[0].postMessage({type: 'kg-embed-render', version: 2, token, sizing: false, html: '<p id="wrong">Sibling</p>'}, '*');
         }, token);
         await page.waitForTimeout(300);
 

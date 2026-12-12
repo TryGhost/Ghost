@@ -173,10 +173,10 @@ export default function useSettingsPanelReposition({positionToRef}: UseSettingsP
         // if we already have top set, leave it so that toggling additional settings doesn't cause the panel to jump (unless it would be offscreen)
         const containerMiddle = containerRect.top + (visibleHeight / 2);
 
-        let y = containerMiddle - (panelHeight) / 2 - origin.y;
+        const y = containerMiddle - (panelHeight) / 2 - origin.y;
 
         // position to right of panel
-        let x = containerRect.right + CARD_SPACING - origin.x;
+        const x = containerRect.right + CARD_SPACING - origin.x;
 
         return keepWithinSpacingOnResize(panelElem, {x, y});
     }, [positionToRef]);
