@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import ObjectId from 'bson-objectid';
 import { appTokens, removeAppTokens } from '../../utils/app-reads';
 import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';
 
@@ -19,6 +20,8 @@ type Answer = {
   status: number;
   /** The refusal's code and message, when the write was refused */
   refusal?: [string, string];
+  /** Everything the error says, when the answer is one */
+  said?: string;
   body: any;
 };
 
@@ -38,7 +41,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
   beforeAll(async function () {
     agent = (await agentProvider.getAdminAPIAgent()) as Agent;
-    await fixtureManager.init('users', 'newsletters', 'members:newsletters');
+    await fixtureManager.init('users', 'newsletters', 'members:newsletters', 'tiers:extra');
   });
 
   beforeEach(function () {
@@ -61,7 +64,12 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
     return {
       status: response.statusCode,
       body: response.body,
-      ...(error ? { refusal: [error.code, reworded ? error.context : error.message] } : {}),
+      ...(error
+        ? {
+            refusal: [error.code, reworded ? error.context : error.message],
+            said: `${error.message} ${error.context}`,
+          }
+        : {}),
     };
   }
 
@@ -74,7 +82,20 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
     return { id: model.id as string, updated_at: model.get('updated_at').toISOString() };
   }
 
-  const stored = (id: string) => models.Post.findOne({ id, status: 'all' });
+  /** The id and `updated_at` an edit of a stored post sends */
+  const currentOf = async (id: string) => ({
+    id,
+    updated_at: (await models.Post.findOne({ id, status: 'all' })).get('updated_at').toISOString(),
+  });
+
+  const stored = (id: string) =>
+    models.Post.findOne({ id, status: 'all' }, { withRelated: ['authors', 'tiers'] });
+
+  const idsOf = async (id: string, relation: 'authors' | 'tiers'): Promise<string[]> =>
+    (await stored(id)).related(relation).map((each: { id: string }) => each.id);
+
+  const paidTier = async (): Promise<{ id: string }> =>
+    knex()('products').where({ type: 'paid' }).first('id');
 
   for (const resource of ['posts', 'pages'] as const) {
     const one = resource === 'posts' ? 'post' : 'page';
@@ -180,6 +201,226 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           assert.equal(edited.status, 200, JSON.stringify(edited.body));
           assert.equal((await stored(target.id)).get('title'), 'Retitled by an app');
         }
+      });
+    });
+
+    describe(`Who can read a ${one}`, function () {
+      it('is the site default for an app approved for post:add alone', async function () {
+        mockManager.mockSetting('default_content_visibility', 'members');
+
+        for (const fields of [{}, { visibility: 'members' }]) {
+          const created = await create(['post:add'], fields);
+          assert.equal(created.status, 201, JSON.stringify(created.body));
+          assert.equal((await stored(created.body[resource][0].id)).get('visibility'), 'members');
+        }
+
+        const refused = await create(['post:add'], { visibility: 'public' });
+        assert.equal(refused.status, 403);
+        assert.deepEqual(refused.refusal, lacks('post:set_access'));
+      });
+
+      it('is not changed by an app approved for post:edit alone', async function () {
+        const target = await existing(resource);
+
+        for (const fields of [
+          { visibility: 'members' },
+          { visibility: 'tiers', tiers: [await paidTier()] },
+        ]) {
+          const refused = await edit(['post:edit'], target, fields);
+          assert.equal(refused.status, 403);
+          assert.deepEqual(refused.refusal, lacks('post:set_access'));
+        }
+        assert.equal((await stored(target.id)).get('visibility'), 'public');
+      });
+
+      it('is changed by an app approved for post:set_access too', async function () {
+        const scopes = ['post:edit', 'post:set_access'];
+        const target = await existing(resource);
+        const tier = await paidTier();
+
+        const forMembers = await edit(scopes, target, { visibility: 'members' });
+        assert.equal(forMembers.status, 200);
+        const forTier = await edit(scopes, forMembers.body[resource][0], {
+          visibility: 'tiers',
+          tiers: [tier],
+        });
+        assert.equal(forTier.status, 200);
+        assert.equal((await stored(target.id)).get('visibility'), 'tiers');
+        assert.deepEqual(await idsOf(target.id, 'tiers'), [tier.id]);
+      });
+
+      it('keeps its tiers for an app approved for post:edit alone', async function () {
+        const tier = await paidTier();
+        const target = await existing(resource, { visibility: 'tiers', tiers: [tier] });
+
+        const refused = await edit(['post:edit'], target, { tiers: [] });
+        assert.equal(refused.status, 403);
+        assert.deepEqual(refused.refusal, lacks('post:set_access'));
+
+        const sentBack = await edit(['post:edit'], target, { visibility: 'tiers', tiers: [tier] });
+        assert.equal(sentBack.status, 200);
+        assert.deepEqual(await idsOf(target.id, 'tiers'), [tier.id]);
+      });
+
+      it('keeps its tiers when an app sends back the paid tiers a read lists', async function () {
+        const tier = await paidTier();
+        const target = await existing(resource, { visibility: 'tiers', tiers: [tier] });
+        const free = await knex()('products').where({ type: 'free' }).first('id');
+        await knex()('posts_products').insert({
+          id: ObjectId().toHexString(),
+          post_id: target.id,
+          product_id: free.id,
+          sort_order: 1,
+        });
+
+        const sentBack = await edit(['post:edit'], target, { visibility: 'tiers', tiers: [tier] });
+
+        assert.equal(sentBack.status, 200, JSON.stringify(sentBack.body));
+      });
+
+      it('ignores tiers an app approved for post:edit alone sends for one anyone can read', async function () {
+        const target = await existing(resource);
+
+        const edited = await edit(['post:edit'], target, {
+          title: 'Retitled by an app',
+          tiers: [await paidTier()],
+        });
+
+        assert.equal(edited.status, 200);
+        assert.equal((await stored(target.id)).get('title'), 'Retitled by an app');
+        assert.deepEqual(await idsOf(target.id, 'tiers'), []);
+      });
+
+      it('are tiers that exist: a write creates none', async function () {
+        const tiers = () => knex()('products').pluck('slug');
+        const before = await tiers();
+
+        // A tier named by an id no tier has is refused, and one named by no id is left out
+        for (const [named, status] of [
+          [{ id: '5ddc9141c35e7700383b2937' }, 422],
+          [{ name: 'Made up', slug: 'made-up' }, 200],
+        ] as const) {
+          const answered = await edit(['post:edit', 'post:set_access'], await existing(resource), {
+            visibility: 'tiers',
+            tiers: [named],
+          });
+          assert.equal(answered.status, status, JSON.stringify(answered.body));
+        }
+
+        assert.deepEqual(await tiers(), before);
+      });
+    });
+
+    describe(`The authors of a ${one}`, function () {
+      const ownerId = () => fixtureManager.get('users', 0).id as string;
+      const admin = () => fixtureManager.get('users', 1) as { id: string; email: string };
+
+      it('are the acting staff user for an app approved for post:add alone', async function () {
+        const created = await create(['post:add'], { authors: [{ id: ownerId() }] });
+        assert.equal(created.status, 201);
+        assert.deepEqual(await idsOf(created.body[resource][0].id, 'authors'), [ownerId()]);
+
+        const refused = await create(['post:add'], { authors: [{ id: admin().id }] });
+        assert.equal(refused.status, 403);
+        assert.deepEqual(refused.refusal, lacks('post:set_authors'));
+      });
+
+      it('are not changed by an app approved for post:edit alone', async function () {
+        const target = await existing(resource);
+
+        for (const authors of [[{ id: admin().id }], [{ id: ownerId() }, { id: admin().id }]]) {
+          const refused = await edit(['post:edit'], target, { authors });
+          assert.equal(refused.status, 403);
+          assert.deepEqual(refused.refusal, lacks('post:set_authors'));
+        }
+        assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
+      });
+
+      it('can be sent back by an app approved for post:edit alone, by id or slug', async function () {
+        const target = await existing(resource);
+        const { slug } = await knex()('users').where({ id: ownerId() }).first('slug');
+
+        for (const authors of [[{ id: ownerId() }], [{ slug }]]) {
+          const edited = await edit(['post:edit'], await currentOf(target.id), { authors });
+          assert.equal(edited.status, 200, JSON.stringify(edited.body));
+        }
+        assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
+      });
+
+      it('are whom the id names, when an entry names another by slug as well', async function () {
+        const target = await existing(resource);
+        const { slug } = await knex()('users').where({ id: ownerId() }).first('slug');
+
+        const refused = await edit(['post:edit'], target, { authors: [{ id: admin().id, slug }] });
+
+        assert.equal(refused.status, 403);
+        assert.deepEqual(refused.refusal, lacks('post:set_authors'));
+        assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
+      });
+
+      it('are changed by an app approved for post:set_authors too', async function () {
+        const target = await existing(resource);
+
+        const edited = await edit(['post:edit', 'post:set_authors'], target, {
+          authors: [{ id: admin().id }, { id: ownerId() }],
+        });
+
+        assert.equal(edited.status, 200);
+        assert.deepEqual(await idsOf(target.id, 'authors'), [admin().id, ownerId()]);
+      });
+
+      it('stay, with its tiers, when an app sends back the whole of what it read', async function () {
+        const tiers: { id: string }[] = await knex()('products')
+          .where({ type: 'paid' })
+          .limit(2)
+          .select('id');
+        const authors = [{ id: admin().id }, { id: ownerId() }];
+        const target = await existing(resource, { visibility: 'tiers', tiers, authors });
+
+        const read = await answer(agent.get(`${resource}/${target.id}/?include=tiers,authors`), [
+          'post:read',
+        ]);
+        const sentBack = await edit(['post:edit'], target, {
+          ...read.body[resource][0],
+          title: 'Retitled by an app',
+        });
+
+        assert.equal(tiers.length, 2);
+        assert.equal(sentBack.status, 200, JSON.stringify(sentBack.body));
+        assert.deepEqual(
+          (await idsOf(target.id, 'tiers')).sort(),
+          tiers.map(({ id }) => id).sort(),
+        );
+        assert.deepEqual(
+          await idsOf(target.id, 'authors'),
+          authors.map(({ id }) => id),
+        );
+      });
+
+      it('are named by id or slug, and only staff users', async function () {
+        const scopes = ['post:edit', 'post:set_authors'];
+        const target = await existing(resource);
+
+        // By email, whether or not it is the address of the post's author, or of anyone
+        for (const email of [
+          fixtureManager.get('users', 0).email,
+          admin().email,
+          'nobody@example.com',
+        ]) {
+          for (const held of [scopes, ['post:edit']]) {
+            const byEmail = await edit(held, target, { authors: [email] });
+            assert.equal(byEmail.status, 422);
+            assert.match(byEmail.said ?? '', /Name each author by `id` or `slug`\./);
+          }
+        }
+
+        const unknown = await edit(scopes, target, {
+          authors: [{ id: '5ddc9141c35e7700383b2937' }],
+        });
+        assert.equal(unknown.status, 422);
+        assert.match(unknown.said ?? '', /No staff user has the `id` or `slug`/);
+
+        assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
       });
     });
 
