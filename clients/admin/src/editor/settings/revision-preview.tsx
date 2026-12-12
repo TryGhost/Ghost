@@ -14,7 +14,7 @@ import {
   type KoenigInstance,
   loadKoenig,
 } from '@/settings/components/koenig-loader';
-import type { PostCardConfig } from '@/editor/card-config';
+import { type PostCardConfig, getCardFieldMode } from '@/editor/card-config';
 import { editorFileUploader } from '@/editor/koenig-file-uploader';
 import { reportKoenigError, reportKoenigRenderError } from '@/editor/report-error';
 import type { RevisionEntry } from './post-history';
@@ -50,6 +50,7 @@ function RevisionBody({
     >
       <KoenigComposer
         cardConfig={cardConfig}
+        cardFieldMode={getCardFieldMode(cardConfig)}
         darkMode={darkMode}
         fileUploader={editorFileUploader}
         initialEditorState={lexical ?? undefined}

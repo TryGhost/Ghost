@@ -23,13 +23,8 @@ export const CallToActionNodeComponent = ({
     linkColor,
     showButton,
     showDividers,
-    textValue,
     buttonColor,
-    htmlEditor,
-    htmlEditorInitialState,
     buttonTextColor,
-    sponsorLabelHtmlEditor,
-    sponsorLabelHtmlEditorInitialState
 }) => {
     const [editor] = useLexicalComposerContext();
     const {isEditing, isSelected, setEditing} = React.useContext(CardContext);
@@ -167,8 +162,6 @@ export const CallToActionNodeComponent = ({
                 handleColorChange={handleBackgroundColorChange}
                 handleLinkColorChange={handleLinkColorChange}
                 hasSponsorLabel={hasSponsorLabel}
-                htmlEditor={htmlEditor}
-                htmlEditorInitialState={htmlEditorInitialState}
                 imageDragHandler={imageDragHandler}
                 imageSrc={imageUrl}
                 imageUploader={imageUploader}
@@ -180,9 +173,6 @@ export const CallToActionNodeComponent = ({
                 showButton={showButton}
                 showDividers={showDividers}
                 showVisibilitySettings={showVisibilitySettings}
-                sponsorLabelHtmlEditor={sponsorLabelHtmlEditor}
-                sponsorLabelHtmlEditorInitialState={sponsorLabelHtmlEditorInitialState}
-                text={textValue}
                 updateAlignment={handleUpdatingAlignment}
                 updateButtonText={handleButtonTextChange}
                 updateButtonUrl={handleButtonUrlChange}

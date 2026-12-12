@@ -3,8 +3,9 @@
     --cta-link-color-text: var(--grey-900);
 }
 
-/* Link color */
-.koenig-lexical .cta-link-color {
+/* Links in a call-to-action card's text take the link colour the card sets */
+.koenig-lexical .koenig-lexical-cta-text a,
+.koenig-lexical .koenig-lexical-cta-label a {
     color: var(--cta-link-color) !important;
 }
 

@@ -6,6 +6,7 @@ import {
     $isRangeSelection,
     COMMAND_PRIORITY_EDITOR
 } from 'lexical';
+import {$getSelectedCardField} from '../utils/card-fields';
 import {getSelectedNode} from '../utils/getSelectedNode.js';
 import {isDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useEffect} from 'react';
@@ -69,6 +70,11 @@ export const HorizontalRulePlugin = () => {
 
                 const selection = $getSelection();
                 if (!$isRangeSelection(selection) || !selection.type === 'text' || !selection.isCollapsed()) {
+                    return;
+                }
+
+                // a card field takes no cards, so dashes there are text
+                if ($getSelectedCardField(selection)) {
                     return;
                 }
 

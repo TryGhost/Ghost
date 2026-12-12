@@ -15,15 +15,11 @@ function HeaderNodeComponent({
     nodeKey,
     backgroundImageSrc,
     button,
-    subheaderTextEditorInitialState,
     buttonText,
     buttonUrl,
     type,
-    headerTextEditorInitialState,
     header,
     subheader,
-    headerTextEditor,
-    subheaderTextEditor,
     size
 }) {
     const [editor] = useLexicalComposerContext();
@@ -127,15 +123,11 @@ function HeaderNodeComponent({
                 handleColorSelector={handleColorSelector}
                 handleSizeSelector={handleSizeSelector}
                 header={header}
-                headerTextEditor={headerTextEditor}
-                headerTextEditorInitialState={headerTextEditorInitialState}
                 isEditing={isEditing}
                 openFilePicker={openFilePicker}
                 showVisibilitySettings={showVisibilitySettings}
                 size={size}
                 subheader={subheader}
-                subheaderTextEditor={subheaderTextEditor}
-                subheaderTextEditorInitialState={subheaderTextEditorInitialState}
                 type={type}
                 visibilitySettings={visibilitySettings}
                 onFileChange={onFileChange}

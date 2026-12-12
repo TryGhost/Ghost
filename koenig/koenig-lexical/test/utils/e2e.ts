@@ -8,6 +8,42 @@ import {expect, test} from '@playwright/test';
 const {JSDOM} = jsdom;
 const browserCtrlOrCmdMap = new WeakMap();
 
+// Where the editors under test keep card fields. The suite runs once for each:
+// `pnpm test:acceptance` with nested editors, as a host that passes nothing
+// gets, and `pnpm test:acceptance:slots` with slots. The same variable tells
+// the demo's dev server which to build its editors with.
+export const CARD_FIELD_MODE = process.env.VITE_CARD_FIELD_MODE === 'slots' ? 'slots' : 'nested';
+
+// The two kinds of field put different elements in the page: a nested
+// editor's root, or the container of a slot. A test that has to name the
+// element asks for it here, so one test covers both.
+
+// CSS selector for the element that holds a card field's content
+export function cardFieldSelector(name?: string) {
+    if (CARD_FIELD_MODE === 'nested') {
+        return '[data-lexical-editor]';
+    }
+    return name ? `[data-lexical-slot="${name}"]` : '[data-lexical-slot]';
+}
+
+// That element with `content` in it, for DOM snapshots. A slot that holds
+// several paragraphs has one more element around them (`blocks`). A snapshot
+// that compares classes says so with `proseClass`: the editor's text styles
+// are on the parent of the paragraphs.
+export function cardFieldHtml(name: string, content: string, {editable = false, blocks = false, proseClass = false} = {}) {
+    const prose = proseClass ? 'class="kg-prose" ' : '';
+    if (CARD_FIELD_MODE === 'nested') {
+        const attributes = editable
+            ? 'contenteditable="true" role="textbox" spellcheck="true" data-lexical-editor="true"'
+            : 'contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1"';
+        return `<div ${prose}${attributes}>${content}</div>`;
+    }
+    if (blocks) {
+        return `<div contenteditable="${editable}" data-lexical-slot="${name}"><div ${prose}>${content}</div></div>`;
+    }
+    return `<div ${prose}contenteditable="${editable}" data-lexical-slot="${name}">${content}</div>`;
+}
+
 export async function initialize({page, uri = '/#/?content=false'}) {
     const url = `http://localhost:${E2E_PORT}${uri}`;
 
@@ -143,6 +179,16 @@ export function prettifyHTML(string, options = {}) {
 
     if (options.ignoreDragDropAttrs) {
         output = output.replace(/data-koenig-dnd-.*?=".*?"/g, '');
+    }
+
+    // Lexical keeps a card field that its card isn't showing, such as an empty
+    // caption, in a hidden element at the start of the card's own element. It
+    // is not part of what the card renders, and a nested editor that isn't
+    // shown has no element at all.
+    if (output.includes('data-lexical-slot')) {
+        const {document} = (new JSDOM(output)).window;
+        document.querySelectorAll('[data-lexical-decorator] > [data-lexical-slot]').forEach(element => element.remove());
+        output = document.body.innerHTML;
     }
 
     // replace all instances of blob:http with "blob:..."

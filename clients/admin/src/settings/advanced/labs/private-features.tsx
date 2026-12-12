@@ -126,6 +126,12 @@ const features: Feature[] = [
       'Collapse the Settings navigation to its groups and show one group of settings at a time.',
     flag: 'settingsGroupedNav',
   },
+  {
+    title: 'Editor card fields in document (collaboration groundwork)',
+    description:
+      "Keep the text fields of editor cards, such as captions and callout text, in the post's main document instead of an editor of their own. Stored posts are unchanged. Applies the next time a post is opened.",
+    flag: 'editorCardFields',
+  },
 ];
 
 const AlphaFeatures: React.FC = () => {

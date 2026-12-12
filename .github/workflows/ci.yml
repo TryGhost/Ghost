@@ -1619,6 +1619,15 @@ jobs:
       - name: Run Playwright tests
         run: pnpm nx run ${{ matrix.app }}:${{ matrix.target }}
 
+      # Koenig's suite runs a second time with card fields kept in slots of the
+      # main document. VITE_CARD_FIELD_MODE is what `pnpm test:acceptance:slots`
+      # sets; see "Card fields" in koenig/koenig-lexical/README.md.
+      - name: Run Koenig Playwright tests with card fields in slots
+        if: matrix.app == '@tryghost/koenig-lexical'
+        env:
+          VITE_CARD_FIELD_MODE: slots
+        run: pnpm nx run ${{ matrix.app }}:test:acceptance --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+
       - name: Get App Name
         if: always()
         id: app_name

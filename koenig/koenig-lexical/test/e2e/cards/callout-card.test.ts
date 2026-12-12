@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, createSnippet, fixmeInFirefox, focusEditor, html, initialize, insertCard, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {selectNamedColor} from '../../utils/color-select-helper';
 
@@ -46,14 +46,7 @@ test.describe('Callout Card', async () => {
                         <div><button type="button">😚</button></div>
                         <div>
                             <div data-kg="editor">
-                                <div
-                                    contenteditable="false"
-                                    spellcheck="true"
-                                    data-lexical-editor="true"
-                                    tabindex="-1"
-                                >
-                                    <p><span data-lexical-text="true">Hello World</span></p>
-                                </div>
+                                ${cardFieldHtml('calloutText', html`<p><span data-lexical-text="true">Hello World</span></p>`)}
                             </div>
                         </div>
                     </div>
@@ -214,15 +207,7 @@ test.describe('Callout Card', async () => {
                             <div><button type="button">💡</button></div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="false"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                        tabindex="-1">
-                                        <p>
-                                            <span data-lexical-text="true">testing nesting</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('calloutText', html`<p> <span data-lexical-text="true">testing nesting</span> </p>`)}
                                 </div>
                             </div>
                         </div>
@@ -248,15 +233,7 @@ test.describe('Callout Card', async () => {
                             <div><button type="button">💡</button></div>
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="false"
-                                        spellcheck="true"
-                                        data-lexical-editor="true"
-                                        tabindex="-1">
-                                        <p>
-                                            <span data-lexical-text="true">testing nesting</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('calloutText', html`<p> <span data-lexical-text="true">testing nesting</span> </p>`)}
                                 </div>
                             </div>
                         </div>
@@ -350,14 +327,7 @@ test.describe('Callout Card', async () => {
                         <div><button type="button">💡</button></div>
                         <div>
                             <div data-kg="editor">
-                                <div
-                                    contenteditable="false"
-                                    spellcheck="true"
-                                    data-lexical-editor="true"
-                                    tabindex="-1"
-                                >
-                                    <p><span data-lexical-text="true">Hello world</span></p>
-                                </div>
+                                ${cardFieldHtml('calloutText', html`<p><span data-lexical-text="true">Hello world</span></p>`)}
                             </div>
                         </div>
                     </div>

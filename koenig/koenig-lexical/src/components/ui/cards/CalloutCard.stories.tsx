@@ -1,7 +1,6 @@
-import populateEditor from '../../../utils/storybook/populate-storybook-editor.js';
 import {CalloutCard} from './CalloutCard';
+import {CardNodeStory} from '../../../utils/storybook/CardNodeStory';
 import {CardWrapper} from './../CardWrapper';
-import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -37,17 +36,16 @@ const story = {
 export default story;
 
 const Template = ({display, value, ...args}) => {
-    const textEditor = createNestedEditor();
-    populateEditor({editor: textEditor, initialHtml: `${value}`});
-
     return (
-        <div className="kg-prose">
-            <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
-                <CardWrapper {...display} {...args}>
-                    <CalloutCard {...display} {...args} textEditor={textEditor} />
-                </CardWrapper>
+        <CardNodeStory node={{type: 'callout', calloutText: value}} {...display}>
+            <div className="kg-prose">
+                <div className="mx-auto my-8 min-w-[initial] max-w-[740px]">
+                    <CardWrapper {...display} {...args}>
+                        <CalloutCard {...display} {...args} />
+                    </CardWrapper>
+                </div>
             </div>
-        </div>
+        </CardNodeStory>
     );
 };
 

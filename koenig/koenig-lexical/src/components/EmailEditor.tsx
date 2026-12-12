@@ -57,6 +57,7 @@ export function getEmailEditorCardConfig(cardConfig = {}) {
 
 const EmailEditor = ({
     cardConfig = {},
+    cardFieldMode,
     darkMode = false,
     fileUploader,
     initialEditorState,
@@ -72,6 +73,7 @@ const EmailEditor = ({
     return (
         <KoenigComposer
             cardConfig={mergedCardConfig}
+            cardFieldMode={cardFieldMode}
             darkMode={darkMode}
             fileUploader={fileUploader}
             initialEditorState={initialEditorState}

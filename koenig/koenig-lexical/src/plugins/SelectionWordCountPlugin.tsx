@@ -2,6 +2,7 @@ import KoenigComposerContext from '../context/KoenigComposerContext';
 import React from 'react';
 import throttle from 'lodash/throttle';
 import {$getSelection, $isRangeSelection, BLUR_COMMAND, COMMAND_PRIORITY_LOW, FOCUS_COMMAND} from 'lexical';
+import {isCardFieldElement} from '../utils/card-fields';
 import {mergeRegister} from '@lexical/utils';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {utils} from '@tryghost/helpers';
@@ -54,7 +55,9 @@ export const SelectionWordCountPlugin = ({onChange} = {}) => {
         const updateSelectionCount = () => {
             // a blurred editor keeps its last selection even though the page no longer shows it
             const rootElement = editor.getRootElement();
-            const hasFocus = !!rootElement && rootElement.ownerDocument.activeElement === rootElement;
+            const activeElement = rootElement?.ownerDocument.activeElement ?? null;
+            // the caret in a card field kept in a slot is in this editor's content too
+            const hasFocus = !!rootElement && (activeElement === rootElement || isCardFieldElement(editor, activeElement));
 
             editor.getEditorState().read(() => {
                 const selection = $getSelection();

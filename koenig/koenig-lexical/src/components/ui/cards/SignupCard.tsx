@@ -4,7 +4,7 @@ import ImgBgIcon from '../../../assets/icons/kg-img-bg.svg?react';
 import ImgFullIcon from '../../../assets/icons/kg-img-full.svg?react';
 import ImgRegularIcon from '../../../assets/icons/kg-img-regular.svg?react';
 import ImgWideIcon from '../../../assets/icons/kg-img-wide.svg?react';
-import KoenigNestedEditor from '../../KoenigNestedEditor';
+import KoenigCardField, {useIsCardFieldEmpty} from '../../KoenigCardField';
 import LayoutSplitIcon from '../../../assets/icons/kg-layout-split.svg?react';
 import LeftAlignIcon from '../../../assets/icons/kg-align-left.svg?react';
 import PropTypes from 'prop-types';
@@ -18,7 +18,6 @@ import {ReadOnlyOverlay} from '../ReadOnlyOverlay';
 import {SubscribeForm} from '../SubscribeForm';
 import {Tooltip} from '../Tooltip';
 import {getAccentColor} from '../../../utils/getAccentColor';
-import {isEditorEmpty} from '../../../utils/isEditorEmpty';
 import {matchingTextColor} from '../../../utils/matchingTextColor';
 import {useState} from 'react';
 
@@ -50,13 +49,7 @@ export function SignupCard({alignment,
     onFileChange,
     openImageEditor,
     imageDragHandler,
-    headerTextEditor,
-    headerTextEditorInitialState,
     renderLabels,
-    subheaderTextEditor,
-    subheaderTextEditorInitialState,
-    disclaimerTextEditor,
-    disclaimerTextEditorInitialState,
     isSwapped,
     handleSwapLayout,
     handleBackgroundSize,
@@ -108,6 +101,9 @@ export function SignupCard({alignment,
     ];
 
     const {isLoading, progress} = fileUploader || {};
+    const isHeaderEmpty = useIsCardFieldEmpty('header');
+    const isSubheaderEmpty = useIsCardFieldEmpty('subheader');
+    const isDisclaimerEmpty = useIsCardFieldEmpty('disclaimer');
 
     const headerPlaceholder = layout === 'split' ? 'Heading' : 'Enter heading text';
     const subheaderPlaceholder = layout === 'split' ? 'Subheading text' : 'Enter subheading text';
@@ -216,14 +212,11 @@ export function SignupCard({alignment,
                             (isSwapped && layout === 'split' && correctedBackgroundSize === 'contain') && 'px-[calc(32px-(4rem/2))] xs:px-[calc(92px-(8rem/2))] sm:px-[calc(92px-(12rem/2))] md:pl-[calc(92px-(12rem/2))] lg:pl-0',
                         )}>
                         {/* Heading */}
-                        {<KoenigNestedEditor
+                        {<KoenigCardField
                             autoFocus={true}
                             dataTestId="signup-header-editor"
-                            focusNext={subheaderTextEditor}
                             hasSettingsPanel={true}
-                            hiddenFormats={['bold']}
-                            initialEditor={headerTextEditor}
-                            initialEditorState={headerTextEditorInitialState}
+                            name="header"
                             placeholderClassName={clsx(
                                 '!font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (alignment === 'center') && 'text-center',
@@ -232,11 +225,9 @@ export function SignupCard({alignment,
                                 (layout === 'full') && 'text-3xl sm:text-4xl md:text-5xl lg:text-6xl'
                             )}
                             placeholderText={headerPlaceholder}
-                            singleParagraph={true}
-                            style={{color: matchingTextColor(backgroundColor)}}
                             textClassName={clsx(
                                 'koenig-lexical-heading relative w-full whitespace-normal font-bold caret-current',
-                                (!isEditing && isEditorEmpty(headerTextEditor)) ? 'hidden' : 'peer',
+                                (!isEditing && isHeaderEmpty) ? 'hidden' : 'peer',
                                 (alignment === 'center') && 'text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left',
                                 (layout === 'regular') && 'heading-small',
                                 (layout === 'wide' || layout === 'split') && 'heading-medium',
@@ -245,12 +236,10 @@ export function SignupCard({alignment,
                         />}
 
                         {/* Subheading */}
-                        {<KoenigNestedEditor
+                        {<KoenigCardField
                             dataTestId="signup-subheader-editor"
-                            focusNext={disclaimerTextEditor}
                             hasSettingsPanel={true}
-                            initialEditor={subheaderTextEditor}
-                            initialEditorState={subheaderTextEditorInitialState}
+                            name="subheader"
                             placeholderClassName={clsx(
                                 '!font-medium !leading-snug !tracking-tight opacity-60',
                                 (alignment === 'center') && 'text-center',
@@ -259,11 +248,9 @@ export function SignupCard({alignment,
                                 layout === 'full' && 'text-lg sm:text-xl md:text-[2.2rem] lg:text-2xl xl:max-w-[880px]',
                             )}
                             placeholderText={subheaderPlaceholder}
-                            singleParagraph={true}
-                            style={{color: matchingTextColor(backgroundColor)}}
                             textClassName={clsx(
                                 'koenig-lexical-subheading relative w-full whitespace-normal caret-current',
-                                (!isEditing && isEditorEmpty(subheaderTextEditor)) ? 'hidden' : 'peer',
+                                (!isEditing && isSubheaderEmpty) ? 'hidden' : 'peer',
                                 (alignment === 'center') && 'text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left',
                                 (layout === 'regular') && 'subheading-small !mt-2',
                                 (layout === 'wide' || layout === 'split') && 'subheading-medium !mt-3',
@@ -288,19 +275,15 @@ export function SignupCard({alignment,
                         </div>
 
                         {/* Disclaimer */}
-                        <KoenigNestedEditor
+                        <KoenigCardField
                             dataTestId="signup-disclaimer-editor"
-                            defaultKoenigEnterBehaviour={true}
                             hasSettingsPanel={true}
-                            initialEditor={disclaimerTextEditor}
-                            initialEditorState={disclaimerTextEditorInitialState}
+                            name="disclaimer"
                             placeholderClassName={`opacity-60 !leading-snug !font-normal !text-[1.6rem] !tracking-tight`}
                             placeholderText={disclaimerPlaceholder}
-                            singleParagraph={true}
-                            style={{color: matchingTextColor(backgroundColor)}}
                             textClassName={clsx(
                                 'koenig-lexical-subheading subheading-xsmall relative !mt-4 w-full whitespace-normal caret-current',
-                                (!isEditing && isEditorEmpty(disclaimerTextEditor)) && 'hidden',
+                                (!isEditing && isDisclaimerEmpty) && 'hidden',
                                 alignment === 'center' && 'text-center [&:has(.placeholder)]:w-fit [&:has(.placeholder)]:text-left'
                             )}
                         />
@@ -512,13 +495,7 @@ SignupCard.propTypes = {
     onFileChange: PropTypes.func,
     openImageEditor: PropTypes.func,
     imageDragHandler: PropTypes.object,
-    headerTextEditor: PropTypes.object,
-    headerTextEditorInitialState: PropTypes.object,
     renderLabels: PropTypes.bool,
-    subheaderTextEditor: PropTypes.object,
-    subheaderTextEditorInitialState: PropTypes.object,
-    disclaimerTextEditor: PropTypes.object,
-    disclaimerTextEditorInitialState: PropTypes.object,
     isSwapped: PropTypes.bool,
     handleSwapLayout: PropTypes.func,
     handleBackgroundSize: PropTypes.func,

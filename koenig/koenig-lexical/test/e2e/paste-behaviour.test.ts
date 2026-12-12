@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard, paste, pasteFiles, pasteFilesWithText, pasteHtml, pasteLexical, pasteText, selectBackwards} from '../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard, paste, pasteFiles, pasteFilesWithText, pasteHtml, pasteLexical, pasteText, selectBackwards} from '../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -447,18 +447,7 @@ test.describe('Paste behaviour', async () => {
                   <div><button type="button">💡</button></div>
                   <div>
                     <div data-kg="editor">
-                      <div
-                        contenteditable="false"
-                        spellcheck="true"
-                        data-lexical-editor="true"
-                        tabindex="-1">
-                        <p>
-                          <span data-lexical-text="true">1</span>
-                          <a href="https://ghost.org">
-                            <span data-lexical-text="true">test</span>
-                          </a>
-                        </p>
-                      </div>
+                      ${cardFieldHtml('calloutText', html`<p> <span data-lexical-text="true">1</span> <a href="https://ghost.org"> <span data-lexical-text="true">test</span> </a> </p>`)}
                     </div>
                   </div>
                 </div>

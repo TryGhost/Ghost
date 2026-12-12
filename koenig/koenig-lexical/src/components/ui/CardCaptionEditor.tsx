@@ -1,20 +1,15 @@
-import KoenigCaptionEditor from '../KoenigCaptionEditor';
+import KoenigCardField, {useIsCardFieldEmpty} from '../KoenigCardField';
 import React from 'react';
 import {TextInput} from './TextInput';
-import {isEditorEmpty} from '../../utils/isEditorEmpty';
 
-function CaptionInput({captionEditor, captionEditorInitialState, placeholder, dataTestId}) {
+function CaptionInput({name, placeholder, dataTestId}) {
     return (
         <div
             className={`m-0 w-full px-9 text-center`}
             data-testid={dataTestId}
             data-kg-allow-clickthrough
         >
-            <KoenigCaptionEditor
-                captionEditor={captionEditor}
-                captionEditorInitialState={captionEditorInitialState}
-                placeholderText={placeholder}
-            />
+            <KoenigCardField name={name} placeholderText={placeholder} />
         </div>
     );
 }
@@ -52,12 +47,14 @@ function AltToggleButton({isEditingAlt, onClick}) {
     );
 }
 
+// A card's caption, which is the card field `name` of the card being
+// rendered, with the image card's switch to its alt text. The caption is
+// hidden while it is empty and the card isn't selected.
 export function CardCaptionEditor({
+    name = 'caption',
     altText,
     altTextPlaceholder,
     setAltText,
-    captionEditor,
-    captionEditorInitialState,
     captionPlaceholder,
     isSelected,
     readOnly,
@@ -77,7 +74,7 @@ export function CardCaptionEditor({
         }
     }, [isSelected, setIsEditingAlt]);
 
-    const isCaptionEmpty = isEditorEmpty(captionEditor);
+    const isCaptionEmpty = useIsCardFieldEmpty(name);
     const showAltToggle = setAltText && isSelected;
 
     return (
@@ -85,7 +82,7 @@ export function CardCaptionEditor({
             <figcaption className="flex min-h-[40px] w-full p-2">
                 {isEditingAlt
                     ? <AltTextInput dataTestId={dataTestId} placeholder={altTextPlaceholder} readOnly={readOnly} value={altText} onChange={setAltText} />
-                    : <CaptionInput captionEditor={captionEditor} captionEditorInitialState={captionEditorInitialState} dataTestId={dataTestId} placeholder={captionPlaceholder} /> }
+                    : <CaptionInput dataTestId={dataTestId} name={name} placeholder={captionPlaceholder} /> }
                 {showAltToggle && <AltToggleButton isEditingAlt={isEditingAlt} onClick={toggleIsEditingAlt} />}
             </figcaption>
         )

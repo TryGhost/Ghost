@@ -1,11 +1,11 @@
 import GalleryCardIcon from '../assets/icons/kg-card-type-gallery.svg?react';
+import KoenigCardWrapper from '../components/KoenigCardWrapper';
 import pick from 'lodash/pick';
 import {GalleryNode as BaseGalleryNode} from '@tryghost/kg-default-nodes';
 import {GalleryNodeComponent} from './GalleryNodeComponent';
-import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
+import {captionField} from '../utils/caption-field';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_GALLERY_COMMAND = createCommand();
 
@@ -21,9 +21,7 @@ export function recalculateImageRows(images) {
     });
 }
 
-export class GalleryNode extends BaseGalleryNode {
-    __captionEditor;
-    __captionEditorInitialState;
+export class GalleryNode extends withCardFields(BaseGalleryNode, {caption: captionField()}) {
 
     static kgMenu = [{
         label: 'Gallery',
@@ -38,53 +36,14 @@ export class GalleryNode extends BaseGalleryNode {
         shortcut: '/gallery'
     }];
 
-    constructor(dataset = {}, key) {
-        super(dataset, key);
-
-        const {caption} = dataset;
-
-        setupNestedEditor(this, '__captionEditor', {editor: dataset.captionEditor, nodes: MINIMAL_NODES});
-        // populate nested editors on initial construction
-        if (!dataset.captionEditor && caption) {
-            populateNestedEditor(this, '__captionEditor', `${caption}`);
-        }
-    }
-
     getIcon() {
         return GalleryCardIcon;
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.captionEditor = self.__captionEditor;
-        dataset.captionEditorInitialState = self.__captionEditorInitialState;
-
-        return dataset;
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        // convert nested editor instances back into HTML because their content may not
-        // be automatically updated when the nested editor changes
-        if (this.__captionEditor) {
-            const html = generateNestedEditorHtml(this.__captionEditor);
-            const cleanedHtml = cleanBasicHtml(html);
-            json.caption = cleanedHtml;
-        }
-
-        return json;
     }
 
     decorate() {
         return (
             <KoenigCardWrapper nodeKey={this.getKey()} width={'wide'}>
                 <GalleryNodeComponent
-                    captionEditor={this.__captionEditor}
-                    captionEditorInitialState={this.__captionEditorInitialState}
                     nodeKey={this.getKey()}
                 />
             </KoenigCardWrapper>

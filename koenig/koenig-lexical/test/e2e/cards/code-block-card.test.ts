@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, pasteText, selectBackwards} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, pasteText, selectBackwards} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Code Block card', async () => {
@@ -46,15 +46,7 @@ test.describe('Code Block card', async () => {
                         <div data-kg-allow-clickthrough="true">
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="true"
-                                        role="textbox"
-                                        spellcheck="true"
-                                        data-lexical-editor="true">
-                                        <p>
-                                            <span data-lexical-text="true">A code block</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">A code block</span> </p>`, {editable: true})}
                                 </div>
                             </div>
                         </div>
@@ -198,15 +190,7 @@ test.describe('Code Block card', async () => {
                         <div data-kg-allow-clickthrough="true">
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="true"
-                                        role="textbox"
-                                        spellcheck="true"
-                                        data-lexical-editor="true">
-                                        <p>
-                                            <span data-lexical-text="true">My caption</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">My caption</span> </p>`, {editable: true})}
                                 </div>
                             </div>
                         </div>
@@ -246,15 +230,7 @@ test.describe('Code Block card', async () => {
                         <div data-kg-allow-clickthrough="true">
                             <div>
                                 <div data-kg="editor">
-                                    <div
-                                        contenteditable="true"
-                                        role="textbox"
-                                        spellcheck="true"
-                                        data-lexical-editor="true">
-                                        <p>
-                                            <span data-lexical-text="true">My caption</span>
-                                        </p>
-                                    </div>
+                                    ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">My caption</span> </p>`, {editable: true})}
                                 </div>
                             </div>
                         </div>

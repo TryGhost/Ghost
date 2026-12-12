@@ -1,6 +1,8 @@
+import React from 'react';
 import {$createCodeBlockNode, $isCodeBlockNode, CodeBlockNode} from '../nodes/CodeBlockNode';
 import {$createHorizontalRuleNode, $isHorizontalRuleNode, HorizontalRuleNode} from '../nodes/HorizontalRuleNode';
 import {$createNodeSelection, $createParagraphNode, $setSelection} from 'lexical';
+import {$getCardFieldOf, getCardFieldMode} from '../utils/card-fields';
 import {$isQuoteNode} from '@lexical/rich-text';
 import {
     HEADING as LEXICAL_HEADING,
@@ -11,6 +13,7 @@ import {
     TEXT_MATCH_TRANSFORMERS
 } from '@lexical/markdown';
 import {MarkdownShortcutPlugin as LexicalMarkdownShortcutPlugin} from '@lexical/react/LexicalMarkdownShortcutPlugin';
+import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import type {ElementTransformer} from '@lexical/markdown';
 
 // Typing a heading or list shortcut at the start of a quote turns the quote into
@@ -145,6 +148,32 @@ export const EMAIL_TRANSFORMERS = [
     ...TEXT_MATCH_TRANSFORMERS
 ];
 
+// A block shortcut typed in a card field kept in a slot applies only when the
+// field allows the block it makes: a list in a toggle's content, but no
+// heading there. Anywhere else in the field the shortcut stays as typed, as it
+// does in a nested editor, which is given only the shortcuts it can use.
+function respectsCardFields(transformer) {
+    if (transformer.type !== 'element' && transformer.type !== 'multiline-element') {
+        return transformer;
+    }
+    return {
+        ...transformer,
+        replace: (parentNode, ...rest) => {
+            const field = $getCardFieldOf(parentNode);
+            if (field !== null && !transformer.dependencies.every(node => field.definition.nodes.includes(node))) {
+                return false;
+            }
+            return transformer.replace(parentNode, ...rest);
+        }
+    };
+}
+
 export default function MarkdownShortcutPlugin({transformers = DEFAULT_TRANSFORMERS} = {}) {
-    return LexicalMarkdownShortcutPlugin({transformers});
+    const [editor] = useLexicalComposerContext();
+    // only an editor that keeps card fields in slots has fields to look for
+    const editorTransformers = React.useMemo(() => {
+        return getCardFieldMode(editor) === 'slots' ? transformers.map(respectsCardFields) : transformers;
+    }, [editor, transformers]);
+
+    return LexicalMarkdownShortcutPlugin({transformers: editorTransformers});
 }

@@ -64,7 +64,7 @@ export interface PostCardConfig extends PostCardConfigPorts {
   pinturaConfig: { jsUrl: string; cssUrl: string } | null;
   embedPreviewUrl: string | undefined;
   renderLabels: boolean;
-  feature: { transistor: boolean; paywallImprovements: boolean };
+  feature: { transistor: boolean; paywallImprovements: boolean; editorCardFields: boolean };
   deprecated: { headerV1: boolean };
   membersEnabled: boolean;
   siteTitle: string;
@@ -118,6 +118,18 @@ export function getVisibilityCardTypes(config: Pick<Config, 'cardVisibility'>): 
   return cardVisibility.success ? cardVisibility.data : LEGACY_VISIBILITY_CARD_TYPES;
 }
 
+export type CardFieldMode = 'nested' | 'slots';
+
+/**
+ * Where Koenig keeps a card's rich-text fields: `nested` gives each field an
+ * editor of its own, `slots` keeps the fields in the post's main document. The
+ * `editorCardFields` Labs flag chooses `slots`. Koenig reads the mode when it
+ * creates an editor, so every editor of the post body must be given this value.
+ */
+export function getCardFieldMode(cardConfig: Pick<PostCardConfig, 'feature'>): CardFieldMode {
+  return cardConfig.feature.editorCardFields ? 'slots' : 'nested';
+}
+
 function imageSetting(settings: Setting[], key: string): string | null {
   const value = getSettingValue(settings, key);
   return typeof value === 'string' ? value : null;
@@ -141,6 +153,7 @@ export function buildPostCardConfig(
     feature: {
       transistor: getSettingValue<boolean>(settings, 'transistor') === true,
       paywallImprovements: config.labs?.paywallImprovements === true,
+      editorCardFields: config.labs?.editorCardFields === true,
     },
     deprecated: {
       headerV1: true,

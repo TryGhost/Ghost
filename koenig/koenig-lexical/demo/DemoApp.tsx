@@ -22,6 +22,7 @@ import {
 import {defaultHeaders as defaultUnsplashHeaders} from './utils/unsplashConfig';
 import {fetchEmbed} from './utils/fetchEmbed';
 import {fileTypes, useFileUpload} from './utils/useFileUpload';
+import {getDemoCardFieldMode} from './utils/cardFieldMode';
 import {klipyConfig} from './utils/gifConfig';
 import {useLocation, useSearchParams} from 'react-router-dom';
 import {useSnippets} from './utils/useSnippets';
@@ -181,6 +182,8 @@ function DemoComposer({editorType, isMultiplayer, setWordCount, setSelectionWord
 
     const darkMode = searchParams.get('darkMode') === 'true';
     const contentParam = searchParams.get('content');
+    // collaboration needs card fields in the main document
+    const cardFieldMode = isMultiplayer ? 'slots' : getDemoCardFieldMode(searchParams);
 
     const defaultContent = React.useMemo(() => {
         return JSON.stringify(getDefaultContent({editorType}));
@@ -377,7 +380,9 @@ function DemoComposer({editorType, isMultiplayer, setWordCount, setSelectionWord
                 {demoLayout(
                     <EmailEditorWrapper>
                         <EmailEditor
+                            key={cardFieldMode}
                             cardConfig={cardConfig}
+                            cardFieldMode={cardFieldMode}
                             cursorDidExitAtTop={focusTitle}
                             darkMode={darkMode}
                             fileUploader={fileUploader}
@@ -395,7 +400,9 @@ function DemoComposer({editorType, isMultiplayer, setWordCount, setSelectionWord
 
     return (
         <KoenigComposer
+            key={cardFieldMode}
             cardConfig={cardConfig}
+            cardFieldMode={cardFieldMode}
             darkMode={darkMode}
             enableMultiplayer={isMultiplayer}
             fileUploader={fileUploader}

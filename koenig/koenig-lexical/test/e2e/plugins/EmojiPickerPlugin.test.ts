@@ -1,4 +1,4 @@
-import {FIREFOX_FAILURES, assertHTML, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, cardFieldHtml, ctrlOrCmd, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('Emoji Picker Plugin', async function () {
@@ -187,13 +187,7 @@ test.describe('Emoji Picker Plugin', async function () {
               <div><button type="button">💡</button></div>
               <div>
                 <div data-kg="editor">
-                  <div
-                    contenteditable="false"
-                    spellcheck="true"
-                    data-lexical-editor="true"
-                    tabindex="-1">
-                    <p><span data-lexical-text="true">🌮s for all</span></p>
-                  </div>
+                  ${cardFieldHtml('calloutText', html`<p><span data-lexical-text="true">🌮s for all</span></p>`)}
                 </div>
               </div>
             </div>
@@ -278,15 +272,7 @@ test.describe('Emoji Picker Plugin', async function () {
                 <div data-kg-allow-clickthrough="true">
                     <div>
                     <div data-kg="editor">
-                        <div
-                        contenteditable="true"
-                        role="textbox"
-                        spellcheck="true"
-                        data-lexical-editor="true">
-                        <p>
-                            <span data-lexical-text="true">enjoy 🌮s for all</span>
-                        </p>
-                        </div>
+                        ${cardFieldHtml('caption', html`<p> <span data-lexical-text="true">enjoy 🌮s for all</span> </p>`, {editable: true})}
                     </div>
                     </div>
                 </div>

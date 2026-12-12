@@ -1,19 +1,24 @@
+import BASIC_NODES from './BasicNodes';
 import EmailCardIcon from '../assets/icons/kg-card-type-email.svg?react';
 import EmailIndicatorIcon from '../assets/icons/kg-indicator-email.svg?react';
-import {$canShowPlaceholderCurry} from '@lexical/text';
-import {BASIC_NODES, KoenigCardWrapper} from '../index.js';
+import KoenigCardWrapper from '../components/KoenigCardWrapper';
+import {$isCardFieldEmpty} from '../utils/card-fields';
 import {EmailNode as BaseEmailNode} from '@tryghost/kg-default-nodes';
 import {EmailNodeComponent} from './EmailNodeComponent';
-import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {replacementStrings} from '../plugins/ReplacementStringsPlugin';
+import {withCardFields} from '../utils/withCardFields';
 
 export const INSERT_EMAIL_COMMAND = createCommand();
 
-export class EmailNode extends BaseEmailNode {
-    __htmlEditor;
-    __htmlEditorInitialState;
-
+export class EmailNode extends withCardFields(BaseEmailNode, {
+    html: {
+        nodes: BASIC_NODES,
+        html: {removeCodeWrappers: false, allowBr: true},
+        defaultHtml: '<p>Hey <code>{first_name, "there"}</code>,</p>',
+        behaviours: [replacementStrings]
+    }
+}) {
     static kgMenu = [{
         label: 'Email content',
         desc: 'Only visible when delivered by email',
@@ -29,43 +34,6 @@ export class EmailNode extends BaseEmailNode {
         return EmailCardIcon;
     }
 
-    constructor(dataset = {}, key) {
-        super(dataset, key);
-
-        // set up nested editor instances
-        setupNestedEditor(this, '__htmlEditor', {editor: dataset.htmlEditor, nodes: BASIC_NODES});
-
-        // populate nested editors on initial construction
-        if (!dataset.htmlEditor) {
-            populateNestedEditor(this, '__htmlEditor', dataset.html || '<p>Hey <code>{first_name, "there"}</code>,</p>');
-        }
-    }
-
-    getDataset() {
-        const dataset = super.getDataset();
-
-        // client-side only data properties such as nested editors
-        const self = this.getLatest();
-        dataset.htmlEditor = self.__htmlEditor;
-        dataset.htmlEditorInitialState = self.__htmlEditorInitialState;
-
-        return dataset;
-    }
-
-    exportJSON() {
-        const json = super.exportJSON();
-
-        // convert nested editor instances back into HTML because their content may not
-        // be automatically updated when the nested editor changes
-        if (this.__htmlEditor) {
-            const html = generateNestedEditorHtml(this.__htmlEditor);
-            const cleanedHtml = cleanBasicHtml(html, {removeCodeWrappers: false, allowBr: true});
-            json.html = cleanedHtml;
-        }
-
-        return json;
-    }
-
     decorate() {
         return (
             <KoenigCardWrapper
@@ -74,19 +42,15 @@ export class EmailNode extends BaseEmailNode {
                 wrapperStyle="wide"
             >
                 <EmailNodeComponent
-                    htmlEditor={this.__htmlEditor}
-                    htmlEditorInitialState={this.__htmlEditorInitialState}
                     nodeKey={this.getKey()}
                 />
             </KoenigCardWrapper>
         );
     }
 
-    // override the default `isEmpty` check because we need to check the nested editors
-    // rather than the data properties themselves
+    // an email card with no text is removed when it is deselected
     isEmpty() {
-        const isHtmlEmpty = this.__htmlEditor.getEditorState().read($canShowPlaceholderCurry(false));
-        return isHtmlEmpty;
+        return $isCardFieldEmpty(this, 'html');
     }
 }
 
