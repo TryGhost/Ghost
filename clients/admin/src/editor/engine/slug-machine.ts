@@ -61,13 +61,22 @@ export interface SlugMachine {
   subscribe(listener: SlugListener): () => void;
 }
 
-// A slug that differs from slugify(saved title) is custom unless the saved title is
-// (Untitled) or ends with (Copy), whose next meaningful title should regenerate it.
+// The slugs the server generates for an (Untitled) post: `untitled`, or a deduplicated
+// `untitled-2`, `untitled-3`, ...
+const UNTITLED_SLUG_PATTERN = /^untitled(-\d+)?$/;
+
+// A slug that differs from slugify(saved title) is custom, with two exceptions whose next
+// meaningful title should regenerate it: a generated untitled slug on an (Untitled) post,
+// and any slug on a post whose title ends with (Copy). Any other slug on an (Untitled)
+// post was typed by the user before the post had a title, so it stays custom.
 export function isCustomSlug(slug: string, title: string): boolean {
   if (!slug) {
     return false;
   }
-  if (title === DEFAULT_TITLE || title.endsWith(DUPLICATED_POST_TITLE_SUFFIX)) {
+  if (title === DEFAULT_TITLE) {
+    return !UNTITLED_SLUG_PATTERN.test(slug);
+  }
+  if (title.endsWith(DUPLICATED_POST_TITLE_SUFFIX)) {
     return false;
   }
   return slugify(title) !== slug;

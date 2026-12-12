@@ -450,8 +450,13 @@ Generation
 Custom detection at load
 
 - A loaded slug is custom when it is non-empty and differs from
-  `slugify(title)`, unless the title is `(Untitled)` or ends with `(Copy)`. A
-  blank slug is never custom.
+  `slugify(title)`, unless the title ends with `(Copy)`, or the title is
+  `(Untitled)` and the slug is one the server generates for it (`untitled` or
+  `untitled-N`). A blank slug is never custom.
+- `(Untitled)`: a generated untitled slug is derived, so the first real title
+  regenerates it. Any other slug on an `(Untitled)` post was set by hand before
+  the post had a title and stays custom, so adding a title after reload keeps
+  it, matching what happens within a single session.
 - `(Copy)`: a duplicated post's slug is derived regardless of its value, so the
   first rename regenerates it. This is the one case where a slug that differs
   from `slugify(title)` is not custom.
