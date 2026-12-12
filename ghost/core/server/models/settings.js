@@ -306,64 +306,64 @@ const Settings = ghostBookshelf.Model.extend(
 
     edit: function (data, unfilteredOptions) {
       const options = this.filterOptions(unfilteredOptions, 'edit');
-      const self = this;
+      const settings = Array.isArray(data) ? data : [data];
+      const audited = this.prototype.actionActor(options);
+      return this.prototype.withActionTransaction(options, async (writeOptions) => {
+        const edits = settings.map((item) => (item.toJSON ? item.toJSON() : item));
+        const readOptions = audited ? { ...writeOptions, forUpdate: true } : writeOptions;
+        const edit = async (item) => {
+          if (!(typeof item.key === 'string' && item.key.length > 0)) {
+            throw new errors.ValidationError({ message: tpl(messages.valueCannotBeBlank) });
+          }
 
-      if (!Array.isArray(data)) {
-        data = [data];
-      }
+          // Ensure that object keys are stringified
+          if (_.isObject(item.value)) {
+            item.value = JSON.stringify(item.value);
+          }
 
-      // Accept an array of models as input
-      const promises = data.map(function (item) {
-        if (item.toJSON) {
-          item = item.toJSON();
+          item = this.filterData(item);
+          const setting = await Settings.forge({ key: item.key }).fetch(readOptions);
+          if (!setting) {
+            throw new errors.NotFoundError({
+              message: tpl(messages.unableToFindSetting, { key: item.key }),
+            });
+          }
+
+          // Imports and migrations can edit all attributes.
+          if (writeOptions.importing) {
+            return await setting.save(item, writeOptions);
+          }
+          if (Object.hasOwn(item, 'value')) {
+            setting.set('value', item.value);
+          }
+          // Internal context can overwrite type for fixture migrations.
+          if (writeOptions.context?.internal && Object.hasOwn(item, 'type')) {
+            setting.set('type', item.type);
+          }
+          return setting.hasChanged() ? setting.save(null, writeOptions) : setting;
+        };
+
+        if (!audited) {
+          return await Promise.all(edits.map(edit));
         }
-        if (!(typeof item.key === 'string' && item.key.length > 0)) {
-          return Promise.reject(
-            new errors.ValidationError({ message: tpl(messages.valueCannotBeBlank) }),
-          );
+
+        if (edits.length > 1) {
+          // Lock settings in a consistent order before applying a batch in caller order.
+          const keys = edits.map(({ key }) => key).filter((key) => typeof key === 'string');
+          await writeOptions
+            .transacting('settings')
+            .whereIn('key', keys)
+            .orderBy('key')
+            .forUpdate()
+            .pluck('key');
         }
 
-        // Ensure that object keys are stringified
-        if (_.isObject(item.value)) {
-          item.value = JSON.stringify(item.value);
+        const edited = [];
+        for (const item of edits) {
+          edited.push(await edit(item));
         }
-
-        item = self.filterData(item);
-
-        return Settings.forge({ key: item.key })
-          .fetch(options)
-          .then(function then(setting) {
-            if (setting) {
-              // it's allowed to edit all attributes in case of importing/migrating
-              if (options.importing) {
-                return setting.save(item, options);
-              } else {
-                // If we have a value, set it.
-                if (Object.hasOwn(item, 'value')) {
-                  setting.set('value', item.value);
-                }
-                // Internal context can overwrite type (for fixture migrations)
-                if (options.context && options.context.internal && Object.hasOwn(item, 'type')) {
-                  setting.set('type', item.type);
-                }
-
-                // If anything has changed, save the updated model
-                if (setting.hasChanged()) {
-                  return setting.save(null, options);
-                }
-
-                return setting;
-              }
-            }
-
-            return Promise.reject(
-              new errors.NotFoundError({
-                message: tpl(messages.unableToFindSetting, { key: item.key }),
-              }),
-            );
-          });
+        return edited;
       });
-      return Promise.all(promises);
     },
 
     populateDefaults: async function populateDefaults(unfilteredOptions) {
