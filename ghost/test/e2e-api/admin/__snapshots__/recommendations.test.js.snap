@@ -2431,13 +2431,35 @@ Object {
   "errors": Array [
     Object {
       "code": null,
-      "context": "Validation (matches) failed for id undefined.id",
-      "details": null,
+      "context": "Validation failed for options.",
+      "details": Array [
+        Object {
+          "code": "invalid_format",
+          "format": "hex",
+          "message": "Invalid hex",
+          "path": Array [
+            "options",
+            "id",
+          ],
+        },
+        Object {
+          "code": "too_small",
+          "exact": true,
+          "inclusive": true,
+          "message": "Too small: expected string to have exactly 24 characters",
+          "minimum": 24,
+          "origin": "string",
+          "path": Array [
+            "options",
+            "id",
+          ],
+        },
+      ],
       "ghostErrorCode": null,
       "help": null,
       "id": StringMatching /\\[a-f0-9\\]\\{8\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{12\\}/,
       "message": "Validation error, cannot read recommendation.",
-      "property": null,
+      "property": "options.id",
       "type": "ValidationError",
     },
   ],
@@ -2448,7 +2470,7 @@ exports[`Recommendations Admin API read returns an empty array when the recommen
 Object {
   "access-control-allow-origin": "http://127.0.0.1:2369",
   "cache-control": "no-cache, private, no-store, must-revalidate, max-stale=0, post-check=0, pre-check=0",
-  "content-length": "278",
+  "content-length": "530",
   "content-type": "application/json; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
   "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,

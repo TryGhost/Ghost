@@ -490,7 +490,7 @@ describe('CommentsAnalyticsService', function () {
   it('applies the limit', async function () {
     const { data } = await service.getTopCommenters({
       ...range('2026-11-01', '2026-11-03'),
-      limit: '1',
+      limit: 1,
     });
 
     assert.equal(data.length, 1);
@@ -510,10 +510,10 @@ describe('CommentsAnalyticsService', function () {
     const options = range('2026-11-01', '2026-11-03');
 
     assert.equal((await service.getTopPosts(options)).data.length, 25);
-    assert.equal((await service.getTopPosts({ ...options, limit: '100' })).data.length, 42);
+    assert.equal((await service.getTopPosts({ ...options, limit: 100 })).data.length, 42);
   });
 
-  for (const limit of ['0', '-1', 'all']) {
+  for (const limit of [0, -1, 'all']) {
     it(`rejects limit=${limit}`, async function () {
       await assert.rejects(service.getTopPosts({ ...range('2026-11-01', '2026-11-03'), limit }), {
         errorType: 'ValidationError',
