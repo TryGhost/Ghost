@@ -170,6 +170,25 @@ const applyLabelAddedFilters = (
   );
 };
 
+const applySegmentEnteredFilters = (
+  query: Knex.QueryBuilder,
+  connection: Connection,
+  {
+    segmentId,
+  }: Extract<
+    Parameters<AutomationsRepository2<Connection>['findFirstActionRevisions']>[1],
+    { eventName: 'segment_entered' }
+  >,
+): void => {
+  query.whereExists(
+    connection('automation_trigger_rules as rule')
+      .select(1)
+      .where('rule.automation_id', connection.ref('automation.id'))
+      .where('rule.trigger_type', 'segment_entered')
+      .where('rule.segment_id', segmentId),
+  );
+};
+
 /**
  * Create a database-backed automations repository. See `AutomationsRepository2`
  * for details on what should (and should not) be in here.
@@ -254,6 +273,9 @@ export const createDatabaseAutomationsRepository2 = ({
               break;
             case 'label_added':
               applyLabelAddedFilters(query, connection, options);
+              break;
+            case 'segment_entered':
+              applySegmentEnteredFilters(query, connection, options);
               break;
             default: {
               const _exhaustive: never = options;
