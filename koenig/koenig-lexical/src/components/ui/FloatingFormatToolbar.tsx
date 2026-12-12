@@ -4,7 +4,7 @@ import KoenigComposerContext from '../../context/KoenigComposerContext.jsx';
 import React from 'react';
 import debounce from 'lodash/debounce';
 import {$getSelection, $isRangeSelection, COMMAND_PRIORITY_LOW, DELETE_CHARACTER_COMMAND} from 'lexical';
-import {$getSelectionRangeRect} from '../../utils/$getSelectionRangeRect';
+import {$getSelectionBottom, $getSelectionRangeRect} from '../../utils/$getSelectionRangeRect';
 import {LinkActionToolbar} from './LinkActionToolbar.jsx';
 import {LinkActionToolbarWithSearch} from './LinkActionToolbarWithSearch.jsx';
 import {SnippetActionToolbar} from './SnippetActionToolbar';
@@ -44,8 +44,10 @@ export function FloatingFormatToolbar({
     const showToolbarIfHidden = React.useCallback(() => {
         const toolbarElement = toolbarRef.current;
         if (toolbarItemType && toolbarElement?.style.opacity === '0') {
-            const rangeRect = $getSelectionRangeRect({editor, selection: $getSelection()});
-            setFloatingElemPosition(rangeRect, toolbarElement, anchorElem);
+            const selection = $getSelection();
+            const rangeRect = $getSelectionRangeRect({editor, selection});
+            const targetBottom = $getSelectionBottom({editor, selection});
+            setFloatingElemPosition(rangeRect, toolbarElement, anchorElem, {targetBottom});
             toolbarElement.style.opacity = '1';
         }
     }, [anchorElem, editor, toolbarItemType]);
@@ -191,6 +193,7 @@ export function FloatingFormatToolbar({
             {isLinkSearchToolbarVisible && (
                 <LinkActionToolbarWithSearch
                     anchorElem={anchorElem}
+                    formatToolbarRef={toolbarRef}
                     href={href}
                     onClose={handleActionToolbarClose}
                 />
