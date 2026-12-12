@@ -26,6 +26,15 @@ function readFixture(file: string) {
     return fs.readFileSync(path.join(fixturesDir, file), 'utf8');
 }
 
+// The golden HTML was serialised by the parse5 version of its day. Serialisers
+// since escape < and > in attribute values, so both sides are re-serialised by
+// the current one, which compares the markup rather than how it was escaped.
+function serialised(html: string) {
+    const template = dom.window.document.createElement('template');
+    template.innerHTML = html;
+    return template.innerHTML;
+}
+
 async function render(document: string, target: typeof targets[number]) {
     const renderer = new Renderer({
         dom,
@@ -89,12 +98,12 @@ describe('Documents stored by Lexical 0.13.1', function () {
             for (const target of targets) {
                 it(`renders the same ${target}`, async function () {
                     const stored = readFixture(`${name}.json`);
-                    expect(await render(stored, target)).toBe(readFixture(goldenHtmlFile(name, target)));
+                    expect(serialised(await render(stored, target))).toBe(serialised(readFixture(goldenHtmlFile(name, target))));
                 });
 
                 it(`renders the same ${target} once saved again`, async function () {
                     const stored = readFixture(`${name}.json`);
-                    expect(await render(resave(stored), target)).toBe(readFixture(goldenHtmlFile(name, target)));
+                    expect(serialised(await render(resave(stored), target))).toBe(serialised(readFixture(goldenHtmlFile(name, target))));
                 });
             }
 
