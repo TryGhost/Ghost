@@ -71,6 +71,15 @@ function validateTriggerFlags(data: Pick<EditAutomationData, 'trigger_rules'>) {
       property: 'trigger_rules',
     });
   }
+  if (
+    !labs.isSet('automationsSegments') &&
+    data.trigger_rules?.some((rule) => rule.trigger_type === 'segment_entered')
+  ) {
+    throw new errors.ValidationError({
+      message: 'Segment entered triggers require automationsSegments to be enabled.',
+      property: 'trigger_rules',
+    });
+  }
 }
 
 export function add(_apiConfig: unknown, frame: Frame) {
