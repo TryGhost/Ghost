@@ -20,10 +20,6 @@
             "defaultValue": "[]",
             "type": "array"
         },
-        "version_notifications": {
-            "defaultValue": "[]",
-            "type": "array"
-        },
         "admin_session_secret": {
             "defaultValue": null,
             "type": "string"
