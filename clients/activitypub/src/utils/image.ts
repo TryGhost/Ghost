@@ -5,26 +5,31 @@ export const PROFILE_MAX_DIMENSIONS = { width: 400, height: 400 };
 export const COVER_MAX_DIMENSIONS = { width: 4000, height: 3000 };
 
 /**
- * Converts an image URL to a data URL to avoid CORS issues
+ * Converts an image URL to a data URL to avoid CORS issues.
+ * Returns null if the conversion fails (e.g. cross-origin request blocked by CORS policy).
  */
-export const imageUrlToDataUrl = async (url: string): Promise<string> => {
+export const imageUrlToDataUrl = async (url: string): Promise<string | null> => {
+  if (url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+
   try {
     const response = await fetch(url, {
       mode: 'cors',
     });
     if (!response.ok) {
-      throw new Error(`Failed to fetch image: ${response.status}`);
+      return null;
     }
     const blob = await response.blob();
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result as string);
-      reader.onerror = reject;
+      reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
   } catch {
-    // Return original URL as fallback if conversion fails
-    return url;
+    // Return null if conversion fails to avoid passing a cross-origin URL to canvas
+    return null;
   }
 };
 

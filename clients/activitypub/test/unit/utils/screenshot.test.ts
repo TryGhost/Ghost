@@ -77,7 +77,7 @@ describe('takeScreenshot', function () {
       scale: 2,
       logging: false,
       useCORS: true,
-      allowTaint: true,
+      allowTaint: false,
       imageTimeout: 0,
       onclone: expect.any(Function),
     });
@@ -99,7 +99,7 @@ describe('takeScreenshot', function () {
       scale: 3,
       logging: false,
       useCORS: true,
-      allowTaint: true,
+      allowTaint: false,
       imageTimeout: 0,
       onclone: expect.any(Function),
     });
