@@ -18,9 +18,9 @@ import type { WebhookOutcome } from './webhook/outcome';
 import type { StripeEventEnvelope, WebhookEventKind } from './webhook/webhook-event';
 
 // The spans and counts that record how buyers' Stripe Checkouts go, and how Ghost handles what
-// Stripe sends it. Their names and attributes are defined here, in one place, because the Stripe
-// Checkout dashboard in TryGhost/k8s queries them by name: renaming one or an attribute breaks the
-// dashboard until it's changed to match.
+// Stripe sends it. Their names and attributes are defined here, in one place, because dashboards
+// query them by name: renaming one or an attribute breaks those dashboards until they're changed
+// to match.
 //
 // Several parts of Ghost record the spans. The members API's router records a
 // `stripe_checkout.start` span for each checkout a buyer starts, and `StripeAPI` records a
@@ -247,7 +247,7 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * one whose body isn't JSON, isn't a checkout and records no span.
      *
      * When Ghost refuses the request, the span fails with the refusal's error type, such as
-     * `BadRequestError` for a tier that doesn't exist, so the dashboard can count refusals
+     * `BadRequestError` for a tier that doesn't exist, so refusals can be counted
      * separately from failures. The `type` attribute holds the kind of checkout. A request for a
      * kind Ghost doesn't offer is refused before `type` is set, so its span has no `type`. The
      * `member` attribute says who the buyer is to the site (see `Buyer`), so subscription
@@ -332,7 +332,7 @@ export function stripeTracking({ tracer, meter }: { tracer: Tracer; meter: Meter
      * error Ghost didn't expect stops it handling the event, which Ghost responds to with an error
      * status, so Stripe retries the event later. Ignored, refused and failed requests also have a
      * `reason`, and refused and failed requests an `owner`: who can fix them (see
-     * `classifyFailure` for failures). The objectives filter on `owner`.
+     * `classifyFailure` for failures).
      */
     webhook(handle: (attempt: WebhookAttempt) => Promise<WebhookOutcome>): Promise<WebhookOutcome> {
       return trackOutcome(tracer, 'stripe.webhook', (span) =>

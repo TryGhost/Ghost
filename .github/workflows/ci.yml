@@ -3178,8 +3178,7 @@ jobs:
             echo "preview=${PREVIEW}" >> "$GITHUB_OUTPUT"
 
             # DISABLED: deploy-to-staging label detection is disabled.
-            # The label workflow has fundamental problems — admin deploys are global
-            # (not per-site) and main merges overwrite the deployment immediately.
+            # A deployment lasts only until the next merge to main.
             # See deploy-to-staging.yml for details.
             echo "deploy=" >> $GITHUB_OUTPUT
           else
