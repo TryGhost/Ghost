@@ -1,5 +1,7 @@
 const errors = require('@tryghost/errors');
 const ghostBookshelf = require('./base');
+const { joinsFor } = require('../lib/filters');
+const { relations: schemaRelations } = require('../data/schema/relations');
 
 const MemberCreatedEvent = ghostBookshelf.Model.extend(
   {
@@ -39,19 +41,7 @@ const MemberCreatedEvent = ghostBookshelf.Model.extend(
     },
 
     filterRelations() {
-      return {
-        subscriptionCreatedEvent: {
-          // Mongo-knex doesn't support belongsTo relations
-          tableName: 'members_subscription_created_events',
-          tableNameAs: 'subscriptionCreatedEvent',
-          type: 'manyToMany',
-          joinTable: 'members_created_events',
-          joinFrom: 'id',
-          joinToForeign: 'batch_id',
-          joinTo: 'batch_id',
-          joinType: 'leftJoin',
-        },
-      };
+      return joinsFor(schemaRelations.members_created_events, ['subscriptionCreatedEvent']);
     },
   },
   {
