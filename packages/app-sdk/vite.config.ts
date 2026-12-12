@@ -104,6 +104,8 @@ const packageBuild = (): UserConfig => ({
         index: 'src/index.ts',
         // An app's backend, on any platform.
         backend: 'src/backend/index.ts',
+        // How Ghost words an app's scopes, for a page.
+        scopes: 'src/scopes/index.ts',
         // An app's tooling, in Node.
         tooling: 'src/tooling/index.ts',
         vite: 'src/vite/index.ts',
