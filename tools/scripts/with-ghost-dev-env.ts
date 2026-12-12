@@ -17,9 +17,10 @@ const frontDoorPort = process.env.GHOST_DEV_PORT ?? assigned.GHOST_DEV_PORT;
 const backendPort = process.env.GHOST_DEV_BACKEND_PORT ?? assigned.GHOST_DEV_BACKEND_PORT;
 const database = process.env.GHOST_DEV_DATABASE ?? assigned.GHOST_DEV_DATABASE;
 
+const siteUrl = `http://${hostname}:${frontDoorPort}/`;
 const defaults: Record<string, string> = {
   NODE_ENV: 'development',
-  url: `http://${hostname}:${frontDoorPort}/`,
+  url: siteUrl,
   server__host: '127.0.0.1',
   server__port: backendPort,
   database__client: 'mysql2',
@@ -46,6 +47,18 @@ const defaults: Record<string, string> = {
   announcementBar__url: '/ghost/assets/announcement-bar/announcement-bar.min.js',
   adminToolbar__url: '/ghost/assets/admin-toolbar/admin-toolbar.min.js',
 };
+
+// The Admin dev server serves Koenig's embed renderer on this hostname, an origin of its own. The
+// renderer lets only an https page or an http one on this machine frame it, and an https page
+// can't frame it over http, so the setting stays blank for any other `url`.
+const LOCAL_HOSTNAME = /^(?:localhost|.+\.localhost|127\.0\.0\.1)$/;
+const devUrl = process.env.url ?? siteUrl;
+if (URL.canParse(devUrl)) {
+  const { protocol, hostname: urlHostname } = new URL(devUrl);
+  if (protocol === 'http:' && LOCAL_HOSTNAME.test(urlHostname)) {
+    defaults.security__embedPreviewUrl = `http://embed.localhost:${frontDoorPort}/`;
+  }
+}
 
 // Secrets that tb-cli and Stripe's command line tool write to the shared-config volume
 function sharedConfigEnv(config: ComposeConfig): Record<string, string> {

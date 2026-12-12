@@ -1,0 +1,534 @@
+import { createRef } from 'react';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { page as browserPage } from 'vitest/browser';
+import { toast } from 'sonner';
+import {
+  InAppProviders,
+  configResponse,
+  failFrameOrigin,
+  fakeAdminEndpoint,
+  fakeFrameFile,
+  fakeFrameOrigin,
+  holdFrameLoads,
+  renderInApp,
+  siteResponse,
+} from '@test-utils/acceptance';
+import hostedRenderer from '../../../../../koenig/koenig-lexical/public/embed-renderer/v2.html?raw';
+import PreviewFrame, { type PreviewFrameHandle } from './preview-frame';
+
+const SITE_URL = String(siteResponse().site.url);
+const RENDERER_ORIGIN = 'https://renderer.example';
+
+type Probe = {
+  popup?: boolean;
+  pageSawSubmit?: boolean;
+  followed?: boolean;
+  origin: string;
+  ancestorTitle: string;
+  pointerEvents: string;
+  scrollY: number;
+  storage: string;
+};
+
+// Each page reports where it ran once loaded, after the helper has done its work
+// Firefox can fire load before the frame has its size, with no computed style yet, so the page
+// reports on the next frame
+const probeScript = (extra = '') => `<script>
+  addEventListener('load', function () { requestAnimationFrame(function () {
+    var probe = {};
+    ${extra}
+    var ancestorTitle = 'unavailable';
+    for (var w = window.parent; ; w = w.parent) { try { ancestorTitle = w.document.title; break; } catch (e) {} if (w === w.parent) break; }
+    var message = {probe: Object.assign(probe, {
+      origin: self.origin,
+      ancestorTitle: ancestorTitle,
+      pointerEvents: getComputedStyle(document.documentElement).pointerEvents,
+      scrollY: window.scrollY,
+      storage: (function () {
+        try { localStorage.setItem('k', 'v'); sessionStorage.setItem('k', 'w'); return localStorage.getItem('k') + sessionStorage.getItem('k'); } catch (e) { return 'throws'; }
+      })()
+    })};
+    // Admin is the parent; tests run in a frame of their own
+    for (var t = window.parent; ; t = t.parent) { t.postMessage(message, '*'); if (t === t.parent) break; }
+  }); });
+</script>`;
+
+const page = (body = '', extra = '') =>
+  `<!doctype html><html><head><title>Post</title></head><body>${body}${probeScript(extra)}</body></html>`;
+
+// An address in the page, which its script reads with `ADDRESS`
+const addressHolder = (url: string) => `<div id="address" data-url="${url}"></div>`;
+const ADDRESS = "document.getElementById('address').dataset.url";
+
+function probes(): Probe[] {
+  const received: Probe[] = [];
+  const listener = (event: MessageEvent<{ probe?: Probe } | null>) => {
+    if (event.data?.probe) {
+      received.push(event.data.probe);
+    }
+  };
+  window.addEventListener('message', listener);
+  onTestFinished(() => window.removeEventListener('message', listener));
+  return received;
+}
+
+function configureRenderer(embedPreviewUrl: string | undefined) {
+  const config = configResponse();
+  config.config.security = { embedPreviewUrl };
+  fakeAdminEndpoint('GET', /^\/config\/(?:\?.*)?$/, config);
+}
+
+const frame = () => document.querySelector('iframe') as HTMLIFrameElement;
+
+describe('PreviewFrame', () => {
+  beforeEach(async () => {
+    configureRenderer(`${RENDERER_ORIGIN}/`);
+    await fakeFrameOrigin(RENDERER_ORIGIN, hostedRenderer);
+  });
+
+  it("lets the page's embeds load, on their own origins", async () => {
+    const embedOrigin = 'https://embed.example';
+    await fakeFrameOrigin(
+      embedOrigin,
+      `<!doctype html><script>for (var t = window.parent; ; t = t.parent) { t.postMessage({embed: self.origin}, '*'); if (t === t.parent) break; }</script>`,
+    );
+    const embeds: string[] = [];
+    const listener = (event: MessageEvent<{ embed?: string } | null>) => {
+      if (event.data?.embed) {
+        embeds.push(event.data.embed);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+
+    await renderInApp(
+      <PreviewFrame
+        document={{ html: page(`<iframe src="${embedOrigin}/video"></iframe>`), pageUrl: SITE_URL }}
+        siteUrl={SITE_URL}
+      />,
+    );
+
+    await expect.poll(() => embeds).toEqual([embedOrigin]);
+  });
+
+  it("renders a page on the renderer's origin, separate from Admin", async () => {
+    const received = probes();
+    const onLoad = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{ html: page(), pageUrl: SITE_URL }}
+        siteUrl={SITE_URL}
+        onLoad={onLoad}
+      />,
+    );
+
+    await expect.poll(() => received.length).toBe(1);
+    expect(received[0].origin).toBe(RENDERER_ORIGIN);
+    expect(received[0].ancestorTitle).toBe('unavailable');
+    // Its origin holds nothing of Admin's, so the page's storage works, as Portal's needs
+    expect(received[0].storage).toBe('vw');
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+  });
+
+  it.each([
+    ['no renderer setting', undefined],
+    ["a renderer on Admin's own hostname", `${window.location.origin}/renderer/`],
+  ])('says previews need the renderer setting with %s, with no retry', async (_name, url) => {
+    configureRenderer(url);
+    const onFail = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{ html: page(), pageUrl: SITE_URL }}
+        siteUrl={SITE_URL}
+        onFail={onFail}
+      />,
+    );
+
+    await expect
+      .element(browserPage.getByRole('alert'))
+      .toMatchTextContent(/security\.embedPreviewUrl/);
+    expect(browserPage.getByRole('button', { name: 'Try again' }).query()).toBeNull();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a retry when Admin's config doesn't load", async () => {
+    const received = probes();
+    fakeAdminEndpoint(
+      'GET',
+      /^\/config\/(?:\?.*)?$/,
+      { errors: [{ message: 'Down' }] },
+      { status: 500 },
+    );
+    await renderInApp(
+      <PreviewFrame document={{ html: page(), pageUrl: SITE_URL }} siteUrl={SITE_URL} />,
+    );
+
+    await expect.element(browserPage.getByRole('alert')).toMatchTextContent(/didn't load/);
+    // The frame's own error is the only one shown
+    expect(toast.getToasts()).toEqual([]);
+    configureRenderer(`${RENDERER_ORIGIN}/`);
+    await browserPage.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => received.map(({ origin }) => origin)).toEqual([RENDERER_ORIGIN]);
+    await expect.poll(() => document.activeElement === frame()).toBe(true);
+  });
+
+  it(
+    "shows an error with a retry when the renderer doesn't answer",
+    { timeout: 30_000 },
+    async () => {
+      await failFrameOrigin(RENDERER_ORIGIN);
+      const received = probes();
+      const onFail = vi.fn();
+      await renderInApp(
+        <PreviewFrame
+          document={{ html: page(), pageUrl: SITE_URL }}
+          siteUrl={SITE_URL}
+          onFail={onFail}
+        />,
+      );
+
+      await expect
+        .element(browserPage.getByRole('alert'), { timeout: 15_000 })
+        .toMatchTextContent(/didn't load/);
+      expect(onFail).toHaveBeenCalledTimes(1);
+      expect(received).toHaveLength(0);
+
+      // Once the renderer answers, retrying renders the page, and the keyboard is on it
+      await fakeFrameOrigin(RENDERER_ORIGIN, hostedRenderer);
+      await browserPage.getByRole('button', { name: 'Try again' }).click();
+      await expect.poll(() => document.activeElement === frame()).toBe(true);
+      await expect.poll(() => received.length).toBe(1);
+      expect(received[0].origin).toBe(RENDERER_ORIGIN);
+      expect(browserPage.getByRole('alert').query()).toBeNull();
+    },
+  );
+
+  it("shows an error when the renderer can't load the site's stylesheets", async () => {
+    // A site the renderer can't connect to, such as a Ghost on a private network. Files from
+    // elsewhere, such as the public apps from a CDN, may still load, and don't count.
+    await failFrameOrigin(new URL(SITE_URL).origin);
+    const elsewhere = `data:text/css,${encodeURIComponent('body{margin:0}')}`;
+    const onLoad = vi.fn();
+    const onFail = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page().replace(
+            '</head>',
+            `<link rel="stylesheet" href="/assets/built/screen.css"><link rel="stylesheet" href="${elsewhere}"></head>`,
+          ),
+          pageUrl: SITE_URL,
+        }}
+        siteUrl={SITE_URL}
+        onFail={onFail}
+        onLoad={onLoad}
+      />,
+    );
+
+    await expect
+      .element(browserPage.getByRole('alert'), { timeout: 8000 })
+      .toMatchTextContent(/didn't load/);
+    expect(onFail).toHaveBeenCalledTimes(1);
+    expect(onLoad).not.toHaveBeenCalled();
+  });
+
+  it("loads when some of the site's stylesheets load and others fail", async () => {
+    // On https, so the renderer's page can load its files: one answers, and the other doesn't
+    const siteUrl = 'https://site.example/';
+    await failFrameOrigin(siteUrl);
+    await fakeFrameFile(`${siteUrl}assets/built/screen.css`, 'body{margin:0}', 'text/css');
+    const onLoad = vi.fn();
+    const onFail = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page().replace(
+            '</head>',
+            '<link rel="stylesheet" href="/assets/built/screen.css"><link rel="stylesheet" href="/assets/built/missing.css"></head>',
+          ),
+          pageUrl: siteUrl,
+        }}
+        siteUrl={siteUrl}
+        onFail={onFail}
+        onLoad={onLoad}
+      />,
+    );
+
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+    expect(onFail).not.toHaveBeenCalled();
+    expect(browserPage.getByRole('alert').query()).toBeNull();
+  });
+
+  it('starts the page where it was scrolled to, reports its scrolling, and takes commands once loaded', async () => {
+    const positions: number[] = [];
+    const listener = (event: MessageEvent<{ at?: number } | null>) => {
+      if (typeof event.data?.at === 'number') {
+        positions.push(event.data.at);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    // Holds up loading the page, so a command can be sent while it's loading
+    await fakeFrameOrigin('https://slow.example', '<!doctype html>');
+    const releasePage = await holdFrameLoads('https://slow.example');
+    const content = `<div style="height: 5000px"></div><iframe src="https://slow.example/"></iframe>
+      <script>setInterval(function () {
+        for (var t = window.parent; ; t = t.parent) { t.postMessage({at: window.scrollY}, '*'); if (t === t.parent) break; }
+      }, 50);</script>`;
+    const handle = createRef<PreviewFrameHandle>();
+    const onLoad = vi.fn();
+    const onScroll = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        ref={handle}
+        document={{ html: page(content), pageUrl: SITE_URL }}
+        scrollY={400}
+        siteUrl={SITE_URL}
+        onLoad={onLoad}
+        onScroll={onScroll}
+      />,
+    );
+
+    await expect.poll(() => positions.length).toBeGreaterThan(0);
+    expect(onLoad).not.toHaveBeenCalled();
+    handle.current!.send({ type: 'scroll-to', y: 900 });
+    await releasePage();
+    await expect.poll(() => onLoad.mock.calls.length).toBe(1);
+    await expect.poll(() => positions.at(-1)).toBe(400);
+    expect(positions).not.toContain(900);
+
+    handle.current!.send({ type: 'scroll-to', y: 1200 });
+    await expect.poll(() => positions.at(-1)).toBe(1200);
+    await expect.poll(() => onScroll.mock.lastCall).toEqual([1200]);
+  });
+
+  it('lets the page take its frame to another origin, and acts on nothing the frame sends from there', async () => {
+    const otherOrigin = 'https://other.example';
+    // Sends what the helper would, before it reports
+    const fromOther = `
+      for (var i = 0; i < 10; i++) { parent.postMessage({type: 'kg-embed-ready', version: 2, token: 'x' + i}, '*'); }
+      parent.postMessage({ghostPreview: 1, type: 'scroll', y: 100}, '*');
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');`;
+    await fakeFrameOrigin(otherOrigin, page(addressHolder(`${SITE_URL}about/`), fromOther));
+    const received = probes();
+    const onLoad = vi.fn();
+    const onScroll = vi.fn();
+    const onNavigate = vi.fn();
+    const onFail = vi.fn();
+    const frameWith = (name: string, body = '', extra = '') => (
+      <PreviewFrame
+        key={name}
+        document={{ html: page(`<p>${name}</p>${body}`, extra), pageUrl: SITE_URL }}
+        interactive={true}
+        siteUrl={SITE_URL}
+        onFail={onFail}
+        onLoad={onLoad}
+        onNavigate={onNavigate}
+        onScroll={onScroll}
+      />
+    );
+    // Leaves after the helper has said the page loaded, which it does from a timer set at load
+    const screen = await renderInApp(
+      frameWith(
+        'first',
+        addressHolder(`${otherOrigin}/next/`),
+        `setTimeout(function () { location.href = ${ADDRESS}; }, 0);`,
+      ),
+    );
+
+    await expect
+      .poll(() => received.map(({ origin }) => origin))
+      .toEqual([RENDERER_ORIGIN, otherOrigin]);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(onScroll).not.toHaveBeenCalled();
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(onFail).not.toHaveBeenCalled();
+    expect(browserPage.getByRole('alert').query()).toBeNull();
+
+    // A new document renders as ever
+    await screen.rerender(<InAppProviders>{frameWith('second')}</InAppProviders>);
+    await expect.poll(() => received.length).toBe(3);
+    expect(received[2].origin).toBe(RENDERER_ORIGIN);
+    await expect.poll(() => onLoad.mock.calls.length).toBe(2);
+    expect(onFail).not.toHaveBeenCalled();
+  });
+
+  it('renders the page again when it reloads itself', async () => {
+    const received = probes();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page(
+            "<script>if (window.name !== 'reloaded') { window.name = 'reloaded'; location.reload(); }</script>",
+            "if (window.name !== 'reloaded') { return; }",
+          ),
+          pageUrl: SITE_URL,
+        }}
+        siteUrl={SITE_URL}
+      />,
+    );
+
+    await expect.poll(() => received.length, { timeout: 8000 }).toBe(1);
+    expect(received[0].origin).toBe(RENDERER_ORIGIN);
+  });
+
+  it('renders a page at most five times, however often it reloads or asks to be rendered, then shows an error', async () => {
+    const renders: number[] = [];
+    const listener = (event: MessageEvent<{ render?: number } | null>) => {
+      if (typeof event.data?.render === 'number') {
+        renders.push(event.data.render);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    const onFail = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page(
+            `<script>
+              window.name = String(Number(window.name || 0) + 1);
+              for (var t = window.parent; ; t = t.parent) { t.postMessage({render: Number(window.name)}, '*'); if (t === t.parent) break; }
+              for (var i = 0; i < 10; i++) { parent.postMessage({type: 'kg-embed-ready', version: 2, token: 'x' + i}, '*'); }
+              location.reload();
+            </script>`,
+          ),
+          pageUrl: SITE_URL,
+        }}
+        siteUrl={SITE_URL}
+        onFail={onFail}
+      />,
+    );
+
+    await expect.poll(() => renders.length, { timeout: 8000 }).toBeGreaterThan(0);
+    await expect.element(browserPage.getByRole('alert')).toMatchTextContent(/didn't load/);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 2000);
+    });
+    expect(Math.max(...renders)).toBeLessThanOrEqual(5);
+    expect(onFail).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the site's own links, even one the theme cancels, and nothing else, when interactive", async () => {
+    const received = probes();
+    const late: string[] = [];
+    const listener = (event: MessageEvent<{ late?: string } | null>) => {
+      if (event.data?.late) {
+        late.push(event.data.late);
+      }
+    };
+    window.addEventListener('message', listener);
+    onTestFinished(() => window.removeEventListener('message', listener));
+    const onNavigate = vi.fn();
+    // Not a page to preview
+    const badUrl = `${SITE_URL}ghost/`;
+    const links = `
+      <a id="about" href="/about/">About</a>
+      <a id="anchor" href="#section">Section</a><div id="section"></div>
+      <a id="portal" href="#/portal/signup">Sign up</a>
+      <a id="portal-absolute" href="${SITE_URL}#/portal/signin">Sign in</a>
+      <a id="handled" href="/handled/">Handled by the theme</a>
+      <a id="elsewhere" href="https://elsewhere.example/">Elsewhere</a>
+      <a id="modified" href="/modified/">Modified</a>
+      <a id="modified-ctrl" href="/modified-ctrl/">Modified with Ctrl</a>
+      <form id="form" action="/subscribe/"><button>Subscribe</button></form>
+      ${addressHolder(badUrl)}`;
+    const actions = `
+      document.getElementById('handled').addEventListener('click', function (event) { event.preventDefault(); });
+      probe.pageSawSubmit = false;
+      document.getElementById('form').addEventListener('submit', function () { probe.pageSawSubmit = true; });
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');
+      document.getElementById('portal').click();
+      document.getElementById('portal-absolute').click();
+      document.getElementById('anchor').click();
+      document.getElementById('handled').click();
+      document.getElementById('elsewhere').click();
+      document.getElementById('modified').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, metaKey: true}));
+      document.getElementById('modified-ctrl').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, ctrlKey: true}));
+      document.getElementById('form').requestSubmit();
+      document.getElementById('about').click();
+      // Reports again later, from this document: a form that navigated the frame would have replaced it
+      setTimeout(function () {
+        for (var t = window.parent; ; t = t.parent) { t.postMessage({late: location.href}, '*'); if (t === t.parent) break; }
+      }, 500);`;
+    await renderInApp(
+      <PreviewFrame
+        document={{ html: page(links, actions), pageUrl: SITE_URL }}
+        interactive={true}
+        siteUrl={SITE_URL}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    await expect.poll(() => received.length).toBe(1);
+    // The theme's own handler cancelled its click, after the helper had followed it. Another
+    // site's link, and a click with a modifier key, aren't followed in the frame.
+    await expect
+      .poll(() => onNavigate.mock.calls)
+      .toEqual([[`${SITE_URL}handled/`], [`${SITE_URL}about/`]]);
+    // The page's own submit handlers never saw the form, and nothing took the frame anywhere
+    expect(received[0].pageSawSubmit).toBe(false);
+    await expect.poll(() => late).toHaveLength(1);
+    expect(late[0]).toBe(`${RENDERER_ORIGIN}/v2.html`);
+    expect(received[0].pointerEvents).not.toBe('none');
+  });
+
+  it('ignores the pointer, opens nothing and follows nothing unless interactive', async () => {
+    const received = probes();
+    const onNavigate = vi.fn();
+    await renderInApp(
+      <PreviewFrame
+        document={{
+          html: page(
+            `<a id="about" href="/about/">About</a>${addressHolder(`${SITE_URL}about/`)}`,
+            // A script's click, or the keyboard's, isn't followed either. A refused popup is null,
+            // or in Firefox an error.
+            `probe.followed = document.getElementById('about').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true}));
+            try { probe.popup = window.open('about:blank') !== null; } catch (e) { probe.popup = false; }
+            parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');`,
+          ),
+          pageUrl: SITE_URL,
+        }}
+        siteUrl={SITE_URL}
+        onNavigate={onNavigate}
+      />,
+    );
+
+    await expect.poll(() => received.length).toBe(1);
+    expect(received[0].pointerEvents).toBe('none');
+    expect(received[0].followed).toBe(false);
+    expect(received[0].popup).toBe(false);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  it('stays as interactive as it was made, for its life', async () => {
+    const received = probes();
+    const onNavigate = vi.fn();
+    const navigateLater = `setInterval(function () {
+      parent.postMessage({ghostPreview: 1, type: 'navigate', url: ${ADDRESS}}, '*');
+    }, 100);`;
+    const frameWith = (interactive: boolean) => (
+      <PreviewFrame
+        document={{
+          html: page(addressHolder(`${SITE_URL}about/`), navigateLater),
+          pageUrl: SITE_URL,
+        }}
+        interactive={interactive}
+        siteUrl={SITE_URL}
+        onNavigate={onNavigate}
+      />
+    );
+    const screen = await renderInApp(frameWith(false));
+    await expect.poll(() => received.length).toBe(1);
+
+    await screen.rerender(<InAppProviders>{frameWith(true)}</InAppProviders>);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 500);
+    });
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+});
