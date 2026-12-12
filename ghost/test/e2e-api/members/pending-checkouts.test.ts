@@ -208,6 +208,7 @@ describe('Pending checkouts', function () {
       'fp_tid',
       'ghost_checkout_id',
       'ghost_site_uuid',
+      'ghost_traceparent',
       'requestSrc',
     ]);
     assert.notEqual(session.metadata.ghost_checkout_id, 'set-by-the-client');
@@ -231,6 +232,42 @@ describe('Pending checkouts', function () {
       subject: /Thank you for signing up/,
     });
     assert.deepEqual(signupsRead(), ['pending_checkout']);
+  });
+
+  it('completes a checkout in the trace it was started in, under the span of its session, and one whose session names no trace under the webhook’s span', async function () {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    await membersAgent
+      .post('/api/create-stripe-checkout-session/')
+      .header('traceparent', `00-${traceId}-00f067aa0ba902b7-01`)
+      .body({
+        tierId: paidTierId,
+        cadence: 'month',
+        customerEmail: 'traced-checkout@example.com',
+        metadata: {},
+      })
+      .expectStatus(200);
+    const named: HeldSession = stripeMocker.checkoutSessions.at(-1);
+    const unnamed = await startCheckout('untraced-checkout@example.com', {});
+    const { ghost_traceparent: _, ...metadata } = (
+      await startCheckout('payment-link@example.com', {})
+    ).metadata;
+
+    await payFor(named);
+    await payFor(unnamed);
+    await payFor({ ...unnamed, customer_email: 'payment-link@example.com', metadata });
+
+    const starts = metrics.tracked('stripe_checkout.start');
+    const sessions = metrics.tracked('stripe_checkout.session');
+    const webhooks = metrics.tracked('stripe.webhook');
+    expect(starts[0]).toMatchObject({ trace: { id: traceId } });
+    expect(metrics.tracked('stripe_checkout.complete')).toMatchObject([
+      { trace: { id: traceId }, parent: sessions[0].span },
+      { trace: starts[1].trace, parent: sessions[1].span },
+      { trace: webhooks[2].trace, parent: webhooks[2].span },
+    ]);
+    expect(webhooks).not.toContainEqual(
+      expect.objectContaining({ trace: expect.objectContaining({ id: traceId }) }),
+    );
   });
 
   it('makes a paid member however long the buyer’s name, page and UTM tags are', async function () {
