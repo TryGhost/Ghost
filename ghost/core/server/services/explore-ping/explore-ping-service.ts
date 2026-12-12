@@ -202,13 +202,14 @@ export class ExplorePingService {
         });
       }
 
-      const { privateKey, kid, legacy } = await this.signingKeys.getSigningKey();
+      // Explore keys were always 2048-bit, so jsonwebtoken's default refusal of
+      // smaller keys applies; a smaller key fails here and the ping goes unsigned
+      const { privateKey, kid } = await this.signingKeys.getSigningKey();
       return sign(
         { body_sha256: createHash('sha256').update(body, 'utf8').digest('base64url') },
         privateKey,
         {
           algorithm: 'RS256',
-          allowInsecureKeySizes: legacy,
           keyid: kid,
           issuer: url,
           subject: siteUuid,

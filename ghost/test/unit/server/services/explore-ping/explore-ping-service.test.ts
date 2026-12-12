@@ -359,6 +359,25 @@ describe('ExplorePingService', function () {
       );
     });
 
+    it('refuses to sign with a key under 2048 bits, and sends the ping unsigned', async function () {
+      const { privateKey } = crypto.generateKeyPairSync('rsa', {
+        modulusLength: 1024,
+        publicKeyEncoding: { type: 'pkcs1', format: 'pem' },
+        privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+      });
+      explorePingService.signingKeys = staticSigningKeys(privateKey);
+      requestStub.resolves({ statusCode: 200, statusMessage: 'OK' });
+
+      await explorePingService.makeRequest(EXPLORE_URL, payload);
+
+      assert.deepEqual(sent().headers, { 'Content-Type': 'application/json' });
+      sinon.assert.calledOnceWithMatch(
+        loggingStub.warn,
+        'Failed to sign Explore ping, sending it unsigned',
+        { error: sinon.match(/2048/) },
+      );
+    });
+
     it('sends the ping unsigned when the payload has no site UUID to sign for', async function () {
       requestStub.resolves({ statusCode: 200, statusMessage: 'OK' });
 
