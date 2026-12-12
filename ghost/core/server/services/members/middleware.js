@@ -13,6 +13,7 @@ const tiers = require('../tiers').default;
 const config = require('../../../shared/config');
 const settingsHelpers = require('../settings-helpers');
 const { timingSafeStringEqual } = require('#support/crypto');
+const { applyMemberSession } = require('../../auth/resolve-principal');
 
 const messages = {
   missingUuid: 'Missing uuid.',
@@ -96,6 +97,7 @@ const loadMemberSession = async function loadMemberSession(req, res, next) {
     const member = await membersService.ssr.getMemberDataFromSession(req, res);
     Object.assign(req, { member });
     res.locals.member = req.member;
+    applyMemberSession(req, member);
     next();
   } catch (err) {
     Object.assign(req, { member: null });
@@ -175,6 +177,7 @@ const loadMemberIdentity = async function loadMemberIdentity(req, res, next) {
     Object.assign(req, { identity: null });
   }
 
+  applyMemberSession(req, req.identity);
   return next();
 };
 
