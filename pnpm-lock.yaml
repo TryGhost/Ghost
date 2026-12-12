@@ -496,14 +496,14 @@ catalogs:
       specifier: 5.1.2
       version: 5.1.2
     '@x402/core':
-      specifier: 2.29.0
-      version: 2.29.0
+      specifier: 2.33.0
+      version: 2.33.0
     '@x402/evm':
-      specifier: 2.29.0
-      version: 2.29.0
+      specifier: 2.33.0
+      version: 2.33.0
     '@x402/hono':
-      specifier: 2.29.0
-      version: 2.29.0
+      specifier: 2.33.0
+      version: 2.33.0
     ajv:
       specifier: 8.20.0
       version: 8.20.0
@@ -628,8 +628,8 @@ catalogs:
       specifier: 11.12.0
       version: 11.12.0
     hono:
-      specifier: 4.13.23
-      version: 4.13.23
+      specifier: 4.13.24
+      version: 4.13.24
     html-minifier-next:
       specifier: 9.1.4
       version: 9.1.4
@@ -703,8 +703,8 @@ catalogs:
       specifier: 2.5.3
       version: 2.5.3
     mppx:
-      specifier: 0.17.4
-      version: 0.17.4
+      specifier: 0.22.10
+      version: 0.22.10
     msw:
       specifier: 3.0.9
       version: 3.0.9
@@ -877,7 +877,7 @@ overrides:
   moment-timezone: 0.6.6
   '@types/bookshelf>knex': 3.3.0
   juice>cheerio: 1.2.0
-  mppx>ox: 0.14.67
+  mppx>ox: 0.16.2
   '@tryghost/kg-default-cards': workspace:*
   '@tryghost/mg-utils>fast-xml-parser': ^5.12.1
   consolidate@0.15.1: ^1.0.4
@@ -2540,13 +2540,13 @@ importers:
         version: 4.1.0(bare-buffer@3.7.4)
       '@x402/core':
         specifier: 'catalog:'
-        version: 2.29.0
+        version: 2.33.0
       '@x402/evm':
         specifier: 'catalog:'
-        version: 2.29.0(mppx@0.17.4)
+        version: 2.33.0(mppx@0.22.10)
       '@x402/hono':
         specifier: 'catalog:'
-        version: 2.29.0(hono@4.13.23)(mppx@0.17.4)
+        version: 2.33.0(hono@4.13.24)(mppx@0.22.10)
       archiver:
         specifier: 8.0.0
         version: 8.0.0(bare-buffer@3.7.4)
@@ -2666,7 +2666,7 @@ importers:
         version: 2.1.0
       hono:
         specifier: 'catalog:'
-        version: 4.13.23
+        version: 4.13.24
       html-to-text:
         specifier: 'catalog:'
         version: 10.0.1
@@ -2741,7 +2741,7 @@ importers:
         version: 0.6.6
       mppx:
         specifier: 'catalog:'
-        version: 0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.23)(viem@2.58.10)
+        version: 0.22.10(@x402/core@2.33.0)(@x402/evm@2.33.0)(@x402/hono@2.33.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.24)(viem@2.58.10)
       multer:
         specifier: 2.5.0
         version: 2.5.0
@@ -9893,19 +9893,19 @@ packages:
   '@webcontainer/env@1.1.1':
     resolution: {integrity: sha512-6aN99yL695Hi9SuIk1oC88l9o0gmxL1nGWWQ/kNy81HigJ0FoaoTXpytCj6ItzgyCEwA9kF1wixsTuv5cjsgng==}
 
-  '@x402/core@2.29.0':
-    resolution: {integrity: sha512-fkS0JqVwHgczteDlwItLRipOlIzm28U9HWLvYnYpnNbfmepoBT/4ux7LjrR0xGD51JHoC8/r+Qo7uCfoAQYeuw==}
+  '@x402/core@2.33.0':
+    resolution: {integrity: sha512-F25PMAxQjcxvqg9ZqpQlyevOhvY2nRRkXBaRIP02wnG2fmVKjEMjChW3t22QBom8HmLolUJf3JfKNW+BmjPqHA==}
 
-  '@x402/evm@2.29.0':
-    resolution: {integrity: sha512-Gk4bJ6WoRR3jeT2+vERSPMSkSr1nRL5kjtVh14uoynRm8y+fGFH8xmvlGzuwKT0liA6OLjdr9xjZtN8i0WYk9g==}
+  '@x402/evm@2.33.0':
+    resolution: {integrity: sha512-za5gmNht9+ku4rbH1ikWzsPVSyzptJuUFULsDd3rpIpYFl+tD1nmEgRV5jxJYbTxd32aSPXm6yeV+Kzp6h9AiA==}
 
-  '@x402/extensions@2.29.0':
-    resolution: {integrity: sha512-FCpjZ6QR6ZtHTRZBV7VHMt7tc66LnTrpKDERiL3atXlLu4PlmgiulHt9PWE+Ktm5iUbXr3dAYZu2e7XrVd/XgA==}
+  '@x402/extensions@2.33.0':
+    resolution: {integrity: sha512-8zpSf5ooIgUdGrS2IwmNnUS6LY/L5zqkMlu3bDwbCsTPHKFPVPs1P6S6YJEZ8KFAENVL7EBOCBEXhGhCicyKOg==}
 
-  '@x402/hono@2.29.0':
-    resolution: {integrity: sha512-ERZU+6CLVPQgRZMjHj24/PFBSYdCIg+Aji5fJnNAw3SDKdvFAC8WnNqgOoL8DL4kITc5ymOdjIYlUJP0ZC0lfw==}
+  '@x402/hono@2.33.0':
+    resolution: {integrity: sha512-HKNOxBAgwPyrKd9DI+Rs3JOREs9gp50ECNFmYrpLyNhP8qAvdu6M8QYPJrVu/b8Uwjvl4WVXaBkbzs9XypPAOA==}
     peerDependencies:
-      '@x402/paywall': ^2.29.0
+      '@x402/paywall': ^2.33.0
       hono: '>=4.13.7 <5.0.0'
     peerDependenciesMeta:
       '@x402/paywall':
@@ -12160,8 +12160,8 @@ packages:
   hoist-non-react-statics@3.3.2:
     resolution: {integrity: sha512-/gGivxi8JPKWNm/W0jSmzcMPpfpPLc3dY/6GxhX2hQ9iGj3aDfklV4ET7NjKpSinLpJ5vafa9iiGIEZg10SfBw==}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.24:
+    resolution: {integrity: sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg==}
     engines: {node: '>=16.9.0'}
 
   hosted-git-info@7.0.2:
@@ -13500,12 +13500,14 @@ packages:
   moment@2.31.0:
     resolution: {integrity: sha512-0acOTfMiWOheYS4eoWb80yYMb/JLvVv9SHbs2PehaDzfUG0Bw855SKyk0IKTnPGa5+U2bmi3W68l1+sGLX/pvw==}
 
-  mppx@0.17.4:
-    resolution: {integrity: sha512-M9v19NPoLj8Rlrnnvb6bvyc9Xl4iTfP9A4SG1khor6EG8wh/23/+AD8zp/2gno8B98NQPI0kIHyvXAHsbE7Pnw==}
+  mppx@0.22.10:
+    resolution: {integrity: sha512-kg4agLuhaP2EYBHkKUHyyWdzrRVN/hzeqR6YU4hdh29bM1gUZnH8sR4WZ+tZWzTK35UTnQTGCGWpM/YdbGrDeg==}
     hasBin: true
     peerDependencies:
       '@modelcontextprotocol/sdk': '>=1.25.0'
+      '@stripe/agent-identity': '>=0.3.0'
       '@x402/core': '>=2.22.0'
+      '@x402/evm': '>=2.22.0'
       '@x402/express': '>=2.22.0'
       '@x402/hono': '>=2.22.0'
       '@x402/mcp': '>=2.22.0'
@@ -13514,11 +13516,15 @@ packages:
       express: 4.22.3
       hono: '>=4.12.25'
       next: '>=16.2.6'
-      viem: '>=2.57.1'
+      viem: '>=2.57.19'
     peerDependenciesMeta:
       '@modelcontextprotocol/sdk':
         optional: true
+      '@stripe/agent-identity':
+        optional: true
       '@x402/core':
+        optional: true
+      '@x402/evm':
         optional: true
       '@x402/express':
         optional: true
@@ -13967,6 +13973,9 @@ packages:
 
   ox@0.14.67:
     resolution: {integrity: sha512-6v6UlwgsmiyTujZp0aVDuN8uIBAtl/QZadBADFRZ2zp1+CM9TqDzd+rPKJ5PYvWPlCvz8JvoO9dTr42+1PhBhA==}
+
+  ox@0.16.2:
+    resolution: {integrity: sha512-VHSvZjOGRRMN9cex58kIlfTEYoPO5y8pFqFjqrMTIJqTdvWBI3Cw09HUrnytqg51S870SE27tROYKdvoHHAMOQ==}
 
   oxc-parser@0.127.0:
     resolution: {integrity: sha512-bkgD4qHlN7WxLdX8bLXdaU54TtQtAIg/ZBAfm0aje/mo3MRDo3P0hZSgr4U7O3xfX+fQmR5AP04JS/TGcZLcFA==}
@@ -19855,7 +19864,7 @@ snapshots:
     dependencies:
       '@signinwithethereum/siwe-parser': 4.2.1
     optionalDependencies:
-      viem: 2.58.10(mppx@0.17.4)
+      viem: 2.58.10(mppx@0.22.10)
 
   '@simple-dom/document@1.4.0':
     dependencies:
@@ -21377,30 +21386,30 @@ snapshots:
 
   '@webcontainer/env@1.1.1': {}
 
-  '@x402/core@2.29.0':
+  '@x402/core@2.33.0':
     dependencies:
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
 
-  '@x402/evm@2.29.0(mppx@0.17.4)':
+  '@x402/evm@2.33.0(mppx@0.22.10)':
     dependencies:
-      '@x402/core': 2.29.0
-      viem: 2.58.10(mppx@0.17.4)
+      '@x402/core': 2.33.0
+      viem: 2.58.10(mppx@0.22.10)
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
     transitivePeerDependencies:
       - bufferutil
       - mppx
       - utf-8-validate
 
-  '@x402/extensions@2.29.0(mppx@0.17.4)':
+  '@x402/extensions@2.33.0(mppx@0.22.10)':
     dependencies:
       '@noble/curves': 1.9.7
       '@scure/base': 1.2.6
       '@signinwithethereum/siwe': 4.2.1(viem@2.58.10)
-      '@x402/core': 2.29.0
+      '@x402/core': 2.33.0
       ajv: 8.20.0
       jose: 5.10.0
       tweetnacl: 1.0.3
-      viem: 2.58.10(mppx@0.17.4)
+      viem: 2.58.10(mppx@0.22.10)
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
     transitivePeerDependencies:
       - bufferutil
@@ -21408,11 +21417,11 @@ snapshots:
       - mppx
       - utf-8-validate
 
-  '@x402/hono@2.29.0(hono@4.13.23)(mppx@0.17.4)':
+  '@x402/hono@2.33.0(hono@4.13.24)(mppx@0.22.10)':
     dependencies:
-      '@x402/core': 2.29.0
-      '@x402/extensions': 2.29.0(mppx@0.17.4)
-      hono: 4.13.23
+      '@x402/core': 2.33.0
+      '@x402/extensions': 2.33.0(mppx@0.22.10)
+      hono: 4.13.24
     transitivePeerDependencies:
       - bufferutil
       - ethers
@@ -24055,7 +24064,7 @@ snapshots:
     dependencies:
       react-is: 16.13.1
 
-  hono@4.13.23: {}
+  hono@4.13.24: {}
 
   hosted-git-info@7.0.2:
     dependencies:
@@ -25616,17 +25625,18 @@ snapshots:
 
   moment@2.31.0: {}
 
-  mppx@0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.23)(viem@2.58.10):
+  mppx@0.22.10(@x402/core@2.33.0)(@x402/evm@2.33.0)(@x402/hono@2.33.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.24)(viem@2.58.10):
     dependencies:
-      ox: 0.14.67
+      ox: 0.16.2
       structured-headers: 2.1.0
-      viem: 2.58.10(mppx@0.17.4)
+      viem: 2.58.10(mppx@0.22.10)
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
     optionalDependencies:
-      '@x402/core': 2.29.0
-      '@x402/hono': 2.29.0(hono@4.13.23)(mppx@0.17.4)
+      '@x402/core': 2.33.0
+      '@x402/evm': 2.33.0(mppx@0.22.10)
+      '@x402/hono': 2.33.0(hono@4.13.24)(mppx@0.22.10)
       express: 4.22.3(supports-color@10.2.2)
-      hono: 4.13.23
+      hono: 4.13.24
 
   mrmime@2.0.1: {}
 
@@ -26053,6 +26063,17 @@ snapshots:
       safe-push-apply: 1.0.0
 
   ox@0.14.67:
+    dependencies:
+      '@adraffy/ens-normalize': 1.11.1
+      '@noble/ciphers': 1.3.0
+      '@noble/curves': 1.9.1
+      '@noble/hashes': 1.8.0
+      '@scure/bip32': 1.7.0
+      '@scure/bip39': 1.6.0
+      abitype: 1.2.3
+      eventemitter3: 5.0.1
+
+  ox@0.16.2:
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
@@ -28674,7 +28695,7 @@ snapshots:
       d3-time: 3.1.1
       d3-timer: 3.0.2
 
-  viem@2.58.10(mppx@0.17.4):
+  viem@2.58.10(mppx@0.22.10):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
@@ -28685,7 +28706,7 @@ snapshots:
       ox: 0.14.67
       ws: 8.23.1
     optionalDependencies:
-      mppx: 0.17.4(@x402/core@2.29.0)(@x402/hono@2.29.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.23)(viem@2.58.10)
+      mppx: 0.22.10(@x402/core@2.33.0)(@x402/evm@2.33.0)(@x402/hono@2.33.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.24)(viem@2.58.10)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
