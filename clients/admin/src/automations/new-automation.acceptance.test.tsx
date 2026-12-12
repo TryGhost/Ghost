@@ -557,6 +557,7 @@ describe('New automation', () => {
         filter: 'geolocation:~Hollywood',
       });
       fakeAdminEndpoint('GET', '/segments/', { segments: [vips, locals] });
+      fakeMembers([]);
 
       await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
       await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
@@ -867,5 +868,81 @@ describe('New automation', () => {
     await replacement.click();
     await expect.element(picker).toMatchTextContent(fall.name);
     await expect.element(picker).not.toHaveAttribute('aria-invalid');
+  });
+});
+
+describe('Segment automation publish dialog', () => {
+  const vips = segmentFixture({
+    id: '64b6f7b7c8f1a2b3c4d5e6f8',
+    name: 'VIPs',
+    filter: 'label:vip',
+  });
+  const serveSegmentCount = (total: number, held: Promise<void> = Promise.resolve()) =>
+    fakeAdminEndpoint('GET', /^\/members\/\?filter=label/, async () => {
+      await held;
+      return {
+        members: [],
+        meta: { pagination: { page: 1, limit: 1, pages: total, total, next: null, prev: null } },
+      };
+    });
+  const openPublishDialog = async () => {
+    fakeAutomations([]);
+    fakeAdminEndpoint('GET', '/segments/', { segments: [vips] });
+    await renderAdminApp('/automations/new', { labs: { ...labs, automationsSegments: true } });
+    await page.getByRole('button').getByText('Member entered segment', { exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'Triggered when a member enters this segment:' })
+      .click();
+    await page.getByRole('option', { name: vips.name, exact: true }).click();
+    await addWait();
+    await button('Publish').click();
+    return page.getByRole('alertdialog', { name: 'Start your automation?' });
+  };
+
+  it('says members already in the segment will start the automation, counting them once known', async () => {
+    let releaseCount = () => {};
+    const count = serveSegmentCount(
+      248,
+      new Promise((resolve) => {
+        releaseCount = resolve;
+      }),
+    );
+    const dialog = await openPublishDialog();
+
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        'Once published, members already in the VIPs segment will start this automation, along with anyone who joins later.',
+      );
+    await expect.poll(() => count.requests).toHaveLength(1);
+    expect(new URL(count.requests[0].url).searchParams.get('filter')).toBe(vips.filter);
+    releaseCount();
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        'Once published, the 248 members already in the VIPs segment will start this automation, along with anyone who joins later.',
+      );
+  });
+
+  it('uses the singular for one member already in the segment', async () => {
+    serveSegmentCount(1);
+    const dialog = await openPublishDialog();
+
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        'Once published, the 1 member already in the VIPs segment will start this automation, along with anyone who joins later.',
+      );
+  });
+
+  it('only mentions members who join later when the segment is empty', async () => {
+    serveSegmentCount(0);
+    const dialog = await openPublishDialog();
+
+    await expect
+      .element(dialog)
+      .toMatchTextContent(
+        'Once published, members who join the VIPs segment will start this automation.',
+      );
   });
 });
