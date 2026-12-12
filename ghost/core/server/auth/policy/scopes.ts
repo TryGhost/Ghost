@@ -18,7 +18,7 @@ export const FINER_SCOPES = Object.freeze([
   'post:export',
   // Deleting every post or page a filter matches. Used with `post:destroy`.
   'post:bulk_destroy',
-  // The four below split a post or page write. Used with `post:add` or `post:edit`. No route
+  // The next four split a post or page write. Used with `post:add` or `post:edit`. No route
   // names them: which of them a write needs depends on what it would change.
   // Publishing, scheduling and unpublishing, and moving a scheduled post's date.
   'post:set_status',
@@ -28,6 +28,11 @@ export const FINER_SCOPES = Object.freeze([
   'post:set_access',
   // Changing a post's authors, or naming anyone but the acting staff user on a new post.
   'post:set_authors',
+  // Changing the code injection of a post or page, or of a tag, which Ghost outputs as written.
+  // Used with a post, page or tag write. Neither is in the app scope registry, so no app can
+  // hold them.
+  'post:set_code_injection',
+  'tag:set_code_injection',
   // A staff user's private details, such as their email, status, roles and notification
   // settings. No route names it: the response schemas check it wherever a user appears.
   'user:read_private',
