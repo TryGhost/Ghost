@@ -30,6 +30,9 @@ export interface Account {
   blueskyHandleConfirmed?: boolean;
   blueskyHandle?: string | null;
   blueskyDomainHandle?: BlueskyDomainHandle | null;
+  // Only sent for the site's own account, and only by ActivityPub services
+  // that support hashtags
+  supportsHashtags?: boolean;
 }
 
 /**
@@ -115,8 +118,31 @@ export interface GetRecommendationsResponse {
   accounts: ExploreAccount[];
 }
 
+const hashtagSearchResultSchema = z.object({
+  name: z.string(),
+});
+
+export type HashtagSearchResult = z.infer<typeof hashtagSearchResultSchema>;
+
+/**
+ * Parse the hashtags in search results. Older ActivityPub services leave them
+ * out, and entries this version doesn't understand are dropped
+ */
+function parseHashtagSearchResults(value: unknown): HashtagSearchResult[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((item) => {
+    const result = hashtagSearchResultSchema.safeParse(item);
+
+    return result.success ? [result.data] : [];
+  });
+}
+
 export interface SearchResults {
   accounts: AccountSearchResult[];
+  hashtags: HashtagSearchResult[];
 }
 
 export interface Thread {
@@ -629,11 +655,15 @@ export class ActivityPubAPI {
     const json = await this.fetchJSON(url, 'GET');
 
     if (json && 'accounts' in json) {
-      return json as SearchResults;
+      return {
+        accounts: (json as Pick<SearchResults, 'accounts'>).accounts,
+        hashtags: parseHashtagSearchResults('hashtags' in json ? json.hashtags : undefined),
+      };
     }
 
     return {
       accounts: [],
+      hashtags: [],
     };
   }
 
@@ -758,6 +788,11 @@ export class ActivityPubAPI {
 
   async getDiscoveryFeed(topic: string, next?: string): Promise<PaginatedPostsResponse> {
     const endpoint = `.ghost/activitypub/v1/feed/discover/${topic}`;
+    return this.getPaginatedPosts(endpoint, next);
+  }
+
+  async getHashtagFeed(hashtag: string, next?: string): Promise<PaginatedPostsResponse> {
+    const endpoint = `.ghost/activitypub/v1/feed/hashtag/${encodeURIComponent(hashtag)}`;
     return this.getPaginatedPosts(endpoint, next);
   }
 
