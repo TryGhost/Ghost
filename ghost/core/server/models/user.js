@@ -13,6 +13,7 @@ const {
   readPasswordHash,
   writePasswordHash,
 } = require('../auth/better-auth/credential-password');
+const { countsPublishedPostsOnly } = require('../auth/policy/post-counts');
 const urlUtils = require('../../shared/url-utils').default;
 const { ACTIVE_STAFF_STATUSES: activeStates } = require('../../shared/staff-status');
 const { ASSIGNABLE_ROLES, setIsRoles } = require('./role-utils');
@@ -474,7 +475,8 @@ const User = ghostBookshelf.Model.extend(
               .whereRaw('posts_authors.author_id = users.id')
               .as('count__posts');
 
-            if (options.context && options.context.public) {
+            const { context } = options;
+            if (context && (context.public || countsPublishedPostsOnly(context.principal))) {
               // @TODO use the filter behavior for posts
               qb.andWhere('posts.type', '=', 'post');
               qb.andWhere('posts.status', '=', 'published');

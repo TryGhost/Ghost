@@ -671,11 +671,13 @@ it('resolves #support/* from a service to the Support source the allowlist names
 });
 
 it('allows Better Auth values from subpaths and types from the root, but not values from the root', (t) => {
-  const auth = 'ghost/core/server/auth/better-auth';
+  const auth = 'ghost/shared/better-auth';
+  const core = 'ghost/core/server/auth';
   const f = fixture(t, {
     [`${auth}/subpath.ts`]: "import { APIError } from 'better-auth/api'; export default APIError;",
     [`${auth}/typed.ts`]: "import type { User } from 'better-auth'; export type A = User;",
     [`${auth}/value.ts`]: "import { APIError } from 'better-auth'; export default APIError;",
+    [`${core}/value.ts`]: "import { APIError } from 'better-auth'; export default APIError;",
   });
   f.write(
     'node_modules/better-auth/package.json',
@@ -688,9 +690,10 @@ it('allows Better Auth values from subpaths and types from the root, but not val
   f.write('node_modules/better-auth/dist/index.mjs', 'export class APIError {}');
   f.write('node_modules/better-auth/dist/api/index.mjs', 'export class APIError {}');
   const root = 'node_modules/better-auth/dist/index.mjs';
-  const graph = f.graph('ghost/core');
+  const graph = f.graph('ghost');
   assert.ok(labels(graph, `${auth}/typed.ts`, root)?.includes('type-only'));
   assert.deepEqual(violations(graph), [
+    ['core-better-auth-via-subpaths', `${core}/value.ts`, root],
     ['core-better-auth-via-subpaths', `${auth}/value.ts`, root],
   ]);
 });
@@ -842,7 +845,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
   const f = fixture(t, {
     [`${alpha}/index.ts`]: "import '../../../shared/config';",
     [`${alpha}/helper.ts`]: 'export const helper = true;',
-    'ghost/core/server/lib/db-types/date.ts': 'export const date = true;',
+    'ghost/core/server/lib/db-types/attribution.ts': 'export const attribution = true;',
     'ghost/core/server/lib/public-jwk.ts': 'export const key = true;',
     [`${services}/jobs-service/job.ts`]: 'export class Job {}',
     [`${alpha}/implementation.ts`]: `
@@ -850,7 +853,7 @@ it('allows same-service code, explicit types, approved libraries and root wiring
       export type {Config} from '../../../shared/config';
       import '@tryghost/errors'; import '@tryghost/errors/detail'; import '@tryghost/tpl'; import '@tryghost/security'; import 'zod';
       import 'node:crypto'; import 'util'; import 'bson-objectid';
-      import '../../lib/db-types/date';
+      import '../../lib/db-types/attribution';
       import '../../lib/public-jwk'; import '../jobs-service/job';
     `,
   });
@@ -2065,24 +2068,6 @@ it('keeps shared modules from importing Core, bootstrap or another module’s in
   ]) {
     rmSync(path.join(f.root, file));
   }
-  const clean = f.lint();
-  assert.equal(clean.status, 0, clean.stderr);
-});
-
-it('lets only bootstrap import Better Auth’s module root at runtime while it is in Core', (t) => {
-  const f = fixture(t, {
-    'ghost/core/server/auth/better-auth/index.ts': 'export const betterAuth = {};',
-    'ghost/bootstrap/better-auth.ts': "import '../core/server/auth/better-auth/index.ts';",
-    'ghost/core/legacy-registry/index.ts':
-      "import type {} from '../server/auth/better-auth/index.ts';",
-    'ghost/core/server/lib/runtime.js': "require('../auth/better-auth/index.ts');",
-  });
-  const result = f.lint();
-  assert.equal(result.status, 1, result.stderr);
-  assert.deepEqual(diagnosticLines(result.stderr), [
-    'error shared-modules-started-by-bootstrap: ghost/core/server/lib/runtime.js → ghost/core/server/auth/better-auth/index.ts',
-  ]);
-  rmSync(path.join(f.root, 'ghost/core/server/lib/runtime.js'));
   const clean = f.lint();
   assert.equal(clean.status, 0, clean.stderr);
 });

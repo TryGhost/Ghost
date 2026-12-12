@@ -98,17 +98,18 @@ catalog:
   '@storybook/react-vite': 10.6.10
   '@tailwindcss/postcss': 4.3.5
   '@tailwindcss/vite': 4.3.5
-  '@tanstack/react-query': 5.108.6
+  '@tanstack/react-query': 5.108.7
   '@tanstack/react-virtual': 3.14.32
   '@testing-library/dom': 10.4.2
   '@testing-library/jest-dom': 8.0.0
   '@testing-library/preact': 3.2.6
   '@testing-library/react': 16.3.3
-  '@tryghost/color-utils': 0.2.25
-  '@tryghost/custom-fonts': 1.0.16
+  '@tryghost/color-utils': 0.2.26
+  '@tryghost/custom-fonts': 1.0.17
   '@tryghost/debug': 2.3.23
   '@tryghost/errors': 3.4.8
   '@tryghost/helpers': 1.1.112
+  '@tryghost/http-cache-utils': 2.4.0
   '@tryghost/logging': 6.2.0
   '@tryghost/mg-clean-html': 0.13.9
   '@tryghost/metrics': 3.8.0
@@ -120,7 +121,7 @@ catalog:
   '@tryghost/request': 4.1.0
   '@tryghost/security': 4.0.4
   '@tryghost/string': 0.3.11
-  '@tryghost/timezone-data': 1.0.5
+  '@tryghost/timezone-data': 1.0.6
   '@tryghost/tpl': 2.3.22
   '@tryghost/url-utils': 5.5.2
   '@types/csso': 5.0.5
@@ -176,10 +177,11 @@ catalog:
   eslint-plugin-storybook: 10.6.10
   eslint-plugin-tailwindcss: 4.4.0
   express: 4.22.3
+  fast-check: 4.11.0
   file-type: 21.3.4
   flexsearch: 0.7.43
   fs-extra: 11.4.1
-  glob: 14.0.8
+  glob: 15.0.3
   globals: 17.15.0
   got: 16.2.0
   highlight.js: 11.12.0
@@ -188,7 +190,7 @@ catalog:
   i18next: 26.7.2
   ipaddr.js: 2.5.0
   jiti: 2.7.0
-  jose: 6.3.0
+  jose: 6.3.1
   js-yaml: 4.3.3
   jsdom: 30.1.3
   jsonc-parser: 3.3.1
@@ -217,7 +219,7 @@ catalog:
   lodash: 4.18.1
   lru-cache: 11.5.4
   luxon: 3.7.2
-  lucide-react: 1.88.0
+  lucide-react: 1.89.0
   mingo: 2.5.3
   moment: 2.31.0
   moment-timezone: 0.6.6
@@ -265,17 +267,18 @@ catalog:
   typescript-eslint: 8.74.0
   undici: 8.14.1
   validator: 13.15.35
-  vite: 8.4.1
+  vite: 8.4.2
   vite-plugin-svgr: 5.2.0
   vitest: 5.1.2
   vitest-browser-react: 2.3.0
   zod: 4.6.7
   '@quilted/threads': 4.1.0
-  form-data: 4.0.6
+  form-data: 4.0.7
   '@dnd-kit/core': 6.3.1
   '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
+  '@hookform/resolvers': 7.0.12
   shell-quote: 1.12.0
   unidecode: 1.1.0
   mppx: 0.17.4
@@ -294,7 +297,7 @@ catalog:
   remark-validate-links: 13.1.0
   markdownlint-cli2: 0.24.2
   parse-email-address: 0.0.5
-  nodemailer: 10.6.4
+  nodemailer: 10.6.5
   '@types/nodemailer': 8.0.2
   '@breejs/later': 4.2.0
   fastq: ^1.20.1
@@ -332,7 +335,7 @@ overrides:
   # only ever call `load`. See patchedDependencies for the matching slim import.
   'juice>cheerio': 'catalog:'
   # mppx pins ox exactly; use viem's copy so Ghost ships one ox
-  'mppx>ox': 0.14.59
+  'mppx>ox': 0.14.67
   # mg-utils depends on the npm release of kg-default-cards, so the published
   # copy was installed alongside the workspace one that ghost links — and
   # it dragged its own published kg-utils, kg-markdown-html-renderer and

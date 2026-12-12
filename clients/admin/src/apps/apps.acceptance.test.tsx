@@ -729,6 +729,41 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
+  it('says an app needs a newer Ghost when it does, naming both versions', async () => {
+    fakeInstallations([installation()]);
+    const { sessionsApi } = await fakeAppPage(installation());
+    sessionsApi.set(
+      new Response(
+        JSON.stringify({
+          errors: [
+            {
+              type: 'ConflictError',
+              code: 'APP_GHOST_TOO_OLD',
+              message: 'This app needs Ghost 7.4 or later.',
+              context: 'This site runs Ghost 7.3.',
+            },
+          ],
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    await renderAdminApp(APP_ROUTE, { labs });
+
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('Podcast needs a newer version of Ghost');
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('This app needs Ghost 7.4 or later. This site runs Ghost 7.3.');
+    await expect
+      .element(appsScreen.unavailable())
+      .toMatchTextContent('It can’t open until Ghost is updated.');
+    await expect.element(page.getByText('Contact support')).not.toBeInTheDocument();
+    await expect.element(page.getByRole('link', { name: 'Back to Apps' })).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
   it('says apps need the new auth engine on a site that doesn’t run it, with no Try again', async () => {
     fakeInstallations([installation()]);
     const { sessionsApi } = await fakeAppPage(installation());
@@ -1299,17 +1334,38 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(2);
   });
 
-  it('ends the session when the installation’s revision increases, and starts a new one', async () => {
+  it('keeps the session when the installation changes without ending its sessions, and shows the change around the app', async () => {
+    const { sessionsApi, set } = await fakeAppPage(installation());
+    await renderAdminApp(APP_ROUTE, { labs });
+    await expect.element(appsScreen.frame()).toBeVisible();
+    const frame = appsScreen.frame().element();
+
+    set(
+      installation({
+        revision: 1,
+        session_revision: 0,
+        manifest: manifest({ name: 'Podcast Studio' }),
+      }),
+    );
+    window.dispatchEvent(new Event('visibilitychange'));
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast Studio by Example Audio');
+
+    expect(sessionsApi.requests).toHaveLength(1);
+    expect(appsScreen.frame().element()).toBe(frame);
+    expect(frame.getAttribute('title')).toBe('Podcast Studio');
+  });
+
+  it('ends the session when the installation’s session revision increases, and starts a new one', async () => {
     const { sessionsApi, readApi, set } = await fakeAppPage(installation());
     await renderAdminApp(APP_ROUTE, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
     expect((await appState()).context?.session).toEqual({ revision: 0 });
     expect(readApi.requests).toHaveLength(0);
 
-    // Changed while the publisher was away from the tab. The tab reads it again when they return.
+    // Moved while the publisher was away from the tab. The tab reads it again when they return.
     set(installation({ revision: 1, manifest: manifest({ description: 'Episodes.' }) }));
     // Changed again before the next session starts, so the read the previous session left in the
-    // cache shows a lower revision than the new session's.
+    // cache shows a lower session revision than the new session's.
     sessionsApi.set(installation({ revision: 2 }));
     window.dispatchEvent(new Event('visibilitychange'));
 
@@ -1322,10 +1378,10 @@ describe('Managing apps', () => {
     expect(readApi.requests).toHaveLength(1);
   });
 
-  it('doesn’t end the session when a read shows a lower revision', async () => {
+  it('doesn’t end the session or show the installation when a read is older than the session', async () => {
     // This happens when a read is sent before the session starts and its response arrives after.
     const { sessionsApi, readApi } = await fakeAppPage(installation({ revision: 1 }));
-    sessionsApi.set(installation({ revision: 2 }));
+    sessionsApi.set(installation({ revision: 2, manifest: manifest({ name: 'Podcast Studio' }) }));
     const { queryClient } = await renderAdminApp(APP_ROUTE, { labs });
     await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -1336,6 +1392,8 @@ describe('Managing apps', () => {
     expect(sessionsApi.requests).toHaveLength(1);
     expect((await appState()).context?.session).toEqual({ revision: 2 });
     await expect.element(appsScreen.frame()).toBeVisible();
+    await expect.element(appsScreen.footer()).toHaveTextContent('Podcast Studio by Example Audio');
+    expect(appsScreen.frame().element().getAttribute('title')).toBe('Podcast Studio');
   });
 
   it('restarts the app in place when its page reloads itself', async () => {
@@ -2198,10 +2256,13 @@ describe('Managing apps', () => {
      */
     const staffSessionWorks = () => fakeAdminEndpoint('GET', '/users/me/', currentUserResponse());
 
+    // What Admin adds to a post request that names no include, for an app without post:read_stats
+    const DEFAULT_INCLUDE = 'include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter';
+
     it('sends an app’s request with Admin’s headers and the app’s own, and returns the response', async () => {
       await fakeAppPage(postsApp());
       // The app named no include, so Admin names the ones it may have.
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?limit=5&include=authors', {
+      const postsApi = fakeAdminEndpoint('GET', `/posts/?limit=5&${DEFAULT_INCLUDE}`, {
         posts: [{ id: 'post-1', title: 'Episode 1' }],
       });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2229,7 +2290,7 @@ describe('Managing apps', () => {
       const renewApi = fakeAdminEndpoint('POST', `/apps/installations/${postsApp().id}/tokens/`, {
         app_tokens: [{ ...SESSION_TOKEN, access_token: 'ghost_app_renewed' }],
       });
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?include=authors', ({ headers }) =>
+      const postsApi = fakeAdminEndpoint('GET', `/posts/?${DEFAULT_INCLUDE}`, ({ headers }) =>
         headers.authorization === 'Bearer ghost_app_renewed'
           ? { posts: [] }
           : apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
@@ -2244,7 +2305,7 @@ describe('Managing apps', () => {
       expect(postsApi.requests).toHaveLength(2);
       expect(renewApi.requests).toHaveLength(1);
       expect(renewApi.requests[0].body).toEqual({
-        app_tokens: [{ revision: postsApp().revision }],
+        app_tokens: [{ session_revision: postsApp().session_revision }],
       });
       expect(appsScreen.frame().element()).toBe(frame);
       expect(sessionsApi.requests).toHaveLength(1);
@@ -2259,7 +2320,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        `/posts/?${DEFAULT_INCLUDE}`,
         apiError(401, 'The app token is invalid or has expired.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2282,7 +2343,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        `/posts/?${DEFAULT_INCLUDE}`,
         apiError(401, 'Apps are not enabled on this site.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2313,7 +2374,7 @@ describe('Managing apps', () => {
       );
       fakeAdminEndpoint(
         'GET',
-        '/posts/?include=authors',
+        `/posts/?${DEFAULT_INCLUDE}`,
         apiError(401, 'The staff user behind the app token is not active.', 'APP_TOKEN_INVALID'),
       );
       staffSessionWorks();
@@ -2331,7 +2392,7 @@ describe('Managing apps', () => {
       // SDK.
       await fakeAppPage(postsApp(), { kind: 'raw' });
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('GET', '/posts/?include=authors', { posts: [] });
+      const postsApi = fakeAdminEndpoint('GET', `/posts/?${DEFAULT_INCLUDE}`, { posts: [] });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
@@ -2384,7 +2445,7 @@ describe('Managing apps', () => {
 
     it('sends a write with cards in its content as it is', async () => {
       await fakeAppPage(postsApp());
-      const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
+      const postsApi = fakeAdminEndpoint('POST', `/posts/?${DEFAULT_INCLUDE}`, ({ body }) => body, {
         status: 201,
       });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2416,7 +2477,7 @@ describe('Managing apps', () => {
       const path = '/posts/';
       fakeAdminEndpoint(
         'GET',
-        `${path}?include=authors`,
+        `${path}?${DEFAULT_INCLUDE}`,
         { errors: [{ type: 'UnauthorizedError', message: 'Invalid token' }] },
         { status: 401 },
       );
@@ -2480,7 +2541,7 @@ describe('Managing apps', () => {
     it('refuses a request a server-gap check refuses, without sending it', async () => {
       await fakeAppPage(postsApp());
       // Faked so that a request that got through is recorded, rather than failing as unhandled.
-      const postsApi = fakeAdminEndpoint('POST', '/posts/?include=authors', ({ body }) => body, {
+      const postsApi = fakeAdminEndpoint('POST', `/posts/?${DEFAULT_INCLUDE}`, ({ body }) => body, {
         status: 201,
       });
       await renderAdminApp(APP_ROUTE, { labs });
@@ -2517,7 +2578,7 @@ describe('Managing apps', () => {
       // As Ghost responds to a path without its trailing `/`.
       const postsApi = fakeAdminEndpoint(
         'GET',
-        '/posts?include=authors',
+        `/posts?${DEFAULT_INCLUDE}`,
         () => new Response(null, { status: 301, headers: { location: '/ghost/api/admin/posts/' } }),
       );
       await renderAdminApp(APP_ROUTE, { labs });

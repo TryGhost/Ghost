@@ -1,14 +1,14 @@
 import { emails } from './api-contracts/admin';
 import { enforcedForScoped, type Reader } from './reader';
-import { withScopes, type Groups } from './scope-groups';
+import { schemaFor, type ScopeGroups } from './scope-groups';
 
 /**
- * An email in groups. Its status says whether a post went out as an email, so it comes with the
- * post. Only the Admin API returns emails.
+ * An email's scope groups. Every reader receives its `status`, which shows whether the post was
+ * sent as an email. Only the Admin API returns emails.
  */
-export function emailGroups(reader: Reader): Groups {
+export function emailGroups(reader: Reader): ScopeGroups {
   return {
-    own: enforcedForScoped(reader, emails.emailStatus),
+    always: enforcedForScoped(reader, emails.emailStatus),
     scopes: {
       'post:read_stats': emails.emailDelivery.shape,
       'email:read': emails.emailContent.shape,
@@ -16,7 +16,6 @@ export function emailGroups(reader: Reader): Groups {
   };
 }
 
-/** An email as the reader may receive it. */
 export function emailSchema(reader: Reader) {
-  return withScopes(reader, emailGroups(reader));
+  return schemaFor(reader, emailGroups(reader));
 }

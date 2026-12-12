@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { constants } from 'node:os';
 import { createRequire } from 'node:module';
+import { getSystemErrorMap } from 'node:util';
 import * as Sentry from '@sentry/node';
 import * as errors from '@tryghost/errors';
+import errorHandler from '@tryghost/mw-error-handler';
 import sinon from 'sinon';
 import configUtils from '../../utils/config-utils';
 
@@ -273,6 +276,163 @@ describe('sentry', function () {
       };
 
       assert.deepEqual(result, expected);
+    });
+
+    describe('database errors without a query', function () {
+      const mysqlError = function (code: string, message: string) {
+        const error = Object.assign(new Error(message), { code, fatal: true });
+        error.stack = `Error: ${message}\n    at Socket.<anonymous> (/home/ghost/node_modules/.pnpm/mysql2@3.24.6/node_modules/mysql2/lib/base/connection.js:169:31)`;
+        return error;
+      };
+      const send = (exception: unknown) =>
+        sentry.beforeSend(
+          { tags: {}, exception: { values: [{ type: 'InternalServerError', value: 'generic' }] } },
+          { originalException: exception },
+        ) as SentryTestEvent & { fingerprint?: string[] };
+
+      it('names a dropped connection by its code, however Ghost wrapped it', function () {
+        const raw = send(
+          mysqlError(
+            'PROTOCOL_CONNECTION_LOST',
+            'Connection lost: The server closed the connection.',
+          ),
+        );
+
+        // How the shared error handler wraps a mysql2 error it is passed
+        const handled = mysqlError(
+          'PROTOCOL_CONNECTION_LOST',
+          'Connection lost: The server closed the connection.',
+        );
+        Object.assign(handled, { sqlErrorCode: handled.code });
+        const wrapped = send(
+          new errors.InternalServerError({
+            err: handled,
+            message: 'An unexpected error occurred, please try again.',
+            code: 'UNEXPECTED_ERROR',
+          }),
+        );
+
+        for (const event of [raw, wrapped]) {
+          assert.deepEqual(event.exception?.values?.[0], {
+            type: 'Database error',
+            value: 'PROTOCOL_CONNECTION_LOST',
+          });
+          assert.deepEqual(event.fingerprint, ['database-error', 'PROTOCOL_CONNECTION_LOST']);
+          assert.equal(event.tags.db_error_code, 'PROTOCOL_CONNECTION_LOST');
+        }
+        assert.equal(wrapped.tags.status_code, 500);
+      });
+
+      it('names a connection timeout wrapped without a code of its own', function () {
+        const event = send(
+          new errors.InternalServerError({ err: mysqlError('ETIMEDOUT', 'connect ETIMEDOUT') }),
+        );
+
+        assert.deepEqual(event.fingerprint, ['database-error', 'ETIMEDOUT']);
+        assert.equal(event.exception?.values?.[0].value, 'ETIMEDOUT');
+      });
+
+      it('names a refused connection mysql2 passed on with only socket frames', function () {
+        const refused = Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:3306'), {
+          code: 'ECONNREFUSED',
+          errno: -constants.errno.ECONNREFUSED,
+          syscall: 'connect',
+          fatal: true,
+        });
+        refused.stack =
+          'Error: connect ECONNREFUSED 10.0.0.5:3306\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1611:16)';
+        let handled: unknown;
+        errorHandler.prepareError(refused, {}, { statusCode: 200 }, (err: unknown) => {
+          handled = err;
+        });
+
+        const event = send(handled);
+
+        assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
+      });
+
+      // Socket and DNS errors as mysql2 forwards them: marked fatal, with only
+      // Node's own frames in their stack
+      const socketError = <T extends Error>(error: T, props: Record<string, unknown>) => {
+        Object.assign(error, props, { fatal: true });
+        error.stack = `${error.name}: ${error.message}\n    at internalConnectMultiple (node:net:1139:18)`;
+        return error;
+      };
+      const throughErrorHandler = (error: Error) => {
+        let handled: unknown;
+        errorHandler.prepareError(error, {}, { statusCode: 200 }, (err: unknown) => {
+          handled = err;
+        });
+        return handled;
+      };
+
+      it('names a refused connection to every address of a host the same, raw or wrapped', function () {
+        const refusal = (address: string) =>
+          Object.assign(new Error(`connect ECONNREFUSED ${address}:3306`), {
+            code: 'ECONNREFUSED',
+            errno: -constants.errno.ECONNREFUSED,
+            syscall: 'connect',
+          });
+        // Node's AggregateError takes its code from the first error, and has no errno
+        const makeError = () =>
+          socketError(new AggregateError([refusal('::1'), refusal('127.0.0.1')]), {
+            code: 'ECONNREFUSED',
+          });
+
+        for (const exception of [makeError(), throughErrorHandler(makeError())]) {
+          // Sentry puts linked child errors first and the primary exception last.
+          const children = [
+            { type: 'Error', value: 'connect ECONNREFUSED 127.0.0.1:3306' },
+            { type: 'Error', value: 'connect ECONNREFUSED ::1:3306' },
+          ];
+          const event = sentry.beforeSend(
+            {
+              tags: {},
+              exception: {
+                values: [
+                  ...structuredClone(children),
+                  { type: 'InternalServerError', value: 'generic' },
+                ],
+              },
+            },
+            { originalException: exception },
+          ) as SentryTestEvent & { fingerprint?: string[] };
+          assert.deepEqual(event.fingerprint, ['database-error', 'ECONNREFUSED']);
+          assert.deepEqual(event.exception?.values?.slice(0, -1), children);
+          assert.deepEqual(event.exception?.values?.at(-1), {
+            type: 'Database error',
+            value: 'ECONNREFUSED',
+          });
+        }
+      });
+
+      it('names a failed DNS lookup the same, raw or wrapped', function () {
+        const [eaiNoname] = [...getSystemErrorMap()].find(([, [name]]) => name === 'EAI_NONAME')!;
+        // Node names it ENOTFOUND, but keeps libuv's errno for EAI_NONAME
+        const makeError = () =>
+          socketError(new Error('getaddrinfo ENOTFOUND db.internal'), {
+            code: 'ENOTFOUND',
+            errno: eaiNoname,
+            syscall: 'getaddrinfo',
+            hostname: 'db.internal',
+          });
+
+        for (const event of [send(makeError()), send(throughErrorHandler(makeError()))]) {
+          assert.deepEqual(event.fingerprint, ['database-error', 'ENOTFOUND']);
+        }
+      });
+
+      it('leaves the same code from outside the database alone', function () {
+        const stripeTimeout = Object.assign(new Error('connect ETIMEDOUT'), { code: 'ETIMEDOUT' });
+
+        const event = send(new errors.InternalServerError({ err: stripeTimeout }));
+
+        assert.equal(event.fingerprint, undefined);
+        assert.deepEqual(event.exception?.values?.[0], {
+          type: 'InternalServerError',
+          value: 'generic',
+        });
+      });
     });
   });
 

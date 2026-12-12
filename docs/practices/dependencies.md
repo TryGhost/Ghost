@@ -131,7 +131,8 @@ Some libraries are allowed only in one form:
   directly. The
   list shrinks as that logic moves to `#support/time`. A service migration
   that still needs Moment adds its files to that list, so the addition is
-  reviewed.
+  reviewed. [`#support/database`](../../framework/support/README.md#database)
+  reads and writes datetime columns itself, without a date library.
 - **Files, the operating system and networking:** do not import `fs`,
   `fs-extra`, `os` or `net`. Code that needs files is given a loader limited to
   those files, like `readTemplate` in the

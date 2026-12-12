@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/koenig-lexical",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "description": "Ghost's Lexical-based rich text post editor",
   "repository": {
     "type": "git",

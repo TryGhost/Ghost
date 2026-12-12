@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import request from 'supertest';
-import { SESSION_COOKIE_NAME as SESSION_COOKIE } from '../../core/server/auth/better-auth/create-auth';
+import { SESSION_COOKIE_NAME as SESSION_COOKIE } from '../../core/server/auth/admin-cookies';
 import { getInDevelopmentTables } from '../../core/server/data/schema/in-development';
 
 const { startGhost, fixtureManager, configUtils } = require('../utils/e2e-framework');

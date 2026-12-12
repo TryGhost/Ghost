@@ -4,8 +4,8 @@ import { browseResponse, datetime, id, resourceResponse } from '../response';
 const count = z.number().int().nonnegative();
 
 /**
- * Whether a post went out as an email: the email and its status. `failed` means sending stopped
- * before every batch went out, so part of the audience may have received it.
+ * The fields that show whether a post was sent as an email. `failed` means sending stopped before
+ * every batch was sent, so some recipients may have received the email.
  */
 export const emailStatus = z.strictObject({
   id,
@@ -14,8 +14,8 @@ export const emailStatus = z.strictObject({
 });
 
 /**
- * How an email's sending went: its counts and timestamps, and whether opens, clicks and feedback
- * were tracked, without which a count of zero can't be told from one never taken.
+ * An email's delivery stats: its counts and timestamps, and whether opens, clicks and feedback
+ * were tracked. Without the tracking flags, a count of zero could mean no events or no tracking.
  */
 export const emailDelivery = z.strictObject({
   email_count: count,
@@ -32,8 +32,8 @@ export const emailDelivery = z.strictObject({
 });
 
 /**
- * What an email said and who it went to: its sender, subject, content and recipient filter. Its
- * error fields are here too, as `error` is free text from the email provider.
+ * An email's content and recipients: its sender, subject, content and recipient filter. The error
+ * fields are here too, because `error` is free text from the email provider.
  */
 export const emailContent = z.strictObject({
   uuid: z.string(),

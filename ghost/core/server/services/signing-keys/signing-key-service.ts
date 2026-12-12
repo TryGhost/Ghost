@@ -9,7 +9,7 @@ import {
   getPublicKeyInfoFromPublicKey,
   type PublicKeyInfo,
 } from '../../lib/public-jwk';
-import { DbDate } from '../../lib/db-types/date';
+import { DbDate } from '#support/database';
 import type { Settings as SettingsModel } from '../../models/settings';
 import type { JobsService } from '../jobs-service/jobs-service';
 import CheckSigningKeysJob from './check-signing-keys-job';

@@ -53,6 +53,9 @@ Start one separate worker session per issue. Give it:
   commands you ran with their decisive result, and mark any check you did not
   run as not run. Keep the description current: rewrite it when the change
   changes.";
+- an instruction to report back to this session before building something that
+  CodeRabbit or another reviewer asks for and the issue does not: a change to
+  the issue's scope needs your director's approval;
 - an instruction to take the PR until it meets
   [Get the pull request verified](../../../docs/contributing/workflow.md#get-the-pull-request-verified),
   then report back to this session, or report back sooner when it is blocked,
@@ -121,7 +124,9 @@ Act on the verdict:
 - **Ready:** report the PR to your director as ready to merge, with the record,
   while it is still verified and its head is the commit that you checked in
   section 4 and that the council reviewed. For any other head, do first
-  whichever of the two is missing: your checks, or a new pair's review.
+  whichever of the two is missing: your checks, or a new pair's review. A
+  rebase that leaves the PR's own changes as they were needs only your checks,
+  as the `review-council` skill describes.
 - **Changes needed:** send the blocking findings to the worker and check the
   fix as in section 4. Then convene a new pair on the new head, unless every
   blocking finding was about wording: check that fix as the `review-council`

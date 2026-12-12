@@ -69,6 +69,7 @@ check `user:read_private` instead, wherever a user appears, and
 | The posts CSV export            | `post:browse`              | `post:export`       |
 | Bulk delete of posts or pages   | `post:destroy`             | `post:bulk_destroy` |
 | A user on the users endpoints   | The route's own            | `user:read_private` |
+| A user on a post                | `user:read`                | `user:read_private` |
 
 Roles hold permissions only, so a staff user, or an integration with no
 scopes, needs only the route's permission; a scoped principal, such as an app,
@@ -80,11 +81,17 @@ scope but a permission of their own, `stat:browse`, as they are about the site
 rather than its posts.
 
 A staff user's email, status, last seen, roles and notification settings are
-private details, so the response schemas give them only to a reader holding
-`user:read_private`. Any other reader receives the user as the Content API's
-public author. Staff sessions, staff tokens and integration keys have
-unlimited scopes, so they hold it. It is not in the app scope registry, so no
-app can.
+private details. The response schemas return them only to a reader with
+`user:read_private`. For a user on a post, the reader needs `user:read` as
+well. Any other reader receives the Content API's public author record. For a
+user on a post, a reader without `user:read` receives only the user's `id`,
+`name` and `slug`. Staff sessions, staff tokens and integration keys have
+unlimited scopes, so they have `user:read_private`. It is not in the app scope
+registry, so no app can have it.
+
+The count of a tag's or a staff user's posts, `count.posts`, covers drafts,
+scheduled posts and pages. A scoped principal without `post:browse` receives
+the count of published posts instead, as the Content API returns it.
 
 The API's [response schemas](../api/endpoints/utils/serializers/output/schemas/README.md)
 declare which fields of a resource a caller receives.
@@ -94,7 +101,7 @@ contracts, and only with the scope each route is listed under. `gateAppRequests`
 refuses every other route (`web/api/endpoints/admin/gate-app-requests.ts`). To
 let apps call a new route, add the route under the scope that its controller
 checks. A test fails if a listed route checks a different permission or finer
-scope. See [App tokens](better-auth/README.md#app-tokens) for the whole flow.
+scope. See [App tokens](../../../shared/better-auth/README.md#app-tokens) for the whole flow.
 
 The [previous inventory audit](https://github.com/TryGhost/Ghost/tree/2700a443fe1ff989630efbdb5e8355f066959bbf/ghost/core/server/services/legacy-service-inventory.yaml#L5789)
 records its contracts and open coverage gaps. Injecting models into

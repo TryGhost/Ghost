@@ -46,6 +46,10 @@
   dir: packages/adapters/scheduling-base
   intents:
     - calm-beds-kiss
+"@tryghost/adapter-base-scheduling@0.2.13":
+  dir: packages/adapters/scheduling-base
+  intents:
+    - lucky-foxes-grin
 "@tryghost/adapter-base-scheduling@0.2.2":
   dir: packages/adapters/scheduling-base
   intents:
@@ -175,6 +179,10 @@
   intents:
     - calm-beds-kiss
     - young-monkeys-begin
+"@tryghost/kg-clean-basic-html@4.3.13":
+  dir: koenig/kg-clean-basic-html
+  intents:
+    - famous-shoes-decide
 "@tryghost/kg-clean-basic-html@4.3.4":
   dir: koenig/kg-clean-basic-html
   intents:
@@ -253,6 +261,11 @@
     - clean-bats-attack
     - early-fishes-build
     - young-monkeys-begin
+"@tryghost/kg-default-cards@10.3.14":
+  dir: koenig/kg-default-cards
+  intents:
+    - famous-shoes-decide
+    - loud-icons-hug
 "@tryghost/kg-default-cards@10.3.4":
   dir: koenig/kg-default-cards
   intents:
@@ -370,6 +383,11 @@
     - short-lamps-worry
     - warm-tigers-train
     - young-monkeys-begin
+"@tryghost/kg-default-nodes@2.4.4":
+  dir: koenig/kg-default-nodes
+  intents:
+    - ancient-boxes-agree
+    - famous-shoes-decide
 "@tryghost/kg-default-transforms@1.3.10":
   dir: koenig/kg-default-transforms
   intents:
@@ -439,6 +457,10 @@
   dir: koenig/kg-html-to-lexical
   intents:
     - young-monkeys-begin
+"@tryghost/kg-html-to-lexical@1.4.9":
+  dir: koenig/kg-html-to-lexical
+  intents:
+    - famous-shoes-decide
 "@tryghost/kg-lexical-html-renderer@1.5.0":
   dir: koenig/kg-lexical-html-renderer
   intents:
@@ -476,6 +498,10 @@
   intents:
     - short-lamps-worry
     - young-monkeys-begin
+"@tryghost/kg-lexical-html-renderer@1.5.8":
+  dir: koenig/kg-lexical-html-renderer
+  intents:
+    - famous-shoes-decide
 "@tryghost/kg-markdown-html-renderer@7.2.10":
   dir: koenig/kg-markdown-html-renderer
   intents:
@@ -556,6 +582,11 @@
     - shaggy-snails-walk
     - silly-kings-hear
     - young-monkeys-begin
+"@tryghost/kg-unsplash-selector@0.4.15":
+  dir: koenig/kg-unsplash-selector
+  intents:
+    - famous-shoes-decide
+    - itchy-insects-pull
 "@tryghost/kg-unsplash-selector@0.4.4":
   dir: koenig/kg-unsplash-selector
   intents:
@@ -780,6 +811,15 @@
     - warm-tigers-train
     - wide-taxis-jam
     - young-monkeys-begin
+"@tryghost/koenig-lexical@2.5.2":
+  dir: koenig/koenig-lexical
+  intents:
+    - ancient-boxes-agree
+    - famous-shoes-decide
+    - fresh-flies-tickle
+    - fresh-rabbits-remain
+    - itchy-insects-pull
+    - loud-icons-hug
 "@tryghost/metafield-types@0.1.1":
   dir: packages/metafield-types
   intents:

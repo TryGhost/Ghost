@@ -25,7 +25,7 @@
  * thread with nothing registered runs in its own process or worker.
  */
 import errors from '@tryghost/errors';
-import type { GhostAuth } from '../server/auth/better-auth';
+import type { GhostAuth } from '../../shared/better-auth';
 import type {
   GhostAdapterManager,
   SharedDependencies,

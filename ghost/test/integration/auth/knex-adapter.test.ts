@@ -11,13 +11,13 @@ import { getAuthTables } from 'better-auth/db';
 import knex, { type Knex } from 'knex';
 import config from '../../../core/shared/config';
 import { configure, type DatabaseConfig } from '../../../core/server/data/db/configure-knex';
-import { createKnexAdapter } from '../../../core/server/auth/better-auth/knex-adapter';
+import { createKnexAdapter } from '../../../shared/better-auth/knex-adapter';
 import {
   generateGhostId,
   ghostCreateDefaults,
   ghostModelOptions,
   ghostVirtualColumns,
-} from '../../../core/server/auth/better-auth/ghost-models';
+} from '../../../shared/better-auth/ghost-models';
 import type { TableDefinition } from '../../../core/server/data/schema/types';
 
 const commands = require('../../../core/server/data/schema/commands');
@@ -26,7 +26,7 @@ const schema: Record<string, TableDefinition> =
 
 // Better Auth's adapter suite against MySQL (PLA-595). Tests that cannot pass
 // against Ghost's schema are skipped below with their cause; see
-// core/server/auth/better-auth/README.md.
+// shared/better-auth/README.md.
 //
 // Each lane gets its own database so the suite's cleanup (which deletes every
 // row of every auth table) never touches Ghost's tables. The suite rebuilds

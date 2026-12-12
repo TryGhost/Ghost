@@ -118,8 +118,10 @@ async function initCore({ ghostServer, config, site, startShared, startBetterAut
   require('./shared/url-utils');
   debug('End: Load urlUtils');
 
-  // The shared phase starts the shared modules, listed in ghost/shared/README.md,
-  // and adds their interfaces to the site dependencies. It runs before settings,
+  // The shared phase starts the limits and mail shared modules and adds their
+  // interfaces to the site dependencies. Better Auth, also a shared module,
+  // starts on its own through startBetterAuth() below, after settings and only
+  // under its engine. The shared phase runs before settings,
   // so that limits are available for calculated settings; mail's sender policy
   // reads settings only when it is used. Code that cannot take arguments yet reads
   // them through the legacy registry when it uses them.
@@ -305,16 +307,16 @@ async function initExpressApps({ frontend, backend, config }) {
 }
 
 /**
- * Initialize prometheus client
+ * Initialize prometheus client: the composition's client when
+ * `prometheus:enabled` is set, and `null` otherwise
+ * @param {object} options
+ * @param {import('./boot-composition').BootComposition} options.composition
  */
-function initPrometheusClient({ config }) {
-  if (config.get('prometheus:enabled')) {
-    debug('Begin: initPrometheusClient');
-    const prometheusClient = require('./shared/prometheus-client');
-    debug('End: initPrometheusClient');
-    return prometheusClient;
-  }
-  return null;
+function initPrometheusClient({ composition }) {
+  debug('Begin: initPrometheusClient');
+  const prometheusClient = composition.providePrometheusClient();
+  debug('End: initPrometheusClient');
+  return prometheusClient;
 }
 
 /**
@@ -686,8 +688,8 @@ async function initBackgroundServices({ config }) {
  * @param {boolean} [options.server]
  * @param {import('./boot-composition').BootComposition} [options.composition] What bootstrap
  *   builds, as one function per instance. Boot calls each at the phase where its result
- *   becomes valid: the logger, metrics and adapter manager in step 0, once config has loaded,
- *   and `startShared` and `startBetterAuth` in `initCore`. It builds `site` from the logger,
+ *   becomes valid: config, the logger, metrics and the adapter manager in step 0, in that order,
+ *   and `startShared` and `startBetterAuth` in `initCore`. It builds `site` from config, the logger,
  *   metrics, the adapter manager and the shared modules' interfaces. The object goes no further than this
  *   function.
  * @returns {Promise<object>} ghostServer
@@ -716,11 +718,6 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     require('@tryghost/version');
     debug('End: Load version info');
 
-    // Loading config must be the first thing we do, because it is required for absolutely everything
-    debug('Begin: Load config');
-    config = require('./shared/config');
-    debug('End: Load config');
-
     if (!composition) {
       const errors = require('@tryghost/errors');
       throw new errors.IncorrectUsageError({
@@ -728,6 +725,12 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
           'core/boot.js needs a composition option. Start Ghost through boot() in ghost/bootstrap.',
       });
     }
+
+    // Loading config must be the first thing we do, because it is required for absolutely everything.
+    // The composition returns the instance a direct import of ./shared/config returns.
+    debug('Begin: Load config');
+    config = composition.provideConfig();
+    debug('End: Load config');
 
     // Logging is also used absolutely everywhere. The caller's composition
     // provides the logger and then metrics before anything loads
@@ -748,7 +751,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
     // shared modules' interfaces, such as `limits`; nothing before it may read
     // them from site.
     debug('Begin: Site dependencies');
-    site = { logging, metrics, adapterManager: composition.provideAdapterManager() };
+    site = { config, logging, metrics, adapterManager: composition.provideAdapterManager() };
     // Transitional: exists until every recorded reader receives the instance as an argument.
     // Delete when no reader needs this registration.
     require('./legacy-registry').registerAdapterManager(site.adapterManager);
@@ -777,7 +780,7 @@ async function bootGhost({ backend = true, frontend = true, server = true, compo
 
     // Initialize prometheus client early to enable metrics collection during boot
     // Note: this does not start the metrics server yet to avoid increasing boot time
-    const prometheusClient = initPrometheusClient({ config });
+    const prometheusClient = initPrometheusClient({ composition });
 
     // Step 2 - Start server with minimal app in global maintenance mode
     debug('Begin: load server + minimal app');

@@ -19,7 +19,7 @@ application. See [boot phases](../../docs/codebase/application-layers.md#boot-ph
 ## The composition object
 
 `composition` in [`index.ts`](index.ts) holds one named function per thing
-bootstrap builds, such as `provideLogger`, `provideMetrics` and `provideAdapterManager`. Core
+bootstrap builds, such as `provideConfig`, `provideLogger` and `provideAdapterManager`. Core
 declares its type, `BootComposition`, in
 [`core/boot-composition.ts`](../core/boot-composition.ts), and `composition`
 `satisfies` it. They are functions rather than built instances because each
@@ -30,7 +30,8 @@ becomes valid at a different point: the logger only once config has loaded.
 
 `site` is what boot hands every edge, such as a `defineService` root that takes
 an argument. It holds only what bootstrap built, one key per framework instance
-or shared module's public interface, and no services or domain APIs. See
+or shared module's public interface, and Ghost's config. It holds no services or
+domain APIs. See
 [what boot hands a root](../core/server/services/README.md#what-boot-hands-a-root).
 
 A new function in `composition` needs a member of `BootComposition`. A new
@@ -97,6 +98,20 @@ captures adapters when it loads. The limit service and the mail module are
 registered together with `registerShared()` in the shared phase of
 `initCore`, before settings, once `startShared()` has started them.
 
+## Config
+
+[`config.ts`](config.ts) hands boot Ghost's config. `provideConfig()` loads it
+the first time anything asks for it and returns the instance a direct import
+of `core/shared/config` returns, so code that receives config and code that
+imports it share one object, and a test that changes config changes what both
+read. Config is Ghost's own: its sources, defaults, schema and paths live in
+`core/shared/config/`, and Foundation has no factory for it. `core/boot.js`
+calls it through `composition` first in step 0, before the logger, because
+[`loggingrc.js`](../loggingrc.js) reads config, and adds it to `site` as
+`site.config`, where a root can take it; existing roots still import config
+until they move to it. Ghost's test setup files call it before
+`provideLogger()`.
+
 ## Logging
 
 [`logging.ts`](logging.ts) composes Ghost's logger. `provideLogger()` builds
@@ -143,6 +158,20 @@ and otherwise at or above the working directory. When Ghost
 starts from `ghost/` or from an install whose `current` link points at it,
 that is the same `loggingrc.js`.
 
+## Prometheus client
+
+[`prometheus.ts`](prometheus.ts) builds Ghost's Prometheus client from
+`@tryghost/prometheus-metrics` directly; Foundation has no factory for it.
+`providePrometheusClient()` reads `prometheus:enabled` on every call and
+returns `null` when it is not set. The first call with it set builds the
+client from `prometheus:pushgateway` and starts it, and every later call with
+it set returns the same client. The client lives on `globalThis` under a
+`Symbol.for` key, so a source and a compiled copy of the module return the same
+client and register its metrics once. `core/boot.js` calls it through
+`composition` in step 1, passes the client to email analytics through
+`initServices`, instruments Knex with it after `initCore` and stops it when the
+server shuts down. `site` has no key for it.
+
 ## Adapters
 
 [`adapters/`](adapters/index.ts) composes Ghost's adapter manager.
@@ -181,9 +210,11 @@ accessor because boot passes it the manager or its adapters (PLA-666).
 
 ## Shared modules
 
-[`shared.ts`](shared.ts) starts Ghost's shared modules, the `defineModule`
+[`shared.ts`](shared.ts) starts limits and mail, two of the `defineModule`
 modules under `ghost/shared/` that its [index](../shared/README.md) lists.
-`startShared()` starts each one with the config, database, logger and getters
+Better Auth, the other, starts on its own through `startBetterAuth()`, after
+settings and only under its engine; see [Better Auth](#better-auth).
+`startShared()` starts each of limits and mail with the config, database, logger and getters
 it needs and resolves with their public interfaces, such as
 `{ limits, mail }`, a `Pick` of `SiteDependencies`. `core/boot.js` calls
 it through `composition` in `initCore`, before settings, copies the returned
@@ -204,9 +235,8 @@ for callers, see [use a shared module](../shared/README.md#use-a-shared-module).
 
 ### Better Auth
 
-[Better Auth](../core/server/auth/better-auth/README.md) is a shared module
-that still lives in Core, in `core/server/auth/better-auth/`, until PLA-704
-moves its directory to `ghost/shared/`. [`better-auth.ts`](better-auth.ts) gathers its
+[Better Auth](../shared/better-auth/README.md) is a shared module that
+bootstrap starts on its own, outside `startShared()`. [`better-auth.ts`](better-auth.ts) gathers its
 dependencies from settings, config and the database and starts it with
 `startBetterAuth()`, a separate member of `composition` because it runs at a
 different phase: `core/boot.js` calls it in `initCore` after settings, which
@@ -219,18 +249,8 @@ Every call in a thread returns the instance the first call built, kept on
 `globalThis` like the shared modules. A failed setup fails boot, and the next
 start in that thread fails the same way, because `defineModule` keeps the
 instance it created and Better Auth's setup cannot be retried on it.
-
-Until PLA-704, the shared-module rules in `pnpm lint:boundaries` check Better
-Auth only in part, because they match `ghost/shared/`:
-
-- `define-module-in-shared-roots` names its `index.ts` as its one exception,
-  so that file may call `defineModule`.
-- `shared-modules-started-by-bootstrap` also protects its `index.ts`: only
-  bootstrap imports it at runtime, and other code imports its types.
-- `shared-modules-through-index` does not check it. Core still imports its
-  other files directly, such as `credential-password` and `app-tokens`.
-- `shared-modules-receive-dependencies` does not check it. Its files still
-  import Core code, such as `shared/staff-status` and `app-token-prefix`.
+`startBetterAuth()` requires the module inside the function, so that under
+legacy nothing loads Better Auth.
 
 ## What belongs here
 
@@ -289,10 +309,6 @@ have no exceptions. These do, and each says when it goes:
   [the legacy registry](#the-legacy-registry). Among them, the adapter
   manager's readers go once boot passes them the manager or their adapters (PLA-666);
   see [Adapters](#adapters).
-- **Better Auth is a shared module that still lives in Core.** The
-  shared-module rules name its `index.ts` explicitly and check it only in
-  part. Those entries go when PLA-704 moves it to `ghost/shared/`; see
-  [Better Auth](#better-auth).
 
 The [legacy logging bridge](#logging) and the
 [legacy metrics bridge](#metrics) are not import exceptions, but they exist for

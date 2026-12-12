@@ -1,8 +1,8 @@
 import * as security from '@tryghost/security';
-import type { CreateAuthDeps, GhostAuth } from '../core/server/auth/better-auth';
+import type { CreateAuthDeps, GhostAuth } from '../shared/better-auth';
 import { provideLogger } from './logging';
 
-type BetterAuthModule = typeof import('../core/server/auth/better-auth').betterAuth;
+type BetterAuthModule = typeof import('../shared/better-auth').betterAuth;
 
 // The Better Auth module this thread starts, on globalThis under a Symbol.for
 // key, as in shared.ts: a source and a compiled copy of this file each load
@@ -22,7 +22,14 @@ function betterAuthDependencies(): CreateAuthDeps {
   const { t } = require('../core/shared/i18n');
   const { blogIcon } = require('../core/server/lib/image');
   const labs = require('../core/shared/labs');
-  const { createSignInCodeEmail } = require('../core/server/auth/emails/sign-in-code');
+  // Typed, so the compiler checks the sender accepts the message the plugin sends
+  const {
+    createSignInCodeEmail,
+  }: typeof import('../core/server/auth/emails/sign-in-code') = require('../core/server/auth/emails/sign-in-code');
+  const { CLIENT_IP_HEADER } = require('../core/server/auth/better-auth/client-ip');
+  const { APP_TOKEN_PREFIX } = require('../core/server/auth/app-token-prefix');
+  const adminCookies = require('../core/server/auth/admin-cookies');
+  const staffStatus = require('../core/shared/staff-status');
 
   return {
     db: knex,
@@ -65,6 +72,16 @@ function betterAuthDependencies(): CreateAuthDeps {
         headers: Object.fromEntries(headers),
       }),
     apps: labs.isSet('apps'),
+    cookieNames: {
+      session: adminCookies.SESSION_COOKIE_NAME,
+      device: adminCookies.DEVICE_COOKIE_NAME,
+    },
+    clientIpHeader: CLIENT_IP_HEADER,
+    appTokenPrefix: APP_TOKEN_PREFIX,
+    staffStatuses: {
+      isActive: staffStatus.isActiveStaffStatus,
+      warn: staffStatus.WARN_STAFF_STATUSES,
+    },
   };
 }
 
@@ -79,9 +96,8 @@ function betterAuthDependencies(): CreateAuthDeps {
  * A failed setup fails boot.
  */
 export function startBetterAuth(): Promise<GhostAuth> {
-  // Transitional: exists until the Better Auth shared module moves to ghost/shared/ (PLA-704).
-  // Delete when bootstrap can import the module from there instead of Core.
-  const module = ((globalThis as ModuleSlot)[moduleKey] ??=
-    require('../core/server/auth/better-auth').betterAuth as BetterAuthModule);
+  // Required here, not imported, so that under legacy nothing loads Better Auth
+  const module = ((globalThis as ModuleSlot)[moduleKey] ??= require('../shared/better-auth')
+    .betterAuth as BetterAuthModule);
   return module.start(betterAuthDependencies());
 }

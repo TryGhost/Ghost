@@ -1,7 +1,7 @@
 const errors = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const ObjectId = require('bson-objectid').default;
-const { fromDatabaseDate } = require('../../lib/db-types/date');
+const { fromDatabaseDate } = require('#support/database');
 const MembersSSR = require('./members-ssr');
 const db = require('../../data/db');
 const MembersConfigProvider = require('./members-config-provider');

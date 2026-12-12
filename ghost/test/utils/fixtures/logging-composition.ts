@@ -20,7 +20,7 @@ async function main() {
   const builtBeforeBoot = loggingFactory.getInstance() !== undefined;
 
   // Step 0 of core/boot.js, with the composition bootstrap passes it
-  ghostRequire('./core/shared/config');
+  const config = ghostRequire('./bootstrap/config').provideConfig();
   const { provideLogger } = ghostRequire('./bootstrap/logging');
   if (early !== undefined) {
     try {
@@ -41,7 +41,6 @@ async function main() {
   const repeated = provideLogger() === logging;
   const metrics = ghostRequire('@tryghost/metrics');
 
-  const config = ghostRequire('./core/shared/config');
   config.set('hostSettings:export:webhookUrl', 'https://export.example/');
   config.set('hostSettings:export:webhookSecret', '');
   const errors: unknown[] = [];

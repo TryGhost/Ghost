@@ -167,6 +167,7 @@ module.exports = class MemberController {
         });
       }
 
+      let pendingPayment = null;
       if (tierId && cadence) {
         const tier = await this._tiersService.api.read(tierId);
 
@@ -182,7 +183,7 @@ module.exports = class MemberController {
 
         const stripePrice = await this._paymentsService.getPriceForTierCadence(tier, cadence);
 
-        await this._changePlan({
+        pendingPayment = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: tierId, type: tier.type },
@@ -207,7 +208,7 @@ module.exports = class MemberController {
           return res.end('Tier is archived.');
         }
 
-        await this._changePlan({
+        pendingPayment = await this._changePlan({
           email,
           subscriptionId,
           tier: { id: product.id, type: product.get('type') },
@@ -251,6 +252,14 @@ module.exports = class MemberController {
         }
       }
 
+      // A change of plan waiting on its payment, such as one the member's bank asks them to
+      // authenticate, is answered with that payment, for Portal to have the member complete it.
+      // The plan changes once it's paid, when Stripe sends `customer.subscription.updated`.
+      if (pendingPayment) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ pendingPayment }));
+      }
+
       res.writeHead(204);
       res.end();
     } catch (err) {
@@ -284,6 +293,9 @@ module.exports = class MemberController {
    * @param {{id: string, type: string}} change.tier The tier they're changing to.
    * @param {string} change.price The Stripe price they're changing to.
    * @param {unknown} change.answers
+   * @returns {Promise<import('../../../stripe/stripe-api').PendingPayment | null>} The payment the
+   * change waits on, if it does. The answers are saved even then, as the change is made, once it's
+   * paid, without the member there to give them again.
    */
   async _changePlan({ email, subscriptionId, tier, price, answers }) {
     return this._tracking.tierChange({ answered: answers !== undefined }, async (attempt) => {
@@ -314,7 +326,7 @@ module.exports = class MemberController {
               throw err instanceof errors.ValidationError ? new AnswersRefused(err) : err;
             });
 
-      await changing();
+      const pendingPayment = await changing();
       await this._account.saveAnswers(member.id, plans).catch((err) => {
         attempt.answersNotSaved();
         logging.error({
@@ -324,6 +336,7 @@ module.exports = class MemberController {
           subscription_id: subscriptionId,
         });
       });
+      return pendingPayment;
     });
   }
 

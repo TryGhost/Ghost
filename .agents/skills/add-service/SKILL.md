@@ -63,7 +63,7 @@ say what the root injects, what the implementation imports directly, and how to
 handle live settings, deferred lookups and logging types. Apply them to every
 implementation file, including nested helpers.
 
-Take what bootstrap built, such as the logger or the adapter manager, from the
+Take what bootstrap built, such as config, the logger or the adapter manager, from the
 argument boot passes `create`: name what the root uses as a destructured
 `Pick<SiteDependencies, ...>`, as the generated root does for `logging`, and pass
 the implementation single values. See

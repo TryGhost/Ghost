@@ -70,8 +70,8 @@ The generator creates `index.ts`, a separate `delivery-receipts-service.ts`
 implementation, and `ghost/test/unit/server/services/delivery-receipts/index.test.ts`.
 The root default-exports `defineService` and takes the logger from the
 [site dependencies](#what-boot-hands-a-root) boot passes it. Commented examples
-show where models, settings, config, DomainEvents and other service instances
-belong. Import allowlisted libraries directly in the implementation; use
+show where models, settings, DomainEvents and other service instances
+belong, and how to take config from the site dependencies too. Import allowlisted libraries directly in the implementation; use
 `GhostLogger` for its injected logging type.
 
 The generator does not register the service anywhere. Every service check
@@ -182,7 +182,7 @@ There are none. The service checks apply to this directory only, so every
 `defineService` root lives here. Boundary lint (`service-roots-in-services`)
 rejects a runtime import of `defineService` from anywhere but a service root.
 
-[Better Auth](../auth/better-auth/index.ts) is not a service root. It is a
+[Better Auth](../../../shared/better-auth/index.ts) is not a service root. It is a
 `defineModule` shared module, built only under `auth:engine: better-auth`, that
 bootstrap starts and boot registers with the legacy registry (see
 [Better Auth in bootstrap](../../../bootstrap/README.md#better-auth)).
@@ -252,10 +252,12 @@ import form, one deferred to a named refactor or one with no decision yet.
 
 Boot builds one object, `site`, from what bootstrap built, and passes it to every
 root whose `create` takes an argument. Its type is
-[`SiteDependencies`](../../site-dependencies.ts): today `logging`,
+[`SiteDependencies`](../../site-dependencies.ts): today `config`, `logging`,
 `metrics`, `adapterManager`, and one key for each
 [shared module](../../../shared/README.md)'s public interface, such as
-`limits` and `mail`. It
+`limits` and `mail`. `config` is Ghost's config, the instance a direct import
+of `core/shared/config` returns; a root can take it from `site`, and existing
+roots still import it until they move to `site.config`. It
 holds no services and no domain APIs. A root names what it uses as a
 destructured `Pick` of that type and hands its components single values, never
 the object:

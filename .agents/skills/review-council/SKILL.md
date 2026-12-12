@@ -44,10 +44,13 @@ and replace a reviewer that has stopped with a new session on a model from a
 provider the other reviewer does not use. Archive both sessions once the
 verdict has been reported to you.
 
-A verdict covers the head commit the council reviewed, and no other. One kind
-of fix needs no new council: when the verdict is Changes needed and every
-blocking finding is about wording, check the fix yourself. Wording is a comment,
-a document, a test's name or the PR description. Confirm that:
+A verdict covers the head commit the council reviewed, and no other. Two kinds
+of new head need no new council. Check them yourself, then report the PR with
+both heads: the one the council reviewed and the one you checked.
+
+**A wording fix.** When the verdict is Changes needed and every blocking finding
+is about wording, check the fix yourself. Wording is a comment, a document, a
+test's name or the PR description. Confirm that:
 
 - the diff from the reviewed head to the new head changes only the wording the
   verdict named, and nothing that runs;
@@ -56,9 +59,26 @@ a document, a test's name or the PR description. Confirm that:
 - the PR description, which that diff does not show, is still true of the code
   if the fix edited it.
 
-Then report the PR with both heads: the one the council reviewed and the one
-you checked. A fix that leaves a blocking finding unresolved goes back to
-whoever made it. A diff that changes anything else needs a new pair.
+A fix that leaves a blocking finding unresolved goes back to whoever made it.
+
+**A rebase that leaves the PR's own changes as they were.** When the verdict is
+Ready and the branch is then rebased onto a newer base, confirm that:
+
+- the PR's diff against its base adds and removes the same lines before and
+  after the rebase, and each change sits where it did: the same file, the same
+  function or section, the same branch of its logic, and the same order
+  relative to the code it runs with. The lines around a change may differ only
+  because the new base changed them. Compare the two diffs themselves:
+  `git range-diff` leaves out merge commits, so it can miss a changed conflict
+  resolution. If the new base reordered, moved or removed code a change runs
+  with, or you cannot tell that a change sits where it did, convene a new pair;
+- the PR is verified again at the new head, and its description is still true
+  of the code.
+
+A rebase does not change a Changes needed verdict: its findings still need
+their fix.
+
+Any other new head needs a new pair.
 
 ## Review as a council member
 

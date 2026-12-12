@@ -4,15 +4,16 @@ import { changeRequiresApproval } from './changes.ts';
 import type { AppManifest } from './schema.ts';
 
 /**
- * The only fields that may change without the publisher approving it again: text, colour
- * and the backend key. Scopes aren't a field here: their changes decide their own approval.
- * Everything else says who the app is or is a URL Ghost loads or links to, and a field added
- * to the manifest later needs approval until it is listed here.
+ * The only fields that may change without the publisher approving it again: text, colour,
+ * the minimum Ghost version and the backend key. Scopes aren't a field here: their changes
+ * decide their own approval. Everything else says who the app is or is a URL Ghost loads or
+ * links to, and a field added to the manifest later needs approval until it is listed here.
+ * So does one Ghost learns after install, which the stored manifest doesn't have.
  *
  * The backend key is vouched for by the identity key, which signed the manifest naming
  * it, so an app can replace a leaked one without every site having to approve it.
  */
-const SILENT_PATHS = new Set(['description', 'accent_color', 'icon.name']);
+const SILENT_PATHS = new Set(['description', 'accent_color', 'icon.name', 'min_ghost_version']);
 const SILENT_PREFIXES = ['backend_key.'];
 
 const isSilent = (path: string) =>

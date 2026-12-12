@@ -7,7 +7,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -19,7 +19,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -31,7 +31,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -43,7 +43,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -55,7 +55,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -67,7 +67,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -79,7 +79,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -91,7 +91,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -103,7 +103,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -115,7 +115,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -127,7 +127,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -139,7 +139,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -151,7 +151,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -163,7 +163,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -175,7 +175,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -187,7 +187,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -199,7 +199,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -211,7 +211,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -223,7 +223,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -235,7 +235,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -247,7 +247,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -259,7 +259,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -271,7 +271,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -283,7 +283,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -295,7 +295,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -307,7 +307,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -319,7 +319,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -331,7 +331,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -343,7 +343,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -355,7 +355,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;
@@ -367,7 +367,7 @@ Object {
   "content-disposition": Any<String>,
   "content-type": "text/csv; charset=utf-8",
   "content-version": StringMatching /v\\\\d\\+\\\\\\.\\\\d\\+/,
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;

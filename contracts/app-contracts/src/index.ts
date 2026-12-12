@@ -30,7 +30,9 @@ export { isPlainText, toPlainText } from './plain-text.ts';
 export { appPageUrl, servedFrom } from './manifest/served-from.ts';
 export {
   APP_PERMISSION_KEYS,
+  APP_SCOPES,
   isAppPermissionKey,
+  type AppScope,
   type AppPermissionKey,
   type AppResourceName,
 } from './scopes.ts';

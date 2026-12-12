@@ -13,16 +13,32 @@ const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
 
 type Post = Record<string, unknown> & { authors?: Array<Record<string, unknown>> };
 
+// The fields of each relation that Ghost returns with a post whatever scopes the app has
+const IDENTIFYING = ['id', 'name', 'slug'];
+const ALWAYS_RETURNED: Record<string, string[]> = {
+  tags: IDENTIFYING,
+  primary_tag: IDENTIFYING,
+  authors: IDENTIFYING,
+  primary_author: IDENTIFYING,
+  tiers: IDENTIFYING,
+  newsletter: IDENTIFYING,
+  email: ['id', 'post_id', 'status'],
+};
+
 /**
- * What a post or page in a response carries that the app's scopes here never cover: its related
- * objects, how it performed, and its authors' roles.
+ * Returns the fields of a post or page that the app scopes in these tests don't cover: its stats,
+ * and any relation field that isn't in `ALWAYS_RETURNED`.
  */
 function uncovered(post: Post): string[] {
-  const found = ['tags', 'tiers', 'newsletter', 'email', 'count', 'sentiment'].filter(
-    (key) => key in post,
-  );
-  if (post.authors?.some((author) => 'roles' in author)) {
-    found.push('authors.roles');
+  const found = ['count', 'sentiment'].filter((key) => key in post);
+  for (const [relation, allowed] of Object.entries(ALWAYS_RETURNED)) {
+    for (const related of [post[relation] ?? []].flat() as Array<Record<string, unknown>>) {
+      found.push(
+        ...Object.keys(related)
+          .filter((key) => !allowed.includes(key))
+          .map((key) => `${relation}.${key}`),
+      );
+    }
   }
   return found;
 }
@@ -92,7 +108,7 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
 
   // The bridge names the includes on every post and page request that names none, a read with
   // `fields` included, so Ghost's default includes never apply.
-  it('answers a read with the fields it asks for and the authors, and nothing else', async function () {
+  it("answers a read with the fields it asks for and the post's relations, and nothing else", async function () {
     const send = await appWith(['post:browse', 'post:read']);
     const postId = fixtureManager.get('posts', 0).id;
 
@@ -108,10 +124,10 @@ describe.skipIf(!isBetterAuth)('What an app gets through Admin’s bridge', func
         const asked = fields.split(',');
         for (const post of answered.body[resource] as Post[]) {
           assert.deepEqual(uncovered(post), [], label);
-          // The fields asked for, with the id Ghost adds to a read of one post, and no
-          // relation but the authors, which need no scope
+          // The fields asked for, the id Ghost adds to a read of one post, and the post's
+          // relations
           const unasked = Object.keys(post).filter(
-            (key) => !asked.includes(key) && key !== 'authors' && key !== 'id',
+            (key) => !asked.includes(key) && !Object.hasOwn(ALWAYS_RETURNED, key) && key !== 'id',
           );
           assert.ok('authors' in post, label);
           assert.deepEqual(unasked, [], label);

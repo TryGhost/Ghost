@@ -24,7 +24,7 @@ import {
   type Key,
   KeySchema,
 } from '@tryghost/metafield-types/identity';
-import { toDatabaseDate } from '../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import type { RequestContext } from '../../lib/actor';
 import { StripeCheckoutConfigSaved, type OnStripeCheckoutConfigUpdated } from './changes';
 import { configRow, type ConfigRowSchema } from './codec';

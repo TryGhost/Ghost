@@ -77,8 +77,16 @@ _Avoid_: install URL, app URL
 **Parsed manifest**:
 A manifest Ghost has accepted from a signed manifest it verified. Its paths are
 resolved against its manifest URL, so every URL in it is absolute. Manifests are
-compared and kept in this form.
+compared and kept in this form. It holds only the fields Ghost knows: any other
+is left out, except in the identity and backend keys, which refuse it, so a
+manifest written for a later Ghost still installs.
 _Avoid_: validated manifest, resolved manifest
+
+**Minimum Ghost version**:
+The oldest Ghost an app runs on, as `major.minor`, in `min_ghost_version`.
+Ghost compares it with its own major and minor and refuses a manifest that
+needs a later one. It isn't a format version; the manifest has none.
+_Avoid_: engine, compatibility range, manifest version
 
 **Ghost URLs**:
 The addresses of the site and of Admin. A manifest may not be on their hosts, on
@@ -137,7 +145,9 @@ The `scopes` a manifest asks for: a list of permission keys, each once, such as
 `["post:browse", "post:edit"]`. `[]` asks for nothing. Every scope is required,
 so approving a manifest approves exactly its scopes. A parsed and a stored
 manifest hold them in the registry's order, so the same scopes always store
-the same way. `optional_scopes` is refused until optional scopes exist.
+the same way. A key Ghost doesn't know refuses the manifest. `optional_scopes`
+is accepted and left out until optional scopes exist, keys Ghost doesn't know
+included.
 _Avoid_: access field, permissions
 
 **Scope change**:
@@ -201,10 +211,10 @@ _Avoid_: init, boot, launch
 **App session**:
 One run of an installed app in Admin, as App Installations defines it: it
 starts when Admin opens the app's page, and is pinned to the installation's
-revision at that point. Each document in the frame joins it over a channel of
-its own when Admin answers the document's hello. Admin ends the app session
-when the installation's revision changes, so an app never runs against an
-unapproved revision, and every call fails once it has ended. Not the staff
+session revision at that point. Each document in the frame joins it over a
+channel of its own when Admin answers the document's hello. Admin ends the app
+session when the session revision changes, so an app never runs against an
+unapproved manifest, and every call fails once it has ended. Not the staff
 user's sign-in session.
 _Avoid_: session, connection, login, token
 
@@ -243,10 +253,11 @@ bridge refuses or rewrites until it does, with a plain check in
 is deleted when that lands. The checks cover the parameters that email a post
 or take HTML as its content, those that re-render a post or convert it to
 Lexical, code injection and mobiledoc in a post, page or tag write, and the
-scopes a post's includes and sorts need. A related object needs its own scope,
-and how a post performed needs `post:read_stats`. When an app names no
-`include` on a post or page request, the bridge names the includes it may
-have, as Ghost's defaults include how a post performed. It does so whatever
+scopes a post's includes and sorts need. Including a related object needs no
+scope: an app without `read` on its resource receives only the object's `id`,
+`name` and `slug`. How a post performed needs `post:read_stats`. When an app
+names no `include` on a post or page request, the bridge names the includes it
+may have, as Ghost's defaults include how a post performed. It does so whatever
 `fields` says, as Ghost honours `fields` only on a read, and only when it
 parses it as a list, so a write that sends it gets Ghost's defaults. Each check
 finds the route a request is for with `isRoute`, and parses the query as a URL

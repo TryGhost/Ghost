@@ -1,3 +1,4 @@
+import type { EditDeliveryInput } from '../../../../core/server/services/gifts/gift-delivery-input-schema';
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { SendGiftDeliveryEvent } from '../../../../core/server/services/gifts/events/send-gift-delivery-event';
@@ -5,6 +6,9 @@ import { SendGiftDeliveryEvent } from '../../../../core/server/services/gifts/ev
 const DomainEvents = require('@tryghost/domain-events');
 const MailgunClient = require('../../../../core/server/lib/mailgun/mailgun-client');
 const models = require('../../../../core/server/models');
+const gifts = require('../../../../core/server/services/gifts');
+const { signGiftManageKey } = require('../../../../core/server/services/gifts/gift-manage-link');
+const settingsHelpers = require('../../../../core/server/services/settings-helpers');
 const { agentProvider, fixtureManager, mockManager } = require('../../../utils/e2e-framework');
 
 describe('Gift delivery processing', function () {
@@ -146,5 +150,91 @@ describe('Gift delivery processing', function () {
     sinon.assert.calledOnce(deliverySend);
     emailMockReceiver.assertSentEmailCount(1);
     assert.equal(emailMockReceiver.getSentEmail(0).subject, 'Your gift has been sent');
+  });
+
+  it('sends a gift straight away at checkout without a second email to the buyer', async function () {
+    const emailMockReceiver = mockManager.mockMail();
+    const { gift } = await createPendingEmailGift();
+
+    await gifts.deliveryService.dispatchForGift({ giftId: gift.id });
+    await DomainEvents.allSettled();
+
+    sinon.assert.calledOnce(deliverySend);
+    emailMockReceiver.assertSentEmailCount(0);
+  });
+
+  describe('when the buyer changes a scheduled delivery', function () {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // The buyer's page, through the services Ghost wires up: only the mail is stubbed.
+    async function createScheduledGift() {
+      const { gift } = await createPendingEmailGift({
+        purchasedAt: new Date(Date.now() - DAY_MS),
+        scheduledAt: new Date(Date.now() + 5 * DAY_MS),
+      });
+      const options = {
+        gift_id: gift.id,
+        key: signGiftManageKey(gift.id, settingsHelpers.getMembersValidationKey()),
+      };
+      const read = () => gifts.controller.getDelivery({ options });
+      const save = (changes: EditDeliveryInput) =>
+        gifts.controller.editDelivery({ options, data: { gifts: [changes] } });
+
+      return { read, save };
+    }
+
+    it('sends it now when today is picked, and tells the buyer where it went', async function () {
+      const emailMockReceiver = mockManager.mockMail();
+      const { read, save } = await createScheduledGift();
+      const { today } = await read();
+
+      const saved = await save({
+        recipient_email: 'corrected@example.com',
+        delivery_date: today,
+        send_now: true,
+      });
+      assert.ok(['sending', 'sent'].includes(saved.state), saved.state);
+      // The claim window runs from the day it is sent: the end of that day, 365 days on.
+      assert.equal(
+        saved.expires_at,
+        new Date(Date.parse(`${today}T00:00:00.000Z`) + 366 * DAY_MS - 1000).toISOString(),
+      );
+      await DomainEvents.allSettled();
+
+      sinon.assert.calledOnce(deliverySend);
+      assert.deepEqual(deliverySend.firstCall.args[1], { 'corrected@example.com': {} });
+      assert.equal((await read()).state, 'sent');
+
+      emailMockReceiver.assertSentEmailCount(1);
+      const confirmation = emailMockReceiver.getSentEmail(0);
+      assert.equal(confirmation.subject, 'Your gift has been sent');
+      assert.match(confirmation.to, /^buyer-\d+@example\.com$/);
+      assert.match(confirmation.html, /corrected@example\.com/);
+      assert.match(confirmation.text, /corrected@example\.com/);
+    });
+
+    const laterChanges = [
+      { name: 'the address', getChanges: () => ({ recipient_email: 'corrected@example.com' }) },
+      {
+        name: 'the day to a later one',
+        getChanges: () => ({
+          delivery_date: new Date(Date.now() + 10 * DAY_MS).toISOString().slice(0, 10),
+        }),
+      },
+    ];
+
+    for (const { name, getChanges } of laterChanges) {
+      it(`emails nobody when only changing ${name}`, async function () {
+        const emailMockReceiver = mockManager.mockMail();
+        const { save } = await createScheduledGift();
+
+        const saved = await save(getChanges());
+        await DomainEvents.allSettled();
+
+        assert.equal(saved.state, 'scheduled');
+        sinon.assert.notCalled(deliverySend);
+        emailMockReceiver.assertSentEmailCount(0);
+      });
+    }
   });
 });

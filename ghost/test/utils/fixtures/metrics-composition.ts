@@ -42,7 +42,7 @@ async function main() {
   const builtBeforeBoot = metricsFactory.getInstance() !== undefined;
 
   // Step 0 of core/boot.js, with the composition bootstrap passes it
-  const config = ghostRequire('./core/shared/config');
+  const config = ghostRequire('./bootstrap/config').provideConfig();
   if (process.argv.includes('transport')) {
     // Before loggingrc loads, which reads config once.
     config.set('logging:elasticsearch', { host: 'http://127.0.0.1:9', username: 'metrics' });
