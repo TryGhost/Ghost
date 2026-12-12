@@ -20,8 +20,14 @@ export function isAutomationsPath(pathname: string): boolean {
   return path === '/automations' || path.startsWith('/automations/');
 }
 
+export function isMembersPath(pathname: string): boolean {
+  // The router matches a route whatever the case of the URL, and the pathname keeps that case
+  const path = pathname.toLowerCase().replace(/\/+$/, '');
+  return path === '/members' || path.startsWith('/members/') || path === '/members-activity';
+}
+
 /**
- * Masks Automations content in replays while an Automations route shows and, when
+ * Masks Automations and member content in replays while one of their routes shows and, when
  * `shouldStartRecording`, switches error buffering to a full recording on the first visit.
  */
 export function createAutomationsReplay(
@@ -36,7 +42,7 @@ export function createAutomationsReplay(
   // `document.body` can be null when something outside Admin has removed it, and Admin must
   // not crash on a replay mask
   const updateMask = () => {
-    if (isAutomationsPath(currentPathname)) {
+    if (isAutomationsPath(currentPathname) || isMembersPath(currentPathname)) {
       document.body?.setAttribute(AUTOMATIONS_MASK_ATTRIBUTE, 'true');
     } else {
       document.body?.removeAttribute(AUTOMATIONS_MASK_ATTRIBUTE);
@@ -45,7 +51,7 @@ export function createAutomationsReplay(
 
   const maybeStartRecording = () => {
     // Without a body there is nothing to carry the mask, so a recording would capture
-    // Automations unmasked if a body appeared later; a later route update retries
+    // Automations unmasked if a body appeared later; the body observer retries
     if (
       !shouldStartRecording ||
       !isAutomationsPath(currentPathname) ||
@@ -55,8 +61,6 @@ export function createAutomationsReplay(
       return;
     }
     recordingStarted = true;
-    // The body may have appeared after the last mask write, such as before the deferred check
-    updateMask();
 
     replay
       .stop()
@@ -76,9 +80,22 @@ export function createAutomationsReplay(
   // Mask direct loads before Replay records its initial buffer
   updateMask();
 
+  const bodyObserver = new MutationObserver(() => {
+    if (!document.body) {
+      return;
+    }
+    updateMask();
+    if (initialCheckDone) {
+      maybeStartRecording();
+    }
+  });
+  bodyObserver.observe(document.documentElement, { childList: true });
+
   // Replay initialises deferred from Sentry.init(); starting earlier would add a second recorder
   const initialCheck = setTimeout(() => {
     initialCheckDone = true;
+    // The body may have appeared since the first mask write
+    updateMask();
     maybeStartRecording();
   });
 
@@ -92,6 +109,7 @@ export function createAutomationsReplay(
     },
     dispose() {
       clearTimeout(initialCheck);
+      bodyObserver.disconnect();
       document.body?.removeAttribute(AUTOMATIONS_MASK_ATTRIBUTE);
     },
   };
