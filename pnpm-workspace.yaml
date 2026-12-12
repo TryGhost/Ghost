@@ -184,7 +184,7 @@ catalog:
   globals: 17.15.0
   got: 16.2.0
   highlight.js: 11.12.0
-  html-minifier-next: 9.1.3
+  html-minifier-next: 9.1.4
   html-to-text: 10.0.1
   i18next: 26.7.2
   ipaddr.js: 2.5.0
