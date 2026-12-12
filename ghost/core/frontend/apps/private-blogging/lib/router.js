@@ -29,7 +29,7 @@ function _renderer(req, res) {
 // password-protected frontend route
 privateRouter
   .route('/')
-  .get(middleware.redirectPrivateToHomeIfLoggedIn, _renderer)
+  .get(middleware.exchangeGrant, middleware.redirectPrivateToHomeIfLoggedIn, _renderer)
   .post(
     urlencoded({ extended: true, limit: '100kb' }),
     middleware.redirectPrivateToHomeIfLoggedIn,

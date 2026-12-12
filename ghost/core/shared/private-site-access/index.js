@@ -1,6 +1,9 @@
 const crypto = require('crypto');
 const session = require('cookie-session');
 const settingsCache = require('../settings-cache');
+const grants = require('./grant');
+
+const GRANT_HEADER = 'x-ghost-private-grant';
 
 const privateSession = session({
   name: 'ghost-private',
@@ -54,6 +57,12 @@ function hasAccess(req) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
+function startSession(req, accessCode, secret) {
+  const salt = Date.now().toString();
+  req.session.token = hashAccessCode(accessCode, salt, secret);
+  req.session.salt = salt;
+}
+
 function grantAccess(req, submittedAccessCode) {
   const accessCode = getAccessCode();
   const secret = getSessionSecret();
@@ -67,9 +76,42 @@ function grantAccess(req, submittedAccessCode) {
     return false;
   }
 
-  const salt = Date.now().toString();
-  req.session.token = hashAccessCode(submittedAccessCode, salt, secret);
-  req.session.salt = salt;
+  startSession(req, accessCode, secret);
+  return true;
+}
+
+function getGrantKeys() {
+  return { accessCode: getAccessCode(), secret: getSessionSecret() };
+}
+
+/**
+ * A short-lived grant that opens the site's pages without the access code
+ *
+ * @returns {{grant: string, expiresAt: number} | null} null when the site has no access code to grant
+ */
+function createGrant() {
+  if (!settingsCache.get('is_private')) {
+    return null;
+  }
+
+  return grants.createGrant(getGrantKeys());
+}
+
+function hasValidGrant(grant) {
+  return grants.isValidGrant(grant, getGrantKeys());
+}
+
+function hasGrantHeader(req) {
+  return hasValidGrant(req.headers?.[GRANT_HEADER]);
+}
+
+function grantAccessWithGrant(req, grant) {
+  if (!hasValidGrant(grant)) {
+    return false;
+  }
+
+  const { accessCode, secret } = getGrantKeys();
+  startSession(req, accessCode, secret);
   return true;
 }
 
@@ -86,7 +128,11 @@ function loadSession(req, res, next) {
 }
 
 module.exports = {
+  GRANT_HEADER,
+  createGrant,
   grantAccess,
+  grantAccessWithGrant,
   hasAccess,
+  hasGrantHeader,
   loadSession,
 };

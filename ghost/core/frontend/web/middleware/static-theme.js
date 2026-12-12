@@ -1,4 +1,5 @@
 const path = require('path');
+const errors = require('@tryghost/errors');
 const config = require('../../../shared/config');
 const themeEngine = require('../../services/theme-engine');
 const express = require('../../../shared/express');
@@ -55,6 +56,22 @@ function isAllowedFile(normalizedPath) {
   return (
     ALLOWED_FILES.includes(base) || (normalizedPath.startsWith(ALLOWED_PATH) && ext !== '.hbs')
   );
+}
+
+/**
+ * @param {string} requestPath
+ * @returns {boolean} whether the path names a file in the theme's /assets/ folder
+ */
+function isThemeAsset(requestPath) {
+  const decodedPath = decode(requestPath.toLowerCase());
+  if (decodedPath === -1) {
+    return false;
+  }
+
+  const normalizedPath = path.normalize(decodedPath);
+  const ext = path.extname(normalizedPath);
+
+  return normalizedPath.startsWith(ALLOWED_PATH) && Boolean(ext) && ext !== '.hbs';
 }
 
 /**
@@ -144,4 +161,15 @@ function staticTheme() {
   };
 }
 
+// Serves a file from the theme's /assets/ folder. Anything else ends in a 404, never a rendered page.
+function serveThemeAsset(req, res, next) {
+  if (!isThemeAsset(req.path) || !themeEngine.getActive()) {
+    return next(new errors.NotFoundError());
+  }
+
+  return forwardToExpressStatic(req, res, next);
+}
+
 module.exports = staticTheme;
+module.exports.isThemeAsset = isThemeAsset;
+module.exports.serveThemeAsset = serveThemeAsset;

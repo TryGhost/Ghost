@@ -582,6 +582,9 @@ describe('Default Frontend routing', function () {
         if (key === 'is_private') {
           return true;
         }
+        if (key === 'password') {
+          return 'abc123';
+        }
         return origCache.get(key, options);
       });
     });
@@ -683,6 +686,187 @@ describe('Default Frontend routing', function () {
         .expect((res) => {
           assert(res.text.includes('User-agent: *\nDisallow: /'));
         });
+    });
+
+    it('serves theme files under /assets/ without a session', async function () {
+      await supertest(configUtils.config.get('url'))
+        .get('/assets/built/screen.css')
+        .expect('Cache-Control', testUtils.cacheRules.year)
+        .expect('Content-Type', /css/)
+        .expect(200)
+        .expect(assertCorrectFrontendHeaders);
+
+      await supertest(configUtils.config.get('url'))
+        .head('/assets/built/screen.css')
+        .expect('Content-Type', /css/)
+        .expect(200);
+    });
+
+    it('redirects other methods under /assets/ to /private/', async function () {
+      await supertest(configUtils.config.get('url'))
+        .post('/assets/built/screen.css')
+        .expect('Location', '/private/?r=%2Fassets%2Fbuilt%2Fscreen.css')
+        .expect(302);
+    });
+
+    it('redirects a missing file under /assets/ to /private/', async function () {
+      await supertest(configUtils.config.get('url'))
+        .get('/assets/built/missing.css')
+        .expect('Location', '/private/?r=%2Fassets%2Fbuilt%2Fmissing.css')
+        .expect(302);
+    });
+
+    describe('with a grant', function () {
+      const privateSiteAccess = require('../../core/shared/private-site-access');
+      let grant;
+      let site;
+
+      beforeEach(function () {
+        grant = privateSiteAccess.createGrant().grant;
+        // No cookie jar, so each request starts without a session
+        site = supertest(configUtils.config.get('url'));
+      });
+
+      it('serves a page to a request with the grant header, without a cookie', async function () {
+        await site
+          .get('/welcome/')
+          .set('x-ghost-private-grant', grant)
+          .expect(200)
+          .expect('Cache-Control', testUtils.cacheRules.private)
+          .expect(assertCorrectFrontendHeaders)
+          .expect((res) => {
+            assert.equal(cheerio.load(res.text)('body.post-template').length, 1);
+          });
+
+        await site.get('/welcome/').expect('Location', '/private/?r=%2Fwelcome%2F').expect(302);
+      });
+
+      it('serves a page preview to a request with the grant header', async function () {
+        await site
+          .post('/')
+          .set('x-ghost-preview', 'c=%23ff0000')
+          .set('x-ghost-private-grant', grant)
+          .expect(200)
+          .expect(assertCorrectFrontendHeaders)
+          .expect((res) => {
+            assert.equal(cheerio.load(res.text)('body.home-template').length, 1);
+          });
+      });
+
+      it('redirects a request with a bad grant header to /private/', async function () {
+        await site
+          .get('/welcome/')
+          .set('x-ghost-private-grant', 'bad-grant')
+          .expect('Location', '/private/?r=%2Fwelcome%2F')
+          .expect(302);
+      });
+
+      it('lets the admin origin send the grant header', async function () {
+        configUtils.set('admin:url', 'https://admin.example.com');
+
+        try {
+          const res = await site
+            .options('/')
+            .set('Origin', 'https://admin.example.com')
+            .set('Access-Control-Request-Method', 'POST')
+            .set('Access-Control-Request-Headers', 'x-ghost-preview,x-ghost-private-grant')
+            .expect(204);
+
+          assert.equal(res.headers['access-control-allow-origin'], 'https://admin.example.com');
+          const allowedHeaders = res.headers['access-control-allow-headers']
+            .split(',')
+            .map((header) => header.trim().toLowerCase());
+          assert.ok(allowedHeaders.includes('x-ghost-private-grant'));
+        } finally {
+          await configUtils.restore();
+        }
+      });
+
+      it('exchanges the grant at /private/ for a session', async function () {
+        const res = await site
+          .get(`/private/?grant=${grant}&r=%2Fwelcome%2F%3Fref%3Demail`)
+          .expect('Location', '/welcome/?ref=email')
+          .expect('Cache-Control', 'no-store')
+          .expect(302);
+
+        const cookie = res.headers['set-cookie'].find((value) =>
+          value.startsWith('ghost-private='),
+        );
+        assert.ok(cookie);
+        assert.doesNotMatch(cookie, /partitioned/i);
+        assert.match(cookie, /; samesite=lax/i);
+        assert.doesNotMatch(res.headers.location, /grant/);
+
+        await site
+          .get('/welcome/')
+          .set('Cookie', cookie.split(';')[0])
+          .expect(200)
+          .expect((page) => {
+            assert.equal(cheerio.load(page.text)('body.post-template').length, 1);
+          });
+      });
+
+      it('sends a visitor with a session to r when the grant does not work', async function () {
+        const res = await site.get(`/private/?grant=${grant}&r=%2F`).expect(302);
+        const cookie = res.headers['set-cookie']
+          .find((value) => value.startsWith('ghost-private='))
+          .split(';')[0];
+
+        await site
+          .get('/private/?grant=bad-grant&r=%2Fwelcome%2F')
+          .set('Cookie', cookie)
+          .expect('Location', '/welcome/')
+          .expect(302);
+      });
+
+      it('sets a partitioned cookie when the site is served over https', async function () {
+        const res = await site
+          .get(`/private/?grant=${grant}&r=%2F`)
+          .set('X-Forwarded-Proto', 'https')
+          .expect('Location', '/')
+          .expect(302);
+
+        const cookie = res.headers['set-cookie'].find((value) =>
+          value.startsWith('ghost-private='),
+        );
+        assert.match(cookie, /; secure/i);
+        assert.match(cookie, /; partitioned/i);
+        assert.match(cookie, /; samesite=none/i);
+      });
+
+      it('keeps the redirect on the site', async function () {
+        await site
+          .get(`/private/?grant=${grant}&r=${encodeURIComponent('https://example.com/welcome/')}`)
+          .expect('Location', '/welcome/')
+          .expect(302);
+      });
+
+      it('shows the access code page for a bad grant', async function () {
+        await site
+          .get('/private/?grant=bad-grant&r=%2F')
+          .expect(200)
+          .expect(assertCorrectFrontendHeaders)
+          .expect((res) => {
+            assert.equal(cheerio.load(res.text)('form.gh-private-access-form').length > 0, true);
+          });
+      });
+
+      it('leaves cookies from the access code form unpartitioned', async function () {
+        const res = await site
+          .post('/private/?r=%2F')
+          .set('X-Forwarded-Proto', 'https')
+          .type('form')
+          .send({ password: 'abc123' })
+          .expect('Location', '/')
+          .expect(302);
+
+        const cookie = res.headers['set-cookie'].find((value) =>
+          value.startsWith('ghost-private='),
+        );
+        assert.match(cookie, /; secure/i);
+        assert.match(cookie, /; samesite=none/i);
+        assert.doesNotMatch(cookie, /partitioned/i);
+      });
     });
   });
 });
