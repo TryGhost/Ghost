@@ -10,7 +10,7 @@ const { AdminAPITestAgent } = require('../utils/agents');
 const { GhostServer: GhostServerClass } = require('../../core/server/ghost-server');
 const settingsCache = require('../../core/shared/settings-cache');
 const { defaultSettings } = require('../../core/server/data/schema');
-const productionDefaults = require('../../core/server/data/schema/default-settings/default-settings.json');
+const productionDefaults = require('../../core/server/data/schema/settings').buildDefaultSettings();
 const urlServiceUtils = require('../utils/url-service-utils');
 const logging = require('@tryghost/logging');
 
@@ -47,7 +47,7 @@ describe('IndexNow publishing over HTTP', function () {
     configUtils.set('url', siteURL);
     configUtils.set('sentry:disabled', true);
 
-    // The test settings fixture predates IndexNow. Include its production
+    // The test default settings leave out IndexNow. Include its production
     // definition so the real settings initializer generates the key on boot.
     defaultSettings.indexnow = structuredClone(productionDefaults.indexnow);
 

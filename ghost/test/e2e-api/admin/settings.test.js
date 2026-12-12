@@ -36,10 +36,10 @@ const labsSettingMatcher = {
 const matchSettingsArray = (length) => {
   const settingsArray = new Array(length).fill(settingsMatcher);
 
-  if (length > 38) {
+  if (length > 37) {
     // Added a setting that is alphabetically before 'public_hash'? then you need to increment this counter.
     // Item at index x is the public hash, which is always different
-    settingsArray[38] = publicHashSettingMatcher;
+    settingsArray[37] = publicHashSettingMatcher;
   }
 
   if (length > 74) {

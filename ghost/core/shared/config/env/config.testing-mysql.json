@@ -134,7 +134,6 @@
   },
   "useMinFiles": false,
   "paths": {
-    "fixtures": "test/utils/fixtures/fixtures",
-    "defaultSettings": "test/utils/fixtures/default-settings.json"
+    "fixtures": "test/utils/fixtures/fixtures"
   }
 }

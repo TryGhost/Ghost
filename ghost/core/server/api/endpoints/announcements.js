@@ -1,7 +1,5 @@
 const settingsCache = require('../../../shared/settings-cache');
-const {
-  ANNOUNCEMENT_VISIBILITY,
-} = require('../../data/schema/default-settings/announcement.values');
+const { ANNOUNCEMENT_VISIBILITY } = require('../../data/schema/settings/announcement.values');
 
 /**
  * Returns the announcement for the current viewer, or undefined when it is hidden from them.

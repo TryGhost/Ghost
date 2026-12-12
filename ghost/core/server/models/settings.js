@@ -429,7 +429,7 @@ const Settings = ghostBookshelf.Model.extend(
           return;
         }
 
-        // Basic validations from default-settings.json
+        // Basic validations derived from the settings schema
         const validationErrors = validator.validate(
           model.get('value'),
           model.get('key'),
