@@ -1382,8 +1382,8 @@ jobs:
   # The e2e API suites under auth:engine=better-auth, until the legacy engine goes
   # (docs/plans/better-auth-migration.md §7). One Node leg: the engine, not the
   # runtime, is what differs from job_acceptance-tests. Collecting coverage turns
-  # strict mode off (test/utils/strict-mode.ts), so where coverage is collected a
-  # second leg runs without it and keeps one strict run.
+  # strict mode off (test/utils/strict-mode.ts), so the strict leg always runs
+  # and, where coverage is enabled, pushes add a coverage leg.
   job_better-auth-tests:
     runs-on: ${{ (github.repository_owner == 'TryGhost' && github.repository != 'TryGhost/Ghost') && 'ubuntu-latest-4-cores' || 'ubuntu-latest' }}
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
@@ -1415,7 +1415,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        coverage: ${{ fromJSON(needs.job_setup.outputs.coverage_enabled == 'true' && '[true, false]' || '[false]') }}
+        coverage: ${{ fromJSON(needs.job_setup.outputs.coverage_enabled == 'true' && github.event_name != 'pull_request' && '[true, false]' || '[false]') }}
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       COVERAGE_ENABLED: ${{ matrix.coverage }}
@@ -2752,17 +2752,17 @@ jobs:
           files: ghost/acceptance-coverage-e2e/cobertura-coverage.xml,ghost/acceptance-coverage-integration/cobertura-coverage.xml
           disable_search: true
 
-      # Its own flag, so a failed better-auth run carries its last report
-      # forward instead of dropping its lines from e2e-tests' upload.
+      # Its own carryforward flag, so pull requests and failed runs reuse the last
+      # report instead of dropping its lines from e2e-tests' upload.
       - name: Restore E2E (better-auth) coverage
-        if: contains(needs.job_better-auth-tests.result, 'success')
+        if: contains(needs.job_better-auth-tests.result, 'success') && github.event_name != 'pull_request'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: e2e-better-auth-coverage
           path: ghost/coverage-e2e-better-auth
 
       - name: Upload E2E (better-auth) test coverage
-        if: contains(needs.job_better-auth-tests.result, 'success')
+        if: contains(needs.job_better-auth-tests.result, 'success') && github.event_name != 'pull_request'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           flags: e2e-better-auth-tests
