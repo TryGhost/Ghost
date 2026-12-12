@@ -131,7 +131,7 @@ describe('a fetch request', () => {
 
   it('refuses a content type or encoding, which only Admin sets, with any value', () => {
     for (const [name, value] of [
-      // UTF-7 would carry a body Admin reads as harmless past its checks.
+      // Admin labels every body as JSON in UTF-8 itself
       ['Content-Type', 'application/json; charset=utf-7'],
       ['content-type', 'application/json; charset="utf-7"'],
       ['Content-Type', 'application/json; charset=utf-8; charset=utf-7'],
