@@ -32,6 +32,20 @@ export function useHasSafeArea(): boolean {
   );
 }
 
+// Classic and mobile Admin reserve no lateral room for floating navigation.
+export function useAppSafeAreaLeft(): number | undefined {
+  return React.useSyncExternalStore(
+    subscribeToRootStyle,
+    () =>
+      hasSafeArea()
+        ? parseFloat(
+            document.documentElement.style.getPropertyValue('--ghost-safe-area-inset-left'),
+          ) || 0
+        : undefined,
+    () => undefined,
+  );
+}
+
 /**
  * Centres a dialog on the window, moved only as far as it must to stay inside the safe area.
  * One wider than the safe area is centred on it instead.

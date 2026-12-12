@@ -3,7 +3,11 @@ import React from 'react';
 import { type AppOverlay, AppOverlayContext, useOverlayToasts } from '@/lib/app-overlay';
 import ShadeProvider from '@/providers/shade-provider';
 import type { ControlShape } from '@/providers/shade-context';
-import { useHasSafeArea } from '@/lib/safe-area';
+import {
+  PageChromeProvider,
+  useResponsivePageChrome,
+} from '@/components/page-templates/large-page-title';
+import { useAppSafeAreaLeft } from '@/lib/safe-area';
 import { useSafeAreaSlide } from '@/lib/safe-area-slide';
 import { cn } from '@/lib/utils';
 
@@ -44,11 +48,16 @@ const ShadeApp: React.FC<ShadeAppProps> = ({
   ...props
 }) => {
   const root = React.useRef<HTMLDivElement>(null);
-  const inApp = useHasSafeArea();
+  const safeAreaLeft = useAppSafeAreaLeft();
+  const responsive = admin7Design && (safeAreaLeft ?? 0) > 0;
+  const pageChrome = useResponsivePageChrome(root, responsive);
   useSafeAreaSlide(root);
   // Last, so a className's own padding wins. Outside an app there's no padding to merge, and
   // `clsx` leaves Admin's `className` as written.
-  const appClassName = inApp ? cn('shade', SAFE_AREA_PADDING, className) : clsx('shade', className);
+  const appClassName =
+    safeAreaLeft !== undefined
+      ? cn('shade', SAFE_AREA_PADDING, className)
+      : clsx('shade', className);
   const toasts = useOverlayToasts(overlay);
 
   return (
@@ -58,6 +67,7 @@ const ShadeApp: React.FC<ShadeAppProps> = ({
       {...props}
       data-admin7-design={admin7Design}
       data-admin7-mobile={admin7Mobile}
+      data-responsive-page={responsive ? 'app' : undefined}
     >
       <ShadeProvider
         admin7Design={admin7Design}
@@ -66,7 +76,9 @@ const ShadeApp: React.FC<ShadeAppProps> = ({
         darkMode={darkMode}
         toasterContainer={toasts.toasterContainer}
       >
-        <AppOverlayContext.Provider value={toasts.overlay}>{children}</AppOverlayContext.Provider>
+        <AppOverlayContext.Provider value={toasts.overlay}>
+          <PageChromeProvider value={pageChrome}>{children}</PageChromeProvider>
+        </AppOverlayContext.Provider>
       </ShadeProvider>
     </div>
   );

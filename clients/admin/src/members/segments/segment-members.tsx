@@ -49,7 +49,7 @@ import { useMembersScreen } from '@/members/members-screen-context';
 // With large titles on, the header sticks as a whole once its breadcrumb is 24px from the top, and
 // its buttons are level with the name's first line, under the breadcrumb.
 const LARGE_TITLE_CLASS_NAME = [
-  '[--list-page-header-top:min(0px,calc(24px-var(--large-title-space)))]',
+  '[&_[data-list-page=list-page]]:[--list-page-header-top:min(0px,calc(24px-var(--large-title-space)))]',
   '[&_[data-list-page=header]]:top-(--list-page-header-top)',
   '[&_[data-list-page=header]]:bg-background',
   '[&_[data-list-page=header]]:pt-(--large-title-space)!',

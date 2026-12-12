@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import { page } from 'vitest/browser';
 import {
   currentRoute,
@@ -9,6 +9,7 @@ import {
   renderAdminApp,
   segmentFixture,
 } from '@test-utils/acceptance';
+import { membersScreen } from '@/members/members.screen';
 
 it('says the segments could not be loaded, rather than that the segment is gone, and retries', async () => {
   fakeMembers([member({ name: 'Vip One' })]);
@@ -56,4 +57,28 @@ it('shows the breadcrumb above a large name that wraps beside the buttons (Admin
   expect(titleBox.right).toBeLessThanOrEqual(searchBox.left);
   expect(searchBox.top).toBeGreaterThanOrEqual(titleBox.top);
   expect(searchBox.bottom).toBeLessThan(titleBox.bottom);
+});
+
+it('keeps the sticky segment breadcrumb visible with a docked side panel', async () => {
+  await page.viewport(1700, 800);
+  onTestFinished(() => page.viewport(1280, 720));
+  const segment = segmentFixture({ id: 'vips', name: 'VIPs', filter: 'label:[VIP]' });
+  fakeAdminStats.memberCount();
+  fakeAdminStats.mrr();
+  fakeMembers(Array.from({ length: 40 }, (_, index) => member({ name: `VIP ${index}` })));
+  fakeAdminEndpoint('GET', '/segments/', { segments: [segment] });
+  await renderAdminApp(`/members/segments/${segment.slug}`, { labs: { admin7Design: true } });
+  await expect.element(membersScreen.link('VIP 0')).toBeVisible();
+  window.ghost!.sidePanel.open(document.createElement('iframe'), { size: 'default' });
+
+  const breadcrumb = page.getByRole('navigation', { name: 'breadcrumb' });
+  const scroller = membersScreen.listScrollElement()!;
+  await expect.poll(() => scroller.clientWidth).toBeLessThan(1300);
+  scroller.scrollTo({ top: 400 });
+  await expect.poll(() => scroller.scrollTop).toBe(400);
+  await expect
+    .poll(
+      () => breadcrumb.element().getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+    )
+    .toBeCloseTo(24, 0);
 });

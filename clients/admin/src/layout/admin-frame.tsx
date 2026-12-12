@@ -1,4 +1,5 @@
 import React from 'react';
+import { ADMIN_FRAME_BEZEL } from '@tryghost/shade/components';
 import { cn } from '@tryghost/shade/utils';
 
 /**
@@ -13,7 +14,6 @@ import { cn } from '@tryghost/shade/utils';
 export type AdminFrameMode = 'full' | 'site' | 'hidden' | 'off';
 
 const ADMIN_FRAME_TOP_BAR_HEIGHT = 44;
-const BEZEL = 8;
 const CARD_RADIUS = 12;
 
 /** The frame's timing, for motion choreographed with it. */
@@ -34,7 +34,7 @@ const FRAME_VARIABLES = ['--admin-frame-top', '--admin-frame-side', '--admin-fra
 function frameInsets(mode: AdminFrameMode) {
   return {
     top: mode === 'full' || mode === 'site' ? ADMIN_FRAME_TOP_BAR_HEIGHT : 0,
-    side: mode === 'full' ? BEZEL : 0,
+    side: mode === 'full' ? ADMIN_FRAME_BEZEL : 0,
     radius: mode === 'full' ? CARD_RADIUS : 0,
   };
 }
