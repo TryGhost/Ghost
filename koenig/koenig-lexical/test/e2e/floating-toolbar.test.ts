@@ -137,6 +137,88 @@ test.describe('Floating format toolbar', async () => {
         });
     });
 
+    test.describe('touch selection', function () {
+        const TEXT = 'one two three four five';
+
+        async function touchEnd() {
+            await page.evaluate(() => {
+                document.querySelector('.koenig-lexical [data-lexical-text]')
+                    .dispatchEvent(new Event('touchend', {bubbles: true}));
+            });
+        }
+
+        // what follows the touch must stay inside the touch window however slow the
+        // runner is, so hold the page's Date.now still; timers keep running
+        async function withFrozenClock(run) {
+            await page.evaluate(() => {
+                const now = Date.now();
+                window.__realDateNow = Date.now;
+                Date.now = () => now;
+            });
+
+            try {
+                await run();
+            } finally {
+                await page.evaluate(() => {
+                    Date.now = window.__realDateNow;
+                    delete window.__realDateNow;
+                });
+            }
+        }
+
+        test('stays hidden after a keyboard selection', async function () {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+            await selectBackwards(page, 'five'.length);
+
+            await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '0');
+        });
+
+        test('appears when the selection arrives after touchend', async function () {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+
+            await withFrozenClock(async () => {
+                // iOS double-tap: the touch ends first, the word selection follows
+                await touchEnd();
+                await selectBackwards(page, 'five'.length);
+
+                await expect(page.locator('[data-kg-floating-toolbar]')).toHaveCSS('opacity', '1');
+            });
+        });
+
+        test('waits for mouseup on a mouse selection that follows a touch', async function () {
+            await focusEditor(page);
+            await page.keyboard.type(TEXT);
+
+            const {left, right, y} = await page.evaluate(() => {
+                const textNode = document.querySelector('.koenig-lexical [data-lexical-text]').firstChild;
+                const start = textNode.textContent.indexOf('two');
+                const range = document.createRange();
+                range.setStart(textNode, start);
+                range.setEnd(textNode, start + 'two three'.length);
+                const rect = range.getBoundingClientRect();
+                return {left: rect.left, right: rect.right, y: (rect.top + rect.bottom) / 2};
+            });
+
+            const toolbar = page.locator('[data-kg-floating-toolbar]');
+
+            // with the clock frozen the touch never expires, so only the mouse
+            // pointerdown can stop the drag from revealing the toolbar early
+            await withFrozenClock(async () => {
+                await touchEnd();
+                await page.mouse.move(left + 1, y);
+                await page.mouse.down();
+                await page.mouse.move(right - 1, y, {steps: 5});
+
+                await expect(toolbar).toHaveCSS('opacity', '0');
+
+                await page.mouse.up();
+                await expect(toolbar).toHaveCSS('opacity', '1');
+            });
+        });
+    });
+
     test.describe('buttons', function () {
         const BASIC_TOGGLES = [{
             button: 'bold',
