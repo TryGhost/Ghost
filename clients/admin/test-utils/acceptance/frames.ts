@@ -8,15 +8,20 @@ declare module 'vitest/browser' {
     bundleAppSdk: () => Promise<string>;
     bundleFrameScript: (entry: string) => Promise<string>;
     callInFrame: (origin: string, hook: string, args: unknown[]) => Promise<unknown>;
+    consoleMessages: () => Promise<string[]>;
     fakeFrameFile: (url: string, body: string, contentType: string) => Promise<void>;
     fakeFrameOrigin: (origin: string, html: string, delayMs?: number) => Promise<void>;
     failFrameOrigin: (origin: string) => Promise<void>;
     guardFrameNavigations: () => Promise<void>;
     holdFrameLoads: (origin: string) => Promise<void>;
+    openedTabs: () => Promise<string[]>;
     postFrameForm: (origin: string, action: string) => Promise<void>;
     releaseFrameLoads: (origin: string) => Promise<void>;
     reloadFrame: (origin: string) => Promise<void>;
     resetFakeFrameOrigins: () => Promise<void>;
+    tabCount: () => Promise<number>;
+    watchConsole: () => Promise<void>;
+    watchNewTabs: (origin: string, html?: string) => Promise<void>;
   }
 }
 
@@ -46,6 +51,33 @@ export async function holdFrameLoads(origin: string): Promise<() => Promise<void
  */
 export function fakeFrameFile(url: string, body: string, contentType: string): Promise<void> {
   return commands.fakeFrameFile(url, body, contentType);
+}
+
+/**
+ * Answers each new tab opened to `origin` with `html`, or else an empty page, and closes it. The
+ * function this returns gives the addresses that tabs to every watched origin opened at, in order,
+ * forms they submitted included.
+ */
+export async function watchNewTabs(
+  origin: string,
+  html?: string,
+): Promise<() => Promise<string[]>> {
+  await commands.watchNewTabs(origin, html);
+  return () => commands.openedTabs();
+}
+
+/** How many tabs the browser has open, the one the specs run in included. */
+export function tabCount(): Promise<number> {
+  return commands.tabCount();
+}
+
+/**
+ * Records what the page and its frames log from now until the spec ends, the browser's own
+ * messages included, such as a navigation it refuses. The function this returns gives them.
+ */
+export async function watchConsole(): Promise<() => Promise<string[]>> {
+  await commands.watchConsole();
+  return () => commands.consoleMessages();
 }
 
 /** Refuses every iframe navigation to `origin`, standing in for an external app that is down. */

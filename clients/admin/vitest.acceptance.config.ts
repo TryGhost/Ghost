@@ -273,14 +273,113 @@ const postFrameForm: BrowserCommand<[origin: string, action: string]> = async (
   );
 };
 
-const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page }) => {
+// The tabs opened to the origins `watchNewTabs` watches, by the addresses they opened at. Routed on
+// the context, as each tab is a page of its own.
+type BrowserTab = BrowserCommandContext['page'];
+const newTabs = new WeakMap<
+  BrowserCommandContext['context'],
+  {
+    matchers: Array<(url: URL) => boolean>;
+    onTab: (tab: BrowserTab) => void;
+    urls: string[];
+  }
+>();
+
+const watchNewTabs: BrowserCommand<[origin: string, html?: string]> = async (
+  { context, page },
+  origin,
+  html = '<!doctype html>',
+) => {
+  const watchedOrigin = new URL(origin).origin;
+  const matcher = (url: URL) => url.origin === watchedOrigin;
+  let watched = newTabs.get(context);
+  if (!watched) {
+    const urls: string[] = [];
+    const matchers: Array<(url: URL) => boolean> = [];
+    // Each tab closes once it's at a watched address
+    const onTab = (tab: BrowserTab) => {
+      void tab
+        .waitForURL((url) => matchers.some((matches) => matches(url)))
+        .then(() => tab.close())
+        .catch(() => {});
+    };
+    context.on('page', onTab);
+    watched = { matchers, onTab, urls };
+    newTabs.set(context, watched);
+  }
+  const { urls } = watched;
+  watched.matchers.push(matcher);
+  await context.route(matcher, async (route) => {
+    const request = route.request();
+    // A new tab's first request comes before its frame
+    let inPage = false;
+    try {
+      inPage = request.frame().page() === page;
+    } catch {
+      // A new tab
+    }
+    if (inPage || !request.isNavigationRequest()) {
+      await route.fallback();
+      return;
+    }
+    urls.push(request.url());
+    // A form the page submits gets an empty page, so it submits once
+    const body = request.method() === 'GET' ? html : '<!doctype html>';
+    await route.fulfill({ contentType: 'text/html', body }).catch(() => {});
+  });
+};
+
+const openedTabs: BrowserCommand<[]> = ({ context }) => newTabs.get(context)?.urls ?? [];
+
+const tabCount: BrowserCommand<[]> = ({ context }) => context.pages().length;
+
+// What the page and its frames log, the browser's own messages and uncaught errors included, from
+// when `watchConsole` is called until the spec ends
+const consoles = new WeakMap<BrowserPage, { messages: string[]; stop: () => void }>();
+
+const watchConsole: BrowserCommand<[]> = ({ page }) => {
+  if (consoles.has(page)) {
+    return;
+  }
+  const messages: string[] = [];
+  const onConsole = (message: { text: () => string }) => {
+    messages.push(message.text());
+  };
+  const onError = (error: Error) => {
+    messages.push(error.message);
+  };
+  page.on('console', onConsole);
+  page.on('pageerror', onError);
+  consoles.set(page, {
+    messages,
+    stop: () => {
+      page.off('console', onConsole);
+      page.off('pageerror', onError);
+    },
+  });
+};
+
+const consoleMessages: BrowserCommand<[]> = ({ page }) => consoles.get(page)?.messages ?? [];
+
+const resetFakeFrameOrigins: BrowserCommand<[]> = async ({ page, context }) => {
   for (const { release } of heldFrameLoads.get(page)?.values() ?? []) {
     release();
   }
   heldFrameLoads.delete(page);
+  consoles.get(page)?.stop();
+  consoles.delete(page);
   const fakes = frameFakes.get(page) ?? [];
   frameFakes.delete(page);
-  await Promise.all(fakes.map(({ matcher, handler }) => page.unroute(matcher, handler)));
+  const watched = newTabs.get(context);
+  newTabs.delete(context);
+  if (watched) {
+    context.off('page', watched.onTab);
+  }
+  const tabMatchers = watched?.matchers ?? [];
+  await Promise.all([
+    ...fakes.map(({ matcher, handler }) => page.unroute(matcher, handler)),
+    ...tabMatchers.map((matcher) => context.unroute(matcher)),
+  ]);
 };
 
 // Module requests fail as a dropped connection would, or are held back as a slow one would
@@ -422,6 +521,7 @@ export default defineConfig({
         bundleAppSdk,
         bundleFrameScript,
         callInFrame,
+        consoleMessages,
         failFrameOrigin,
         failModuleLoads,
         fakeFrameFile,
@@ -429,12 +529,16 @@ export default defineConfig({
         guardFrameNavigations,
         holdFrameLoads,
         holdModuleLoads,
+        openedTabs,
         postFrameForm,
         releaseFrameLoads,
         releaseModuleLoads,
         reloadFrame,
         resetModuleRoutes,
         resetFakeFrameOrigins,
+        tabCount,
+        watchConsole,
+        watchNewTabs,
       },
       instances: [
         ...acceptanceBrowsers(process.env.ACCEPTANCE_BROWSERS).map((browser) => ({

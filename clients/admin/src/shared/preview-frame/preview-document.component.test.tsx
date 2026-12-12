@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { page as browserPage, server } from 'vitest/browser';
+import { fakeFrameOrigin, tabCount, watchConsole } from '@test-utils/acceptance';
 import stylesheetUrl from '@/element-styles.css?url';
 import { PREVIEW_MESSAGE_KEY, preparePreviewDocument, toPreviewCommand } from './preview-document';
+import { RENDERER_SANDBOX } from './renderer';
 
 // The helper runs in a real browser here, in a frame on the test's own origin, which stands in
 // for the renderer: what it reports to its parent is what Admin would hear. The site is at an
@@ -22,6 +25,9 @@ function load(
   html: string,
   options: {
     interactive?: boolean;
+    linksInNewTab?: boolean;
+    withoutScripts?: boolean;
+    reportHeight?: boolean;
     site?: string;
     pagePath?: string;
     adminOrigin?: string;
@@ -58,11 +64,16 @@ function load(
     pageUrl: `${options.site ?? SITE}${options.pagePath ?? '/about/'}`,
     adminOrigin: options.adminOrigin ?? location.origin,
     interactive: options.interactive,
+    linksInNewTab: options.linksInNewTab,
+    withoutScripts: options.withoutScripts,
+    reportHeight: options.reportHeight,
     scrollY: options.scrollY,
   });
   const at = prepared.indexOf('<base ');
+  // With the helper's nonce, where the page runs none of its own scripts
+  const nonce = /<script( nonce="[^"]+")>/.exec(prepared)?.[1] ?? '';
   frame.srcdoc = options.before
-    ? `${prepared.slice(0, at)}<script>${options.before}</script>${prepared.slice(at)}`
+    ? `${prepared.slice(0, at)}<script${nonce}>${options.before}</script>${prepared.slice(at)}`
     : prepared;
   const frameLoaded = new Promise((resolve) => {
     frame.addEventListener('load', resolve, { once: true });
@@ -87,11 +98,23 @@ function click(frame: HTMLIFrameElement, id: string, init: MouseEventInit = {}) 
 const navigations = (messages: Message[]) =>
   messages.filter((message) => message.type === 'navigate').map((message) => message.url);
 
+const heights = (messages: Message[]) =>
+  messages.filter((message) => message.type === 'height').map((message) => message.height);
+
 // Stands in for the browser's window.open, which the helper takes before the page's scripts run
 const RECORD_OPENED =
   'window.opened = []; window.open = function (url) { window.opened.push(url); return null; };';
+// As RECORD_OPENED, with the window each address opens in. After the helper, each click is
+// recorded as cancelled or not, then cancelled, so the browser follows no link.
+const RECORD_OPENED_WITH_TARGET = `window.opened = [];
+  window.open = function (url, target) { window.opened.push([url, target]); return null; };
+  window.cancelled = [];
+  window.addEventListener('click', function (event) {
+    window.cancelled.push(event.defaultPrevented);
+    event.preventDefault();
+  });`;
 const opened = (frame: HTMLIFrameElement) =>
-  (frame.contentWindow as Window & { opened?: string[] }).opened;
+  (frame.contentWindow as Window & { opened?: unknown[] }).opened;
 
 describe('the preview helper', () => {
   it.each([
@@ -291,6 +314,30 @@ describe('the preview helper', () => {
       .toEqual([`${SITE}/blog/post/`, `${SITE}/top/`, `${SITE}/svg/`]);
   });
 
+  it.each([
+    ['no base of its own', '', `${SITE}/about/post/`],
+    [
+      'a base of its own after another <noscript>',
+      '<noscript><base href="/also-noscript/"></noscript><base href="/blog/">',
+      `${SITE}/blog/post/`,
+    ],
+  ])(
+    'takes no base from inside a <noscript>, in a page with %s',
+    async (_description, bases, expected) => {
+      const { frame, messages, loaded } = load(
+        `<!doctype html><html><head><noscript><base href="/noscript/"></noscript></head><body>
+        ${bases}<a id="relative" href="post/">Post</a>
+      </body></html>`,
+        { interactive: true },
+      );
+      await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+      click(frame, 'relative');
+
+      await expect.poll(() => navigations(messages)).toEqual([expected]);
+    },
+  );
+
   it('follows SVG links written with xlink:href, and links inside a shadow root', async () => {
     const { frame, messages, loaded } = load(
       `<!doctype html><html><body>
@@ -388,6 +435,27 @@ describe('the preview helper', () => {
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
   });
 
+  it('scrolls to a place in the page that a link goes to, by name or to the top', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body style="margin: 0">
+        <div style="height: 1000px">
+          <a id="to-named" href="#named">Named</a>
+          <a id="to-top" href="#top">Top</a>
+        </div>
+        <a name="named" style="display: block; height: 2000px"></a>
+      </body></html>`,
+      { interactive: true, style: 'height: 200px' },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const win = frame.contentWindow!;
+
+    click(frame, 'to-named');
+    await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
+    click(frame, 'to-top');
+    await expect.poll(() => Math.round(win.scrollY)).toBe(0);
+    expect(navigations(messages)).toEqual([]);
+  });
+
   it('opens a link to another site in a tab of its own on a plain click', async () => {
     const { frame, messages, loaded } = load(
       '<!doctype html><html><body><a id="other" href="https://example.com/page/">Other</a></body></html>',
@@ -433,6 +501,21 @@ describe('the preview helper', () => {
       (frame.contentWindow as Window & { portalClicks?: number }).portalClicks,
     ).toBeUndefined();
     expect(messages.some((message) => message.type === 'navigate')).toBe(false);
+  });
+
+  it("keeps a Portal trigger inert when it's a form with controls named nodeType and localName", async () => {
+    const { frame, loaded } = load(
+      `<!doctype html><html><body>
+        <form data-portal="signup">
+          <input name="nodeType"><input name="localName">
+          <button id="join" type="button">Join</button>
+        </form>
+      </body></html>`,
+      { interactive: true },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    expect(click(frame, 'join')).toBe(false);
   });
 
   it('gives a page whose storage the browser blocks storage that works as the real one does', async () => {
@@ -543,5 +626,239 @@ describe('the preview helper', () => {
       scrollTo(300),
     );
     await expect.poll(() => frame.contentWindow!.scrollY).toBe(300);
+  });
+
+  it('shows no frames in a page that runs none of its own scripts', async () => {
+    await fakeFrameOrigin(
+      'https://frame.example',
+      `<!doctype html><script>for (var t = window.parent; ; t = t.parent) { t.postMessage({framed: location.pathname}, '*'); if (t === t.parent) break; }</script>`,
+    );
+    const framed: string[] = [];
+    window.addEventListener(
+      'message',
+      (event: MessageEvent<{ framed?: string } | null>) => {
+        if (event.data?.framed) {
+          framed.push(event.data.framed);
+        }
+      },
+      { signal: listeners.signal },
+    );
+    // Firefox loads no plugin from a faked address, even in a page that runs its scripts
+    const plugin = server.browser !== 'firefox';
+    // The page's own styles can't show them again
+    const page = (path: string) =>
+      `<!doctype html><html><head><style>
+        iframe, object { display: block !important; width: 200px; height: 50px; }
+      </style></head><body>
+        <iframe src="https://frame.example${path}"></iframe>
+        ${plugin ? `<object data="https://frame.example${path}/object" type="text/html"></object>` : ''}
+        <iframe id="written" srcdoc="<p>Framed</p>"></iframe>
+      </body></html>`;
+    const writtenFrame = ({ frame }: { frame: HTMLIFrameElement }) =>
+      frame.contentDocument!.getElementById('written')!;
+
+    const withScripts = load(page('/with-scripts'));
+    const without = load(page('/without-scripts'), { withoutScripts: true });
+    await expect.poll(withScripts.loaded, { timeout: 10000 }).toBeTruthy();
+    await expect.poll(without.loaded, { timeout: 10000 }).toBeTruthy();
+    const shown = plugin ? ['/with-scripts', '/with-scripts/object'] : ['/with-scripts'];
+    await expect.poll(() => framed.concat().sort()).toEqual(shown);
+    await wait(500);
+
+    expect(framed.concat().sort()).toEqual(shown);
+    expect(writtenFrame(withScripts).getClientRects()).toHaveLength(1);
+    expect(writtenFrame(without).getClientRects()).toHaveLength(0);
+  });
+
+  it('reports the height again as the page grows', async () => {
+    const { frame, messages, loaded } = load(
+      '<!doctype html><html><body style="margin: 0"><div id="content" style="height: 300px"></div></body></html>',
+      { withoutScripts: true, reportHeight: true, style: 'height: 150px' },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    await expect.poll(() => heights(messages)).toEqual([300]);
+
+    frame.contentDocument!.getElementById('content')!.style.height = '900px';
+
+    await expect.poll(() => heights(messages)).toEqual([300, 900]);
+  });
+
+  it.each([
+    ['that runs its own scripts', {}],
+    ['that runs none of its own scripts', { withoutScripts: true }],
+  ])(
+    'keeps working in a page %s, whatever its elements are named',
+    async (_description, options) => {
+      const names = [
+        'querySelector',
+        'querySelectorAll',
+        'getElementById',
+        'baseURI',
+        'documentElement',
+        'body',
+        'addEventListener',
+      ];
+      const { frame, messages, loaded } = load(
+        `<!doctype html><html><body style="margin: 0">
+          <div style="height: 700px"><a id="next" href="/next/">Next</a></div>
+          <div hidden>${names.map((name) => `<img name="${name}" alt="">`).join('')}</div>
+        </body></html>`,
+        {
+          ...options,
+          interactive: true,
+          linksInNewTab: true,
+          reportHeight: true,
+          style: 'height: 150px',
+          before: RECORD_OPENED,
+        },
+      );
+      await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+      await expect.poll(() => heights(messages)).toEqual([700]);
+
+      // The test's own lookups are shadowed too
+      frame.contentDocument!.links[0].dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true }),
+      );
+      expect(opened(frame)).toEqual([`${SITE}/next/`]);
+    },
+  );
+
+  it('opens every web link in a new tab, and none in the frame, when links open in a new tab', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body>
+        <a id="site" href="/next/">Site</a>
+        <a id="other" href="https://example.com/page/" target="_self">Other</a>
+        <a id="blank" href="https://example.com/blank/" target="_blank">Blank</a>
+        <a id="portal" href="${SITE}/#/portal/signup">Sign up</a>
+      </body></html>`,
+      { interactive: true, linksInNewTab: true, withoutScripts: true, before: RECORD_OPENED },
+    );
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+
+    for (const id of ['site', 'other', 'blank', 'portal']) {
+      expect(click(frame, id), id).toBe(false);
+    }
+    expect(
+      frame
+        .contentDocument!.getElementById('other')!
+        .dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })),
+    ).toBe(false);
+    await wait(100);
+
+    expect(opened(frame)).toEqual([
+      `${SITE}/next/`,
+      'https://example.com/page/',
+      'https://example.com/blank/',
+      `${SITE}/#/portal/signup`,
+      'https://example.com/page/',
+    ]);
+    expect(navigations(messages)).toEqual([]);
+    expect(frame.contentWindow!.location.href).toBe('about:srcdoc');
+  });
+
+  it('opens a mailto: link in the frame itself, and nothing for other schemes, when links open in a new tab', async () => {
+    const logged = await watchConsole();
+    const tabs = await tabCount();
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body>
+        <a href="mailto:hello@example.com">Mail</a>
+        <a href="mailto:hello@example.com?subject=Hi" target="_blank">Mail in a new window</a>
+        <a href="tel:+100">Call</a>
+        <p>The email</p>
+      </body></html>`,
+      {
+        interactive: true,
+        linksInNewTab: true,
+        withoutScripts: true,
+        sandbox: RENDERER_SANDBOX,
+        before: RECORD_OPENED_WITH_TARGET,
+      },
+    );
+    frame.title = 'Email';
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+
+    await email.getByRole('link', { name: 'Mail', exact: true }).click();
+    await email.getByRole('link', { name: 'Mail in a new window' }).click();
+    await email.getByRole('link', { name: 'Call' }).click();
+    // Dispatched, so the browser has no middle click of its own to act on
+    expect(
+      frame.contentDocument!.links[0].dispatchEvent(
+        new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }),
+      ),
+    ).toBe(false);
+    await wait(100);
+
+    expect((frame.contentWindow as Window & { cancelled?: boolean[] }).cancelled).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(opened(frame)).toEqual([
+      ['mailto:hello@example.com', '_self'],
+      ['mailto:hello@example.com?subject=Hi', '_self'],
+      ['mailto:hello@example.com', '_self'],
+    ]);
+    expect(navigations(messages)).toEqual([]);
+    expect(frame.contentWindow!.location.href).toBe('about:srcdoc');
+    expect(frame.contentDocument!.body.textContent).toContain('The email');
+    expect(await tabCount()).toBe(tabs);
+    expect((await logged()).filter((message) => /mailto|navigat|protocol/i.test(message))).toEqual(
+      [],
+    );
+  });
+
+  it('scrolls to a place in the page that a link goes to, by id or name, when links open in a new tab', async () => {
+    const { frame, messages, loaded } = load(
+      `<!doctype html><html><body style="margin: 0">
+        <div style="height: 1000px">
+          <a id="by-id" href="#later">Later</a>
+          <a href="#named ">Named</a>
+          <a href="#a%20b">Encoded</a>
+          <a href="#">Top</a>
+          <a href="#TOP">Top by name</a>
+          <a href="#nowhere">Nowhere</a>
+        </div>
+        <div id="later" style="height: 1000px"></div>
+        <a name="named" style="display: block; height: 1000px"></a>
+        <div id="a%20b" style="height: 1000px"></div>
+        <div id="a b" style="height: 1000px"></div>
+      </body></html>`,
+      {
+        interactive: true,
+        linksInNewTab: true,
+        withoutScripts: true,
+        style: 'height: 200px',
+        before: RECORD_OPENED,
+      },
+    );
+    frame.title = 'Email';
+    await expect.poll(loaded, { timeout: 10000 }).toBeTruthy();
+    const email = browserPage.frameLocator(browserPage.getByTitle('Email'));
+    const win = frame.contentWindow!;
+    await email.getByRole('link', { name: 'Later' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
+    await email.getByRole('link', { name: 'Named' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(2000);
+    // The fragment as written comes before the one decoded
+    await email.getByRole('link', { name: 'Encoded' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(3000);
+    await email.getByRole('link', { name: 'Top', exact: true }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(0);
+    await email.getByRole('link', { name: 'Later' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(1000);
+    await email.getByRole('link', { name: 'Top by name' }).click();
+    await expect.poll(() => Math.round(win.scrollY)).toBe(0);
+    await email.getByRole('link', { name: 'Nowhere' }).click();
+    expect(
+      frame
+        .contentDocument!.getElementById('by-id')!
+        .dispatchEvent(new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })),
+    ).toBe(false);
+    await wait(300);
+
+    expect(win.scrollY).toBe(0);
+    expect(opened(frame)).toEqual([]);
+    expect(navigations(messages)).toEqual([]);
   });
 });

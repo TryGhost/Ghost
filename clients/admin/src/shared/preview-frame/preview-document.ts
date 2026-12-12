@@ -28,6 +28,14 @@ const scrollSchema = z
   .catch(0)
   .transform((value) => Math.min(Math.round(value), MAX_SCROLL));
 
+// Heights beyond this are clamped. Anything but a finite positive number isn't a height.
+const MAX_HEIGHT = 100_000;
+
+const heightSchema = z
+  .number()
+  .positive()
+  .transform((value) => Math.min(Math.ceil(value), MAX_HEIGHT));
+
 export type PreviewOptions = {
   /** The page's own address: the preview's base URL and the origin its links must stay on. */
   pageUrl: string;
@@ -35,6 +43,19 @@ export type PreviewOptions = {
   adminOrigin: string;
   /** Follows links and takes the pointer. Off, the page ignores the pointer. */
   interactive?: boolean;
+  /**
+   * With `interactive`, a link to any http(s) address opens in a new tab, as from an email
+   * client, a `mailto:` link opens the mail app, a link to a place in the page scrolls to it, and
+   * no click takes the frame anywhere.
+   */
+  linksInNewTab?: boolean;
+  /**
+   * Runs none of the page's own scripts, only the helper, and shows no frames or plugins, as in an
+   * email client.
+   */
+  withoutScripts?: boolean;
+  /** Reports the page's height once it has loaded and whenever it changes. */
+  reportHeight?: boolean;
   /** Where the page starts scrolled to. */
   scrollY?: number;
 };
@@ -51,6 +72,48 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     var setTimeout = window.setTimeout;
     var clearTimeout = window.clearTimeout;
     var requestAnimationFrame = window.requestAnimationFrame;
+    var ResizeObserver = window.ResizeObserver;
+
+    // An element with a name can shadow one of the document's own properties (eg, an image
+    // named querySelectorAll), as a form control can a form's, so what the helper uses comes
+    // from the prototypes
+    function lookup(object, name) {
+        for (; object; object = Object.getPrototypeOf(object)) {
+            var descriptor = Object.getOwnPropertyDescriptor(object, name);
+            if (descriptor) {
+                return descriptor.get || descriptor.value;
+            }
+        }
+    }
+    var doc = document;
+    var docProto = Object.getPrototypeOf(doc);
+    var querySelector = lookup(docProto, 'querySelector');
+    var querySelectorAll = lookup(docProto, 'querySelectorAll');
+    var getElementById = lookup(docProto, 'getElementById');
+    var baseURI = lookup(docProto, 'baseURI');
+    var documentElement = lookup(docProto, 'documentElement');
+    var body = lookup(docProto, 'body');
+    var addEventListener = lookup(docProto, 'addEventListener');
+    var matches = lookup(Element.prototype, 'matches');
+    var getAttribute = lookup(Element.prototype, 'getAttribute');
+    var getAttributeNS = lookup(Element.prototype, 'getAttributeNS');
+    var hasAttribute = lookup(Element.prototype, 'hasAttribute');
+    var scrollIntoView = lookup(Element.prototype, 'scrollIntoView');
+    var scrollHeight = lookup(Element.prototype, 'scrollHeight');
+    var offsetHeight = lookup(HTMLElement.prototype, 'offsetHeight');
+    var nodeType = lookup(Node.prototype, 'nodeType');
+    var localName = lookup(Element.prototype, 'localName');
+    // An event's target or path can be the window, which isn't a node
+    function isElement(target) {
+        try {
+            return nodeType.call(target) === 1;
+        } catch (e) {
+            return false;
+        }
+    }
+    function nameOf(element) {
+        return localName.call(element);
+    }
 
     // Where the browser blocks a frame's storage (eg, third-party data turned off), reading it
     // throws, which stops scripts such as Portal's. Give them storage that lasts as
@@ -118,7 +181,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     var page = new URL(options.pageUrl);
     function onSite(address) {
         try {
-            return new URL(address, document.baseURI).origin === page.origin;
+            return new URL(address, baseURI.call(doc)).origin === page.origin;
         } catch (e) {
             return false;
         }
@@ -130,38 +193,39 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // What the browser fetches: not a disabled stylesheet, a script of a type it doesn't run (eg,
     // one held back until consent), or a classic script marked nomodule
     function isStylesheet(element) {
-        return element.matches('link[rel~="stylesheet"][href]:not([disabled])') && onSite(element.getAttribute('href'));
+        return matches.call(element, 'link[rel~="stylesheet"][href]:not([disabled])') && onSite(getAttribute.call(element, 'href'));
     }
+    // A page that runs none of its own scripts loads none of them either
     function isScript(element) {
-        if (!element.matches('script[src]') || !onSite(element.getAttribute('src'))) {
+        if (options.withoutScripts || !matches.call(element, 'script[src]') || !onSite(getAttribute.call(element, 'src'))) {
             return false;
         }
-        var type = (element.getAttribute('type') || '').trim().toLowerCase();
+        var type = (getAttribute.call(element, 'type') || '').trim().toLowerCase();
         if (type === 'module') {
             return true;
         }
-        return !element.hasAttribute('nomodule') && (type === '' || /^(?:(?:text|application)\\/(?:x-)?(?:java|ecma)script|text\\/javascript1\\.[0-5]|text\\/(?:jscript|livescript))$/.test(type));
+        return !hasAttribute.call(element, 'nomodule') && (type === '' || /^(?:(?:text|application)\\/(?:x-)?(?:java|ecma)script|text\\/javascript1\\.[0-5]|text\\/(?:jscript|livescript))$/.test(type));
     }
     // Only the elements still in the page at load count, so a file that was removed and tried
     // again counts once. An element counts as failed only at the address that failed, not once
     // it has gone on to another (eg, an onerror fallback), whether that has loaded yet or not.
     function address(element) {
-        return element.getAttribute(element.localName === 'link' ? 'href' : 'src');
+        return getAttribute.call(element, nameOf(element) === 'link' ? 'href' : 'src');
     }
     var failed = new WeakMap();
     window.addEventListener('error', function (event) {
-        if (event.target && event.target.nodeType === 1) {
+        if (isElement(event.target)) {
             failed.set(event.target, address(event.target));
         }
     }, true);
     // An element's load event doesn't reach the window
-    document.addEventListener('load', function (event) {
-        if (event.target && event.target.nodeType === 1) {
+    addEventListener.call(doc, 'load', function (event) {
+        if (isElement(event.target)) {
             failed.delete(event.target);
         }
     }, true);
     function count(selector, test, onlyFailed) {
-        return Array.prototype.filter.call(document.querySelectorAll(selector), function (element) {
+        return Array.prototype.filter.call(querySelectorAll.call(doc, selector), function (element) {
             return test(element) && (!onlyFailed || failed.get(element) === address(element));
         }).length;
     }
@@ -179,6 +243,33 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
         }
     }
 
+    // The height the page lays out to, and at least the frame's
+    var lastHeight = 0;
+    function reportHeight() {
+        var root = documentElement.call(doc);
+        var pageBody = body.call(doc);
+        var height = Math.max(
+            scrollHeight.call(root),
+            offsetHeight.call(root),
+            pageBody ? scrollHeight.call(pageBody) : 0,
+            pageBody ? offsetHeight.call(pageBody) : 0
+        );
+        if (height !== lastHeight) {
+            lastHeight = height;
+            post('height', {height: height});
+        }
+    }
+    function watchHeight() {
+        reportHeight();
+        if (ResizeObserver) {
+            var observer = new ResizeObserver(reportHeight);
+            observer.observe(documentElement.call(doc));
+            if (body.call(doc)) {
+                observer.observe(body.call(doc));
+            }
+        }
+    }
+
     // After the page's own load handlers, which may lay the page out or reveal its content
     window.addEventListener('load', function () {
         setTimeout.call(window, function () {
@@ -193,6 +284,9 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
                     scripts: count('script', isScript),
                     failedScripts: count('script', isScript, true)
                 });
+                if (options.reportHeight) {
+                    watchHeight();
+                }
             }
         }, 0);
     });
@@ -229,21 +323,19 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     var XLINK = 'http://www.w3.org/1999/xlink';
     // An SVG link may give its address as xlink:href
     function linkHref(element) {
-        if (element.hasAttribute('href')) {
-            return element.getAttribute('href');
+        if (hasAttribute.call(element, 'href')) {
+            return getAttribute.call(element, 'href');
         }
-        return element.localName === 'a' ? element.getAttributeNS(XLINK, 'href') : null;
+        return nameOf(element) === 'a' ? getAttributeNS.call(element, XLINK, 'href') : null;
     }
     // Along the event's path rather than from its target, which is the shadow host for a click
     // inside a shadow root
     function eventPath(event) {
-        return event.composedPath().filter(function (node) {
-            return node.nodeType === 1;
-        });
+        return event.composedPath().filter(isElement);
     }
     function findLink(path) {
         for (var i = 0; i < path.length; i++) {
-            if ((path[i].localName === 'a' || path[i].localName === 'area') && linkHref(path[i]) !== null) {
+            if ((nameOf(path[i]) === 'a' || nameOf(path[i]) === 'area') && linkHref(path[i]) !== null) {
                 return path[i];
             }
         }
@@ -252,7 +344,7 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // Against the document's base, as the browser resolves it
     function linkUrl(link) {
         try {
-            return new URL(linkHref(link), document.baseURI);
+            return new URL(linkHref(link), baseURI.call(doc));
         } catch (e) {
             return null;
         }
@@ -261,22 +353,56 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // base. The sandbox stops the frame navigating anything above it, so those count as this
     // frame. An SVG link's own target isn't a string.
     function opensHere(link) {
-        var target = link.getAttribute('target');
+        var target = getAttribute.call(link, 'target');
         if (target === null) {
-            var base = document.querySelector('base[target]');
-            target = base ? base.getAttribute('target') : '';
+            var base = querySelector.call(doc, 'base[target]');
+            target = base ? getAttribute.call(base, 'target') : '';
         }
         target = target.toLowerCase();
         return !target || target === '_self' || target === '_top' || target === '_parent';
     }
+    function isMail(url) {
+        return Boolean(url && url.protocol === 'mailto:');
+    }
+    // A link to a place in the page by its own href, which the base would resolve to the site
+    function pageFragment(link) {
+        var match = /^[\\t\\n\\f\\r ]*#([\\s\\S]*?)[\\t\\n\\f\\r ]*$/.exec(linkHref(link));
+        return match ? match[1] : null;
+    }
+    // The element with the fragment as its id, or else a link with it as its name
+    function fragmentElement(id) {
+        return getElementById.call(doc, id) || Array.prototype.find.call(querySelectorAll.call(doc, 'a[name]'), function (anchor) {
+            return getAttribute.call(anchor, 'name') === id;
+        });
+    }
+    // As the browser finds it: as written, then decoded. An empty fragment, or \`top\` with no
+    // such element, is the top of the page.
+    function scrollToFragment(fragment) {
+        var decoded = fragment;
+        try {
+            decoded = decodeURIComponent(fragment);
+        } catch (e) {}
+        var element = fragment ? fragmentElement(fragment) || (decoded && fragmentElement(decoded)) : null;
+        if (!element && (!fragment || decoded.toLowerCase() === 'top')) {
+            element = documentElement.call(doc);
+        }
+        if (element) {
+            scrollIntoView.call(element, {behavior: 'smooth'});
+        }
+    }
+    // In the frame itself, which the mail app takes the address from, so no empty tab is left
+    function openMail(url) {
+        open.call(window, url.href, '_self');
+    }
+
     // Portal's triggers: an element marked for Portal, or a link to one of its routes on the page
     function isPortalTrigger(path, link) {
         if (path.some(function (element) {
-            return element.hasAttribute('data-portal');
+            return hasAttribute.call(element, 'data-portal');
         })) {
             return true;
         }
-        if (!link || link.localName !== 'a') {
+        if (!link || nameOf(link) !== 'a') {
             return false;
         }
         var url = linkUrl(link);
@@ -288,7 +414,8 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     window.addEventListener('click', function (event) {
         var path = eventPath(event);
         var link = findLink(path);
-        var portal = isPortalTrigger(path, link);
+        // Opened in a new tab, a link to Portal opens it on the site, as from an email
+        var portal = !options.linksInNewTab && isPortalTrigger(path, link);
         if (!link && !portal) {
             return;
         }
@@ -299,10 +426,22 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             event.stopImmediatePropagation();
             return;
         }
+        var url = linkUrl(link);
+        if (options.linksInNewTab) {
+            event.preventDefault();
+            var fragment = pageFragment(link);
+            if (fragment !== null) {
+                scrollToFragment(fragment);
+            } else if (isMail(url)) {
+                openMail(url);
+            } else if (url && /^https?:$/.test(url.protocol)) {
+                open.call(window, url.href, '_blank', 'noopener');
+            }
+            return;
+        }
         if (event.button !== 0 || !opensHere(link)) {
             return;
         }
-        var url = linkUrl(link);
         if (!url || !/^https?:$/.test(url.protocol)) {
             return;
         }
@@ -316,13 +455,8 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
             return;
         }
         if (withoutHash(url) === withoutHash(page)) {
-            var id = url.hash.slice(1);
-            try {
-                id = decodeURIComponent(id);
-            } catch (e) {}
-            var element = document.getElementById(id);
-            if (element) {
-                element.scrollIntoView({behavior: 'smooth'});
+            if (url.href.indexOf('#') !== -1) {
+                scrollToFragment(url.hash.slice(1));
             }
             return;
         }
@@ -333,10 +467,19 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
     // link instead, off the preview, so the helper opens the tab itself.
     window.addEventListener('auxclick', function (event) {
         var link = findLink(eventPath(event));
-        if (!options.interactive || event.button !== 1 || !link || !opensHere(link)) {
+        if (!options.interactive || event.button !== 1 || !link || (!options.linksInNewTab && !opensHere(link))) {
             return;
         }
         var url = linkUrl(link);
+        if (options.linksInNewTab && pageFragment(link) !== null) {
+            event.preventDefault();
+            return;
+        }
+        if (options.linksInNewTab && isMail(url)) {
+            event.preventDefault();
+            openMail(url);
+            return;
+        }
         if (!url || !/^https?:$/.test(url.protocol)) {
             return;
         }
@@ -349,10 +492,12 @@ const HELPER_SOURCE = `(function (adminOrigin, options) {
 export function preparePreviewDocument(html: string, options: PreviewOptions): string {
   // The page runs at the renderer's address, so its links and files resolve against a base. A
   // base of the page's own, wherever it sits, is resolved against the page's address, as it would
-  // be on the site.
-  const pageBase = new DOMParser()
-    .parseFromString(html, 'text/html')
-    .querySelector('base[href]')
+  // be on the site. Read in a template, whose contents load nothing, where a `<noscript>` and what's
+  // in it stay together. The frame reads a `<noscript>` as text, so a base in one isn't the page's.
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const pageBase = Array.from(template.content.querySelectorAll('base[href]'))
+    .find((base) => !base.closest('noscript'))
     ?.getAttribute('href');
   let baseUrl = options.pageUrl;
   if (pageBase) {
@@ -370,14 +515,29 @@ export function preparePreviewDocument(html: string, options: PreviewOptions): s
   const helperOptions = {
     pageUrl: options.pageUrl,
     interactive: Boolean(options.interactive),
+    linksInNewTab: Boolean(options.linksInNewTab),
+    withoutScripts: Boolean(options.withoutScripts),
+    reportHeight: Boolean(options.reportHeight),
     scrollY: scrollSchema.parse(options.scrollY ?? 0),
   };
+  // A policy applies to what comes after it, so it goes ahead of everything of the page's. A new
+  // nonce each time lets only this render's helper run. The policy doesn't stop a frame written
+  // into the page (`srcdoc`), so frames are hidden too, in the first layer, whose important rules
+  // come before any of the page's stylesheets.
+  const nonce = options.withoutScripts ? createNonce() : null;
   const added =
+    (nonce
+      ? `<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${nonce}'; object-src 'none'; frame-src 'none'">` +
+        '<style>@layer { iframe, object, embed { display: none !important; } }</style>'
+      : '') +
     `<base href="${escapeAttribute(baseUrl)}">` +
-    `<script>${HELPER_SOURCE}(${toScriptValue(options.adminOrigin)}, ${toScriptValue(helperOptions)});</script>` +
+    `<script${nonce ? ` nonce="${nonce}"` : ''}>${HELPER_SOURCE}(${toScriptValue(options.adminOrigin)}, ${toScriptValue(helperOptions)});</script>` +
     (options.interactive
       ? ''
-      : '<style>*, *::before, *::after { pointer-events: none !important; }</style>');
+      : '<style>*, *::before, *::after { pointer-events: none !important; }</style>') +
+    // The frame is as tall as the page, and a scrollbar would change the width its height
+    // follows from
+    (options.reportHeight ? '<style>html { overflow-y: hidden !important; }</style>' : '');
 
   // First in the head, so the first base with an href is Admin's and the helper runs before the
   // page's own scripts. Spliced into the page as it is, rather than parsed and written out again,
@@ -458,6 +618,10 @@ function insertionPoint(html: string): number {
     }
   }
   return at;
+}
+
+function createNonce(): string {
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 }
 
 function escapeAttribute(value: string): string {
@@ -563,6 +727,7 @@ function previewMessageSchema(siteUrl: string) {
       })
       .transform(withoutMark),
     z.object({ ...marked, type: z.literal('scroll'), y: scrollSchema }).transform(withoutMark),
+    z.object({ ...marked, type: z.literal('height'), height: heightSchema }).transform(withoutMark),
     z
       .object({
         ...marked,
