@@ -2,6 +2,7 @@
 export { authToken, fakeSetupStatus, plainText, signedOut } from './auth';
 export { fakeAnalyticsOverview } from './analytics';
 export { fakeLabelAutomations } from './label-automations';
+export { fakeSegmentAutomations } from './segment-automations';
 export {
   UNSPLASH_PICKED,
   editorReadLanded,
