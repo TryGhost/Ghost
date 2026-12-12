@@ -18,6 +18,10 @@ const stripPrefix = (prefix: RegExp) => (url: string) => url.replace(prefix, '')
 
 // Local services with their own proxies, which match on the path as the browser sent it
 const ANALYTICS_ROUTE = '^/\\.ghost/analytics/';
+// The path may follow a subdirectory, as on a site served under one
+const TELEMETRY_ROUTE = '^[^?]*/\\.ghost/telemetry/';
+// A host's gateway names the site it routes; a development site has one fixed name
+const TELEMETRY_SITE_ID = 'ghost-dev';
 const ACTIVITYPUB_ROUTES = [
   '^/\\.ghost/activitypub/',
   '^/\\.well-known/(webfinger|nodeinfo|atproto-did)',
@@ -37,6 +41,24 @@ export function ghostPicker(): (target?: string | string[]) => 1 | 2 | undefined
       return last;
     }
     return target === '1' ? 1 : target === '2' ? 2 : undefined;
+  };
+}
+
+/**
+ * The proxy entry that does for a local telemetry ingest service at `target` what a host's
+ * gateway does: the path loses its prefix, and the proxy names the site, whatever the browser
+ * sent. Without a target there's no entry, and the path goes to Ghost like any other.
+ */
+export function telemetryProxy(target?: string): Record<string, ProxyOptions> {
+  if (!target) {
+    return {};
+  }
+  return {
+    [TELEMETRY_ROUTE]: {
+      target: `http://${target}`,
+      rewrite: stripPrefix(/^[^?]*?\/\.ghost\/telemetry/),
+      headers: { 'x-ghost-site-id': TELEMETRY_SITE_ID },
+    },
   };
 }
 
@@ -69,6 +91,7 @@ export function ghostFrontDoorPlugin(
           rewrite: stripPrefix(/^\/\.ghost\/analytics/),
         };
       }
+      Object.assign(proxy, telemetryProxy(process.env.TELEMETRY_PROXY_TARGET));
       // The ActivityPub project's local service. Default matches the old Docker gateway.
       // Without a listener, answer 404 so Ghost treats the site as having no
       // ActivityPub service routed.
@@ -207,7 +230,7 @@ export function ghostFrontDoorPlugin(
 
       if (secondGhost) {
         const pickGhost = ghostPicker();
-        const serviceRoutes = [ANALYTICS_ROUTE, ...ACTIVITYPUB_ROUTES].map(
+        const serviceRoutes = [ANALYTICS_ROUTE, TELEMETRY_ROUTE, ...ACTIVITYPUB_ROUTES].map(
           (route) => new RegExp(route),
         );
         server.middlewares.use((req, res, next) => {
