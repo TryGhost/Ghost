@@ -1,7 +1,7 @@
 import KoenigComposerContext from '../context/KoenigComposerContext.jsx';
 import React from 'react';
 import {$createImageNode} from '../nodes/ImageNode.jsx';
-import {$createNodeSelection, $getNearestNodeFromDOMNode, $getNodeByKey, $setSelection} from 'lexical';
+import {$createNodeSelection, $getNearestNodeFromDOMNode, $getNodeByKey, $isRootNode, $setSelection} from 'lexical';
 import {$isKoenigCard} from '@tryghost/kg-default-nodes';
 import {DragDropHandler} from '../utils/draggable/DragDropHandler.jsx';
 import {createRoot} from 'react-dom/client';
@@ -13,6 +13,19 @@ import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
 function preventDefault(event) {
     event.preventDefault();
+}
+
+// Every top-level block is a drop target. From Lexical 0.50 the editor also
+// puts a zero-size <img data-lexical-decorator-boundary> outside a card that is
+// the first or last block, so browsers keep painting a selection that ends next
+// to it; that is no block.
+const BLOCK_SELECTOR = ':scope > :not([data-lexical-decorator-boundary])';
+
+// The top-level node a drop target element belongs to. Lexical resolves the
+// root element itself to the root node, which can't take a sibling.
+function $getDroppableNode(element) {
+    const node = element ? $getNearestNodeFromDOMNode(element) : null;
+    return node && !$isRootNode(node) ? node : null;
 }
 
 function useDragDropReorder(editor) {
@@ -92,7 +105,7 @@ function useDragDropReorder(editor) {
     });
 
     const getDropIndicatorPosition = React.useRef((draggableInfo, droppableElem, position) => {
-        const droppables = Array.from(editor.getRootElement().querySelectorAll(':scope > *'));
+        const droppables = Array.from(editor.getRootElement().querySelectorAll(BLOCK_SELECTOR));
         const droppableIndex = droppables.indexOf(droppableElem);
         const draggableIndex = droppables.indexOf(draggableInfo.element);
 
@@ -133,7 +146,7 @@ function useDragDropReorder(editor) {
             return false;
         }
 
-        const droppables = Array.from(editor.getRootElement().querySelectorAll(':scope > *'));
+        const droppables = Array.from(editor.getRootElement().querySelectorAll(BLOCK_SELECTOR));
         const draggableIndex = droppables.indexOf(draggableInfo.element);
 
         if (isCardDropAllowed(draggableIndex, draggableInfo.insertIndex)) {
@@ -144,12 +157,14 @@ function useDragDropReorder(editor) {
                 if (draggableInfo.type === 'card') {
                     const draggedNode = $getNodeByKey(draggableInfo.nodeKey);
 
-                    if (draggableInfo.insertIndex >= droppables.length) {
-                        // drop at end of document
-                        const targetNode = $getNearestNodeFromDOMNode(droppables[droppables.length - 1]);
+                    const dropAtEnd = draggableInfo.insertIndex >= droppables.length;
+                    const targetNode = $getDroppableNode(droppables[dropAtEnd ? droppables.length - 1 : draggableInfo.insertIndex]);
+                    if (!targetNode || !draggedNode) {
+                        return;
+                    }
+                    if (dropAtEnd) {
                         targetNode.insertAfter(draggedNode);
                     } else {
-                        const targetNode = $getNearestNodeFromDOMNode(droppables[draggableInfo.insertIndex]);
                         targetNode.insertBefore(draggedNode);
                     }
 
@@ -166,7 +181,10 @@ function useDragDropReorder(editor) {
 
                 // insert new image node on image drops
                 if (draggableInfo.type === 'image') {
-                    const targetNode = $getNearestNodeFromDOMNode(droppables[draggableInfo.insertIndex]);
+                    const targetNode = $getDroppableNode(droppables[draggableInfo.insertIndex]);
+                    if (!targetNode) {
+                        return;
+                    }
                     const imageNode = $createImageNode(draggableInfo.dataset);
                     targetNode.insertBefore(imageNode);
 
@@ -205,7 +223,7 @@ function useDragDropReorder(editor) {
 
         cardContainer.current = koenig.dragDropHandler.registerContainer(editor.getRootElement(), {
             draggableSelector: ':scope > div', // cards
-            droppableSelector: ':scope > *', // all block elements
+            droppableSelector: BLOCK_SELECTOR,
             onDragStart: onDragStart.current,
             onDragEnd: onDragEnd.current,
             getDraggableInfo: getDraggableInfo.current,

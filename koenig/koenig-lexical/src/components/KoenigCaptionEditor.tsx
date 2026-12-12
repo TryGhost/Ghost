@@ -1,8 +1,8 @@
 import CardContext from '../context/CardContext.jsx';
-import React, {useCallback, useContext} from 'react';
-import {BLUR_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, FOCUS_COMMAND, KEY_ARROW_DOWN_COMMAND, KEY_ARROW_UP_COMMAND, KEY_ENTER_COMMAND} from 'lexical';
+import React, {useContext} from 'react';
+import {BLUR_COMMAND, COMMAND_PRIORITY_HIGH, COMMAND_PRIORITY_LOW, FOCUS_COMMAND, KEY_ARROW_DOWN_COMMAND, KEY_ARROW_UP_COMMAND, KEY_DOWN_COMMAND, KEY_ENTER_COMMAND, isHTMLElement} from 'lexical';
 import {EmojiPickerPlugin} from '../plugins/EmojiPickerPlugin.jsx';
-import {KoenigComposableEditor, KoenigNestedComposer, MINIMAL_NODES, MINIMAL_TRANSFORMERS, RestrictContentPlugin} from '../index.js';
+import {KoenigComposableEditor, KoenigNestedComposer, MINIMAL_TRANSFORMERS, RestrictContentPlugin} from '../index.js';
 import {mergeRegister} from '@lexical/utils';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
@@ -18,35 +18,34 @@ function CaptionPlugin({parentEditor}) {
     const [editor] = useLexicalComposerContext();
     const {setCaptionHasFocus, captionHasFocus, nodeKey, isSelected} = useContext(CardContext);
 
-    // focus on caption editor when something is typed while card is selected
-    const handleKeyDown = useCallback((event) => {
-        // don't focus caption input if card is not selected
-        if (!isSelected) {
-            return;
-        }
-
-        // don't focus caption input if any other input or textarea is focused
-        if (event.target.matches('input, textarea')) {
-            return;
-        }
-
-        // don't focus caption input if an editable element outside the editor containing this card is focused
-        if (event.target.isContentEditable && !parentEditor.getRootElement()?.contains(event.target)) {
-            return;
-        }
-
-        // only if key is printable key, focus on editor
-        if (!captionHasFocus && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-            editor.focus();
-        }
-    }, [editor, parentEditor, captionHasFocus, isSelected]);
-
+    // Typing while the card is selected types into the caption. This runs in
+    // the main editor before Lexical, which from 0.54 types into a new paragraph
+    // after a selected card. Moving focus during keydown sends the key's text to
+    // the caption.
     React.useEffect(() => {
-        document.addEventListener('keydown', handleKeyDown);
-        return () => {
-            document.removeEventListener('keydown', handleKeyDown);
-        };
-    }, [handleKeyDown, editor]);
+        return parentEditor.registerCommand(
+            KEY_DOWN_COMMAND,
+            (event, dispatchingEditor) => {
+                // key presses in card editors, this caption's included, reach the main editor too
+                if (dispatchingEditor !== parentEditor || !isSelected || captionHasFocus) {
+                    return false;
+                }
+
+                if (isHTMLElement(event.target) && event.target.matches('input, textarea')) {
+                    return false;
+                }
+
+                // only printable keys
+                if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) {
+                    return false;
+                }
+
+                editor.focus();
+                return true;
+            },
+            COMMAND_PRIORITY_HIGH
+        );
+    }, [editor, parentEditor, captionHasFocus, isSelected]);
 
     // handle focus/blur and enter key commands
     React.useEffect(
@@ -71,12 +70,6 @@ function CaptionPlugin({parentEditor}) {
                 editor.registerCommand(
                     KEY_ENTER_COMMAND,
                     (event) => {
-                        // TODO: find a more elegant way to handle this
-                        // intercept enter commands when interacting with the typeahead menu (same command priority)
-                        if (document.querySelector(`#typeahead-menu`)) {
-                            return false;
-                        }
-
                         // Lexical dispatches Enter without an event when an IME composition ends in a newline
                         if (!event) {
                             return false;
@@ -101,10 +94,6 @@ function CaptionPlugin({parentEditor}) {
                 editor.registerCommand(
                     KEY_ARROW_DOWN_COMMAND,
                     (event) => {
-                        // TODO: wait for new lexical version, see https://github.com/facebook/lexical/commit/df2a50bc88e0778af26e109502cfcfb9cbe245d5
-                        if (document.querySelector(`#typeahead-menu`)) {
-                            return false;
-                        }
                         // handle moving focus at the parent editor level (select next card)
                         event._fromCaptionEditor = true;
                         editor._parentEditor.dispatchCommand(KEY_ARROW_DOWN_COMMAND, event);
@@ -115,10 +104,6 @@ function CaptionPlugin({parentEditor}) {
                 editor.registerCommand(
                     KEY_ARROW_UP_COMMAND,
                     (event) => {
-                        // TODO: wait for new lexical version, see https://github.com/facebook/lexical/commit/df2a50bc88e0778af26e109502cfcfb9cbe245d5
-                        if (document.querySelector(`#typeahead-menu`)) {
-                            return false;
-                        }
                         // handle moving focus at the parent editor level (select next card)
                         event._fromCaptionEditor = true;
                         editor._parentEditor.dispatchCommand(KEY_ARROW_UP_COMMAND, event);
@@ -140,7 +125,6 @@ const KoenigCaptionEditor = ({paragraphs = 1, captionEditor, captionEditorInitia
         <KoenigNestedComposer
             initialEditor={captionEditor}
             initialEditorState={captionEditorInitialState}
-            initialNodes={MINIMAL_NODES}
         >
             <KoenigComposableEditor
                 className={className}

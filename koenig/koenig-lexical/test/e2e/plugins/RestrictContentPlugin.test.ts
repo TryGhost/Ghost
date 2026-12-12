@@ -20,7 +20,7 @@ test.describe('Restrict Content Plugin', async function () {
         await page.keyboard.type('Hello World');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
         `);
     });
 
@@ -33,7 +33,7 @@ test.describe('Restrict Content Plugin', async function () {
         await page.keyboard.press('Enter');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
         `);
     });
 
@@ -45,7 +45,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteText(page, 'Hello world \n Hello world');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello world Hello world</span></p>
+            <p><span data-lexical-text="true">Hello world Hello world</span></p>
         `);
     });
 
@@ -57,7 +57,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteHtml(page, html`<p>Hello world</p><p>Hello world</p>`);
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello world</span></p>
+            <p><span data-lexical-text="true">Hello world</span></p>
         `);
     });
 
@@ -71,7 +71,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteLexical(page, JSON.stringify(content));
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">This is the first line</span></p>
+            <p><span data-lexical-text="true">This is the first line</span></p>
         `);
     });
 
@@ -89,9 +89,9 @@ test.describe('Restrict Content Plugin', async function () {
         await page.keyboard.type('Hello World');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
-            <p dir="ltr"><span data-lexical-text="true">Hello WorldHello World</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">Hello WorldHello World</span></p>
         `);
     });
 
@@ -102,7 +102,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteHtml(page, '<p><strong>Hello World</strong></p><p>Extra</p>');
 
         await assertHTML(page, html`
-            <p dir="ltr"><strong data-lexical-text="true">Hello World</strong></p>
+            <p><strong data-lexical-text="true">Hello World</strong></p>
         `);
     });
 
@@ -113,7 +113,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteHtml(page, '<ul><li><strong>Hello World</strong></li><li>Extra</li></ul>');
 
         await assertHTML(page, html`
-            <p dir="ltr"><strong data-lexical-text="true">Hello World</strong></p>
+            <p><strong data-lexical-text="true">Hello World</strong></p>
         `);
     });
 
@@ -124,7 +124,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteHtml(page, '<h1><em>Hello World</em></h1>');
 
         await assertHTML(page, html`
-            <p dir="ltr"><em data-lexical-text="true">Hello World</em></p>
+            <p><em data-lexical-text="true">Hello World</em></p>
         `);
     });
 
@@ -138,7 +138,7 @@ test.describe('Restrict Content Plugin', async function () {
         await pasteHtml(page, '<p>Hello World</p><p>Extra</p>');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
         `);
     });
 });

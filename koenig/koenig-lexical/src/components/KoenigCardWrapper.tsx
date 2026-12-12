@@ -98,22 +98,25 @@ const KoenigCardWrapper = ({nodeKey, width, wrapperStyle, IndicatorIcon, childre
             // preventing the click behaviour of other React components inside the card
             editor.registerCommand(
                 CLICK_COMMAND,
-                (event) => {
+                (event, dispatchingEditor) => {
                     if (!skipClick.current && containerRef.current.contains(event.target)) {
+                        // a click in one of the card's own editors, such as its caption,
+                        // selects the card and leaves the click to that editor
+                        if (dispatchingEditor !== editor) {
+                            if (!isSelected) {
+                                editor.dispatchCommand(SELECT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: false});
+                            }
+                            return false;
+                        }
+
                         const cardNode = $getNodeByKey(nodeKey);
-                        const clickedDifferentEditor = !cardNode;
                         const clickedToolbar = event.target.closest('[data-kg-allow-clickthrough="false"]');
                         const clickedSettingsPanel = event.target.closest('[data-kg-settings-panel]');
 
                         if (isSelected && ($isKoenigCard(cardNode) && cardNode.hasEditMode() && !isEditing && !clickedToolbar && !clickedSettingsPanel)) {
-                            editor.dispatchCommand(EDIT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: !clickedDifferentEditor});
+                            editor.dispatchCommand(EDIT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: true});
                         } else if (!isSelected) {
-                            editor.dispatchCommand(SELECT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: !clickedDifferentEditor});
-                        }
-
-                        if (clickedDifferentEditor) {
-                            // click is in a different editor
-                            return;
+                            editor.dispatchCommand(SELECT_CARD_COMMAND, {cardKey: nodeKey, focusEditor: true});
                         }
 
                         return true;

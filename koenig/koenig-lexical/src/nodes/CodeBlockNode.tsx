@@ -1,11 +1,10 @@
 import CodeBlockIcon from '../assets/icons/kg-card-type-gen-embed.svg?react';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {CodeBlockNode as BaseCodeBlockNode} from '@tryghost/kg-default-nodes';
 import {CodeBlockNodeComponent} from './CodeBlockNodeComponent';
 import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_CODE_BLOCK_COMMAND = createCommand();
 
@@ -55,11 +54,9 @@ export class CodeBlockNode extends BaseCodeBlockNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__captionEditor) {
-            this.__captionEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__captionEditor, null);
-                const cleanedHtml = cleanBasicHtml(html);
-                json.caption = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__captionEditor);
+            const cleanedHtml = cleanBasicHtml(html);
+            json.caption = cleanedHtml;
         }
 
         return json;

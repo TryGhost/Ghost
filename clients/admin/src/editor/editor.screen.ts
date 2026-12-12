@@ -133,8 +133,8 @@ export const editorScreen = {
   root: () => page.getByTestId(postEditor),
   titleInput: () => page.getByTestId(editorTitleInput),
   excerptInput: () => page.getByTestId(editorExcerptInput),
-  /** The primary Koenig content editable. */
-  body: () => page.getByTestId(editorBody).getByRole('textbox'),
+  /** The primary Koenig content editable, found while read-only too. */
+  body: () => page.getByTestId(editorBody).getByLexicalRoot(),
   /** The placeholder Koenig shows in an empty body. */
   bodyPlaceholder: (postType: 'post' | 'page' = 'post') =>
     page.getByTestId(editorBody).getByText(`Begin writing your ${postType}...`, { exact: true }),

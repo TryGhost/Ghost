@@ -54,7 +54,7 @@ test.describe('Title behaviour (ExternalControlPlugin)', async () => {
                 // extra paragraph inserted
                 await assertHTML(page, html`
                     <p><br /></p>
-                    <p dir="ltr"><span data-lexical-text="true">Populated editor</span></p>
+                    <p><span data-lexical-text="true">Populated editor</span></p>
                 `);
             });
         });
@@ -187,7 +187,7 @@ test.describe('Title behaviour (ExternalControlPlugin)', async () => {
                     <div data-lexical-decorator="true" contenteditable="false">
                        <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"><hr /></div>
                     </div>
-                    <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+                    <p><span data-lexical-text="true">Testing</span></p>
                     <p><br /></p>
                 `);
             });

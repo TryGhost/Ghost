@@ -134,6 +134,7 @@ catalog:
   '@types/jsonwebtoken': 9.0.10
   '@types/node': 22.20.7
   '@types/picomatch': 4.0.3
+  '@types/proper-lockfile': 4.1.4
   '@types/react': 18.3.32
   '@types/react-dom': 18.3.7
   '@types/sanitize-html': 2.16.2
@@ -199,6 +200,21 @@ catalog:
   juice: 11.1.1
   knex: 3.3.0
   knex-migrator: 6.5.1
+  # Lexical needs every lexical and @lexical/* package at the same version, so
+  # bump this group together.
+  lexical: 0.54.0
+  '@lexical/clipboard': 0.54.0
+  '@lexical/extension': 0.54.0
+  '@lexical/headless': 0.54.0
+  '@lexical/html': 0.54.0
+  '@lexical/link': 0.54.0
+  '@lexical/list': 0.54.0
+  '@lexical/markdown': 0.54.0
+  '@lexical/react': 0.54.0
+  '@lexical/rich-text': 0.54.0
+  '@lexical/selection': 0.54.0
+  '@lexical/text': 0.54.0
+  '@lexical/utils': 0.54.0
   libphonenumber-js: 1.13.18
   lodash: 4.18.1
   lru-cache: 11.5.4
@@ -217,6 +233,7 @@ catalog:
   postcss: 8.5.34
   preact: ^10.29.2
   prettier: 3.10.2
+  proper-lockfile: 4.1.2
   qs: 6.17.1
   react: 18.3.1
   react-day-picker: 9.14.0
@@ -329,6 +346,11 @@ overrides:
   '@tryghost/kg-default-cards': 'workspace:*'
   # GHSA-7cfw-w2rf-f3jc; mg-utils still asks for 5.12.0
   '@tryghost/mg-utils>fast-xml-parser': '^5.12.1'
+  # @lexical/headless only imports happy-dom from its `/dom` entry, which Koenig
+  # doesn't use. Without this, happy-dom ships with Ghost, and vitest resolves it
+  # as an optional peer, which splits vitest into two copies and breaks the
+  # browser command types Admin's acceptance tests declare
+  '@lexical/headless>happy-dom': '-'
   # consolidate 0.15 pulls in a bunch of legacy dependencies that ultimately
   # make their way into the Ghost docker image, forcing a 1.x upgrade trims
   # the final dependency list
@@ -369,19 +391,11 @@ packageExtensions:
   '@doist/react-interpolate@^2.2.1':
     dependencies:
       '@babel/runtime': ^7.26.10
-  '@lexical/yjs@0.13.1':
-    dependencies:
-      '@lexical/selection': 0.13.1
-  '@lexical/react@0.13.1':
-    dependencies:
-      '@lexical/html': 0.13.1
+  '@lexical/react@0.54.0':
     peerDependencies:
       '@types/react': '*'
-      yjs: '*'
     peerDependenciesMeta:
       '@types/react':
-        optional: true
-      yjs:
         optional: true
   'react-slider@^2.0.6':
     dependencies:
@@ -510,19 +524,6 @@ patchedDependencies:
   # and note juice 12+ is ESM, so a major bump also needs the `require('juice')`
   # call sites updated. The malformed CSS email tests cover all three crashes.
   juice@11.1.1: patches/juice@11.1.1.patch
-  # Lexical sets a flag on a mouse press on text and takes the next
-  # selectionchange as that press's, even over a selected card. A press that
-  # leaves the caret where it was fires none, so the flag stayed set, and a
-  # caret no press made then replaced a card's selection: Chromium puts one at
-  # the start of a focused editor that has no DOM selection. The patch clears
-  # the flag when the press is released or cancelled, or a card is pressed, in
-  # both the dev and the minified build. A release over a node selection is
-  # handled as the press's selectionchange, which may still be on its way.
-  # Lexical's main branch ends a press itself, so check whether the patch is
-  # still needed when Lexical is bumped, and re-create it with
-  # `pnpm patch lexical@<version>` if so. Koenig's "after a click that did not
-  # move the cursor" card behaviour tests cover it.
-  lexical@0.13.1: patches/lexical@0.13.1.patch
   # zod ships separate ESM and CJS builds, so Core's require() and the ESM
   # workspace packages' import loaded both (~3.6MB heap). The patch points every
   # export at the ESM build, which require() loads natively. Re-create it with

@@ -41,12 +41,17 @@ describe('Utils: sanitize-html', () => {
         expect(sanitizedHtml).toEqual('<a href="blob:https://example.com/123">link</a>');
     });
 
+    it('allows mailto URLs', function () {
+        const sanitizedHtml = sanitizeHtml('<a href="mailto:hello@example.com">hello@example.com</a>');
+        expect(sanitizedHtml).toEqual('<a href="mailto:hello@example.com">hello@example.com</a>');
+    });
+
     it.each([
         'ftp://example.com',
         'javascript:alert(1)',
-        'mailto:hello@example.com',
+        'javascript:alert("mailto:")',
         'data:text/plain,hello'
-    ])('disallows non-http protocols: %s', (href) => {
+    ])('disallows other protocols: %s', (href) => {
         const sanitizedHtml = sanitizeHtml(`<a href="${href}">link</a>`);
         expect(sanitizedHtml).toEqual('<a>link</a>');
     });

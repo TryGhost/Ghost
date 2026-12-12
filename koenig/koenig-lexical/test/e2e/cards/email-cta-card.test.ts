@@ -1,4 +1,4 @@
-import {assertHTML, createSnippet, focusEditor, html, initialize, isMac} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, createSnippet, fixmeInFirefox, focusEditor, html, initialize, isMac} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 async function insertEmailCard(page) {
@@ -74,8 +74,8 @@ test.describe('Email card', async () => {
                         <div>Hidden on website and paid newsletter</div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                    <p dir="ltr"><span data-lexical-text="true">Hello</span></p>
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                    <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
                         </div>
@@ -119,8 +119,8 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                    <p dir="ltr"><span data-lexical-text="true">Hello</span></p>
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                    <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
                         </div>
@@ -166,8 +166,8 @@ test.describe('Email card', async () => {
                         <div
                             class="koenig-lexical kg-inherit-styles w-full bg-transparent whitespace-normal font-body text-body text-grey-900 dark:text-grey-200 text-center mx-auto [&amp;:has(.placeholder)]:w-fit [&amp;:has(.placeholder)]:text-left">
                             <div data-kg="editor">
-                                <div class="kg-prose" contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                    <p dir="ltr"><span data-lexical-text="true">Hello</span></p>
+                                <div class="kg-prose" contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                    <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
                         </div>
@@ -212,8 +212,8 @@ test.describe('Email card', async () => {
                         <div>Hidden on website and paid newsletter</div>
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                    <p dir="ltr"><span data-lexical-text="true">Hello</span></p>
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                    <p><span data-lexical-text="true">Hello</span></p>
                                 </div>
                             </div>
                         </div>
@@ -404,6 +404,7 @@ test.describe('Email card', async () => {
     });
 
     test('renders in display mode when unfocused', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -419,6 +420,7 @@ test.describe('Email card', async () => {
     });
 
     test('renders an action toolbar', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -437,6 +439,7 @@ test.describe('Email card', async () => {
     });
 
     test('is removed when left empty', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.arrowsLeaveCardEditor);
         await focusEditor(page);
         await insertEmailCard(page);
 
@@ -537,8 +540,8 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                    <p dir="ltr">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                    <p>
                                         <span data-lexical-text="true">testing </span>
                                         <code spellcheck="false" data-lexical-text="true">
                                             <span>{this}</span>
@@ -572,8 +575,8 @@ test.describe('Email card', async () => {
                         <hr />
                         <div>
                             <div data-kg="editor">
-                                <div contenteditable="false" role="textbox" spellcheck="true" data-lexical-editor="true" aria-autocomplete="none" aria-readonly="true">
-                                    <p dir="ltr">
+                                <div contenteditable="false" spellcheck="true" data-lexical-editor="true" tabindex="-1">
+                                    <p>
                                         <span data-lexical-text="true">testing {this</span>
                                     </p>
                                 </div>

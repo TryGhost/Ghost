@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { koenigFileUploadTypes } from '@tryghost/admin-x-framework/hooks';
 import { KoenigComposer, KoenigEditor } from '@tryghost/koenig-lexical';
 import { OLD_SCHEMA_CORPUS } from '@/editor/engine/__fixtures__';
-import { stripDirection, type LexicalDocument } from '@/editor/engine/lexical-compare';
+import { stripInferredFields, type LexicalDocument } from '@/editor/engine/lexical-compare';
 
 interface EditorApi {
   editorInstance: {
@@ -60,8 +60,9 @@ async function loadThroughKoenig(before: LexicalDocument): Promise<LexicalDocume
   return editorInstance.getEditorState().toJSON();
 }
 
-// `direction` is inferred by the reconciler and differs between jsdom, a real
-// browser, and a headless parse; the comparator strips it, so this does too.
+// `direction`, `textFormat` and `textStyle` are inferred by the reconciler and
+// differ between jsdom, a real browser, and a headless parse; the comparator
+// strips them, so this does too.
 describe('old-schema corpus freshness', () => {
   afterEach(cleanup);
 
@@ -70,7 +71,7 @@ describe('old-schema corpus freshness', () => {
     async ({ before, after }) => {
       const loaded = await loadThroughKoenig(before);
 
-      expect(stripDirection(loaded.root)).toEqual(stripDirection(after.root));
+      expect(stripInferredFields(loaded.root)).toEqual(stripInferredFields(after.root));
     },
   );
 });

@@ -27,7 +27,7 @@ test.describe('Koening Editor with basic nodes', async function () {
         await page.keyboard.type('Hello World');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
         `);
     });
 
@@ -39,8 +39,8 @@ test.describe('Koening Editor with basic nodes', async function () {
         await page.keyboard.type('This is second para');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
-            <p dir="ltr"><span data-lexical-text="true">This is second para</span></p>
+            <p><span data-lexical-text="true">Hello World</span></p>
+            <p><span data-lexical-text="true">This is second para</span></p>
         `);
     });
 
@@ -61,7 +61,7 @@ test.describe('Koening Editor with basic nodes', async function () {
         await page.keyboard.type('```javascript ');
 
         await assertHTML(page, html`
-            <p dir="ltr"><span data-lexical-text="true">\`\`\`javascript </span></p>
+            <p><span data-lexical-text="true">\`\`\`javascript </span></p>
         `);
     });
 

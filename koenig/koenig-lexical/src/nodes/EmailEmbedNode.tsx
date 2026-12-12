@@ -9,4 +9,4 @@ export class EmailEmbedNode extends EmbedNode {
 
 export const emailEmbedNodeReplacement = {replace: EmbedNode, with: (node) => {
     return new EmailEmbedNode(node.exportJSON());
-}};
+}, withKlass: EmailEmbedNode};

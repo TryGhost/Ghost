@@ -122,9 +122,11 @@ function DragDropPastePlugin() {
                 return;
             }
 
-            // handle image drop from a browser window
+            // handle text and images dropped from another window or app. Drag over
+            // is cancelled above, so the browser inserts nothing itself
             const html = event.dataTransfer.getData('text/html');
-            if (html) {
+            const text = event.dataTransfer.getData('text/plain');
+            if (html || text) {
                 event.preventDefault();
 
                 editor.update(() => {
@@ -153,13 +155,12 @@ function DragDropPastePlugin() {
     React.useEffect(() => {
         return editor.registerCommand(
             DRAG_DROP_PASTE,
-            async (files) => {
-                try {
-                    editor.focus();
-                    return await handleFileUpload(files);
-                } catch (error) {
+            (files) => {
+                editor.focus();
+                handleFileUpload(files).catch((error) => {
                     console.error(error);
-                }
+                });
+                return true;
             },
             COMMAND_PRIORITY_LOW
         );

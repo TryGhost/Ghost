@@ -1,4 +1,5 @@
 import KoenigComposerContext from '../context/KoenigComposerContext';
+import NestedEditorSelectionPlugin from '../plugins/NestedEditorSelectionPlugin';
 import React from 'react';
 import SelectionWordCountPlugin from '../plugins/SelectionWordCountPlugin';
 import WordCountPlugin from '../plugins/WordCountPlugin';
@@ -6,16 +7,16 @@ import {CollaborationPlugin} from '@lexical/react/LexicalCollaborationPlugin';
 import {LexicalNestedComposer} from '@lexical/react/LexicalNestedComposer';
 import {useCollaborationContext} from '@lexical/react/LexicalCollaborationContext';
 
-const KoenigNestedComposer = ({initialEditor, initialEditorState, initialNodes, initialTheme, skipCollabChecks, children} = {}) => {
+const KoenigNestedComposer = ({initialEditor, initialEditorState, initialTheme, skipCollabChecks, skipEditableListener, children} = {}) => {
     const {isCollabActive} = useCollaborationContext();
     const {createWebsocketProvider, onWordCountChangeRef, onSelectionWordCountChangeRef} = React.useContext(KoenigComposerContext);
 
     return (
         <LexicalNestedComposer
             initialEditor={initialEditor}
-            initialNodes={initialNodes}
             initialTheme={initialTheme}
             skipCollabChecks={skipCollabChecks}
+            skipEditableListener={skipEditableListener}
         >
             {isCollabActive ? (
                 <CollaborationPlugin
@@ -25,6 +26,7 @@ const KoenigNestedComposer = ({initialEditor, initialEditorState, initialNodes, 
                     shouldBootstrap={true}
                 />
             ) : null }
+            <NestedEditorSelectionPlugin />
             {onWordCountChangeRef?.current ? (
                 <WordCountPlugin onChange={onWordCountChangeRef.current} />
             ) : null}

@@ -576,8 +576,9 @@ export class DragDropHandler {
             }
 
             // marginTop of the first element affects the offset of the
-            // children so it needs to be taken into account
-            const firstElement = (topElement || bottomElement)!.parentElement!.children[0] as HTMLElement;
+            // children so it needs to be taken into account; Lexical's zero-size
+            // anchor before a card that starts the document isn't an element of it
+            const firstElement = (topElement || bottomElement)!.parentElement!.querySelector(':scope > :not([data-lexical-decorator-boundary])') as HTMLElement;
             const firstElementStyles = getComputedStyle(firstElement);
             const firstTopMargin = parseInt(firstElementStyles.marginTop);
 

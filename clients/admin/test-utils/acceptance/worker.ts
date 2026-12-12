@@ -399,6 +399,27 @@ export function fakeEndpoint(
   };
 }
 
+// A 1×1 transparent GIF.
+const PIXEL_GIF = Uint8Array.from(
+  atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'),
+  (char) => char.charCodeAt(0),
+);
+
+/**
+ * Serves a one-pixel image at an absolute URL for the current test, readable
+ * across origins, so a card that measures its image (the header card's
+ * average colour) loads it instead of failing.
+ */
+export function fakeImage(url: string): void {
+  runningWorker().use(
+    http.get(url, () =>
+      HttpResponse.arrayBuffer(PIXEL_GIF.buffer, {
+        headers: { 'Content-Type': 'image/gif', 'Access-Control-Allow-Origin': '*' },
+      }),
+    ),
+  );
+}
+
 export interface CapturedEndpointRequest {
   url: string;
   /** Parsed JSON, multipart fields, or plain text; undefined when there is no body. */

@@ -13,15 +13,14 @@ import clsx from 'clsx';
 import trackEvent from '../../../../../utils/analytics';
 import {Button} from '../../../Button';
 import {ButtonGroupSetting, ColorPickerSetting, InputSetting, InputUrlSetting, MediaUploadSetting, SettingsPanel, ToggleSetting} from '../../../SettingsPanel';
-import {Color, textColorForBackgroundColor} from '@tryghost/color-utils';
-import {FastAverageColor} from 'fast-average-color';
 import {IconButton} from '../../../IconButton';
 import {MediaUploader} from '../../../MediaUploader';
 import {ReadOnlyOverlay} from '../../../ReadOnlyOverlay';
 import {Tooltip} from '../../../Tooltip';
 import {getAccentColor} from '../../../../../utils/getAccentColor';
 import {isEditorEmpty} from '../../../../../utils/isEditorEmpty';
-import {useEffect, useState} from 'react';
+import {matchingTextColor} from '../../../../../utils/matchingTextColor';
+import {useState} from 'react';
 // Header Card Version 2
 export function HeaderCard({alignment,
     visibilitySettings = null,
@@ -66,51 +65,6 @@ export function HeaderCard({alignment,
     setFileInputRef}) {
     const [backgroundColorPickerExpanded, setBackgroundColorPickerExpanded] = useState(false);
     const [buttonColorPickerExpanded, setButtonColorPickerExpanded] = useState(false);
-
-    const matchingTextColor = (color) => {
-        return color === 'transparent' ? '' : textColorForBackgroundColor(hexColorValue(color)).hex();
-    };
-
-    /**
-     * Convert a semi transparent color to a fully opaque color by merging it with a white background
-     */
-    const mergeWhiteColor = ({r, g, b, a}) => {
-        const aPercentage = a / 255;
-
-        return Color({
-            r: r * aPercentage + 255 * (1 - aPercentage),
-            g: g * aPercentage + 255 * (1 - aPercentage),
-            b: b * aPercentage + 255 * (1 - aPercentage)
-        }).hex();
-    };
-
-    useEffect(() => {
-        if (backgroundImageSrc && layout !== 'split') {
-            new FastAverageColor().getColorAsync(backgroundImageSrc, {defaultColor: [255, 255, 255, 255]}).then((color) => {
-                // If we uploaded a transparent image, the average color will be semi transparent, we need to merge it with white
-                // Merge white color to the color
-                const correctedHex = mergeWhiteColor({
-                    r: color.value[0],
-                    g: color.value[1],
-                    b: color.value[2],
-                    a: color.value[3]
-                });
-                handleTextColor(matchingTextColor(correctedHex));
-            });
-        }
-        // This is only needed when the background image or layout is changed
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [backgroundImageSrc, layout === 'split']);
-
-    useEffect(() => {
-        if (backgroundColor && layout === 'split') {
-            // Make sure the text color matches the background color
-            // It might be different if an image was uploaded in a non-split layout
-            handleBackgroundColor(backgroundColor, matchingTextColor(backgroundColor));
-        }
-        // This is only needed when the layout is changed
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [layout === 'split']);
 
     const layoutChildren = [
         {
@@ -458,7 +412,6 @@ export function HeaderCard({alignment,
                             hiddenFormats={['bold']}
                             initialEditor={headerTextEditor}
                             initialEditorState={headerTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!font-bold !leading-[1.1] !tracking-tight opacity-50',
                                 (alignment === 'center') && 'text-center',
@@ -486,7 +439,6 @@ export function HeaderCard({alignment,
                             hasSettingsPanel={true}
                             initialEditor={subheaderTextEditor}
                             initialEditorState={subheaderTextEditorInitialState}
-                            nodes="minimal"
                             placeholderClassName={clsx(
                                 '!font-medium !leading-snug !tracking-tight opacity-60',
                                 (alignment === 'center') && 'text-center',

@@ -1,14 +1,13 @@
 import GIFIcon from '../assets/icons/kg-card-type-gif.svg?react';
 import ImageCardIcon from '../assets/icons/kg-card-type-image.svg?react';
 import UnsplashIcon from '../assets/icons/kg-card-type-unsplash.svg?react';
-import {$generateHtmlFromNodes} from '@lexical/html';
 import {ImageNode as BaseImageNode, normalizeCardWidth} from '@tryghost/kg-default-nodes';
 import {ImageNodeComponent} from './ImageNodeComponent';
 import {KoenigCardWrapper, MINIMAL_NODES} from '../index.js';
 import {OPEN_GIF_SELECTOR_COMMAND, OPEN_UNSPLASH_SELECTOR_COMMAND} from '../plugins/KoenigSelectorPlugin.jsx';
 import {cleanBasicHtml} from '@tryghost/kg-clean-basic-html';
 import {createCommand} from 'lexical';
-import {populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
+import {generateNestedEditorHtml, populateNestedEditor, setupNestedEditor} from '../utils/nested-editors';
 
 export const INSERT_IMAGE_COMMAND = createCommand();
 
@@ -130,11 +129,9 @@ export class ImageNode extends BaseImageNode {
         // convert nested editor instances back into HTML because their content may not
         // be automatically updated when the nested editor changes
         if (this.__captionEditor) {
-            this.__captionEditor.getEditorState().read(() => {
-                const html = $generateHtmlFromNodes(this.__captionEditor, null);
-                const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true});
-                json.caption = cleanedHtml;
-            });
+            const html = generateNestedEditorHtml(this.__captionEditor);
+            const cleanedHtml = cleanBasicHtml(html, {firstChildInnerContent: true});
+            json.caption = cleanedHtml;
         }
 
         return json;

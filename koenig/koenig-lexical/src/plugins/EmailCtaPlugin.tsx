@@ -16,7 +16,7 @@ export const EmailCtaPlugin = () => {
         return mergeRegister(
             editor.registerCommand(
                 INSERT_EMAIL_CTA_COMMAND,
-                async (dataset) => {
+                (dataset) => {
                     const cardNode = $createEmailCtaNode(dataset);
                     editor.dispatchCommand(INSERT_CARD_COMMAND, {cardNode, openInEditMode: true});
 

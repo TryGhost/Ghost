@@ -5,7 +5,6 @@ import { registerMergeListNodesTransform } from './transforms/merge-list-nodes.j
 import { mergeRegister } from '@lexical/utils';
 import { $createParagraphNode, ParagraphNode } from 'lexical';
 import { $createHeadingNode, $createQuoteNode, HeadingNode, QuoteNode } from '@lexical/rich-text';
-import { ExtendedHeadingNode } from '@tryghost/kg-default-nodes';
 import { $createListItemNode, $createListNode, ListItemNode, ListNode } from '@lexical/list';
 import type { LexicalEditor } from 'lexical';
 
@@ -17,21 +16,20 @@ export * from './transforms/remove-alignment.js';
 export * from './transforms/remove-at-link-nodes.js';
 /* c8 ignore stop */
 
+// Koenig's node replacements set `withKlass`, so a transform registered on
+// HeadingNode or QuoteNode also runs on ExtendedHeadingNode and ExtendedQuoteNode
 /* c8 ignore next */
 export function registerDefaultTransforms(editor: LexicalEditor) {
   return mergeRegister(
     // strip unwanted alignment formats
     registerRemoveAlignmentTransform(editor, ParagraphNode),
     registerRemoveAlignmentTransform(editor, HeadingNode),
-    registerRemoveAlignmentTransform(editor, ExtendedHeadingNode),
     registerRemoveAlignmentTransform(editor, QuoteNode),
+    registerRemoveAlignmentTransform(editor, ListItemNode),
 
     // fix invalid nesting of nodes
     registerDenestTransform(editor, ParagraphNode, () => $createParagraphNode()),
     registerDenestTransform(editor, HeadingNode, (node) => $createHeadingNode(node.getTag())),
-    registerDenestTransform(editor, ExtendedHeadingNode, (node: ExtendedHeadingNode) =>
-      $createHeadingNode(node.getTag()),
-    ),
     registerDenestTransform(editor, QuoteNode, () => $createQuoteNode()),
     registerDenestTransform(editor, ListNode, (node) =>
       $createListNode(node.getListType(), node.getStart()),

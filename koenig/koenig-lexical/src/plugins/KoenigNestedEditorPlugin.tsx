@@ -2,15 +2,45 @@ import CardContext from '../context/CardContext';
 import React from 'react';
 import {
     $createNodeSelection,
+    $getRoot,
     $getSelection,
+    $isElementNode,
+    $isParagraphNode,
+    $isRangeSelection,
+    $isTextNode,
     $setSelection,
     BLUR_COMMAND,
     COMMAND_PRIORITY_LOW,
+    DELETE_CHARACTER_COMMAND,
+    DELETE_LINE_COMMAND,
+    DELETE_WORD_COMMAND,
+    FOCUS_COMMAND,
     KEY_ENTER_COMMAND
 } from 'lexical';
 import {getParentEditor} from '../utils/lexical-internals';
 import {mergeRegister} from '@lexical/utils';
+import {useIsDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext.js';
+import type {LexicalNode, PointType} from 'lexical';
+
+// Whether a point is at the very start (or end) of the editor's content: at
+// offset 0 (or the node's end) of a node on the chain of first (or last)
+// children down from the root
+function $isAtEdgeOfEditor(point: PointType, atStart: boolean): boolean {
+    const node = point.getNode();
+    const size = $isTextNode(node) ? node.getTextContentSize() : $isElementNode(node) ? node.getChildrenSize() : 0;
+    if (point.offset !== (atStart ? 0 : size)) {
+        return false;
+    }
+    let edgeNode: LexicalNode | null = $getRoot();
+    while (edgeNode) {
+        if (edgeNode.is(node)) {
+            return true;
+        }
+        edgeNode = $isElementNode(edgeNode) ? (atStart ? edgeNode.getFirstChild() : edgeNode.getLastChild()) : null;
+    }
+    return false;
+}
 
 function KoenigNestedEditorPlugin({
     autoFocus,
@@ -26,16 +56,15 @@ function KoenigNestedEditorPlugin({
     // editor's editable state changes so we need to re-focus on re-render
     const [shouldFocus, setShouldFocus] = React.useState(autoFocus);
 
-    // Sync the nested editor's editable state with the parent card's editing
-    // state synchronously (before browser paint). Without this, the nested
-    // editor can briefly be contenteditable="true" during decorator mount
-    // (e.g. after undo restores a card), causing the browser to fire
-    // selectionchange events that interfere with the parent editor's selection.
+    // The editor is editable while the document is and, inside a card, while
+    // the card is being edited. Set it before the browser paints, or a card
+    // editor mounting after undo is briefly contenteditable and the browser's
+    // selectionchange events disturb the main editor's selection.
+    const isDocumentEditable = useIsDocumentEditable();
     React.useLayoutEffect(() => {
-        if (parentCardNodeKey !== undefined) {
-            editor.setEditable(!!isParentCardEditing);
-        }
-    }, [editor, isParentCardEditing, parentCardNodeKey]);
+        const isCardEditing = parentCardNodeKey === undefined || !!isParentCardEditing;
+        editor.setEditable(isDocumentEditable && isCardEditing);
+    }, [editor, isDocumentEditable, isParentCardEditing, parentCardNodeKey]);
 
     React.useEffect(() => {
         // prevent nested editor getting focus when its card isn't being edited
@@ -69,11 +98,6 @@ function KoenigNestedEditorPlugin({
             editor.registerCommand(
                 KEY_ENTER_COMMAND,
                 (event) => {
-                    // TODO: wait for new lexical version, see https://github.com/facebook/lexical/commit/df2a50bc88e0778af26e109502cfcfb9cbe245d5
-                    if (document.querySelector(`#typeahead-menu`)) {
-                        return false;
-                    }
-
                     // Lexical dispatches Enter without an event when an IME composition ends in a newline
                     if (!event) {
                         return false;
@@ -110,6 +134,41 @@ function KoenigNestedEditorPlugin({
                         // prevent normal/KoenigBehaviourPlugin enter key behaviour
                         return true;
                     }
+                    return false;
+                },
+                COMMAND_PRIORITY_LOW
+            ),
+            // Deleting forwards at the end of a card's text, or backwards at the
+            // start of a paragraph that starts it, has nothing to remove; a
+            // list item, quote or heading there still turns into a paragraph.
+            // Lexical would otherwise measure what to remove by moving the
+            // browser's caret, which leaves the card's editor for the main
+            // editor's text, or, beside a card at the start or end of the
+            // document, for Lexical's zero-size anchor there; the main editor
+            // then takes the selection, and typing in the card is lost.
+            ...[DELETE_CHARACTER_COMMAND, DELETE_WORD_COMMAND, DELETE_LINE_COMMAND].map(command => editor.registerCommand(
+                command,
+                (isBackward: boolean) => {
+                    const selection = $getSelection();
+                    return $isRangeSelection(selection)
+                        && selection.isCollapsed()
+                        && $isAtEdgeOfEditor(selection.focus, isBackward)
+                        && (!isBackward || $isParagraphNode($getRoot().getFirstChild()));
+                },
+                COMMAND_PRIORITY_LOW
+            )),
+            // The main editor keeps its selection, often the card itself, until
+            // Chrome reports a selection change in this editor, a frame or more
+            // after focus moves here. A caret move out of the card before that
+            // report leaves the main editor's selection where it was, so the
+            // card stays in edit mode. Clearing it now, as Lexical does on that
+            // report, lets the main editor take the next caret move as a change.
+            editor.registerCommand(
+                FOCUS_COMMAND,
+                () => {
+                    getParentEditor(editor)?.update(() => {
+                        $setSelection(null);
+                    }, {tag: 'history-merge'});
                     return false;
                 },
                 COMMAND_PRIORITY_LOW

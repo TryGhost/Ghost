@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, dragMouse, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, dragMouse, fixmeInFirefox, focusEditor, html, initialize, insertCard} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 const __filename = fileURLToPath(import.meta.url);
@@ -21,6 +21,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
     });
 
     test('can drag and drop a card between two other nodes', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
         await focusEditor(page);
@@ -48,7 +49,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
@@ -68,7 +69,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
     });
 
@@ -98,7 +99,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image"></div>
             </div>
@@ -121,12 +122,13 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
             <p><br /></p>
         `, {ignoreCardContents: true});
     });
 
     test('can drag and drop a card at the bottom of the editor', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
         await focusEditor(page);
@@ -155,7 +157,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
@@ -172,7 +174,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="image"></div>
             </div>
@@ -180,6 +182,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
     });
 
     test('can display placeholder element while hovering between nodes', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.mouseDrag);
         const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
         await focusEditor(page);
@@ -207,7 +210,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const imageBBox = await page.locator('[data-kg-card="image"]').boundingBox();
@@ -221,7 +224,7 @@ test.describe('Drag Drop Reorder Plugin', async function () {
             <div data-lexical-decorator="true" contenteditable="false">
                 <div data-kg-card-editing="false" data-kg-card-selected="false" data-kg-card="horizontalrule"></div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">This is some text</span></p>
+            <p><span data-lexical-text="true">This is some text</span></p>
         `, {ignoreCardContents: true});
 
         const indicator = await page.locator('#koenig-drag-drop-indicator');

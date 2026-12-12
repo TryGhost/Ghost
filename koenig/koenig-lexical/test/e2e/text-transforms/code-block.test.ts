@@ -1,4 +1,4 @@
-import {assertHTML, focusEditor, html, initialize} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, html, initialize} from '../../utils/e2e';
 import {test} from '@playwright/test';
 
 test.describe('Renders code block node', async () => {
@@ -17,6 +17,7 @@ test.describe('Renders code block node', async () => {
     });
 
     test('renders code block node in edit mode', async function () {
+        fixmeInFirefox(FIREFOX_FAILURES.codeCardShortcut);
         await focusEditor(page);
         await page.keyboard.type('```javascript ');
         await assertHTML(page, html`

@@ -1,4 +1,4 @@
-import {assertHTML, assertSelection, focusEditor, html, initialize} from '../../utils/e2e';
+import {assertHTML, assertSelection, focusEditor, html, initialize, skipInFirefox} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 
 test.describe('TK Plugin', async function () {
@@ -83,7 +83,7 @@ test.describe('TK Plugin', async function () {
             await page.keyboard.type('First---TK Second---TK---Third TK---Last');
 
             await assertHTML(page, html`
-                <p dir="ltr">
+                <p>
                     <span data-lexical-text="true">First</span>
                     <span data-kg-tk="true" data-lexical-text="true">—TK</span>
                     <span data-lexical-text="true">Second</span>
@@ -113,6 +113,29 @@ test.describe('TK Plugin', async function () {
             await page.keyboard.type('TK and some text');
 
             await expect(page.getByTestId('tk-indicator')).toHaveCount(3);
+        });
+
+        test('creates indicators for TK nodes in a loaded document', async function () {
+            const text = (value: string) => ({type: 'extended-text', text: value, detail: 0, format: 0, mode: 'normal', style: '', version: 1});
+            const tk = {...text('TK'), type: 'tk'};
+            const paragraph = (...children: object[]) => ({type: 'paragraph', children, direction: 'ltr', format: '', indent: 0, textFormat: 0, textStyle: '', version: 1});
+            const content = {
+                root: {
+                    type: 'root',
+                    children: [
+                        paragraph(text('First '), tk),
+                        paragraph(text('No placeholder here')),
+                        paragraph(tk, text(' and '), tk)
+                    ],
+                    direction: 'ltr',
+                    format: '',
+                    indent: 0,
+                    version: 1
+                }
+            };
+            await initialize({page, uri: `/#/?content=${encodeURIComponent(JSON.stringify(content))}`});
+
+            await expect(page.getByTestId('tk-indicator')).toHaveCount(2);
         });
 
         test('clicking the indicator selects the first TK node in the parent', async function () {
@@ -160,6 +183,51 @@ test.describe('TK Plugin', async function () {
                 focusPath: [0, 4, 0],
                 focusOffset: 2
             });
+        });
+    });
+
+    // Types through an input method as Chrome does, composing each step before
+    // committing the text
+    async function compose(steps: string[]) {
+        const cdp = await page.context().newCDPSession(page);
+        for (const text of steps) {
+            await cdp.send('Input.imeSetComposition', {text, selectionStart: text.length, selectionEnd: text.length});
+        }
+        await cdp.send('Input.insertText', {text: steps[steps.length - 1]});
+        await cdp.detach();
+    }
+
+    test.describe('input methods', async function () {
+        test.beforeEach(() => {
+            skipInFirefox('Composes text through the Chrome DevTools Protocol, which only Chromium has');
+        });
+
+        test('keeps a TK highlighted when text is composed after it', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('Hello TK ');
+            await compose(['ｓ', 'す', 'すｓ', 'すｓｈ', 'すし']);
+
+            await expect(page.getByRole('paragraph')).toHaveText('Hello TK すし');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveText('TK');
+        });
+
+        test('highlights a TK typed after composed text', async function () {
+            await focusEditor(page);
+            await compose(['ｓ', 'す', 'すｓ', 'すｓｈ', 'すし']);
+            await page.keyboard.type(' TK');
+
+            await expect(page.getByRole('paragraph')).toHaveText('すし TK');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveText('TK');
+        });
+
+        test('ends a TK when letters are composed into it', async function () {
+            await focusEditor(page);
+            await page.keyboard.type('TK');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveText('TK');
+            await compose(['a', 'ab']);
+
+            await expect(page.getByRole('paragraph')).toHaveText('TKab');
+            await expect(page.locator('[data-kg-tk="true"]')).toHaveCount(0);
         });
     });
 });

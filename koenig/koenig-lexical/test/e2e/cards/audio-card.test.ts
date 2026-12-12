@@ -321,7 +321,7 @@ test.describe('Audio card', async () => {
                 <div data-kg-card-editing="true" data-kg-card-selected="true" data-kg-card="audio">
                 </div>
             </div>
-            <p dir="ltr"><span data-lexical-text="true">Testing</span></p>
+            <p><span data-lexical-text="true">Testing</span></p>
         `, {ignoreCardContents: true});
     });
 

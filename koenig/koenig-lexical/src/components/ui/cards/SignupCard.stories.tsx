@@ -2,7 +2,7 @@ import populateEditor from '../../../utils/storybook/populate-storybook-editor';
 import {CardWrapper} from './../CardWrapper';
 import {MINIMAL_NODES} from '../../../index.js';
 import {SignupCard} from './SignupCard';
-import {createEditor} from 'lexical';
+import {createNestedEditor} from '../../../utils/nested-editors';
 import {editorEmptyState} from '../../../../.storybook/editorEmptyState';
 
 const displayOptions = {
@@ -43,9 +43,9 @@ const story = {
 export default story;
 
 const Template = ({display, heading, subheader, disclaimer, ...args}) => {
-    const headerTextEditor = createEditor({nodes: MINIMAL_NODES});
-    const subheaderTextEditor = createEditor({nodes: MINIMAL_NODES});
-    const disclaimerTextEditor = createEditor({nodes: MINIMAL_NODES});
+    const headerTextEditor = createNestedEditor(MINIMAL_NODES);
+    const subheaderTextEditor = createNestedEditor(MINIMAL_NODES);
+    const disclaimerTextEditor = createNestedEditor(MINIMAL_NODES);
     const cardWidth = args.layout === 'split' ? 'full' : args.layout;
 
     populateEditor({editor: headerTextEditor, initialHtml: `${heading}`});

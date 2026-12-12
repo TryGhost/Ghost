@@ -1,0 +1,25 @@
+{
+  "siteUrl": "https://example.com",
+  "siteUuid": "fd9a2bd3-6f5c-4e2d-9f30-8b3d1e7c4a11",
+  "postUrl": "https://example.com/a-post/",
+  "imageBaseUrl": "",
+  "imageOptimization": {
+    "contentImageSizes": {
+      "w600": {
+        "width": 600
+      },
+      "w1000": {
+        "width": 1000
+      },
+      "w1600": {
+        "width": 1600
+      },
+      "w2400": {
+        "width": 2400
+      }
+    },
+    "srcsets": true
+  },
+  "design": {},
+  "feature": {}
+}

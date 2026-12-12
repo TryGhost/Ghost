@@ -175,6 +175,10 @@ Package tests live in `test/unit/` and `test/e2e/`, with shared test helpers in
   in watch mode for exploring and re-running acceptance tests
 - `pnpm test:slowmo` runs headed acceptance tests with a 100ms delay between
   instructions (some tests may fail or time out due to the added delays)
+- `pnpm test:acceptance:firefox` runs the acceptance tests in Playwright's
+  Firefox. Install it once with `pnpm exec playwright install firefox`. Neither
+  `pnpm test:acceptance` nor CI runs Firefox. Tests that fail in Firefox are
+  marked with `fixmeInFirefox` and the reason.
 
 Acceptance tests start their own Vite demo server on port 5185, separate from
 Admin's development server on 5174. They never reuse an existing server or move
@@ -194,6 +198,7 @@ The acceptance-test commands use these environment variables:
 - `PLAYWRIGHT_HEADED=true` shows the browser UI.
 - `PLAYWRIGHT_HTML_REPORT=true` generates an HTML report.
 - `PLAYWRIGHT_SLOWMO=100` adds a delay in milliseconds between browser actions.
+- `KOENIG_TEST_FIREFOX=true` adds the `firefox` project.
 
 Before tests are started we build a version of the demo app that is used for the unit tests.
 

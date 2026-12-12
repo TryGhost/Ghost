@@ -4,6 +4,7 @@ import { cleanup } from 'vitest-browser-react';
 import { toast } from 'sonner';
 
 import './matchers';
+import './locators';
 import { defaultBootResolver, defaultBootRoutes } from './boot';
 import {
   resetFakeApi,

@@ -1,4 +1,4 @@
-import {assertPrettifiesTo, createDocument, dom, html} from '../test-utils/index.js';
+import {$unwrapParagraph, assertPrettifiesTo, createDocument, dom, html} from '../test-utils/index.js';
 import {createHeadlessEditor} from '@lexical/headless';
 import {$generateNodesFromDOM} from '@lexical/html';
 import {CodeBlockNode, $createCodeBlockNode, $isCodeBlockNode} from '../../src/index.js';
@@ -214,7 +214,7 @@ describe('CodeBlockNode', function () {
             const document = createDocument(html`
                 <figure><pre><code>Test code</code></pre></figure>
             `);
-            const nodes = $generateNodesFromDOM(editor, document) as CodeBlockNode[];
+            const nodes = $unwrapParagraph($generateNodesFromDOM(editor, document)) as CodeBlockNode[];
 
             expect(nodes.length).toBe(1);
             expect(nodes[0].code).toBe('Test code');
@@ -269,7 +269,7 @@ describe('CodeBlockNode', function () {
 
         it('parses PRE>CODE into code card', editorTest(function () {
             const document = createDocument(html`
-                <figure><pre><code>Test code</code></pre></figure>
+                <pre><code>Test code</code></pre>
             `);
             const nodes = $generateNodesFromDOM(editor, document) as CodeBlockNode[];
 
@@ -281,7 +281,7 @@ describe('CodeBlockNode', function () {
 
         it('extracts language from pre class name for PRE>CODE', editorTest(function () {
             const document = createDocument(html`
-                <figure><pre class="language-javascript"><code>Test code</code></pre></figure>
+                <pre class="language-javascript"><code>Test code</code></pre>
             `);
             const nodes = $generateNodesFromDOM(editor, document) as CodeBlockNode[];
 
@@ -293,7 +293,7 @@ describe('CodeBlockNode', function () {
 
         it('extracts language from code class name for PRE>CODE', editorTest(function () {
             const document = createDocument(html`
-                <figure><pre><code class="language-ruby">Test code</code></pre></figure>
+                <pre><code class="language-ruby">Test code</code></pre>
             `);
             const nodes = $generateNodesFromDOM(editor, document) as CodeBlockNode[];
 

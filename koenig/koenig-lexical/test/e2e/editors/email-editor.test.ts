@@ -1,5 +1,5 @@
 import path from 'path';
-import {assertHTML, focusEditor, getEditorState, html, initialize, insertCard, pasteText, selectBackwards} from '../../utils/e2e';
+import {FIREFOX_FAILURES, assertHTML, fixmeInFirefox, focusEditor, getEditorState, html, initialize, insertCard, moveToLineStart, pasteText, selectBackwards} from '../../utils/e2e';
 import {expect, test} from '@playwright/test';
 import {fileURLToPath} from 'url';
 
@@ -93,7 +93,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
             await page.keyboard.type('Hello World');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Hello World</span></p>
+                <p><span data-lexical-text="true">Hello World</span></p>
             `);
         });
 
@@ -104,8 +104,8 @@ test.describe('Koenig Editor with email template nodes', async function () {
             await page.keyboard.type('Second paragraph');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">First paragraph</span></p>
-                <p dir="ltr"><span data-lexical-text="true">Second paragraph</span></p>
+                <p><span data-lexical-text="true">First paragraph</span></p>
+                <p><span data-lexical-text="true">Second paragraph</span></p>
             `);
         });
 
@@ -114,7 +114,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
             await page.keyboard.type('## Heading 2');
 
             await assertHTML(page, html`
-                <h2 dir="ltr"><span data-lexical-text="true">Heading 2</span></h2>
+                <h2><span data-lexical-text="true">Heading 2</span></h2>
             `);
         });
 
@@ -124,7 +124,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
 
             await assertHTML(page, html`
                 <ul>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">List item</span></li>
+                    <li><span data-lexical-text="true">List item</span></li>
                 </ul>
             `);
         });
@@ -135,7 +135,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
 
             await assertHTML(page, html`
                 <ol>
-                    <li value="1" dir="ltr"><span data-lexical-text="true">List item</span></li>
+                    <li><span data-lexical-text="true">List item</span></li>
                 </ol>
             `);
         });
@@ -158,11 +158,11 @@ test.describe('Koenig Editor with email template nodes', async function () {
             await focusEditor(page);
             await page.keyboard.type('- Item');
             // Move to start of line
-            await page.keyboard.press('Home');
+            await moveToLineStart(page);
             await page.keyboard.press('Backspace');
 
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">Item</span></p>
+                <p><span data-lexical-text="true">Item</span></p>
             `);
         });
 
@@ -171,7 +171,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
             await page.keyboard.type('> This is a quote');
 
             await assertHTML(page, html`
-                <blockquote dir="ltr"><span data-lexical-text="true">This is a quote</span></blockquote>
+                <blockquote><span data-lexical-text="true">This is a quote</span></blockquote>
             `);
         });
 
@@ -198,6 +198,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
         });
 
         test('image card hides width controls when only one width is configured', async function () {
+            fixmeInFirefox(FIREFOX_FAILURES.fileChooser);
             const filePath = path.relative(process.cwd(), __dirname + '/../fixtures/large-image.png');
 
             await focusEditor(page);
@@ -280,7 +281,7 @@ test.describe('Koenig Editor with email template nodes', async function () {
 
             // Should remain as plain text, not a code block
             await assertHTML(page, html`
-                <p dir="ltr"><span data-lexical-text="true">\`\`\`javascript </span></p>
+                <p><span data-lexical-text="true">\`\`\`javascript </span></p>
             `);
         });
     });

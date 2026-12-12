@@ -19,7 +19,6 @@ import {
     $getSelection,
     $isRangeSelection,
     $isTextNode,
-    $nodesOfType,
     COMMAND_PRIORITY_HIGH,
     DELETE_CHARACTER_COMMAND,
     FORMAT_ELEMENT_COMMAND,
@@ -27,12 +26,13 @@ import {
     KEY_ESCAPE_COMMAND,
     PASTE_COMMAND
 } from 'lexical';
-import {$insertFirst, mergeRegister} from '@lexical/utils';
+import {$dfs, $insertFirst, mergeRegister} from '@lexical/utils';
 import {AtLinkResultsPopup} from '../components/ui/AtLinkResultsPopup';
 import {isDocumentEditable, useIsDocumentEditable, useResetWhenReadOnly} from '../hooks/useIsDocumentEditable';
 import {isInternalUrl} from '../utils/isInternalUrl';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 import {useSearchLinks} from '../hooks/useSearchLinks';
+import type {LexicalNode} from 'lexical';
 
 function $removeAtLink(node, {focus = false} = {}) {
     if (!$isAtLinkNode(node)) {
@@ -50,6 +50,16 @@ function $removeAtLink(node, {focus = false} = {}) {
     if (focus) {
         textNode.selectEnd();
     }
+}
+
+// The at-link node holding the cursor: the cursor can be on the at-link node
+// itself, on its ZWNJ or in its search node
+function $getAtLinkNodeAt(node: LexicalNode) {
+    if ($isAtLinkNode(node)) {
+        return node;
+    }
+    const parent = node.getParent();
+    return $isAtLinkNode(parent) ? parent : null;
 }
 
 function noResultOptions() {
@@ -158,15 +168,10 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                         // insert it
                         selection.insertNodes([atLinkNode]);
 
-                        // ensure we still have a cursor and it's inside the search node
-                        atLinkNode.select(1, 1);
-
-                        const searchNode = atLinkNode.getChildAtIndex(1);
-                        const rangeSelection = $getSelection();
-                        if ($isRangeSelection(rangeSelection)) {
-                            rangeSelection.anchor.set(searchNode.getKey(), 0, 'element');
-                            rangeSelection.focus.set(searchNode.getKey(), 0, 'element');
-                        }
+                        // put the cursor at the start of the search, after the ZWNJ; typed
+                        // text goes into a new text node that the transform below moves into
+                        // the search node
+                        zwnjNode.select(1, 1);
                     });
                 }
             }
@@ -210,7 +215,7 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
             }
 
             editor.update(() => {
-                const atLinkNodes = $nodesOfType(AtLinkNode);
+                const atLinkNodes = $dfs().map(({node}) => node).filter($isAtLinkNode);
                 const selection = $getSelection();
 
                 // we don't have a normal selection so we don't have a cursor inside
@@ -226,14 +231,7 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                 // handles cursor movement out of at-link nodes
                 if (selection.isCollapsed()) {
                     const anchorNode = selection.anchor.getNode();
-                    let selectedAtLinkNode;
-
-                    if ($isAtLinkNode(anchorNode)) {
-                        selectedAtLinkNode = anchorNode;
-                    }
-                    if ($isAtLinkNode(anchorNode.getParent())) {
-                        selectedAtLinkNode = anchorNode.getParent();
-                    }
+                    const selectedAtLinkNode = $getAtLinkNodeAt(anchorNode);
 
                     atLinkNodes.forEach((atLinkNode) => {
                         if (atLinkNode !== selectedAtLinkNode) {
@@ -251,20 +249,9 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
 
                         setQuery(searchNodeText);
 
-                        // normalize selection to be inside the search node when on zwnj
-                        // - handles case where text is backspaced to empty
-                        if ($isZWNJNode(selection.focus.getNode()) && window.getSelection().anchorOffset === 0) {
-                            selectedAtLinkNode.select(1, 1);
-                            const rangeSelection = $getSelection();
-                            if ($isRangeSelection(rangeSelection)) {
-                                rangeSelection.anchor.set(searchNode.getKey(), 0, 'element');
-                                rangeSelection.focus.set(searchNode.getKey(), 0, 'element');
-                            }
-                        }
-
-                        // if the search node is already empty but active, remove the at-link node on backspace
-                        if (searchNodeText === '' && $isZWNJNode(selection.anchor.getNode())) {
-                            $removeAtLink(selectedAtLinkNode, {focus: true});
+                        // keep the cursor after the ZWNJ, at the start of the search
+                        if ($isZWNJNode(anchorNode) && selection.anchor.offset === 0) {
+                            anchorNode.select(1, 1);
                         }
                     } else {
                         // search node isn't focused, reset plugin state
@@ -285,10 +272,7 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
     React.useEffect(() => {
         function $skipFormatCommandIfNeeded() {
             const selection = $getSelection();
-            if ($isRangeSelection(selection) && $isAtLinkSearchNode(selection.anchor.getNode())) {
-                return true;
-            }
-            return false;
+            return $isRangeSelection(selection) && $getAtLinkNodeAt(selection.anchor.getNode()) !== null;
         }
 
         return mergeRegister(
@@ -297,39 +281,45 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                 KEY_ESCAPE_COMMAND,
                 () => {
                     const selection = $getSelection();
-                    if ($isRangeSelection(selection)) {
-                        const anchorNode = selection.anchor.getNode();
-                        if ($isAtLinkNode(anchorNode)) {
-                            $removeAtLink(anchorNode, {focus: true});
-                            return true;
-                        }
-                        if ($isAtLinkSearchNode(anchorNode) || ($isZWNJNode(anchorNode) && $isAtLinkNode(anchorNode.getParent()))) {
-                            $removeAtLink(anchorNode.getParent(), {focus: true});
-                            return true;
-                        }
+                    const atLinkNode = $isRangeSelection(selection) ? $getAtLinkNodeAt(selection.anchor.getNode()) : null;
+                    if (atLinkNode) {
+                        $removeAtLink(atLinkNode, {focus: true});
+                        return true;
                     }
                     return false;
                 },
                 COMMAND_PRIORITY_HIGH
             ),
-            // revert to '@' when backspacing or deleting chars at the beginning/end of an at-link node
+            // revert to '@' when backspacing at the start of the search or deleting at its end
             editor.registerCommand(
                 DELETE_CHARACTER_COMMAND,
                 (isBackward) => {
                     const selection = $getSelection();
-                    if ($isRangeSelection(selection)) {
-                        const anchorNode = selection.anchor.getNode();
-                        if ($isAtLinkSearchNode(anchorNode) || ($isZWNJNode(anchorNode) && $isAtLinkNode(anchorNode.getParent()))) {
-                            const anchorOffset = selection.anchor.offset;
-                            if (isBackward && anchorOffset === 0) {
-                                $removeAtLink(anchorNode.getParent(), {focus: true});
-                                return true;
-                            }
-                            if (!isBackward && anchorOffset === anchorNode.getTextContentSize()) {
-                                $removeAtLink(anchorNode.getParent(), {focus: true});
-                                return true;
-                            }
-                        }
+                    if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+                        return false;
+                    }
+
+                    const anchorNode = selection.anchor.getNode();
+                    const atLinkNode = $getAtLinkNodeAt(anchorNode);
+                    if (!atLinkNode) {
+                        return false;
+                    }
+
+                    // the cursor can be on the ZWNJ, in the search node, or, when Lexical
+                    // reads it from the browser, on the at-link node itself
+                    const offset = selection.anchor.offset;
+                    const searchIsEmpty = atLinkNode.getChildAtIndex(1)?.getTextContent() === '';
+                    const atStart = searchIsEmpty ||
+                        $isZWNJNode(anchorNode) ||
+                        ($isAtLinkSearchNode(anchorNode) && offset === 0) ||
+                        (anchorNode === atLinkNode && offset <= 1);
+                    const atEnd = searchIsEmpty ||
+                        ($isAtLinkSearchNode(anchorNode) && offset === anchorNode.getTextContentSize()) ||
+                        (anchorNode === atLinkNode && offset === atLinkNode.getChildrenSize());
+
+                    if (isBackward ? atStart : atEnd) {
+                        $removeAtLink(atLinkNode, {focus: true});
+                        return true;
                     }
                     return false;
                 },
@@ -356,11 +346,11 @@ export const KoenigAtLinkPlugin = ({searchLinks, siteUrl}) => {
                         return false;
                     }
 
-                    const anchorNode = selection.anchor.getNode();
-                    if ($isRangeSelection(selection) && ($isAtLinkNode(anchorNode) || $isAtLinkSearchNode(anchorNode))) {
+                    const atLinkNode = $isRangeSelection(selection) ? $getAtLinkNodeAt(selection.anchor.getNode()) : null;
+                    if (atLinkNode) {
                         clipboardEvent.preventDefault();
 
-                        const atLinkSearchNode = $isAtLinkSearchNode(anchorNode) ? anchorNode : anchorNode.getChildAtIndex(1);
+                        const atLinkSearchNode = atLinkNode.getChildAtIndex(1);
                         const text = clipboardEvent.clipboardData.getData('text/plain');
 
                         if (text) {

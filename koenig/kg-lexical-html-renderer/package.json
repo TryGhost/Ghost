@@ -53,15 +53,14 @@
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@lexical/clipboard": "0.13.1",
-    "@lexical/headless": "0.13.1",
-    "@lexical/link": "0.13.1",
-    "@lexical/list": "0.13.1",
-    "@lexical/rich-text": "0.13.1",
+    "@lexical/headless": "catalog:",
+    "@lexical/link": "catalog:",
+    "@lexical/list": "catalog:",
+    "@lexical/rich-text": "catalog:",
     "@tryghost/kg-default-nodes": "workspace:~",
     "@tryghost/kg-default-transforms": "workspace:~",
     "@tryghost/kg-utils": "workspace:~",
     "jsdom": "catalog:",
-    "lexical": "0.13.1"
+    "lexical": "catalog:"
   }
 }

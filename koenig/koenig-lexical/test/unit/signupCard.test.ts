@@ -1,5 +1,5 @@
-import {$createSignupNode, SignupNode} from '../../src/nodes/SignupNode';
-const {createHeadlessEditor} = require('@lexical/headless');
+import {$createSignupNode, INSERT_SIGNUP_COMMAND, SignupNode} from '../../src/nodes/SignupNode';
+import {createHeadlessEditor} from '@lexical/headless';
 
 const editorNodes = [SignupNode];
 
@@ -99,5 +99,12 @@ describe('SignupNode', function () {
             const disclaimer = json.disclaimer;
             expect(disclaimer).toEqual('<span style="white-space: pre-wrap;">No spam. </span><br><span style="white-space: pre-wrap;">Unsubscribe anytime.</span>');
         }));
+    });
+
+    describe('kgMenu', function () {
+        it('inserts through a command of its own', function () {
+            expect(INSERT_SIGNUP_COMMAND).toBeDefined();
+            expect(SignupNode.kgMenu.insertCommand).toBe(INSERT_SIGNUP_COMMAND);
+        });
     });
 });

@@ -8,38 +8,49 @@ import {isDocumentEditable} from '../hooks/useIsDocumentEditable';
 import {useEffect} from 'react';
 import {useLexicalComposerContext} from '@lexical/react/LexicalComposerContext';
 
-// TODO: this update breaks the undo functionality...
+// need to detect regexp match for dashes
+// const genericDashRegExp = /---?.$/; // only matches end of line, not end of word/string
+const genericDashRegExp = /---?./;
+
+function $getDashedTextNodeAtCursor() {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+        return null;
+    }
+    const node = getSelectedNode(selection);
+    if (!$isTextNode(node) || !genericDashRegExp.test(node.getTextContent())) {
+        return null;
+    }
+    return node;
+}
 
 export const EmEnDashPlugin = () => {
     const [editor] = useLexicalComposerContext();
 
     // added markdown shortcut to divider card
     useEffect(() => {
-        return editor.registerUpdateListener(() => {
+        return editor.registerUpdateListener(({editorState}) => {
             // a selection change is an update too, and a read-only document's is not to be rewritten
-            if (!isDocumentEditable(editor)) {
+            // don't do anything when using IME input
+            if (!isDocumentEditable(editor) || editor.isComposing()) {
+                return;
+            }
+
+            // Lexical commits the updates that update listeners queue together, so an
+            // update queued after every change would put its history-merge tag on other
+            // plugins' updates too, and undo would merge a markdown shortcut into the
+            // typing before it. Only queue one when there are dashes to replace.
+            if (!editorState.read(() => $getDashedTextNodeAtCursor())) {
                 return;
             }
 
             editor.update(() => {
-                // don't do anything when using IME input
-                if (editor.isComposing()) {
+                const node = $getDashedTextNodeAtCursor();
+                if (!node) {
                     return;
                 }
-
                 const selection = $getSelection();
-                if (!$isRangeSelection(selection) || !selection.type === 'text' || !selection.isCollapsed()) {
-                    return;
-                }
-
-                // need to detect regexp match for dashes
-                // const genericDashRegExp = /---?.$/; // only matches end of line, not end of word/string
-                const genericDashRegExp = /---?./;
-                const node = getSelectedNode(selection);
                 const text = node.getTextContent();
-                if (!node || !$isTextNode(node) || !text?.match || !text.match(genericDashRegExp)) {
-                    return;
-                }
 
                 /// ???
                 const nativeSelection = window.getSelection();

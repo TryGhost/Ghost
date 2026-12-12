@@ -1,7 +1,7 @@
 import populateEditor from '../../../utils/storybook/populate-storybook-editor.js';
 import {CalloutCard} from './CalloutCard';
 import {CardWrapper} from './../CardWrapper';
-import {createEditor} from 'lexical';
+import {createNestedEditor} from '../../../utils/nested-editors';
 
 const displayOptions = {
     Default: {isSelected: false, isEditing: false},
@@ -37,7 +37,7 @@ const story = {
 export default story;
 
 const Template = ({display, value, ...args}) => {
-    const textEditor = createEditor();
+    const textEditor = createNestedEditor();
     populateEditor({editor: textEditor, initialHtml: `${value}`});
 
     return (

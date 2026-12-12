@@ -75,7 +75,7 @@ test.describe('Bookmark card (with searchLinks)', async () => {
                                             role="textbox"
                                             spellcheck="true"
                                             data-lexical-editor="true">
-                                            <p dir="ltr">
+                                            <p>
                                                 <span data-lexical-text="true">caption here</span>
                                             </p>
                                         </div>
@@ -201,7 +201,7 @@ test.describe('Bookmark card (with searchLinks)', async () => {
 
             await assertHTML(page, html`
                 <p>
-                    <a href="badurl" dir="ltr"><span data-lexical-text="true">badurl</span></a>
+                    <a href="badurl"><span data-lexical-text="true">badurl</span></a>
                 </p>
                 <p><br /></p>
             `);
@@ -292,7 +292,7 @@ test.describe('Bookmark card (with searchLinks)', async () => {
                                             role="textbox"
                                             spellcheck="true"
                                             data-lexical-editor="true">
-                                            <p dir="ltr">
+                                            <p>
                                                 <span data-lexical-text="true">My test caption</span>
                                             </p>
                                         </div>
