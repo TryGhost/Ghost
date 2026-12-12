@@ -22,6 +22,9 @@ const { verificationWebhookService } = require('../verification/verification-web
 const DatabaseInfo = require('@tryghost/database-info');
 const settingsHelpers = require('../settings-helpers');
 const RequestIntegrityTokenProvider = require('./request-integrity-token-provider');
+const { tracer, meter } = require('../../lib/tracing');
+const { stripeRefusalOf } = require('../stripe/stripe-refusals');
+const { membersTracking } = require('./tracking');
 
 const messages = {
   noLiveKeysInDevelopment:
@@ -205,7 +208,8 @@ module.exports = {
     }
 
     if (!membersApi) {
-      membersApi = createMembersApiInstance(membersConfig);
+      module.exports.tracking = membersTracking({ tracer, meter, stripeRefusalOf });
+      membersApi = createMembersApiInstance(membersConfig, module.exports.tracking);
     }
 
     module.exports.requestIntegrityTokenProvider = new RequestIntegrityTokenProvider({
@@ -263,6 +267,7 @@ module.exports = {
   verificationTrigger: null,
 
   requestIntegrityTokenProvider: null,
+  tracking: null,
 
   stripeConnect: require('./stripe-connect'),
 
