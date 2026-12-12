@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Inline } from '@tryghost/shade/primitives';
 import { LoadingIndicator } from '@tryghost/shade/components';
+import { useSiteFrameUrl } from '@/shared/site-frame-url';
 
 type PortalFrameProps = {
   href: string;
@@ -18,6 +19,7 @@ const PortalFrame: React.FC<PortalFrameProps> = ({
   if (!selectedTab) {
     selectedTab = 'signup';
   }
+  const frame = useSiteFrameUrl(href || undefined);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [hasLoaded, setHasLoaded] = useState<boolean>(false);
   const [isInvisible, setIsInvisible] = useState<boolean>(true);
@@ -74,18 +76,21 @@ const PortalFrame: React.FC<PortalFrameProps> = ({
           <LoadingIndicator size="lg" />
         </Inline>
       )}
-      <iframe
-        ref={iframeRef}
-        className={!isInvisible && hasLoaded ? '' : loaderVisibility}
-        data-testid="portal-preview"
-        height="100%"
-        src={href}
-        title="Portal Preview"
-        width="100%"
-        onLoad={() => {
-          setHasLoaded(true);
-        }}
-      />
+      {frame.src && (
+        <iframe
+          ref={iframeRef}
+          className={!isInvisible && hasLoaded ? '' : loaderVisibility}
+          data-testid="portal-preview"
+          height="100%"
+          src={frame.src}
+          title="Portal Preview"
+          width="100%"
+          onLoad={() => {
+            frame.onLoad();
+            setHasLoaded(true);
+          }}
+        />
+      )}
     </>
   );
 };

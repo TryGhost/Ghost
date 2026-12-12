@@ -18,6 +18,7 @@ export {
 } from './editor';
 export type { FakePintura } from './editor';
 export { failModuleLoads, holdModuleLoads } from './module-loads';
+export { fakePrivateSiteGrant, privateSiteBoot } from './private-site';
 export {
   SENTRY_ENVELOPE_URL,
   closeSentry,

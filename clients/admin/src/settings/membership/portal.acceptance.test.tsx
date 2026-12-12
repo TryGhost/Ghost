@@ -1,12 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
 import {
   fakeAdminEndpoint,
   fakeEditSettings,
+  fakeFrameOrigin,
+  fakePrivateSiteGrant,
   fakeSettingsScreens,
   fakeTiers,
+  privateSiteBoot,
   renderAdminApp,
   settingsResponse,
+  settleRequests,
+  siteResponse,
   tier,
 } from '@test-utils/acceptance';
 import { settingsScreen } from '@/settings/settings.screen';
@@ -91,6 +96,79 @@ describe('Portal settings', () => {
       { key: 'portal_signup_gift_promotion', value: false },
       { key: 'portal_account_gift_promotion', value: false },
     ]);
+  });
+
+  it('previews Portal on a private site through /private/ with a grant, then at its own address', async () => {
+    const siteUrl = String(siteResponse().site.url);
+    const siteOrigin = new URL(siteUrl).origin;
+    fakeSettingsScreens();
+    fakeTiers([freeTier]);
+    fakePrivateSiteGrant('grant-1');
+    await fakeFrameOrigin(
+      siteOrigin,
+      `<script>parent.postMessage({ portalLoaded: location.href }, '*');</script>`,
+    );
+    const loaded: string[] = [];
+    const onMessage = (event: MessageEvent<{ portalLoaded?: string } | null>) => {
+      if (event.origin === siteOrigin && event.data?.portalLoaded) {
+        loaded.push(event.data.portalLoaded);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    onTestFinished(() => window.removeEventListener('message', onMessage));
+    await renderAdminApp('/settings', {
+      labs: { isolatedPreviews: true },
+      boot: privateSiteBoot(),
+    });
+
+    const modal = await openPortal();
+    await expect.poll(() => loaded).toHaveLength(1);
+    const first = new URL(loaded[0]);
+    expect(first.origin + first.pathname).toBe(`${siteUrl}private/`);
+    expect(first.searchParams.get('grant')).toBe('grant-1');
+    expect(first.searchParams.get('r')).toBe('/?v=modal-portal-settings');
+    expect(first.hash).toMatch(/^#\/portal\/preview\?/);
+
+    await modal.getByLabelText('Display option to purchase gift').click();
+
+    const preview = modal.getByTestId('portal-preview');
+    await expect
+      .poll(() => getPreviewParam(preview.element() as HTMLIFrameElement, 'signupGiftPromotion'))
+      .toBe('false');
+    const next = new URL((preview.element() as HTMLIFrameElement).src);
+    expect(next.origin + next.pathname + next.search).toBe(`${siteUrl}?v=modal-portal-settings`);
+  });
+
+  it('previews Portal on a private site at its own address without the isolatedPreviews flag', async () => {
+    const siteUrl = String(siteResponse().site.url);
+    const siteOrigin = new URL(siteUrl).origin;
+    fakeSettingsScreens();
+    fakeTiers([freeTier]);
+    const grants = fakePrivateSiteGrant('grant-1');
+    await fakeFrameOrigin(
+      siteOrigin,
+      `<script>parent.postMessage({ portalLoaded: location.href }, '*');</script>`,
+    );
+    const loaded: string[] = [];
+    const onMessage = (event: MessageEvent<{ portalLoaded?: string } | null>) => {
+      if (event.origin === siteOrigin && event.data?.portalLoaded) {
+        loaded.push(event.data.portalLoaded);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    onTestFinished(() => window.removeEventListener('message', onMessage));
+    await renderAdminApp('/settings', {
+      labs: { isolatedPreviews: false },
+      boot: privateSiteBoot(),
+    });
+
+    await openPortal();
+    await expect.poll(() => loaded).toHaveLength(1);
+    const first = new URL(loaded[0]);
+    expect(first.origin + first.pathname + first.search).toBe(`${siteUrl}?v=modal-portal-settings`);
+    expect(first.hash).toMatch(/^#\/portal\/preview\?/);
+    await settleRequests();
+    expect(grants.requests).toHaveLength(0);
   });
 
   it('hides the gift options and gift link on invite-only sites', async () => {
