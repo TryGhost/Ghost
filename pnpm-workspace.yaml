@@ -207,13 +207,13 @@ catalog:
   mingo: 2.5.3
   moment: 2.31.0
   moment-timezone: 0.6.6
-  msw: 3.0.9
+  msw: 3.0.10
   nock: 14.0.17
   node-html-markdown: 2.0.0
   nx: 24.1.1
-  oxfmt: 0.81.0
-  '@oxlint/plugins': 1.96.0
-  oxlint: 1.96.0
+  oxfmt: 0.82.0
+  '@oxlint/plugins': 1.97.0
+  oxlint: 1.97.0
   postcss: 8.5.34
   preact: ^10.29.2
   prettier: 3.10.2
@@ -247,7 +247,7 @@ catalog:
   # `typescript: <7.x>` entry once typescript-eslint supports the TS7.1 API.
   typescript: 'npm:@typescript/typescript6@6.0.2'
   '@typescript/native': 'npm:typescript@7.0.2'
-  typescript-eslint: 8.74.0
+  typescript-eslint: 8.75.0
   undici: 8.14.1
   validator: 13.15.35
   vite: 8.4.2
@@ -272,7 +272,7 @@ catalog:
   '@octokit/core': 7.0.8
   '@octokit/plugin-retry': 8.1.1
   '@octokit/plugin-throttling': 11.0.5
-  knip: 6.53.0
+  knip: 6.55.0
   lint-staged: 17.7.0
   secretlint: 14.1.0
   execa: 10.2.1
