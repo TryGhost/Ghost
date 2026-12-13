@@ -1,18 +1,27 @@
 #!/usr/bin/env node
-import chalk from 'chalk';
+import { createInterface } from 'node:readline/promises';
+import { styleText } from 'node:util';
 import { DateTime } from 'luxon';
 import { z } from 'zod';
 import prettyCli from '@tryghost/pretty-cli';
-import inquirer from 'inquirer';
-// @ts-expect-error This module lacks type definitions.
-import progress from 'cli-progress';
 
 const logging = prettyCli.ui.log;
 // Use member logins as the basis for the default offset.
 const datum = { table: 'members_login_events', column: 'created_at' };
 const helpText = `Updates the Ghost db and shifts all dates up to present day.
 By default the offset is based on the date of the last member login.\n
-${chalk.red('warning')} This is a destructive operation for testing purposes only. DO NOT run it against a database you care about.`;
+${styleText('red', 'warning')} This is a destructive operation for testing purposes only. DO NOT run it against a database you care about.`;
+
+async function confirm(question: string) {
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await prompt.question(`${question} (y/N) `);
+    return /^y(es)?$/i.test(answer.trim());
+  } finally {
+    prompt.close();
+  }
+}
+
 const schemaShape = z.record(
   z.string(),
   z.record(z.string(), z.object({ type: z.string().optional() })),
@@ -21,7 +30,7 @@ const schemaShape = z.record(
 async function main() {
   const env = process.env.NODE_ENV || 'development';
   process.env.NODE_ENV = env;
-  logging.warn(`Node environment: ${chalk.bold(env)}`);
+  logging.warn(`Node environment: ${styleText('bold', env)}`);
   if (!['development', 'local'].includes(env)) {
     logging.fatal(`Command TimeTravel is not permitted in ${env}`);
     process.exitCode = 2;
@@ -63,19 +72,7 @@ async function main() {
     const dateOffset = argv.offset;
     logging.info(`Timetravel will use an offset of +${dateOffset} days`);
     logging.warn('This is a destructive command that will modify your database.');
-    const confirm =
-      argv.force ||
-      z.object({ value: z.boolean() }).parse(
-        await inquirer.prompt([
-          {
-            message: 'Are you sure you want to continue?',
-            type: 'confirm',
-            default: false,
-            name: 'value',
-          },
-        ]),
-      ).value;
-    if (!confirm) {
+    if (!argv.force && !(await confirm('Are you sure you want to continue?'))) {
       logging.warn('Aborting');
       process.exitCode = 1;
       return;
@@ -94,33 +91,18 @@ async function main() {
       (total, fields) => total + fields.length,
       0,
     );
-    const bar = new progress.Bar({
-      format: `|${chalk.cyan('{bar}')}| {percentage}% | {value}/{total} {status}`,
-      barCompleteChar: '\u2588',
-      barIncompleteChar: '\u2591',
-      hideCursor: true,
-      clearOnComplete: true,
-      stopOnComplete: true,
-      forceRedraw: true,
-    });
-    bar.start(totalFields, 0, { status: '' });
-    try {
-      await knex.transaction(async (transaction) => {
-        for (const [table, columns] of Object.entries(dateTimeFields)) {
-          for (const column of columns) {
-            bar.update({ status: `Updating ${table}.${column}` });
-            await transaction(table).update(
-              column,
-              transaction.raw(`DATE_ADD(${column}, interval ${dateOffset} day)`),
-            );
-            bar.increment();
-          }
+    await knex.transaction(async (transaction) => {
+      for (const [table, columns] of Object.entries(dateTimeFields)) {
+        logging.info(`Updating ${table}: ${columns.join(', ')}`);
+        for (const column of columns) {
+          await transaction(table).update(
+            column,
+            transaction.raw(`DATE_ADD(${column}, interval ${dateOffset} day)`),
+          );
         }
-        logging.info(`Updated ${totalFields} fields`);
-      });
-    } finally {
-      bar.stop();
-    }
+      }
+      logging.info(`Updated ${totalFields} fields`);
+    });
   } finally {
     await knex.destroy();
   }

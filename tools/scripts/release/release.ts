@@ -3,7 +3,6 @@ import { basename, join, relative } from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { parseArgs as baseParseArgs } from 'node:util';
 import semver from 'semver';
-import camelcaseKeys from 'camelcase-keys';
 import { setTimeout } from 'node:timers/promises';
 import type { ExecSyncOptionsWithStringEncoding } from 'node:child_process';
 
@@ -54,7 +53,13 @@ function parseArgs() {
     throw new Error(`Invalid branch name: ${values.branch}`);
   }
 
-  return camelcaseKeys(values);
+  return {
+    bumpType: values['bump-type'],
+    branch: values.branch,
+    dryRun: values['dry-run'],
+    skipChecks: values['skip-checks'],
+    packagesOnly: values['packages-only'],
+  };
 }
 
 type ReleaseOptions = ReturnType<typeof parseArgs>;

@@ -1,13 +1,22 @@
 const path = require('path');
 const fs = require('fs');
-const { quote } = require('shell-quote');
 
 const ROOT = process.cwd();
 
 function shellQuote(args) {
   // lint-staged parses arguments without a shell, so backslash-escaped dollar
   // signs become literal backslashes. Quote paths instead where possible.
-  return args.map((arg) => (arg.includes("'") ? quote([arg]) : `'${arg}'`)).join(' ');
+  return args.map((arg) => (arg.includes("'") ? quoteWithApostrophe(arg) : `'${arg}'`)).join(' ');
+}
+
+// An apostrophe can't appear inside single quotes, so double-quote the path
+// and escape what the shell would expand there. With a `!`, which history
+// expansion reads even inside double quotes, close and reopen the single quotes.
+function quoteWithApostrophe(arg) {
+  if (arg.includes('!')) {
+    return `'${arg.replaceAll("'", `'"'"'`)}'`;
+  }
+  return `"${arg.replace(/(["\\$`])/g, '\\$1')}"`;
 }
 
 function normalize(p) {
