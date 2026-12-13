@@ -622,8 +622,8 @@ catalogs:
       specifier: 17.15.0
       version: 17.15.0
     got:
-      specifier: 16.3.0
-      version: 16.3.0
+      specifier: 16.3.1
+      version: 16.3.1
     highlight.js:
       specifier: 11.12.0
       version: 11.12.0
@@ -2654,7 +2654,7 @@ importers:
         version: 15.0.3
       got:
         specifier: 'catalog:'
-        version: 16.3.0
+        version: 16.3.1
       gscan:
         specifier: 6.8.0
         version: 6.8.0(bare-buffer@3.7.4)(supports-color@10.2.2)
@@ -12063,8 +12063,8 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
-  got@16.3.0:
-    resolution: {integrity: sha512-Of/SbWYLYfyplJhvPONjmtmBSbI0Xf8cqiQZvb+UQh3S1IFj9T+8UBAKWPIy52Q8lM9xNqB2HrPy97Q9/BFHsw==}
+  got@16.3.1:
+    resolution: {integrity: sha512-H3SyD3m+Fi6JFZumyYcoFsHBwQe0XJCjehROEK58rG9RYsKDjdAafvCuLJUCN8UkmeRSlGbm+ggO5s6pcMs75Q==}
     engines: {node: '>=22'}
 
   graceful-fs@4.2.12:
@@ -20598,7 +20598,7 @@ snapshots:
       '@tryghost/validator': 3.3.0
       '@tryghost/version': 2.4.0
       cacheable-lookup: 7.0.0
-      got: 16.3.0
+      got: 16.3.1
       lodash: 4.18.1
 
   '@tryghost/root-utils@2.4.0':
@@ -23887,7 +23887,7 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  got@16.3.0:
+  got@16.3.1:
     dependencies:
       '@sindresorhus/is': 8.1.0
       byte-counter: 0.1.0
