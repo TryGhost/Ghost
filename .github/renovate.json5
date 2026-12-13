@@ -624,7 +624,8 @@
     // and the CI analytics E2E lane, which runs on every PR that changes
     // compose.dev.analytics.yaml, so that lane is the review. It releases
     // several times a week, so take the newest soaked release once a week,
-    // on the same weekend schedule as the digest group below.
+    // on the same weekend schedule as the digest group below. Its majors
+    // stay manual and labelled, like every other Docker tag.
     {
       description: 'Weekly automerge for ghost/traffic-analytics minor and patch tag updates',
       matchDatasources: ['docker'],
@@ -633,6 +634,14 @@
       schedule: ['* * * * 0,6'],
       automerge: true,
       automergeType: 'pr',
+    },
+    {
+      description: 'Require human review for ghost/traffic-analytics major tag updates',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['ghost/traffic-analytics'],
+      matchUpdateTypes: ['major'],
+      automerge: false,
+      addLabels: ['needs:review'],
     },
 
     // The shared preset groups every github-actions manager update into the
