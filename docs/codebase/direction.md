@@ -209,6 +209,14 @@ instead of inferring support from the version installed locally.
 
 ## Working in transitional code
 
+Use **legacy** for code that exists until legacy Core callers migrate. Reserve
+**composition** for bootstrap's work and its `BootComposition` object. Use
+**compatibility** for old configuration shapes Ghost still reads until a major release.
+
+Mark each transitional piece where it lives: `Transitional: exists until <X>. Delete when <Y>.`
+Name what can be deleted, especially when only a delegation or exception goes.
+If the file cannot contain comments, put the note in the document that describes it.
+
 - Do not assume the most numerous pattern is the preferred pattern.
 - Do not expand a legacy dependency when a supported new path exists.
 - Migrate a coherent boundary, including its tests and compatibility behavior,

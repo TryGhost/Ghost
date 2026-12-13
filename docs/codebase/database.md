@@ -148,10 +148,13 @@ table's columns in a row type of your own: a column that is renamed or removed
 in `schema.ts` then fails to compile where a write names it.
 
 - A read returns `StoredRow<'gift_links'>`: every column as the database
-  returns it, before anything parses it. SQLite and MySQL return dates and
-  booleans differently, so read them through `DbDate` and `DbBoolean`. A column
-  that holds JSON is the JSON text. A column that lists its values with `isIn`
-  reads as any string, because the database doesn't check the list.
+  returns it, before anything parses it. SQLite and MySQL return dates
+  differently, so read them through `DbDate`, from
+  [`#support/database`](../../framework/support/README.md#database). A boolean
+  column can come back as `0` and `1`, so read it through `DbBoolean`, also
+  from `#support/database`. A column that holds JSON is the JSON text;
+  `DbJson`, also from `#support/database`, reads it against a schema. A column that lists its values with `isIn` reads
+  as any string, because the database doesn't check the list.
 - An insert takes `NewRow<'gift_links'>`: every column, where a column that can
   be null or has a default may be left out. A column that lists its values
   with `isIn` takes only those.

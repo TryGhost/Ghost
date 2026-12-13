@@ -7,13 +7,13 @@ const settingsCache = require('../../../core/shared/settings-cache');
 const labs = require('../../../core/shared/labs');
 const db = require('../../../core/server/data/db');
 
-const rootPath = require.resolve('../../../core/server/auth/better-auth');
+const rootPath = require.resolve('../../../shared/better-auth');
 const moduleKey = Symbol.for('ghost/bootstrap/better-auth:module');
 
 // The root's first load in a worker brings in Better Auth: hundreds of modules, which tsx
 // compiles as they are required. That takes seconds on a cold cache, so it happens here, as the
 // file is imported, where no timeout applies. Inside a test it used most of that test's 5s
-require('../../../core/server/auth/better-auth/create-auth');
+require('../../../shared/better-auth/create-auth');
 
 describe('Bootstrap Better Auth', function () {
   /** Forgets the started module, so each test starts a fresh one and none outlives this file */

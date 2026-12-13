@@ -2,7 +2,7 @@ name: ghost-dev
 
 services:
   mysql:
-    image: mysql:8.4.13@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
+    image: mysql:8.4.13@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378
     container_name: ghost-dev-mysql
     # Shared by every checkout's Ghost and DB test runs: they outgrow MySQL's default 151 connections,
     # and their binary logs, read only by replication and point-in-time recovery, would fill the volume.
@@ -56,7 +56,7 @@ services:
       retries: 120
 
   mailpit:
-    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    image: axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     container_name: ghost-dev-mailpit
     # Tags each message with the SMTP username, which `pnpm dev` sets to the checkout's name
     command: ['--quiet', '--smtp-auth-accept-any', '--smtp-auth-allow-insecure', '--tags-username']
@@ -187,7 +187,7 @@ services:
         condition: service_healthy
 
   stripe:
-    image: stripe/stripe-cli:latest@sha256:099112e9c983d83b493e3fae60aa344e3a52e711df0a5ee963d714f77a375a28
+    image: stripe/stripe-cli:latest@sha256:f4d6c76768863e4b59a5b6ab5a21ca6c3e2ff16cf28fd2a78e5a33bdbfa83c59
     container_name: ghost-dev-stripe
     entrypoint: ['/entrypoint.sh']
     profiles: ['stripe']

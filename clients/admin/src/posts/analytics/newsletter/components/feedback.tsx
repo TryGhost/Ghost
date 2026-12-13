@@ -1,3 +1,6 @@
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { cn } from '@tryghost/shade/utils';
+import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
 import {
   Avatar,
   AvatarFallback,
@@ -43,6 +46,7 @@ interface FeedbackProps {
 }
 
 const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
+  const mobile = useFeatureFlag('admin7Mobile');
   const { postId } = useParams();
   const navigate = useNavigate();
   const { isNewsletterDataHidden } = useEmailSendingStatusContext();
@@ -74,20 +78,23 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
   const isLoading = isFeedbackLoading;
 
   return (
-    <Card>
-      <CardHeader className="pb-5">
+    <Card
+      className={mobile ? '@container/feedback' : undefined}
+      data-testid="newsletter-feedback-card"
+    >
+      <CardHeader className={cn('pb-5', mobile && 'max-sm:p-4')}>
         <CardTitle>Feedback</CardTitle>
         <CardDescription>What did your readers think?</CardDescription>
       </CardHeader>
       {isNewsletterDataHidden ? (
-        <CardContent className="pb-3">
+        <CardContent className={cn('pb-3', mobile && 'max-sm:px-4')}>
           <PendingSendEmpty
             description="Once the first responses are recorded, they'll show here"
             title="No feedback data available"
           />
         </CardContent>
       ) : feedbackStats.totalFeedback > 0 ? (
-        <CardContent className="pb-3">
+        <CardContent className={cn('pb-3', mobile && 'max-sm:px-4')}>
           <PendingSendEmpty
             description="Once the first responses are recorded, they'll show here"
             title="No feedback data available"
@@ -135,17 +142,26 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
             {isLoading ? (
               <SkeletonTable className="mt-3" lines={3} />
             ) : paginatedFeedback && paginatedFeedback.length > 0 ? (
-              <div className="flex w-full flex-col py-3">
+              <div className={cn('flex w-full flex-col py-3', mobile && 'max-sm:pb-1')}>
                 {paginatedFeedback.map((item) => (
                   <div
                     key={item.id}
-                    className="flex h-10 w-full items-center justify-between gap-3 rounded-sm border-none px-2 text-sm hover:cursor-pointer hover:bg-accent"
+                    className={cn(
+                      'flex h-10 w-full items-center justify-between gap-3 rounded-sm border-none px-2 text-sm hover:cursor-pointer hover:bg-accent',
+                      mobile &&
+                        'max-lg:@max-[600px]/feedback:px-0 max-lg:@max-[600px]/feedback:hover:bg-transparent',
+                    )}
                     onClick={() => {
                       navigate(`/members/${item.member.id}`);
                     }}
                   >
-                    <div className="flex items-center gap-2 font-medium">
-                      <Avatar className="size-7">
+                    <div
+                      className={cn(
+                        'flex items-center gap-2 font-medium',
+                        mobile && 'max-lg:@max-[600px]/feedback:min-w-0',
+                      )}
+                    >
+                      <Avatar className={cn('size-7', mobile && 'shrink-0')}>
                         {item.member?.avatar_image && (
                           <img
                             className="absolute aspect-square size-full"
@@ -158,9 +174,18 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
                           {getMemberInitials(item.member)}
                         </AvatarFallback>
                       </Avatar>
-                      {formatMemberName(item.member)}
+                      <span
+                        className={mobile ? 'max-lg:@max-[600px]/feedback:truncate' : undefined}
+                      >
+                        {formatMemberName(item.member)}
+                      </span>
                     </div>
-                    <div className="whitespace-nowrap text-muted-foreground">
+                    <div
+                      className={cn(
+                        'whitespace-nowrap text-muted-foreground',
+                        mobile && 'max-lg:@max-[600px]/feedback:shrink-0',
+                      )}
+                    >
                       {formatTimestamp(item.created_at)}
                     </div>
                   </div>
@@ -182,9 +207,10 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
         </CardContent>
       )}
       {feedbackStats.totalFeedback > 0 && !isNewsletterDataHidden && (
-        <CardFooter className="grow-0">
+        <CardFooter className={cn('grow-0', mobile && 'max-sm:px-4 max-sm:pb-4')}>
           <div className="flex w-full items-center justify-between gap-3">
             <Button
+              className={mobile ? mobileAnalyticsViewAll : undefined}
               variant="subtle"
               onClick={() => {
                 const positiveFilter = `(feedback.post_id:'${postId}'+feedback.score:1)`;

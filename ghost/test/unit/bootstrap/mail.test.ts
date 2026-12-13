@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import { startShared } from '../../../bootstrap/shared';
-import { getSenderPolicy } from '../../../core/composition/mail';
+import { getSenderPolicy } from '../../../core/legacy-registry/mail';
 
 const config = require('../../../core/shared/config');
 const settingsHelpers = require('../../../core/server/services/settings-helpers');
@@ -36,7 +36,7 @@ describe('Bootstrap mail dependencies', function () {
     sandbox.restore();
   });
 
-  it('returns one sender policy, the one Core reads through the bridge, and reads no settings or managed-email config to start', async function () {
+  it('returns one sender policy, the one Core reads through the registry, and reads no settings or managed-email config to start', async function () {
     // The test setup started the shared phase and registered it, as boot does.
     const { mail } = await startShared();
 

@@ -117,43 +117,6 @@ describe('Loading host limits', function () {
     assert.equal(limitService.isLimited('emails'), true);
   });
 
-  it('loads a subscription start that is not a string, as the limit service did with the raw value', function () {
-    const start = 1768435200000;
-    const { limitService, loadLimits, logging, run } = load({
-      subscription: { start },
-      limits: { emails: { maxPeriodic: 10 }, staff: { max: 1 } },
-    });
-
-    run();
-
-    assert.equal(loadLimits.firstCall.args[0].subscription?.startDate, '1768435200000');
-    // Not an ISO 8601 start, which is reported, but the limits load as before.
-    assert.deepEqual(loadErrors(logging.warn), []);
-    assert.deepEqual(problemCodes(logging.warn), ['start-not-iso']);
-    assert.equal(limitService.isLimited('emails'), true);
-    assert.equal(limitService.isLimited('staff'), true);
-
-    // A truthy start whose text is empty, or that has none, is still a start,
-    // so no limit is skipped and loading does not throw.
-    for (const truthy of [[], { toString: null }]) {
-      const empty = load({
-        subscription: { start: truthy },
-        limits: { emails: { maxPeriodic: 10 }, staff: { max: 1 } },
-      });
-      empty.run();
-      assert.deepEqual(loadErrors(empty.logging.warn), []);
-      assert.deepEqual(problemCodes(empty.logging.warn), ['start-not-iso']);
-      assert.equal(empty.limitService.isLimited('emails'), true);
-      assert.equal(empty.limitService.isLimited('staff'), true);
-    }
-
-    // A falsy start is still no start, so the periodic limit is rejected.
-    const falsy = load({ subscription: { start: 0 }, limits: { emails: { maxPeriodic: 10 } } });
-    falsy.run();
-    assert.equal(loadErrors(falsy.logging.warn).length, 1);
-    assert.equal(falsy.limitService.isLimited('emails'), false);
-  });
-
   it('only uses the billing URL as the help link when billing is explicitly enabled', function () {
     for (const enabled of [undefined, false, 'true', true]) {
       const { loadLimits, run } = load({
@@ -179,67 +142,71 @@ describe('Loading host limits', function () {
     }
   });
 
-  it('warns and carries on when the host limits are configured incorrectly', function () {
-    // A periodic limit needs a subscription, so the limit service rejects this one.
-    const { limitService, logging, run } = load({ limits: { emails: { maxPeriodic: 10 } } });
-
-    assert.doesNotThrow(run);
-
-    const [loadError] = loadErrors(logging.warn);
-    assert.equal(loadErrors(logging.warn).length, 1);
-    assert.ok(loadError instanceof errors.IncorrectUsageError);
-    assert.equal(limitService.isLimited('emails'), false);
-  });
-
-  it('warns when the subscription has no start date', function () {
+  it('leaves out each invalid limit with one warning, and loads every other one', function () {
     const { limitService, loadLimits, logging, run } = load({
-      subscription: {},
-      limits: { emails: { maxPeriodic: 10 } },
-    });
-
-    assert.doesNotThrow(run);
-
-    assert.equal(loadLimits.firstCall.args[0].subscription?.interval, 'month');
-    assert.equal(loadErrors(logging.warn).length, 1);
-    assert.match(loadErrors(logging.warn)[0]!.message, /without a start date/);
-    assert.equal(limitService.isLimited('emails'), false);
-  });
-
-  it('logs each limit outside the accepted configuration, and the limits loading stopped before', function () {
-    const { limitService, logging, run } = load({
+      subscription: { start: 1768435200000 },
       limits: {
         staff: { max: '2' },
         emails: { maxPeriodic: 10 },
+        customThemes: { allowlist: 'casper' },
         customIntegrations: { disabled: 'false' },
+        limitSocialWeb: { disabled: true },
       },
     });
 
     assert.doesNotThrow(run);
 
-    // The limits apply as the host set them: staff is enforced, and loading
-    // stops at emails, which has no subscription.
-    assert.equal(limitService.isLimited('staff'), true);
-    assert.equal(limitService.isLimited('customIntegrations'), false);
-    assert.equal(loadErrors(logging.warn).length, 1);
+    assert.deepEqual(loadLimits.firstCall.args[0].limits, {
+      staff: { max: 2 },
+      customIntegrations: { disabled: false },
+      limitSocialWeb: { disabled: true },
+    });
+    assert.equal(loadLimits.firstCall.args[0].subscription, undefined);
+    assert.equal(limitService.isLimited('emails'), false);
+    assert.equal(limitService.isLimited('customThemes'), false);
+    assert.equal(limitService.isDisabled('customIntegrations'), false);
+    assert.equal(limitService.isDisabled('limitSocialWeb'), true);
+    assert.deepEqual(loadErrors(logging.warn), []);
 
     assert.deepEqual(loggedProblems(logging.warn), [
       {
         code: 'count-coerced',
-        question: 1,
+        limitLoaded: true,
         limit: 'staff',
         field: 'max',
         value: { type: 'string', value: '2', length: 1 },
       },
-      { code: 'periodic-without-subscription', question: 6, limit: 'emails' },
+      {
+        code: 'start-not-iso',
+        limitLoaded: false,
+        limit: 'emails',
+        field: 'subscription.start',
+        value: { type: 'number', value: 1768435200000 },
+      },
+      {
+        code: 'allowlist-refused',
+        limitLoaded: false,
+        limit: 'customThemes',
+        field: 'allowlist',
+        value: { type: 'string', value: 'casper', length: 6 },
+      },
       {
         code: 'disabled-coerced',
-        question: 2,
+        limitLoaded: true,
         limit: 'customIntegrations',
         field: 'disabled',
         value: { type: 'string', value: 'false', length: 5 },
       },
-      { code: 'limits-not-loaded', question: 7, limits: ['emails', 'customIntegrations'] },
     ]);
+  });
+
+  it('boots without limits, and warns, when the host limits are not an object', function () {
+    const { limitService, logging, run } = load({ limits: 'staff' });
+
+    assert.doesNotThrow(run);
+
+    assert.equal(limitService.isLimited('staff'), false);
+    assert.deepEqual(problemCodes(logging.warn), ['limits-not-object']);
   });
 
   it('logs nothing for limits inside the accepted configuration', function () {

@@ -66,7 +66,11 @@ export interface AppFrameHost {
   /** Whether a page has been sent its context. Once it has, later changes are sent to it. */
   readonly connected: boolean;
   themeChanged(theme: Theme): void;
-  pathChanged(path: string): void;
+  /**
+   * Resolves with whether the page answered: false once it refuses, or once its channel closes
+   * unanswered, as it does for a document that has gone.
+   */
+  pathChanged(path: string): Promise<boolean>;
   layoutChanged(layout: Layout): void;
   /** Tells the page the publisher pressed Admin's tint. */
   overlayDismissed(): void;
@@ -316,9 +320,13 @@ export function bindAppFrame({
   // If the app can't receive a change, for example because its SDK predates the call, the app stays
   // as it was.
   const tell = (call: (app: Connection['thread']['imports']) => Promise<void>) => {
-    if (!disposed && current) {
-      call(current.thread.imports).catch(() => {});
+    if (disposed || !current) {
+      return Promise.resolve(false);
     }
+    return call(current.thread.imports).then(
+      () => true,
+      () => false,
+    );
   };
 
   return {
@@ -326,10 +334,10 @@ export function bindAppFrame({
     get connected() {
       return current !== undefined && !disposed;
     },
-    themeChanged: (theme) => tell((app) => app.themeChanged(theme)),
+    themeChanged: (theme) => void tell((app) => app.themeChanged(theme)),
     pathChanged: (path) => tell((app) => app.pathChanged(path)),
-    layoutChanged: (layout) => tell((app) => app.layoutChanged(layout)),
-    overlayDismissed: () => tell((app) => app.overlayDismissed()),
+    layoutChanged: (layout) => void tell((app) => app.layoutChanged(layout)),
+    overlayDismissed: () => void tell((app) => app.overlayDismissed()),
     dispose() {
       if (disposed) {
         return;

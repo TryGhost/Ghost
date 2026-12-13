@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
-import { type DatabaseDate, fromDatabaseDate } from '../../../../core/server/lib/db-types/date';
+import { type DatabaseDate, fromDatabaseDate } from '#support/database';
 import type {
   ActionToInsert,
   EdgeRow,
@@ -796,6 +796,77 @@ describe('database automations repository', function () {
         higherId,
         laterAction,
       ]);
+    });
+  });
+
+  alphabeticalDescribe('findNextActionRevision', function () {
+    const repository = createDatabaseAutomationsRepository2({ knex });
+    const setup = async () => {
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      const automation = createAutomation();
+      const member = createMember(ObjectId().toHexString());
+      const run = createRun(automation.id, member.id);
+      const source = createAction(automation.id);
+      const target = createAction(automation.id);
+      const revision = createRevision(target.id);
+      await trx('automations').insert(automation);
+      await trx('members').insert(member);
+      await trx('automation_runs').insert(run);
+      await trx('automation_actions').insert([source, target]);
+      await trx('automation_action_revisions').insert(revision);
+      await trx('automation_action_edges').insert({
+        source_action_id: source.id,
+        target_action_id: target.id,
+      });
+      return { trx, automation, run, source, target, revision };
+    };
+
+    it('returns the latest revision of the target action', async function () {
+      const { trx, run, source, target } = await setup();
+      const latest = { ...createRevision(target.id), created_at: later, wait_hours: 96 };
+      await trx('automation_action_revisions').insert(latest);
+
+      assert.deepEqual(await repository.findNextActionRevision(trx, source.id, run.id), {
+        action_id: target.id,
+        automation_action_revision_id: latest.id,
+        type: 'wait',
+        wait_hours: 96,
+      });
+    });
+
+    it('returns an email action with no wait hours', async function () {
+      const { trx, run, source, target, revision } = await setup();
+      await trx('automation_actions').where('id', target.id).update({ type: 'send_email' });
+      await trx('automation_action_revisions')
+        .where('id', revision.id)
+        .update({ wait_hours: null });
+
+      assert.deepEqual(await repository.findNextActionRevision(trx, source.id, run.id), {
+        action_id: target.id,
+        automation_action_revision_id: revision.id,
+        type: 'send_email',
+        wait_hours: null,
+      });
+    });
+
+    it.each(['inactive', 'archived'])('returns null for an %s automation', async function (status) {
+      const { trx, automation, run, source } = await setup();
+      await trx('automations').where('id', automation.id).update({ status });
+      assert.equal(await repository.findNextActionRevision(trx, source.id, run.id), null);
+    });
+
+    it('returns null for an action with no outgoing edge', async function () {
+      const { trx, run, target } = await setup();
+      assert.equal(await repository.findNextActionRevision(trx, target.id, run.id), null);
+    });
+
+    it('returns null for a deleted target action', async function () {
+      const { trx, run, source, target } = await setup();
+      await trx('automation_actions').where('id', target.id).update({ deleted_at: later });
+      assert.equal(await repository.findNextActionRevision(trx, source.id, run.id), null);
     });
   });
 

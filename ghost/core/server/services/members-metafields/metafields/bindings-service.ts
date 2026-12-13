@@ -12,7 +12,8 @@ import {
   type FieldIdentity,
   type FieldSource,
 } from './queries';
-import type { Asking, MetafieldResource, ResourceKind } from './resource';
+import type { MetafieldResource } from './resource';
+import { GHOST, type Requester } from './parties';
 import { DbBoundField, DbNamedBinding, FIELD_STATUS, type MetafieldBindingRow } from './schema';
 import type { MetafieldPlan, MetafieldValuesService } from './values-service';
 import { ensureTransaction } from '../../../lib/ensure-transaction';
@@ -53,35 +54,27 @@ export interface RoutedPlans {
  * thing, and the binding resolves it to one of the publisher's fields on one resource. The
  * source declares its ports; this only records which field each one writes into.
  */
-export class MetafieldBindingsService<R extends ResourceKind> {
+export class MetafieldBindingsService {
   private knex: Knex;
   private table: string;
-  private fields: FieldSource<R>;
-  private values: Pick<MetafieldValuesService<R>, 'planOrRefuse'>;
-  private internal: Asking<R>;
+  private fields: FieldSource;
+  private values: Pick<MetafieldValuesService, 'planOrRefuse'>;
 
   constructor({
     knex,
     resource,
     fields,
     values,
-    internal,
   }: {
     knex: Knex;
     resource: MetafieldResource;
-    fields: FieldSource<R>;
-    values: Pick<MetafieldValuesService<R>, 'planOrRefuse'>;
-    /**
-     * The caller Ghost itself writes as. A port's values are planned as Ghost's, since the
-     * binding, not whoever sent them, is what admits them.
-     */
-    internal: Asking<R>;
+    fields: FieldSource;
+    values: Pick<MetafieldValuesService, 'planOrRefuse'>;
   }) {
     this.knex = knex;
     this.table = resource.tables.bindings;
     this.fields = fields;
     this.values = values;
-    this.internal = internal;
   }
 
   private bindings(db: Knex) {
@@ -127,13 +120,13 @@ export class MetafieldBindingsService<R extends ResourceKind> {
   /**
    * Each of these ports that writes into a field, whatever that field's status, with the field
    * it names, such as `custom.delivery_address`, or null when it names none. A port names its
-   * field while that field is active and `caller` can read it: one kept from them isn't theirs to
+   * field while that field is active and `requester` can read it: one kept from them isn't theirs to
    * know of, and an archived one holds nothing they can read. Deleting a field deletes its
    * bindings, so a port bound here always has one.
    */
   async boundPorts(
     ports: readonly string[],
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<Map<string, string | null>> {
     if (!ports.length) {
@@ -147,7 +140,7 @@ export class MetafieldBindingsService<R extends ResourceKind> {
     // Read the way the caller's own reads ask for fields, so a port names exactly the fields the
     // caller holds values for.
     const named = await this.fields
-      .definitions(executor, { caller, status: ACTIVE_ONLY })
+      .definitions(executor, { requester, status: ACTIVE_ONLY })
       .read.join(this.table, onField(this.fields.name, this.table))
       .whereIn(`${this.table}.port`, ports)
       .select(`${this.table}.port`, `${this.fields.name}.namespace`, `${this.fields.name}.key`);
@@ -217,7 +210,8 @@ export class MetafieldBindingsService<R extends ResourceKind> {
 
     const { writes, refusals } = await this.values.planOrRefuse(
       input,
-      this.internal,
+      // Planned as Ghost's, since the binding, not whoever sent the values, is what admits them.
+      GHOST,
       // Every value planned came through a port, so each refusal names one.
       (identity) => routed.get(identity)?.port ?? identity,
       executor,
@@ -241,8 +235,8 @@ export class MetafieldBindingsService<R extends ResourceKind> {
   }
 
   /**
-   * The field each of these ports writes into, by port, leaving out a port bound nowhere or into
-   * an archived field, as nothing can be saved into one there.
+   * The field each of these ports writes into, by port, leaving out a port bound nowhere, into an
+   * archived field, or into a field Ghost doesn't reach, as nothing can be saved into one there.
    */
   private async fieldsFor(
     executor: Knex,
@@ -253,8 +247,14 @@ export class MetafieldBindingsService<R extends ResourceKind> {
       return fields;
     }
 
-    const rows = await this.bindings(executor)
-      .join(this.fields.asRead(executor), onField(this.fields.name, this.table))
+    const joined = this.bindings(executor).join(
+      this.fields.asRead(executor),
+      onField(this.fields.name, this.table),
+    );
+    // Planned as Ghost's, so a field in a namespace Ghost doesn't reach, such as one nobody
+    // registered, is dropped as an archived one is rather than refused when a value arrives.
+    const rows = await this.fields
+      .readable(joined, GHOST)
       .whereIn(`${this.table}.port`, ports)
       // An archived field is still where a port points, and still not somewhere a value can
       // land, so it's left out rather than waited for.

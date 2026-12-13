@@ -9,7 +9,8 @@ import {
   type SiteExporterDeps,
 } from '../../../../../core/server/data/exporter/site-exporter';
 import { SYNC_EXPORT_COMPONENTS } from '../../../../../core/server/data/exporter/export-components';
-import { extract } from '@tryghost/zip';
+
+const { extract } = require('@tryghost/zip');
 
 /** Consumes the archive into a Buffer, resolving on end and rejecting on error. */
 function collectArchive(archive: NodeJS.ReadableStream): Promise<Buffer> {

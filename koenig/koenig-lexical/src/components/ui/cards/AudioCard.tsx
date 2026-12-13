@@ -61,7 +61,6 @@ function EmptyAudioCard({
                 />
                 <AudioUploadForm
                     fileInputRef={onFileInputRef}
-                    filePicker={() => openFileSelection({fileInputRef})}
                     mimeTypes={audioMimeTypes}
                     onFileChange={onFileChange}
                 />
@@ -141,7 +140,6 @@ function AudioThumbnail({
                 <ImageUploadForm
                     disabled={!isEditing}
                     fileInputRef={onFileInputRef}
-                    filePicker={() => openFileSelection({fileInputRef})}
                     mimeTypes={mimeTypes}
                     onFileChange={onFileChange}
                 />

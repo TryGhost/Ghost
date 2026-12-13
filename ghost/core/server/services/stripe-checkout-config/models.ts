@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { STRIPE_CHECKOUT_BORDER_STYLES, STRIPE_CHECKOUT_FONTS } from '@tryghost/checkout';
 import { KeySchema } from '@tryghost/metafield-types/identity';
 import { COLLECTED_PARTS, type CollectedPart } from '@tryghost/checkout';
-import type { CamelToSnake, SnakeToCamel } from '../../lib/case-keys';
+import type { CamelToSnake, SnakeToCamel } from '#support/objects';
 
 /**
  * A color as a 6-digit hex code. It is lowercased, so the same color is always stored the same

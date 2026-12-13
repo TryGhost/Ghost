@@ -4,7 +4,7 @@ const service = new DynamicRoutingService();
 
 module.exports = {
   init: async () => {
-    const adapterManager = require('../adapter-manager').default;
+    const adapterManager = require('../../../legacy-registry/adapter-manager').getAdapterManager();
 
     service.configure({
       store: adapterManager.getAdapter('route-settings'),

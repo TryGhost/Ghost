@@ -89,18 +89,18 @@ describe('app installations api', () => {
       vi.restoreAllMocks();
     });
 
-    it('sends the revision the session started with', async () => {
+    it('sends the session revision the session started at', async () => {
       await withMockFetch(okResponse({ app_tokens: [] }), async (mock) => {
         const { result } = renderHookWithProviders(() => useCreateAppToken());
 
         await act(async () => {
-          await result.current.mutateAsync({ id: 'installation-1', revision: 3 });
+          await result.current.mutateAsync({ id: 'installation-1', sessionRevision: 3 });
         });
 
         expect(requestOf(mock)).toEqual({
           path: '/ghost/api/admin/apps/installations/installation-1/tokens/',
           method: 'POST',
-          body: { app_tokens: [{ revision: 3 }] },
+          body: { app_tokens: [{ session_revision: 3 }] },
         });
       });
     });
@@ -117,7 +117,7 @@ describe('app installations api', () => {
       );
       const { result } = renderHookWithProviders(() => useCreateAppToken());
 
-      const renewing = result.current.mutateAsync({ id: 'installation-1', revision: 3 });
+      const renewing = result.current.mutateAsync({ id: 'installation-1', sessionRevision: 3 });
       const rejection = expect(renewing).rejects.toBeInstanceOf(TimeoutError);
       await vi.advanceTimersByTimeAsync(10_000);
 
@@ -129,7 +129,7 @@ describe('app installations api', () => {
       const { result } = renderHookWithProviders(() => useCreateAppToken());
 
       await expect(
-        result.current.mutateAsync({ id: 'installation-1', revision: 3 }),
+        result.current.mutateAsync({ id: 'installation-1', sessionRevision: 3 }),
       ).rejects.toBeInstanceOf(ServerUnreachableError);
       expect(fetchSpy).toHaveBeenCalledOnce();
     });

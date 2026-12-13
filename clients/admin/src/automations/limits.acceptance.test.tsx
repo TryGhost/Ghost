@@ -86,7 +86,7 @@ describe('Automation plan limits', () => {
     await publish();
     await expect
       .element(page.getByTestId('limit-modal'))
-      .toHaveTextContent(`Your plan allows ${max} active automations.`);
+      .toMatchTextContent(`Your plan allows ${max} active automations.`);
     expect(edit.requests).toHaveLength(0);
   });
 
@@ -167,7 +167,7 @@ describe('Automation plan limits', () => {
       } else {
         await expect
           .element(page.getByTestId('limit-modal'))
-          .toHaveTextContent('Your plan allows 1 active automations.');
+          .toMatchTextContent('Your plan allows 1 active automations.');
         expect(create.requests).toHaveLength(0);
       }
     } else {
@@ -217,6 +217,6 @@ describe('Automation plan limits', () => {
     await publish();
     await expect
       .element(page.getByTestId('limit-modal'))
-      .toHaveTextContent('Active automation limit reached.');
+      .toMatchTextContent('Active automation limit reached.');
   });
 });

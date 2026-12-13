@@ -1,7 +1,68 @@
+const { getSystemErrorName } = require('node:util');
 const config = require('./config');
 const SentryKnexTracingIntegration = require('./sentry-knex-tracing-integration');
 const sentryConfig = config.get('sentry');
 let _errors;
+
+const MYSQL2_IN_STACK = /node_modules[\\/]mysql2[\\/]/;
+
+/**
+ * A mysql2 failure with no query, such as a dropped connection or a timeout,
+ * named by its code. Ghost's handlers wrap these in generic 500s, so without
+ * this each route's wrapper becomes its own Sentry issue with no cause.
+ *
+ * mysql2 marks every connection failure `fatal`, including socket errors such
+ * as ECONNREFUSED that it forwards with only node:net frames in their stack.
+ * The error handler wraps those as UNEXPECTED_ERROR, so their code comes back
+ * from what the wrapper keeps: the first error of a refusal to every address
+ * of a host (an AggregateError), or else the system errno. Node names a failed
+ * DNS lookup ENOTFOUND, but its errno is libuv's EAI_NONAME or EAI_NODATA.
+ *
+ * @param {unknown} exception
+ * @returns {string | null}
+ */
+const getDatabaseErrorCode = function (exception) {
+  if (typeof exception !== 'object' || exception === null) {
+    return null;
+  }
+  /** @type {{sql?: unknown, stack?: unknown, fatal?: unknown, sqlErrorCode?: unknown, code?: unknown, errno?: unknown, errors?: unknown}} */
+  const error = exception;
+  const fromMysql2 =
+    error.fatal === true || (typeof error.stack === 'string' && MYSQL2_IN_STACK.test(error.stack));
+  if (error.sql || !fromMysql2) {
+    return null;
+  }
+  if (typeof error.sqlErrorCode === 'string') {
+    return error.sqlErrorCode;
+  }
+  if (typeof error.code === 'string' && error.code !== 'UNEXPECTED_ERROR') {
+    return error.code;
+  }
+  const firstCode = Array.isArray(error.errors) ? error.errors[0]?.code : undefined;
+  if (typeof firstCode === 'string') {
+    return firstCode;
+  }
+  if (typeof error.errno !== 'number' || error.errno >= 0) {
+    return null;
+  }
+  const name = getSystemErrorName(error.errno);
+  return name === 'EAI_NONAME' || name === 'EAI_NODATA' ? 'ENOTFOUND' : name;
+};
+
+/**
+ * @param {import('@sentry/node').Event} event
+ * @param {string} code
+ */
+const labelDatabaseError = function (event, code) {
+  event.tags.db_error_code = code;
+  event.fingerprint = ['database-error', code];
+  if (event.exception?.values?.length > 0) {
+    // Linked child errors come first; Sentry titles the issue from the primary exception last.
+    const primary = event.exception.values.at(-1);
+    primary.type = 'Database error';
+    primary.value = code;
+  }
+};
 
 /**
  * @param {import('@sentry/node').Event} event
@@ -18,10 +79,11 @@ const beforeSend = function (event, hint) {
     const id = exception?.id ?? null;
     const statusCode = exception?.statusCode ?? null;
     event.tags = event.tags || {};
+    const databaseErrorCode = getDatabaseErrorCode(exception);
 
     if (errors.utils.isGhostError(exception)) {
       // Unexpected errors have a generic error message, set it back to context if there is one
-      if (code === 'UNEXPECTED_ERROR' && context !== null) {
+      if (code === 'UNEXPECTED_ERROR' && context !== null && !databaseErrorCode) {
         if (event.exception.values?.length > 0) {
           event.exception.values[0].type = context;
         }
@@ -49,6 +111,10 @@ const beforeSend = function (event, hint) {
         }
       }
 
+      if (databaseErrorCode) {
+        labelDatabaseError(event, databaseErrorCode);
+      }
+
       // This is a Ghost Error, copy all our extra data to tags
       event.tags.type = errorType;
       event.tags.code = code;
@@ -66,6 +132,10 @@ const beforeSend = function (event, hint) {
       } else {
         return null;
       }
+    }
+
+    if (databaseErrorCode) {
+      labelDatabaseError(event, databaseErrorCode);
     }
     return event;
   } catch (error) {

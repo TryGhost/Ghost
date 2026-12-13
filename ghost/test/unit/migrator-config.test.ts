@@ -26,6 +26,7 @@ describe('MigratorConfig', function () {
 
     assert.deepEqual(JSON.parse(output.trim().split('\n').at(-1)!), [
       'currentVersion',
+      'nextVersion',
       'database',
       'migrationPath',
     ]);
@@ -40,6 +41,17 @@ describe('MigratorConfig', function () {
     >;
 
     assert.deepEqual(migratorDatabase, ghostDatabase);
+  });
+
+  it('records unreleased migrations under the folder a release moves them into', async function () {
+    // Nx does not see this import, so `nextMigrationsContract` in ghost/package.json names the
+    // file as an input of the unit test targets and of `test:types`, which checks its types.
+    // Without it, a change to the file replays this test from the cache.
+    const { nextMigrationsVersion } =
+      await import('../../../tools/scripts/release/next-migrations');
+    const { version } = require('../../package.json');
+
+    assert.equal(migratorConfig.nextVersion, nextMigrationsVersion(version));
   });
 
   it('still exposes the migration path', function () {

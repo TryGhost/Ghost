@@ -309,11 +309,11 @@ and the key must never be registered or reused.
   nothing, since its save could only collide, and keeps the outdated notice.
 - A tab that becomes free to edit with unsaved work is not read over. It asks
   the server whether a later version was saved. If none was, it opens as it
-  is. If one was, its next save would collide, so it stays read-only and a
-  notice above the header says so, with Reload and Copy content. Reload asks
-  first, then discards the unsaved work and reads the latest copy. When a save
-  from this tab has already collided, the collision banner is shown alone,
-  since it offers the same two ways out.
+  is. If one was, its next save would collide, so it stays read-only, sends
+  no autosave or save on leaving, and a notice above the header says so, with
+  Reload and Copy content. Reload asks first, then discards the unsaved work
+  and reads the latest copy. When a save from this tab has already collided,
+  the collision banner is shown alone, since it offers the same two ways out.
 - An outdated tab stays outdated until the writer reloads it, whoever holds
   the lease meanwhile. It gives the lease up and only watches, so others are
   not kept waiting on it, unless the writer took the lease over to get there.

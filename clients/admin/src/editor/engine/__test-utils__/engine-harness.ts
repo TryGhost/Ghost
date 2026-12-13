@@ -66,6 +66,7 @@ export function setup(
     autosaveDebounceMs?: () => number | undefined;
     onSaveFailed?: (failure: SaveFailure) => void;
     confirm?: (prepared: SaveRequest, signal: AbortSignal) => Promise<ConfirmOutcome>;
+    behind?: () => boolean;
   } = {},
 ) {
   let snapshot = { ...BASE, ...overrides } as SaveSnapshot;

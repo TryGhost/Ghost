@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import tables from '../../../data/schema/schema';
 import { Attribution } from '../../../lib/db-types/attribution';
-import { fitted } from '../../../lib/db-types/text';
+import { fitted } from '#support/database';
 import { SIGNUP_CONTEXTS } from '../../../lib/member-signup-contexts';
 
 export const PENDING_CHECKOUT_KEY = 'ghost_checkout_id';

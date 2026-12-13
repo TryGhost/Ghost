@@ -108,7 +108,7 @@ describe('Post settings authors', () => {
     await openAuthors();
     await editorScreen.settingsAuthorsInput().click();
 
-    await expect.element(page.getByRole('alert')).toHaveTextContent('Couldn’t load authors.');
+    await expect.element(page.getByRole('alert')).toMatchTextContent('Couldn’t load authors.');
     expect(editorScreen.settingsAuthorNames()).toEqual(['Owner User']);
     expect(saveApi.requests).toHaveLength(0);
 
@@ -265,7 +265,7 @@ describe('Post settings authors', () => {
 
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('At least one author is required.');
+      .toMatchTextContent('At least one author is required.');
     expect(saveApi.requests).toHaveLength(0);
 
     // Crediting someone again recovers from the refusal.
@@ -541,7 +541,7 @@ describe('Post settings authors', () => {
     // Refused: the status line names the rule, and the panel opens on the field.
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('At least one author is required.');
+      .toMatchTextContent('At least one author is required.');
     await expect.element(editorScreen.settingsAuthorsInput()).toHaveFocus();
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);

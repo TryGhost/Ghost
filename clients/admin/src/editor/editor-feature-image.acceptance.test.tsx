@@ -111,7 +111,7 @@ describe('Post editor feature image', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
     await expect.element(editorScreen.featureImage()).toBeVisible();
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     const dropzone = editorScreen
       .featureImage()
@@ -163,7 +163,7 @@ describe('Post editor feature image', () => {
     await userEvent.keyboard('Photo by me');
 
     // The caption has reached the editor, so a save would have been sent by now.
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Photo by me');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Photo by me');
     await expect.poll(() => saveApi.requests.length).toBe(0);
 
     await editorScreen.titleInput().click();
@@ -202,18 +202,18 @@ describe('Post editor feature image', () => {
     });
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.imageCardCaption()).toHaveTextContent('Body caption');
+    await expect.element(editorScreen.imageCardCaption()).toMatchTextContent('Body caption');
     await editorScreen.imageCardCaption().click();
     await userEvent.keyboard('{End}!');
-    await expect.element(editorScreen.imageCardCaption()).toHaveTextContent(/^Body caption!$/);
+    await expect.element(editorScreen.imageCardCaption()).toMatchTextContent(/^Body caption!$/);
 
     await editorScreen.featureImageCaption().click();
     await userEvent.keyboard('{End}?');
 
     await expect
       .element(editorScreen.featureImageCaption())
-      .toHaveTextContent(/^Feature caption\?$/);
-    await expect.element(editorScreen.imageCardCaption()).toHaveTextContent(/^Body caption!$/);
+      .toMatchTextContent(/^Feature caption\?$/);
+    await expect.element(editorScreen.imageCardCaption()).toMatchTextContent(/^Body caption!$/);
     await expect.element(editorScreen.featureImageCaption()).toHaveFocus();
   });
 
@@ -253,7 +253,7 @@ describe('Post editor feature image', () => {
       }),
     });
     await renderAdminApp(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Feature caption');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Feature caption');
 
     const selectionChangesSettled = () =>
       new Promise((resolve) => {
@@ -275,9 +275,11 @@ describe('Post editor feature image', () => {
     await editorScreen.galleryCard().click({ position: { x: 20, y: 20 } });
     await userEvent.keyboard('Row of prints');
 
-    await expect.element(editorScreen.galleryCardCaption()).toHaveTextContent(/^Row of prints$/);
+    await expect.element(editorScreen.galleryCardCaption()).toMatchTextContent(/^Row of prints$/);
     await expect.element(editorScreen.bodyText('Opening paragraph')).toBeInTheDocument();
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent(/^Feature caption$/);
+    await expect
+      .element(editorScreen.featureImageCaption())
+      .toMatchTextContent(/^Feature caption$/);
   });
 
   it('opens a post whose caption carries markup without making it unsaved', async () => {
@@ -288,11 +290,11 @@ describe('Post editor feature image', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
     // The caption editor has loaded and re-serialized what it was given.
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Photo by Jane');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Photo by Jane');
     await editorScreen.titleInput().click();
 
     await expect.poll(() => saveApi.requests.length).toBe(0);
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
   });
 
   it('stages a feature image edit on a published post until it is saved explicitly', async () => {

@@ -4,7 +4,7 @@
  */
 import { z } from 'zod';
 import tables from '../../data/schema/schema';
-import { fitted } from '../../lib/db-types/text';
+import { fitted } from '#support/database';
 
 /**
  * The longest name Ghost stores for a person from Stripe: the shortest of the name columns those

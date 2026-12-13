@@ -1,6 +1,6 @@
 import logging from '@tryghost/logging';
 import type { SchedulerAdapter, SchedulerJob } from '@tryghost/adapter-base-scheduling';
-import { fireAndForget } from '../../../shared/fire-and-forget';
+import { fireAndForget } from '#support/async';
 import type { InternalApiKey, InternalKeys } from '../../services/internal-keys';
 import { buildSignedJob } from './build-signed-job';
 import type { SchedulingAdapter } from './error-capture';

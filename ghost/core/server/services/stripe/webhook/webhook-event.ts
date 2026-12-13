@@ -1,11 +1,12 @@
 import errors from '@tryghost/errors';
 import { z } from 'zod';
-import { DbJson } from '../../../lib/db-types/json';
+import { DbJson } from '#support/database';
 import { SIGNUP_CONTEXTS, type SignupContext } from '../../../lib/member-signup-contexts';
 import { StripeBuyerEmail } from '../../gifts/gift-service';
 import { AttributionMetadata, StripeAttribution } from '../attribution-metadata';
 import { StripeName } from '../codecs';
 import { PENDING_CHECKOUT_KEY, PendingCheckout } from '../pending-checkouts/models';
+import { PLAN_CHANGE_DISCOUNT_MARKER } from '../stripe-api-responses';
 import { CompletedSession } from './completed-session';
 import { FAILURE_CODES } from '../failures';
 
@@ -147,20 +148,27 @@ function readPayload<Schema extends z.ZodType>(
 
 /**
  * A change to a subscription, from a `customer.subscription.*` event: which subscription, its
- * customer, and how many prices it has, as Ghost supports subscriptions with one price only.
- * Ghost fetches the subscription again to save it, so nothing else is read here.
+ * customer, how many prices it has, as Ghost supports subscriptions with one price only, and
+ * whether it's marked for its discount to be removed after a change of plan (see
+ * `PLAN_CHANGE_DISCOUNT_MARKER`). Ghost fetches the subscription again to save it, so nothing else
+ * is read here.
  */
 const SubscriptionPayload = z
   .object({
     id: z.string(),
     customer: z.string(),
     items: z.object({ data: z.array(z.object({}).loose()) }).loose(),
+    metadata: z
+      .object({ [PLAN_CHANGE_DISCOUNT_MARKER]: z.unknown().optional() })
+      .loose()
+      .nullish(),
   })
   .loose()
-  .transform(({ id, customer, items }) => ({
+  .transform(({ id, customer, items, metadata }) => ({
     subscriptionId: id,
     customerId: customer,
     prices: items.data.length,
+    removeDiscount: isTrue(metadata?.[PLAN_CHANGE_DISCOUNT_MARKER]),
   }));
 
 export type Subscription = z.output<typeof SubscriptionPayload>;

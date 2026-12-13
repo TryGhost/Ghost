@@ -126,14 +126,14 @@ describe('Posts saved views', () => {
 
     await expect
       .element(postsListScreen.viewError())
-      .toHaveTextContent('A view with this name already exists');
+      .toMatchTextContent('A view with this name already exists');
     await expect.element(postsListScreen.viewNameInput()).toBeVisible();
     expect(settingsApi.requests).toHaveLength(0);
   });
 
   it('renames and recolours the active view in place', async () => {
     await renderAdminApp('/posts?visibility=members', withSavedViews(publicPosts, membersOnly));
-    await expect.element(postsListScreen.manageViewButton()).toHaveTextContent('Edit view');
+    await expect.element(postsListScreen.manageViewButton()).toMatchTextContent('Edit view');
 
     await postsListScreen.saveView('Members-only posts', 'teal');
 
@@ -192,7 +192,7 @@ describe('Posts saved views', () => {
     await sidebarScreen.navLink('Public posts').click();
 
     await expect.poll(routeParams).toEqual({ visibility: 'public' });
-    await expect.element(postsListScreen.filterBar()).not.toHaveTextContent('Draft posts');
+    await expect.element(postsListScreen.filterBar()).not.toMatchTextContent('Draft posts');
     await expect
       .element(sidebarScreen.navLink('Public posts'))
       .toHaveAttribute('aria-current', 'page');

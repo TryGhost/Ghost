@@ -86,17 +86,8 @@ const valid = [
     export interface Context { actor: string } export type Id = string; export default ${factory};`,
   ],
   [
-    'explicit extras',
-    `const extras = { isAvailable, actingContext }; const root = defineService('Example', create, extras); export default root;`,
-  ],
-  ['inline extras', `export default defineService('Example', create, { scheduleCheckJob });`],
-  [
     'lifecycle hooks',
     `export default defineService('Example', { create: () => new Service(), start: (service) => service.listen(), stop: (service) => service.close() });`,
-  ],
-  [
-    'lifecycle hooks with extras',
-    `export default defineService('Example', { create, start, stop }, { scheduleCheckJob });`,
   ],
   ['initializer alias', `const first = ${factory}; const second = first; export default second;`],
   [
@@ -147,10 +138,6 @@ const valid = [
     site +
       `import { createProbe } from './probe'; export default defineService('Example', ({ logging }: Pick<SiteDependencies, 'logging'>) => createProbe({ logging }));`,
   ],
-  [
-    'helper definitions and values',
-    `const root = defineService('Example', create, { helper() {}, flag: true, literal: 'value' }); export default root;`,
-  ],
 ] as const;
 for (const [name, code] of valid) {
   test(`accepts ${name}`, () => {
@@ -178,33 +165,8 @@ const rejected = [
   ['default class', 'export default class Example {}', 'defaultExport'],
   ['missing default', 'const root = ' + factory, 'defaultExport'],
   ['hand-written initializer', 'export default { init() {}, service: {} };', 'defaultExport'],
-  ['spread initializer', `export default { ...${factory}, extras: {} };`, 'defaultExport'],
-  [
-    'runtime extras factory',
-    `export default defineService('Example', create, getExtras());`,
-    'explicitExtras',
-  ],
-  ['spread extras', `export default defineService('Example', create, { ...helpers });`, 'property'],
-  [
-    'computed extra',
-    `export default defineService('Example', create, { [name]: helper });`,
-    'property',
-  ],
-  [
-    'duplicate extra',
-    `export default defineService('Example', create, { helper, helper });`,
-    'duplicate',
-  ],
-  [
-    'import-time extra invocation',
-    `export default defineService('Example', create, { start: schedule() });`,
-    'value',
-  ],
-  [
-    'extra instance on import',
-    `export default defineService('Example', create, { other: new Service() });`,
-    'value',
-  ],
+  ['spread initializer', `export default { ...${factory}, other: {} };`, 'defaultExport'],
+  ['a third argument', `export default defineService('Example', create, { helper });`, 'arguments'],
   [
     'root extension',
     `const root = ${factory}; Object.assign(root, { other: helper }); export default root;`,
@@ -221,16 +183,6 @@ const rejected = [
     'mutation',
   ],
   ['circular aliases', `const a = b; const b = a; export default a;`, 'alias'],
-  [
-    'wrapped extra invocation',
-    `export default defineService('Example', create, { start: (schedule()) as unknown });`,
-    'value',
-  ],
-  [
-    'conditional extra invocation',
-    `export default defineService('Example', create, { start: enabled ? schedule() : helper });`,
-    'value',
-  ],
   [
     'root override with a cast',
     `const root = ${factory}; (root as unknown).init = helper; export default root;`,
@@ -249,11 +201,6 @@ const rejected = [
   [
     'CommonJS extension',
     `const root = ${factory}; Object.assign(module.exports, { helper }); export default root;`,
-    'escape',
-  ],
-  [
-    'extras extension',
-    `const extras = { helper }; const root = defineService('Example', create, extras); Object.assign(extras, { other }); export default root;`,
     'escape',
   ],
   [
@@ -415,21 +362,13 @@ const rejected = [
     `export default defineService('Example', makeCreate());`,
     'unresolvedCreate',
   ],
-  [
-    'nested extras extension',
-    `const root = defineService('Example', create, { helper }); Object.assign(root.extras, { other }); export default root;`,
-    'escape',
-  ],
 ] as const;
 const messages: Record<string, RegExp> = {
-  runtimeExport: /Named runtime exports/,
+  runtimeExport: /Export only the default initializer/,
   defaultExport: /Export a default initializer/,
   alias: /resolve to local const/,
-  explicitExtras: /explicit object/,
-  property: /static names/,
-  duplicate: /each extra once/,
-  value: /helper references/,
-  escape: /declare helpers through extras/,
+  arguments: /Use defineService\(name, create or \{ create, start\?, stop\? \}\)/,
+  escape: /Do not pass the initializer to another function/,
   mutation: /Do not add, override or remove/,
   dependencies: /one destructured Pick of SiteDependencies/,
   unresolvedCreate: /Pass create as a function written in the call/,
@@ -453,12 +392,8 @@ test('rejects a lookalike helper imported from another module', () => {
   assert.match(result.diagnostics[0]?.message ?? '', messages.defaultExport!);
 });
 
-test('rejects extras alias mutations, updates and spread arguments', () => {
+test('rejects root updates and spread arguments', () => {
   for (const [code, message] of [
-    [
-      `const root = defineService('Example', create, { helper }); const extras = root.extras; extras.other = helper; export default root;`,
-      /Do not add/,
-    ],
     [`const root = ${factory}; root['init']++; export default root;`, /Do not add/],
     [`export default defineService(...args);`, /Use defineService/],
   ] as const) {
@@ -472,19 +407,17 @@ test('rejects extras alias mutations, updates and spread arguments', () => {
 for (const kind of ['const', 'let', 'var']) {
   for (const local of [false, true]) {
     test(`rejects mutations through ${local ? 'function-local' : 'top-level'} ${kind} aliases`, () => {
-      for (const target of ['root', 'extras']) {
-        const declarations = `const extras = { helper }; const root = defineService('Example', create, extras);`;
-        const mutation = `${kind} first = ${target}; ${kind} second = first; second.other = helper;`;
-        const code =
-          prefix +
-          declarations +
-          (local ? `function run() { ${mutation} }` : mutation) +
-          'export default root;';
-        const result = lint(code);
-        assert.equal(result.status, 1, JSON.stringify(result.diagnostics));
-        assert.equal(result.diagnostics.length, 1);
-        assert.match(result.diagnostics[0]?.message ?? '', messages.mutation!);
-      }
+      const declarations = `const root = defineService('Example', create);`;
+      const mutation = `${kind} first = root; ${kind} second = first; second.other = helper;`;
+      const code =
+        prefix +
+        declarations +
+        (local ? `function run() { ${mutation} }` : mutation) +
+        'export default root;';
+      const result = lint(code);
+      assert.equal(result.status, 1, JSON.stringify(result.diagnostics));
+      assert.equal(result.diagnostics.length, 1);
+      assert.match(result.diagnostics[0]?.message ?? '', messages.mutation!);
     });
   }
 }
@@ -497,25 +430,6 @@ test('rejects mutations through an alias assigned after its declaration', () => 
   assert.equal(result.status, 1);
   assert.equal(result.diagnostics.length, 1);
   assert.match(result.diagnostics[0]?.message ?? '', messages.mutation!);
-});
-
-for (const value of ['config.value', "config['value']", 'config?.value']) {
-  test(`rejects import-time extras member access: ${value}`, () => {
-    const result = lint(
-      prefix +
-        `const config = { get value() { return helper; } }; export default defineService('Example', create, { helper: ${value} });`,
-    );
-    assert.equal(result.status, 1);
-    assert.equal(result.diagnostics.length, 1);
-    assert.match(result.diagnostics[0]?.message ?? '', messages.value!);
-  });
-}
-
-test('allows deferred extras member access inside a helper', () => {
-  const result = lint(
-    prefix + `export default defineService('Example', create, { helper: () => config.value });`,
-  );
-  assert.equal(result.status, 0, JSON.stringify(result.diagnostics));
 });
 
 test('reports the offending export position and supports Oxlint inline exceptions', () => {

@@ -27,6 +27,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install gh-aw extension
-        uses: github/gh-aw/actions/setup-cli@399a445fe2d8926c616b54b1b82a16b5b2be4445 # v1.2.2
+        uses: github/gh-aw/actions/setup-cli@8320375318b28229673a6b518c5208d774f7f30c # v1.4.8
         with:
           version: v0.49.3

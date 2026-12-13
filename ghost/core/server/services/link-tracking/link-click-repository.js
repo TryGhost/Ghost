@@ -2,7 +2,7 @@ const LinkClick = require('./click-event');
 const ObjectID = require('bson-objectid').default;
 const sentry = require('../../../shared/sentry');
 const config = require('../../../shared/config');
-const _ = require('lodash');
+const memoize = require('lodash/memoize');
 
 module.exports = class LinkClickRepository {
   /** @type {Object} */
@@ -31,7 +31,7 @@ module.exports = class LinkClickRepository {
     this.#DomainEvents = deps.DomainEvents;
 
     // Memoize the findOne function
-    this.memoizedFindOne = _.memoize(async (uuid, options) => {
+    this.memoizedFindOne = memoize(async (uuid, options) => {
       try {
         return await this.#Member.findOne({ uuid }, options);
       } catch (error) {

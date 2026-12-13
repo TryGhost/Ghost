@@ -8,7 +8,7 @@ const tpl = require('@tryghost/tpl');
 const settingsCache = require('../../../shared/settings-cache');
 const urlUtils = require('../../../shared/url-utils').default;
 const metrics = require('@tryghost/metrics');
-const { getSenderPolicy } = require('../../../composition/mail');
+const { getSenderPolicy } = require('../../../legacy-registry/mail');
 const messages = {
   title: 'Ghost at {domain}',
   checkEmailConfigInstructions: 'Please see {url} for instructions on configuring email.',

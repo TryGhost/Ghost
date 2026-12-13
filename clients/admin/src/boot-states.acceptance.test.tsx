@@ -62,7 +62,7 @@ describe('Admin boot', () => {
       },
     });
 
-    await expect.element(bootError()).toHaveTextContent('The database is unavailable.');
+    await expect.element(bootError()).toMatchTextContent('The database is unavailable.');
     await expect(bootLoader()).toHaveCount(0);
 
     await bootError().getByRole('button', { name: 'Retry' }).click();

@@ -1,5 +1,5 @@
 import { STRIPE_ALLOWED_COUNTRIES } from '@tryghost/checkout';
-import { snakeKeys, type SnakeKeys } from '../../lib/case-keys';
+import { snakeKeys, type SnakeKeys } from '#support/objects';
 import type {
   CheckoutAsks,
   CheckoutDefinition,

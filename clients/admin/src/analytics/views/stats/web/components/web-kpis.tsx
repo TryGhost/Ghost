@@ -113,7 +113,7 @@ const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
       </TabsList>
       <DropdownMenu>
         <DropdownMenuTrigger className="md:hidden" asChild>
-          <KpiDropdownButton>
+          <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
             {currentTab === 'visits' && (
               <KpiTabValue
                 color="var(--chart-blue)"
@@ -135,7 +135,7 @@ const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
       </DropdownMenu>
       <div className="my-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
         <GhAreaChart
-          className="-mb-3 h-[16vw] max-h-[320px] min-h-[180px] w-full"
+          className="-mb-3 h-[16vw] max-h-[320px] min-h-[180px] w-full analytics-phone:compact-chart-gutter"
           color={currentMetric.color}
           data={chartData}
           id="mrr"

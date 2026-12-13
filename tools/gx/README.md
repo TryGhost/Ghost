@@ -56,8 +56,8 @@ The command lives in `tools/gx`; its golden-post fixture remains under Ghost tes
 ## Database migration generator
 
 Run `pnpm gx generate migration <slug>` from the repository root. The slug must
-be kebab-case. The generator creates a timestamped TypeScript migration in the
-next minor-version folder and promotes package versions to RC when needed.
+be kebab-case. The generator creates a timestamped TypeScript migration in
+`versions/next`, the folder for migrations that are not released yet.
 See [database migrations](../../docs/practices/database-migrations.md) for the
 workflow.
 
@@ -81,6 +81,28 @@ its `init()` in boot, when a boot test is needed, and
 `pnpm gx services verify <name>` on the committed result. `services verify` finds the `init()` call through that binding,
 so keep the printed form. See [creating a service](../../ghost/core/server/services/README.md#creating-a-service)
 for the ownership, implementation and testing requirements.
+
+## Shared module generator
+
+Run `pnpm gx generate shared-module <name>` to create a shared module in
+`ghost/shared/<name>/` and wire it into boot. Use lowercase kebab-case
+beginning with a letter, for example:
+
+```sh
+pnpm gx generate shared-module sign-in-policy
+```
+
+It creates the module's `index.ts`, with one `defineModule` export, its public
+interface and dependencies type, a README and a unit test. It starts the module
+in `startShared()`, adds it to `SiteDependencies` and `registerShared()`, lists
+its compiled entry in `requiredFiles` in `ghost/scripts/pack.mts`, and adds a
+row to the module index. It refuses an existing module or test folder and a
+name that `shared.ts`, the site dependencies or the legacy registry already use, and
+writes nothing if it cannot identify the declarations or index table to edit.
+The checkout lock coordinates runs of this generator only. Avoid editing the
+wiring files while it runs; the five replacements are not one crash-atomic write.
+It leaves `.github/CODEOWNERS` alone and prints the steps left to the author. See
+[add a shared module](../../ghost/shared/README.md#add-a-shared-module).
 
 ## Rebuild development tables
 
@@ -111,6 +133,9 @@ entrypoints share Core's option validation and normalization; their environment
 setup and logging stay separate. See the [shared-tool pattern](../README.md#tools-needed-in-a-checkout-and-an-installed-release).
 
 ## REPL and date shifting
+
+The REPL registers the dependencies its models still read through the legacy registry.
+See [Working in transitional code](../../docs/codebase/direction.md#working-in-transitional-code).
 
 Run `pnpm gx repl` for an interactive shell with `models`/`m` and `knex`/`k`.
 Clearing the REPL restores those bindings; exiting closes the connection.

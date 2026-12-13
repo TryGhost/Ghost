@@ -3072,9 +3072,11 @@ const schema = {
     // foreign keys, as those rows point back here, and are set in the same transaction.
     manifest_id: { type: 'string', maxlength: 24, nullable: false },
     pending_manifest_id: { type: 'string', maxlength: 24, nullable: true },
-    // Goes up on every change to the installation. Open app sessions are pinned to it, so
-    // any change ends them.
+    // Goes up on every change to the installation's manifest or status.
     revision: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
+    // Goes up on every change that ends the installation's open app sessions, which are
+    // pinned to it. The app installations service's CONTEXT.md lists them.
+    session_revision: { type: 'integer', nullable: false, unsigned: true, defaultTo: 0 },
     created_at: { type: 'dateTime', nullable: false },
     updated_at: { type: 'dateTime', nullable: true },
   },

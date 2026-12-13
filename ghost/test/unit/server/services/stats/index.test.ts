@@ -3,6 +3,7 @@ import sinon from 'sinon';
 import { IncorrectUsageError } from '@tryghost/errors';
 import { pipeline } from '@tryghost/api-framework';
 import type { SiteDependencies } from '../../../../../core/site-dependencies';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const config = require('../../../../../core/shared/config');
 const settingsCache = require('../../../../../core/shared/settings-cache');
@@ -36,7 +37,8 @@ describe('Stats service root', function () {
   let getConfig: sinon.SinonStub;
   let getSetting: sinon.SinonStub;
   let getAdapter: sinon.SinonStub;
-  let site: Pick<SiteDependencies, 'adapterManager'>;
+  let site: Pick<SiteDependencies, 'adapterManager' | 'logging'>;
+  let logging: ReturnType<typeof createLoggingFake>;
   let tinybirdInit: sinon.SinonStub;
   let cache: object;
   let tinybirdInstance: { getToken: sinon.SinonStub };
@@ -86,7 +88,11 @@ describe('Stats service root', function () {
     cache = { get: sandbox.stub(), set: sandbox.stub() };
     getAdapter = sandbox.stub().returns(cache);
     // Only getAdapter is used, so the fake manager has only that method.
-    site = { adapterManager: { getAdapter } as unknown as SiteDependencies['adapterManager'] };
+    logging = createLoggingFake();
+    site = {
+      adapterManager: { getAdapter } as unknown as SiteDependencies['adapterManager'],
+      logging,
+    };
     tinybirdInstance = { getToken: sandbox.stub().returns({ token: 'token-a' }) };
     tinybirdInit = sandbox.stub(TinybirdServiceWrapper, 'init').callsFake(() => {
       TinybirdServiceWrapper.instance = tinybirdInstance;
@@ -495,5 +501,23 @@ describe('Stats service root', function () {
       'https://stats-a.example/v0/pipes/api_kpis.json?site_uuid=site-a&ghost_client=server',
     );
     assert.equal(options.headers.Authorization, 'Bearer token-a');
+  });
+
+  it('logs a failed query client request through the logger boot passes', async function () {
+    getSetting.withArgs('web_analytics_enabled').returns(true);
+    getConfig.withArgs('tinybird:stats').returns({ endpoint: 'https://stats-a.example' });
+    const failure = new Error('Tinybird unavailable');
+    sandbox.stub(requestExternal, 'get').rejects(failure);
+    const root = loadRoot();
+
+    await root.init(site);
+
+    const client: TinybirdClient = root.service.api.posts.tinybirdClient;
+    assert.equal(await client.fetch('api_kpis'), null);
+    sinon.assert.calledOnceWithExactly(
+      logging.error,
+      'Error in Tinybird API request to api_kpis:',
+      failure,
+    );
   });
 });

@@ -135,8 +135,8 @@ describe('Post editor', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from React');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
-    await expect.element(editorScreen.wordCount()).toHaveTextContent('3 words');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
+    await expect.element(editorScreen.wordCount()).toMatchTextContent('3 words');
     expect(postsApi.lastRequest?.url).toContain('formats=mobiledoc%2Clexical');
     expect(postsApi.lastRequest?.url).toContain('include=tags%2Cauthors');
   });
@@ -162,12 +162,12 @@ describe('Post editor', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
     const body = editorScreen.body();
-    await expect.element(editorScreen.wordCount()).toHaveTextContent('3 words');
+    await expect.element(editorScreen.wordCount()).toMatchTextContent('3 words');
     await body.click();
     await userEvent.keyboard('{End} and more');
 
-    await expect.element(body).toHaveTextContent('Hello from React and more');
-    await expect.element(editorScreen.wordCount()).toHaveTextContent('5 words');
+    await expect.element(body).toMatchTextContent('Hello from React and more');
+    await expect.element(editorScreen.wordCount()).toMatchTextContent('5 words');
   });
 
   it('counts the selected words against the total while body text is selected', async () => {
@@ -175,13 +175,13 @@ describe('Post editor', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
     const wordCount = editorScreen.wordCount();
-    await expect.element(wordCount).toHaveTextContent(/^3 words$/);
+    await expect.element(wordCount).toMatchTextContent(/^3 words$/);
     await editorScreen.body().click();
     await userEvent.keyboard(`{End}{Shift>}${'{ArrowLeft}'.repeat('from React'.length)}{/Shift}`);
-    await expect.element(wordCount).toHaveTextContent(/^2 of 3 words$/);
+    await expect.element(wordCount).toMatchTextContent(/^2 of 3 words$/);
 
     await userEvent.keyboard('{ArrowRight}');
-    await expect.element(wordCount).toHaveTextContent(/^3 words$/);
+    await expect.element(wordCount).toMatchTextContent(/^3 words$/);
   });
 
   it('drops the selected count once focus leaves the body', async () => {
@@ -191,10 +191,10 @@ describe('Post editor', () => {
     const wordCount = editorScreen.wordCount();
     await editorScreen.body().click();
     await userEvent.keyboard(`{End}{Shift>}${'{ArrowLeft}'.repeat('React'.length)}{/Shift}`);
-    await expect.element(wordCount).toHaveTextContent(/^1 of 3 words$/);
+    await expect.element(wordCount).toMatchTextContent(/^1 of 3 words$/);
 
     await editorScreen.titleInput().click();
-    await expect.element(wordCount).toHaveTextContent(/^3 words$/);
+    await expect.element(wordCount).toMatchTextContent(/^3 words$/);
   });
 
   it('offers every snippet in the card menu, past the first page of the browse', async () => {
@@ -209,7 +209,7 @@ describe('Post editor', () => {
     });
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await expect.poll(() => snippetsApi.requests.length).toBe(2);
     const secondPageParams = new URL(snippetsApi.requests[1].url).searchParams;
     expect(secondPageParams.get('page')).toBe('2');
@@ -236,7 +236,7 @@ describe('Post editor', () => {
       });
     });
     await renderAdminApp(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await expect.poll(() => snippetsApi.requests.length).toBe(2);
 
     await editorScreen.body().click();
@@ -279,7 +279,7 @@ describe('Post editor', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
     const title = editorScreen.titleInput();
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await title.click();
     await userEvent.keyboard('{Enter}');
 
@@ -419,7 +419,7 @@ describe('Post editor', () => {
       });
       await renderAdminApp(`/editor/${type}/${POST_ID}`);
 
-      await expect.element(editorScreen.body()).toHaveTextContent('Converted from mobiledoc');
+      await expect.element(editorScreen.body()).toMatchTextContent('Converted from mobiledoc');
       expect(convertApi.requests).toHaveLength(1);
       expect(convertApi.lastRequest?.url).toContain('convert_to_lexical=true');
       expect(convertApi.lastRequest?.url).toContain('formats=mobiledoc%2Clexical');
@@ -459,7 +459,7 @@ describe('Post editor', () => {
     const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`);
 
     await expect.poll(() => readApi.requests.length).toBe(2);
-    await expect.element(editorScreen.body()).toHaveTextContent('Converted from mobiledoc');
+    await expect.element(editorScreen.body()).toMatchTextContent('Converted from mobiledoc');
 
     laterReads.resolve();
     await expect.poll(() => queryClient.isFetching()).toBe(0);
@@ -472,7 +472,7 @@ describe('Post editor', () => {
 
     await expect
       .element(editorScreen.loadError())
-      .toHaveTextContent('Couldn’t convert this post for editing.');
+      .toMatchTextContent('Couldn’t convert this post for editing.');
     await expect(editorScreen.body()).toHaveCount(0);
   });
 
@@ -488,7 +488,7 @@ describe('Post editor', () => {
 
     await expect
       .element(editorScreen.loadError())
-      .toHaveTextContent('Couldn’t convert this post for editing.');
+      .toMatchTextContent('Couldn’t convert this post for editing.');
     await expect(editorScreen.body()).toHaveCount(0);
   });
 
@@ -502,7 +502,7 @@ describe('Post editor', () => {
     );
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.loadError()).toHaveTextContent('Couldn’t load this post.');
+    await expect.element(editorScreen.loadError()).toMatchTextContent('Couldn’t load this post.');
     await expect(editorScreen.body()).toHaveCount(0);
 
     // A later handler for the same route wins: the retried read finds the post.
@@ -511,7 +511,7 @@ describe('Post editor', () => {
     });
     await editorScreen.retryLoad().click();
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await expect(editorScreen.loadError()).toHaveCount(0);
   });
 
@@ -526,7 +526,7 @@ describe('Post editor', () => {
       },
     });
 
-    await expect.element(editorScreen.loadError()).toHaveTextContent('Couldn’t load the editor.');
+    await expect.element(editorScreen.loadError()).toMatchTextContent('Couldn’t load the editor.');
     await expect(editorScreen.titleInput()).toHaveCount(0);
 
     // A later handler for the same route wins: the retried read finds the site.
@@ -607,7 +607,7 @@ describe('Post editor', () => {
     await expect.element(editorScreen.titleInput()).toHaveValue('');
     await expect.element(editorScreen.titleInput()).toHaveAttribute('placeholder', 'Post title');
     await expect.element(editorScreen.body()).toBeVisible();
-    await expect.element(editorScreen.wordCount()).toHaveTextContent('0 words');
+    await expect.element(editorScreen.wordCount()).toMatchTextContent('0 words');
   });
 
   it('labels a new page as a page', async () => {
@@ -630,7 +630,7 @@ describe('Post editor', () => {
 describe('Post editor email size warning', () => {
   /** Waits past the email size check's debounce, so a check the editor should not make has gone out. */
   async function editorSettled() {
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await new Promise((resolve) => {
       setTimeout(resolve, EMAIL_SIZE_REFETCH_DEBOUNCE_MS + 100);
     });
@@ -651,13 +651,13 @@ describe('Post editor email size warning', () => {
     await expect.element(editorScreen.emailSizeDetails()).toBeVisible();
     await expect
       .element(editorScreen.emailSizeDetails())
-      .toHaveTextContent('Looks like this is a long post');
+      .toMatchTextContent('Looks like this is a long post');
     await expect
       .element(editorScreen.emailSizeDetails())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Emails may get clipped in the inbox behind a "View entire message" link when they\'re over 100kB.',
       );
-    await expect.element(editorScreen.emailSizeDetails()).toHaveTextContent("You've used: 150kB");
+    await expect.element(editorScreen.emailSizeDetails()).toMatchTextContent("You've used: 150kB");
   });
 
   it('leaves a post whose email fits unflagged', async () => {
@@ -728,7 +728,7 @@ describe('Post editor email size warning', () => {
 
     // The preview needs the loaded post; starting its poll during boot uses up
     // the assertion window before the editor can issue the request under load.
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await expect.poll(() => firstCheck.requests.length).toBe(1);
     const secondCheck = fakeEmailPreview(OVER_EMAIL_LIMIT);
     await editorScreen.body().click();

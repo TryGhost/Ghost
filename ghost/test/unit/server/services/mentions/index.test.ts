@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { IncorrectUsageError } from '@tryghost/errors';
 import createKnex from 'knex';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import ObjectID from 'bson-objectid';
 import DomainEvents from '@tryghost/domain-events';
 // @ts-expect-error This module lacks type definitions.
@@ -10,14 +11,14 @@ import InMemoryJobsBackend from '../../../../../core/server/adapters/jobs/InMemo
 
 // require, not import: the root and its collaborators are CommonJS and the stubs below must
 // land on the same module instances the root reads at init.
-const logging = require('@tryghost/logging');
 const events = require('../../../../../core/server/lib/common/events');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const urlService = require('../../../../../core/server/services/url');
 const oembedRoot = require('../../../../../core/server/services/oembed').default;
 const OEMBED_PATH = require.resolve('../../../../../core/server/services/oembed');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const MentionController = require('../../../../../core/server/services/mentions/mention-controller');
 const WebmentionMetadata = require('../../../../../core/server/services/mentions/webmention-metadata');
 const MentionsAPI = require('../../../../../core/server/services/mentions/mentions-api');
@@ -60,6 +61,7 @@ describe('Mentions service root', function () {
   let mentionAdd: sinon.SinonStub;
   let fetchOembedData: sinon.SinonStub;
   let dispatchDomainEvent: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   function loadRoot() {
     return require(rootPath).default;
@@ -72,6 +74,7 @@ describe('Mentions service root', function () {
   // Boot initializes oEmbed before this root reads it.
   beforeAll(async function () {
     await oembedRoot.init({
+      logging: createLoggingFake(),
       adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
     });
   });
@@ -91,7 +94,7 @@ describe('Mentions service root', function () {
     previousListeners = Object.fromEntries(
       POST_EVENTS.map((eventName) => [eventName, events.listeners(eventName)]),
     );
-    sandbox.stub(logging);
+    logging = createLoggingFake();
     backend = new InMemoryJobsBackend();
     sandbox.stub(adapterManager, 'getAdapter').withArgs('jobs').returns(backend);
     const jobsService = require(jobsServicePath).init({ knex, config: { get: () => undefined } });
@@ -201,7 +204,7 @@ describe('Mentions service root', function () {
   });
 
   it('publishes the api, repository, controller, metadata and sending service once init resolves', async function () {
-    const pending = root.init();
+    const pending = root.init({ logging });
     assert.throws(() => root.service, /Mentions used before init\(\)/);
 
     assert.equal(await pending, undefined);
@@ -214,7 +217,7 @@ describe('Mentions service root', function () {
   });
 
   it('registers one bound sendForPost listener for each post and page event', async function () {
-    await root.init();
+    await root.init({ logging });
 
     for (const eventName of POST_EVENTS) {
       const owned = ownedListeners(eventName);
@@ -225,7 +228,7 @@ describe('Mentions service root', function () {
   });
 
   it('dispatches a process-webmention job through the jobs service read during init', async function () {
-    await root.init();
+    await root.init({ logging });
 
     await root.service.controller.receive({
       data: { source: sourceUrl.href, target: targetUrl.href },
@@ -239,10 +242,10 @@ describe('Mentions service root', function () {
   });
 
   it('retains the same instances and listeners across repeated init', async function () {
-    await root.init();
+    await root.init({ logging });
     const { api, repository, sendingService, controller, metadata } = root.service;
 
-    await root.init();
+    await root.init({ logging });
 
     assert.equal(root.service.api, api);
     assert.equal(root.service.repository, repository);
@@ -253,7 +256,7 @@ describe('Mentions service root', function () {
   });
 
   it('resolves browse resources through the Post model', async function () {
-    await root.init();
+    await root.init({ logging });
     const withResource = fakeMentionModel({ resource_id: targetPostId });
     const withoutResource = fakeMentionModel({ resource_id: null });
     sandbox.stub(models.Mention, 'findPage').resolves({
@@ -276,7 +279,7 @@ describe('Mentions service root', function () {
   });
 
   it('reads the privacy setting when a post event fires rather than at init', async function () {
-    await root.init();
+    await root.init({ logging });
     const post = fakePost({ html: '<a href="https://other.example/article">Read</a>' });
 
     getSetting.withArgs('is_private').returns(true);
@@ -295,7 +298,7 @@ describe('Mentions service root', function () {
   });
 
   it('reads the site URL when filtering links rather than at init', async function () {
-    await root.init();
+    await root.init({ logging });
     urlFor.withArgs('home', true).returns('https://moved.example/');
 
     await firePostPublished(
@@ -316,7 +319,7 @@ describe('Mentions service root', function () {
   });
 
   it('processes a webmention through the wired repository, routing, resource lookup and metadata', async function () {
-    await root.init();
+    await root.init({ logging });
 
     await root.service.controller.processWebmention({
       source: sourceUrl.href,
@@ -354,7 +357,7 @@ describe('Mentions service root', function () {
   });
 
   it('compares webmention targets against the site URL captured at init', async function () {
-    await root.init();
+    await root.init({ logging });
     getSiteUrl.returns('https://moved.example/');
 
     await root.service.api.processWebmention({ source: sourceUrl, target: targetUrl });
@@ -377,7 +380,7 @@ describe('Mentions service root', function () {
     delete require.cache[OEMBED_PATH];
     try {
       await assert.rejects(
-        root.init(),
+        root.init({ logging }),
         (error: unknown) =>
           error instanceof IncorrectUsageError &&
           /^oEmbed used before init\(\)/.test(error.message),
@@ -387,9 +390,10 @@ describe('Mentions service root', function () {
       assert.equal(ownedListenerCount(), 0);
 
       await require(OEMBED_PATH).default.init({
+        logging: createLoggingFake(),
         adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
       });
-      await root.init();
+      await root.init({ logging });
 
       assert.ok(root.service.sendingService instanceof MentionSendingService);
     } finally {
@@ -403,13 +407,13 @@ describe('Mentions service root', function () {
   it('publishes nothing when construction fails and allows an explicit retry', async function () {
     getSiteUrl.returns('not a url');
 
-    await assert.rejects(root.init(), TypeError);
+    await assert.rejects(root.init({ logging }), TypeError);
 
     assert.throws(() => root.service, /Mentions used before init\(\)/);
     assert.equal(ownedListenerCount(), 0);
 
     getSiteUrl.returns('https://publication.example/');
-    await root.init();
+    await root.init({ logging });
 
     assert.ok(root.service.sendingService instanceof MentionSendingService);
     assert.equal(ownedListenerCount(), POST_EVENTS.length);

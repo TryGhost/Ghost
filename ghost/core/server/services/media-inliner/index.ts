@@ -10,7 +10,10 @@ import type ExternalMediaInlinerJob from './external-media-inliner-job';
 // lookup returns the same instance until the configuration changes.
 export default defineService(
   'Media inliner',
-  ({ adapterManager }: Pick<SiteDependencies, 'adapterManager'>): ExternalMediaInliner => {
+  ({
+    adapterManager,
+    logging,
+  }: Pick<SiteDependencies, 'adapterManager' | 'logging'>): ExternalMediaInliner => {
     const MediaInliner = require('./external-media-inliner');
     const models = require('../../models');
     const config = require('../../../shared/config');
@@ -32,7 +35,7 @@ export default defineService(
       TagModel: models.Tag,
       UserModel: models.User,
       PostMetaModel: models.PostsMeta,
-      logging: require('@tryghost/logging'),
+      logging,
       request: require('../../lib/request-external'),
       urlUtils: require('../../../shared/url-utils').default,
       // file-type is ESM-only. tsc emits this as `require('file-type')` under

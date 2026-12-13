@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const { boot } = require('../../bootstrap');
 const models = require('../../core/server/models');
 const settingsService = require('../../core/server/services/settings/settings-service');
-const adapterManager = require('../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../core/legacy-registry/adapter-manager').getAdapterManager();
 const jobsService = require('../../core/server/services/jobs-service');
 
 // Other Test Utilities

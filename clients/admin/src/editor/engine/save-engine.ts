@@ -248,6 +248,8 @@ export interface SaveEnginePorts<
   confirm?: (prepared: P, signal: AbortSignal) => Promise<ConfirmOutcome<R>>;
   /** The autosave debounce in milliseconds, read at each restart; defaults to `AUTOSAVE_DEBOUNCE_MS`. */
   autosaveDebounceMs?: () => number | undefined;
+  /** The server is known to hold a later version than this copy: background and leave saves wait, as after a collision. */
+  behind?: () => boolean;
   setTimeout?: (fn: () => void, ms: number) => unknown;
   clearTimeout?: (handle: unknown) => void;
   onStateChange?: (state: SaveEngineState) => void;
@@ -549,6 +551,10 @@ export function createSaveEngine<
     return conflict !== null && snapshot.updatedAt === conflict.updatedAt;
   }
 
+  function wouldCollide(snapshot: S): boolean {
+    return isStale(snapshot) || ports.behind?.() === true;
+  }
+
   function backgroundDropReason(command: SaveCommand, snapshot: S): DropReason | null {
     if (isDraftOnlyIntent(command.kind) && snapshot.status !== 'draft') {
       return 'not-draft';
@@ -556,7 +562,7 @@ export function createSaveEngine<
     if (!command.retry && isSuppressed(snapshot)) {
       return 'suppressed';
     }
-    if (isStale(snapshot)) {
+    if (wouldCollide(snapshot)) {
       return 'conflict';
     }
     return null;
@@ -743,6 +749,10 @@ export function createSaveEngine<
   function dropReason(slot: Slot, snapshot: S): DropReason | null {
     releaseValidationOnClean(slot.command, snapshot);
     const { kind } = slot.command;
+    // The leave decision may predate a collision or behind() answer that lands while it waits.
+    if (kind === 'leave' && wouldCollide(snapshot)) {
+      return 'conflict';
+    }
     if (!isBackgroundIntent(kind)) {
       return null;
     }
@@ -1236,7 +1246,7 @@ export function createSaveEngine<
         !saveOnLeavePerformed &&
         snapshot.isDirty &&
         snapshot.status === 'draft' &&
-        !isStale(snapshot);
+        !wouldCollide(snapshot);
       if (canSaveOnLeave && snapshot.changedSinceLastRevision) {
         saveOnLeavePerformed = true;
         await dispatch('leave');

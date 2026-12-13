@@ -176,6 +176,10 @@ module.exports = function setupMembersApp() {
     http(api.giftsMembers.redeem),
   );
 
+  // The buyer's private delivery details link, from a scheduled gift's receipt
+  membersApp.get('/api/gifts/manage/:gift_id/:key', http(api.giftsMembers.getDelivery));
+  membersApp.put('/api/gifts/manage/:gift_id/:key', parseJson, http(api.giftsMembers.editDelivery));
+
   // Announcement
   membersApp.use('/api/announcement', middleware.loadMemberSession, announcementRouter());
 

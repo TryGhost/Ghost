@@ -9,8 +9,8 @@ type TokenFrame = Frame<{
   options: { id: string; context: { principal?: Principal | null }; [key: string]: unknown };
 }>;
 
-/** A token is for the revision the app session started with. */
-const SessionRevision = z.object({ revision: z.number().int().nonnegative() });
+/** A token is for the session revision the app session started at. */
+const SessionRevision = z.object({ session_revision: z.number().int().nonnegative() });
 
 const controller = {
   docName: 'app_tokens',
@@ -29,12 +29,12 @@ const controller = {
       const parsed = SessionRevision.safeParse(frame.data.app_tokens[0]);
       if (!parsed.success) {
         throw new errors.ValidationError({
-          message: 'Expected the revision the session started with.',
+          message: 'Expected the session revision the session started at.',
         });
       }
       return appInstallations.service.createToken(
         frame.options.id,
-        parsed.data.revision,
+        parsed.data.session_revision,
         frame.options.context.principal ?? null,
       );
     },

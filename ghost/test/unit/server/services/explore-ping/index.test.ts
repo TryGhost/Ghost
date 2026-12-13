@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import type {
   ExplorePingService as ExploreService,
   ExplorePingServiceDeps,
@@ -12,7 +13,6 @@ const {
 }: typeof import('../../../../../core/server/services/explore-ping/explore-ping-service') = require('../../../../../core/server/services/explore-ping/explore-ping-service');
 const config = require('../../../../../core/shared/config');
 const settingsCache = require('../../../../../core/shared/settings-cache');
-const logging = require('@tryghost/logging');
 const request = require('@tryghost/request');
 // Read independently of the @tryghost/version module the service uses.
 const expectedVersion = require('../../../../../package.json').version.split('+')[0];
@@ -41,6 +41,7 @@ describe('explore-ping root', function () {
   let totalMembers: sinon.SinonStub;
   let info: sinon.SinonStub;
   let warn: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(async function () {
     originalModules = new Map([ROOT_PATH, POSTS_PATH].map((path) => [path, require.cache[path]]));
@@ -68,11 +69,13 @@ describe('explore-ping root', function () {
     totalMembers = sandbox.stub(members.stats, 'getTotalMembers').resolves(7);
     // Boot awaits Stats before Explore; the root passes its ready aggregate.
     await statsRoot.init({
+      logging: createLoggingFake(),
       adapterManager: require('../../../../../bootstrap/adapters').provideAdapterManager(),
     });
     sandbox.stub(statsRoot.service, 'api').value(null);
-    info = sandbox.stub(logging, 'info');
-    warn = sandbox.stub(logging, 'warn');
+    logging = createLoggingFake();
+    info = logging.info;
+    warn = logging.warn;
     root = require(ROOT_PATH).default;
   });
 
@@ -95,7 +98,7 @@ describe('explore-ping root', function () {
     it(`constructs with a fresh Posts service but does not ping in the ${env} environment`, async function () {
       getConfig.withArgs('env').returns(env);
 
-      assert.equal(await root.init(), undefined);
+      assert.equal(await root.init({ logging }), undefined);
 
       sinon.assert.calledOnce(createPosts);
       assert.equal(root.service.posts, createPosts.firstCall.returnValue);
@@ -110,7 +113,7 @@ describe('explore-ping root', function () {
     it(`constructs with a fresh Posts service and pings in the ${env} environment`, async function () {
       getConfig.withArgs('env').returns(env);
 
-      assert.equal(await root.init(), undefined);
+      assert.equal(await root.init({ logging }), undefined);
 
       sinon.assert.calledOnce(createPosts);
       sinon.assert.calledOnce(ping);
@@ -127,7 +130,7 @@ describe('explore-ping root', function () {
     it(`constructs but does not ping for the local site URL ${url}`, async function () {
       getConfig.withArgs('url').returns(url);
 
-      assert.equal(await root.init(), undefined);
+      assert.equal(await root.init({ logging }), undefined);
 
       sinon.assert.calledOnce(createPosts);
       sinon.assert.notCalled(ping);
@@ -136,8 +139,8 @@ describe('explore-ping root', function () {
   }
 
   it('retains one instance and pings once across repeated init', async function () {
-    assert.equal(await root.init(), undefined);
-    assert.equal(await root.init(), undefined);
+    assert.equal(await root.init({ logging }), undefined);
+    assert.equal(await root.init({ logging }), undefined);
 
     sinon.assert.calledOnce(createPosts);
     sinon.assert.calledOnce(ping);
@@ -153,7 +156,7 @@ describe('explore-ping root', function () {
     let initialization: Promise<void> | undefined;
     try {
       let initialized = false;
-      initialization = root.init().then(() => {
+      initialization = root.init({ logging }).then(() => {
         initialized = true;
       });
       void initialization.catch(() => {});
@@ -226,7 +229,7 @@ describe('explore-ping root', function () {
 
   it('logs a request rejection while the detached ping fulfills', async function () {
     getSetting.withArgs('explore_ping').returns(true);
-    const initialization = root.init();
+    const initialization = root.init({ logging });
     void initialization.catch(() => {});
     sinon.assert.calledOnce(ping);
     const service = ping.firstCall.thisValue as ExploreService;
@@ -252,7 +255,7 @@ describe('explore-ping root', function () {
     });
 
     try {
-      await assert.rejects(root.init(), (error: unknown) => error === failure);
+      await assert.rejects(root.init({ logging }), (error: unknown) => error === failure);
 
       sinon.assert.calledOnce(createPosts);
       sinon.assert.notCalled(ping);
@@ -269,7 +272,7 @@ describe('explore-ping root', function () {
     const failure = new Error('Site metadata unavailable');
     getSetting.withArgs('site_uuid').throws(failure);
 
-    const initialization = root.init();
+    const initialization = root.init({ logging });
     // The root does not observe this promise. Attach immediately so the test
     // checks its rejection without leaking an unhandled rejection to the suite.
     const rejection = assert.rejects(

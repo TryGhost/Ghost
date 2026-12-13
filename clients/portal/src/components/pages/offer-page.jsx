@@ -11,7 +11,7 @@ import {
   formatPrice,
   hasMultipleNewsletters,
 } from '../../utils/helpers';
-import { ValidateInputForm } from '../../utils/form';
+import { validateInputForm } from '../../utils/form';
 import { interceptAnchorClicks } from '../../utils/links';
 import { sanitizeHtml } from '../../utils/sanitize-html';
 import NewsletterSelectionPage from './newsletter-selection-page';
@@ -180,7 +180,7 @@ export default class OfferPage extends React.Component {
     const checkboxError = checkboxRequired && !state.termsCheckboxChecked;
 
     return {
-      ...ValidateInputForm({ fields: this.getInputFields({ state }) }),
+      ...validateInputForm({ fields: this.getInputFields({ state }) }),
       checkbox: checkboxError,
     };
   }

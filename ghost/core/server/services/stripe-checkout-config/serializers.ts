@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CHECKOUT_PART_SETTINGS, type CollectedPart } from '@tryghost/checkout';
-import { camelKeys, snakeKeys } from '../../lib/case-keys';
+import { camelKeys, snakeKeys } from '#support/objects';
 import { SnakeDesign } from './codec';
 import {
   StripeCheckoutBranding,

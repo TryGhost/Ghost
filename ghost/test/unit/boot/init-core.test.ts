@@ -17,6 +17,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const integrations = { init: sinon.stub().resolves() };
   const stripeCheckoutConfig = { init: sinon.stub().resolves() };
   const exportRequests = { init: sinon.stub().resolves() };
+  const appInstallations = { init: sinon.stub().resolves() };
   const site: Record<string, unknown> = {
     logging: { name: 'boot logger' },
     adapterManager: { init() {} },
@@ -31,7 +32,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
   const initCore = loadBootFunction('initCore', {
     './server/lib/image/image-upload-config': { applyImageUploadConfig },
     './shared/url-utils': {},
-    './composition': { registerShared, registerBetterAuth },
+    './legacy-registry': { registerShared, registerBetterAuth },
     './server/services/settings/settings-service': settings,
     './server/services/signing-keys': { default: signingKeys },
     './server/services/internal-keys': { default: { init() {} } },
@@ -40,7 +41,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     './server/auth': { isBetterAuth },
     './server/services/gift-links': { default: giftLinks },
     './server/services/members-metafields': { init() {} },
-    './server/services/app-installations': { default: { init() {} } },
+    './server/services/app-installations': { default: appInstallations },
     './server/services/export-requests': { default: exportRequests },
     './server/services/invites': { default: invites },
     './server/services/integrations': { default: integrations },
@@ -66,6 +67,7 @@ function createCoreHarness({ isBetterAuth = false } = {}) {
     integrations,
     stripeCheckoutConfig,
     exportRequests,
+    appInstallations,
     site,
     limits,
     mail,
@@ -261,11 +263,19 @@ it('applies the uploads config to image handling before anything initializes', a
   sinon.assert.callOrder(boot.applyImageUploadConfig, boot.settings.init);
 });
 
-it('hands the export requests service the site dependencies boot built', async function () {
+it('hands the roots that take the logger the site dependencies boot built', async function () {
   const boot = createCoreHarness();
   await boot.init();
 
-  sinon.assert.calledOnceWithExactly(boot.exportRequests.init, sinon.match.same(boot.site));
+  for (const root of [
+    boot.signingKeys,
+    boot.appInstallations,
+    boot.exportRequests,
+    boot.invites,
+    boot.stripeCheckoutConfig,
+  ]) {
+    sinon.assert.calledOnceWithExactly(root.init, sinon.match.same(boot.site));
+  }
 });
 
 it('starts the shared modules before settings and hands limits and mail to Core', async function () {
@@ -274,7 +284,7 @@ it('starts the shared modules before settings and hands limits and mail to Core'
 
   sinon.assert.calledOnceWithExactly(boot.startShared);
   sinon.assert.callOrder(boot.startShared, boot.registerShared, boot.settings.init);
-  // The bridge and the site dependencies hold the one limit service and mail interface.
+  // The registry and the site dependencies hold the one limit service and mail interface.
   sinon.assert.calledOnceWithExactly(
     boot.registerShared,
     sinon.match({ limits: sinon.match.same(boot.limits), mail: sinon.match.same(boot.mail) }),

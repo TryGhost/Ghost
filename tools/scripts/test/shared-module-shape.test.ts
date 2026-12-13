@@ -286,8 +286,7 @@ test('configures the rule for every shared module entry point', () => {
   );
   assert.deepEqual(
     overrides.map((override: { files: string[] }) => override.files),
-    // Better Auth is a shared module still in Core, until its directory moves to ghost/shared/
-    [['ghost/shared/*/index.ts', 'ghost/core/server/auth/better-auth/index.ts']],
+    [['ghost/shared/*/index.ts']],
   );
   assert.equal(overrides[0].rules[ruleName], 'error');
 });

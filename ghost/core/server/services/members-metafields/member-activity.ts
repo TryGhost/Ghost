@@ -1,7 +1,7 @@
 import ObjectID from 'bson-objectid';
 import logging from '@tryghost/logging';
 import type { Knex } from 'knex';
-import { toDatabaseDate } from '../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import { DbMetafieldChangeEventWithMember, type MetafieldChangeEvent } from './members-resource';
 import type { ValuesWritten } from './metafields/changes';
 import { knexify } from './metafields/queries';

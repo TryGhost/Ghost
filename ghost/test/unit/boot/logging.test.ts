@@ -9,19 +9,12 @@ function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
   const config = { name: 'config' };
   const exit = sinon.stub().throws(new Exited());
   const consoleError = sinon.stub();
-  const bootGhost = loadBootFunction(
+  const loadedBoot = loadBootFunction(
     'bootGhost',
     // As boot.js requires it: with `utils`, which its failure handling reads.
     { '@tryghost/version': {}, '@tryghost/errors': require('@tryghost/errors'), ...modules },
     {
       fallback(name) {
-        if (name === './shared/config') {
-          steps.push('config');
-          return config;
-        }
-        if (name === '@tryghost/metrics') {
-          return {};
-        }
         if (name === './shared/flush') {
           return { flushLogsAndMetrics: async () => {} };
         }
@@ -32,10 +25,21 @@ function createBoot(steps: string[], modules: Record<string, unknown> = {}) {
       globals: { process: { exit, on() {} }, console: { error: consoleError }, Date },
     },
   );
+  // Every composition provides config first, as bootstrap's does.
+  const bootGhost = ({ composition }: { composition?: Record<string, unknown> }) =>
+    loadedBoot({
+      composition: composition && {
+        provideConfig() {
+          steps.push('config');
+          return config;
+        },
+        ...composition,
+      },
+    });
   return { bootGhost, exit, consoleError };
 }
 
-describe('Boot step 0: logging and site dependencies', function () {
+describe('Boot step 0: config, logging, metrics and site dependencies', function () {
   it('composes logging after config, and on failure reports it on the console and exits', async function () {
     const failure = new Error('Something loaded @tryghost/logging before boot provided the logger');
     const steps: string[] = [];
@@ -67,13 +71,10 @@ describe('Boot step 0: logging and site dependencies', function () {
     sinon.assert.calledOnceWithExactly(exit, 1);
   });
 
-  it('builds the adapter manager after logging and registers it in the bridge before anything else loads', async function () {
+  it('composes metrics straight after logging, and on failure reports it on the console and exits', async function () {
+    const failure = new Error('Something loaded @tryghost/metrics before boot provided metrics');
     const steps: string[] = [];
-    const adapterManager = { name: 'adapter manager' };
-    const registerAdapterManager = sinon.spy((_manager: unknown) => {
-      steps.push('register');
-    });
-    const { bootGhost, exit } = createBoot(steps, { './composition': { registerAdapterManager } });
+    const { bootGhost, exit, consoleError } = createBoot(steps);
 
     await assert.rejects(
       bootGhost({
@@ -81,6 +82,41 @@ describe('Boot step 0: logging and site dependencies', function () {
           provideLogger() {
             steps.push('logging');
             return { error() {} };
+          },
+          provideMetrics() {
+            steps.push('metrics');
+            throw failure;
+          },
+        },
+      }),
+      Exited,
+    );
+
+    assert.deepEqual(steps, ['config', 'logging', 'metrics']);
+    sinon.assert.calledOnceWithExactly(consoleError, failure);
+    sinon.assert.calledOnceWithExactly(exit, 1);
+  });
+
+  it('builds the adapter manager after metrics and registers it in the registry before anything else loads', async function () {
+    const steps: string[] = [];
+    const adapterManager = { name: 'adapter manager' };
+    const registerAdapterManager = sinon.spy((_manager: unknown) => {
+      steps.push('register');
+    });
+    const { bootGhost, exit } = createBoot(steps, {
+      './legacy-registry': { registerAdapterManager },
+    });
+
+    await assert.rejects(
+      bootGhost({
+        composition: {
+          provideLogger() {
+            steps.push('logging');
+            return { error() {} };
+          },
+          provideMetrics() {
+            steps.push('metrics');
+            return { metric() {} };
           },
           provideAdapterManager() {
             steps.push('adapters');
@@ -92,7 +128,14 @@ describe('Boot step 0: logging and site dependencies', function () {
     );
 
     // Step 1 loads Sentry first; the boot stops there.
-    assert.deepEqual(steps, ['config', 'logging', 'adapters', 'register', './shared/sentry']);
+    assert.deepEqual(steps, [
+      'config',
+      'logging',
+      'metrics',
+      'adapters',
+      'register',
+      './shared/sentry',
+    ]);
     sinon.assert.calledOnceWithExactly(registerAdapterManager, adapterManager);
     sinon.assert.calledOnceWithExactly(exit, 2);
   });

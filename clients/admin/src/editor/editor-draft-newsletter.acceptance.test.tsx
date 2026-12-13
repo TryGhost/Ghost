@@ -102,7 +102,7 @@ async function pickPreviewNewsletter(name: string) {
   await previewScreen.emailTab().click();
   await previewScreen.newsletterSelect().click();
   await previewScreen.option(name).click();
-  await expect.element(previewScreen.newsletterSelect()).toHaveTextContent(name);
+  await expect.element(previewScreen.newsletterSelect()).toMatchTextContent(name);
 }
 
 afterEach(() => {
@@ -121,7 +121,7 @@ describe('Remembered draft newsletter', () => {
     // Kept even though the flow closed without publishing.
     expect(readDraftNewsletter(localStorage, POST_ID)).toBe('monthly-roundup');
     await openFlowNewsletters();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
   });
 
   it('opens a draft on its remembered newsletter, and forgets it once sent', async () => {
@@ -134,7 +134,7 @@ describe('Remembered draft newsletter', () => {
     fakeAdminStats.mrr();
     await renderAdminApp(`/editor/post/${POST_ID}`, editorOptions());
     await openFlowNewsletters();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
 
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
@@ -152,18 +152,18 @@ describe('Remembered draft newsletter', () => {
     await previewScreen.publishButton().click();
 
     await publishScreen.setting('email-recipients').click();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Daily brief');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Daily brief');
   });
 
   it('switches the open flow to a newsletter picked in the preview over it', async () => {
     fakeEmailDraft();
     await renderAdminApp(`/editor/post/${POST_ID}`, editorOptions());
     await openFlowNewsletters();
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Weekly');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Weekly');
     await publishScreen.previewButton().click();
     await pickPreviewNewsletter('Monthly roundup');
     await previewScreen.publishButton().click();
 
-    await expect.element(publishScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(publishScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
   });
 });

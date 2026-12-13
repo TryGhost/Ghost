@@ -78,6 +78,33 @@ describe('Gift', function () {
     });
   });
 
+  describe('reanchorExpiry', function () {
+    it('restarts the claim window from a new send time by the checkout rule', function () {
+      const gift = buildGift({ expiresAt: new Date('2027-01-01T23:59:59.000Z') });
+
+      const moved = gift.reanchorExpiry(
+        new Date('2026-12-25T17:00:00.000Z'),
+        'America/Los_Angeles',
+      );
+
+      assert.equal(moved?.expiresAt?.toISOString(), '2027-12-26T07:59:59.999Z');
+      assert.equal(moved?.purchasedAt?.toISOString(), gift.purchasedAt?.toISOString());
+      assert.equal(gift.expiresAt?.toISOString(), '2027-01-01T23:59:59.000Z');
+    });
+
+    it('leaves a gift that is no longer waiting to be redeemed', function () {
+      for (const status of [
+        'payment_pending',
+        'redeemed',
+        'consumed',
+        'expired',
+        'refunded',
+      ] as const) {
+        assert.equal(buildGift({ status }).reanchorExpiry(new Date(), 'Etc/UTC'), null);
+      }
+    });
+  });
+
   describe('checkRedeemable', function () {
     const testCases = [
       {

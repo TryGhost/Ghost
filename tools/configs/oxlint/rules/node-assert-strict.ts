@@ -64,15 +64,13 @@ export const nodeAssertStrict: CreateRule = {
       },
 
       'CallExpression[callee.object.name=assert]': function (node) {
-        if (
-          !(
-            node &&
-            node.type === 'CallExpression' &&
-            !node.optional &&
-            node.callee.type === 'MemberExpression' &&
-            !node.callee.optional
-          )
-        ) {
+        if (!(
+          node &&
+          node.type === 'CallExpression' &&
+          !node.optional &&
+          node.callee.type === 'MemberExpression' &&
+          !node.callee.optional
+        )) {
           return;
         }
 

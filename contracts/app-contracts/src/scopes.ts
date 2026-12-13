@@ -37,6 +37,8 @@ export interface AppScope {
   readonly resource: AppResourceName;
   /** What the scope lets an app do, as a sentence that stands on its own. */
   readonly wording: string;
+  /** The Ghost that added the scope, if after 7.0. Earlier Ghosts refuse an app asking for it. */
+  readonly since?: string;
 }
 
 export const APP_SCOPES = {
@@ -60,10 +62,11 @@ export const APP_SCOPES = {
   },
   'post:destroy': { resource: 'post', wording: 'Delete posts and pages.' },
   // A finer scope: Ghost allows it only together with the permission of the routes it is used
-  // on, `post:read`
+  // on, `post:read`. It also opens a newsletter's member counts on the newsletter routes
   'post:read_stats': {
     resource: 'post',
-    wording: 'See how each post performed, in web visits, by email, in signups and in feedback.',
+    wording:
+      'See how each post performed, in web visits, by email, in signups and in feedback, and how many members each newsletter has.',
   },
   'tag:browse': { resource: 'tag', wording: 'List and search tags.' },
   'tag:read': { resource: 'tag', wording: 'Read any tag.' },
@@ -71,13 +74,12 @@ export const APP_SCOPES = {
   'tag:edit': { resource: 'tag', wording: 'Edit tags.' },
   'tag:destroy': { resource: 'tag', wording: 'Delete tags.' },
   'product:browse': { resource: 'product', wording: 'List your tiers and their prices.' },
+  'product:read': { resource: 'product', wording: 'Read any tier and its prices.' },
   'newsletter:browse': { resource: 'newsletter', wording: 'List your newsletters.' },
+  'newsletter:read': { resource: 'newsletter', wording: 'Read any newsletter.' },
   'slug:generate': { resource: 'slug', wording: 'Ask Ghost for an unused URL slug.' },
-  // Staff email addresses are returned until the server leaves them out for apps.
-  'user:browse': {
-    resource: 'user',
-    wording: 'List staff users, with their profiles and email addresses.',
-  },
+  'user:browse': { resource: 'user', wording: 'List staff users and their public profiles.' },
+  'user:read': { resource: 'user', wording: "Read any staff user's public profile." },
 } as const satisfies Record<string, AppScope>;
 
 export type AppPermissionKey = keyof typeof APP_SCOPES;

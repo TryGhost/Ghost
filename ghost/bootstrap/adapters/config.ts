@@ -50,8 +50,8 @@ function normalizeAdapterPaths(
  * reflected.
  *
  * Normalizes Ghost's config by ensuring that feature-specific adapter configs
- * are populated from top-level config if not explicitly provided: the legacy
- * top-level `storage` and `scheduling` blocks, isolation of the imports store,
+ * are populated from top-level config if not explicitly provided: compatibility
+ * with the top-level `storage` and `scheduling` blocks, isolation of the imports store,
  * and content-path defaults for the file-backed redirects and route-settings
  * stores.
  */

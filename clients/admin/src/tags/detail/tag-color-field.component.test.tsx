@@ -46,7 +46,7 @@ it('keeps the last colour picked when the picker reports twice before a re-rende
   // Both colours reach the form, so it ends on red rather than the colour in the middle.
   await expect
     .element(page.getByTestId('saved-colors'))
-    .toHaveTextContent('#FF0000 #8F3030 #FF0000');
+    .toMatchTextContent('#FF0000 #8F3030 #FF0000');
   await expect
     .element(page.getByRole('textbox', { name: 'Accent color hex value' }))
     .toHaveValue('FF0000');

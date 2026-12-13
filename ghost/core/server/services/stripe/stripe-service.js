@@ -83,6 +83,7 @@ module.exports = class StripeService {
     });
 
     const subscriptionDeps = {
+      api,
       get memberRepository() {
         return membersService.api.members;
       },

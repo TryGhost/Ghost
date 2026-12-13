@@ -57,7 +57,7 @@ describe('Automation run pagination', () => {
       Math.ceil(tableOffset + 51 * rowHeight + headerHeight + 2),
     );
     scrollRunsToEnd();
-    await expect.element(region().getByRole('alert')).toHaveTextContent('Could not load runs');
+    await expect.element(region().getByRole('alert')).toMatchTextContent('Could not load runs');
     expect(requests.requests).toHaveLength(2);
     expect(new URL(requests.requests[1].url).searchParams.get('cursor')).toBe('next');
     const retry = fakeAdminEndpoint('GET', endpoint, pageOfRuns(50, 3));
@@ -102,7 +102,7 @@ describe('Automation run pagination', () => {
       await region().getByRole('button', { name: 'Started', exact: true }).click();
       await expect
         .element(region().getByRole('status'))
-        .toHaveTextContent('Updating automation runs');
+        .toMatchTextContent('Updating automation runs');
       await expect.element(region().getByText('Member 0', { exact: true })).toBeVisible();
       expect(summary.requests).toHaveLength(1);
       finishSort();
@@ -110,7 +110,7 @@ describe('Automation run pagination', () => {
       finish();
       // Assert after the abandoned query settles so this actually catches late overwrites.
       await expect.poll(() => client.isFetching()).toBe(0);
-      await expect.element(region()).not.toHaveTextContent('Member 50');
+      await expect.element(region()).not.toMatchTextContent('Member 50');
       await expect
         .element(region().getByRole('columnheader', { name: 'Started', exact: true }))
         .toHaveAttribute('aria-sort', 'ascending');
@@ -153,7 +153,7 @@ describe('Automation run pagination', () => {
         await page.getByRole('menuitemradio', { name: 'Last 7 days' }).click();
       }
       await expect.element(region().getByText('Member 100', { exact: true })).toBeVisible();
-      await expect.element(region()).not.toHaveTextContent('Member 52');
+      await expect.element(region()).not.toMatchTextContent('Member 52');
       expect(runsScroller().scrollTop).toBe(0);
       expect(requests.requests).toHaveLength(3);
       const params = new URL(requests.requests[2].url).searchParams;

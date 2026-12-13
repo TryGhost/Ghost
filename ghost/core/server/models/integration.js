@@ -1,5 +1,5 @@
 const _ = require('lodash');
-const { getLimitService } = require('../../composition/limits');
+const { getLimitService } = require('../../legacy-registry/limits');
 const ghostBookshelf = require('./base');
 const errors = require('@tryghost/errors');
 const { NoPermissionError } = errors;

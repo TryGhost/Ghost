@@ -4,7 +4,7 @@ const urlUtils = require('../../shared/url-utils').default;
 const config = require('../../shared/config');
 const labs = require('../../shared/labs');
 const settingsCache = require('../../shared/settings-cache');
-const adapterManager = require('../services/adapter-manager').default;
+const adapterManager = require('../../legacy-registry/adapter-manager').getAdapterManager();
 
 let nodes;
 let lexicalHtmlRenderer;

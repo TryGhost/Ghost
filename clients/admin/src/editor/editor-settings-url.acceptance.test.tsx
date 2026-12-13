@@ -92,7 +92,7 @@ describe('Post settings URL', () => {
       .toHaveAttribute('href', 'https://example.com/sent-post/');
     await expect
       .element(editorScreen.settingsUrlPreview())
-      .toHaveTextContent(`test.com/email/${POST_UUID}/`);
+      .toMatchTextContent(`test.com/email/${POST_UUID}/`);
   });
 
   it('links a scheduled post to its preview', async () => {
@@ -105,7 +105,7 @@ describe('Post settings URL', () => {
     await expect(page.getByRole('link', { name: 'View post' })).toHaveCount(0);
     await expect
       .element(editorScreen.settingsUrlPreview())
-      .toHaveTextContent('test.com/hello-from-react/');
+      .toMatchTextContent('test.com/hello-from-react/');
   });
 
   it('links a scheduled page to its preview', async () => {
@@ -193,7 +193,7 @@ describe('Post settings URL', () => {
     await expect.element(page.getByLabelText('Post URL')).toBeVisible();
     await expect
       .element(editorScreen.settingsUrlPreview())
-      .toHaveTextContent('test.com/hello-from-react/');
+      .toMatchTextContent('test.com/hello-from-react/');
 
     await editorScreen.settingsSlug().fill('new-slug');
     await editorScreen.titleInput().click();
@@ -205,8 +205,8 @@ describe('Post settings URL', () => {
     await expect.element(editorScreen.settingsSlug()).toHaveValue('new-slug-2');
     await expect
       .element(editorScreen.settingsUrlPreview())
-      .toHaveTextContent('test.com/new-slug-2/');
-    await expect.element(editorScreen.status()).toHaveTextContent('Draft - Saved');
+      .toMatchTextContent('test.com/new-slug-2/');
+    await expect.element(editorScreen.status()).toMatchTextContent('Draft - Saved');
   });
 
   it('saves a published post’s slug on its own', async () => {
@@ -262,7 +262,7 @@ describe('Post settings URL', () => {
 
     await expect
       .element(editorScreen.settingsSlugError())
-      .toHaveTextContent('Couldn’t update the URL.');
+      .toMatchTextContent('Couldn’t update the URL.');
     // The message is the input's own error, not loose text beside it.
     const input = editorScreen.settingsSlug().element();
     expect(input).toHaveAttribute('aria-invalid', 'true');
@@ -272,7 +272,7 @@ describe('Post settings URL', () => {
     await expect.element(editorScreen.settingsSlug()).toHaveValue('hello-from-react');
     await expect
       .element(editorScreen.settingsUrlPreview())
-      .toHaveTextContent('test.com/hello-from-react/');
+      .toMatchTextContent('test.com/hello-from-react/');
     expect(saveApi.requests).toHaveLength(0);
   });
 

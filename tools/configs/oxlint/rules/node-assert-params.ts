@@ -26,16 +26,14 @@ export const nodeAssertParams: CreateRule = {
   create(context) {
     return {
       'CallExpression[callee.object.name=assert]': function (node) {
-        if (
-          !(
-            node &&
-            node.type === 'CallExpression' &&
-            !node.optional &&
-            node.arguments.length >= 2 &&
-            node.callee.type === 'MemberExpression' &&
-            !node.callee.optional
-          )
-        ) {
+        if (!(
+          node &&
+          node.type === 'CallExpression' &&
+          !node.optional &&
+          node.arguments.length >= 2 &&
+          node.callee.type === 'MemberExpression' &&
+          !node.callee.optional
+        )) {
           return;
         }
 

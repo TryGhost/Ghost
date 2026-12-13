@@ -18,7 +18,7 @@ async function fixture({ now = '2026-10-26T12:00:00Z', baseline = '2026-10-21T12
     'ghost/core/server/data/db',
     'ghost/core/server/data/schema',
     'ghost/core/server/models',
-    'ghost/core/composition',
+    'ghost/core/legacy-registry',
     'ghost/bootstrap',
   ]) {
     await mkdir(join(root, directory), { recursive: true });
@@ -48,7 +48,7 @@ export const resolveGhostDevEnv = async () => ({GHOST_DEV_NAME: 'fixture', GHOST
 `,
   );
   // The REPL provides the logger, then registers the adapter manager and the
-  // limit service from the shared phase in Core's bridge, as boot does.
+  // limit service from the shared phase in the legacy registry, as boot does.
   await writeFile(
     join(root, 'ghost/bootstrap/index.js'),
     `exports.composition = {
@@ -58,7 +58,7 @@ export const resolveGhostDevEnv = async () => ({GHOST_DEV_NAME: 'fixture', GHOST
 };`,
   );
   await writeFile(
-    join(root, 'ghost/core/composition/index.js'),
+    join(root, 'ghost/core/legacy-registry/index.js'),
     `exports.registerAdapterManager = (manager) => { if (manager.fixture) process.stdout.write('ADAPTERS_REGISTERED\\n'); };
 exports.registerLimits = (limits) => { if (limits.fixture) process.stdout.write('LIMITS_REGISTERED\\n'); };`,
   );

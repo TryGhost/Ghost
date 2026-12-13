@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { settingsCodeInjectionRow } from '@tryghost/test-data/selectors/editor';
 
 import {
@@ -29,12 +30,13 @@ it('keeps the unsaved draft when code the open editor needs fails to load', asyn
   });
   await renderAdminApp('/editor/post/abc123', withoutAutosave());
   const body = editorScreen.body();
-  await expect.element(body).toHaveTextContent('Hello from React');
+  await expect.element(body).toMatchTextContent('Hello from React');
   // The first change is kept at once, later ones at most once a minute.
   await body.fill('Hello from React, kept');
   await expect.poll(() => readLocalRevisions(localStorage).length).toBe(1);
   await body.fill('Hello from React, kept and unsaved');
 
+  await userEvent.hover(editorScreen.titleInput());
   await editorScreen.settingsToggle().click();
   await settleTransitions();
   await editorScreen.settingsSubviewRow(settingsCodeInjectionRow).click();

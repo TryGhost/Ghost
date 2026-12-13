@@ -4,6 +4,7 @@ const db = require('../../../core/server/data/db');
 const metafields = require('../../../core/server/services/members-metafields');
 const tiersService = require('../../../core/server/services/tiers').default;
 const testUtils = require('../../utils');
+const { createLoggingFake } = require('../../utils/logging-utils');
 
 // The tiers are loaded into memory the first time one is read. These cover that first read
 // against a real database.
@@ -15,7 +16,7 @@ describe('Tiers repository', function () {
   beforeAll(async function () {
     // Tier requirements read which ports are bound to a custom field.
     metafields.init();
-    await tiersService.init();
+    await tiersService.init({ logging: createLoggingFake() });
   });
 
   beforeEach(function () {

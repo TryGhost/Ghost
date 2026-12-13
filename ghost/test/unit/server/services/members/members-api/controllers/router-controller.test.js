@@ -2117,7 +2117,7 @@ describe('RouterController', function () {
 
       it('uses the retained real sender policy and live defaults in inbox links', async function () {
         // The policy boot starts, over Ghost's config and settings helpers, as the test setup registers it.
-        const { getSenderPolicy } = require('../../../../../../../core/composition/mail');
+        const { getSenderPolicy } = require('../../../../../../../core/legacy-registry/mail');
         const ghostSettingsHelpers = require('../../../../../../../core/server/services/settings-helpers');
         const configUtils = require('../../../../../../utils/config-utils');
         let defaultAddress = 'noreply@first.example';

@@ -56,20 +56,20 @@ function digestOf(serialisedManifest: string): string {
 
 /**
  * Checks a manifest URL, fetches the signed manifest through `fetchFromApp`, parses the
- * manifest inside it, and verifies its signature with the identity key it names. The
- * manifest is checked before its signature, so its developer sees every problem with it,
- * but nothing in it is used unless the signature is valid. Redirects are only checked for
- * staying on the same host (or upgrading HTTP to HTTPS); the manifest must name the URL it
- * was asked for, wherever that redirects.
+ * manifest inside it, and verifies its signature with the identity key it names. A manifest
+ * that needs a later Ghost is refused first. Otherwise it's checked before its signature, so
+ * its developer sees every problem, but nothing else in it is used unless the signature is
+ * valid. Redirects are only checked for staying on the same host (or upgrading HTTP to HTTPS);
+ * the manifest must name the URL it was asked for, wherever that redirects.
  *
  * A manifest URL on one of Ghost's own hosts, on any port, is refused before anything is
  * fetched. Every path in the manifest resolves onto that host, where browsers send Ghost's
  * cookies whatever the port. And the outbound request guard lets a request to the site's
  * own address through without checking where it resolves.
  *
- * Every problem is thrown as a Ghost error with an `APP_MANIFEST_*` code, which Admin
- * explains to the publisher. `getManifestRules` is called on every load because it reads
- * config.
+ * Every problem is thrown as a Ghost error with an `APP_MANIFEST_*` code or `APP_GHOST_TOO_OLD`,
+ * which Admin explains to the publisher. `getManifestRules` is called on every load because it
+ * reads config.
  */
 export function createManifestLoader({
   fetchFromApp,
@@ -104,6 +104,13 @@ export function createManifestLoader({
     }
     const parsed = parseManifest(parseJson(signed.payload, manifestUrl), { ...rules, manifestUrl });
     if (!parsed.success) {
+      if (parsed.reason === 'ghost_too_old') {
+        throw new errors.ValidationError({
+          message: `This app needs Ghost ${parsed.minGhostVersion} or later.`,
+          code: 'APP_GHOST_TOO_OLD' satisfies AppFailureCode,
+          context: `This site runs Ghost ${parsed.ghostVersion}.`,
+        });
+      }
       const context = formatManifestErrors(parsed.errors, '; ');
       if (parsed.reason === 'manifest_url_mismatch') {
         throw new errors.ValidationError({

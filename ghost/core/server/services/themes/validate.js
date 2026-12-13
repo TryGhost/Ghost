@@ -1,11 +1,11 @@
 const debug = require('@tryghost/debug')('themes');
-const _ = require('lodash');
+const pick = require('lodash/pick');
 const fs = require('fs-extra');
 const config = require('../../../shared/config');
 const labs = require('../../../shared/labs');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
-const adapterManager = require('../adapter-manager').default;
+const adapterManager = require('../../../legacy-registry/adapter-manager').getAdapterManager();
 const logging = require('@tryghost/logging');
 const list = require('./list');
 
@@ -148,13 +148,10 @@ const checkSafe = async function checkSafe(themeName, theme, isZip) {
 const getThemeValidationError = (message, themeName, checkedTheme) => {
   return new errors.ThemeValidationError({
     message: tpl(messages[message], { theme: themeName }),
-    errorDetails: Object.assign(
-      _.pick(checkedTheme, ['checkedVersion', 'name', 'path', 'version']),
-      {
-        errors: checkedTheme.results.error,
-        warnings: checkedTheme.results.warning,
-      },
-    ),
+    errorDetails: Object.assign(pick(checkedTheme, ['checkedVersion', 'name', 'path', 'version']), {
+      errors: checkedTheme.results.error,
+      warnings: checkedTheme.results.warning,
+    }),
   });
 };
 

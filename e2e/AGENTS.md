@@ -15,6 +15,12 @@ Read the canonical human documentation before changing this workspace:
   guide.
 - After changing E2E tests, run the focused test, `pnpm lint`, and
   `pnpm test:types` from this workspace.
+- CI runs this suite daily against `main`, not on most pull requests, so the
+  focused local run is the check before merge. See
+  [CI Integration](./README.md#ci-integration).
+- When a change adds or alters a journey this suite covers, add or update its
+  test in the same pull request, and say in the pull request which tests you
+  ran.
 - After changing the data factory, also run `pnpm build`.
 - Update the canonical human guide when a shared E2E convention changes. Do not
   create or rely on tool-specific copies of the guidance.

@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
-const logging = require('@tryghost/logging');
+// A fresh fake per test, which siteDependencies() hands the root.
+let logging: ReturnType<typeof createLoggingFake>;
+// The Mailgun client imports the shared logger itself, so its warnings go there.
+const sharedLogging = require('@tryghost/logging');
 const settingsCache = require('../../../../../core/shared/settings-cache');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
 const events = require('../../../../../core/server/lib/common/events');
@@ -11,7 +15,7 @@ const mail = require('../../../../../core/server/lib/mail');
 const MailgunClient = require('../../../../../core/server/lib/mailgun/mailgun-client');
 const labs = require('../../../../../core/shared/labs');
 const lexicalLib = require('../../../../../core/server/lib/lexical');
-const { getSenderPolicy } = require('../../../../../core/composition/mail');
+const { getSenderPolicy } = require('../../../../../core/legacy-registry/mail');
 const linkTracking = require('../../../../../core/server/services/link-tracking');
 const {
   MemberWelcomeEmailRenderer,
@@ -95,9 +99,9 @@ const automationEmail = {
 // The root retains one instance for the process, so each test loads a fresh copy and boots it
 // itself, always through a stubbed emitter so the shared bus never gets a listener from this file.
 // The cached module is put back afterwards, so no ready instance outlives this file.
-// What boot hands the root: the sender policy the test setup registered, as boot does.
+// What boot hands the root: a logger, and the sender policy the test setup registered, as boot does.
 function siteDependencies() {
-  return { mail: { senderPolicy: getSenderPolicy() } };
+  return { logging, mail: { senderPolicy: getSenderPolicy() } };
 }
 
 describe('MemberWelcomeEmailService', function () {
@@ -113,8 +117,8 @@ describe('MemberWelcomeEmailService', function () {
 
     Object.assign(settings, { title: 'Test Site', locale: 'en', accent_color: '#15212A' });
     sinon.stub(settingsCache, 'get').callsFake((key) => settings[key as string]);
-    sinon.stub(logging, 'info');
-    sinon.stub(logging, 'warn');
+    logging = createLoggingFake();
+    sinon.stub(sharedLogging, 'warn');
     sinon.stub(lexicalLib, 'render').resolves('<p>Hello</p>');
     sendTransactional = sinon.stub(mail.GhostMailer.prototype, 'send').resolves('Mail sent');
   });
@@ -312,7 +316,7 @@ describe('MemberWelcomeEmailService', function () {
         ]),
       );
       sinon.assert.notCalled(sendTransactional);
-      sinon.assert.calledWithExactly(logging.warn, 'Mailgun is not configured');
+      sinon.assert.calledWithExactly(sharedLogging.warn, 'Mailgun is not configured');
     });
   });
 

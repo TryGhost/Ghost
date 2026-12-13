@@ -4,7 +4,7 @@ import * as errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import type { SpamPrevention } from '../../web/shared/middleware/api/spam-prevention';
 import urlUtils from '../../../shared/url-utils';
-import { getBetterAuth } from '../../../composition/better-auth';
+import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
 const models = require('../../models');
 const auth = require('../../auth');

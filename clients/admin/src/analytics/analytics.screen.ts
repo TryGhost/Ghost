@@ -35,6 +35,16 @@ export const analyticsScreen = {
   sourceRow: (source: string) => page.getByTestId(`${sel.sourceRowPrefix}${source}`),
   locationsCard: () => page.getByTestId(sel.visitorsCard),
   locationRow: (countryCode: string) => page.getByTestId(`${sel.locationRowPrefix}${countryCode}`),
+  locationRows: () =>
+    page.getByTestId(sel.visitorsCard).getByTestId(new RegExp(`^${sel.locationRowPrefix}`)),
+  worldMapCountry: (name: string) =>
+    page.getByLabelText('Map of World', { exact: true }).getByLabelText(name, { exact: true }),
+  filterContainer: () => page.getByTestId(sel.statsFilterContainer),
+  filterButton: () =>
+    page.getByTestId(sel.statsFilterContainer).getByRole('button', { name: /Filter|Add filter/ }),
+  removeFilterButton: () =>
+    page.getByTestId(sel.statsFilterContainer).getByRole('button', { name: 'Remove filter' }),
+  filterOption: (name: string | RegExp) => page.getByRole('option', { name, exact: true }),
 
   // Growth
   totalMembersCard: () => page.getByTestId(sel.totalMembersCard),
@@ -44,6 +54,7 @@ export const analyticsScreen = {
   newslettersCardTab: (name: string) =>
     page.getByTestId(sel.newslettersCard).getByRole('tab', { name }),
   totalSubscribersValue: () => page.getByTestId(sel.totalSubscribersValue),
+  totalSubscribersDiff: () => page.getByTestId(sel.totalSubscribersValueDiff),
   topNewslettersCard: () => page.getByTestId(sel.topNewslettersCard),
 
   // Header

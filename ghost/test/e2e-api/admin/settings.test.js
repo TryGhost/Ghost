@@ -15,7 +15,7 @@ const {
 const { stringMatching, anyEtag, anyUuid, anyContentLength, anyContentVersion } = matchers;
 const models = require('../../../core/server/models');
 const membersService = require('../../../core/server/services/members');
-const { getLimitService } = require('../../../core/composition/limits');
+const { getLimitService } = require('../../../core/legacy-registry/limits');
 const { anyErrorId } = matchers;
 
 // Updated to reflect current total based on test output

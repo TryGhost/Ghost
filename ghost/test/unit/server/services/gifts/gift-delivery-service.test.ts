@@ -59,6 +59,7 @@ describe('GiftDeliveryService', function () {
       recordCancelledAcceptance: sinon.stub().resolves(false),
       markFailed: sinon.stub().resolves(true),
       markCancelled: sinon.stub().resolves(true),
+      updatePending: sinon.stub().resolves(true),
       cancelPendingForGift: sinon.stub().resolves(false),
       recordOutcome: sinon.stub().resolves('recorded'),
       create: sinon.stub().resolves(undefined),

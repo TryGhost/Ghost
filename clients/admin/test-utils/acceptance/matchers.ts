@@ -217,8 +217,8 @@ expect.extend({
 });
 
 declare module 'vitest' {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any
-  interface Matchers<T = any> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  interface Matchers<R extends void | Promise<void> = void | Promise<void>, T = unknown> {
     toHaveCount(expected: number): Promise<void>;
     toHaveSentFilter(expected: string | RegExp): Promise<void>;
     toHaveSentSearch(expected: string | RegExp): Promise<void>;

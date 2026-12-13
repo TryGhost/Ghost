@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { EventEmitter } from 'node:events';
 import sinon from 'sinon';
 import nock from 'nock';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import type indexNowRoot from '../../../../../core/server/services/indexnow-ping';
 import type { IndexNowPingServiceDeps } from '../../../../../core/server/services/indexnow-ping/indexnow-ping-service';
 
@@ -9,7 +10,6 @@ const events: EventEmitter = require('../../../../../core/server/lib/common/even
 const config: IndexNowPingServiceDeps['config'] = require('../../../../../core/shared/config');
 const settingsCache: IndexNowPingServiceDeps['settingsCache'] = require('../../../../../core/shared/settings-cache');
 const urlService: IndexNowPingServiceDeps['urlService'] = require('../../../../../core/server/services/url');
-const logging: IndexNowPingServiceDeps['logging'] = require('@tryghost/logging');
 
 const { IncorrectUsageError } = require('@tryghost/errors');
 
@@ -41,6 +41,7 @@ describe('IndexNow service root', function () {
   let loggedInfo: sinon.SinonStub<unknown[], void>;
   let loggedWarning: sinon.SinonStub<unknown[], void>;
   let originalListeners: Map<string, ReturnType<EventEmitter['listeners']>>;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(function () {
     // Only cold-load the root. Its dependencies and the shared event bus are real;
@@ -49,6 +50,7 @@ describe('IndexNow service root', function () {
     originalListeners = new Map(EVENT_NAMES.map((name) => [name, events.listeners(name)]));
     delete require.cache[ROOT_PATH];
     sandbox = sinon.createSandbox();
+    logging = createLoggingFake();
     getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('env').returns('production');
     getConfig.withArgs('url').returns('https://example.com/news/');
@@ -63,8 +65,8 @@ describe('IndexNow service root', function () {
     resolveUrl = sandbox
       .stub(urlService, 'getUrlForResource')
       .returns('https://example.com/news/a-post/');
-    loggedInfo = sandbox.stub(logging, 'info');
-    loggedWarning = sandbox.stub(logging, 'warn');
+    loggedInfo = logging.info;
+    loggedWarning = logging.warn;
   });
 
   afterEach(function () {
@@ -91,10 +93,10 @@ describe('IndexNow service root', function () {
     assert.throws(() => root!.service, IncorrectUsageError);
     sinon.assert.notCalled(subscribe);
 
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     assert.ok(service);
-    await root.init();
+    await root.init({ logging });
     assert.equal(root.service, service);
     for (const name of EVENT_NAMES) {
       assert.equal(
@@ -139,14 +141,14 @@ describe('IndexNow service root', function () {
     });
     root = require(ROOT_PATH).default as typeof indexNowRoot;
 
-    await assert.rejects(root.init(), (error) => error === failure);
+    await assert.rejects(root.init({ logging }), (error) => error === failure);
     assert.throws(() => root!.service, IncorrectUsageError);
     for (const [name, listeners] of listenersBeforeInit) {
       assert.deepEqual(events.listeners(name), listeners);
     }
 
     subscribe.restore();
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     for (const [name, listeners] of listenersBeforeInit) {
       assert.deepEqual(events.listeners(name), [...listeners, service.listener]);
@@ -165,7 +167,7 @@ describe('IndexNow service root', function () {
     }
     const listenersBeforeInit = new Map(EVENT_NAMES.map((name) => [name, events.listeners(name)]));
     root = require(ROOT_PATH).default as typeof indexNowRoot;
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     const ping = sandbox.stub(service, 'ping').resolves();
 
@@ -177,7 +179,7 @@ describe('IndexNow service root', function () {
     sinon.assert.notCalled(ping);
     assert.equal(root.service, service);
 
-    await root.init();
+    await root.init({ logging });
     assert.equal(root.service, service);
     for (const [name, listeners] of listenersBeforeInit) {
       assert.deepEqual(events.listeners(name), [...listeners, service.listener]);
@@ -191,7 +193,7 @@ describe('IndexNow service root', function () {
   it('keeps the initialized listener while environment, privacy and site visibility change', async function () {
     privacyDisabled.returns(true);
     root = require(ROOT_PATH).default as typeof indexNowRoot;
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     assert.ok(service);
     const request = sandbox.stub(service, 'request').resolves({ statusCode: 200 });
@@ -223,7 +225,7 @@ describe('IndexNow service root', function () {
 
   it('uses the current key and complete encoded URLs through the wired request helper', async function () {
     root = require(ROOT_PATH).default as typeof indexNowRoot;
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     assert.ok(service);
     const ping = sandbox.spy(service, 'ping');
@@ -275,7 +277,7 @@ describe('IndexNow service root', function () {
 
   it('starts a request during event delivery and logs a later transport failure', async function () {
     root = require(ROOT_PATH).default as typeof indexNowRoot;
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     assert.ok(service);
     const { promise, reject } = Promise.withResolvers<{ statusCode: number }>();
@@ -297,7 +299,7 @@ describe('IndexNow service root', function () {
 
   it('lets synchronous model errors escape, but swallows pre-request promise rejections', async function () {
     root = require(ROOT_PATH).default as typeof indexNowRoot;
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
     assert.ok(service);
     const error = new Error('Cannot read model');

@@ -164,6 +164,25 @@ describe('Admin task inputs', () => {
     }
   });
 
+  it('keeps the CI shard targets in step with test:acceptance', async () => {
+    type Target = { cache: boolean; dependsOn: string[]; outputs: string[] };
+    const full = await nxJson<Target>(['show', 'target', '@tryghost/admin:test:acceptance']);
+    const fullInputs = await inputs('test:acceptance');
+    for (const shard of [1, 2, 3, 4]) {
+      const name = `test:acceptance:shard-${shard}`;
+      const target = await nxJson<Target>(['show', 'target', `@tryghost/admin:${name}`]);
+      assert.equal(target.cache, true);
+      assert.deepEqual(target.dependsOn, full.dependsOn, name);
+      assert.ok(
+        target.outputs.includes(`{projectRoot}/test-results/acceptance-${shard}.json`),
+        name,
+      );
+      const shardInputs = await inputs(name);
+      assert.deepEqual(shardInputs.files, fullInputs.files, name);
+      assert.deepEqual(shardInputs.environment, fullInputs.environment, name);
+    }
+  });
+
   it('reruns the contract suites when their external configuration changes', async () => {
     for (const target of ['test', 'test:unit']) {
       const { files } = await nxJson<TaskInputs>([

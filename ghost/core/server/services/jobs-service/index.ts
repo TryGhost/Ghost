@@ -26,7 +26,7 @@ export function init({ knex, config }: JobsServiceInitOptions): JobsService {
     return instance;
   }
 
-  const adapterManager = require('../adapter-manager').default;
+  const adapterManager = require('../../../legacy-registry/adapter-manager').getAdapterManager();
   const logging = require('@tryghost/logging');
   const sentry = require('../../../shared/sentry');
   const backend = adapterManager.getAdapter('jobs');

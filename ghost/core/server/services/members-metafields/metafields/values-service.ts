@@ -40,7 +40,8 @@ import {
 } from './queries';
 import { MemberAccessSchema } from '@tryghost/metafield-types';
 import type { Namespaces } from './namespaces';
-import type { Asking, MetafieldResource, ResourceKind } from './resource';
+import type { MetafieldResource } from './resource';
+import type { Requester } from './parties';
 import { readStoredField } from './stored-fields';
 import {
   VALUE_COLUMNS,
@@ -182,11 +183,11 @@ const IMPORTED: Extract<WriteOrigin, { source: 'import' }> = {
  * definitions service because a value belongs to its member or post and a definition belongs to
  * the site's settings, which are different aggregates rather than different layers.
  */
-export class MetafieldValuesService<R extends ResourceKind> {
+export class MetafieldValuesService {
   protected knex: Knex;
   protected resource: MetafieldResource;
-  private fields: FieldSource<R>;
-  private namespaces: Pick<Namespaces<R>, 'canWrite'>;
+  private fields: FieldSource;
+  private namespaces: Pick<Namespaces, 'canWrite'>;
   /** A getter, not a number: the ceiling is an operator setting that changes between requests. */
   private getMaxDefinitions: () => number;
   private tracking: MetafieldsTracking;
@@ -210,9 +211,9 @@ export class MetafieldValuesService<R extends ResourceKind> {
   }: {
     knex: Knex;
     resource: MetafieldResource;
-    fields: FieldSource<R>;
+    fields: FieldSource;
     /** Whose grant decides what a caller may write, namespace by namespace. */
-    namespaces: Pick<Namespaces<R>, 'canWrite'>;
+    namespaces: Pick<Namespaces, 'canWrite'>;
     getMaxDefinitions: () => number;
     tracking: MetafieldsTracking;
     /** Called with each write, inside its transaction. */
@@ -244,7 +245,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
   private async allowedFieldsByIdentity(
     executor: Knex,
     identities: string[],
-    caller: Asking<R>,
+    requester: Requester,
   ): Promise<Map<string, AllowedField>> {
     // A write names whole fields, so an identity naming a part is one no field answers to.
     const keysByNamespace = new Map<Namespace, Key[]>();
@@ -259,7 +260,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
       return new Map();
     }
     const rows = await this.fields
-      .definitions(executor, { caller, status: ACTIVE_ONLY })
+      .definitions(executor, { requester, status: ACTIVE_ONLY })
       .read.where((query) => {
         for (const [namespace, keys] of keysByNamespace) {
           query.orWhere((inNamespace) =>
@@ -299,10 +300,10 @@ export class MetafieldValuesService<R extends ResourceKind> {
    */
   async getValuesFor(
     resourceId: string,
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<Record<string, Record<string, unknown>> | undefined> {
-    return (await this.getValuesForMany([resourceId], caller, executor)).get(resourceId);
+    return (await this.getValuesForMany([resourceId], requester, executor)).get(resourceId);
   }
 
   /**
@@ -312,10 +313,10 @@ export class MetafieldValuesService<R extends ResourceKind> {
    */
   private async typedFields(
     executor: Knex,
-    caller: Asking<R>,
+    requester: Requester,
   ): Promise<Map<string, TypedSettings>> {
     const rows = await this.fields
-      .definitions(executor, { caller, status: ACTIVE_ONLY })
+      .definitions(executor, { requester, status: ACTIVE_ONLY })
       .read.select(...TYPED_FIELD_COLUMNS);
     const typedFields = new Map<string, TypedSettings>();
     for (const row of rows) {
@@ -337,7 +338,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
    */
   async getValuesForMany(
     resourceIds: string[],
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<Map<string, Record<string, Record<string, unknown>>>> {
     if (resourceIds.length === 0) {
@@ -354,7 +355,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
           this.fields.asRead(executor),
           onField(this.fields.name, valuesTable),
         ),
-        caller,
+        requester,
       )
       .whereIn(`${valuesTable}.${this.resource.idColumn}`, resourceIds)
       .where(`${this.fields.name}.status`, FIELD_STATUS.active)
@@ -368,7 +369,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
       } catch (err) {
         logging.warn(
           {
-            event: { name: 'members.metafields.value_unreadable' },
+            event: { name: this.tracking.eventName('value_unreadable') },
             err,
             metafieldNamespace: row.namespace,
             metafieldKey: row.key,
@@ -382,7 +383,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
     // Each field's type and settings are read once, from its definition, rather than beside every
     // row: a list's settings would otherwise come back once for every answer, and one read can
     // cover a whole list or export.
-    const typedFields = stored.length > 0 ? await this.typedFields(executor, caller) : new Map();
+    const typedFields = stored.length > 0 ? await this.typedFields(executor, requester) : new Map();
     const typedField = ({ namespace, key }: (typeof stored)[number]) =>
       typedFields.get([namespace, key].join(SEPARATOR)) ?? null;
 
@@ -406,7 +407,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
     for (const { namespace, key, members } of misshapen.values()) {
       logging.warn(
         {
-          event: { name: 'members.metafields.value_misshapen' },
+          event: { name: this.tracking.eventName('value_misshapen') },
           metafieldNamespace: namespace,
           metafieldKey: key,
           members,
@@ -464,10 +465,10 @@ export class MetafieldValuesService<R extends ResourceKind> {
    */
   async planWrite(
     input: unknown,
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<PlannedWrite[]> {
-    const { writes, refusals } = await this.planOrRefuse(input, caller, undefined, executor);
+    const { writes, refusals } = await this.planOrRefuse(input, requester, undefined, executor);
     const [first, ...rest] = refusals;
     if (first) {
       throw refusalError(first, rest);
@@ -489,7 +490,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
    */
   async planOrRefuse(
     input: unknown,
-    caller: Asking<R>,
+    requester: Requester,
     named?: (identity: string) => string,
     executor: Knex = this.knex,
   ): Promise<{ writes: PlannedWrite[]; refusals: Refusal[] }> {
@@ -508,7 +509,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
       });
     }
 
-    const byIdentity = await this.allowedFieldsByIdentity(executor, identities, caller);
+    const byIdentity = await this.allowedFieldsByIdentity(executor, identities, requester);
     const writes: PlannedWrite[] = [];
     // Gathered rather than thrown as they are found. A write names several values, and
     // a composite is several again, so refusing at the first leaves someone correcting
@@ -527,7 +528,7 @@ export class MetafieldValuesService<R extends ResourceKind> {
 
       // A different refusal from the unknown-field one above: this caller can
       // already see the field, so naming it discloses nothing.
-      if (!this.namespaces.canWrite(caller, field)) {
+      if (!this.namespaces.canWrite(requester, field)) {
         refusals.push({
           message: `Cannot set custom field: ${nameOf(identity)}`,
           property: propertyOf(identity),
@@ -780,12 +781,12 @@ export class MetafieldValuesService<R extends ResourceKind> {
    */
   async heldValues(
     field: FieldIdentity,
-    caller: Asking<R>,
+    requester: Requester,
     executor: Knex = this.knex,
   ): Promise<string[]> {
     const values = this.resource.tables.values;
     const [row] = await this.fields
-      .definitions(executor, { caller, status: ACTIVE_ONLY, field })
+      .definitions(executor, { requester, status: ACTIVE_ONLY, field })
       .read.select(...TYPED_FIELD_COLUMNS);
     // A field that can't be read even with its type's defaults is treated as missing, as the
     // definitions read treats it.

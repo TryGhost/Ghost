@@ -248,7 +248,7 @@
       }
     },
     {
-      "files": ["ghost/shared/*/index.ts", "ghost/core/server/auth/better-auth/index.ts"],
+      "files": ["ghost/shared/*/index.ts"],
       "rules": {
         "ghost/shared-module-shape": "error"
       }

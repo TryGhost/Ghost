@@ -702,7 +702,7 @@ test('the boot check says how to write the call when it cannot find one', async 
   assert.match(check?.details.join('\n') ?? '', /No init call for staff found in boot\.js/);
   assert.match(
     check?.details.join('\n') ?? '',
-    /const example = require\('\.\/server\/services\/staff'\)\.default;\n\s+await example\.init\(\);/,
+    /const example = require\('\.\/server\/services\/staff'\)\.default;\n\s+await example\.init\(site\);/,
   );
 });
 

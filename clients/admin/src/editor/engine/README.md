@@ -113,6 +113,11 @@ failure to the caller, but restores the retained conflict state so reload
 recovery remains available. A transport failure cannot prove that a rejected
 collision token is safe.
 
+While the optional `behind()` port answers true, the caller knows the server
+holds a later version, so background and leave saves are refused as after a
+collision, without a request and without entering `conflict`. Explicit and
+status saves still run.
+
 `contentReloaded(updatedAt)` validates a replacement against the retained
 collision record rather than the latest activity label. It accepts a valid
 timestamp different from the rejected token, only while the engine is recoverable
@@ -133,7 +138,7 @@ successful save or accepted reload releases the collision. Other states:
 
 ### Leave
 
-`leaveRequested()` returns `proceed` or `confirm` and loops until nothing is in flight, pending, or armed with dirty content, re-reading the post after every wait: `preparing` and `saving` are never safe to leave. Save-on-leave (with a revision) fires at most once per attempt, only for a dirty draft with unrevisioned changes or an armed autosave, never while the snapshot carries a rejected `updated_at`, never while frozen, halted, or crashed. A frozen command always asks for confirmation, even when its input snapshot is clean. A post still dirty afterwards also asks for confirmation, as does an unreadable snapshot. Concurrent calls share one decision; a decision that outlives the engine resolves `proceed`.
+`leaveRequested()` returns `proceed` or `confirm` and loops until nothing is in flight, pending, or armed with dirty content, re-reading the post after every wait: `preparing` and `saving` are never safe to leave. Save-on-leave (with a revision) fires at most once per attempt, only for a dirty draft with unrevisioned changes or an armed autosave, never while the snapshot carries a rejected `updated_at` or `behind()` answers true, never while frozen, halted, or crashed. A frozen command always asks for confirmation, even when its input snapshot is clean. A post still dirty afterwards also asks for confirmation, as does an unreadable snapshot. Concurrent calls share one decision; a decision that outlives the engine resolves `proceed`.
 
 ### Subscriptions
 

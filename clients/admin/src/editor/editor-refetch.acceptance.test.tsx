@@ -172,6 +172,7 @@ async function saveThenTheySave(
 
   await editorScreen.titleInput().fill('My title');
   await expect.poll(unsavedChangesGuarded).toBe(true);
+  await userEvent.hover(editorScreen.body());
   await save();
   await expect.poll(() => shared.saveApi.requests.length).toBe(1);
   await expect.poll(() => shared.readApi.requests.length).toBe(2);
@@ -202,9 +203,9 @@ describe('Post editor refetch', () => {
     expect(submittedPost(shared.saveApi)).toMatchObject({ updated_at: MY_SAVE_AT });
     await expect
       .element(editorScreen.conflictBanner())
-      .toHaveTextContent('Someone else is editing this post');
+      .toMatchTextContent('Someone else is editing this post');
     await expect.element(editorScreen.titleInput()).toHaveValue('My title');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and mine');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and mine');
     expect(shared.stored()).toMatchObject({ title: 'Their title', updated_at: THEIR_SAVE_AT });
   });
 
@@ -290,7 +291,7 @@ describe('Post editor refetch', () => {
       window.location.hash = `#/editor/${type}/${POST_ID}`;
 
       await expect.element(editorScreen.titleInput()).toHaveValue('Their title');
-      await expect.element(editorScreen.body()).toHaveTextContent('Their words');
+      await expect.element(editorScreen.body()).toMatchTextContent('Their words');
       expect(shared.readApi.requests).toHaveLength(2);
 
       await appendToBody(' and mine');
@@ -329,7 +330,7 @@ describe('Post editor refetch', () => {
     releaseReads();
 
     await expect.element(editorScreen.titleInput()).toHaveValue('Their title');
-    await expect.element(editorScreen.body()).toHaveTextContent('Their words');
+    await expect.element(editorScreen.body()).toMatchTextContent('Their words');
     await appendToBody(' and mine');
     await saveShortcut();
 
@@ -367,7 +368,7 @@ describe('Post editor refetch', () => {
     await expect.poll(() => readApi.requests.length).toBe(2);
     held[1].resolve();
     await expect.element(editorScreen.titleInput()).toHaveValue('Their title');
-    await expect.element(editorScreen.body()).toHaveTextContent('Their words');
+    await expect.element(editorScreen.body()).toMatchTextContent('Their words');
     // The read from before their save answers last; the save below would collide
     // had it replaced what the editor opened on.
     held[0].resolve();
@@ -460,18 +461,18 @@ describe('Post editor refetch', () => {
 
       expect(editor.isConnected).toBe(true);
       expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
-      await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and mine');
+      await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and mine');
 
       await saveShortcut();
 
       await expect
         .element(editorScreen.conflictBanner())
-        .toHaveTextContent('You no longer have permission to edit this post');
+        .toMatchTextContent('You no longer have permission to edit this post');
       await expect.element(editorScreen.copyConflictedContent()).toBeVisible();
       await expect(editorScreen.saveError()).toHaveCount(0);
       expect(shared.saveApi.requests).toHaveLength(2);
       await expect.element(editorScreen.titleInput()).toHaveValue('My title');
-      await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and mine');
+      await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and mine');
     },
   );
 
@@ -509,7 +510,7 @@ describe('Post editor refetch', () => {
     await editorReadLanded(queryClient, shared.stored());
 
     expect(editor.isConnected).toBe(true);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and mine');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and mine');
     // A conversion would be a second write.
     expect(shared.saveApi.requests).toHaveLength(1);
   });
@@ -538,13 +539,13 @@ describe('Post editor newer version notice', () => {
 
     await expect
       .element(editorScreen.newerVersionNotice())
-      .toHaveTextContent('This post was updated elsewhere.');
+      .toMatchTextContent('This post was updated elsewhere.');
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from React');
 
     await editorScreen.reloadNewerVersion().click();
 
     await expect.element(editorScreen.titleInput()).toHaveValue('Their title');
-    await expect.element(editorScreen.body()).toHaveTextContent('Their words');
+    await expect.element(editorScreen.body()).toMatchTextContent('Their words');
     await expect(editorScreen.newerVersionNotice()).toHaveCount(0);
 
     await appendToBody(' and mine');
@@ -559,7 +560,7 @@ describe('Post editor newer version notice', () => {
   it('leaves a writer with unsaved work to the collision, without the notice', async () => {
     const shared = fakeSharedPost();
     const { queryClient } = await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and mine');
 
     await theySaveAndTheReadLands(shared, queryClient);
@@ -571,9 +572,9 @@ describe('Post editor newer version notice', () => {
     expect(submittedPost(shared.saveApi)).toMatchObject({ updated_at: LOADED_AT });
     await expect
       .element(editorScreen.conflictBanner())
-      .toHaveTextContent('Someone else is editing this post');
+      .toMatchTextContent('Someone else is editing this post');
     await expect(editorScreen.newerVersionNotice()).toHaveCount(0);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and mine');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and mine');
   });
 });
 
@@ -594,6 +595,7 @@ async function theirAltAndCaptionLanded(
 
   await editorScreen.titleInput().fill('My title');
   await expect.poll(unsavedChangesGuarded).toBe(true);
+  await userEvent.hover(editorScreen.body());
   await (shared.stored().status === 'draft' ? saveShortcut() : editorScreen.updateButton().click());
   await expect.poll(() => shared.saveApi.requests.length).toBe(1);
   await expect.poll(() => shared.readApi.requests.length).toBe(2);
@@ -615,7 +617,7 @@ describe('Post editor refetch of another writer’s alt text and caption', () =>
   it('shows them, stays saved and sends them on with the next save', async () => {
     const shared = await theirAltAndCaptionLanded();
 
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Their caption');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Their caption');
     await expect.poll(unsavedChangesGuarded).toBe(false);
     await editorScreen.featureImageAltToggle().click();
     await expect.element(editorScreen.featureImageAltInput()).toHaveValue('Their alt');
@@ -638,7 +640,7 @@ describe('Post editor refetch of another writer’s alt text and caption', () =>
     { typed: '{End}x{Backspace}', caption: 'Their caption' },
   ])('builds the caption typed as $typed on theirs', async ({ typed, caption }) => {
     const shared = await theirAltAndCaptionLanded();
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Their caption');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Their caption');
 
     await editorScreen.featureImageCaption().click();
     await userEvent.keyboard(typed);
@@ -658,10 +660,10 @@ describe('Post editor refetch of another writer’s alt text and caption', () =>
       editorScreen.featureImageCaption().click(),
     );
 
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('My caption');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('My caption');
     await editorScreen.titleInput().click();
 
-    await expect.element(editorScreen.featureImageCaption()).toHaveTextContent('Their caption');
+    await expect.element(editorScreen.featureImageCaption()).toMatchTextContent('Their caption');
     await appendToBody(' and mine');
     await saveShortcut();
 

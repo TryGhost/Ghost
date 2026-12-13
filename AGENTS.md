@@ -10,7 +10,6 @@ workflow, architecture, and practice guidance lives in the
 Start with:
 
 - [Development setup](docs/contributing/development-setup.md)
-- [Code style guide](docs/practices/code-style-guide.md)
 - [Contribution workflow](docs/contributing/workflow.md)
 - [Codebase direction](docs/codebase/direction.md)
 - [Monorepo structure](docs/codebase/monorepo-structure.md)
@@ -20,6 +19,8 @@ Start with:
 
 ## Required workflow
 
+- Before writing or reviewing TS/JS, read the
+  [code style guide](docs/practices/code-style-guide.md).
 - Always use `pnpm`, never npm or Yarn. External dependency versions belong in
   the catalogs in `pnpm-workspace.yaml`; workspace dependencies use
   `workspace:` versions.
@@ -93,8 +94,15 @@ service.
   [application layers guide](docs/codebase/application-layers.md).
   Before writing a record's relations or link tables outside `Model.edit`,
   read [row locking](docs/codebase/database.md#row-locking).
+  Two Ghost processes can start together for one site and share its database:
+  startup work (a `boot.js` step, a root's `create` or `start`, a legacy
+  `init()`, a recurring job) that writes, calls an external service, sends or
+  schedules must be correct when both run it at once. See
+  [startup work](ghost/core/server/services/README.md#startup-work-and-boot-order).
   Before adding an import, check the
   [dependency rules](docs/practices/dependencies.md).
+- **Shared modules:** follow [`ghost/shared/README.md`](ghost/shared/README.md)
+  to add a module in `ghost/shared/` or move code onto one.
 - **Background jobs:** read the [jobs guide](docs/codebase/jobs.md) before
   adding a job.
 - **Repository tooling:** read the [tooling ownership guide](tools/README.md)

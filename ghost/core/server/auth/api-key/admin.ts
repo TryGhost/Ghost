@@ -4,7 +4,7 @@ import url from 'node:url';
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import _ from 'lodash';
-import { getLimitService } from '../../../composition/limits';
+import { getLimitService } from '../../../legacy-registry/limits';
 import { legacyApiPathMatch } from '../../web/api/middleware/api-version-compatibility';
 import type { ApiKey, AuthenticatedRequest, Integration, User } from '../principal';
 

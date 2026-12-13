@@ -9,15 +9,13 @@ checks limits with that instance.
 
 ## Public interface
 
-Import from the module's root, [`index.ts`](index.ts). The other files are its
-private implementation: the `shared-modules-through-index` rule in
-`pnpm lint:boundaries` rejects runtime and type imports of them from outside
-the module.
+Import from [`index.ts`](index.ts), following the
+[shared module import boundaries](../../../docs/codebase/application-layers.md#checked-rules-and-review-judgments).
 
 ```ts
 // Bootstrap and other shared modules only.
 import { limits } from '../shared/limits';
-// Anywhere, including Core, which receives the started LimitService from boot.
+// In Core: boot supplies the instance, so import only its types.
 import type { LimitService, LimitsDependencies } from '../shared/limits';
 ```
 
@@ -28,24 +26,24 @@ module:
   does not touch the database.
 - **`start({ config, db, logging })`** loads the host's limits into that
   service and resolves with it. It reads `hostSettings:limits`,
-  `hostSettings:subscription` and the billing settings from `config`. Only when
-  `hostSettings:subscription` is truthy does it pass a subscription, starting at
-  `hostSettings:subscription:start`, with an interval of a month; without one, a
-  periodic limit is rejected as an `IncorrectUsageError`, so a host that sets
-  periodic limits must configure a subscription. The help link is
-  `hostSettings:billing:url` only when `hostSettings:billing:enabled` is exactly
-  `true` and the URL is a non-empty string; otherwise it is
-  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads
-  `hostSettings:limits` without changing which limits apply, and each value
-  outside the configuration it accepts is logged with `logging.warn` and the
+  `hostSettings:subscription` and the billing settings from `config`. The help
+  link is `hostSettings:billing:url` only when `hostSettings:billing:enabled`
+  is exactly `true` and the URL is a non-empty string; otherwise it is
+  `https://ghost.org/help/`. The limit service's `parseHostLimits` reads the
+  limits and the subscription by the rules approved on
+  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it):
+  each limit on its own, so an invalid one is left out, which leaves its
+  feature unlimited, and every other one still loads. A periodic limit loads
+  only when the subscription has an ISO 8601 `start`, and then counts monthly
+  from it. Each problem the parse reports is logged with `logging.warn` and the
   message `Host limit configuration outside the accepted rules`, with the
-  problem in `hostLimitConfig`. Its `question`, where it has one, is the number
-  of the production question it answers in the proposal comment on
-  [PLA-703](https://linear.app/ghost/issue/PLA-703/make-limit-service-declare-and-validate-the-host-configuration-it). An `IncorrectUsageError` from the limit service is
-  logged with `logging.warn`, so a misconfigured host still boots, followed by a
-  `limits-not-loaded` report naming the limits that were not loaded. Loading stops
-  at the limit that failed: the limits configured before it stay active, and
-  it and the limits after it are not loaded. Any other error rejects the start.
+  problem in `hostLimitConfig`: one for each entry it refuses, giving the first
+  reason and `limitLoaded: false`, and on an entry it loads, one for each count
+  written as digits, each flag's `disabled` written as `'true'` or `'false'`,
+  and each `error` that is neither text nor `null`. A refused entry is not
+  always a lost limit: a key spelled another way, such as `Staff`, is refused
+  while an exact `staff` beside it still applies. Parsing never throws, so a
+  misconfigured host still boots. Any error from loading rejects the start.
 - **`stop()`** then **`start()`** loads the limits again into the same service,
   reading the config again.
 
@@ -61,7 +59,7 @@ returns `{ limits, mail }`, where `limits` is the started `LimitService`.
 before settings, which calculate from the limits. It copies the returned
 `limits` and `mail` onto `site`, the `SiteDependencies`, and registers both
 with one call to `registerShared(site)` in the
-[composition bridge](../../bootstrap/README.md#the-composition-bridge).
+[legacy registry](../../bootstrap/README.md#the-legacy-registry).
 
 Each boot calls `startShared()` again, which stops and restarts the module, so
 it reads config again and every boot gets the same `LimitService`.
@@ -76,16 +74,6 @@ it calls `startShared()` and registers the limit service alone with
 through `Model.add`, which checks no limit, and no migration calls a model
 method that checks one. Register the limits there if a migration or fixture
 ever reaches a limit check.
-
-The module receives every runtime dependency as an argument. It imports no
-Ghost Core, bootstrap or domain code, and another shared module only through
-that module's `index.ts`. Only bootstrap and other shared modules import it at
-runtime; other code may import its types, from `index.ts` only.
-`pnpm lint:boundaries` enforces this with the
-`shared-modules-receive-dependencies`, `shared-modules-started-by-bootstrap`
-and `shared-modules-through-index` rules, in `ghost/core`, `ghost/bootstrap`,
-`ghost/shared` and `ghost/bin`. Ghost's tests and tooling such as `tools/gx`
-are not scanned.
 
 ## Consumption
 
@@ -105,20 +93,18 @@ export default defineService('Invites', ({ limits }: Pick<SiteDependencies, 'lim
 
 Code that cannot take arguments yet, such as models, API validators and
 middleware, reads it with `getLimitService()` from
-[`core/composition/limits.ts`](../../core/composition/limits.ts) when it checks a
+[`core/legacy-registry/limits.ts`](../../core/legacy-registry/limits.ts) when it checks a
 limit, never when its file loads. `models/user.js` does this:
 
 ```js
-const { getLimitService } = require('../../composition/limits');
+const { getLimitService } = require('../../legacy-registry/limits');
 
 // Inside the method that checks the limit, not at the top of the file:
 await getLimitService().errorIfWouldGoOverLimit('staff');
 ```
 
-Each such file is recorded in `.dependency-cruiser-known-violations.json` under
-`composition-accessors`. The check compares against that file, so the list
-should only shrink, by code-owner review of it. Remove a file's entry when it
-receives the limit service as an argument.
+Follow the [legacy accessor guide](../README.md#legacy-through-a-legacy-registry-accessor)
+when adding or retiring a reader.
 
 ## Test
 

@@ -64,6 +64,6 @@ describe('Renaming a segment', () => {
     await expect.element(segmentNameInput()).toBeVisible();
     respond();
     await expect.element(segmentNameInput()).not.toBeInTheDocument();
-    await expect.element(page.getByTestId('segment-title')).toHaveTextContent('Very important');
+    await expect.element(page.getByTestId('segment-title')).toMatchTextContent('Very important');
   });
 });

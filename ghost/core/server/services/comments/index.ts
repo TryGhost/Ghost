@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { IncorrectUsageError } from '@tryghost/errors';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 
 // The renderer reads its HTML template on every send. The reader closes over this fixed
 // map, so the renderer can read exactly these files and nothing else.
@@ -22,13 +23,12 @@ function readTemplate(name: TemplateName): Promise<string> {
   return readFile(path.join(__dirname, TEMPLATE_FILES[name]), 'utf8');
 }
 
-export default defineService('Comments', () => {
+export default defineService('Comments', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const CommentsService = require('./comments-service');
   const CommentsController = require('./comments-controller');
   const CommentsStats = require('./comments-stats-service');
 
   const config = require('../../../shared/config');
-  const logging = require('@tryghost/logging');
   const models = require('../../models');
   const { GhostMailer } = require('../../lib/mail');
   const settingsCache = require('../../../shared/settings-cache');

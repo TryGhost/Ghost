@@ -79,10 +79,10 @@ describe('Explore ping during boot', function () {
     });
     // Enable only this initializer's environment gate. Other boot services keep
     // their test-environment behavior; the root unit tests cover the real policy.
-    sandbox.stub(explore, 'init').callsFake(() => {
+    sandbox.stub(explore, 'init').callsFake((site) => {
       allowExplore = true;
       try {
-        return originalInit();
+        return originalInit(site);
       } finally {
         allowExplore = false;
         initialized.resolve();

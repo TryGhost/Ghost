@@ -1,13 +1,14 @@
 import { isLocalhost } from '@tryghost/app-contracts/manifest';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { ExplorePingService } from './explore-ping-service';
 
-export default defineService('Explore ping', () => {
+export default defineService('Explore ping', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const config = require('../../../shared/config');
   const service = new ExplorePingService({
     settingsCache: require('../../../shared/settings-cache'),
     config,
-    logging: require('@tryghost/logging'),
+    logging,
     request: require('@tryghost/request'),
     posts: require('../posts/posts-service-instance')(),
     members: require('../members'),

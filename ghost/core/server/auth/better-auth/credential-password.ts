@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { generateGhostId } from './ghost-models';
+import ObjectId from 'bson-objectid';
 
 // Legacy password store (plan §4.5): the `credential` row in `user_accounts`
 
@@ -46,7 +46,7 @@ export async function writePasswordHash(
   }
 
   await executor('user_accounts').insert({
-    id: generateGhostId(),
+    id: new ObjectId().toHexString(),
     user_id: userId,
     account_id: userId,
     provider_id: 'credential',

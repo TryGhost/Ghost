@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
 import type { AutomationStatus } from './automations-repository';
-import { getLimitService } from '../../../composition/limits';
+import { getLimitService } from '../../../legacy-registry/limits';
 
 /**
  * There can be a limit to the number of enabled automations.

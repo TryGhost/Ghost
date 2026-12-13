@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import {
   Sheet,
@@ -33,6 +33,22 @@ describe('Sheet Components', () => {
     const trigger = screen.getByTestId('sheet-trigger');
     expect(trigger, 'Sheet trigger should be rendered').toBeTruthy();
     expect(trigger.textContent, 'Trigger should have correct text').toBe('Open Sheet');
+  });
+
+  it.each(['left', 'top'] as const)('opens from the %s outside an app', (side) => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(
+      <Sheet open>
+        <SheetContent data-testid="sheet-content" side={side}>
+          <SheetTitle>Title</SheetTitle>
+          <SheetDescription>Description</SheetDescription>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    expect(screen.getByTestId('sheet-content').getAttribute('data-state')).toBe('open');
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 
   it('applies custom className to SheetHeader correctly', () => {

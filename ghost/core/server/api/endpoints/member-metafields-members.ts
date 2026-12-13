@@ -1,5 +1,5 @@
 import type { Controller, Frame } from '@tryghost/api-framework';
-import { booted, callerOf } from '../../services/members-metafields';
+import { booted, requesterOf } from '../../services/members-metafields';
 import { namespaceRoute } from '../../services/members-metafields/serializers';
 
 /**
@@ -39,7 +39,7 @@ const controller = {
       // fill in.
       return booted().definitions.browse(
         namespaceRoute(frame.options),
-        callerOf(frame.options.context),
+        requesterOf(frame.options.context),
       );
     },
   },

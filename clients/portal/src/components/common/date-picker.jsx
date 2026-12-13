@@ -268,7 +268,10 @@ const DatePicker = ({
   hasError = false,
   // Shown in place of the date while the value sits on `min` — the gift flow
   // reads today as "Now" rather than a date.
-  minLabel = null,
+  minLabel = /** @type {string | null} */ (null),
+  // Shown in place of any other date, the same way: lets a page write the
+  // date as gift checkout does ("24 Dec 2026") rather than the browser's format.
+  valueLabel = /** @type {string | null} */ (null),
   ariaLabel,
 }) => {
   const { locale: siteLocale = 'en', dir = 'ltr' } = useContext(AppContext);
@@ -317,6 +320,7 @@ const DatePicker = ({
   };
 
   const showMinLabel = !!minLabel && !!value && value === min;
+  const overlayLabel = showMinLabel ? minLabel : value && valueLabel ? valueLabel : null;
 
   return (
     <div className="gh-portal-datepicker">
@@ -325,7 +329,7 @@ const DatePicker = ({
                     editing; only the browser's calendar is replaced. */}
         <input
           className={
-            'gh-portal-input' + (hasError ? ' error' : '') + (showMinLabel ? ' has-min-label' : '')
+            'gh-portal-input' + (hasError ? ' error' : '') + (overlayLabel ? ' has-min-label' : '')
           }
           data-test-input={id}
           id={id}
@@ -338,9 +342,9 @@ const DatePicker = ({
           onBlur={(event) => !event.target.value && onChange(min)}
           onChange={(event) => onChange(event.target.value)}
         />
-        {showMinLabel && (
+        {overlayLabel && (
           <span aria-hidden="true" className="gh-portal-datepicker-min-label">
-            {minLabel}
+            {overlayLabel}
           </span>
         )}
         <button

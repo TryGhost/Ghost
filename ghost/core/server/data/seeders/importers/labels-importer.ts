@@ -2,7 +2,7 @@ import { TableImporter } from './table-importer';
 import { faker } from '@faker-js/faker';
 import { slugify } from '@tryghost/string';
 import { blogStartDate } from '../utils/blog-info';
-import { toDatabaseDate } from '../../../lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 import type { Knex } from 'knex';
 
 type Label = {

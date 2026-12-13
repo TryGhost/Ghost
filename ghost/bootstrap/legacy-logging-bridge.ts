@@ -7,9 +7,8 @@
  * It registers the composed logger in that registry, so direct imports and
  * injected consumers share one logger per thread.
  *
- * Delete this file when no code in `ghost/` loads `@tryghost/logging`
- * directly. Composition then hands the logger it builds to its consumers and
- * registers nothing.
+ * Transitional: exists until all Ghost code receives its logger from bootstrap.
+ * Delete when no code in `ghost/` loads `@tryghost/logging` directly.
  */
 import errors from '@tryghost/errors';
 // The factory entry point builds no logger and reads no configuration on

@@ -34,21 +34,23 @@ pnpm gx generate migration <slug>
 
 The slug must be kebab-case, for example `add-column-to-posts`. The script:
 
-- Places the file in the next minor-version folder under
-  `core/server/data/migrations/versions/`.
-- Bumps the Ghost Core and Admin packages to the target minor release candidate when
-  needed so `knex-migrator` will run the new version folder.
+- Places the file in `core/server/data/migrations/versions/next/`, the folder
+  for migrations that are not released yet.
+- Leaves the package versions as they are. `knex-migrator` runs `versions/next`
+  at any version.
 
-Always use this command rather than creating or naming the file manually. It
-compares the current package version with the latest published Ghost tag to
-avoid placing a migration in a version that has already shipped. CI repeats
-these version and placement checks with
+The next release moves the migrations in `versions/next` into a numbered version
+folder, and is a minor release because of them. Do not move them by hand, and
+do not create a numbered folder.
+
+Always use this command rather than creating or naming the file manually. CI
+checks the placement of new migrations with
 [`tools/scripts/ci/check-migration-integrity.ts`](../../tools/scripts/ci/check-migration-integrity.ts).
 
 ### Writing the migration
 
 1. Open the generated TypeScript migration file in
-   `core/server/data/migrations/versions/`.
+   `core/server/data/migrations/versions/next/`.
 2. Add the database changes, using similar existing migrations as examples.
    Older migrations are JavaScript; leave them unchanged and write new ones in
    TypeScript so the migration helpers' types check them.
@@ -73,9 +75,18 @@ During development, run migrations with Ghost's custom
 [`knex-migrator`](https://github.com/TryGhost/knex-migrator):
 
 ```bash
-pnpm knex-migrator migrate --v <version-directory> --force
-pnpm knex-migrator rollback --v <previous-version> --force
+pnpm knex-migrator migrate
+pnpm knex-migrator rollback --v <current-version> --force
 ```
+
+`<current-version>` is the major and minor of the version in
+`ghost/package.json`, such as `6.82` for `6.82.1-rc.0`. Rolling back to it
+undoes the migrations in `versions/next`, which are recorded under the minor
+after it.
+
+A release candidate whose patch is `0`, such as `6.83.0-rc.0`, is the exception:
+the migrations are recorded under its own minor, `6.83`. Roll back to the last
+released minor instead, here `6.82`.
 
 Run these from the repository root. They run against the checkout's dev
 database (`ghost_dev`, or `dev_<worktree>` in a worktree), the same one

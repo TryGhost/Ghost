@@ -10,7 +10,7 @@ import { toCheckResult } from '../../../../../core/server/auth/permissions/can-t
 
 // require(), not import: the stubs must patch the instances the models load
 const permissions: typeof permissionsType = require('../../../../../core/server/auth/permissions');
-import { getLimitService } from '../../../../../core/composition/limits';
+import { getLimitService } from '../../../../../core/legacy-registry/limits';
 
 // Tests pass fake contexts, ids and provider results the real types reject
 const canThis = permissions.canThis as (

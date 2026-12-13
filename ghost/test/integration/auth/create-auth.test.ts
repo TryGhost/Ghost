@@ -4,7 +4,7 @@ import sinon from 'sinon';
 import { knex } from '../../../core/server/data/db';
 import config from '../../../core/shared/config';
 import urlUtils from '../../../core/shared/url-utils';
-import { createAuth } from '../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../shared/better-auth/create-auth';
 import legacySession from '../../../core/server/auth/session';
 
 // Never blocks; the rate limits have their own tests
@@ -21,6 +21,7 @@ const limiters = {
 
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
+import { coreAuthDeps } from '../../utils/better-auth-deps';
 
 const isSQLite = ['sqlite3', 'better-sqlite3'].includes(knex.client.config.client);
 
@@ -50,6 +51,7 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
       getRequestOrigin: (headers) =>
         legacySession.getOriginOfRequest({ headers: Object.fromEntries(headers) } as never),
       apps: false,
+      ...coreAuthDeps,
     });
   }
 

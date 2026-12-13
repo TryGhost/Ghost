@@ -9,12 +9,11 @@ import type { SiteDependencies } from '../../../site-dependencies';
 // leaves nothing behind.
 export default defineService(
   'oEmbed',
-  ({ adapterManager }: Pick<SiteDependencies, 'adapterManager'>) => {
+  ({ adapterManager, logging }: Pick<SiteDependencies, 'adapterManager' | 'logging'>) => {
     const OEmbedService = require('./oembed-service');
     const NFTOEmbedProvider = require('./nft-oembed-provider');
     const TwitterOEmbedProvider = require('./twitter-oembed-provider');
     const config = require('../../../shared/config');
-    const logging = require('@tryghost/logging');
     const imageTransform = require('@tryghost/image-transform');
     const externalRequest = require('../../lib/request-external');
 

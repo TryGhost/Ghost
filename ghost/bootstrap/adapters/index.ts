@@ -7,7 +7,7 @@ import { normalizeAdapterConfig } from './config';
 
 // The manager lives on globalThis, which each worker thread has its own of,
 // under a Symbol.for key, so that a source and a compiled copy of this module
-// in one thread return the same manager. Boot registers it in Core's bridge,
+// in one thread return the same manager. Boot registers it in the legacy registry,
 // which rejects a second one.
 const managerKey = Symbol.for('ghost/bootstrap/adapters:manager');
 type ManagerSlot = { [managerKey]?: GhostAdapterManager };

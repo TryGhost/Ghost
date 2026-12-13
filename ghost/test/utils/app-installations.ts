@@ -67,7 +67,7 @@ export async function createTestStaffSession(
   knex: Knex,
   userId: string,
 ): Promise<{ id: string; setCookies: string[] }> {
-  const { SESSION_COOKIE_NAME } = require('../../core/server/auth/better-auth/create-auth');
+  const { SESSION_COOKIE_NAME } = require('../../core/server/auth/admin-cookies');
   const setCookies: string[] =
     await require('../../core/server/auth').staffSessions.createVerifiedSession(userId);
   const prefix = `${SESSION_COOKIE_NAME}=`;
@@ -101,7 +101,12 @@ export async function issueTestAppToken(
 ): Promise<{ token: string; session: { id: string; setCookies: string[] } }> {
   const { appTokens } = require('../../core/server/auth');
   const session = await createTestStaffSession(knex, userId);
-  await appTokens.reconcileClient({ id: installationId, active: true, scopes: clientScopes });
+  await appTokens.reconcileClient({
+    id: installationId,
+    active: true,
+    scopes: clientScopes,
+    sessionRevision: 0,
+  });
   const issued = await appTokens.issue({
     installationId,
     userId,

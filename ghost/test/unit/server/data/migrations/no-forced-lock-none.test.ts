@@ -17,7 +17,8 @@ describe('Migration lock clauses', function () {
 
     const offenders = fs
       .readdirSync(migrationsDir)
-      .filter((folder) => /^\d+\.\d+$/.test(folder))
+      // `next` holds the migrations that the next release moves into a numbered folder.
+      .filter((folder) => /^\d+\.\d+$/.test(folder) || folder === 'next')
       .flatMap((folder) =>
         fs
           .readdirSync(path.join(migrationsDir, folder))

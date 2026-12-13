@@ -47,7 +47,7 @@ function PopulatedFileCard({isEditing, title, titlePlaceholder, desc, descPlaceh
                                 <TextInput
                                     className="h-[30px] bg-transparent text-lg font-bold leading-none tracking-tight text-black dark:text-grey-200"
                                     data-kg-file-card="fileTitle"
-                                    maxLength="80"
+                                    maxLength={80}
                                     placeholder={titlePlaceholder}
                                     value={title}
                                     onChange={handleFileTitle}
@@ -58,7 +58,7 @@ function PopulatedFileCard({isEditing, title, titlePlaceholder, desc, descPlaceh
                             <TextInput
                                 className="h-[26px] bg-transparent pb-1 text-[1.6rem] font-normal leading-none text-grey-700 placeholder:text-grey-500 dark:text-grey-300 dark:placeholder:text-grey-800"
                                 data-kg-file-card="fileDescription"
-                                maxLength="100"
+                                maxLength={100}
                                 placeholder={descPlaceholder}
                                 value={desc}
                                 onChange={handleFileDesc}
@@ -140,7 +140,6 @@ export function FileCard(
             />
             <FileUploadForm
                 fileInputRef={onFileInputRef}
-                setFileInputRef={setFileInputRef}
                 onFileChange={onFileChange}
             />
         </>

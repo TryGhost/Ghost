@@ -1,6 +1,6 @@
 import errors from '@tryghost/errors';
 import { parse } from '@tryghost/nql-lang';
-import { errify } from '../../../shared/errify';
+import { errify } from '#support/errors';
 import { type FilterRejection, filterError } from './rejections';
 
 /**

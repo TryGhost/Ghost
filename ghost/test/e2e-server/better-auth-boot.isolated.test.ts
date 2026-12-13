@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import * as security from '@tryghost/security';
-import { getBetterAuth } from '../../core/composition/better-auth';
+import { getBetterAuth } from '../../core/legacy-registry/better-auth';
 
 const { startGhost, fixtureManager, configUtils } = require('../utils/e2e-framework');
 const { AdminAPITestAgent } = require('../utils/agents');

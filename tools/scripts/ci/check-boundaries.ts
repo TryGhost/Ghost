@@ -16,6 +16,14 @@ try {
     const { rule, from, to } = dependencyIdentity(violation);
     console.error(`error ${rule}: ${from} → ${to}`);
   }
+  for (const name of new Set(newViolations.map(({ rule }) => rule.name))) {
+    const advice = graph.summary.ruleSetUsed?.forbidden?.find(
+      (rule) => rule.name === name,
+    )?.comment;
+    if (advice) {
+      console.error(`  ${name}: ${advice}`);
+    }
+  }
   for (const { rule, from, to } of stale) {
     console.error(
       `error stale known violation: ${from} → ${to} [${rule}]. Remove it from ${knownViolationsFile}.`,

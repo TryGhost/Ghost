@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { page } from 'vitest/browser';
 
 import {
   allowUnhandledRequests,
+  configResponse,
   currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
@@ -14,6 +16,7 @@ import {
   type RenderAdminAppOptions,
 } from '@test-utils/acceptance';
 import type { StaffRoleName } from '@tryghost/test-data';
+import { sidebarScreen } from '@/layout/sidebar.screen';
 import { onboardingScreen } from '@/onboarding/onboarding.screen';
 
 function asRole(name: StaffRoleName): RenderAdminAppOptions {
@@ -38,6 +41,10 @@ function onboardingPreferencesOf(
 }
 
 describe('Home route', () => {
+  afterEach(async () => {
+    await page.viewport(1280, 800);
+  });
+
   it('sends admins to Analytics', async () => {
     // The analytics screens own their request graph; these specs assert only the dispatch.
     allowUnhandledRequests();
@@ -54,8 +61,56 @@ describe('Home route', () => {
     await expect.poll(currentRoute).toBe('/posts');
   });
 
-  it('sends other staff roles to Site', async () => {
-    await renderAdminApp('/', asRole('Author'));
+  it.each(['Editor', 'Super Editor', 'Author'] as const)('sends %s to Site', async (role) => {
+    await renderAdminApp('/', { ...asRole(role), labs: { admin7Design: false } });
+
+    await expect.poll(currentRoute).toBe('/site');
+  });
+
+  it.each(['Editor', 'Super Editor', 'Author'] as const)(
+    'sends %s to Posts with admin7Design on',
+    async (role) => {
+      fakePostsListScreen();
+      fakePosts([]);
+      await renderAdminApp('/', { ...asRole(role), labs: { admin7Design: true } });
+
+      await expect.poll(currentRoute).toBe('/posts');
+    },
+  );
+
+  it('waits for the Labs config before sending other staff roles home', async () => {
+    fakePostsListScreen();
+    fakePosts([]);
+    let releaseConfig = () => {};
+    const configReleased = new Promise<void>((resolve) => {
+      releaseConfig = resolve;
+    });
+    await renderAdminApp('/', {
+      labs: { admin7Design: true },
+      boot: {
+        ...asRole('Editor').boot,
+        browseConfig: {
+          response: async () => {
+            await configReleased;
+            return configResponse();
+          },
+        },
+      },
+    });
+
+    // The navigation renders for the signed-in user before the config arrives
+    try {
+      await expect.element(sidebarScreen.navLink('Posts')).toBeVisible();
+      expect(currentRoute()).toBe('/');
+    } finally {
+      releaseConfig();
+    }
+    await expect.poll(currentRoute).toBe('/posts');
+  });
+
+  it('keeps Site as their home on mobile, which has no frame, with admin7Design on', async () => {
+    await page.viewport(390, 844);
+    await renderAdminApp('/', { ...asRole('Editor'), labs: { admin7Design: true } });
 
     await expect.poll(currentRoute).toBe('/site');
   });

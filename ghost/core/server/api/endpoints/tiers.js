@@ -1,8 +1,15 @@
+const tpl = require('@tryghost/tpl');
+const errors = require('@tryghost/errors');
 const tiers = require('../../services/tiers').default;
+const contracts = require('./utils/serializers/output/schemas/api-contracts/admin');
+
+const messages = {
+  tierNotFound: 'Tier not found.',
+};
 
 // `requirements` is not a relation of a tier. It is allowed here only so callers can ask for
 // what each tier's members must give; the input serializer reads it as whether to list them.
-const includes = { include: { values: ['requirements'] } };
+const includes = { include: { values: contracts.tiers.INCLUDES } };
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -34,9 +41,16 @@ const controller = {
       docName: 'products',
     },
     async query(frame) {
-      return await tiers.service.api.read(frame.data.id, {
+      const tier = await tiers.service.api.read(frame.data.id, {
         withRequirements: frame.options.withRequirements,
       });
+      if (!tier) {
+        throw new errors.NotFoundError({
+          message: tpl(messages.tierNotFound),
+        });
+      }
+
+      return tier;
     },
   },
 

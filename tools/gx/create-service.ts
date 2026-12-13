@@ -32,11 +32,11 @@ import { ${className} } from './${name}-service';
 // Name what the root uses from the site dependencies boot passes, and hand the service
 // single values, never the object.
 export default defineService('${className}', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+  // Take config, like the logger, from the site dependencies: add 'config' to the Pick.
   // Require other application instances here, so importing the root does no startup work.
   // Add only the dependencies this service needs, with matching implementation types:
   // const models = require('../../models');
   // const settingsCache = require('../../../shared/settings-cache');
-  // const config = require('../../../shared/config');
   // const DomainEvents = require('@tryghost/domain-events');
   // const tiers: typeof import('../tiers').default = require('../tiers').default;
   const service = new ${className}({
@@ -146,15 +146,15 @@ ${bootLines(name)
      initCore or initServicesForFrontend needs a stub in that phase's test.
   4. If the service owns listeners, timers or work to drain, acquire and release them
      in start and stop hooks, and register stop() with the server in boot.
-  5. Extend the root test. If the root declares extras, catalogue them in
-     ${legacyInventoryFile}.
+  5. Extend the root test with behaviour, dependency timing and failure or retry
+     coverage.
   6. Run pnpm nx run ghost:test:unit test/unit/server/services/${name}/index.test.ts,
      pnpm nx run ghost:test:unit test/unit/boot/ and pnpm check.
   7. Commit, then run pnpm gx services verify ${name}.
 `;
 }
 
-function formatSource(rootDir: string, file: string, source: string) {
+export function formatSource(rootDir: string, file: string, source: string) {
   return execFileSync(
     process.execPath,
     [FORMATTER, '--config', '.oxfmtrc.json', '--stdin-filepath', file],

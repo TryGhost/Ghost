@@ -4,6 +4,7 @@ import type { Knex } from 'knex';
 import sinon from 'sinon';
 import { afterEach, beforeEach, describe, it } from 'vitest';
 import type { JobsService } from '../../../../../core/server/services/jobs-service/jobs-service';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 // Use the same CommonJS modules as boot. Restore the original root after each
 // test so previously loaded consumers keep sharing it with later requires.
@@ -19,7 +20,6 @@ const models = require('../../../../../core/server/models') as {
   Settings: Dependencies['Settings'];
   Base: { transaction: Dependencies['transaction'] };
 };
-const logging = require('@tryghost/logging');
 const { IncorrectUsageError } = require('@tryghost/errors');
 
 type SigningKeysModule = typeof import('../../../../../core/server/services/signing-keys');
@@ -29,23 +29,22 @@ describe('signing-keys root', function () {
   const sandbox = sinon.createSandbox();
   let originalModule: NodeJS.Module | undefined;
   let root: SigningKeysModule['default'];
-  let scheduleCheckJob: SigningKeysModule['default']['extras']['scheduleCheckJob'];
   let check: sinon.SinonStub;
   let entries: Record<string, Entry>;
   let scheduleRecurring: sinon.SinonStub;
   let jobs: JobsService;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(function () {
     originalModule = require.cache[ROOT_PATH];
     delete require.cache[ROOT_PATH];
     entries = {};
     sandbox.stub(settingsCache, 'get').callsFake((key: string) => entries[key]);
-    sandbox.stub(logging, 'info');
+    logging = createLoggingFake();
     check = sandbox.stub(SigningKeyService.prototype, 'check').resolves();
     scheduleRecurring = sandbox.stub().resolves();
     jobs = { scheduleRecurring } as unknown as JobsService;
     root = require(ROOT_PATH).default;
-    scheduleCheckJob = root.extras.scheduleCheckJob;
   });
 
   afterEach(function () {
@@ -56,6 +55,10 @@ describe('signing-keys root', function () {
       delete require.cache[ROOT_PATH];
     }
   });
+
+  function scheduleCheckJob(jobsService: JobsService) {
+    return root.service.scheduleCheckJob(jobsService);
+  }
 
   function markRotating() {
     entries.members_next_private_key = {
@@ -73,7 +76,7 @@ describe('signing-keys root', function () {
     const ready = Promise.withResolvers<void>();
     check.returns(ready.promise);
     let finished = false;
-    const startup = root.init().then(() => {
+    const startup = root.init({ logging }).then(() => {
       finished = true;
     });
 
@@ -91,7 +94,7 @@ describe('signing-keys root', function () {
 
     const service = root.service;
     assert.equal(service, check.firstCall.thisValue);
-    await root.init();
+    await root.init({ logging });
     assert.equal(root.service, service);
     sinon.assert.calledOnce(check);
   });
@@ -99,8 +102,8 @@ describe('signing-keys root', function () {
   it('shares one pending key check between concurrent initialization calls', async function () {
     const ready = Promise.withResolvers<void>();
     check.returns(ready.promise);
-    const first = root.init();
-    const second = root.init();
+    const first = root.init({ logging });
+    const second = root.init({ logging });
 
     try {
       await setImmediate();
@@ -119,10 +122,10 @@ describe('signing-keys root', function () {
     const failure = new Error('Key check failed');
     check.onFirstCall().rejects(failure);
 
-    await assert.rejects(root.init(), (error) => error === failure);
+    await assert.rejects(root.init({ logging }), (error) => error === failure);
     assert.throws(() => root.service, IncorrectUsageError);
 
-    await root.init();
+    await root.init({ logging });
     sinon.assert.calledTwice(check);
     assert.equal(
       check.secondCall.thisValue,
@@ -133,11 +136,11 @@ describe('signing-keys root', function () {
   });
 
   it('checks keys again on an init after stop and keeps the instance', async function () {
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
 
     await root.stop();
-    await root.init();
+    await root.init({ logging });
 
     sinon.assert.calledTwice(check);
     assert.equal(check.secondCall.thisValue, service);
@@ -145,7 +148,7 @@ describe('signing-keys root', function () {
   });
 
   it('does not schedule a recurring check when no rotation is pending', async function () {
-    await root.init();
+    await root.init({ logging });
     await scheduleCheckJob(jobs);
 
     sinon.assert.notCalled(scheduleRecurring);
@@ -153,7 +156,7 @@ describe('signing-keys root', function () {
 
   it('waits for registration of the hourly check and does not register again after success', async function () {
     markRotating();
-    await root.init();
+    await root.init({ logging });
     sandbox.stub(Math, 'random').onFirstCall().returns(0.25).onSecondCall().returns(0.75);
     const registered = Promise.withResolvers<void>();
     scheduleRecurring.returns(registered.promise);
@@ -169,6 +172,10 @@ describe('signing-keys root', function () {
       const [job, schedule] = scheduleRecurring.firstCall.args;
       assert.ok(job instanceof CheckSigningKeysJob);
       assert.deepEqual(schedule, { cron: '15 45 * * * *' });
+      sinon.assert.calledOnceWithExactly(
+        logging.info,
+        '[Background Job] check-signing-keys scheduled at 15 45 * * * *',
+      );
     } finally {
       registered.resolve();
       await Promise.allSettled([scheduling]);
@@ -179,9 +186,23 @@ describe('signing-keys root', function () {
     sinon.assert.calledOnce(scheduleRecurring);
   });
 
+  it('does not register the check again when Ghost boots again in the same process', async function () {
+    markRotating();
+    await root.init({ logging });
+    await scheduleCheckJob(jobs);
+
+    await root.stop();
+    await root.init({ logging });
+    const nextJobs = { scheduleRecurring: sandbox.stub().resolves() } as unknown as JobsService;
+    await scheduleCheckJob(nextJobs);
+
+    sinon.assert.calledOnce(scheduleRecurring);
+    sinon.assert.notCalled(nextJobs.scheduleRecurring as sinon.SinonStub);
+  });
+
   it('propagates a registration failure and allows scheduling to be retried', async function () {
     markRotating();
-    await root.init();
+    await root.init({ logging });
     const failure = new Error('Jobs backend unavailable');
     scheduleRecurring.onFirstCall().rejects(failure);
 
@@ -192,7 +213,7 @@ describe('signing-keys root', function () {
     sinon.assert.calledTwice(scheduleRecurring);
   });
 
-  // Keep the real rotate() and its callback into the root. These doubles stand
+  // Keep the real rotate(), which schedules the check itself. These doubles stand
   // in for the database; transaction semantics have separate integration tests.
   function stubRotationStorage() {
     const transacting = {} as Knex.Transaction;
@@ -213,7 +234,7 @@ describe('signing-keys root', function () {
 
   it('defers scheduling a rotation started before jobs arrive until background registration', async function () {
     stubRotationStorage();
-    await root.init();
+    await root.init({ logging });
     const service = root.service;
 
     assert.equal(await service.rotate('members'), true);
@@ -226,7 +247,7 @@ describe('signing-keys root', function () {
 
   it('schedules through the supplied jobs service when a later rotation starts and awaits registration', async function () {
     stubRotationStorage();
-    await root.init();
+    await root.init({ logging });
     await scheduleCheckJob(jobs);
     sinon.assert.notCalled(scheduleRecurring);
     const registered = Promise.withResolvers<void>();
@@ -240,7 +261,7 @@ describe('signing-keys root', function () {
       finished = true;
       return result;
     });
-    // Race completion too, so a missing callback fails immediately rather than
+    // Race completion too, so a rotation that never schedules fails immediately rather than
     // leaving the test waiting for a scheduling call that will never happen.
     const observed = Promise.race([entered.promise, rotation]);
 

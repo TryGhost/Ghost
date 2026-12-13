@@ -160,7 +160,7 @@ describe('api/endpoints/content/posts', function () {
       .expect('Cache-Control', testUtils.cacheRules.public)
       .expect(200)
       .expect(function (res) {
-        assert.equal(res.headers.vary, 'Accept-Version, Accept-Encoding');
+        assert.equal(res.headers.vary, 'Accept-Encoding');
         assertExists(res.headers['access-control-allow-origin']);
         assert.equal(res.headers['x-cache-invalidate'], undefined);
 
@@ -196,7 +196,7 @@ describe('api/endpoints/content/posts', function () {
       .expect('Cache-Control', testUtils.cacheRules.public)
       .expect(200)
       .expect(function (res) {
-        assert.equal(res.headers.vary, 'Accept-Version, Accept-Encoding');
+        assert.equal(res.headers.vary, 'Accept-Encoding');
         assertExists(res.headers['access-control-allow-origin']);
         assert.equal(res.headers['x-cache-invalidate'], undefined);
 
@@ -308,7 +308,7 @@ describe('api/endpoints/content/posts', function () {
       .expect('Cache-Control', testUtils.cacheRules.year)
       .expect(301)
       .expect(function (res) {
-        assert.equal(res.headers.vary, 'Accept-Version, Accept, Accept-Encoding');
+        assert.equal(res.headers.vary, 'Accept, Accept-Encoding');
         assert.equal(
           res.headers.location,
           `http://localhost:9999/ghost/api/content/posts/?key=${validKey}`,
@@ -521,7 +521,7 @@ describe('api/endpoints/content/posts', function () {
         .expect('Cache-Control', testUtils.cacheRules.public)
         .expect(200)
         .then((res) => {
-          assert.equal(res.headers.vary, 'Accept-Version, Accept-Encoding');
+          assert.equal(res.headers.vary, 'Accept-Encoding');
           assertExists(res.headers['access-control-allow-origin']);
           assert.equal(res.headers['x-cache-invalidate'], undefined);
 

@@ -24,7 +24,7 @@ const membersService = require('../../../core/server/services/members') as {
 };
 const {
   getLimitService,
-}: typeof import('../../../core/composition/limits') = require('../../../core/composition/limits');
+}: typeof import('../../../core/legacy-registry/limits') = require('../../../core/legacy-registry/limits');
 // Read when a test runs: boot registers the limit service after this file loads.
 const limits = {
   isLimited: (name: string) => getLimitService().isLimited(name),
@@ -197,11 +197,8 @@ describe('Host limits', function () {
         .expectStatus(200);
     });
 
-    // What a real host sends. Ghost(Pro) holds every limit value in a single string column,
-    // and normalises a flag to the words 'true' or 'false' before handing it over, so a flag
-    // never arrives here as a boolean at all. Nothing above this covers that, which means the
-    // one shape production actually uses was the one shape going untested.
-    it('refuses when the flag arrives as the string a host sends', async function () {
+    // A host may write a flag as the word 'true' or 'false'. Each is read as the boolean.
+    it('refuses when the flag arrives as the string true', async function () {
       await hostLimits.setHostLimits({ limitStripeConnect: { disabled: 'true' } });
       stubStripeToken();
 
@@ -211,19 +208,14 @@ describe('Host limits', function () {
         .expectStatus(403);
     });
 
-    // Recorded because it is surprising, not because it is wanted. A flag is read for its
-    // truthiness, and the string 'false' is truthy, so a host that switches a feature off by
-    // sending the word 'false' gets the opposite of what it asked for. Nothing reaches this
-    // today: a site is exempted from a flag by dropping the limit, not by sending it false.
-    // Anyone who changes that upstream needs to change this first.
-    it('also refuses when that string is the word false', async function () {
+    it('allows when that string is the word false', async function () {
       await hostLimits.setHostLimits({ limitStripeConnect: { disabled: 'false' } });
       stubStripeToken();
 
       await agent
         .put('settings/')
         .body({ settings: [{ key: 'stripe_connect_integration_token', value: 'token' }] })
-        .expectStatus(403);
+        .expectStatus(200);
     });
   });
 
@@ -262,7 +254,7 @@ describe('Host limits', function () {
         .expectStatus(201);
     });
 
-    it('compares against a maximum sent as a string, as a host sends it', async function () {
+    it('reads a maximum written as digits as that number', async function () {
       await hostLimits.setHostLimits({ newsletters: { max: '0' } });
 
       await agent
@@ -397,21 +389,17 @@ describe('Host limits', function () {
     });
   });
 
-  // The two below are the behaviours worth pinning before anything moves, because both are
-  // load-bearing and neither is written down anywhere. They are also the two the follow-up
-  // refactor deliberately changes, so a diff to these tests is the signal that it did.
-  describe('limits it cannot build', function () {
-    it('loses every other limit along with the one it cannot build', async function () {
-      // An allowlist limit with an empty list cannot be built, and building stops there:
-      // the limits configured alongside it never load either. A site is then unlimited in
-      // ways nobody asked for, and the only trace is a warning in the log.
+  describe('limits outside the accepted configuration', function () {
+    it('leaves out only the invalid limit, and loads the rest', async function () {
+      // An empty allowlist is invalid, so custom themes are unlimited, with a warning in the
+      // log. The limits configured alongside it still apply.
       await hostLimits.setHostLimits({
         customThemes: { allowlist: [] },
         limitStripeConnect: { disabled: true },
       });
 
       assert.equal(limits.isLimited('customThemes'), false);
-      assert.equal(limits.isLimited('limitStripeConnect'), false);
+      assert.equal(limits.isLimited('limitStripeConnect'), true);
     });
 
     it('keeps a site serving rather than failing to start', async function () {
@@ -420,15 +408,15 @@ describe('Host limits', function () {
       await agent.get('config/').expectStatus(200);
     });
 
-    it('registers a periodic limit whose start date cannot be read', async function () {
-      // It counts from that date, so an unreadable one leaves the limit counting against
-      // nothing while reporting itself as applied.
+    it('leaves out a periodic limit whose start date is not ISO 8601', async function () {
+      // It counts from that date, so it cannot count from one it cannot read.
       await hostLimits.setHostLimits(
-        { emails: { maxPeriodic: 1 } },
+        { emails: { maxPeriodic: 1 }, newsletters: { max: 100 } },
         { subscription: { start: 'not a date' } },
       );
 
-      assert.equal(limits.isLimited('emails'), true);
+      assert.equal(limits.isLimited('emails'), false);
+      assert.equal(limits.isLimited('newsletters'), true);
     });
   });
 
@@ -451,12 +439,12 @@ describe('Host limits', function () {
       assert.equal(limits.isLimited('aLimitNobodyShipped'), false);
     });
 
-    it('drops a known limit written in another case, leaving the site unlimited', async function () {
+    it('leaves out a known limit written in another case, leaving the site unlimited', async function () {
       await hostLimits.setHostLimits({ limit_stripe_connect: { disabled: true } });
       stubStripeToken();
 
-      // The name is matched camelCased but its settings are read under the original key, so
-      // the limit loads with nothing in it and the site is not actually limited.
+      // Only the exact name is read. Another spelling is refused with a warning.
+      assert.equal(limits.isLimited('limitStripeConnect'), false);
       await agent
         .put('settings/')
         .body({ settings: [{ key: 'stripe_connect_integration_token', value: 'token' }] })

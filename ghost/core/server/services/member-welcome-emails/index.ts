@@ -36,9 +36,8 @@ function readTemplate(name: TemplateName): string {
 // link tracking instance instead of initializing it itself.
 export default defineService(
   'Member welcome emails',
-  ({ mail: { senderPolicy } }: Pick<SiteDependencies, 'mail'>) => {
+  ({ logging, mail: { senderPolicy } }: Pick<SiteDependencies, 'logging' | 'mail'>) => {
     const i18nLib = require('@tryghost/i18n').default;
-    const logging = require('@tryghost/logging');
     const config = require('../../../shared/config');
     const labs = require('../../../shared/labs');
     const sentry = require('../../../shared/sentry');

@@ -52,6 +52,7 @@ export async function readAsGhost(body: unknown, manifestUrl: string) {
     manifestUrl,
     ghostUrls: ['http://localhost:2368'],
     allowLocalhost: true,
+    ghostVersion: null,
   });
   if (!parsed.success) {
     throw new Error(JSON.stringify(parsed.errors));

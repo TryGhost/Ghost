@@ -36,5 +36,7 @@ export function parseLegacyServices(source: string): Map<string, LegacyService> 
 }
 
 export function readLegacyServices(repository: string) {
+  // Transitional: exists until every legacy root migrates.
+  // Delete when the inventory's services list is empty.
   return parseLegacyServices(readFileSync(path.join(repository, legacyInventoryFile), 'utf8'));
 }

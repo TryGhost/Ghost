@@ -10,6 +10,7 @@ const postsMetaSchema = require('../../../../../data/schema').tables.posts_meta;
 const postsSchema = require('../../../../../data/schema').tables.posts;
 const clean = require('./utils/clean');
 const lexical = require('../../../../../lib/lexical');
+const { posts } = require('../output/schemas/api-contracts/admin');
 const { rejectPostsContentApiRestrictedOrderFields } = require('../../api-filter-utils');
 
 const messages = {
@@ -92,15 +93,7 @@ function defaultRelations(frame) {
   // Additional defaults for admin API. Applied before the URL force-load so
   // a forced relation can never preempt the full admin default list.
   if (!frame.options.withRelated && !frame.options.columns) {
-    frame.options.withRelated = [
-      'tags',
-      'authors',
-      'authors.roles',
-      'email',
-      'tiers',
-      'newsletter',
-      'count.clicks',
-    ];
+    frame.options.withRelated = [...posts.DEFAULT_INCLUDES];
   }
 
   url.forceUrlRelations(frame, 'posts');

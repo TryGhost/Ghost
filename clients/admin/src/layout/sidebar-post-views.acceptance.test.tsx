@@ -55,13 +55,13 @@ describe('Sidebar post views', () => {
       await renderWithViews('/posts', postViews(5), { labs });
 
       await expectViews([...DEFAULT_VIEWS, ...topics(1, 2, 3)], topics(4, 5));
-      await expect.element(showButton()).toHaveTextContent('Show 2 more');
+      await expect.element(showButton()).toMatchTextContent('Show 2 more');
       await expect.element(showButton()).toHaveAttribute('aria-expanded', 'false');
 
       await showButton().click();
 
       await expectViews([...DEFAULT_VIEWS, ...topics(1, 2, 3, 4, 5)]);
-      await expect.element(showButton()).toHaveTextContent('Show less');
+      await expect.element(showButton()).toMatchTextContent('Show less');
       await expect.element(showButton()).toHaveAttribute('aria-expanded', 'true');
       await expect.poll(preferences.savedShowAll).toMatchObject({ showAllPostViews: true });
 
@@ -77,7 +77,7 @@ describe('Sidebar post views', () => {
     async ({ labs }) => {
       fakePreferencesApi();
       await renderWithViews('/posts', postViews(6), { labs });
-      await expect.element(showButton()).toHaveTextContent('Show 3 more');
+      await expect.element(showButton()).toMatchTextContent('Show 3 more');
       await settleTransitions();
       const button = showButton().element();
       const rest = document.getElementById(button.getAttribute('aria-controls') ?? '');
@@ -143,7 +143,7 @@ describe('Sidebar post views', () => {
     await renderWithViews('/posts', postViews(5), { showAllPostViews: true });
 
     await expectViews(topics(1, 2, 3, 4, 5));
-    await expect.element(showButton()).toHaveTextContent('Show less');
+    await expect.element(showButton()).toMatchTextContent('Show less');
   });
 
   it('never draws a list folded on its way to opening it for that staff user', async () => {
@@ -178,7 +178,7 @@ describe('Sidebar post views', () => {
 
     await expectViews(topics(1, 2, 3, 5), topics(4, 6));
     await expect.element(sidebarScreen.navLink('Topic 5')).toHaveAttribute('aria-current', 'page');
-    await expect.element(showButton()).toHaveTextContent('Show 2 more');
+    await expect.element(showButton()).toMatchTextContent('Show 2 more');
   });
 
   it('opens and remembers the post views apart from the member views', async () => {
@@ -189,8 +189,8 @@ describe('Sidebar post views', () => {
     await showButton().first().click();
 
     await expectViews([...topics(4, 5), 'Group 5'], ['Group 6']);
-    await expect.element(showButton().first()).toHaveTextContent('Show less');
-    await expect.element(showButton().last()).toHaveTextContent('Show 3 more');
+    await expect.element(showButton().first()).toMatchTextContent('Show less');
+    await expect.element(showButton().last()).toMatchTextContent('Show 3 more');
     await expect.poll(preferences.savedShowAll).toEqual({ showAllPostViews: true });
   });
 
@@ -246,7 +246,7 @@ describe('Sidebar post views', () => {
       await dragView('Topic 5', 'Topic 2');
 
       await expect.poll(settings.savedViews).toEqual([topics(1, 5, 2, 3, 4, 6)]);
-      await expect.element(showButton()).toHaveTextContent('Show 3 more');
+      await expect.element(showButton()).toMatchTextContent('Show 3 more');
     });
 
     it('moves a view across the fold once the whole list shows', async () => {
@@ -317,7 +317,7 @@ describe('Sidebar post views', () => {
       await expect.poll(() => settingsApi.requests).toHaveLength(1);
       await expect
         .element(sidebarScreen.errorToast())
-        .toHaveTextContent("Couldn't save the new order");
+        .toMatchTextContent("Couldn't save the new order");
       await expect.poll(() => listedViews('Topic')).toEqual([1, 2, 3]);
     });
 

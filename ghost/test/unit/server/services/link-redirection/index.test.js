@@ -89,20 +89,38 @@ describe('Link redirection service root', function () {
     return { res, next };
   }
 
-  it('rejects service and repository access before init', function () {
+  it('rejects service access before init', function () {
     assert.throws(() => root.service, /Link redirection used before init/);
-    assert.throws(() => root.extras.linkRedirectRepository(), /Link redirection used before init/);
   });
 
-  it('retains the first service and repository across repeated init', async function () {
+  it('retains the first service across repeated init', async function () {
     await root.init(site);
     const service = root.service;
-    const linkRedirectRepository = root.extras.linkRedirectRepository();
 
     await root.init(site);
 
     assert.equal(root.service, service);
-    assert.equal(root.extras.linkRedirectRepository(), linkRedirectRepository);
+  });
+
+  it('converts a redirect row into a link redirect under the site URL', async function () {
+    await root.init(site);
+
+    const link = root.service.fromModel({
+      id: '507f1f77bcf86cd799439011',
+      get: (property) =>
+        ({
+          from: '/r/link',
+          to: 'https://destination.example/article',
+          created_at: new Date('2030-01-01T00:00:00Z'),
+          updated_at: new Date('2030-01-01T00:00:05Z'),
+          automation_action_revision_id: null,
+        })[property],
+    });
+
+    assert.equal(link.link_id.toHexString(), '507f1f77bcf86cd799439011');
+    assert.equal(link.from.href, 'https://publication.example/blog/r/link');
+    assert.equal(link.to.href, 'https://destination.example/article');
+    assert.equal(link.edited, true);
   });
 
   it('does not resolve a cache adapter or listen for site changes when caching is disabled', async function () {
@@ -187,7 +205,6 @@ describe('Link redirection service root', function () {
     await assert.rejects(root.init(site), (error) => error === failure);
 
     assert.throws(() => root.service, /Link redirection used before init/);
-    assert.throws(() => root.extras.linkRedirectRepository(), /Link redirection used before init/);
     assert.equal(ownedListeners().length, 0);
 
     getAdapter.returns(cache);

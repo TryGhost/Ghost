@@ -7,6 +7,7 @@ export const GiftPageStyles = `
 
 .gh-portal-popup-container.full-size.gift,
 .gh-portal-popup-container.full-size.giftSuccess,
+.gh-portal-popup-container.full-size.giftManage,
 .gh-portal-popup-container.full-size.giftRedemption {
     padding: 0;
 }
@@ -14,6 +15,7 @@ export const GiftPageStyles = `
 /* Anchor the close and back controls to the full-page gift surface. */
 .gh-portal-content.gift .gh-portal-closeicon-container,
 .gh-portal-content.giftSuccess .gh-portal-closeicon-container,
+.gh-portal-content.giftManage .gh-portal-closeicon-container,
 .gh-portal-content.giftRedemption .gh-portal-closeicon-container {
     position: absolute;
     top: 32px;
@@ -53,18 +55,21 @@ html[dir="rtl"] .gh-portal-content.gift .gh-portal-btn-site-title-back {
    panel. !important lets these white rules win over that inline style. */
 .gh-portal-popup-container.full-size.gift .gh-portal-closeicon,
 .gh-portal-popup-container.full-size.giftSuccess .gh-portal-closeicon,
+.gh-portal-popup-container.full-size.giftManage .gh-portal-closeicon,
 .gh-portal-popup-container.full-size.giftRedemption .gh-portal-closeicon {
     color: rgba(255, 255, 255, 0.65) !important;
 }
 
 .gh-portal-popup-container.full-size.gift .gh-portal-closeicon:hover,
 .gh-portal-popup-container.full-size.giftSuccess .gh-portal-closeicon:hover,
+.gh-portal-popup-container.full-size.giftManage .gh-portal-closeicon:hover,
 .gh-portal-popup-container.full-size.giftRedemption .gh-portal-closeicon:hover {
     color: rgba(255, 255, 255, 0.9) !important;
 }
 
 .gh-portal-content.gift,
 .gh-portal-content.giftSuccess,
+.gh-portal-content.giftManage,
 .gh-portal-content.giftRedemption {
     position: relative;
     padding: 0;
@@ -1199,6 +1204,7 @@ html[dir="rtl"] .gh-portal-content.gift .gh-portal-btn-site-title-back {
 @media (max-width: 880px) {
     .gh-portal-popup-container.full-size.gift,
     .gh-portal-popup-container.full-size.giftSuccess,
+    .gh-portal-popup-container.full-size.giftManage,
     .gh-portal-popup-container.full-size.giftRedemption {
         padding: 0 !important;
     }
@@ -1269,6 +1275,7 @@ html[dir="rtl"] .gh-portal-content.gift .gh-portal-btn-site-title-back {
 
     /* Screens without a sticky CTA wrapper need their own bottom padding. */
     .gh-portal-content.giftSuccess .gh-portal-gift-checkout-left,
+    .gh-portal-content.giftManage .gh-portal-gift-checkout-left,
     .gh-portal-content.giftRedemption .gh-portal-gift-checkout-left {
         padding-bottom: 24px;
     }

@@ -8,7 +8,7 @@ const {
   mockManager,
   resetRateLimits,
 } = require('../utils/e2e-framework');
-const { getBetterAuth } = require('../../core/composition/better-auth');
+const { getBetterAuth } = require('../../core/legacy-registry/better-auth');
 const db = require('../../core/server/data/db');
 const jobsService = require('../../core/server/services/jobs-service');
 const stripe = require('../../core/server/services/stripe');

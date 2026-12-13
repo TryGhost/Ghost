@@ -939,6 +939,7 @@ const AutomationCanvas: React.FC<AutomationCanvasProps> = ({
             isAutomationSidebarOpen={sidebar.open}
             memberName={selectedMember?.runId === selectedRunId ? selectedMember.name : undefined}
             runId={selectedRunId}
+            triggerType={triggerType}
             onClose={handleCloseHistory}
           />
         )}

@@ -65,7 +65,7 @@ describe('Automation trigger tiers', () => {
     await renderAdminApp('/automations/first', flags);
     await page.getByRole('button', { name: 'Remove Bronze', exact: true }).click();
     await expect.element(chips()).toBeVisible();
-    await expect.element(scope()).toHaveTextContent('Specific tier(s)');
+    await expect.element(scope()).toMatchTextContent('Specific tier(s)');
     await expect.element(picker()).toBeVisible();
     await expect
       .element(
@@ -87,7 +87,7 @@ describe('Automation trigger tiers', () => {
     await picker().click();
     await page.getByRole('option', { name: 'Bronze', exact: true }).click();
     await userEvent.keyboard('{Escape}');
-    await expect.element(chips()).toHaveTextContent('GoldBronze');
+    await expect.element(chips()).toMatchTextContent('GoldBronze');
     await expect.element(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
     expect(save.requests).toHaveLength(0);
   });
@@ -108,7 +108,7 @@ describe('Automation trigger tiers', () => {
       },
     });
     await renderAdminApp('/automations/first', flags);
-    await expect.element(chips()).toHaveTextContent('Tier 100');
+    await expect.element(chips()).toMatchTextContent('Tier 100');
     await picker().click();
     await expect
       .element(page.getByRole('option', { name: 'Tier 100', exact: true }))
@@ -137,7 +137,7 @@ describe('Automation trigger tiers', () => {
       .getByRole('region', { name: 'Editing canvas' })
       .click({ position: { x: 20, y: 100 } });
     await expect.element(options).not.toBeInTheDocument();
-    await expect.element(chips()).toHaveTextContent('Bronze');
+    await expect.element(chips()).toMatchTextContent('Bronze');
 
     await picker().click();
     await expect
@@ -180,9 +180,9 @@ describe('Automation trigger tiers', () => {
       await expect
         .element(page.getByRole('heading', { name: 'Paid subscription started' }))
         .toBeVisible();
-      await expect.element(scope()).toHaveTextContent('Any paid tier');
+      await expect.element(scope()).toMatchTextContent('Any paid tier');
       await selectBronze();
-      await expect.element(chips()).toHaveTextContent('Bronze');
+      await expect.element(chips()).toMatchTextContent('Bronze');
       expect(save.requests).toHaveLength(0);
       await page.getByRole('button', { name: action, exact: true }).click();
       if (action !== 'Save') {
@@ -203,7 +203,7 @@ describe('Automation trigger tiers', () => {
           edges: [],
         },
       );
-      await expect.element(chips()).toHaveTextContent('Bronze');
+      await expect.element(chips()).toMatchTextContent('Bronze');
       await expect
         .element(
           page.getByRole('button', {
@@ -245,7 +245,7 @@ describe('Automation trigger tiers', () => {
       trigger_rules: specificTierRules(['archived', 'bronze']),
     });
     await renderAdminApp('/automations/first', flags);
-    await expect.element(chips()).toHaveTextContent('Legacy (archived)Bronze');
+    await expect.element(chips()).toMatchTextContent('Legacy (archived)Bronze');
     await picker().click();
     const archived = page.getByRole('option', { name: 'Legacy (archived)', exact: true });
     const bronze = page.getByRole('option', { name: 'Bronze', exact: true });
@@ -352,12 +352,12 @@ describe('Automation trigger tiers', () => {
     fakeAdminEndpoint('GET', /\/tiers\/\?/, () => ({ tiers }));
 
     await renderAdminApp('/automations/first', flags);
-    await expect.element(chips()).toHaveTextContent('Bronze');
+    await expect.element(chips()).toMatchTextContent('Bronze');
     await page.getByRole('link', { name: 'Back to automations' }).click();
     await expect.element(page.getByRole('heading', { name: 'No automations yet' })).toBeVisible();
     tiers.push({ id: 'silver', name: 'Silver', type: 'paid', active: true });
     window.history.back();
-    await expect.element(chips()).toHaveTextContent('Bronze');
+    await expect.element(chips()).toMatchTextContent('Bronze');
     await picker().click();
     await expect.element(page.getByRole('option', { name: 'Silver', exact: true })).toBeVisible();
   });
@@ -369,7 +369,7 @@ describe('Automation trigger tiers', () => {
     await page.getByRole('link', { name: 'Back to automations' }).click();
     await expect.element(page.getByRole('alertdialog')).toBeVisible();
     await page.getByRole('button', { name: 'Stay', exact: true }).click();
-    await expect.element(chips()).toHaveTextContent('Bronze');
+    await expect.element(chips()).toMatchTextContent('Bronze');
     expect(save.requests).toHaveLength(0);
   });
 

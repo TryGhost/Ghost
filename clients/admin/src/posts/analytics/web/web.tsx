@@ -289,7 +289,7 @@ const Web: React.FC = () => {
         ) : kpiData && kpiData.length !== 0 && kpiValues.visits !== '0' ? (
           <>
             <Kpis data={kpiData as KpiDataItem[] | null} range={chartRange} />
-            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2">
+            <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 analytics-phone:gap-4">
               <Locations
                 data={processedLocationsData}
                 isLoading={isLocationsLoading}

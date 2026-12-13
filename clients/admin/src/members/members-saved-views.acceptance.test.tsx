@@ -174,7 +174,7 @@ describe('Members saved views', () => {
 
     await expect
       .element(membersScreen.dialog())
-      .toHaveTextContent('You do not have permission to change segments');
+      .toMatchTextContent('You do not have permission to change segments');
   });
 
   // Posts views are saved by rewriting the whole shared_views setting, and that setting holds the

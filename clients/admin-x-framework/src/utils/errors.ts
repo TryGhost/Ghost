@@ -115,8 +115,7 @@ export class ThemeValidationError extends JSONError {
 
 export interface HostLimitErrorDetails {
   name?: string;
-  // As the host wrote it, which need not be a number: a limit set as "2" is reported as "2".
-  limit?: unknown;
+  limit?: number;
   total?: Count;
 }
 

@@ -3,7 +3,8 @@ const request = require('supertest');
 const express = require('../../../../../core/shared/express');
 const serveFavicon = require('../../../../../core/frontend/web/routers/serve-favicon');
 const settingsCache = require('../../../../../core/shared/settings-cache');
-const adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+const adapterManager =
+  require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
 const configUtils = require('../../../../utils/config-utils');
 const path = require('path');
 

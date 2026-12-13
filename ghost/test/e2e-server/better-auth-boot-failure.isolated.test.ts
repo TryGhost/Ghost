@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
-import { getBetterAuth } from '../../core/composition/better-auth';
+import { getBetterAuth } from '../../core/legacy-registry/better-auth';
 
 const { startGhost, configUtils } = require('../utils/e2e-framework');
 const db = require('../../core/server/data/db');

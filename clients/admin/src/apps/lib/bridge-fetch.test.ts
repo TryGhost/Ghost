@@ -74,7 +74,7 @@ describe('createAdminApiFetch', () => {
 
     expect(fetchMock.mock.calls.map(([url]) => (url as URL).href)).toEqual([
       `${API_ROOT}posts/?include=email,count.clicks`,
-      `${API_ROOT}posts/?include=authors%2Cemail%2Ccount.clicks`,
+      `${API_ROOT}posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter%2Ccount.clicks`,
     ]);
   });
 
@@ -146,7 +146,9 @@ describe('createAdminApiFetch', () => {
     });
     const [url, init] = fetchMock.mock.calls[0];
     // With no include named, the app gets the defaults it may have, without how posts performed.
-    expect(url).toEqual(new URL(`${API_ROOT}posts/?limit=5&include=tags%2Cauthors`));
+    expect(url).toEqual(
+      new URL(`${API_ROOT}posts/?limit=5&include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter`),
+    );
     // The app's token is the only credential: the staff session's cookie isn't sent.
     expect(init).toMatchObject({
       method: 'GET',
@@ -255,7 +257,7 @@ describe('createAdminApiFetch', () => {
     expect(answer.status).toBe(401);
     expect(answer.body).toBe('{"errors":[]}');
     expect(handleSessionExpiry).toHaveBeenCalledExactlyOnceWith(
-      new URL(`${API_ROOT}posts/?include=tags%2Cauthors`),
+      new URL(`${API_ROOT}posts/?include=tags%2Cauthors%2Cemail%2Ctiers%2Cnewsletter`),
       response,
     );
   });

@@ -45,11 +45,13 @@ export const imageSources = (container: Element) =>
     (image) => image.getAttribute('src') ?? image.getAttribute('href'),
   );
 
+/** An installation. A new revision ends its sessions too, unless the session revision is given. */
 export const installation = (overrides: Partial<AppInstallation> = {}): AppInstallation => ({
   id: 'installation-1',
   app_id: 'com.example.podcast',
   status: 'active',
   revision: 0,
+  session_revision: overrides.revision ?? 0,
   manifest_url: MANIFEST_URL,
   manifest: manifest(),
   icon_data_url: null,
@@ -140,7 +142,7 @@ const sessionOf = (answer: SessionAnswer) => {
 
 /**
  * Fakes starting a session of the installation `id`. Ghost responds with `answer`: the session, or
- * just its installation, whose revision the session is pinned to, or a `Response` such as an error.
+ * just its installation, whose session revision the session is pinned to, or a `Response` such as an error.
  * `set` changes the response for later sessions.
  */
 export function fakeSessionStart(id: string, answer: SessionAnswer | Response) {

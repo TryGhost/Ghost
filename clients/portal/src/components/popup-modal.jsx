@@ -121,7 +121,7 @@ export class PopupContent extends React.Component {
       return;
     }
     // Hard-to-trigger flows: require explicit dismissal via the X button
-    if (page === 'giftRedemption' || page === 'giftSuccess') {
+    if (page === 'giftRedemption' || page === 'giftSuccess' || page === 'giftManage') {
       return;
     }
     if (e.target === e.currentTarget) {
@@ -159,7 +159,7 @@ export class PopupContent extends React.Component {
   }
 
   render() {
-    const { page, pageQuery, site, customSiteUrl, lastPage } = this.context;
+    const { page, pageQuery, site, lastPage } = this.context;
     const products = getSiteProducts({ site, pageQuery });
     const noOfProducts = products.length;
 
@@ -204,7 +204,12 @@ export class PopupContent extends React.Component {
 
     // sites without gifts get the small invite-only popup instead of the gift checkout
     const isGiftCheckout = page === 'gift' && signupAccessAllowsGifts({ site });
-    if (isGiftCheckout || page === 'giftSuccess' || page === 'giftRedemption') {
+    if (
+      isGiftCheckout ||
+      page === 'giftSuccess' ||
+      page === 'giftRedemption' ||
+      page === 'giftManage'
+    ) {
       pageClass += ' full-size';
       popupSize = 'full';
     }
@@ -236,7 +241,7 @@ export class PopupContent extends React.Component {
       pageClass += ' preview';
     }
 
-    if (hasMode(['preview'], { customSiteUrl }) && !site.disableBackground) {
+    if (hasMode(['preview']) && !site.disableBackground) {
       className += ' preview';
     }
 
@@ -249,6 +254,7 @@ export class PopupContent extends React.Component {
       isGiftCheckout ||
       page === 'giftSuccess' ||
       page === 'giftRedemption' ||
+      page === 'giftManage' ||
       (page === 'magiclink' && lastPage === 'gift');
     this.sendPortalPreviewReadyEvent();
     return (
@@ -318,7 +324,7 @@ export default class PopupModal extends React.Component {
     e.preventDefault();
     const { page } = this.context;
     // Hard-to-trigger flows: require explicit dismissal via the X button
-    if (page === 'giftRedemption' || page === 'giftSuccess') {
+    if (page === 'giftRedemption' || page === 'giftSuccess' || page === 'giftManage') {
       return;
     }
     if (e.target === e.currentTarget) {
@@ -339,7 +345,7 @@ export default class PopupModal extends React.Component {
   }
 
   renderFrameContainer() {
-    const { member, site, customSiteUrl } = this.context;
+    const { member, site } = this.context;
     const Styles = StylesWrapper({ member });
     const isMobile = window.innerWidth < 480;
 
@@ -352,7 +358,7 @@ export default class PopupModal extends React.Component {
       Styles.modalContainer.zIndex = '3999997';
     }
 
-    if (hasMode(['preview'], { customSiteUrl }) && !site.disableBackground) {
+    if (hasMode(['preview']) && !site.disableBackground) {
       className += ' preview';
       if (site.preview_theme === 'dark') {
         className += ' preview-dark';

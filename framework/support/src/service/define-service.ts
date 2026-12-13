@@ -52,27 +52,13 @@ interface ServiceRoot<Service, Dependencies> {
  * typed argument, which init() then requires and passes on. If `create` fails
  * after acquiring resources it must release them before throwing; defineService
  * can only clean up a failed `start`.
- * An optional extras object groups transitional helpers without invoking them.
  * @see [Service](../../README.md#service)
  */
 export function defineService<Service, Dependencies = unknown>(
   name: string,
   definition: (CreateService<Service, Dependencies> | ServiceLifecycle<Service, Dependencies>) &
     SynchronousCreate<Service>,
-): ServiceRoot<Service, Dependencies>;
-// eslint-disable-next-line no-redeclare -- TypeScript overload for a root with extras.
-export function defineService<Service, Extras extends object, Dependencies = unknown>(
-  name: string,
-  definition: (CreateService<Service, Dependencies> | ServiceLifecycle<Service, Dependencies>) &
-    SynchronousCreate<Service>,
-  extras: Extras,
-): ServiceRoot<Service, Dependencies> & { readonly extras: Extras };
-// eslint-disable-next-line no-redeclare -- Implementation shared by both TypeScript overloads.
-export function defineService<Service, Extras extends object, Dependencies = unknown>(
-  name: string,
-  definition: CreateService<Service, Dependencies> | ServiceLifecycle<Service, Dependencies>,
-  extras?: Extras,
-) {
+): ServiceRoot<Service, Dependencies> {
   const lifecycle: ServiceLifecycle<Service, Dependencies> =
     typeof definition === 'function' ? { create: definition } : definition;
 
@@ -115,7 +101,7 @@ export function defineService<Service, Extras extends object, Dependencies = unk
     return service as Service;
   }
 
-  const root = {
+  return {
     init(...[dependencies]: InitArguments<Dependencies>): Promise<void> {
       // A root whose `create` takes nothing is initialized with nothing.
       initialization ??= startService(dependencies as Dependencies).catch((error) => {
@@ -141,6 +127,4 @@ export function defineService<Service, Extras extends object, Dependencies = unk
       return created.service;
     },
   };
-
-  return extras === undefined ? root : Object.assign(root, { extras });
 }

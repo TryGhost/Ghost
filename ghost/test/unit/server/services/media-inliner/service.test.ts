@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const rootPath = require.resolve('../../../../../core/server/services/media-inliner');
 
@@ -29,7 +30,10 @@ describe('media-inliner service', function () {
     };
     const getAdapter = sinon.stub().callsFake((name) => storages[name as string]);
 
-    await mediaInlinerService.init({ adapterManager: { getAdapter } });
+    await mediaInlinerService.init({
+      adapterManager: { getAdapter },
+      logging: createLoggingFake(),
+    });
     getMediaStorage = mediaInlinerService.service.getMediaStorage;
   });
 

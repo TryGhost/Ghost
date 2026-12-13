@@ -242,7 +242,9 @@ test.describe('Ghost Admin - Members Saved Views', () => {
 
       await loginPage.goto();
       await loginPage.signIn(ghostAccountSuperEditor.email, ghostAccountSuperEditor.password);
-      await sidebar.getNavLink('Members').click();
+      // Wait out the post-signin redirect so it can't override the navigation below.
+      await loginPage.waitForStaffHome();
+      await membersPage.goto();
       await expectListed(membersPage.memberNames, ['Vera Reader', 'Pete Press']);
 
       await expect(sidebar.memberViewLinks).toHaveText(['VIP Readers']);

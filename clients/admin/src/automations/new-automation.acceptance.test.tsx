@@ -405,16 +405,16 @@ describe('New automation', () => {
     await page.getByRole('tab', { name: 'Performance' }).click();
     await expect
       .element(page.getByRole('region', { name: 'Total runs' }))
-      .toHaveTextContent('Total runs loaded: 0.');
+      .toMatchTextContent('Total runs loaded: 0.');
     const counts = page.getByRole('region', { name: 'Automation status counts' });
     for (const label of ['In progress', 'Completed', 'Stopped']) {
       await expect
         .element(counts.getByRole('button', { name: label, exact: true }))
-        .toHaveTextContent('0');
+        .toMatchTextContent('0');
     }
     await expect
       .element(page.getByRole('status').filter({ hasText: 'No members yet' }))
-      .toHaveTextContent("Once someone starts your automation, they'll show here");
+      .toMatchTextContent("Once someone starts your automation, they'll show here");
     await expect.element(button('Search members')).not.toBeInTheDocument();
     expect(stats.requests).toHaveLength(0);
     expect(runs.requests).toHaveLength(0);
@@ -566,7 +566,7 @@ describe('New automation', () => {
       const picker = page.getByRole('combobox', {
         name: 'Triggered when a member enters this segment:',
       });
-      await expect.element(picker).toHaveTextContent('Select a segment...');
+      await expect.element(picker).toMatchTextContent('Select a segment...');
       await button('Save').click();
       await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
       await expect.element(page.getByText('Select a segment', { exact: true })).toBeVisible();
@@ -586,7 +586,7 @@ describe('New automation', () => {
         .not.toBeInTheDocument();
       await expect.element(page.getByRole('option', { name: /^Create/ })).not.toBeInTheDocument();
       await page.getByRole('option', { name: locals.name, exact: true }).click();
-      await expect.element(picker).toHaveTextContent(locals.name);
+      await expect.element(picker).toMatchTextContent(locals.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
 
       await button(action).click();
@@ -606,7 +606,7 @@ describe('New automation', () => {
       }
       expect(currentRoute()).toBe('/automations/new');
       await expect.poll(unsavedChangesGuarded).toBe(true);
-      await expect.element(picker).toHaveTextContent(locals.name);
+      await expect.element(picker).toMatchTextContent(locals.name);
       expect(createAutomation.requests).toHaveLength(1);
       expect(createAutomation.requests[0].body).toMatchObject({
         automations: [
@@ -710,7 +710,7 @@ describe('New automation', () => {
       const picker = page.getByRole('combobox', {
         name: 'Triggered when this label is added to a member:',
       });
-      await expect.element(picker).toHaveTextContent('Search or create a label...');
+      await expect.element(picker).toMatchTextContent('Search or create a label...');
       await button('Save').click();
       await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
       await expect.element(page.getByText('Select a label', { exact: true })).toBeVisible();
@@ -731,7 +731,7 @@ describe('New automation', () => {
         .toBeVisible();
       await picker.click();
       await page.getByRole('option', { name: spring.name, exact: true }).click();
-      await expect.element(picker).toHaveTextContent(spring.name);
+      await expect.element(picker).toMatchTextContent(spring.name);
       await expect.element(picker).not.toHaveAttribute('aria-invalid');
       await expect
         .element(
@@ -800,13 +800,13 @@ describe('New automation', () => {
     const dialog = page.getByRole('alertdialog', { name: 'Start your automation?' });
     await expect
       .element(dialog)
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Once published, your automation goes live. Members who get the Spring ebook label from now on will be enrolled automatically.',
       );
     await expect(members).toHaveSentFilter(`labels.id:'${spring.id}'`);
     await expect
       .element(dialog)
-      .toHaveTextContent('The 3 members already labeled Spring ebook will not be enrolled.');
+      .toMatchTextContent('The 3 members already labeled Spring ebook will not be enrolled.');
   });
 
   it('searches for and creates a label in the trigger picker', async () => {
@@ -824,7 +824,7 @@ describe('New automation', () => {
     await picker.click();
     await page.getByRole('combobox', { name: 'Search labels' }).fill(spring.name);
     await page.getByRole('option', { name: `Create “${spring.name}”` }).click();
-    await expect.element(picker).toHaveTextContent(spring.name);
+    await expect.element(picker).toMatchTextContent(spring.name);
     expect(createLabel.lastRequest?.body).toEqual({ labels: [{ name: spring.name }] });
     expect(labels.lastRequest?.url).toContain('filter=');
   });
@@ -849,7 +849,7 @@ describe('New automation', () => {
     });
     await picker.click();
     await page.getByRole('option', { name: spring.name, exact: true }).click();
-    await expect.element(picker).toHaveTextContent(spring.name);
+    await expect.element(picker).toMatchTextContent(spring.name);
 
     springDeleted = true;
     await picker.click();
@@ -859,13 +859,13 @@ describe('New automation', () => {
       .element(page.getByRole('option', { name: spring.name, exact: true }))
       .not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-    await expect.element(picker).toHaveTextContent('Spring ebook (deleted)');
+    await expect.element(picker).toMatchTextContent('Spring ebook (deleted)');
     await expect.element(picker).toHaveAttribute('aria-invalid', 'true');
     await expect.element(page.getByText('Select a different label', { exact: true })).toBeVisible();
 
     await picker.click();
     await replacement.click();
-    await expect.element(picker).toHaveTextContent(fall.name);
+    await expect.element(picker).toMatchTextContent(fall.name);
     await expect.element(picker).not.toHaveAttribute('aria-invalid');
   });
 });

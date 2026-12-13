@@ -77,7 +77,7 @@ describe('Bulk label automation confirmation', () => {
     await expect.element(button(action)).toBeEnabled();
     await button(action).click();
     await expect.element(dialog().getByRole('heading', { name: title, exact: true })).toBeVisible();
-    await expect.element(dialog()).toHaveTextContent(copy);
+    await expect.element(dialog()).toMatchTextContent(copy);
     expect(bulk.requests).toHaveLength(0);
   });
 
@@ -93,10 +93,10 @@ describe('Bulk label automation confirmation', () => {
       .toBeVisible();
     await expect
       .element(dialog())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Adding VIP also starts the VIP welcome and VIP follow-up automations for these members.',
       );
-    await expect.element(dialog()).not.toHaveTextContent('Inactive');
+    await expect.element(dialog()).not.toMatchTextContent('Inactive');
     expect(bulk.requests).toHaveLength(0);
     await button('Back').click();
     await expect.element(button('Remove VIP')).toBeVisible();
@@ -133,11 +133,11 @@ describe('Bulk label automation confirmation', () => {
       .toBeVisible();
     await expect
       .element(dialog())
-      .toHaveTextContent('Adding these labels also starts 3 automations for these members.');
-    await expect.element(dialog()).toHaveTextContent('Add VIP');
-    await expect.element(dialog()).toHaveTextContent('Starts VIP welcome');
-    await expect.element(dialog()).toHaveTextContent('Add Guide');
-    await expect.element(dialog()).toHaveTextContent('Starts Guide delivery');
+      .toMatchTextContent('Adding these labels also starts 3 automations for these members.');
+    await expect.element(dialog()).toMatchTextContent('Add VIP');
+    await expect.element(dialog()).toMatchTextContent('Starts VIP welcome');
+    await expect.element(dialog()).toMatchTextContent('Add Guide');
+    await expect.element(dialog()).toMatchTextContent('Starts Guide delivery');
     expect(bulk.requests).toHaveLength(0);
     await button('Add 3 labels').click();
     await expect.element(button('Add 3 labels')).toBeDisabled();
@@ -238,7 +238,7 @@ describe('Bulk label automation confirmation', () => {
     await button('Add label').click();
     await expect
       .element(dialog())
-      .toHaveTextContent('Adding VIP also starts the VIP follow-up automation for these members.');
+      .toMatchTextContent('Adding VIP also starts the VIP follow-up automation for these members.');
     expect(bulk.requests).toHaveLength(0);
   });
 

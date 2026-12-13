@@ -180,23 +180,40 @@ At the moment there are four different types of limits that limit service allows
 ### Supported limits
 The limits the service supports are the keys of the "config" module: `members`, `limitAutomations`, `newsletters`, `emails`, `staff`, `allStaff`, `inviteEmails`, `customIntegrations`, `customThemes`, `uploads`, `limitStripeConnect`, `limitAnalytics`, `limitSocialWeb`, `limitCustomFields` and `publicSiteAccess`.
 
-Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the limits that count something can have a `max` or `maxPeriodic`: `members`, `limitAutomations`, `newsletters`, `staff`, `allStaff`, `inviteEmails` and `uploads` take either, and `emails` takes only `maxPeriodic`. `hostLimitsSchema`, below, states the same rules.
+Any of them can be a `flag`. Only `customThemes` can be an `allowList`. Only the limits that count something can have a `max` or `maxPeriodic`: `members`, `limitAutomations`, `newsletters`, `staff`, `allStaff` and `inviteEmails` take either, `emails` takes only `maxPeriodic`, and `uploads`, which compares a file's size, takes only `max`. `hostLimitsSchema`, below, states the same rules.
 
 ### Host configuration
 `hostLimitsSchema` declares the limits configuration the service accepts, and `HostLimits` is
-its type: for each supported name, which kinds it may be, a `max` or `maxPeriodic` that is a
-whole number or its digits as text, a `disabled` that is a boolean, `'true'`, `'false'` or
-`null`, a non-empty `allowlist` of non-empty strings, and an `error` that is text or `null`.
-A periodic limit also needs a subscription whose start is ISO 8601.
+its type: absent or `null` for no limits, or for each supported name, which kinds it may be,
+a `max` or `maxPeriodic` that is an integer from 0 to 2⁵³ or its digits as text (a larger count is refused), a `disabled` that is a
+boolean, `'true'`, `'false'` or `null`, a non-empty `allowlist` of non-empty strings, and an
+`error` that is text or `null`. A field set to `undefined` is one left out. Names the service
+does not know, and fields it does not read, such as `currentCountQuery` or `formatter`, are
+ignored; a known name spelled another way, such as `Staff`, is refused. A periodic limit also
+needs a subscription whose start is ISO 8601.
 
-`parseHostLimits(hostLimits, {subscription})` reads configuration of any shape, such as
-Ghost's `hostSettings:limits`, into the `limits` that `loadLimits` takes. It never throws and,
-for now, changes nothing: each limit applies as it always has, including values outside
-`HostLimits`, and loading still stops at the first limit that cannot be set up. It returns a
-`problems` entry for every value outside `HostLimits`, with a `code`, the limit's name, the
-field, and a description of the value that quotes only numbers, booleans and short text.
-Ghost logs each one with the message `HOST_LIMIT_CONFIG_WARNING`, so production logs show
-which sites have configuration that a stricter parse would refuse or convert (PLA-703).
+`parseHostLimits(hostLimits, {subscription})` reads configuration data of any shape, such as
+Ghost's `hostSettings:limits` and `hostSettings:subscription`, into the `limits` and
+`subscription` that `loadLimits` takes. It reads each limit on its own and never throws. A
+valid limit is loaded in its accepted form: digits become a number, `'true'` and `'false'`
+become booleans, and an `error` that is not text is dropped for the default message. An
+invalid limit is left out, so its feature is unlimited, and every other limit still loads.
+It returns `problems`: one for each entry it refuses, with `limitLoaded: false` and only the
+first reason, and on an entry that loads, one for each count written as digits, each flag's
+`disabled` written as `'true'` or `'false'`, and each `error` that is neither text nor `null`.
+Everything else on a loaded entry is accepted without a problem: a `disabled` next to a
+`max`, `maxPeriodic` or `allowlist`, an `error` of `null`, and fields the service does not
+read, such as `currentCountQuery` or `formatter`. `limitLoaded` describes the entry as the
+host wrote it, not the feature: a `Staff` entry is refused while an exact `staff` entry
+beside it still applies. Each problem has a `code`;
+depending on the code it also names the `limit`, the `field` (or the conflicting `fields`)
+and a `value` description that quotes only numbers, booleans and short text. Ghost logs each
+problem with the message `HOST_LIMIT_CONFIG_WARNING`. Admin's `useLimiter` logs every problem
+when its caller names no limits, and otherwise the problems with the limits its caller asked
+for and those that name no limit. It does nothing for a top-level `limits` that is `false`,
+`0` or `''`, so it logs no `limits-not-object` for those, where Ghost does. Admin's upload check parses only the `uploads` limit,
+without logging, and leaves to the server a limit whose `currentCountQuery` is empty, which
+servers before these rules do not load.
 
 ### Frontend usage
 In case the limit check is run without direct access to the database you can override `currentCountQuery` functions for each "max" or "maxPeriodic" type of limit. An example use case would be a frontend client running in a browser. A browser client can check the limit data through HTTP request and then provide that data to the limit service. Example code to do exactly that:

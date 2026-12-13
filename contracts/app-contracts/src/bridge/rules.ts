@@ -221,17 +221,18 @@ export type StartContext = {
   };
   theme: Theme;
   /**
-   * The installation's revision when this session started. Admin ends the session when the
-   * installation's revision changes, so an app never runs against an unapproved revision.
+   * The installation's session revision when this session started. It changes when the app is
+   * suspended, uninstalled or moved, its scopes change or it fails its identity check, which ends
+   * the session, so an app never runs against an unapproved manifest.
    */
   session: {
     revision: number;
   };
   /**
    * The permission keys the installation was approved for, exactly as its approved manifest
-   * lists them, such as `post:browse`. Ghost holds every call the app makes to these, so an app
-   * reads them to know what it may call without trying. They stay the same for the session: a
-   * change to them is a new revision, which ends it.
+   * lists them, such as `post:browse`, when the session started. Ghost holds every call the app
+   * makes to the scopes approved at the time, so an app reads them to know what it may call
+   * without trying. They stay the same for the session: any change to them ends it.
    *
    * Typed as the keys this package knows or any other string, as the SDK reads the start
    * context forward-compatibly: an app granted a key added in a later Ghost still sees it.

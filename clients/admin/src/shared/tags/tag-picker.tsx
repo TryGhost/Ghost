@@ -9,7 +9,7 @@ import {
   isInternalTag,
   normalizeTagName,
   sameTag,
-  sortTagsByName,
+  rankTags,
   tagKey,
   tagName,
   type PickedTag,
@@ -18,6 +18,8 @@ import {
 
 const SEARCH_DEBOUNCE_MS = 250;
 const TAG_PAGE_LIMIT = '100';
+const PREFIX_LIMIT = '20';
+const NO_TAGS: Tag[] = [];
 
 interface TagPickerProps {
   selected: ReadonlyArray<TagLike>;
@@ -83,10 +85,48 @@ export function TagPicker({
       ...(debouncedTerm ? { filter: `tags.name:~${escapeNqlString(debouncedTerm)}` } : {}),
     },
   });
-  const tags = data?.tags ?? [];
-  // Held back until the server has answered for what is typed, or a term still
-  // being searched would offer to create a tag that already exists.
-  const searchSettled = !isFetching && term === debouncedTerm;
+  // The search above lists names that contain the term A to Z, so on a site with
+  // many tags an exact match can sit pages down. Names that start with the term
+  // put it first, so one small page of them always carries it.
+  const prefixEnabled = debouncedTerm !== '' && (!deferSearch || open);
+  const {
+    data: prefixData,
+    isFetching: isFetchingPrefix,
+    isError: prefixFailed,
+  } = useBrowseTags({
+    filter: {},
+    enabled: prefixEnabled,
+    defaultErrorHandler,
+    requestOptions,
+    searchParams: {
+      limit: PREFIX_LIMIT,
+      order: 'name asc',
+      filter: `tags.name:~^${escapeNqlString(debouncedTerm)}`,
+    },
+  });
+  // Rows switch only once both searches have answered, so a late answer never moves
+  // rows under the highlight, which is a position. Until then the last answered rows
+  // stay, narrowed by what is typed, so the list never empties between terms.
+  const prefixAnswered = !prefixEnabled || prefixData !== undefined || prefixFailed;
+  const answeredContains = data?.tags;
+  const answeredPrefix = prefixData?.tags ?? NO_TAGS;
+  const [shown, setShown] = useState({ contains: NO_TAGS, prefix: NO_TAGS });
+  // The hook keeps an answer's identity between renders, so this runs once per answer.
+  if (
+    answeredContains &&
+    prefixAnswered &&
+    (shown.contains !== answeredContains || shown.prefix !== answeredPrefix)
+  ) {
+    setShown({ contains: answeredContains, prefix: answeredPrefix });
+  }
+  // Ranked by what is typed now, which the rows are narrowed by during the debounce.
+  const tags = rankTags(shown.prefix, shown.contains, term);
+  // Paging waits only for the list it pages: a prefix read ending later can leave
+  // the row count unchanged, so the picker would never check its end again.
+  const containsSettled = !isFetching && term === debouncedTerm;
+  // Create waits for both, or a term still being searched would offer to create
+  // a tag that already exists.
+  const searchSettled = containsSettled && !isFetchingPrefix;
 
   const handleSearchChange = useCallback(
     (value: string) => {
@@ -132,7 +172,7 @@ export function TagPicker({
       matches={(tag, typed) => tagName(tag).toLowerCase().includes(typed.toLowerCase())}
       maxLength={maxLength}
       normalizeTerm={normalizeTagName}
-      options={sortTagsByName(tags)}
+      options={tags}
       placeholder="Select or enter tags..."
       renderOption={(tag, { chosen }) => (
         <>
@@ -152,7 +192,7 @@ export function TagPicker({
       onAdd={(tag) => onAdd({ id: tag.id, name: tag.name, slug: tag.slug })}
       onEndReached={() => {
         // Paging cancels a read in flight, and before the term is searched it pages the wrong list.
-        if (hasNextPage && searchSettled) {
+        if (hasNextPage && containsSettled) {
           void fetchNextPage();
         }
       }}

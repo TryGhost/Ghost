@@ -217,7 +217,7 @@ function trackInFlightRequests(worker: SetupWorker): void {
       inFlightRequests.set(requestId, describeRequest(request.method, request.url));
     }
   });
-  // msw 2.x emits "request:end" for completed requests but only
+  // MSW emits "request:end" for completed requests but only
   // "unhandledException" when a handler throws — listen to both, or a
   // throwing fake leaks its ledger entry.
   worker.events.on('request:end', ({ requestId }) => {
@@ -584,17 +584,14 @@ export async function startFakeApi({
 
   trackInFlightRequests(worker);
 
-  // MSW stops its service worker on `beforeunload`. Nothing here ever unloads
-  // the page — vitest disposes it — so that listener buys this tier nothing,
-  // and it actively hurts: a spec reads the app's unsaved-changes guard by
-  // dispatching a synthetic `beforeunload` (see unsavedChangesGuarded), which
-  // would take the fake API down with it. Drop it as the worker registers it,
-  // then put back exactly what was there — the browser runner installs its own
-  // addEventListener, and discarding it silently breaks error reporting.
+  // MSW 3 stops its service worker on pagehide. Specs dispatch that event
+  // to exercise draft recovery without actually unloading the test page.
+  // Drop MSW's listener while it starts, preserving the browser runner's
+  // own addEventListener wrapper exactly when we put it back.
   const installed = Object.getOwnPropertyDescriptor(window, 'addEventListener');
   const addListener = window.addEventListener.bind(window);
   window.addEventListener = function (type: string, ...rest: unknown[]) {
-    if (type === 'beforeunload') {
+    if (type === 'pagehide') {
       return;
     }
     (addListener as (...args: unknown[]) => void)(type, ...rest);
@@ -603,7 +600,7 @@ export async function startFakeApi({
   try {
     await worker.start({
       serviceWorker: { url: '/mockServiceWorker.js' },
-      onUnhandledRequest: 'bypass',
+      onUnhandledFrame: 'bypass',
       quiet: true,
     });
   } finally {

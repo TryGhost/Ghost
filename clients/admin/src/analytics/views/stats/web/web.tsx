@@ -1,4 +1,3 @@
-import DateRangeSelect from '@/analytics/views/stats/components/date-range-select';
 import LocationsCard from '@/analytics/views/stats/locations/components/locations-card';
 import React, { useCallback, useMemo, useRef } from 'react';
 import SourcesCard from './components/sources-card';
@@ -8,7 +7,7 @@ import StatsLayout from '@/analytics/views/stats/layout/stats-layout';
 import StatsView from '@/analytics/views/stats/layout/stats-view';
 import TopContent from './components/top-content';
 import WebKPIs, { type KpiDataItem } from './components/web-kpis';
-import { Card, CardContent, NavbarActions } from '@tryghost/shade/components';
+import { Card, CardContent } from '@tryghost/shade/components';
 import { Navigate, useTinybirdQuery } from '@tryghost/admin-x-framework';
 import {
   useBrowseSettings,
@@ -179,31 +178,21 @@ const Web: React.FC = () => {
 
   return (
     <StatsLayout ref={containerRef}>
-      <StatsHeader>
-        {hasFilters && (
-          <NavbarActions>
-            <DateRangeSelect />
-          </NavbarActions>
-        )}
-        <NavbarActions
-          className={`${hasFilters ? 'mt-0! [grid-area:subactions] lg:mt-[25px]!' : '[grid-area:actions]'}`}
-        >
-          <StatsFilter
-            filters={analyticsFilters}
-            range={range}
-            showPostField
-            onChange={setAnalyticsFilters}
-          />
-          {!hasFilters && <DateRangeSelect />}
-        </NavbarActions>
+      <StatsHeader hasFilters={hasFilters}>
+        <StatsFilter
+          filters={analyticsFilters}
+          range={range}
+          showPostField
+          onChange={setAnalyticsFilters}
+        />
       </StatsHeader>
       <StatsView isLoading={isPageLoading} loadingComponent={<></>}>
         <Card>
-          <CardContent>
+          <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
             <WebKPIs data={kpiData as KpiDataItem[] | null} isLoading={kpiLoading} range={range} />
           </CardContent>
         </Card>
-        <div className="flex grid-cols-2 flex-col gap-6 lg:grid">
+        <div className="flex grid-cols-2 flex-col gap-6 lg:grid analytics-phone:gap-4">
           <TopContent
             audience={audience}
             filterParams={filterParams}

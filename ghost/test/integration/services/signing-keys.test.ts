@@ -32,10 +32,7 @@ const silent = { info() {}, warn() {} };
 describe('SigningKeyService (integration)', function () {
   let generated: number;
 
-  const createService = ({
-    cache = settingsCache,
-    onRotationStarted,
-  }: { cache?: typeof settingsCache; onRotationStarted?: () => Promise<void> } = {}) =>
+  const createService = ({ cache = settingsCache }: { cache?: typeof settingsCache } = {}) =>
     new SigningKeyService({
       settingsCache: cache,
       Settings: models.Settings,
@@ -45,7 +42,6 @@ describe('SigningKeyService (integration)', function () {
         generated += 1;
         return newKeys[(generated - 1) % newKeys.length];
       },
-      onRotationStarted,
     });
 
   // Another instance's settings cache, where some keys were synced without their timestamps
@@ -244,14 +240,17 @@ describe('SigningKeyService (integration)', function () {
     assert.equal(await setting('members_previous_public_key'), oldKeys.publicKey);
   });
 
-  it('reports a started rotation so it can be advanced', async function () {
-    const onRotationStarted = vi.fn(async () => {});
-    const service = createService({ onRotationStarted });
+  it('schedules the check once when a rotation starts so it can be advanced', async function () {
+    await edit({ members_private_key: strongKeys.privateKey });
+    const scheduleRecurring = vi.fn(async () => {});
+    const service = createService();
+    await service.scheduleCheckJob({ scheduleRecurring });
+    assert.equal(scheduleRecurring.mock.calls.length, 0);
 
     await service.rotate('staff');
     await service.rotate('staff');
 
-    assert.equal(onRotationStarted.mock.calls.length, 1);
+    assert.equal(scheduleRecurring.mock.calls.length, 1);
   });
 
   it('rotates the staff key the same way', async function () {

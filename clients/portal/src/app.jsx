@@ -66,6 +66,11 @@ const staleGiftRedemptionRequestResult = {
   staleGiftRedemptionRequest: true,
 };
 
+const giftManagePath = /^\/portal\/gift\/manage\/([^/?#]+)\/([^/?#]+)\/?$/;
+const isGiftManageHash = (hash) => giftManagePath.test(hash.slice(1).split('?')[0]);
+
+const staleGiftManageRequestResult = { staleGiftManageRequest: true };
+
 const DEV_MODE_DATA = {
   showPopup: true,
   site: Fixtures.site,
@@ -246,6 +251,9 @@ export default class App extends React.Component {
       }
       const { page, pageQuery, pageData } = linkData;
       if (this.state.initStatus === 'success') {
+        // Opening a page from a button leaves the hash alone, so a pending
+        // delivery details lookup would otherwise still count as current.
+        this.giftManageRequest = null;
         if (page === 'gift' && !arePaidMembersEnabled({ site: this.state.site })) {
           this.invalidateGiftRedemptionRequest();
           removePortalLinkFromUrl();
@@ -254,9 +262,7 @@ export default class App extends React.Component {
         }
         if (page === 'giftRedemption' && pageData?.token) {
           const redemptionRequest = this.startGiftRedemptionRequest(pageData.token);
-          const giftLinkData = await this.fetchGiftRedemptionData({
-            token: pageData.token,
-          });
+          const giftLinkData = await this.fetchGiftRedemptionData(redemptionRequest);
 
           if (!this.isCurrentGiftRedemptionRequest(redemptionRequest)) {
             return;
@@ -304,6 +310,7 @@ export default class App extends React.Component {
     return {
       requestId: this._redemptionRequestId,
       token,
+      hash: window.location.hash,
     };
   }
 
@@ -312,8 +319,12 @@ export default class App extends React.Component {
     this.currentRedemptionToken = null;
   }
 
-  isCurrentGiftRedemptionRequest({ requestId, token }) {
-    return this._redemptionRequestId === requestId && this.currentRedemptionToken === token;
+  isCurrentGiftRedemptionRequest({ requestId, token, hash }) {
+    return (
+      this._redemptionRequestId === requestId &&
+      this.currentRedemptionToken === token &&
+      window.location.hash === hash
+    );
   }
 
   /** Initialize portal setup on load, fetch data and setup state*/
@@ -398,16 +409,34 @@ export default class App extends React.Component {
   async fetchData() {
     const { site: apiSiteData, member, offers } = await this.fetchApiData();
     const { site: devSiteData, ...restDevData } = this.fetchDevData();
+    // The hash listener is not installed until startup finishes. The initial
+    // lookup (or the parallel custom fields request) can outlast its route.
+    // The hash is read once each lookup settles, as a lookup that opens no
+    // page clears its own link: only a later change means the visitor moved on.
+    let linkHash;
+    let isManageLink = isGiftManageHash(window.location.hash);
+    const readLinkData = async () => {
+      const data = await this.fetchLinkData(apiSiteData, member);
+      linkHash = window.location.hash;
+      return data;
+    };
     // Asked for beside the link data rather than after it: the account settings page is
     // drawn from these, and a member who opens it should not wait for a round trip that
     // could have been made while the page was still loading.
-    const [linkData, customFields] = await Promise.all([
-      this.fetchLinkData(apiSiteData, member),
+    let [linkData, customFields] = await Promise.all([
+      readLinkData(),
       fetchMemberCustomFields({ api: this.GhostApi, member }),
     ]);
-    const { site: linkSiteData, ...restLinkData } = linkData?.staleGiftRedemptionRequest
-      ? {}
-      : linkData;
+    while (
+      linkData?.staleGiftRedemptionRequest ||
+      linkData?.staleGiftManageRequest ||
+      (linkHash !== window.location.hash &&
+        (isManageLink || isGiftManageHash(window.location.hash)))
+    ) {
+      isManageLink = isGiftManageHash(window.location.hash);
+      linkData = await readLinkData();
+    }
+    const { site: linkSiteData, ...restLinkData } = linkData;
     const { site: previewSiteData, ...restPreviewData } = this.fetchPreviewData();
     const { site: notificationSiteData, ...restNotificationData } = this.fetchNotificationData();
     const page = '';
@@ -652,7 +681,8 @@ export default class App extends React.Component {
   }
 
   /** Fetch state from Portal Links */
-  async fetchGiftRedemptionData({ token }) {
+  async fetchGiftRedemptionData(request) {
+    const { token } = request;
     try {
       const response = await this.GhostApi.gift.fetchRedemptionData({ token });
 
@@ -666,6 +696,10 @@ export default class App extends React.Component {
         },
       };
     } catch (error) {
+      // The link in the address bar may no longer be this one.
+      if (!this.isCurrentGiftRedemptionRequest(request)) {
+        return staleGiftRedemptionRequestResult;
+      }
       removePortalLinkFromUrl();
 
       const notification = createNotification({
@@ -686,8 +720,91 @@ export default class App extends React.Component {
     }
   }
 
+  /** The buyer's delivery details page, from the private link in their receipt */
+  async fetchGiftManageData({ id, key }) {
+    const request = Symbol();
+    const hash = window.location.hash;
+    this.giftManageRequest = request;
+    const isCurrent = () => this.giftManageRequest === request && window.location.hash === hash;
+    try {
+      const response = await this.GhostApi.gift.fetchManageData({ id, key });
+      if (!isCurrent()) {
+        return staleGiftManageRequestResult;
+      }
+      const [gift] = response.gifts;
+
+      // A gift with nothing left to change (redeemed, expired, refunded)
+      // opens no page: the site shows the same notice a used gift link does.
+      if (gift.state === 'closed' || gift.state === 'with_buyer') {
+        removePortalLinkFromUrl();
+        const code = {
+          redeemed: 'GIFT_REDEEMED',
+          consumed: 'GIFT_CONSUMED',
+          expired: 'GIFT_EXPIRED',
+          refunded: 'GIFT_REFUNDED',
+        }[gift.status];
+        const notification = createNotification({
+          type: 'giftManage:finished',
+          status: 'error',
+          autoHide: false,
+          closeable: true,
+          state: this.state,
+          message: code
+            ? getGiftRedemptionErrorMessage({ code }).subtitle
+            : t('This link is no longer valid.'),
+        });
+
+        return {
+          showPopup: false,
+          pageData: null,
+          notification,
+          notificationSequence: notification.count,
+        };
+      }
+
+      return {
+        showPopup: true,
+        notification: null,
+        page: 'giftManage',
+        pageData: {
+          id,
+          key,
+          hash,
+          gift,
+        },
+      };
+    } catch (error) {
+      if (!isCurrent()) {
+        return staleGiftManageRequestResult;
+      }
+      removePortalLinkFromUrl();
+
+      // Only Ghost can say the link is wrong. A dropped connection or a server
+      // error says nothing about it.
+      const notification = createNotification({
+        type: 'giftManage:failed',
+        status: 'error',
+        autoHide: false,
+        closeable: true,
+        state: this.state,
+        message:
+          error?.code === 'GIFT_NOT_FOUND'
+            ? t('This link is no longer valid.')
+            : t('Something went wrong, please try again later.'),
+      });
+
+      return {
+        showPopup: false,
+        pageData: null,
+        notification,
+        notificationSequence: notification.count,
+      };
+    }
+  }
+
   async fetchLinkData(site, member) {
     this.invalidateGiftRedemptionRequest();
+    this.giftManageRequest = null;
 
     const qParams = new URLSearchParams(window.location.search);
 
@@ -814,6 +931,11 @@ export default class App extends React.Component {
         }
       }
     }
+    if (path && giftManagePath.test(path)) {
+      const [, id, key] = path.match(giftManagePath);
+      preloadGiftCardTextures(site.url);
+      return this.fetchGiftManageData({ id, key });
+    }
     if (path && giftRedemptionRegex.test(path)) {
       const [, token] = path.match(giftRedemptionRegex);
       const decodedToken = safeDecodeURIComponent(token);
@@ -823,9 +945,7 @@ export default class App extends React.Component {
 
       preloadGiftCardTextures(site.url);
       const redemptionRequest = this.startGiftRedemptionRequest(decodedToken);
-      const giftLinkData = await this.fetchGiftRedemptionData({
-        token: decodedToken,
-      });
+      const giftLinkData = await this.fetchGiftRedemptionData(redemptionRequest);
 
       if (!this.isCurrentGiftRedemptionRequest(redemptionRequest)) {
         return staleGiftRedemptionRequestResult;
@@ -1030,6 +1150,11 @@ export default class App extends React.Component {
   /** Handle actions from across App and update App state */
   async dispatchAction(action, data) {
     clearTimeout(this.timeoutId);
+    // Opening a page leaves the hash alone, so a pending delivery details
+    // lookup would otherwise still count as current and replace it.
+    if (action === 'openPopup') {
+      this.giftManageRequest = null;
+    }
     this.setState({
       action: `${action}:running`,
       actionErrorMessage: null,
@@ -1085,9 +1210,12 @@ export default class App extends React.Component {
 
   /**Handle state update for preview url and Portal Link changes */
   async updateStateForPreviewLinks() {
+    if (this.state.page === 'giftManage' && this.state.pageData?.hash !== window.location.hash) {
+      this.setState({ showPopup: false, page: null, pageData: null, lastPage: null });
+    }
     const { site: previewSite, ...restPreviewData } = this.fetchPreviewData();
     const linkData = await this.fetchLinkData(this.state.site, this.state.member);
-    if (linkData?.staleGiftRedemptionRequest) {
+    if (linkData?.staleGiftRedemptionRequest || linkData?.staleGiftManageRequest) {
       return;
     }
 

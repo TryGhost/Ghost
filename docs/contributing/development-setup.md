@@ -9,7 +9,7 @@ Mailpit run in Docker.
 Install:
 
 - [Git](https://git-scm.com/)
-- Node.js `26.14.0` (the version in [`.nvmrc`](../../.nvmrc) and
+- Node.js `26.15.0` (the version in [`.nvmrc`](../../.nvmrc) and
   [`.node-version`](../../.node-version))
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
 - [Corepack](https://github.com/nodejs/corepack). Node.js 25 and later no
@@ -150,6 +150,15 @@ A worktree's database starts as a copy of `ghost_dev` with a new `site_uuid` and
 no sessions, so it skips setup and onboarding, and Ghost applies the branch's
 migrations when it boots. Run `pnpm reset:db` in the worktree to replace the
 copy with a fresh database.
+
+A database can have run migrations the checked-out code does not have, for
+example after switching away from a branch that added one. Ghost still boots.
+It warns early in its boot output that the database is ahead of the code, but
+only when the database has run more migrations for a version than the
+checkout's folder for that version holds, so no warning does not mean the
+database matches. The check compares counts, not names, so the same state can
+also leave one of the checkout's own migrations unapplied. Run `pnpm reset:db`
+if the schema gets in the way.
 
 To run a checkout's Ghost in the background, for example from an agent, use:
 

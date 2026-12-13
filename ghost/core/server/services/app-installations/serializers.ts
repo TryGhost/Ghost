@@ -9,6 +9,7 @@ const AppInstallationResource = z.object({
   app_id: z.string(),
   status: AppInstallationStatus,
   revision: z.number(),
+  session_revision: z.number(),
   manifest_url: z.string(),
   // It was checked when it was read, and parsing it again could rewrite its URLs.
   manifest: z.custom<AppManifest>(),

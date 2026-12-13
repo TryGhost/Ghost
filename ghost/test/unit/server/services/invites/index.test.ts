@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 const errors = require('@tryghost/errors');
-const logging = require('@tryghost/logging');
 import type { Invites } from '../../../../../core/server/services/invites/invites';
 
 const rootPath = require.resolve('../../../../../core/server/services/invites');
@@ -9,7 +9,7 @@ const settingsCache = require('../../../../../core/shared/settings-cache');
 const settingsHelpers = require('../../../../../core/server/services/settings-helpers');
 const mailService = require('../../../../../core/server/lib/mail');
 const urlUtils = require('../../../../../core/shared/url-utils').default;
-const { getLimitService } = require('../../../../../core/composition/limits');
+const { getLimitService } = require('../../../../../core/legacy-registry/limits');
 
 describe('Invites service root', function () {
   const sandbox = sinon.createSandbox();
@@ -25,6 +25,7 @@ describe('Invites service root', function () {
   let getDomain: sinon.SinonStub;
   let getAdminUrl: sinon.SinonStub;
   let warn: sinon.SinonStub;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(async function () {
     previousModule = require.cache[rootPath];
@@ -52,9 +53,10 @@ describe('Invites service root', function () {
       .stub(urlUtils, 'urlFor')
       .withArgs('admin', true)
       .returns('https://example.com/blog/ghost/');
-    warn = sandbox.stub(logging, 'warn');
+    logging = createLoggingFake();
+    warn = logging.warn;
     const invites = require(rootPath).default;
-    await invites.init({ limits: getLimitService() });
+    await invites.init({ limits: getLimitService(), logging });
     invitesService = invites.service;
     input = {
       api,
@@ -86,7 +88,7 @@ describe('Invites service root', function () {
       errorIfWouldGoOverLimit: sinon.stub(),
     };
     const root = require(rootPath).default;
-    await root.init({ limits });
+    await root.init({ limits, logging });
 
     await root.service.add(input);
 

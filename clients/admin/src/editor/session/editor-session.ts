@@ -131,6 +131,8 @@ export interface EditorSessionOptions {
   saveFailureMessage: string;
   /** Reads the autosave debounce in milliseconds; defaults to the engine's 3 seconds. */
   autosaveDebounceMs?: () => number | undefined;
+  /** The server is known to hold a later version than this copy, so its saves could only collide. */
+  behind?: () => boolean;
   transport: EditorSessionTransport;
   /** Called once the create acknowledges; the caller replaces the URL. */
   onIdAcquired: (id: string) => void;
@@ -339,6 +341,7 @@ export function createEditorSession({
   currentUserId,
   saveFailureMessage,
   autosaveDebounceMs,
+  behind,
   transport,
   onIdAcquired,
   onSaveAcknowledged,
@@ -973,6 +976,7 @@ export function createEditorSession({
     reconcile,
     confirm,
     autosaveDebounceMs,
+    behind,
     onStateChange: (next) => {
       if (next.kind === 'error' || next.kind === 'conflict') {
         tracker.markSaveError();

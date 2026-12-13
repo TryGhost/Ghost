@@ -151,6 +151,22 @@ export class Gift implements GiftData {
     });
   }
 
+  /**
+   * Restarts the claim window from a new send time, by the rule checkout uses:
+   * the window runs from the day the gift's email is sent. Only while the gift
+   * is waiting to be redeemed.
+   */
+  reanchorExpiry(anchor: Date, timeZone: string): Gift | null {
+    if (this.status !== 'purchased') {
+      return null;
+    }
+
+    return new Gift({
+      ...this,
+      expiresAt: calculateGiftExpiration(anchor, timeZone),
+    });
+  }
+
   bindCheckoutSession(checkoutSessionId: string): Gift | null {
     if (this.status !== 'payment_pending' || this.stripeCheckoutSessionId !== null) {
       return null;

@@ -7,7 +7,7 @@ import SiteTitleBackButton from '../common/site-title-back-button';
 import NewsletterSelectionPage from './newsletter-selection-page';
 import ProductsSection from '../common/products-section';
 import InputForm from '../common/input-form';
-import { ValidateInputForm } from '../../utils/form';
+import { validateInputForm } from '../../utils/form';
 import {
   getSiteProducts,
   getSitePrices,
@@ -451,7 +451,7 @@ class SignupPage extends React.Component {
     const checkboxError = checkboxRequired && !state.termsCheckboxChecked;
 
     return {
-      ...ValidateInputForm({ fields: this.getInputFields({ state }) }),
+      ...validateInputForm({ fields: this.getInputFields({ state }) }),
       checkbox: checkboxError,
     };
   }

@@ -78,26 +78,13 @@ describe('defineService', function () {
     assert.equal(typeof create, 'function');
   });
 
-  it('exposes typed extras without constructing the service or evaluating its getter', async function () {
-    const instance = { value: 42 };
-    const create = sinon.stub().returns(instance);
-    const isAvailable = sinon.stub<[], boolean>().returns(true);
-    const extras = { isAvailable };
-    const root = defineService('Example', create, extras);
-
-    expectTypeOf(root.extras).toEqualTypeOf<typeof extras>();
-    assert.deepEqual(Object.keys(root).sort(), ['extras', 'init', 'service', 'stop']);
-    assert.equal(root.extras, extras);
-    assert.equal(typeof Object.getOwnPropertyDescriptor(root, 'service')?.get, 'function');
-    assert.throws(() => root.service, IncorrectUsageError);
-    sinon.assert.notCalled(create);
-    sinon.assert.notCalled(isAvailable);
-    assert.equal(root.extras.isAvailable(), true);
-    sinon.assert.notCalled(create);
-
-    await root.init();
-    assert.equal(root.service, instance);
-    assert.equal(root.extras, extras);
+  it('takes no argument beyond the name and definition', function () {
+    const define = () => {
+      // @ts-expect-error defineService takes no third argument.
+      defineService('Example', () => ({}), { isAvailable: () => true });
+    };
+    // Only the types are under test; nothing here runs.
+    assert.equal(typeof define, 'function');
   });
 
   it('rejects an asynchronous create in both forms', function () {
@@ -114,12 +101,6 @@ describe('defineService', function () {
         // @ts-expect-error A union that includes a promise is too.
         create: () => (flag ? { value: 1 } : Promise.resolve({ value: 1 })),
       });
-      defineService(
-        'Example',
-        // @ts-expect-error Extras do not change the rule.
-        async () => ({}),
-        { isAvailable: () => true },
-      );
 
       // A service may hold a promise, as long as it is not one; start can await it.
       const holdsPromise = defineService('Example', {
@@ -200,6 +181,19 @@ describe('defineService', function () {
     await root.init();
     assert.equal(root.service, instance);
     sinon.assert.calledTwice(create);
+  });
+
+  it('rejects a thenable that is not a promise without calling then, and accepts a function as the service', async function () {
+    const then = sinon.stub();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- hides the thenable from the types.
+    const thenable = defineService('Example', (): any => ({ then }));
+    await assert.rejects(thenable.init(), IncorrectUsageError);
+    sinon.assert.notCalled(then);
+
+    const handler = () => 'handled';
+    const callable = defineService('Example', () => handler);
+    await callable.init();
+    assert.equal(callable.service, handler);
   });
 
   it('leaves no unhandled rejection when the promise create returned rejects', async function () {

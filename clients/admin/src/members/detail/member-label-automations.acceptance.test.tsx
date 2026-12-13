@@ -70,7 +70,7 @@ describe('Member label automation confirmation', () => {
     await requestSave();
     await expect
       .element(dialog())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Adding VIP also starts the VIP welcome and VIP follow-up automations for this member.',
       );
     expect(save.requests).toHaveLength(0);
@@ -116,12 +116,12 @@ describe('Member label automation confirmation', () => {
     await requestSave();
     await expect
       .element(dialog())
-      .toHaveTextContent('Saving also starts 2 automations for this member.');
-    await expect.element(dialog()).toHaveTextContent('Starts VIP follow-up');
-    await expect.element(dialog()).toHaveTextContent('Starts Guide delivery');
-    await expect.element(dialog()).toHaveTextContent('Add VIP');
-    await expect.element(dialog()).toHaveTextContent('Add Guide');
-    await expect.element(dialog()).not.toHaveTextContent('VIP welcome');
+      .toMatchTextContent('Saving also starts 2 automations for this member.');
+    await expect.element(dialog()).toMatchTextContent('Starts VIP follow-up');
+    await expect.element(dialog()).toMatchTextContent('Starts Guide delivery');
+    await expect.element(dialog()).toMatchTextContent('Add VIP');
+    await expect.element(dialog()).toMatchTextContent('Add Guide');
+    await expect.element(dialog()).not.toMatchTextContent('VIP welcome');
   });
 
   it('saved directly when every matching automation had already been entered', async () => {

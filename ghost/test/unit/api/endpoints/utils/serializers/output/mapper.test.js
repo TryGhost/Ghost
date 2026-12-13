@@ -87,7 +87,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
 
       sinon.stub(cleanUtil, 'post').returns({});
       sinon.stub(cleanUtil, 'tag').returns({});
-      sinon.stub(cleanUtil, 'author').returns({});
 
       sinon.stub(memberAttribution, 'service').get(() => ({
         outboundLinkTagger: {
@@ -168,7 +167,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
 
       sinon.assert.calledOnce(cleanUtil.post);
       sinon.assert.calledOnce(cleanUtil.tag);
-      sinon.assert.calledOnce(cleanUtil.author);
 
       sinon.assert.calledOnce(urlUtil.forPost);
       sinon.assert.calledOnce(urlUtil.forTag);
@@ -379,7 +377,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
   describe('User Mapper', function () {
     beforeEach(function () {
       sinon.stub(urlUtil, 'forUser').returns({});
-      sinon.stub(cleanUtil, 'author').returns({});
     });
 
     it('calls utils', function () {
@@ -400,7 +397,6 @@ describe('Unit: utils/serializers/output/mappers', function () {
 
       sinon.assert.calledOnce(urlUtil.forUser);
       assert.deepEqual(urlUtil.forUser.getCall(0).args, ['id1', user, frame.options]);
-      sinon.assert.calledOnce(cleanUtil.author);
     });
 
     it('strips columns force-loaded for the URL after the URL is computed', function () {

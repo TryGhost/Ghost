@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const DomainEvents = require('@tryghost/domain-events');
 const { IncorrectUsageError } = require('@tryghost/errors');
@@ -83,6 +84,7 @@ describe('Tiers root', function () {
   let Product: ReturnType<typeof fakeProductModel>;
   let dispatch: sinon.SinonStub;
   let metafields: { booted: () => unknown };
+  let logging: ReturnType<typeof createLoggingFake>;
 
   /** A fresh root, so each case starts uninitialized. */
   function loadRoot() {
@@ -95,6 +97,7 @@ describe('Tiers root', function () {
     Product = fakeProductModel();
     sandbox.replace(models, 'Product', Product);
     dispatch = sandbox.stub(DomainEvents, 'dispatch');
+    logging = createLoggingFake();
     // Boot sets up the custom fields services before tiers.
     metafields = { booted: () => ({ bindings: {} }) };
     require(metafieldsPath);
@@ -126,7 +129,7 @@ describe('Tiers root', function () {
     metafields.booted = bootedBeforeInit;
     const root = loadRoot();
 
-    await assert.rejects(root.init(), IncorrectUsageError);
+    await assert.rejects(root.init({ logging }), IncorrectUsageError);
     assert.throws(() => root.service, IncorrectUsageError);
     sinon.assert.notCalled(Product.findAll);
   });
@@ -134,7 +137,7 @@ describe('Tiers root', function () {
   it('publishes a repository that reads nothing until a tier is first read', async function () {
     const root = loadRoot();
 
-    await root.init();
+    await root.init({ logging });
 
     sinon.assert.notCalled(Product.findAll);
     assert.ok(root.service.repository instanceof TierRepository);
@@ -167,7 +170,7 @@ describe('Tiers root', function () {
     const loading = deferred<unknown[]>();
     Product.findAll.returns(loading.promise);
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
 
     const first = root.service.api.browse();
     const second = root.service.api.read(PAID_ID);
@@ -191,7 +194,7 @@ describe('Tiers root', function () {
     const failure = new Error('Products unavailable');
     Product.findAll.onFirstCall().rejects(failure);
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
 
     await assert.rejects(root.service.api.browse(), (error) => error === failure);
 
@@ -203,7 +206,7 @@ describe('Tiers root', function () {
 
   it('reads the tiers again after the repository is told to reload', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
     await root.service.api.browse();
     Product.findAll.resolves([paidRow]);
 
@@ -221,7 +224,7 @@ describe('Tiers root', function () {
 
   it('loads through the transaction of a first read made inside one, and keeps nothing from it', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
     const transacting = { id: 'transaction' };
 
     const tier = await root.service.api.read(PAID_ID, { transacting });
@@ -260,10 +263,10 @@ describe('Tiers root', function () {
     );
     const root = loadRoot();
 
-    await assert.rejects(root.init(), (error) => error === failure);
+    await assert.rejects(root.init({ logging }), (error) => error === failure);
     assert.throws(() => root.service, IncorrectUsageError);
 
-    await root.init();
+    await root.init({ logging });
 
     sinon.assert.calledTwice(construct);
     assert.ok(root.service.api instanceof RealTiersAPI);
@@ -272,10 +275,10 @@ describe('Tiers root', function () {
 
   it('keeps the same repository and API across later init calls, reading nothing', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
     const { repository, api } = root.service;
 
-    await root.init();
+    await root.init({ logging });
 
     assert.equal(root.service.repository, repository);
     assert.equal(root.service.api, api);
@@ -287,7 +290,7 @@ describe('Tiers root', function () {
     // tests cover that. Boot calls init once, so only the settled state is pinned here.
     const root = loadRoot();
 
-    await Promise.all([root.init(), root.init()]);
+    await Promise.all([root.init({ logging }), root.init({ logging })]);
 
     const sentinel = { id: 'sentinel' };
     sandbox.stub(root.service.repository, 'getById').resolves(sentinel);
@@ -296,7 +299,7 @@ describe('Tiers root', function () {
 
   it('generates slugs through the current Product model and saves through the one given at init', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
     const tierData = {
       name: 'Silver',
       visibility: 'public',
@@ -331,7 +334,7 @@ describe('Tiers root', function () {
 
   it('needs the API as the receiver of its operations', async function () {
     const root = loadRoot();
-    await root.init();
+    await root.init({ logging });
     const { browse, read } = root.service.api;
 
     await assert.rejects(browse(), TypeError);

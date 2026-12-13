@@ -12,8 +12,15 @@ export interface AppInstallation {
   id: string;
   app_id: string;
   status: AppInstallationStatus;
-  /** Increments with every change to the installation, so a session can tell it has ended. */
+  /** Increments with every change to the installation's manifest or status. */
   revision: number;
+  /**
+   * Increments with every change that ends the app's open sessions: a suspension, an uninstall,
+   * lifting a suspension, an approval that moves the app to another URL or page, any change to its
+   * scopes, or a session start that can't confirm the app is the one installed. A session is
+   * pinned to it.
+   */
+  session_revision: number;
   manifest_url: string;
   manifest: AppManifest;
   icon_data_url: string | null;
@@ -139,7 +146,7 @@ export type InactiveAppSession = z.infer<typeof InactiveAppSessionSchema>;
 /**
  * One session of an installed app: the installation as Ghost returned it after re-checking the
  * app's manifest, and for an active one the token its calls are sent with. The session is pinned
- * to that installation's revision, and ends once the revision changes.
+ * to that installation's session revision, and ends once the session revision changes.
  */
 export type AppSession = ActiveAppSession | InactiveAppSession;
 
@@ -194,7 +201,7 @@ export const useReadAppInstallation = createQueryWithId<AppInstallationsResponse
  * app's manifest: a change that needs no approval is applied, and one that needs approval suspends
  * the app. Ghost then returns the current installation, with the preview of its pending manifest
  * when it's suspended, and only that response decides what the app's page shows. The session ends
- * when the installation's revision changes from the one in the response. For an app that isn't
+ * when the installation's session revision changes from the one in the response. For an app that isn't
  * installed, Ghost returns 404 with the code `APP_NOT_INSTALLED`.
  */
 export const useStartAppSession = createMutation<AppSessionsResponseType, string>({
@@ -205,18 +212,19 @@ export const useStartAppSession = createMutation<AppSessionsResponseType, string
 });
 
 /**
- * Creates a new token for a session that started at `revision`, which renews it without
+ * Creates a new token for a session that started at `sessionRevision`, which renews it without
  * re-checking the manifest. The token has the same shape as a started session's. Ghost answers
- * 409 with `APP_SESSION_ENDED` when the installation was suspended or changed since the session
- * started, and 404 with `APP_NOT_INSTALLED` once it's uninstalled; either ends the session.
+ * 409 with `APP_SESSION_ENDED` when the installation was suspended or its sessions ended since
+ * the session started, and 404 with `APP_NOT_INSTALLED` once it's uninstalled; either ends the
+ * session.
  */
 export const useCreateAppToken = createMutation<
   AppTokensResponseType,
-  { id: string; revision: number }
+  { id: string; sessionRevision: number }
 >({
   method: 'POST',
   path: ({ id }) => `/apps/installations/${id}/tokens/`,
-  body: ({ revision }) => ({ app_tokens: [{ revision }] }),
+  body: ({ sessionRevision }) => ({ app_tokens: [{ session_revision: sessionRevision }] }),
   parseResponse: (data) => AppTokensResponseSchema.parse(data),
   // Every app call refused for its token waits on the renewal, so a stalled one mustn't hold
   // them. The token holder backs off and retries itself.

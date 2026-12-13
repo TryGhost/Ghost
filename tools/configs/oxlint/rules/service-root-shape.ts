@@ -4,13 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLegacyServices, servicesRoot } from '../legacy-services.ts';
 
-const ALLOWED_EXTRA_VALUE_TYPES = new Set([
-  'Identifier',
-  'ArrowFunctionExpression',
-  'FunctionExpression',
-  'Literal',
-]);
-
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const serviceRoot = new RegExp(`^${servicesRoot}/([^/]+)/index\\.ts$`);
 // Read once per process, so every root in a run is checked against one list.
@@ -30,7 +23,7 @@ export const serviceRootShape: CreateRule = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Keep service roots limited to init, stop, service and declared extras',
+      description: 'Keep service roots limited to init, stop and service',
     },
     schema: [
       {
@@ -44,18 +37,12 @@ export const serviceRootShape: CreateRule = {
       },
     ],
     messages: {
-      runtimeExport: 'Named runtime exports belong in extras; type-only exports are allowed.',
+      runtimeExport: 'Export only the default initializer; type-only exports are allowed.',
       defaultExport: 'Export a default initializer created by the Support defineService helper.',
-      alias: 'Initializer and extras aliases must resolve to local const declarations.',
-      arguments: 'Use defineService(name, create or { create, start?, stop? }, extras?).',
-      explicitExtras: 'Extras must be an explicit object so every member can be catalogued.',
-      property: 'List extras explicitly with static names; no spreads or accessors.',
-      duplicate: 'List each extra once.',
-      value: 'Pass helper references instead of invoking or constructing extras on import.',
-      mutation:
-        'Do not add, override or remove initializer properties, extras or CommonJS exports.',
-      escape:
-        'Do not pass the initializer or extras to another function; declare helpers through extras.',
+      alias: 'Initializer aliases must resolve to local const declarations.',
+      arguments: 'Use defineService(name, create or { create, start?, stop? }).',
+      mutation: 'Do not add, override or remove initializer properties or CommonJS exports.',
+      escape: 'Do not pass the initializer to another function.',
       unresolvedCreate:
         "Pass create as a function written in the call, a local function declaration or a local const function, or inside a lifecycle object written in the call, so its dependencies can be checked against SiteDependencies. To delegate to an imported factory, wrap it: ({ logging }: Pick<SiteDependencies, 'logging'>) => createExample({ logging }).",
       lifecycle:
@@ -72,6 +59,8 @@ export const serviceRootShape: CreateRule = {
     if (!service) {
       return {};
     }
+    // Transitional: exists until every legacy root migrates.
+    // Delete when the inventory's services list is empty.
     legacyServices ??= readLegacyServices(root);
     if (legacyServices.has(service)) {
       return {};
@@ -157,13 +146,6 @@ export const serviceRootShape: CreateRule = {
           managed.has(binding) ||
           (node.name === 'exports' && (!binding || binding.defs.length === 0))
         );
-      }
-      if (
-        node.type === 'MemberExpression' &&
-        propertyName(node) === 'extras' &&
-        referencesManaged(node.object)
-      ) {
-        return true;
       }
       return (
         node.type === 'MemberExpression' &&
@@ -327,35 +309,6 @@ export const serviceRootShape: CreateRule = {
         report(create.params[0]!, 'dependencies');
       }
     }
-    function inspectExtras(object: ESTree.Node) {
-      if (object.type !== 'ObjectExpression') {
-        report(object, 'explicitExtras');
-        return;
-      }
-      const names = new Set<string>();
-      for (const property of object.properties) {
-        if (
-          property.type !== 'Property' ||
-          property.computed ||
-          property.kind !== 'init' ||
-          (property.key.type !== 'Identifier' && property.key.type !== 'Literal') ||
-          (property.key.type === 'Literal' && typeof property.key.value !== 'string')
-        ) {
-          report(property, 'property');
-          continue;
-        }
-        const name = property.key.type === 'Identifier' ? property.key.name : property.key.value;
-        if (names.has(name)) {
-          report(property, 'duplicate');
-        }
-        names.add(name);
-        const value = unwrap(property.value);
-        if (!ALLOWED_EXTRA_VALUE_TYPES.has(value.type)) {
-          report(property.value, 'value');
-        }
-      }
-    }
-
     return {
       ImportDeclaration(node) {
         if (node.source.value === siteDependenciesImport) {
@@ -450,19 +403,13 @@ export const serviceRootShape: CreateRule = {
           return;
         }
         if (
-          ![2, 3].includes(initializer.arguments.length) ||
+          initializer.arguments.length !== 2 ||
           initializer.arguments.some((argument) => argument.type === 'SpreadElement')
         ) {
           report(initializer, 'arguments');
           return;
         }
         inspectCreate(initializer.arguments[1]!);
-        if (initializer.arguments[2]) {
-          const extras = resolve(initializer.arguments[2], managed);
-          if (extras) {
-            inspectExtras(extras);
-          }
-        }
         // Follow aliases in every lexical scope using bindings, not identifier spellings.
         let changed = true;
         while (changed) {

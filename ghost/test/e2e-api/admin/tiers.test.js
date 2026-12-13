@@ -104,6 +104,10 @@ describe('Tiers API', function () {
     await agent.get(`/tiers/${tier.id}/`).expectStatus(200);
   });
 
+  it('Answers 404 for an id no tier has', async function () {
+    await agent.get('/tiers/abcdefabcdefabcdefabcdef/').expectStatus(404);
+  });
+
   it('Can edit visibility', async function () {
     const {
       body: {

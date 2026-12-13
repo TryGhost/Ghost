@@ -68,7 +68,7 @@ describe('Post editor local revisions', () => {
   it('keeps a copy of a draft as soon as the writer changes it', async () => {
     fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await appendToBody(' and a local copy');
 
@@ -88,7 +88,7 @@ describe('Post editor local revisions', () => {
   it('writes the latest draft when the page goes away inside the minute', async () => {
     fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' first');
     await expect.poll(() => localCopies().length).toBe(1);
 
@@ -102,7 +102,7 @@ describe('Post editor local revisions', () => {
   it('writes the latest draft when the tab is hidden inside the minute', async () => {
     fakeSavablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' first');
     await expect.poll(() => localCopies().length).toBe(1);
 
@@ -147,7 +147,7 @@ describe('Post editor local revisions', () => {
   it('keeps no copy of a published post', async () => {
     fakeSavablePost({ status: 'published', published_at: '2026-01-01T00:00:00.000Z' });
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await appendToBody(' and an unsaved update');
     await expect.poll(unsavedChangesGuarded).toBe(true);

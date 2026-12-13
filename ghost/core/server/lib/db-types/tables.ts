@@ -6,7 +6,7 @@
 import type { Knex } from 'knex';
 import type schema from '../../data/schema/schema';
 import type { TableName } from '../../data/schema/schema';
-import type { DatabaseDate } from './date';
+import type { DatabaseDate } from '#support/database';
 
 type Schema = typeof schema;
 

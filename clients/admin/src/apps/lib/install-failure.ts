@@ -21,6 +21,8 @@ export type InstallFailure =
    * starts by saying so.
    */
   | { kind: 'unconfirmed'; detail: string }
+  /** The app needs a later Ghost than the site runs. The detail names both versions. */
+  | { kind: 'ghost-too-old'; detail: string }
   /** What the install link points at can't be installed until its developer fixes it. */
   | { kind: 'problems'; problems: InstallProblem[] }
   /** The install link doesn't say which app to install, so there is nothing to check. */
@@ -78,6 +80,7 @@ const READINGS: Record<AppFailureCode, Reading> = {
   APP_MANIFEST_NOT_JSON: problem('The app’s details aren’t in the expected format'),
   APP_MANIFEST_TOO_LARGE: problem('The app’s details are too large'),
   APP_MANIFEST_OTHER_APP: problem('This install link is for a different app'),
+  APP_GHOST_TOO_OLD: (detail) => ({ kind: 'ghost-too-old', detail }),
   APP_MANIFEST_INVALID: (detail, details) => {
     const problems = problemsOf(details);
     return {

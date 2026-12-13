@@ -61,7 +61,7 @@ describe('Inline card insertion', () => {
           await editEmailSubject(card, 'New email draft');
           await expect
             .element(card.getByRole('button', { name: 'Edit email content' }))
-            .toHaveTextContent('New email draft');
+            .toMatchTextContent('New email draft');
         } else {
           const input = card.getByRole('textbox', { name: 'Wait for', exact: true });
           await input.fill('2');

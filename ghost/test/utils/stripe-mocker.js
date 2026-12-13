@@ -89,6 +89,28 @@ function customerSessionRefusal(body, customer) {
 }
 
 /**
+ * Makes `change` to a subscription as Stripe does: its metadata is merged into the subscription's
+ * as strings, with a key sent empty removed, and each other field replaces the subscription's.
+ *
+ * @param {object} subscription
+ * @param {object} change
+ */
+function applySubscriptionChange(subscription, { metadata, ...fields }) {
+  Object.assign(subscription, fields);
+  if (metadata) {
+    const merged = { ...subscription.metadata, ...metadata };
+    for (const [key, value] of Object.entries(merged)) {
+      if (value === '' || value === null) {
+        delete merged[key];
+      } else {
+        merged[key] = String(value);
+      }
+    }
+    subscription.metadata = merged;
+  }
+}
+
+/**
  * Each metadata hash in a request as Stripe decodes it, with the parameter Stripe names it by,
  * such as `metadata` or `subscription_data[metadata]`.
  *
@@ -221,6 +243,14 @@ class StripeMocker {
   /** Makes Stripe refuse checkout sessions sent with a design. */
   refuseCheckoutDesign = false;
   /**
+   * Makes the payment for a change of a subscription's price need the customer to authenticate it
+   * with their bank (3D Secure), leaving the latest invoice's payment intent `requires_action`. A
+   * change sent with `payment_behavior=pending_if_incomplete` waits on the payment: the
+   * subscription keeps its price and holds the change as its `pending_update` until
+   * `completePendingUpdate`. Any other change is made unpaid and the subscription goes past due.
+   */
+  priceChangesRequireAuthentication = false;
+  /**
    * Makes Stripe refuse any checkout session sent with `param`, answering with `error` in Stripe's
    * API shape, and accept the session once `param` is left out. Stripe's answer names a parameter
    * only if `error` includes one, so a test can make Stripe refuse without naming the parameter.
@@ -305,6 +335,7 @@ class StripeMocker {
     this.checkoutBranding = StripeMocker.defaultCheckoutBranding();
     this.failCheckoutExpiry = false;
     this.refuseCheckoutDesign = false;
+    this.priceChangesRequireAuthentication = false;
     this.checkoutParamRefusal = null;
     this.checkoutSessionError = null;
 
@@ -725,8 +756,70 @@ class StripeMocker {
     if (!subscription) {
       return [404];
     }
+
+    if (resource === 'subscriptions') {
+      // How Stripe makes the update and what it expands in its answer, rather than fields of the
+      // subscription.
+      const { payment_behavior: paymentBehavior, ...change } = decoded;
+      delete change.expand;
+      if (this.priceChangesRequireAuthentication && change.items) {
+        const latestInvoice = {
+          id: `in_${this.#generateRandomId()}`,
+          object: 'invoice',
+          status: 'open',
+          payment_intent: {
+            id: `pi_${this.#generateRandomId()}`,
+            object: 'payment_intent',
+            status: 'requires_action',
+            client_secret: `pi_${this.#generateRandomId()}_secret_${this.#generateRandomId()}`,
+          },
+        };
+        if (paymentBehavior === 'pending_if_incomplete') {
+          Object.assign(subscription, {
+            pending_update: { expires_at: Math.floor(Date.now() / 1000) + 23 * 60 * 60, change },
+            latest_invoice: latestInvoice,
+          });
+        } else {
+          applySubscriptionChange(subscription, change);
+          Object.assign(subscription, {
+            status: 'past_due',
+            latest_invoice: latestInvoice,
+          });
+        }
+        return [200, subscription];
+      }
+      applySubscriptionChange(subscription, change);
+      return [200, subscription];
+    }
+
     Object.assign(subscription, decoded);
     return [200, subscription];
+  }
+
+  /**
+   * Pays the invoice a subscription's pending update waits on, as the customer does by
+   * authenticating the payment, which makes the update and sends `customer.subscription.updated`.
+   */
+  async completePendingUpdate(id) {
+    const subscription = this.subscriptions.find((held) => held.id === id);
+    if (!subscription?.pending_update) {
+      throw new Error(`Subscription ${id} has no pending update`);
+    }
+    const { change } = subscription.pending_update;
+    applySubscriptionChange(subscription, change);
+    Object.assign(subscription, {
+      pending_update: null,
+      latest_invoice: {
+        ...subscription.latest_invoice,
+        status: 'paid',
+        payment_intent: { ...subscription.latest_invoice.payment_intent, status: 'succeeded' },
+      },
+    });
+    await this.sendWebhook({
+      type: 'customer.subscription.updated',
+      data: { object: subscription },
+    });
+    await DomainEvents.allSettled();
   }
 
   /**

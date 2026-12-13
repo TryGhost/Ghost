@@ -16,6 +16,10 @@ import { poll } from '../../../core/server/services/automations/poll';
 import { MAX_ATTEMPTS } from '../../../core/server/services/automations/constants';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../core/server/services/member-welcome-emails/constants';
 import membersService from '../../../core/server/services/members';
+import {
+  setupEmailVerificationUtils,
+  restoreEmailVerificationUtils,
+} from '../../utils/email-verification-utils';
 import { agentProvider, configUtils, fixtureManager, mockManager } from '../../utils/e2e-framework';
 import {
   setupAutomationsFixture,
@@ -76,7 +80,7 @@ describe('Automation run history from the execution', function () {
       created_at: new Date(),
     };
     await db('members').insert(member);
-    repository = createDatabaseAutomationsRepository({ knex: db, fakeWaitHoursMultiplier: null });
+    repository = createDatabaseAutomationsRepository({ knex: db });
     automationsApi2 = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex: db }),
       fakeWaitHoursMultiplier: null,
@@ -170,6 +174,56 @@ describe('Automation run history from the execution', function () {
     sinon.assert.calledOnce(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
   });
 
+  it('puts the site under review when recent removed recipients exceed the threshold', async function ({
+    onTestFinished,
+  }) {
+    const { receivedWebhookRequests } = await setupEmailVerificationUtils({
+      adminThreshold: 2,
+      apiThreshold: 2,
+      removedRecipientsThreshold: 1,
+    });
+    onTestFinished(restoreEmailVerificationUtils);
+
+    const cutoff = new Date('2026-08-15T12:00:00Z'); // Exactly 30 days before the fake clock.
+    const recipient = (id: string, createdAt: Date) => ({
+      id,
+      member_id: ObjectId().toHexString(),
+      member_uuid: randomUUID(),
+      member_email: id + '@example.com',
+      created_at: createdAt,
+    });
+    const boundary = recipient(
+      ObjectId.createFromTime(cutoff.getTime() / 1000).toHexString(),
+      cutoff,
+    );
+    const first = recipient(ObjectId().toHexString(), new Date());
+    const second = recipient(ObjectId().toHexString(), new Date());
+    onTestFinished(async () => {
+      await db('automated_email_recipients')
+        .whereIn('id', [boundary.id, first.id, second.id])
+        .del();
+    });
+    await db('automated_email_recipients').insert([boundary, first]);
+    assert.equal(
+      await membersService.verificationTrigger.checkVerificationRequired({ emailSend: true }),
+      false,
+      'The send exactly at the cutoff is outside the verification window',
+    );
+    await db('automated_email_recipients').insert(second);
+
+    pollOptions.isEmailVerificationRequired = () =>
+      membersService.verificationTrigger.checkVerificationRequired({ emailSend: true });
+    await enrollFreeMember();
+    await pollAt('2026-09-16T12:00:00Z');
+    await pollAt('2026-09-16T12:00:01Z');
+
+    assert.equal(receivedWebhookRequests.length, 1);
+    assert.equal(receivedWebhookRequests[0].body.method, 'removed_recipients');
+    assert.equal(await membersService.verificationTrigger.checkVerificationRequired(), true);
+    assert.equal((await readHistory()).steps[1].status, 'pending');
+    sinon.assert.notCalled(pollOptions.memberWelcomeEmailService.sendAutomationEmailBatch);
+  });
+
   it("doesn't care about the member limit when sending emails", async function ({
     onTestFinished,
   }) {
@@ -184,7 +238,7 @@ describe('Automation run history from the execution', function () {
     // The check newsletters run before sending, which held automation emails before
     await assert.rejects(limits.errorIfIsOverLimit('members'), errors.HostLimitError);
     pollOptions.isEmailVerificationRequired = () =>
-      membersService.verificationTrigger.checkVerificationRequired();
+      membersService.verificationTrigger.checkVerificationRequired({ emailSend: true });
     await enrollFreeMember();
     await pollAt('2026-09-16T12:00:00Z');
     await pollAt('2026-09-16T12:00:01Z');

@@ -112,7 +112,7 @@ describe('Authorization policy', function () {
     });
 
     it('expands a wildcard scope to the finer scopes of its type too', function () {
-      const { scopes } = capabilities(integration(null, ['post:*']));
+      const { scopes } = capabilities(integration(null, ['post:*', 'user:*']));
       for (const key of FINER_SCOPES) {
         assert(scopes !== 'unlimited' && scopes.has(key), key);
       }

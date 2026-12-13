@@ -201,6 +201,8 @@ export interface UseEditorSessionOptions {
   currentUserId?: string;
   /** Tags for each failed save this session reports, read when it fails. */
   saveFailureTags?: () => Record<string, string | boolean>;
+  /** The server is known to hold a later version than this copy, so its saves could only collide. */
+  behind?: () => boolean;
 }
 
 /** A page is never sent, so the page write contract has no such status. */
@@ -260,6 +262,7 @@ export function useEditorSession({
   siteUrl,
   currentUserId,
   saveFailureTags,
+  behind,
 }: UseEditorSessionOptions): EditorSessionHandle {
   const fetchApi = useFetchApi();
   const queryClient = useQueryClient();
@@ -319,6 +322,7 @@ export function useEditorSession({
       currentUserId,
       saveFailureMessage: `Couldn’t save this ${postType}.`,
       autosaveDebounceMs: () => autosaveDebounceMs.current,
+      behind,
       onIdAcquired: setPersistedId,
       // The loader opens the post again from this entry when the read that reopens
       // it fails; a later version a read put there stays.

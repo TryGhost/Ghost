@@ -12,11 +12,15 @@ import type { Capabilities, Capability } from './capabilities';
  */
 export const FINER_SCOPES = Object.freeze([
   // How each post performed, and its feedback. Used with `post:read`, for one post or a batch.
+  // The response schemas also check it, for a newsletter's member counts.
   'post:read_stats',
   // The posts CSV export. Used with `post:browse`.
   'post:export',
   // Deleting every post or page a filter matches. Used with `post:destroy`.
   'post:bulk_destroy',
+  // A staff user's private details, such as their email, status, roles and notification
+  // settings. No route names it: the response schemas check it wherever a user appears.
+  'user:read_private',
 ] as const satisfies readonly Capability[]);
 
 export type FinerScope = (typeof FINER_SCOPES)[number];

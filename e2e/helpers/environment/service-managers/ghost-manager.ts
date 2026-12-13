@@ -475,7 +475,7 @@ export class GhostManager {
     const binds: string[] = [`${caddyfilePath}:/etc/caddy/Caddyfile:ro`];
 
     if (mode === 'dev') {
-      binds.push(`${REPO_ROOT}/apps:/srv/apps:ro`);
+      binds.push(`${REPO_ROOT}/clients:/srv/clients:ro`);
     }
 
     // Environment variables for Caddy

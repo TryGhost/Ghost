@@ -2,8 +2,7 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const models = require('../../models');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
-
-const ALLOWED_INCLUDES = ['count.posts'];
+const { tags } = require('./utils/serializers/output/schemas/api-contracts/admin');
 
 const messages = {
   tagNotFound: 'Tag not found.',
@@ -21,7 +20,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
       },
     },
@@ -40,7 +39,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
       },
     },
@@ -69,7 +68,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
       },
     },
@@ -87,7 +86,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
         id: {
           required: true,
@@ -120,7 +119,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: tags.INCLUDES,
         },
         id: {
           required: true,

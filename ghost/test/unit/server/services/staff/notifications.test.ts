@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 import * as configUtils from '../../../../utils/config-utils';
 
 const DomainEvents = require('@tryghost/domain-events');
-const logging = require('@tryghost/logging');
 const models = require('../../../../../core/server/models');
 const mail = require('../../../../../core/server/lib/mail');
 const settingsCache = require('../../../../../core/shared/settings-cache');
@@ -81,15 +81,20 @@ describe('Staff notifications', function () {
   let findMember: sinon.SinonStub;
   let findSubscription: sinon.SinonStub;
   let attribution: Record<string, sinon.SinonStub>;
-  let root: { init(): Promise<void>; readonly service: { emails: Emails } };
+  let root: {
+    init(site: { logging: ReturnType<typeof createLoggingFake> }): Promise<void>;
+    readonly service: { emails: Emails };
+  };
   let emails: Emails;
+  let logging: ReturnType<typeof createLoggingFake>;
 
   beforeEach(async function () {
     configUtils.set('mail', { transport: 'direct' });
     subscribe = sandbox.stub(DomainEvents, 'subscribe');
     send = sandbox.stub(mail.GhostMailer.prototype, 'send').resolves({});
-    warn = sandbox.stub(logging, 'warn');
-    error = sandbox.stub(logging, 'error');
+    logging = createLoggingFake();
+    warn = logging.warn;
+    error = logging.error;
     attribution = {
       getMemberCreatedAttribution: sandbox.stub().resolves(null),
       getSubscriptionCreatedAttribution: sandbox.stub().resolves(null),
@@ -127,7 +132,7 @@ describe('Staff notifications', function () {
         require.cache[STAFF_PATH] = saved;
       }
     }
-    await root.init();
+    await root.init({ logging });
     emails = root.service.emails;
   });
 

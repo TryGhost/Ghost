@@ -3,6 +3,7 @@ import { ErrorBoundary } from '@sentry/react';
 import { Button, LoadingIndicator } from '@tryghost/shade/components';
 import { Box, Inline, Stack, Text } from '@tryghost/shade/primitives';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
+import type { AutomationTriggerRule } from '@tryghost/admin-x-framework/api/automations';
 import { useAutomationRunHistory } from '@/automations/hooks/use-automation-run-history';
 import { HistoryFlow } from './history-flow';
 import { HistoryBackground } from './history-background';
@@ -10,6 +11,7 @@ import { HistoryBackground } from './history-background';
 type RunHistoryProps = {
   automationId: string;
   automationSlug: string | null | undefined;
+  triggerType: AutomationTriggerRule['trigger_type'] | undefined;
   runId: string;
   memberName?: string;
   isAutomationSidebarOpen: boolean;
@@ -45,6 +47,7 @@ export const RunHistory: React.FC<RunHistoryProps> = (props) => (
 const RunHistoryContent: React.FC<RunHistoryProps> = ({
   automationId,
   automationSlug,
+  triggerType,
   runId,
   memberName,
   isAutomationSidebarOpen,
@@ -129,7 +132,14 @@ const RunHistoryContent: React.FC<RunHistoryProps> = ({
             </Stack>
           )}
         </Stack>
-        {history && <HistoryFlow automationSlug={automationSlug} history={history} plan={plan} />}
+        {history && (
+          <HistoryFlow
+            automationSlug={automationSlug}
+            history={history}
+            plan={plan}
+            triggerType={triggerType}
+          />
+        )}
       </Stack>
     </Box>
   );

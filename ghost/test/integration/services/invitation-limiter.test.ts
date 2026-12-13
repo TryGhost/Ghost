@@ -4,7 +4,7 @@ import ObjectId from 'bson-objectid';
 import InvitationLimiter from '../../../core/server/services/invites/invitation-limiter';
 import { lastPeriodStart, type LimitConfig } from '@tryghost/limit-service';
 import { vi } from 'vitest';
-import { getLimitService } from '../../../core/composition/limits';
+import { getLimitService } from '../../../core/legacy-registry/limits';
 import { reloadHostLimits } from '../../utils/host-limits-utils';
 
 const db = require('../../../core/server/data/db');

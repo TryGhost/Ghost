@@ -25,10 +25,35 @@
       "types": "./build/collections/index.d.ts",
       "default": "./build/collections/index.js"
     },
+    "./crypto": {
+      "source": "./src/crypto/index.ts",
+      "types": "./build/crypto/index.d.ts",
+      "default": "./build/crypto/index.js"
+    },
+    "./database": {
+      "source": "./src/database/index.ts",
+      "types": "./build/database/index.d.ts",
+      "default": "./build/database/index.js"
+    },
+    "./errors": {
+      "source": "./src/errors/index.ts",
+      "types": "./build/errors/index.d.ts",
+      "default": "./build/errors/index.js"
+    },
+    "./memo": {
+      "source": "./src/memo/index.ts",
+      "types": "./build/memo/index.d.ts",
+      "default": "./build/memo/index.js"
+    },
     "./module": {
       "source": "./src/module/index.ts",
       "types": "./build/module/index.d.ts",
       "default": "./build/module/index.js"
+    },
+    "./objects": {
+      "source": "./src/objects/index.ts",
+      "types": "./build/objects/index.d.ts",
+      "default": "./build/objects/index.js"
     },
     "./service": {
       "source": "./src/service/index.ts",
@@ -52,7 +77,10 @@
   },
   "dependencies": {
     "@tryghost/errors": "catalog:",
-    "temporal-polyfill": "catalog:"
+    "bson-objectid": "catalog:",
+    "lru-cache": "catalog:",
+    "temporal-polyfill": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@internal/cfg-eslint": "workspace:*",

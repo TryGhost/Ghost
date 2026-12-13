@@ -1,6 +1,6 @@
 import moment from 'moment';
 import logging from '@tryghost/logging';
-import { fireAndForget } from '../../../shared/fire-and-forget';
+import { fireAndForget } from '#support/async';
 import type { SchedulerJob } from '@tryghost/adapter-base-scheduling';
 import type { InternalApiKey, InternalKeys } from '../internal-keys';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';

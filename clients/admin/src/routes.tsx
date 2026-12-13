@@ -25,6 +25,7 @@ import {
   lazyAppDetailsScreen,
   lazyAppInstallScreen,
   lazyAppPageScreen,
+  lazyAppsBrowseScreen,
   lazyAppsScreen,
 } from './apps/api';
 import { lazyAutomationEditorScreen, lazyAutomationsScreen } from './automations/api';
@@ -84,6 +85,12 @@ const appRoutes: RouteObject[] = [
     path: '/apps',
     handle: { requiresAccess: canManageApps } satisfies AccessRouteHandle,
     lazy: lazyComponent(lazyAppsScreen),
+  },
+  {
+    // Where a site will find apps to install. Lists none until it's settled how apps get there.
+    path: '/apps/browse',
+    handle: { requiresAccess: canManageApps } satisfies AccessRouteHandle,
+    lazy: lazyComponent(lazyAppsBrowseScreen),
   },
   {
     // The install link: `#/apps/install?manifest=<url>` opens the install flow.

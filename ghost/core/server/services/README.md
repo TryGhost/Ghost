@@ -70,8 +70,8 @@ The generator creates `index.ts`, a separate `delivery-receipts-service.ts`
 implementation, and `ghost/test/unit/server/services/delivery-receipts/index.test.ts`.
 The root default-exports `defineService` and takes the logger from the
 [site dependencies](#what-boot-hands-a-root) boot passes it. Commented examples
-show where models, settings, config, DomainEvents and other service instances
-belong. Import allowlisted libraries directly in the implementation; use
+show where models, settings, DomainEvents and other service instances
+belong, and how to take config from the site dependencies too. Import allowlisted libraries directly in the implementation; use
 `GhostLogger` for its injected logging type.
 
 The generator does not register the service anywhere. Every service check
@@ -114,7 +114,7 @@ Complete the steps printed by the command:
    acquire and release them in
    [`start` and `stop` hooks](#starting-and-stopping).
 5. Extend the starter test with behavior, dependency timing, and failure/retry
-   coverage. If the root declares extras, [catalogue them](#standard-root-contract).
+   coverage.
 6. Run the generated root test, the boot tests and the repository checks:
 
    ```sh
@@ -124,8 +124,8 @@ Complete the steps printed by the command:
    ```
 
 7. Commit, then run `pnpm gx services verify delivery-receipts`. It needs a
-   clean tree on a branch that contains the fetched `origin/main`. It repeats
-   the checks and confirms a boot test fails when boot stops waiting for the
+   clean tree on a branch that contains the fetched `origin/main`. It
+   confirms a boot test fails when boot stops waiting for the
    root's `init()`. See the
    [gx guide](../../../../tools/gx/README.md#service-migration-reports).
 
@@ -141,6 +141,8 @@ root exports `init`, `service`, and `shutdown`. Migrating one must include the
 implementation, boot wiring, and tests, not just a documentation change.
 
 ### Standard and legacy services
+
+For legacy roots and their inventory, see [Working in transitional code](../../../../docs/codebase/direction.md#working-in-transitional-code).
 
 Every service check applies to every service, unless the service is listed
 under `services` in the
@@ -162,18 +164,17 @@ The inventory is temporary and boot never reads it. It has three sections:
   assessment. It includes standalone files and supporting modules still awaiting
   relocation. This list only shrinks: CI rejects a pull request that adds a name.
 - `followUps` records what is still open for services that already meet the
-  standard. An entry can have only `extras` (the catalogue described in the
-  [standard root contract](#standard-root-contract)), `futureHome` and
-  `lifecycle`, a list of notes on what `defineService` does not do for the
-  service yet. A standard service with nothing open has no entry.
+  standard. An entry can have only `futureHome` and `lifecycle`, a list of
+  notes on what `defineService` does not do for the service yet. A standard
+  service with nothing open has no entry.
 - `knownBugs` records bugs found while auditing or migrating a service, legacy
   or standard, so they outlive its `services` entry. Each has a `summary`, the
   `sources` that show it and any `tests` that pin or reproduce it, as paths
   relative to `ghost`. Remove a bug in the change that fixes it.
 
 Migrating a service means deleting its `services` entry and its known
-violations. Git history keeps the audit record. Move any extra it declares into
-`followUps`, and any bug its `blockers` describe into `knownBugs`.
+violations. Git history keeps the audit record. Move any bug its `blockers`
+describe into `knownBugs`.
 
 ### Roots outside this directory
 
@@ -181,9 +182,9 @@ There are none. The service checks apply to this directory only, so every
 `defineService` root lives here. Boundary lint (`service-roots-in-services`)
 rejects a runtime import of `defineService` from anywhere but a service root.
 
-[Better Auth](../auth/better-auth/index.ts) is not a service root. It is a
+[Better Auth](../../../shared/better-auth/index.ts) is not a service root. It is a
 `defineModule` shared module, built only under `auth:engine: better-auth`, that
-bootstrap starts and boot registers with Core's bridge (see
+bootstrap starts and boot registers with the legacy registry (see
 [Better Auth in bootstrap](../../../bootstrap/README.md#better-auth)).
 
 ### Dependency boundaries
@@ -251,9 +252,12 @@ import form, one deferred to a named refactor or one with no decision yet.
 
 Boot builds one object, `site`, from what bootstrap built, and passes it to every
 root whose `create` takes an argument. Its type is
-[`SiteDependencies`](../../site-dependencies.ts): today `logging`,
-`adapterManager` and `limits`, the limits shared module's public interface,
-with one key for each shared module's public interface as more arrive. It
+[`SiteDependencies`](../../site-dependencies.ts): today `config`, `logging`,
+`metrics`, `adapterManager`, and one key for each
+[shared module](../../../shared/README.md)'s public interface, such as
+`limits` and `mail`. `config` is Ghost's config, the instance a direct import
+of `core/shared/config` returns; a root can take it from `site`, and existing
+roots still import it until they move to `site.config`. It
 holds no services and no domain APIs. A root names what it uses as a
 destructured `Pick` of that type and hands its components single values, never
 the object:
@@ -293,8 +297,8 @@ to it with `declare module`; the type check rejects such an augmentation.
 
 To delegate to an imported factory, wrap it in a local `create` with a checked
 `Pick`, such as `({ logging }: Pick<SiteDependencies, 'logging'>) =>
-createExample({ logging })`. A root never imports an accessor in `ghost/core/composition/`;
-those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-composition-bridge).
+createExample({ logging })`. A root never imports an accessor in `ghost/core/legacy-registry/`;
+those are for [code that cannot take arguments yet](../../../bootstrap/README.md#the-legacy-registry).
 
 Require models, the database and other services inside the `create` callback
 rather than at module scope, so importing a root doesn't depend on how far boot
@@ -331,9 +335,10 @@ available, so workspace contracts are checked without relying on build output.
 
 `pnpm lint:boundaries`, also run by `pnpm check` and CI, checks all service
 implementations in the same dependency-cruiser scan as Core and app boundaries.
-Top-level `index.ts` and legacy `index.js` files are wiring roots and exempt;
-nested indexes and standalone service files are checked. The exemption is the
-same for legacy and standard services.
+`service-dependencies` skips top-level `index.ts` and legacy `index.js` wiring
+roots, but checks nested indexes and standalone service files. Other rules
+still check roots: for example, `legacy-registry-accessors` reports the import
+of `legacy-registry/limits.ts` from `webhooks/index.js`.
 
 Existing violations are recorded in
 [the known-violations file](../../../../.dependency-cruiser-known-violations.json).
@@ -422,8 +427,8 @@ earlier overall migration assessment above:
   assessment and `auditedAt`.
 
 Use the full dependency audit and inspect source, root wiring and consumers.
-The report excludes imports in legacy roots and cannot establish whether a
-captured dependency is ready or a deferred lookup must stay deferred. Keep
+The audit uses the same [dependency boundaries](#dependency-boundaries) as lint.
+It cannot establish whether a captured dependency is ready or a deferred lookup must stay deferred. Keep
 live settings reads and operation-local state intact when introducing injection.
 
 A newer complex dependency assessment supersedes an older straightforward
@@ -519,12 +524,11 @@ Older entries still describe some bugs in `blockers`. Before changing a service,
 address the gaps relevant to that change; neither `audited` nor a passing
 inventory check proves that its behavior is protected against regressions.
 
-The unit test checks the inventory's shape and paths, and the extras catalogue.
-It checks that every legacy entry exists, and that everything else in this
-directory is a directory with an `index.ts` root. It checks that each known bug
-names a service and files that exist. It reads declared extras
-without importing services or driving initialization. Oxlint separately enforces
-the public root shape. `README.md` and the inventory itself are the only metadata
+The unit test checks the inventory's shape and paths. It checks that every
+legacy entry exists, and that everything else in this directory is a directory
+with an `index.ts` root. It checks that each known bug names a service and files
+that exist. It does not import services or drive initialization. Oxlint
+separately enforces the public root shape. `README.md` and the inventory itself are the only metadata
 exclusions. Retire the inventory after migration; keep the behavioral tests.
 
 Follow an existing service in the same area when extending established code,
@@ -540,46 +544,27 @@ because boot still uses `require()`.
 ## Standard root contract
 
 Every root that is not a legacy service default-exports a `defineService`
-initializer with `init`, `stop`, a guarded `service` getter, and optional typed `extras`. Type-only named
-exports are allowed; other runtime exports belong in `extras` during migration.
-Implementation files may still export their classes and supporting contracts.
+initializer with `init`, `stop` and a guarded `service` getter. Type-only named
+exports are allowed; other runtime exports are not. Implementation files may
+still export their classes and supporting contracts.
 
 Use the Support helper directly, or default-export a local `const` created by it:
 
 ```ts
-const extras = { isAvailable };
-export default defineService('Example', createService, extras);
+export default defineService('Example', createService);
 ```
 
-Declare extras as an explicit object literal, directly or through a local `const`.
-Use named helper references or function definitions; do not invoke helpers or
-construct extra instances on import. Do not mutate declared extras or spread, reconstruct or extend an
-initializer: spreading it evaluates the guarded getter before initialization.
+Do not mutate an initializer or spread, reconstruct or extend it: spreading it
+evaluates the guarded getter before initialization.
 
-Extras are a temporary home for concerns whose shared interfaces are not yet
-established. They do not imply readiness or automatic invocation by boot.
-Availability, request identity conversion and later background activation have
-different callers and timing requirements; putting them in one object does not
-change their behaviour or ownership.
-
-Catalogue every member under the service's `extras` in the inventory's
-`followUps` section, recording:
-
-- `purpose` and production `callers` (paths relative to `ghost`).
-- `timing`, including whether a ready instance is needed and whether configuration
-  is read live or at startup.
-- `dependencies` and `failurePolicy`, including retry and background-failure behaviour.
-- `destination`: the intended future owner or the interface still to be decided.
-
-The Oxlint rule `ghost/service-root-shape` enforces default initializers,
-explicit extras, a `create` that takes nothing or one destructured
-`Pick<SiteDependencies, ...>` written or declared in the root itself, and the
-absence of other runtime exports or container mutations.
+The Oxlint rule `ghost/service-root-shape` enforces default initializers, a
+`defineService` call with only a name and a definition, a `create` that takes
+nothing or one destructured `Pick<SiteDependencies, ...>` written or declared in
+the root itself, and the absence of other runtime exports or container mutations.
 It applies to every `services/*/index.ts` and reads the legacy service inventory
 for the roots to skip, so a new root needs no registration. Deleting a legacy
-entry applies the rule to that root. The separate inventory test requires
-declared extras names to match the catalogue exactly. Behavioural tests still establish readiness,
-boot ordering, resource cleanup and each extra's semantics.
+entry applies the rule to that root. Behavioural tests still establish readiness,
+boot ordering and resource cleanup.
 
 An inline `oxlint-disable` or `eslint-disable` comment switches these rules off
 for a line, as it does any rule. Nothing disables `ghost/service-root-shape`,
@@ -626,10 +611,9 @@ its controller, return them as one object with a declared type, as
 `.service` returns that same object for the life of the process, and consumers
 may hold on to it. Don't replace it or its members after `init()`.
 
-Keep the service's state on the instance. An extra that needs the ready
-instance reads it through the root's `service` getter, as
-[signing keys](signing-keys/index.ts) does, rather than keeping a second
-module variable with its own guard.
+Keep the service's state on the instance, as
+[signing keys](signing-keys/signing-key-service.ts) keeps the jobs service and
+whether it scheduled its check, rather than in module variables beside the root.
 
 ### Startup work and boot order
 
@@ -640,6 +624,13 @@ Work callers rely on before `init()` resolves goes in a `start` hook, which
 an `init()` that follows a `stop()`, so the step must be safe to repeat. Data a
 service reads can load on first use instead, as [tiers](tiers/index.ts) loads
 its tiers, so building it reads nothing.
+
+More than one Ghost process can serve a site. They share its database and can
+start at the same moment, in no fixed order. Startup work that writes to the
+database, calls an external service, sends or schedules must be correct when
+two processes run it at once, whether it sits in `create`, a `start` hook, an
+`init()` function, a recurring job, or code those call. A module variable or
+other in-memory flag does not guard it, because each process has its own.
 
 Initialize a root after everything its `create` callback and `start` hook
 read. Say what it needs in a comment above `defineService` and keep that order

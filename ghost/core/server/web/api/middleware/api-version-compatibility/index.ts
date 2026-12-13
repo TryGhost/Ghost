@@ -2,12 +2,13 @@ import ghostVersion from '@tryghost/version';
 import type { RequestHandler } from 'express';
 
 /**
- * Set Content-Version on the response, and add 'Accept-Version' to VARY as
- * it effects response caching
+ * Set Content-Version on the response.
+ *
+ * Ghost ignores the request's Accept-Version header, so responses must not vary on it:
+ * clients that send a new value with every request would miss the cache each time.
  */
 export const contentVersion: RequestHandler = (req, res, next) => {
   res.header('Content-Version', `v${ghostVersion.safe}`);
-  res.vary('Accept-Version');
 
   next();
 };

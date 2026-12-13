@@ -4,8 +4,7 @@ import ObjectId from 'bson-objectid';
 import type { Knex } from 'knex';
 import { z } from 'zod';
 import type { AppManifest } from '@tryghost/app-contracts/manifest';
-import { DbDate, toDatabaseDate } from '../../lib/db-types/date';
-import { DbJson } from '../../lib/db-types/json';
+import { DbDate, DbJson, toDatabaseDate } from '#support/database';
 import {
   ApprovedManifestFields,
   InstallationFields,
@@ -68,7 +67,19 @@ const INSTALLATION_COLUMNS = [
   ...Object.keys(ApprovedManifestFields.shape).map((column) => `approved.${column}`),
 ];
 
-const LockedRow = DbAppInstallation.pick({ status: true, revision: true });
+const LockedRow = DbAppInstallation.pick({
+  status: true,
+  revision: true,
+  session_revision: true,
+});
+
+const CheckedRow = DbAppInstallation.pick({
+  status: true,
+  manifest_id: true,
+  identity_key_thumbprint: true,
+});
+
+const ManifestUrlRow = DbAppInstallationManifest.pick({ manifest_url: true });
 
 const AccessStatusRow = DbAppInstallation.pick({ id: true, status: true });
 
@@ -81,6 +92,9 @@ const AccessRow = AccessStatusRow.extend({
 
 /** What an app's calls are checked against: whether it's active, and its approved scopes. */
 export type InstallationAccess = z.output<typeof AccessRow>;
+
+/** An installation's revision and session revision at one moment. */
+export type Revisions = Pick<Installation, 'revision' | 'session_revision'>;
 
 /** What came of `whileUnchanged`: the write's result, or why it didn't write. */
 export type WriteOutcome<T> =
@@ -125,16 +139,23 @@ export interface AddedRow {
   iconDataUrl: string | null;
 }
 
-/** Every write to an installation moves its revision on, which ends its app sessions. */
-function nextRevision(db: Knex | Knex.Transaction) {
-  return { revision: db.raw('?? + 1', ['revision']), updated_at: toDatabaseDate(new Date()) };
+/**
+ * Every write to an installation's manifest or status moves its revision on. One that ends its
+ * app sessions moves its session revision on too.
+ */
+function nextRevision(db: Knex | Knex.Transaction, { endsSessions }: { endsSessions: boolean }) {
+  return {
+    revision: db.raw('?? + 1', ['revision']),
+    ...(endsSessions ? { session_revision: db.raw('?? + 1', ['session_revision']) } : {}),
+    updated_at: toDatabaseDate(new Date()),
+  };
 }
 
 /**
- * An installation `whileUnchanged` has locked, and the writes to it. Only `whileUnchanged`
- * makes one, so these writes only happen under the lock, and only to that installation.
+ * An installation `whileUnchanged` or `whileChecked` has locked, and the writes to it. Only
+ * they make one, so these writes only happen under the lock, and only to that installation.
  */
-class LockedInstallation {
+export class LockedInstallation {
   private trx: Knex.Transaction;
   private id: string;
 
@@ -172,14 +193,14 @@ class LockedInstallation {
    * Makes a manifest the approved manifest and lets go of any pending one. Suspended only
    * means changes are waiting for approval, so with none left it's active.
    */
-  async activate(manifestId: string): Promise<void> {
+  async activate(manifestId: string, { endsSessions }: { endsSessions: boolean }): Promise<void> {
     await this.trx(INSTALLATIONS)
       .where({ id: this.id })
       .update({
         status: 'active',
         manifest_id: manifestId,
         pending_manifest_id: null,
-        ...nextRevision(this.trx),
+        ...nextRevision(this.trx, { endsSessions }),
       });
   }
 
@@ -190,13 +211,38 @@ class LockedInstallation {
   async suspend(manifestId: string): Promise<void> {
     await this.trx(INSTALLATIONS)
       .where({ id: this.id })
-      .update({ status: 'suspended', pending_manifest_id: manifestId, ...nextRevision(this.trx) });
+      .update({
+        status: 'suspended',
+        pending_manifest_id: manifestId,
+        ...nextRevision(this.trx, { endsSessions: true }),
+      });
+  }
+
+  /**
+   * Ends the installation's app sessions, and changes nothing else. Its revision stays as it
+   * is, as nothing a review covers changed, so a review open meanwhile can still be confirmed.
+   */
+  async endSessions(): Promise<void> {
+    await this.trx(INSTALLATIONS)
+      .where({ id: this.id })
+      .update({
+        session_revision: this.trx.raw('?? + 1', ['session_revision']),
+        updated_at: toDatabaseDate(new Date()),
+      });
+  }
+
+  /** The installation's revisions, with this transaction's writes. */
+  async revisions(): Promise<Revisions> {
+    const row = await this.trx(INSTALLATIONS)
+      .where({ id: this.id })
+      .first<Revisions>('revision', 'session_revision');
+    return { revision: row.revision, session_revision: row.session_revision };
   }
 }
 
 /**
  * The installations and their manifest rows. Manifest rows are only ever added, never
- * changed, and every write to an installation moves its revision on.
+ * changed, and every write to an installation's manifest or status moves its revision on.
  */
 /** The app has a current installation, so it can't be installed again. */
 export function alreadyInstalled(appId: string) {
@@ -428,6 +474,7 @@ export class AppInstallationsRepository {
       manifest_id: manifestId,
       pending_manifest_id: null,
       revision: 0,
+      session_revision: 0,
       manifest_url: loaded.manifestUrl,
       manifest: loaded.serialised,
       icon_data_url: iconDataUrl,
@@ -466,28 +513,73 @@ export class AppInstallationsRepository {
 
   /**
    * Locks the installation and runs `write` on it, unless it has been uninstalled or changed
-   * since `installation` was read. Every write moves the revision on, so a different revision
-   * means it changed. The lock is held until the caller's transaction ends.
+   * since `installation` was read. Every write to its manifest or status moves the revision on,
+   * so a different revision means it changed. With `sessions`, sessions ended since count as a
+   * change too. The lock is held until the caller's transaction ends.
    */
   async whileUnchanged<T>(
     installation: Installation,
     write: (locked: LockedInstallation) => Promise<T>,
-    { transacting }: { transacting: Knex.Transaction },
+    { transacting, sessions = false }: { transacting: Knex.Transaction; sessions?: boolean },
   ): Promise<WriteOutcome<T>> {
     const row = await transacting(INSTALLATIONS)
       .where({ id: installation.id })
       .forUpdate()
-      .first<z.input<typeof LockedRow> | undefined>('status', 'revision');
+      .first<z.input<typeof LockedRow> | undefined>('status', 'revision', 'session_revision');
     const locked = row ? z.decode(LockedRow, row) : undefined;
     if (!locked || locked.status === 'uninstalled') {
       return { status: 'uninstalled' };
     }
-    if (locked.revision !== installation.revision) {
+    if (
+      locked.revision !== installation.revision ||
+      (sessions && locked.session_revision !== installation.session_revision)
+    ) {
       return { status: 'changed' };
     }
     return {
       status: 'written',
       value: await write(new LockedInstallation(transacting, installation.id)),
+    };
+  }
+
+  /**
+   * Runs `write` under the installation's row lock while it is active with the manifest URL and
+   * pinned identity `checked` had, whatever else changed since. A check of the app made then
+   * still holds for it.
+   */
+  async whileChecked<T>(
+    checked: Installation,
+    write: (locked: LockedInstallation) => Promise<T>,
+    { transacting }: { transacting: Knex.Transaction },
+  ): Promise<WriteOutcome<T>> {
+    const row = await transacting(INSTALLATIONS)
+      .where({ id: checked.id })
+      .forUpdate()
+      .first<z.input<typeof CheckedRow> | undefined>(
+        'status',
+        'manifest_id',
+        'identity_key_thumbprint',
+      );
+    const locked = row ? z.decode(CheckedRow, row) : undefined;
+    if (!locked || locked.status === 'uninstalled') {
+      return { status: 'uninstalled' };
+    }
+    if (
+      locked.status !== 'active' ||
+      locked.identity_key_thumbprint !== checked.identity_key_thumbprint
+    ) {
+      return { status: 'changed' };
+    }
+    // Manifest rows are only ever added, so the approved one needs no lock of its own
+    const approved = await transacting(MANIFESTS)
+      .where({ id: locked.manifest_id })
+      .first<z.input<typeof ManifestUrlRow> | undefined>('manifest_url');
+    if (!approved || z.decode(ManifestUrlRow, approved).manifest_url !== checked.manifest_url) {
+      return { status: 'changed' };
+    }
+    return {
+      status: 'written',
+      value: await write(new LockedInstallation(transacting, checked.id)),
     };
   }
 
@@ -508,7 +600,7 @@ export class AppInstallationsRepository {
         // In the same update as `status`, so the two always agree.
         current_app_id: null,
         status: 'uninstalled',
-        ...nextRevision(transacting),
+        ...nextRevision(transacting, { endsSessions: true }),
       });
     return ended > 0;
   }

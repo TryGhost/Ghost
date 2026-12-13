@@ -16,7 +16,8 @@ const tidyRegionComments: Plugin = {
   name: 'tidy-region-comments',
   renderChunk(code) {
     return {
-      code: code.replace(/^\/\/#region .*$/gm, (line) =>
+      // Rolldown names each module in a `//#region <path>` or, since 1.3, a `// <path>` comment.
+      code: code.replace(/^\/\/(?:#region)? .*$/gm, (line) =>
         line.replace(/ .*\/node_modules\//, ' node_modules/'),
       ),
       // Only comment lines change, and no line is added or removed, so the map stays valid.

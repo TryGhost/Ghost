@@ -243,9 +243,9 @@ function watchLeaveDialog(): () => number {
 /** Opens the editor and leaves it with an edit the server has not seen. */
 async function openDirtyEditor(options: RenderAdminAppOptions) {
   await renderAdminApp(`/editor/post/${POST_ID}`, options);
-  await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+  await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
   await appendToBody(' and more');
-  await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+  await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
   await expect.poll(unsavedChangesGuarded).toBe(true);
 }
 
@@ -257,7 +257,7 @@ async function openFromListRow(status: SavedPost['status'], options: RenderAdmin
   fakePosts(({ filter }) => (filter?.includes(status) ? [listed] : []));
   await renderAdminApp('/posts', options);
   await postsListScreen.rowLink().first().click();
-  await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+  await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 }
 
 /** Records the hash of every `hashchange`, as a listener that routes on them hears them. */
@@ -302,7 +302,7 @@ describe('Post editor leave guard', () => {
   it('leaves a clean post silently and saves nothing', async () => {
     const saveApi = fakeEditablePost();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
 
     await editorScreen.backLink('post').click();
 
@@ -327,7 +327,7 @@ describe('Post editor leave guard', () => {
 
     await expect(editorScreen.leaveDialog()).toHaveCount(0);
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     expect(saveApi.requests.length).toBe(0);
   });
 
@@ -411,7 +411,7 @@ describe('Post editor leave guard', () => {
 
     await editorScreen.stayInEditor().click();
     await expect(editorScreen.leaveDialog()).toHaveCount(0);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
   });
 
   it('asks before leaving when the save on the way out never answers', async () => {
@@ -495,7 +495,7 @@ describe('Post editor leave guard', () => {
     await editorScreen.stayInEditor().click();
     await expect(editorScreen.leaveDialog()).toHaveCount(0);
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
 
     anchor.click();
     await expect.element(editorScreen.leaveDialog()).toBeVisible();
@@ -518,7 +518,7 @@ describe('Post editor leave guard', () => {
 
       await expect.poll(currentRoute).toBe(`/editor/post/${NEW_POST_ID}`);
       await expect(editorScreen.leaveDialog()).toHaveCount(0);
-      await expect.element(editorScreen.body()).toHaveTextContent('First words and then some');
+      await expect.element(editorScreen.body()).toMatchTextContent('First words and then some');
       // Nothing treated the swap as a leave, so no revision was cut for it.
       expect(updateApi.requests.every((r) => !r.url.includes('save_revision=true'))).toBe(true);
     },
@@ -559,14 +559,14 @@ describe('Post editor leave guard', () => {
     await editorScreen.stayInEditor().click();
 
     await expect.poll(currentRoute).toBe(`/editor/post/${NEW_POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('First words and then some');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words and then some');
   });
 
   it('arms the browser unload prompt while unsaved work exists', async () => {
     const { saveApi, resolveSave } = fakeDeferredSave();
     await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     expect(unsavedChangesGuarded()).toBe(false);
 
     await appendToBody(' and more');
@@ -585,7 +585,7 @@ describe('Post editor leave guard', () => {
     const { saveApi, resolveSave } = fakeDeferredSave();
     await renderAdminApp(`/editor/post/${POST_ID}`);
 
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     expect(unsavedChangesGuarded()).toBe(false);
 
     await userEvent.keyboard('{Meta>}s{/Meta}');
@@ -605,7 +605,7 @@ describe('Post editor leave guard on history pops', () => {
   it('saves a dirty draft before Back leaves, holding the editor URL until the save lands', async () => {
     const { saveApi, resolveSave } = fakeDeferredSave();
     await openByHashChange(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
     const dialogInsertions = watchLeaveDialog();
@@ -614,7 +614,7 @@ describe('Post editor leave guard on history pops', () => {
 
     await expect.poll(() => saveApi.requests.length).toBe(1);
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
 
     resolveSave();
 
@@ -628,7 +628,7 @@ describe('Post editor leave guard on history pops', () => {
     const saveApi = fakeEditablePost({ status: 'published', published_at: LOADED_AT });
     await openFromListRow('published', withFastAutosave());
     await appendToBody(' and more');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
     const hashChanges = watchHashChanges();
 
@@ -639,7 +639,7 @@ describe('Post editor leave guard on history pops', () => {
     await editorScreen.stayInEditor().click();
     await expect(editorScreen.leaveDialog()).toHaveCount(0);
     expect(currentRoute()).toBe(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     expect(hashChanges()).toEqual([]);
 
     window.history.back();
@@ -672,7 +672,7 @@ describe('Post editor leave guard on history pops', () => {
     await editorScreen.backLink('post').click();
     await expect(editorScreen.root()).toHaveCount(0);
     window.history.back();
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
 
@@ -721,13 +721,13 @@ describe('Post editor leave guard on history pops', () => {
     window.location.hash = `/editor/post/${OTHER_POST_ID}`;
 
     await expect.element(editorScreen.titleInput()).toHaveValue('Another post');
-    await expect.element(editorScreen.body()).toHaveTextContent('Other words');
+    await expect.element(editorScreen.body()).toMatchTextContent('Other words');
 
     window.history.back();
 
     await expect.poll(currentRoute).toBe(`/editor/post/${POST_ID}`);
     await expect.element(editorScreen.titleInput()).toHaveValue('Hello from React');
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
   });
 
   it('keeps a created post’s editor and unsaved text when a hash change reaches its URL again', async () => {
@@ -746,7 +746,7 @@ describe('Post editor leave guard on history pops', () => {
     // Only the created post's own editor puts its URL back without the slash.
     await expect.poll(currentRoute).toBe(`/editor/post/${NEW_POST_ID}`);
     expect(editor.isConnected).toBe(true);
-    await expect.element(editorScreen.body()).toHaveTextContent('First words and then some');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words and then some');
     await expect(editorScreen.leaveDialog()).toHaveCount(0);
   });
 
@@ -761,14 +761,14 @@ describe('Post editor leave guard on history pops', () => {
 
     window.location.hash = '/editor/post';
 
-    await expect.element(editorScreen.wordCount()).toHaveTextContent('0 words');
+    await expect.element(editorScreen.wordCount()).toMatchTextContent('0 words');
     expect(currentRoute()).toBe('/editor/post');
   });
 
   it('keeps where Back leaves for when the hash is written during the save on the way out', async () => {
     const { saveApi, failSave } = fakeDeferredSave();
     await openByHashChange(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
 
@@ -787,7 +787,7 @@ describe('Post editor leave guard on history pops', () => {
   it('keeps where Back leaves for when the editor URL is pushed again during the save on the way out', async () => {
     const { saveApi, failSave } = fakeDeferredSave();
     await openByHashChange(`/editor/post/${POST_ID}`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
 
@@ -805,7 +805,7 @@ describe('Post editor leave guard on history pops', () => {
   it('keeps a held exit when the URL drops its trailing slash during the save on the way out', async () => {
     const { saveApi, failSave } = fakeDeferredSave();
     await renderAdminApp(`/editor/post/${POST_ID}/`, withoutAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
 
@@ -823,7 +823,7 @@ describe('Post editor leave guard on history pops', () => {
   it('stays put when the URL only drops its trailing slash', async () => {
     const saveApi = fakeEditablePost({ status: 'published', published_at: LOADED_AT });
     await renderAdminApp(`/editor/post/${POST_ID}/`, withFastAutosave());
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
     await appendToBody(' and more');
     await expect.poll(unsavedChangesGuarded).toBe(true);
     const dialogInsertions = watchLeaveDialog();
@@ -831,7 +831,7 @@ describe('Post editor leave guard on history pops', () => {
     window.location.replace(`#/editor/post/${POST_ID}`);
 
     await expect.poll(currentRoute).toBe(`/editor/post/${POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('Hello from React and more');
+    await expect.element(editorScreen.body()).toMatchTextContent('Hello from React and more');
     // A real exit afterwards is still held, and is the first to ask.
     window.history.back();
     await expect.element(editorScreen.leaveDialog()).toBeVisible();
@@ -859,6 +859,6 @@ describe('Post editor leave guard on history pops', () => {
     await editorScreen.stayInEditor().click();
     await expect(editorScreen.leaveDialog()).toHaveCount(0);
     expect(currentRoute()).toBe(`/editor/post/${NEW_POST_ID}`);
-    await expect.element(editorScreen.body()).toHaveTextContent('First words and then some');
+    await expect.element(editorScreen.body()).toMatchTextContent('First words and then some');
   });
 });

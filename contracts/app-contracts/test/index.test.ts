@@ -34,6 +34,7 @@ describe('the root entry point', () => {
       'APP_ID_MAX_LENGTH',
       'APP_PERMISSION_KEYS',
       'APP_ROUTES',
+      'APP_SCOPES',
       'ARGUMENT_MESSAGES',
       'BRIDGE_ERROR_CODES',
       'CONNECT_MESSAGE_TYPE',

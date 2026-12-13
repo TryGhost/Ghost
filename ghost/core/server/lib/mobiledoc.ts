@@ -3,7 +3,9 @@ import { CardFactory } from '@tryghost/kg-card-factory';
 import { cards as defaultCards } from '@tryghost/kg-default-cards';
 import * as imageTransform from '@tryghost/image-transform';
 import config from '../../shared/config';
-import adapterManager from '../services/adapter-manager';
+import { getAdapterManager } from '../../legacy-registry/adapter-manager';
+
+const adapterManager = getAdapterManager();
 
 let cards: ReturnType<CardFactory['createCard']>[] | null = null;
 

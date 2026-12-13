@@ -181,7 +181,7 @@ describe('Publish flow', () => {
     await expect.element(publishScreen.confirm()).toBeInTheDocument();
     await expect
       .element(publishScreen.confirmButton())
-      .toHaveTextContent('Publish & send, right now');
+      .toMatchTextContent('Publish & send, right now');
 
     await publishScreen.confirmButton().click();
 
@@ -194,10 +194,10 @@ describe('Publish flow', () => {
       id: POST_ID,
       type: 'post',
     });
-    await expect.element(publishScreen.complete()).toHaveTextContent('Boom. It’s out there.');
+    await expect.element(publishScreen.complete()).toMatchTextContent('Boom. It’s out there.');
     await expect
       .element(publishScreen.complete())
-      .toHaveTextContent('That’s 42 posts published, keep going!');
+      .toMatchTextContent('That’s 42 posts published, keep going!');
     expect(onCompleted).toHaveBeenCalledTimes(1);
     expect(onCompleted).toHaveBeenCalledWith({
       postId: POST_ID,
@@ -231,7 +231,7 @@ describe('Publish flow', () => {
 
     // The save has landed, but the send keeps its running state for the hand-off.
     await expect.poll(() => dispatch.mock.calls.length).toBe(1);
-    await expect.element(publishScreen.confirmButton()).toHaveTextContent('Publishing & sending');
+    await expect.element(publishScreen.confirmButton()).toMatchTextContent('Publishing & sending');
     await expect.element(publishScreen.confirmButton()).toBeDisabled();
     expect(onCompleted).not.toHaveBeenCalled();
 
@@ -303,7 +303,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirmButton())
-      .toHaveTextContent('Publish post, right now');
+      .toMatchTextContent('Publish post, right now');
     await publishScreen.confirmButton().click();
 
     await expect.element(publishScreen.complete()).toBeInTheDocument();
@@ -314,10 +314,12 @@ describe('Publish flow', () => {
     fakeEmailPreview(150 * 1024);
     await renderPublishFlow({ post: draft({ updatedAt: '2026-09-02T09:00:00.000Z' }) });
 
-    await expect.element(publishScreen.emailSizeWarning()).toHaveTextContent('This email is 150kB');
     await expect
       .element(publishScreen.emailSizeWarning())
-      .toHaveTextContent(
+      .toMatchTextContent('This email is 150kB');
+    await expect
+      .element(publishScreen.emailSizeWarning())
+      .toMatchTextContent(
         'Email newsletters may get clipped in the inbox behind a “View entire message” link when they’re over 100kB.',
       );
 
@@ -412,7 +414,7 @@ describe('Publish flow', () => {
       const labels = document.querySelectorAll(`label[for="${id}"]`);
 
       expect(labels).toHaveLength(1);
-      expect(labels[0]).toHaveTextContent(name);
+      expect(labels[0]).toMatchTextContent(name);
 
       return id;
     };
@@ -440,7 +442,7 @@ describe('Publish flow', () => {
       await publishScreen.scheduleDate().click();
 
       const selected = page.getByRole('gridcell', { selected: true });
-      await expect.element(selected).toHaveTextContent(day);
+      await expect.element(selected).toMatchTextContent(day);
 
       // Committing the day the calendar highlights must not move the date.
       await selected.click();
@@ -609,7 +611,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirm())
-      .toHaveTextContent('and will not be published on your site.');
+      .toMatchTextContent('and will not be published on your site.');
     await publishScreen.confirmButton().click();
 
     await expect.element(publishScreen.complete()).toBeInTheDocument();
@@ -630,7 +632,7 @@ describe('Publish flow', () => {
     await expect.element(publishScreen.continueButton()).toBeDisabled();
     await expect
       .element(publishScreen.options())
-      .toHaveTextContent('Choose at least one recipient to send this email.');
+      .toMatchTextContent('Choose at least one recipient to send this email.');
     publishScreen
       .continueButton()
       .element()
@@ -646,12 +648,12 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.options())
-      .toHaveTextContent('No recipients are selected, so this post will be published without');
+      .toMatchTextContent('No recipients are selected, so this post will be published without');
     await publishScreen.continueButton().click();
 
     await expect
       .element(publishScreen.confirm())
-      .toHaveTextContent('It won’t be sent as a newsletter, because no recipients are selected.');
+      .toMatchTextContent('It won’t be sent as a newsletter, because no recipients are selected.');
     await publishScreen.confirmButton().click();
 
     await expect.poll(() => dispatch.mock.calls.length).toBe(1);
@@ -1131,7 +1133,7 @@ describe('Publish flow', () => {
     await expect.element(picker.getByRole('button', { name: 'Remove Staff' })).toBeVisible();
     const activeId = search.element().getAttribute('aria-activedescendant');
     expect(activeId).toBeTruthy();
-    expect(document.getElementById(activeId ?? '')).toHaveTextContent('Staff');
+    expect(document.getElementById(activeId ?? '')).toMatchTextContent('Staff');
     await userEvent.keyboard('{Escape}');
     await expect(page.getByRole('listbox')).toHaveCount(0);
     await expect.element(search).toHaveAttribute('aria-expanded', 'false');
@@ -1152,7 +1154,7 @@ describe('Publish flow', () => {
   it('gates the flow behind the TK reminder', async () => {
     await renderPublishFlow({ tkCount: 2 });
 
-    await expect.element(publishScreen.tkReminder()).toHaveTextContent('2 TK reminders');
+    await expect.element(publishScreen.tkReminder()).toMatchTextContent('2 TK reminders');
     await page.getByRole('button', { name: 'Continue to publish' }).click();
 
     await expect.element(publishScreen.options()).toBeInTheDocument();
@@ -1177,7 +1179,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.publicPreviewWarning())
-      .toHaveTextContent('Public preview has no effect');
+      .toMatchTextContent('Public preview has no effect');
   });
 
   it('keeps the user on confirm when re-auth interrupts the publish', async () => {
@@ -1189,7 +1191,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('Your session was restored. Confirm again to publish.');
+      .toMatchTextContent('Your session was restored. Confirm again to publish.');
     // Nothing failed, so it is a note rather than an alert.
     await expect.element(publishScreen.confirmError()).toHaveAttribute('role', 'status');
     await expect.element(publishScreen.confirm()).toBeInTheDocument();
@@ -1250,7 +1252,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('Someone else has edited this post');
+      .toMatchTextContent('Someone else has edited this post');
   });
 
   it('recovers when the publish dispatcher rejects unexpectedly', async () => {
@@ -1260,7 +1262,9 @@ describe('Publish flow', () => {
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
 
-    await expect.element(publishScreen.confirmError()).toHaveTextContent('The save engine stopped');
+    await expect
+      .element(publishScreen.confirmError())
+      .toMatchTextContent('The save engine stopped');
     await expect
       .poll(() => publishScreen.confirmButton().element().hasAttribute('disabled'))
       .toBe(false);
@@ -1275,7 +1279,7 @@ describe('Publish flow', () => {
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
 
-    await expect.element(publishScreen.confirmError()).toHaveTextContent('Your plan is full');
+    await expect.element(publishScreen.confirmError()).toMatchTextContent('Your plan is full');
     await expect
       .element(publishScreen.confirmError().getByRole('link', { name: 'please upgrade' }))
       .toBeInTheDocument();
@@ -1294,7 +1298,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.options())
-      .toHaveTextContent('You have reached your member limit');
+      .toMatchTextContent('You have reached your member limit');
     await expect
       .element(publishScreen.options().getByRole('link', { name: 'please upgrade' }))
       .toBeInTheDocument();
@@ -1343,7 +1347,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.limitsError())
-      .toHaveTextContent('Couldn’t check email limits. Network request failed');
+      .toMatchTextContent('Couldn’t check email limits. Network request failed');
     await expect.element(publishScreen.continueButton()).toBeDisabled();
     await publishScreen.limitsError().getByRole('button', { name: 'Try again' }).click();
 
@@ -1352,7 +1356,7 @@ describe('Publish flow', () => {
       .toBe(false);
     await expect
       .element(publishScreen.setting('publish-type'))
-      .toHaveTextContent('Publish and email');
+      .toMatchTextContent('Publish and email');
   });
 
   it('blocks on an unreadable limit and retries it safely', async () => {
@@ -1365,7 +1369,7 @@ describe('Publish flow', () => {
       limits: { refreshSettings },
     });
 
-    await expect.element(publishScreen.limitsError()).toHaveTextContent('Settings are offline');
+    await expect.element(publishScreen.limitsError()).toMatchTextContent('Settings are offline');
     await expect.element(publishScreen.continueButton()).toBeDisabled();
     await publishScreen.limitsError().getByRole('button', { name: 'Try again' }).click();
     await expect
@@ -1428,7 +1432,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('Validation failed: Title cannot be longer than 255');
+      .toMatchTextContent('Validation failed: Title cannot be longer than 255');
     await expect.element(publishScreen.confirm()).toBeInTheDocument();
   });
 
@@ -1441,7 +1445,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('can no longer be published from here');
+      .toMatchTextContent('can no longer be published from here');
   });
 
   it('says a superseded command is no longer publishable', async () => {
@@ -1453,7 +1457,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.confirmError())
-      .toHaveTextContent('can no longer be published from here');
+      .toMatchTextContent('can no longer be published from here');
   });
 
   it.each([false, undefined])('hides retry for API eligibility %s', async (retryable) => {
@@ -1471,7 +1475,7 @@ describe('Publish flow', () => {
       ],
     });
     await renderPublishFlow({ post: failedSend() });
-    await expect.element(publishScreen.emailError()).toHaveTextContent('Sending failed');
+    await expect.element(publishScreen.emailError()).toMatchTextContent('Sending failed');
     await expect.poll(() => statusApi.requests.length).toBe(1);
     await expect.element(publishScreen.retryEmailButton()).not.toBeInTheDocument();
   });
@@ -1511,18 +1515,20 @@ describe('Publish flow', () => {
       }),
     });
     await expect.poll(() => statusApi.requests.length).toBe(1);
-    await expect.element(publishScreen.emailError()).toHaveTextContent('Sending failed');
+    await expect.element(publishScreen.emailError()).toMatchTextContent('Sending failed');
     await expect.element(publishScreen.retryEmailButton()).not.toBeInTheDocument();
     await expect
       .element(publishScreen.emailError())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'Could not check whether this email can be retried. Please try checking again.',
       );
 
     statusAvailable = true;
     await publishScreen.checkRetryAvailability().click();
 
-    await expect.element(publishScreen.retryEmailButton()).toHaveTextContent('Retry sending email');
+    await expect
+      .element(publishScreen.retryEmailButton())
+      .toMatchTextContent('Retry sending email');
     await expect(publishScreen.checkRetryAvailability()).toHaveCount(0);
   });
 
@@ -1533,12 +1539,12 @@ describe('Publish flow', () => {
     });
     const { onCompleted } = await renderPublishFlow({ post: failedSend() });
 
-    await expect.element(publishScreen.emailError()).toHaveTextContent('Sending failed');
+    await expect.element(publishScreen.emailError()).toMatchTextContent('Sending failed');
     await publishScreen.retryEmailButton().click();
 
     // The retry has been accepted, but the button keeps its running state for the hand-off.
     await expect.poll(() => retryApi.requests.length).toBe(1);
-    await expect.element(publishScreen.retryEmailButton()).toHaveTextContent('Sending');
+    await expect.element(publishScreen.retryEmailButton()).toMatchTextContent('Sending');
     await expect.element(publishScreen.retryEmailButton()).toBeDisabled();
     expect(onCompleted).not.toHaveBeenCalled();
 
@@ -1568,7 +1574,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.retryEmailButton())
-      .toHaveTextContent('Send remaining emails');
+      .toMatchTextContent('Send remaining emails');
   });
 
   it('refreshes retry eligibility when Core rejects the retry', async () => {
@@ -1605,7 +1611,7 @@ describe('Publish flow', () => {
     // Core's reason, not the transport's "Something went wrong while loading emails".
     await expect
       .element(publishScreen.retryError())
-      .toHaveTextContent('Delivery outcome is unknown');
+      .toMatchTextContent('Delivery outcome is unknown');
   });
 
   it('links the upgrade phrase when a host limit refuses the retry', async () => {
@@ -1628,7 +1634,7 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.retryError())
-      .toHaveTextContent('Your plan is over its email limit');
+      .toMatchTextContent('Your plan is over its email limit');
     await expect
       .element(publishScreen.retryError().getByRole('link', { name: 'please upgrade' }))
       .toBeInTheDocument();
@@ -1641,7 +1647,7 @@ describe('Publish flow', () => {
       showCompletion: false,
     });
 
-    await expect.element(publishScreen.emailError()).toHaveTextContent('Sending failed');
+    await expect.element(publishScreen.emailError()).toMatchTextContent('Sending failed');
     await publishScreen.retryEmailButton().click();
 
     await expect.poll(() => onCompleted.mock.calls.length).toBe(1);
@@ -1676,12 +1682,12 @@ describe('Publish flow', () => {
     });
     await renderPublishFlow({ post: failedSend() });
 
-    await expect.element(publishScreen.emailError()).toHaveTextContent('Sending failed');
+    await expect.element(publishScreen.emailError()).toMatchTextContent('Sending failed');
     await publishScreen.retryEmailButton().click();
 
     await expect
       .element(publishScreen.emailError().getByRole('alert'))
-      .toHaveTextContent('Your session expired. Try again to sign in.');
+      .toMatchTextContent('Your session expired. Try again to sign in.');
     expect(retryApi.requests).toHaveLength(1);
     expect(window.location.pathname).toBe(pathname);
   });
@@ -1698,7 +1704,7 @@ describe('Publish flow', () => {
     });
     await renderPublishFlow({ post: failedSend(), requestReauth });
 
-    await expect.element(publishScreen.emailError()).toHaveTextContent('Sending failed');
+    await expect.element(publishScreen.emailError()).toMatchTextContent('Sending failed');
     await publishScreen.retryEmailButton().click();
 
     await expect.element(publishScreen.complete()).toBeVisible();
@@ -1726,7 +1732,7 @@ describe('Publish flow', () => {
     // resolved - off the cached user, without a second read.
     await expect
       .element(publishScreen.confirmButton())
-      .toHaveTextContent('Publish & send, right now');
+      .toMatchTextContent('Publish & send, right now');
     expect(signedIn.requests).toHaveLength(1);
     expect(expired.requests).toHaveLength(0);
   });
@@ -1741,8 +1747,10 @@ describe('Publish flow', () => {
     await publishScreen.confirmButton().click();
 
     // An unreadable count is not a count of zero.
-    await expect.element(publishScreen.complete()).toHaveTextContent('was sent to all subscribers');
-    await expect.element(publishScreen.complete()).not.toHaveTextContent('0 subscribers');
+    await expect
+      .element(publishScreen.complete())
+      .toMatchTextContent('was sent to all subscribers');
+    await expect.element(publishScreen.complete()).not.toMatchTextContent('0 subscribers');
     expect(onCompleted).toHaveBeenCalledTimes(1);
   });
 
@@ -1804,8 +1812,8 @@ describe('Publish flow', () => {
 
     await expect
       .element(publishScreen.emailError())
-      .toHaveTextContent('Your post has been created but the email failed to send.');
-    await expect.element(publishScreen.emailError()).not.toHaveTextContent('has been published');
+      .toMatchTextContent('Your post has been created but the email failed to send.');
+    await expect.element(publishScreen.emailError()).not.toMatchTextContent('has been published');
   });
 
   it('takes a draft with a failed historic email through the normal publish dispatch', async () => {
@@ -1849,10 +1857,10 @@ describe('Publish flow', () => {
 
       await expect
         .element(publishScreen.alreadySent())
-        .toHaveTextContent('Already sent to 12 subscribers');
-      await expect.element(publishScreen.alreadySent()).not.toHaveTextContent('free');
-      await expect.element(publishScreen.alreadySent()).not.toHaveTextContent('specific');
-      await expect.element(publishScreen.alreadySent()).not.toHaveTextContent('none');
+        .toMatchTextContent('Already sent to 12 subscribers');
+      await expect.element(publishScreen.alreadySent()).not.toMatchTextContent('free');
+      await expect.element(publishScreen.alreadySent()).not.toMatchTextContent('specific');
+      await expect.element(publishScreen.alreadySent()).not.toMatchTextContent('none');
     },
   );
 });
@@ -1891,8 +1899,8 @@ describe('Update flow', () => {
     await expect.poll(() => countApi.requests.length).toBeGreaterThan(0);
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('published and sent to subscribers');
-    await expect.element(publishScreen.updateFlow()).not.toHaveTextContent('0 subscribers');
+      .toMatchTextContent('published and sent to subscribers');
+    await expect.element(publishScreen.updateFlow()).not.toMatchTextContent('0 subscribers');
     expect(window.location.pathname).toBe(pathname);
   });
 
@@ -1918,7 +1926,7 @@ describe('Update flow', () => {
     // The on-screen heading is aria-hidden, so a role query would find only the dialog's title.
     expect(
       publishScreen.updateFlow().element().querySelector('h2[aria-hidden="true"]'),
-    ).toHaveTextContent(heading);
+    ).toMatchTextContent(heading);
   });
 
   it('reverts a published post to a draft', async () => {
@@ -1938,7 +1946,7 @@ describe('Update flow', () => {
       </InAppProviders>,
     );
 
-    await expect.element(publishScreen.updateFlowTitle()).toHaveTextContent('has been published');
+    await expect.element(publishScreen.updateFlowTitle()).toMatchTextContent('has been published');
     await publishScreen.revertToDraft().click();
 
     expect(dispatch).toHaveBeenCalledWith({ kind: 'revert' });
@@ -1992,7 +2000,7 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlow().getByRole('alert'))
-      .toHaveTextContent('The revert stopped');
+      .toMatchTextContent('The revert stopped');
     await expect
       .poll(() => publishScreen.revertToDraft().element().hasAttribute('disabled'))
       .toBe(false);
@@ -2103,7 +2111,7 @@ describe('Update flow', () => {
         }),
       ),
     );
-    await expect.element(publishScreen.updateFlowTitle()).toHaveTextContent('scheduled');
+    await expect.element(publishScreen.updateFlowTitle()).toMatchTextContent('scheduled');
 
     finishDispatch(saved('draft'));
     await new Promise<void>((resolve) => {
@@ -2139,13 +2147,13 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlowPreviousEmail())
-      .toHaveTextContent('previously emailed to 12 subscribers of Retired Weekly');
+      .toMatchTextContent('previously emailed to 12 subscribers of Retired Weekly');
     await expect
       .element(publishScreen.updateFlowPreviousEmail())
-      .toHaveTextContent('on 1 Sep 2026 at 09:00');
+      .toMatchTextContent('on 1 Sep 2026 at 09:00');
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('published on your site');
+      .toMatchTextContent('published on your site');
   });
 
   it('describes the audience for a scheduled email that has not been sent yet', async () => {
@@ -2170,7 +2178,7 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('published and sent to 20 subscribers');
+      .toMatchTextContent('published and sent to 20 subscribers');
   });
 
   it('does not claim a scheduled email-only post will be published', async () => {
@@ -2196,10 +2204,10 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('will be sent to 20 subscribers');
+      .toMatchTextContent('will be sent to 20 subscribers');
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .not.toHaveTextContent('published and sent');
+      .not.toMatchTextContent('published and sent');
   });
 
   it('does not count the current default newsletter for a missing persisted newsletter', async () => {
@@ -2225,10 +2233,10 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('published and sent to subscribers of Retired Weekly');
+      .toMatchTextContent('published and sent to subscribers of Retired Weekly');
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .not.toHaveTextContent('20 subscribers');
+      .not.toMatchTextContent('20 subscribers');
   });
 
   it('does not replace a missing persisted segment with the current site default', async () => {
@@ -2253,10 +2261,10 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('published and sent to subscribers');
+      .toMatchTextContent('published and sent to subscribers');
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .not.toHaveTextContent('20 subscribers');
+      .not.toMatchTextContent('20 subscribers');
   });
 
   it('does not claim that a failed published email was sent', async () => {
@@ -2286,6 +2294,6 @@ describe('Update flow', () => {
 
     await expect
       .element(publishScreen.updateFlowConfirmation())
-      .toHaveTextContent('published on your site');
+      .toMatchTextContent('published on your site');
   });
 });

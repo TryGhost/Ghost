@@ -5,8 +5,8 @@ const permissionsService = require('../../auth/permissions');
 const auth = require('../../auth');
 const { restrictAdminApiQueryOptions } = require('./utils/api-filter-utils');
 const usersService = require('../../services/users').default;
+const { users } = require('./utils/serializers/output/schemas/api-contracts/admin');
 
-const ALLOWED_INCLUDES = ['count.posts', 'permissions', 'roles', 'roles.permissions'];
 const UNSAFE_ATTRS = ['status', 'roles'];
 
 // Chosen once at load, as in auth/authenticate.ts
@@ -139,7 +139,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: users.INCLUDES,
         },
       },
     },
@@ -158,7 +158,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: users.INCLUDES,
         },
       },
     },
@@ -183,7 +183,7 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: ALLOWED_INCLUDES,
+          values: users.INCLUDES,
         },
         id: {
           required: true,

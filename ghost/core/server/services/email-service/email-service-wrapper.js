@@ -49,9 +49,9 @@ class EmailServiceWrapper {
     const db = require('../../data/db');
     const sentry = require('../../../shared/sentry');
     const membersRepository = membersService.api.members;
-    const limitService = require('../../../composition/limits').getLimitService();
+    const limitService = require('../../../legacy-registry/limits').getLimitService();
     const labs = require('../../../shared/labs');
-    const senderPolicy = require('../../../composition/mail').getSenderPolicy();
+    const senderPolicy = require('../../../legacy-registry/mail').getSenderPolicy();
     const i18nLib = require('@tryghost/i18n').default;
     const lexicalLib = require('../../lib/lexical');
     const urlUtils = require('../../../shared/url-utils').default;

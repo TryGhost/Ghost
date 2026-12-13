@@ -54,10 +54,10 @@ describe('Automations list', () => {
     await expect.element(automationsScreen.columnHeader('Total runs')).toBeVisible();
     await expect.element(automationsScreen.columnHeader('In progress')).toBeVisible();
     const row = automationsScreen.rows();
-    await expect.element(row).toHaveTextContent('Greet new free members.');
-    await expect.element(row).toHaveTextContent('1,432');
-    await expect.element(row).toHaveTextContent('118');
-    await expect.element(row).toHaveTextContent('Live');
+    await expect.element(row).toMatchTextContent('Greet new free members.');
+    await expect.element(row).toMatchTextContent('1,432');
+    await expect.element(row).toMatchTextContent('118');
+    await expect.element(row).toMatchTextContent('Live');
     // Stripe is disconnected in the default boot, which hides the paid welcome flow.
     await expect(automationsScreen.rows()).toHaveCount(1);
   });
@@ -97,7 +97,7 @@ describe('Automations list', () => {
     });
     const filter = () => page.getByRole('combobox', { name: 'Automations to show' });
 
-    await expect.element(filter()).toHaveTextContent('Active automations');
+    await expect.element(filter()).toMatchTextContent('Active automations');
     await expect(automationsScreen.rows()).toHaveCount(2);
     await expect.element(automationsScreen.link('Live flow')).toBeVisible();
     await expect.element(automationsScreen.link('Off flow')).toBeVisible();

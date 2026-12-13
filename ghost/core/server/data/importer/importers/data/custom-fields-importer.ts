@@ -106,7 +106,7 @@ export class CustomFieldsImporter {
     const maxNameLength = schema.members_metafields.name.maxlength;
     const stored = await definitions.browse(
       { namespace: CUSTOM_NAMESPACE, filter: f.in('status', Object.values(FIELD_STATUS)) },
-      { kind: 'internal' },
+      metafields.GHOST,
       transacting,
     );
     const keys = new Set<string>(stored.map(({ key }) => key));
@@ -133,6 +133,7 @@ export class CustomFieldsImporter {
       let added: Definition;
       try {
         [added] = await definitions.add(
+          metafields.GHOST,
           context,
           CUSTOM_NAMESPACE,
           [
@@ -163,6 +164,7 @@ export class CustomFieldsImporter {
         field.status === FIELD_STATUS.archived
           ? (
               await definitions.edit(
+                metafields.GHOST,
                 context,
                 CUSTOM_NAMESPACE,
                 added.key,

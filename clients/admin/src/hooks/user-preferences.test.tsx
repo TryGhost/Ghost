@@ -104,6 +104,7 @@ async function setupQuery(
 async function setupEdit(
   server: SetupServer,
   wrapper: TestWrapperComponent,
+  queryClient: QueryClient,
   initialUser: Partial<User> = {},
 ) {
   // Mock both the GET endpoint (for reading preferences) and PUT endpoint (for edits)
@@ -143,6 +144,9 @@ async function setupEdit(
 
   // Render the mutation hook (ready to call mutateAsync in tests)
   const mutationResult = renderHook(() => useEditUserPreferences(), { wrapper });
+  // Mounting it refetches the current user because this fixture has staleTime: 0.
+  // Finish that initial read before a save can replace the cached preferences.
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
   return {
     query: queryResult.result,
@@ -172,8 +176,8 @@ const editTest = baseTest.extend<{
 }>({
   ...serverFixture,
   ...queryClientFixtures,
-  setup: async ({ server, wrapper }, provide) => {
-    await provide((initialUser) => setupEdit(server, wrapper, initialUser));
+  setup: async ({ server, wrapper, queryClient }, provide) => {
+    await provide((initialUser) => setupEdit(server, wrapper, queryClient, initialUser));
   },
 });
 

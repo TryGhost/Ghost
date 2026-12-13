@@ -3,6 +3,7 @@ const errors = require('@tryghost/errors');
 const logging = require('@tryghost/logging');
 const tpl = require('@tryghost/tpl');
 const DomainEvents = require('@tryghost/domain-events');
+const { GHOST } = require('../../../members-metafields');
 const {
   SubscriptionActivatedEvent,
   MemberCreatedEvent,
@@ -1243,7 +1244,7 @@ module.exports = class MemberRepository {
       // Read as Ghost itself, as what it finds is what the site's webhooks are sent.
       const previousMetafields = await this._metafieldValues.getValuesFor(
         member.id,
-        { kind: 'internal' },
+        GHOST,
         transacting,
       );
       // require: false so concurrent deletes don't throw "No Rows Deleted"
@@ -2281,6 +2282,13 @@ module.exports = class MemberRepository {
     );
   }
 
+  /**
+   * Changes a member's subscription: its price, or whether it cancels at the end of its period.
+   *
+   * @returns {Promise<import('../../../stripe/stripe-api').PendingPayment | null>} The payment a change
+   * of price waits on, such as one the member's bank asks them to authenticate, or null when there's
+   * none and the change is made.
+   */
   async updateSubscription(data, options) {
     const sharedOptions = {
       transacting: options ? options.transacting : null,
@@ -2326,6 +2334,7 @@ module.exports = class MemberRepository {
     }
 
     let updatedSubscription;
+    let pendingPayment = null;
     if (data.subscription.price) {
       const subscription = await this._stripeAPIService.getSubscription(
         data.subscription.subscription_id,
@@ -2334,20 +2343,27 @@ module.exports = class MemberRepository {
       const subscriptionItem = subscription.items.data[0];
 
       if (data.subscription.price !== subscriptionItem.price.id) {
-        updatedSubscription = await this._stripeAPIService.updateSubscriptionItemPrice(
+        // Only a member changes price here, so they're there to authenticate the payment: the
+        // change waits on it rather than leaving the subscription past due.
+        const removeDiscount = Boolean(subscription.discount);
+        const change = await this._stripeAPIService.changeSubscriptionPrice(
           subscription.id,
           subscriptionItem.id,
           data.subscription.price,
+          {
+            endTrial: subscriptionModel.get('status') === SUBSCRIPTION_STATUS_TRIALING,
+            removeDiscount,
+          },
         );
+        pendingPayment = change.pendingPayment;
+        updatedSubscription = change.subscription;
         // The discount is removed after the change of price rather than in the same update, so
         // Stripe's prorated charge for the rest of the current period on the new price still has
-        // the discount applied. In the same update, Stripe charges that time at the full new price.
-        updatedSubscription = await this._stripeAPIService.removeCouponFromSubscription(
-          subscription.id,
-        );
-
-        if (subscriptionModel.get('status') === SUBSCRIPTION_STATUS_TRIALING) {
-          updatedSubscription = await this._stripeAPIService.cancelSubscriptionTrial(
+        // the discount applied. A change waiting on its payment keeps the discount until it's
+        // paid, when Stripe reports the change and Ghost removes it (see
+        // `PLAN_CHANGE_DISCOUNT_MARKER`), so a member who doesn't complete the payment keeps it.
+        if (removeDiscount && !pendingPayment) {
+          updatedSubscription = await this._stripeAPIService.removePlanChangeDiscount(
             subscription.id,
           );
         }
@@ -2384,6 +2400,8 @@ module.exports = class MemberRepository {
         options,
       );
     }
+
+    return pendingPayment;
   }
 
   /**

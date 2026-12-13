@@ -8,7 +8,7 @@ const configUtils = require('../utils/config-utils');
 const models = require('../../core/server/models');
 const db = require('../../core/server/data/db');
 const { AdminAPITestAgent } = require('../utils/agents');
-const adapterManager = require('../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../core/legacy-registry/adapter-manager').getAdapterManager();
 // Retain the same root and frontend consumer that boot and authentication use.
 const internalKeysRoot = require('../../core/server/services/internal-keys')
   .default as typeof import('../../core/server/services/internal-keys').default;

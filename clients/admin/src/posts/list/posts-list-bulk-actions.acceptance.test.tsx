@@ -116,7 +116,7 @@ describe('Posts list bulk actions', () => {
       await postsListScreen.confirmButton('Unpublish').click();
 
       await expect(postsListScreen.listItems()).toHaveCount(1);
-      await expect.element(postsListScreen.listItems().first()).toHaveTextContent('Live two');
+      await expect.element(postsListScreen.listItems().first()).toMatchTextContent('Live two');
     });
 
     /**
@@ -144,7 +144,9 @@ describe('Posts list bulk actions', () => {
       await postsListScreen.confirmButton('Unpublish').click();
 
       await expect(postsListScreen.listItems()).toHaveCount(1);
-      await expect.element(postsListScreen.listItems().first()).toHaveTextContent('Existing draft');
+      await expect
+        .element(postsListScreen.listItems().first())
+        .toMatchTextContent('Existing draft');
     });
 
     // The rule with the worst failure mode: an edit must never remove rows
@@ -165,7 +167,7 @@ describe('Posts list bulk actions', () => {
       await postsListScreen.confirmButton('Unpublish').click();
 
       await expect(postsListScreen.listItems()).toHaveCount(1);
-      await expect.element(postsListScreen.listItems().first()).toHaveTextContent('Untouched');
+      await expect.element(postsListScreen.listItems().first()).toMatchTextContent('Untouched');
     });
   });
 
@@ -287,9 +289,15 @@ describe('Posts list bulk actions', () => {
       await postsListScreen.contextMenuItem('Add a tag').click();
       await postsListScreen.tagSearchInput().fill('C++');
 
-      await expect.poll(() => tags.lastRequest?.filter).toContain("tags.name:~'C++'");
+      // The picker searches for names containing the term and for names starting with it.
+      const searches = () => tags.requests.filter((request) => request.filter?.includes("'C++'"));
+      await expect
+        .poll(() => searches().map((request) => request.filter))
+        .toEqual(expect.arrayContaining(["tags.name:~'C++'", "tags.name:~^'C++'"]));
       // An empty include makes the real API refuse the search with withRelated.
-      expect(new URL(tags.lastRequest!.url).searchParams.get('include')).not.toBe('');
+      for (const request of searches()) {
+        expect(new URL(request.url).searchParams.get('include')).not.toBe('');
+      }
       await expect.element(postsListScreen.tagOption('C++')).toBeVisible();
       await expect(postsListScreen.tagOption(/Create/)).toHaveCount(0);
     });

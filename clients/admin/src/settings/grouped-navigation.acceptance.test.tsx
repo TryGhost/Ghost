@@ -103,7 +103,7 @@ describe('Settings grouped navigation', () => {
     await expect.poll(unsavedChangesGuarded).toBe(true);
     await settingsScreen.groupHeader('Site').click();
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await settingsScreen.confirmationAction('Stay').click();
     await expect(settingsScreen.confirmationModal()).toHaveCount(0);
     await expect.poll(currentRoute).toBe('/settings');
@@ -153,7 +153,7 @@ describe('Settings grouped navigation', () => {
     await modal.getByRole('button', { name: 'Actions' }).click();
     await settingsScreen.menuItem('View user activity').click();
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await settingsScreen.confirmationAction('Stay').click();
     await expect.poll(currentRoute).toBe(`/settings/staff/${currentUser.slug}`);
     await expect.element(settingsScreen.titleInput()).toHaveValue('New Site Title');

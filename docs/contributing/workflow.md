@@ -60,8 +60,11 @@ pnpm check
 `pnpm check` runs `pnpm format:check`, `pnpm lint`, and then `pnpm test`. It does
 not include app acceptance suites or the browser E2E suite, so run them separately
 when the affected area requires it. CI uses the Nx affected graph and path
-filters to select the relevant lint, unit, integration, acceptance, build, and
-browser-test jobs for a pull request.
+filters to select the relevant lint, unit, integration, acceptance and build
+jobs for a pull request. The browser E2E suite runs daily against `main`, and
+on a pull request only for the changes listed in the
+[workflows README](../../.github/workflows/README.md#e2e-tests) or with the
+`e2e-tests` label.
 
 ## Formatting
 

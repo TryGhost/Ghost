@@ -7,8 +7,12 @@ export interface GiftPurchaseConfirmationData {
   siteIconUrl: string | null;
   siteDomain: string;
   accentColor: string | undefined;
+  /** The accent colour for the delivery details link, never empty. */
+  buttonColor?: string;
   toEmail: string;
   gift: {
+    /** The buyer's private delivery details link, for scheduled gifts. */
+    manageUrl?: string | null;
     tierName: string;
     duration: number;
     isMonthly: boolean;
@@ -39,15 +43,22 @@ function renderIntro(data: GiftPurchaseConfirmationData, t: Translate): string {
       recipientEmail: gift.recipientEmail,
       deliveryDate: gift.deliveryDate,
     };
-    return gift.isMonthly
+    const sending = gift.isMonthly
       ? t(
-          'Thank you for your support. Your gift — a {duration}-month {tierName} membership to {siteTitle} — will be sent to {recipientEmail} on {deliveryDate}. You can also share the link below yourself.',
+          'Thank you for your support. Your gift — a {duration}-month {tierName} membership to {siteTitle} — will be sent to {recipientEmail} on {deliveryDate}.',
           scheduled,
         )
       : t(
-          'Thank you for your support. Your gift — a {duration}-year {tierName} membership to {siteTitle} — will be sent to {recipientEmail} on {deliveryDate}. You can also share the link below yourself.',
+          'Thank you for your support. Your gift — a {duration}-year {tierName} membership to {siteTitle} — will be sent to {recipientEmail} on {deliveryDate}.',
           scheduled,
         );
+    const change = gift.manageUrl
+      ? ` ${t('Wrong email or date?')} ${t('Change delivery details')}: ${gift.manageUrl}`
+      : '';
+
+    return `${sending}${change}
+
+${t('You can also share the link below yourself.')}`;
   }
 
   if (gift.recipientEmail) {

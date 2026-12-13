@@ -8,6 +8,11 @@ export const appsScreen = {
   rows: () => page.getByTestId(sel.appsListRow),
   row: (name: string) => page.getByTestId(sel.appsListRow).filter({ hasText: name }),
   emptyState: () => page.getByText(sel.emptyStateText),
+  browsePage: () => page.getByTestId(sel.appsBrowsePage),
+  browseEmptyState: () => page.getByText(sel.browseEmptyStateText),
+  browseAppsLink: () => page.getByRole('link', { name: sel.browseAppsLink, exact: true }),
+  browseBreadcrumb: () =>
+    page.getByTestId(sel.appsBrowsePage).getByRole('link', { name: sel.appsBreadcrumbLink }),
 
   installDialog: () => page.getByTestId(sel.appInstallDialog),
   notAllowedDialog: () => page.getByTestId(sel.appInstallNotAllowedDialog),
@@ -32,6 +37,8 @@ export const appsScreen = {
     page.getByTestId('admin-sidebar').getByRole('link', { name: 'Apps', exact: true }),
   sidebarApps: () => page.getByTestId(sel.navApps),
   sidebarAppItems: () => page.getByTestId(sel.navApps).getByTestId(sel.navApp),
+  sidebarBrowse: () =>
+    page.getByTestId(sel.navApps).getByRole('link', { name: sel.sidebarBrowseLink, exact: true }),
   sidebarApp: (name: string) =>
     page.getByTestId(sel.navApps).getByRole('link', { name, exact: true }),
   sidebarNeedsApproval: () => page.getByTestId(sel.navApps).getByTestId(sel.navAppNeedsApproval),

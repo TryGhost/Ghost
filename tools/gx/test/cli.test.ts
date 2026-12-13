@@ -83,7 +83,7 @@ test('shows root and generator help, and rejects unknown commands', async () => 
 });
 
 const menus = {
-  generate: ['package', 'contract', 'service', 'golden-email', 'migration'],
+  generate: ['package', 'contract', 'service', 'shared-module', 'golden-email', 'migration'],
   contract: ['promote'],
   dev: ['up', 'down', 'status', 'gc'],
   services: ['list', 'report', 'dependencies', 'audit'],

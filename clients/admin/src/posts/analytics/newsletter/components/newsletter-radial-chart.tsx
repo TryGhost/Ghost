@@ -19,6 +19,7 @@ export interface NewsletterRadialChartProps {
   percentageValue?: string | number;
   percentageLabel?: string;
   className?: string;
+  fitToContainer?: boolean;
   tooltip?: boolean;
   size?: 'sm' | 'md' | 'lg' | 'responsive';
 }
@@ -29,6 +30,7 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
   percentageValue,
   percentageLabel,
   className,
+  fitToContainer = false,
   tooltip = true,
   size = 'responsive',
 }) => {
@@ -89,8 +91,8 @@ export const NewsletterRadialChart: React.FC<NewsletterRadialChartProps> = ({
   const sizeConfig = getSizeConfig();
 
   const chartComponentConfig = {
-    innerRadius: sizeConfig.innerRadiusStart,
-    outerRadius: sizeConfig.innerRadiusStart + sizeConfig.barWidth,
+    innerRadius: fitToContainer ? '62%' : sizeConfig.innerRadiusStart,
+    outerRadius: fitToContainer ? '94%' : sizeConfig.innerRadiusStart + sizeConfig.barWidth,
     startAngle: 90,
     endAngle: -270,
   };

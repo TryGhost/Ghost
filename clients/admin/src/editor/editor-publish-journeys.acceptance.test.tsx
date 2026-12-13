@@ -246,7 +246,7 @@ describe('Editor publish journeys', () => {
     await publishScreen.confirmButton().click();
 
     await expect.poll(currentRoute).toBe('/posts');
-    await expect.element(postsListScreen.celebrationModal()).toHaveTextContent('Hello from React');
+    await expect.element(postsListScreen.celebrationModal()).toMatchTextContent('Hello from React');
     const params = new URL(saveApi.lastRequest?.url ?? '').searchParams;
     expect(params.get('newsletter')).toBe('weekly');
   });
@@ -316,7 +316,7 @@ describe('Editor publish journeys', () => {
 
     await expect
       .element(publishScreen.setting('email-recipients'))
-      .toHaveTextContent('20 paid subscribers');
+      .toMatchTextContent('20 paid subscribers');
 
     accessSaved.resolve();
     await publishScreen.continueButton().click();
@@ -374,7 +374,7 @@ describe('Editor publish journeys', () => {
 
     await expect
       .element(publishScreen.setting('email-recipients'))
-      .toHaveTextContent('20 paid subscribers');
+      .toMatchTextContent('20 paid subscribers');
 
     await publishScreen.continueButton().click();
     await publishScreen.confirmButton().click();
@@ -399,7 +399,7 @@ describe('Editor publish journeys', () => {
     await expect.element(publishScreen.options()).toBeVisible();
     await expect
       .element(publishScreen.setting('publish-type'))
-      .toHaveTextContent('Publish on site');
+      .toMatchTextContent('Publish on site');
     await expect.element(publishScreen.setting('publish-type')).toBeDisabled();
     await expect(publishScreen.setting('email-recipients')).toHaveCount(0);
 
@@ -425,7 +425,7 @@ describe('Editor publish journeys', () => {
       await editorScreen.publishButton().click();
       await expect
         .element(publishScreen.setting('publish-type'))
-        .toHaveTextContent('Publish on site');
+        .toMatchTextContent('Publish on site');
 
       await expect(publishScreen.alreadySent()).toHaveCount(0);
     },
@@ -455,7 +455,7 @@ describe('Editor publish journeys', () => {
 
     await previewScreen.emailTab().click();
     await expect.element(previewScreen.emailFrame()).toBeVisible();
-    await expect.element(previewScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(previewScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
     await expect
       .poll(() => emailPreviewApi.lastRequest?.url)
       .toContain(`/email_previews/posts/${POST_ID}/`);
@@ -494,7 +494,7 @@ describe('Editor publish journeys', () => {
     await publishScreen.previewButton().click();
     await previewScreen.emailTab().click();
 
-    await expect.element(previewScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(previewScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
     await expect
       .poll(() => emailPreviewApi.lastRequest?.url)
       .toContain('newsletter=monthly-roundup');
@@ -504,7 +504,7 @@ describe('Editor publish journeys', () => {
     await previewScreen.closeButton().click();
     await expect(publishScreen.root()).toHaveCount(0);
     await editorScreen.previewButton().click();
-    await expect.element(previewScreen.newsletterSelect()).toHaveTextContent('Monthly roundup');
+    await expect.element(previewScreen.newsletterSelect()).toMatchTextContent('Monthly roundup');
     await expect
       .poll(() => emailPreviewApi.lastRequest?.url)
       .toContain('newsletter=monthly-roundup');
@@ -539,7 +539,7 @@ describe('Editor publish journeys', () => {
     await publishScreen.previewButton().click();
     await previewScreen.emailTab().click();
 
-    await expect.element(previewScreen.newsletterSelect()).toHaveTextContent('Daily brief');
+    await expect.element(previewScreen.newsletterSelect()).toMatchTextContent('Daily brief');
     await expect.poll(() => emailPreviewApi.lastRequest?.url).toContain('newsletter=daily-brief');
   });
 
@@ -582,7 +582,7 @@ describe('Editor publish journeys', () => {
       await editorScreen.previewButton().click();
       await previewScreen.emailTab().click();
 
-      await expect.element(previewScreen.emailFrom()).toHaveTextContent(`Weekly <${from}>`);
+      await expect.element(previewScreen.emailFrom()).toMatchTextContent(`Weekly <${from}>`);
     },
   );
 
@@ -598,7 +598,7 @@ describe('Editor publish journeys', () => {
 
     await sendTestFromPreview();
 
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
     expect(expiredSendApi.requests).toHaveLength(1);
 
     // Declared after the expired fake, so it answers the send held behind the sign-in.
@@ -643,7 +643,7 @@ describe('Editor publish journeys', () => {
       await expect(editorScreen.reauthDialog()).toHaveCount(0);
       await expect
         .element(previewScreen.testEmailError())
-        .toHaveTextContent('Your session expired. Send again to sign in.');
+        .toMatchTextContent('Your session expired. Send again to sign in.');
       await expect.element(previewScreen.modal()).toBeVisible();
 
       // Sending again is the way back in.
@@ -675,6 +675,6 @@ describe('Editor publish journeys', () => {
     await expect(previewScreen.testEmailInput()).toHaveCount(0);
     answered.resolve();
 
-    await expect.element(editorScreen.reauthDialog()).toHaveTextContent('Are you still here?');
+    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
   });
 });

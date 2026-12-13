@@ -157,7 +157,7 @@ describe('Editor analytics breadcrumb', () => {
     await expect.element(editorScreen.analyticsBackLink()).toBeVisible();
     await expect
       .element(editorScreen.status())
-      .toHaveTextContent('Published but failed to send newsletter.');
+      .toMatchTextContent('Published but failed to send newsletter.');
   });
 
   it('keeps the status line when a save fails', async () => {
@@ -179,7 +179,7 @@ describe('Editor analytics breadcrumb', () => {
     await userEvent.keyboard('{Meta>}s{/Meta}');
 
     // A 500 without a reason is worded by the editor, not by the transport's endpoint summary.
-    await expect.element(editorScreen.status()).toHaveTextContent('Couldn’t save this post.');
+    await expect.element(editorScreen.status()).toMatchTextContent('Couldn’t save this post.');
   });
 });
 
@@ -263,7 +263,7 @@ describe('Editor list breadcrumb', () => {
       const listUrl = `/${resource}?type=draft&tag=engineering&order=title+asc`;
       await renderAdminApp(listUrl);
 
-      await expect.element(postsListScreen.filterBar()).toHaveTextContent('Engineering');
+      await expect.element(postsListScreen.filterBar()).toMatchTextContent('Engineering');
       await postsListScreen.listItems().first().click();
       await expect.element(editorScreen.root()).toBeVisible();
       await expect.element(editorScreen.backLink(postType)).toHaveAttribute('href', `#${listUrl}`);
@@ -274,7 +274,7 @@ describe('Editor list breadcrumb', () => {
       }
 
       await expect.poll(currentRoute).toBe(listUrl);
-      await expect.element(postsListScreen.filterBar()).toHaveTextContent('Engineering');
+      await expect.element(postsListScreen.filterBar()).toMatchTextContent('Engineering');
       expect(
         listApi.requests.some(
           (request) =>

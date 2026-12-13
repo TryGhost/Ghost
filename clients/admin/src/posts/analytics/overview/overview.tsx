@@ -191,7 +191,7 @@ const Overview: React.FC = () => {
     <>
       <PostAnalyticsHeader currentTab="Overview" />
       <PostAnalyticsContent>
-        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2">
+        <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 analytics-phone:gap-4">
           {showWebSection && (
             <WebOverview
               chartData={processedChartData}
@@ -210,21 +210,21 @@ const Overview: React.FC = () => {
             />
           )}
           {(showGrowthSection || showGiftLinkCard) && (
-            <div className="col-span-2 flex flex-col gap-6 lg:grid lg:grid-cols-3">
+            <div className="col-span-2 flex flex-col gap-6 lg:grid lg:grid-cols-3 analytics-phone:gap-4">
               {showGrowthSection && (
                 <Card
                   className={`group overflow-hidden p-0 ${showGiftLinkCard ? 'lg:col-span-2' : 'lg:col-span-3'}`}
                   data-testid="growth"
                 >
-                  <div className="relative flex items-center justify-between gap-6">
-                    <CardHeader>
+                  <div className="relative flex items-center justify-between gap-6 analytics-phone:gap-4">
+                    <CardHeader className="analytics-phone:p-4">
                       <CardTitle className="flex items-center gap-1.5 text-lg">
                         <LucideIcon.Sprout size={16} strokeWidth={1.5} />
                         Growth
                       </CardTitle>
                     </CardHeader>
                     <Button
-                      className="absolute right-6 translate-x-10 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100"
+                      className="absolute right-6 translate-x-10 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
                       size="sm"
                       variant="subtle"
                       onClick={() => {
@@ -234,17 +234,20 @@ const Overview: React.FC = () => {
                       View more →
                     </Button>
                   </div>
-                  <CardContent className="flex flex-col gap-6 px-0 md:grid md:grid-cols-3 md:items-stretch md:gap-0">
+                  <CardContent className="flex flex-col gap-6 px-0 md:grid md:grid-cols-3 md:items-stretch md:gap-0 analytics-phone:gap-4 analytics-phone:pb-4">
                     {kpiIsLoading ? (
                       Array.from({ length: 3 }, (_, i) => (
-                        <div key={i} className="h-[98px] gap-1 border-r px-6 py-5 last:border-r-0">
+                        <div
+                          key={i}
+                          className="h-[98px] gap-1 border-r px-6 py-5 last:border-r-0 analytics-phone:border-r-0 analytics-phone:px-4"
+                        >
                           <Skeleton className="w-2/3" />
                           <Skeleton className="h-7 w-12" />
                         </div>
                       ))
                     ) : (
                       <>
-                        <KpiCard className="grow gap-1 py-0">
+                        <KpiCard className="grow gap-1 py-0 analytics-phone:border-r-0 analytics-phone:px-4">
                           <KpiCardLabel>Free members</KpiCardLabel>
                           <KpiCardContent>
                             <KpiCardValue className="text-[2.2rem]">
@@ -254,7 +257,7 @@ const Overview: React.FC = () => {
                         </KpiCard>
                         {paidMembersEnabled && (
                           <>
-                            <KpiCard className="grow gap-1 py-0">
+                            <KpiCard className="grow gap-1 py-0 analytics-phone:border-r-0 analytics-phone:px-4">
                               <KpiCardLabel>Paid members</KpiCardLabel>
                               <KpiCardContent>
                                 <KpiCardValue className="text-[2.2rem]">
@@ -262,7 +265,7 @@ const Overview: React.FC = () => {
                                 </KpiCardValue>
                               </KpiCardContent>
                             </KpiCard>
-                            <KpiCard className="grow gap-1 py-0">
+                            <KpiCard className="grow gap-1 py-0 analytics-phone:border-r-0 analytics-phone:px-4">
                               <KpiCardLabel>MRR impact</KpiCardLabel>
                               <KpiCardContent>
                                 <KpiCardValue className="text-[2.2rem]">
@@ -283,15 +286,15 @@ const Overview: React.FC = () => {
                   className={`group/datalist overflow-hidden ${showGrowthSection ? 'lg:col-span-1' : 'lg:col-span-3'}`}
                   data-testid="gift-link-card"
                 >
-                  <div className="relative flex items-center justify-between gap-6">
-                    <CardHeader>
+                  <div className="relative flex items-center justify-between gap-6 analytics-phone:gap-4">
+                    <CardHeader className="analytics-phone:p-4">
                       <CardTitle className="flex items-center gap-1.5 text-lg">
                         <LucideIcon.Gift size={16} strokeWidth={1.5} />
                         Gift link
                       </CardTitle>
                     </CardHeader>
                     <Button
-                      className="absolute right-6 translate-x-10 opacity-0 transition-all duration-300 group-hover/datalist:translate-x-0 group-hover/datalist:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100"
+                      className="absolute right-6 translate-x-10 opacity-0 transition-all duration-300 group-hover/datalist:translate-x-0 group-hover/datalist:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
                       size="sm"
                       variant="subtle"
                       onClick={() => setIsGiftLinkOpen(true)}
@@ -301,7 +304,7 @@ const Overview: React.FC = () => {
                     </Button>
                   </div>
                   {!giftLinkUsageLoading && !giftLinkUsageError && (
-                    <CardContent className="flex flex-col gap-1">
+                    <CardContent className="flex flex-col gap-1 analytics-phone:px-4 analytics-phone:pb-4">
                       <span className="text-sm text-muted-foreground">Visitors</span>
                       <span
                         className="text-[2.2rem] leading-none font-semibold"

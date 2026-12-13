@@ -1,6 +1,6 @@
 {
   "name": "@tryghost/kg-unsplash-selector",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "description": "React Unsplash image picker for Ghost's Koenig editor",
   "license": "MIT",
   "author": "Ghost Foundation",
@@ -53,7 +53,7 @@
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-dts": "5.0.3",
+    "vite-plugin-dts": "5.1.2",
     "vite-plugin-svgr": "catalog:",
     "vitest": "catalog:"
   },

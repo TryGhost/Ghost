@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IncorrectUsageError } from '@tryghost/errors';
 import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { createStaffEmailTemplateFiles } from './email-template-files';
 
 const TEMPLATE_DIRECTORY = path.join(__dirname, 'email-templates');
@@ -10,7 +11,7 @@ const TEMPLATE_DIRECTORY = path.join(__dirname, 'email-templates');
 // handlers it already registered. Refuse a retry instead of registering them twice.
 let partiallySubscribed = false;
 
-export default defineService('Staff', () => {
+export default defineService('Staff', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   if (partiallySubscribed) {
     throw new IncorrectUsageError({
       message:
@@ -20,7 +21,6 @@ export default defineService('Staff', () => {
 
   const StaffService = require('./staff-service');
   const DomainEvents = require('@tryghost/domain-events');
-  const logging = require('@tryghost/logging');
   const labs = require('../../../shared/labs');
   const models = require('../../models');
   const memberAttribution = require('../member-attribution').default;

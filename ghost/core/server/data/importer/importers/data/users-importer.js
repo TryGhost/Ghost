@@ -2,7 +2,7 @@ const debug = require('@tryghost/debug')('importer:users');
 const _ = require('lodash');
 const BaseImporter = require('./base');
 const models = require('../../../../models');
-const { getLimitService } = require('../../../../../composition/limits');
+const { getLimitService } = require('../../../../../legacy-registry/limits');
 const { ASSIGNABLE_ROLES } = require('../../../../models/role-utils');
 
 // User.add resolves a role by id when the value looks like an ObjectId, so a role from the

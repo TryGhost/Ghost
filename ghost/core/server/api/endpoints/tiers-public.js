@@ -1,5 +1,6 @@
 const tiers = require('../../services/tiers').default;
 const { builder: f, narrow } = require('../../lib/filters');
+const contracts = require('./utils/serializers/output/schemas/api-contracts/content');
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -14,7 +15,7 @@ const controller = {
     // `requirements` is not a relation of a tier. It is allowed here only so callers can ask
     // for what each tier's members must give; the input serializer reads it as whether to list
     // them.
-    validation: { options: { include: { values: ['requirements'] } } },
+    validation: { options: { include: { values: contracts.tiers.INCLUDES } } },
     permissions: true,
     async query(frame) {
       const page = await tiers.service.api.browse(frame.options);

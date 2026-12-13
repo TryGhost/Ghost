@@ -107,8 +107,8 @@ describe('Navigation settings', () => {
     await userEvent.keyboard('{Backspace}google.com');
     await userEvent.tab();
     await settingsScreen.navigationModal().getByRole('button', { name: 'Save' }).click();
-    await expect.element(item).toHaveTextContent(/You must specify a label/);
-    await expect.element(item).toHaveTextContent(/You must specify a valid URL or relative path/);
+    await expect.element(item).toMatchTextContent(/You must specify a label/);
+    await expect.element(item).toMatchTextContent(/You must specify a valid URL or relative path/);
 
     await item.getByLabelText('Label').click();
     await userEvent.keyboard('A');
@@ -129,8 +129,8 @@ describe('Navigation settings', () => {
     await userEvent.keyboard('{Backspace}google.com');
     await userEvent.tab();
     await item.addButton().click();
-    await expect.element(item).toHaveTextContent(/You must specify a label/);
-    await expect.element(item).toHaveTextContent(/You must specify a valid URL or relative path/);
+    await expect.element(item).toMatchTextContent(/You must specify a label/);
+    await expect.element(item).toMatchTextContent(/You must specify a valid URL or relative path/);
 
     await item.getByLabelText('Label').fill('Label');
     await item.getByLabelText('URL').click();
@@ -356,7 +356,7 @@ describe('Navigation settings', () => {
     await newItem().getByLabelText('URL').click();
     await userEvent.keyboard('/contact{Enter}');
 
-    await expect.element(newItem()).toHaveTextContent(/You must specify a label/);
+    await expect.element(newItem()).toMatchTextContent(/You must specify a label/);
     await expect.element(newItem().getByLabelText('URL')).toHaveValue('http://test.com/contact/');
   });
 
@@ -465,7 +465,7 @@ describe('Navigation settings', () => {
     await expect(suggestions()).toHaveCount(0);
     await userEvent.keyboard('{Escape}');
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await settingsScreen.confirmationAction('Stay').click();
     await expect.element(settingsScreen.navigationModal()).toBeInTheDocument();
   });
@@ -505,7 +505,7 @@ describe('Navigation settings', () => {
     await expect(suggestions()).toHaveCount(0);
     await userEvent.keyboard('{Escape}');
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await settingsScreen.confirmationAction('Stay').click();
     await expect.element(settingsScreen.navigationModal()).toBeInTheDocument();
   });
@@ -520,7 +520,7 @@ describe('Navigation settings', () => {
     await newItem().addButton().click();
     await settingsScreen.navigationModal().getByRole('button', { name: 'Close' }).click();
 
-    await expect.element(settingsScreen.confirmationModal()).toHaveTextContent(/leave/i);
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/leave/i);
     await settingsScreen.confirmationAction('Leave').click();
     await expect(settingsScreen.navigationModal()).toHaveCount(0);
     expect(settingsApi.requests).toHaveLength(0);

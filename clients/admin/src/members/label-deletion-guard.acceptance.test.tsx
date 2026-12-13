@@ -137,7 +137,7 @@ describe('Label deletion automation guard', () => {
     await requestDelete();
     await expect
       .element(warning())
-      .toHaveTextContent(
+      .toMatchTextContent(
         'VIP is the trigger for the active automation VIP welcome. Turn off the automation to delete this label.',
       );
     expect(remove.requests).toHaveLength(0);
@@ -165,9 +165,9 @@ describe('Label deletion automation guard', () => {
     await openFilter();
     await editLabel(vip.name);
     await requestDelete();
-    await expect.element(warning()).toHaveTextContent('VIP welcome');
-    await expect.element(warning()).toHaveTextContent('VIP follow-up');
-    await expect.element(warning()).not.toHaveTextContent('Archived VIP');
+    await expect.element(warning()).toMatchTextContent('VIP welcome');
+    await expect.element(warning()).toMatchTextContent('VIP follow-up');
+    await expect.element(warning()).not.toMatchTextContent('Archived VIP');
     const automationLink = warning().getByRole('link', {
       name: `Go to automation ${second.name}`,
       exact: true,

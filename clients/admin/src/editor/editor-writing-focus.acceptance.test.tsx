@@ -88,7 +88,7 @@ describe('Writing focus', () => {
     await userEvent.click(editorScreen.body());
     await userEvent.keyboard('More');
 
-    await expect.element(editorScreen.body()).toHaveTextContent(/More/);
+    await expect.element(editorScreen.body()).toMatchTextContent(/More/);
     expect(writingFocusOf(editorScreen.settingsToggle())).toBe('shown');
     expect(writingFocusOf(editorScreen.wordCount())).toBe('shown');
   });

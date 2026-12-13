@@ -1,4 +1,6 @@
 # Legacy service inventory. See README.md before updating.
+# Transitional: exists until every legacy root migrates. Delete when the services list is empty,
+# its readers are retired and any open followUps and knownBugs have moved with their evidence.
 # Every service check applies to every service that is not listed under `services`.
 # That list only shrinks: migrating a service deletes its entry.
 # `followUps` records what is still open for services that already use defineService.
@@ -194,283 +196,6 @@ services:
         every webhook event/target/API version, disable's
         combined deletion order, real identity-token wiring or post-event delivery through the
         application. Existing row/helper tests do not make this root migration-ready.
-  adapter-manager:
-    kind: directory
-    disposition: split
-    status: audited
-    auditedAt: bf6a3ea2e32b7b551980c02c745e3c9b74e3ea0e
-    migration:
-      complexity: complex
-      modelImpact: fits
-      reason: >-
-        One retained manager fits; the difficult work is moving eager adapter lookups behind
-        its readiness barrier across image helpers, scheduling, settings and other
-        consumers. Preserve lazy per-adapter caching and keep repeated configuration
-        validation distinct from one-time manager construction. Nested adapter lifetime is
-        owned separately and does not itself require replacing the manager.
-      reviewedAt: f276513ba32b7114fd5cc4f7b02d3f82c0c31e3e
-      sources:
-        - bootstrap/adapters/index.ts
-        - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-        - core/server/lib/image/index.js
-        - core/server/services/post-scheduling/index.ts
-        - core/boot.js
-      dependencies:
-        complexity: complex
-        reason: >-
-          The manager already accepts config, base classes and a loader, but its supporting modules
-          share config and Node resolution with the build-time validator. Image helpers and
-          scheduling also acquire adapters during import. Moving the singleton behind readiness must
-          preserve those callers, lazy adapter loading and cached identities.
-        preparation:
-          - >-
-            Move eager getAdapter calls in image and scheduling composition behind adapter-manager
-            readiness before adopting a guarded service getter.
-        reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
-        sources:
-          - bootstrap/adapters/index.ts
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - bootstrap/adapters/adapter-paths.ts
-          - bootstrap/adapters/base-classes.ts
-          - ../framework/foundation/src/adapter-manager/loader.ts
-          - ../framework/foundation/src/adapter-manager/options.ts
-          - bootstrap/adapters/config.ts
-          - bin/validate-adapters.ts
-          - core/server/lib/image/index.js
-          - core/server/services/post-scheduling/index.ts
-    entryPoints:
-      - adapter-manager/index.ts
-    notes: >-
-      Split. The reusable loading, validation and instance-management machinery lives in
-      Foundation (framework/foundation, imported as #foundation/adapter-manager) and takes
-      its configuration through an explicit getConfig callback, so it imports nothing from
-      the application. Ghost's composition, the base-class registry, search paths, the
-      legacy scheduling/storage normalization, import-storage isolation and content-path
-      defaults, lives in bootstrap/adapters, whose provideAdapterManager builds the one
-      configured instance, with live resolution on each lookup. Bootstrap hands it to
-      core/boot.js, which validates it in initCore and starts scheduling with it. This
-      directory only re-exports that instance for the Core consumers that still look
-      adapters up here; it is the one Core file the core-not-bootstrap rule allows to
-      import bootstrap, and it goes once those consumers receive adapters by injection.
-      Reassess initialization rather than migrating this root in place. Preserve boot
-      validation, lazy adapter construction, lookup precedence, live configuration
-      resolution and cached identity. Consumers retain adapters outside the manager;
-      disposal and replacement must account for those references and adapter-specific
-      resource owners.
-    contracts:
-      exports:
-        summary: >-
-          The root default-exports the AdapterManager instance bootstrap/adapters provides,
-          eagerly on import; CommonJS callers read .default. Boot receives the same instance
-          from bootstrap's provideAdapterManager. init and clearCache return void; getAdapter synchronously returns the
-          configured adapter. Methods depend on their receiver. The implementation class,
-          paths, registry and resolver utilities are deep-imported by tests and the validation
-          CLI. There is no manager shutdown or disposal API.
-        sources:
-          - core/server/services/adapter-manager/index.ts
-          - bootstrap/adapters/index.ts
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - ../framework/foundation/src/adapter-manager/types.ts
-          - bin/validate-adapters.ts
-        tests:
-          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
-      construction:
-        summary: >-
-          bootstrap/adapters is the only production manager constructor found, building one
-          instance on first call. It captures shared config, its own require, lookup paths and seven registered base classes. getAdapter
-          resolves and loads the class before checking its name/class cache, then constructs
-          an uncached adapter and validates inheritance and required methods before caching it.
-          Manager and CLI accept a matching superclass name when instanceof fails, preserving
-          compatibility with another loaded copy of the base package.
-          Different feature names receive separate instances even for the same class/options.
-          The validation CLI shares loading helpers and instantiates bases, not this manager
-          or configured adapters.
-        sources:
-          - bootstrap/adapters/index.ts
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - bootstrap/adapters/adapter-paths.ts
-          - bootstrap/adapters/base-classes.ts
-          - ../framework/foundation/src/adapter-manager/loader.ts
-          - bootstrap/adapters/config.ts
-          - bin/validate-adapters.ts
-        tests:
-          - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/unit/bootstrap/adapters/base-classes.test.ts
-          - test/unit/bootstrap/adapters/adapter-paths.test.ts
-      consumers:
-        summary: >-
-          Boot validates adapters and starts scheduling. Services retain image/settings/public
-          caches, scheduling wrappers, storage/import helpers, route/redirect stores, SSO-bound
-          middleware and the jobs backend. Upload endpoints, image middleware, editor helpers,
-          image imports and the content-import stager also resolve adapters at use time.
-          Frontend site construction retains storage serve middleware. The cache compatibility
-          helper delegates to this manager but has no production caller found. The CLI consumes
-          deep helpers independently; no alternate runtime manager construction was found.
-          Cited wiring tests cover route stores, not the complete consumer list; the S3
-          integration suite runs only when GHOST_TEST_S3_AVAILABLE is 1.
-        sources:
-          - core/boot.js
-          - core/server/lib/image/index.js
-          - core/server/lib/lexical.js
-          - core/server/lib/mobiledoc.ts
-          - core/server/api/endpoints/authentication.ts
-          - core/server/api/endpoints/images.js
-          - core/server/api/endpoints/media.js
-          - core/server/api/endpoints/files.js
-          - core/frontend/web/site.js
-          - core/frontend/web/middleware/handle-image-sizes.js
-          - core/server/services/settings/settings-service.js
-          - core/server/services/themes/validate.js
-          - core/server/services/stats/index.ts
-          - core/server/services/posts-public/index.ts
-          - core/server/services/tags-public/index.ts
-          - core/server/services/link-redirection/index.ts
-          - core/server/services/post-scheduling/index.ts
-          - core/server/auth/session/index.ts
-          - core/server/services/route-settings/index.js
-          - core/server/services/custom-redirects/index.js
-          - core/server/services/media-inliner/index.ts
-          - core/server/services/oembed/index.ts
-          - core/server/services/jobs-service/index.ts
-          - core/server/services/members/import-export/index.ts
-          - core/server/services/content-import/index.ts
-          - core/server/data/importer/index.js
-          - core/server/data/importer/content-files.ts
-          - core/server/data/importer/handlers/image.js
-          - core/server/adapters/cache/index.js
-          - bin/validate-adapters.ts
-        tests:
-          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
-          - test/integration/adapters/route-settings/adapter-manager-wiring.test.ts
-      startup:
-        summary: >-
-          initCore calls synchronous init before subsequent core/service setup. Every init
-          enumerates configured types/features, deduplicates type/class/serialized-options
-          combinations and loads classes to call optional synchronous static validate. It
-          neither constructs instances nor checks required instance methods; module loading
-          can itself have effects. Unconfigured types are skipped. getAdapter has no init
-          guard and import-time consumers can construct adapters independently of validation.
-        sources:
-          - core/boot.js
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - ../framework/foundation/src/adapter-manager/options.ts
-          - core/server/services/post-scheduling/index.ts
-          - core/server/api/endpoints/authentication.ts
-          - core/server/lib/image/index.js
-        tests:
-          - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
-      lifetime:
-        summary: >-
-          Module and instance caches retain manager/adapters across same-process boots. init
-          revalidates without clearing or refreshing instances. Cache keys include the full
-          requested name and class, not options; switching away and back can reuse old state.
-          clearCache only drops manager references and has no production call found; retained
-          consumers, Node module cache and the Redis store singleton remain independent.
-          Conditional S3 route-store integration tests clear the cache before rereading settings;
-          they do not establish replacement of retained consumers or cleanup.
-        sources:
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - core/server/lib/image/index.js
-          - core/server/services/jobs-service/index.ts
-          - core/server/adapters/lib/redis/redis-store-factory.ts
-          - core/server/ghost-server.ts
-        tests:
-          - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/integration/adapters/route-settings/adapter-manager-wiring.test.ts
-          - test/unit/server/adapters/lib/redis/redis-store-factory.test.ts
-      configuration:
-        summary: >-
-          Selection/options are resolved on each call, but same-key cached instances keep
-          construction-time state. Lookup paths are captured when the manager is built, in
-          node_modules, internal, installed and content order, with duplicates removed. Normalization
-          preserves legacy storage/scheduling config, local imports defaults and route/redirect
-          paths. Feature objects merge over shared options; a string feature without its
-          class config falls back to active. Config-resolution tests use stubs or test-only
-          config mutation; they establish neither production hot reload nor changed options
-          reaching an already retained adapter.
-        sources:
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - bootstrap/adapters/adapter-paths.ts
-          - ../framework/foundation/src/adapter-manager/options.ts
-          - bootstrap/adapters/config.ts
-          - core/shared/config/defaults.json
-        tests:
-          - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - ../framework/foundation/test/adapter-manager/options.test.ts
-          - test/unit/bootstrap/adapters/config.test.ts
-          - test/unit/bootstrap/adapters/adapter-paths.test.ts
-          - test/integration/adapters/storage/imports-storage-config.test.ts
-      resources:
-        summary: >-
-          The manager owns instance references, with no generic disposal contract. Nested
-          adapters own memory/TTL cache state, Redis client listeners and pending reads/refreshes,
-          filesystem work, S3 clients, scheduler queues/timers and jobs queues/recurring timers.
-          Redis may reuse a process-wide store across feature instances. SchedulingDefault
-          has no stop method; S3/Redis adapters expose no cleanup here. JobsService separately
-          owns backend shutdown through GhostServer cleanup. clearCache invokes none of these
-          owners and cannot drain active consumers or release custom-adapter resources.
-        sources:
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - ../framework/foundation/src/adapter-manager/types.ts
-          - core/server/adapters/cache/MemoryCache.js
-          - core/server/adapters/cache/AdapterCacheMemoryTTL.js
-          - core/server/adapters/lib/redis/AdapterCacheRedis.ts
-          - core/server/adapters/lib/redis/redis-store-factory.ts
-          - core/server/adapters/storage/LocalStorageBase.ts
-          - core/server/adapters/storage/S3Storage.ts
-          - core/server/adapters/route-settings/S3RouteSettingsStore.ts
-          - core/server/adapters/redirects/S3RedirectsStore.ts
-          - core/server/adapters/scheduling/scheduling-default.ts
-          - core/server/adapters/jobs/InMemoryJobsBackend.ts
-          - core/server/services/jobs-service/index.ts
-          - core/boot.js
-          - core/server/ghost-server.ts
-        tests:
-          - test/unit/server/adapters/lib/redis/redis-store-factory.test.ts
-          - test/unit/server/adapters/jobs/in-memory-jobs-backend.test.ts
-      failures:
-        summary: >-
-          getAdapter synchronously throws for unknown names, loader failures, invalid inheritance
-          and missing required methods; constructor failures propagate. Invalid instances are
-          not cached but can already have allocated resources, with no compensating cleanup.
-          Even cached retrieval first resolves/loads and can fail. init aggregates load/static
-          validation failures; earlier normalization/serialization failures escape directly.
-          Static validation is synchronous and not awaited. No failed-init guard, rollback or
-          manager retry exists; later calls retry uncached work using current config.
-        sources:
-          - ../framework/foundation/src/adapter-manager/adapter-manager.ts
-          - ../framework/foundation/src/adapter-manager/loader.ts
-          - bootstrap/adapters/config.ts
-          - ../framework/foundation/src/adapter-manager/types.ts
-        tests:
-          - ../framework/foundation/test/adapter-manager/adapter-manager.test.ts
-          - test/unit/bootstrap/adapters/adapter-paths.test.ts
-          - test/unit/bootstrap/adapters/route-settings-wiring.test.ts
-    unverified: []
-    blockers:
-      - >-
-        Add same-manager contracts for options-only edits, class switching back, import-time
-        path capture, loader failures on a cached key, repeated init and clearCache identity.
-        Existing tests cover different-class selection and feature identity, not these retained
-        state boundaries; normalization alone does not update a constructed adapter.
-      - >-
-        Characterize actual retained consumers across clearCache and same-process boot,
-        especially shared image/public caches, scheduling/auth, SSO middleware and jobs.
-        The jobs retained-consumer test stubs getAdapter, so it does not prove manager wiring.
-      - >-
-        Establish ownership and cleanup for scheduler timers, Redis shared connections and
-        per-instance listeners, TTL timers, S3 clients and custom adapters before replacing
-        instances. Preserve JobsService's existing backend shutdown owner; cache clearing is
-        not disposal and must not silently strand active work or duplicate shared resources.
-      - >-
-        Cover construction or required-method validation failing after allocation, validation
-        recovery, and boot failure with already retained adapters. Current static-validation
-        tests do not assert absence of constructor/resource effects or real boot ordering.
-      - >-
-        Preserve root CommonJS/default interoperability, receiver requirements and the CLI's
-        deep shared loader/registry contract. Keep required-method validation on construction
-        distinct from optional static boot validation; neither proves remote readiness.
   automations:
     kind: directory
     disposition: migrate
@@ -1124,7 +849,7 @@ services:
         sources:
           - core/server/services/custom-redirects/index.js
           - core/server/services/custom-redirects/redirects-service.ts
-          - core/server/services/adapter-manager/index.ts
+          - core/legacy-registry/adapter-manager.ts
           - ../framework/foundation/src/adapter-manager/adapter-manager.ts
           - core/boot.js
         tests: []
@@ -2793,7 +2518,7 @@ services:
           - core/server/services/email-analytics/jobs/email-analytics-job-scheduler.ts
           - core/server/services/gifts/jobs/index.js
           - core/server/services/members/jobs/index.js
-          - core/server/services/signing-keys/index.ts
+          - core/server/services/signing-keys/signing-key-service.ts
           - core/server/services/update-check/index.js
           - core/server/services/tinybird-sync/tinybird-sync-service.ts
         tests:
@@ -4043,7 +3768,7 @@ services:
         reviewedAt: 44ad405bff4a8700af2ed51f833ebc08d25dddff
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/callers.ts
+          - core/server/services/members-metafields/requesters.ts
           - core/server/services/members-metafields/metafields/schema.ts
           - core/server/services/members-metafields/config.ts
           - core/server/services/members-metafields/metafields/definitions-service.ts
@@ -4067,7 +3792,7 @@ services:
           namespace as archived. Service
           bindings are undefined before init; class methods depend on their receiver. Namespaces
           resolves a namespace's registration (owner, limits and access policy), refuses what it doesn't
-          allow and says what each caller may read and write in each namespace. Definitions
+          allow and says what each requester may read and write in each namespace. Definitions
           exposes asynchronous CRUD/reorder; values
           exposes synchronous unwrapWire plus asynchronous read/plan/apply/feed methods; bindings exposes asynchronous
           bind/remove/planning, which of a set of ports are bound and the field each names, and
@@ -4075,7 +3800,7 @@ services:
           rules and provenance; they do not pin the root export shape or init return timing.
         sources:
           - core/server/services/members-metafields/index.ts
-          - core/server/services/members-metafields/callers.ts
+          - core/server/services/members-metafields/requesters.ts
           - core/server/services/members-metafields/write-origin.ts
           - core/server/services/members-metafields/metafields/namespaces.ts
           - core/server/services/members-metafields/metafields/definitions-service.ts
@@ -7664,7 +7389,7 @@ services:
           - core/server/services/tinybird-sync/get-ingest-config.ts
           - core/server/services/tinybird-sync/tinybird-sync-service.ts
           - core/server/services/tinybird-sync/sync-table-to-tinybird.ts
-          - core/server/lib/db-types/date.ts
+          - ../framework/support/src/database/date.ts
           - core/shared/config/loader.ts
         tests:
           - test/unit/server/services/tinybird-sync/get-ingest-config.test.ts
@@ -9011,27 +8736,12 @@ followUps:
         into HTTP. Preserve role/limit checks and successful behavior while introducing boot
         composition; test readiness and shutdown of pending work separately.
   link-redirection:
-    extras:
-      linkRedirectRepository:
-        purpose: Hand the ready repository to link tracking, which rebuilds post links from redirect rows, and to newsletter integration tests.
-        callers:
-          - core/server/services/link-tracking/index.js
-          - test/integration/services/email-service/batch-sending.test.js
-        timing: >-
-          Available once the factory has run, which happens synchronously inside the first
-          init() call and so before init resolves; until then it throws the same readiness
-          error as the service getter. Boot awaits init before link tracking's init reads it.
-        dependencies:
-          - The repository constructed by the factory, including its optional cache adapter and site.changed listener.
-        failurePolicy: Throws IncorrectUsageError before initialization; after init it only returns the retained instance and never constructs.
-        destination: Retire by narrowing link tracking to the service API or moving post-link reconstruction behind a service method.
     lifecycle:
       - >-
-        Root units pin both readiness guards, repeated-init identity and failed adapter
+        Root units pin the readiness guard, repeated-init identity and failed adapter
         acquisition with retry. Pin retained frontend/link tracking consumers after root
         replacement and backend-only boot. Decide how to restore invalidation after an event-bus
-        reset and dispose partially constructed repositories without changing identity. Retire
-        the transitional repository accessor by narrowing link tracking to the service API.
+        reset and dispose partially constructed repositories without changing identity.
   media-inliner:
     lifecycle:
       - >-
@@ -9089,16 +8799,6 @@ followUps:
         the subscription and refreshes before the root can support stop or restart.
   signing-keys:
     futureHome: core/server/auth/signing-keys
-    extras:
-      scheduleCheckJob:
-        purpose: Attach the jobs backend and register recurring checks for an active or subsequent key rotation.
-        callers:
-          - core/boot.js
-        timing: Background boot after signing-key readiness and jobs startup; initialization alone does not register jobs.
-        dependencies:
-          - A ready signing-key instance and the supplied jobs backend.
-        failurePolicy: Registration errors propagate to background boot, which logs and continues; a later explicit call can retry.
-        destination: A declared domain jobs contribution or shared background-activation interface, preserving the rotation callback.
     lifecycle:
       - >-
         Characterize retry after a partially completed initial check. Concurrent publication
@@ -9106,8 +8806,9 @@ followUps:
         recovery when earlier rotation steps committed before a later step failed.
       - >-
         Characterize scheduling failure after a rotation commits, concurrent registration and
-        recurrence restoration across jobs restart. The module keeps scheduled after shutdown
-        and has no wrapper reset; do not infer custom backend behavior from the default backend.
+        recurrence restoration across jobs restart. The retained service keeps its scheduled
+        flag after shutdown and has no reset; do not infer custom backend behavior from the
+        default backend.
       - >-
         Decide ownership/drain of rotations and shared public-key cache lifetime during an
         in-process restart. Existing integration tests use injected keys and class instances,

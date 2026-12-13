@@ -38,9 +38,10 @@ module.exports = class BookshelfMilestoneRepository {
 
   /**
    * @param {Milestone} milestone
+   * @param {object} [transacting]
    * @returns {Promise<void>}
    */
-  async save(milestone) {
+  async #store(milestone, transacting) {
     const data = {
       id: milestone.id.toHexString(),
       type: milestone.type,
@@ -50,15 +51,28 @@ module.exports = class BookshelfMilestoneRepository {
       email_sent_at: milestone?.emailSentAt,
     };
 
-    const existing = await this.#MilestoneModel.findOne({ id: data.id }, { require: false });
+    const existing = await this.#MilestoneModel.findOne(
+      { id: data.id },
+      { require: false, transacting },
+    );
 
     if (!existing) {
-      await this.#MilestoneModel.add(data);
+      await this.#MilestoneModel.add(data, { transacting });
     } else {
       await this.#MilestoneModel.edit(data, {
         id: data.id,
+        transacting,
       });
     }
+  }
+
+  /**
+   * @param {Milestone} milestone
+   * @returns {Promise<void>}
+   */
+  async save(milestone) {
+    await this.#store(milestone);
+
     for (const event of milestone.events) {
       this.#DomainEvents.dispatch(event);
     }
@@ -66,6 +80,7 @@ module.exports = class BookshelfMilestoneRepository {
 
   /**
    * Reads what is stored for a type, and saves the milestones `decide` returns for it.
+   * Only one call runs at a time for a site, so two Ghosts cannot both add a milestone.
    *
    * @param {'arr'|'members'} type
    * @param {string|null} currency
@@ -74,16 +89,41 @@ module.exports = class BookshelfMilestoneRepository {
    * @returns {Promise<boolean>} false when `decide` could not tell, and nothing was saved
    */
   async addMilestones(type, currency, decide) {
-    const milestones = await this.getAllByType(type, currency);
-    const lastEmailSent = await this.getLastEmailSent();
-    const decided = decide({ milestones, lastEmailSent });
+    const added = await this.#MilestoneModel.transaction(async (transacting) => {
+      // The milestones table can be empty, so it has no row of its own to lock. Every
+      // site has this setting, and nothing changes its value. Automation edits and label
+      // deletion lock it too, so they and this call may briefly wait for each other.
+      // It comes first: a read before it could miss what another call stored.
+      await transacting('settings').where('key', 'site_uuid').forUpdate().first('id');
 
-    if (!decided) {
+      const milestones = await this.#getAllByType(type, currency, transacting);
+      const lastEmailSent = await this.#getLastEmailSent(transacting);
+      const decided = decide({ milestones, lastEmailSent });
+
+      if (!decided) {
+        return null;
+      }
+
+      const stored = [];
+
+      for (const data of decided) {
+        const milestone = await Milestone.create(data);
+
+        await this.#store(milestone, transacting);
+        stored.push(milestone);
+      }
+
+      return stored;
+    });
+
+    if (!added) {
       return false;
     }
 
-    for (const data of decided) {
-      await this.save(await Milestone.create(data));
+    for (const milestone of added) {
+      for (const event of milestone.events) {
+        this.#DomainEvents.dispatch(event);
+      }
     }
 
     return true;
@@ -96,6 +136,17 @@ module.exports = class BookshelfMilestoneRepository {
    * @returns {Promise<Milestone[]>}
    */
   async getAllByType(type, currency = 'usd') {
+    return this.#getAllByType(type, currency);
+  }
+
+  /**
+   * @param {'arr'|'members'} type
+   * @param {string} currency
+   * @param {object} [transacting]
+   *
+   * @returns {Promise<Milestone[]>}
+   */
+  async #getAllByType(type, currency, transacting) {
     let milestone = null;
 
     if (type === 'arr') {
@@ -103,12 +154,13 @@ module.exports = class BookshelfMilestoneRepository {
         {
           filter: f.and(f.eq('currency', currency), f.eq('type', 'arr')),
           order: 'created_at ASC, value DESC',
+          transacting,
         },
         { require: false },
       );
     } else {
       milestone = await this.#MilestoneModel.findAll(
-        { filter: f.eq('type', 'members'), order: 'created_at ASC, value DESC' },
+        { filter: f.eq('type', 'members'), order: 'created_at ASC, value DESC', transacting },
         { require: false },
       );
     }
@@ -140,8 +192,17 @@ module.exports = class BookshelfMilestoneRepository {
    * @returns {Promise<Milestone|null>}
    */
   async getLastEmailSent() {
+    return this.#getLastEmailSent();
+  }
+
+  /**
+   * @param {object} [transacting]
+   *
+   * @returns {Promise<Milestone|null>}
+   */
+  async #getLastEmailSent(transacting) {
     const milestone = await this.#MilestoneModel.findAll(
-      { filter: f.ne('email_sent_at', null) },
+      { filter: f.ne('email_sent_at', null), transacting },
       { require: false },
     );
 

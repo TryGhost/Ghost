@@ -4462,7 +4462,9 @@ describe('Members API', function () {
       await agent.delete(`/members/${recoveryMember.id}`);
     });
 
-    it('Blocks newsletters once enough recent recipients are no longer members', async function () {
+    it('Blocks newsletters once enough recent recipients are no longer members', async function ({
+      onTestFinished,
+    }) {
       const { receivedWebhookRequests } = await setupEmailVerificationUtils({
         adminThreshold: 1000,
         removedRecipientsThreshold: 2,
@@ -4514,6 +4516,19 @@ describe('Members API', function () {
           { context: { internal: true } },
         );
       }
+
+      // One address received both kinds of email. It still counts only once.
+      const duplicateId = ObjectId().toHexString();
+      await knex('automated_email_recipients').insert({
+        id: duplicateId,
+        member_id: recipients[0].id,
+        member_uuid: recipients[0].uuid,
+        member_email: recipients[0].email,
+        created_at: new Date(),
+      });
+      onTestFinished(async () => {
+        await knex('automated_email_recipients').where('id', duplicateId).del();
+      });
 
       await agent.delete(`/members/${recipients[0].id}`).expectStatus(204);
       await agent.delete(`/members/${recipients[1].id}`).expectStatus(204);

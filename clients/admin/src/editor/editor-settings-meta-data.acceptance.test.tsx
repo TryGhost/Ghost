@@ -100,7 +100,7 @@ describe('Post settings meta data', () => {
     });
     await expect
       .element(editorScreen.settingsSerpPreview())
-      .toHaveTextContent('original.example.com › story');
+      .toMatchTextContent('original.example.com › story');
   });
 
   it('changes the canonical URL a post already carries', async () => {
@@ -113,7 +113,7 @@ describe('Post settings meta data', () => {
       .toHaveValue('https://original.example.com/story/');
     await expect
       .element(editorScreen.settingsSerpPreview())
-      .toHaveTextContent('original.example.com › story');
+      .toMatchTextContent('original.example.com › story');
 
     await editorScreen.settingsCanonicalUrl().fill('https://syndicated.example.com/feature/');
     await userEvent.tab();
@@ -123,7 +123,7 @@ describe('Post settings meta data', () => {
     });
     await expect
       .element(editorScreen.settingsSerpPreview())
-      .toHaveTextContent('syndicated.example.com › feature');
+      .toMatchTextContent('syndicated.example.com › feature');
   });
 
   it('clears the canonical URL, and the preview returns to the post’s own address', async () => {
@@ -136,8 +136,8 @@ describe('Post settings meta data', () => {
 
     await expect(saveApi).toHaveSavedFields({ canonical_url: null });
     const preview = editorScreen.settingsSerpPreview();
-    await expect.element(preview).toHaveTextContent('hello-from-react');
-    await expect.element(preview).not.toHaveTextContent('original.example.com');
+    await expect.element(preview).toMatchTextContent('hello-from-react');
+    await expect.element(preview).not.toMatchTextContent('original.example.com');
   });
 
   it.each(['example.com/story/', 'https://example.com/my story/'])(
@@ -152,7 +152,7 @@ describe('Post settings meta data', () => {
 
       await expect
         .element(editorScreen.settingsSubviewPane().getByRole('alert'))
-        .toHaveTextContent('Please enter a valid URL');
+        .toMatchTextContent('Please enter a valid URL');
       await expect
         .element(editorScreen.settingsCanonicalUrl())
         .toHaveAttribute('aria-invalid', 'true');
@@ -160,7 +160,7 @@ describe('Post settings meta data', () => {
 
       await userEvent.keyboard('{Meta>}s{/Meta}');
 
-      await expect.element(editorScreen.saveError()).toHaveTextContent('Please enter a valid URL');
+      await expect.element(editorScreen.saveError()).toMatchTextContent('Please enter a valid URL');
       expect(saveApi.requests).toHaveLength(0);
 
       await editorScreen.settingsCanonicalUrl().fill('https://original.example.com/story/');
@@ -329,17 +329,17 @@ describe('Post settings meta data', () => {
 
     await expect
       .element(editorScreen.settingsSubviewPane())
-      .toHaveTextContent("Recommended: 60 characters. You've used 0");
+      .toMatchTextContent("Recommended: 60 characters. You've used 0");
     await expect
       .element(editorScreen.settingsSubviewPane())
-      .toHaveTextContent("Recommended: 145 characters. You've used 0");
+      .toMatchTextContent("Recommended: 145 characters. You've used 0");
     expect(countdownIsOver()).toBe(false);
 
     await editorScreen.settingsMetaTitle().fill('a'.repeat(61));
 
     await expect
       .element(editorScreen.settingsSubviewPane())
-      .toHaveTextContent("Recommended: 60 characters. You've used 61");
+      .toMatchTextContent("Recommended: 60 characters. You've used 61");
     expect(countdownIsOver()).toBe(true);
   });
 
@@ -354,7 +354,7 @@ describe('Post settings meta data', () => {
 
     await expect
       .element(editorScreen.settingsSubviewPane().getByRole('alert'))
-      .toHaveTextContent('Meta title cannot be longer than 300 characters.');
+      .toMatchTextContent('Meta title cannot be longer than 300 characters.');
     await expect.element(editorScreen.settingsMetaTitle()).toHaveAttribute('aria-invalid', 'true');
     // Refused where the writer is typing rather than as a save they did not ask for.
     await expect.poll(unsavedChangesGuarded).toBe(true);
@@ -365,7 +365,7 @@ describe('Post settings meta data', () => {
 
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('Meta title cannot be longer than 300 characters.');
+      .toMatchTextContent('Meta title cannot be longer than 300 characters.');
     expect(saveApi.requests).toHaveLength(0);
 
     // Publish is refused too, and swaps another open tab for the field's own.
@@ -378,7 +378,7 @@ describe('Post settings meta data', () => {
     await expect(editorScreen.settingsXTitle()).toHaveCount(0);
     await expect
       .element(editorScreen.saveError())
-      .toHaveTextContent('Meta title cannot be longer than 300 characters.');
+      .toMatchTextContent('Meta title cannot be longer than 300 characters.');
     await expect(publishScreen.root()).toHaveCount(0);
     expect(saveApi.requests).toHaveLength(0);
   });
@@ -424,16 +424,16 @@ describe('Post settings meta data', () => {
     await openMetaData();
 
     const preview = editorScreen.settingsSerpPreview();
-    await expect.element(preview).toHaveTextContent('hello-from-react');
-    await expect.element(preview).toHaveTextContent('Hello from React');
-    await expect.element(preview).toHaveTextContent('The excerpt this post already has');
+    await expect.element(preview).toMatchTextContent('hello-from-react');
+    await expect.element(preview).toMatchTextContent('Hello from React');
+    await expect.element(preview).toMatchTextContent('The excerpt this post already has');
 
     await editorScreen.settingsMetaTitle().fill('A better title for search');
     await editorScreen.settingsMetaDescription().fill('What this post is about');
 
-    await expect.element(preview).toHaveTextContent('A better title for search');
-    await expect.element(preview).toHaveTextContent('What this post is about');
-    await expect.element(preview).not.toHaveTextContent('The excerpt this post already has');
+    await expect.element(preview).toMatchTextContent('A better title for search');
+    await expect.element(preview).toMatchTextContent('What this post is about');
+    await expect.element(preview).not.toMatchTextContent('The excerpt this post already has');
   });
 
   it('keeps the preview in sync with the inline excerpt while published edits are staged', async () => {
@@ -446,12 +446,12 @@ describe('Post settings meta data', () => {
     await editorScreen.excerptInput().fill('First unsaved summary');
     await expect
       .element(editorScreen.settingsSerpPreview())
-      .toHaveTextContent('First unsaved summary');
+      .toMatchTextContent('First unsaved summary');
     // Already dirty: another edit must update the preview without a save or dirty-state transition.
     await editorScreen.excerptInput().fill('The latest unsaved summary');
     await expect
       .element(editorScreen.settingsSerpPreview())
-      .toHaveTextContent('The latest unsaved summary');
+      .toMatchTextContent('The latest unsaved summary');
     await expect
       .element(editorScreen.settingsMetaDescription())
       .toHaveAttribute('placeholder', 'The latest unsaved summary');
@@ -464,7 +464,7 @@ describe('Post settings meta data', () => {
     await renderAdminApp(`/editor/post/${POST_ID}`, withoutAutosave());
     await openMetaData();
 
-    await expect.element(editorScreen.settingsSerpPreview()).toHaveTextContent(PLACEHOLDER);
+    await expect.element(editorScreen.settingsSerpPreview()).toMatchTextContent(PLACEHOLDER);
   });
 
   it('gives a contributor the pane their role can write', async () => {

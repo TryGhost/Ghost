@@ -19,7 +19,7 @@ export type AppIcon = { name: string } | { url: string };
 export function iconField(url: UrlField) {
   return (
     z
-      .strictObject(
+      .object(
         {
           name: z
             .string('Expected an icon name')

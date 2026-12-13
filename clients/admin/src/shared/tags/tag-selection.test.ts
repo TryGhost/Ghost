@@ -6,7 +6,7 @@ import {
   normalizeTagName,
   removeTag,
   sameTag,
-  sortTagsByName,
+  rankTags,
   tagKey,
 } from './tag-selection';
 
@@ -90,11 +90,68 @@ describe('removeTag', () => {
   });
 });
 
-describe('sortTagsByName', () => {
+describe('rankTags', () => {
   it('files an internal tag under its letters rather than above every name', () => {
-    const sorted = sortTagsByName([{ name: 'Apple' }, { name: '#Bees' }, { name: 'Cider' }]);
+    const sorted = rankTags([], [{ name: 'Apple' }, { name: '#Bees' }, { name: 'Cider' }], '');
 
     expect(sorted.map((tag) => tag.name)).toEqual(['Apple', '#Bees', 'Cider']);
+  });
+
+  it('puts the exact name first, then leading names starting with the term, then the rest', () => {
+    const ranked = rankTags(
+      [{ id: 'b', name: 'Newsletter' }],
+      [
+        { id: 'a', name: 'ACE Newspaper Awards' },
+        { id: 'b', name: 'Newsletter' },
+        { id: 'c', name: 'Aldershot News' },
+        { id: 'd', name: 'news' },
+      ],
+      'News',
+    );
+
+    expect(ranked.map((tag) => tag.name)).toEqual([
+      'news',
+      'Newsletter',
+      'ACE Newspaper Awards',
+      'Aldershot News',
+    ]);
+  });
+
+  it('keeps a name starting with the term among the rest when the leading tags lack it', () => {
+    const ranked = rankTags(
+      [
+        { id: 'news', name: 'News' },
+        { id: 'letter', name: 'Newsletter' },
+      ],
+      [
+        { id: 'a01', name: 'A01 News' },
+        { id: 'today', name: 'News Today' },
+        { id: 'zeta', name: 'Zeta News' },
+      ],
+      'news',
+    );
+
+    expect(ranked.map((tag) => tag.name)).toEqual([
+      'News',
+      'Newsletter',
+      'A01 News',
+      'News Today',
+      'Zeta News',
+    ]);
+  });
+
+  it('leaves a leading tag among the rest once its name no longer starts with the term', () => {
+    const ranked = rankTags(
+      [{ id: 'newark', name: 'Newark News' }],
+      [
+        { id: 'alder', name: 'Aldershot News' },
+        { id: 'newark', name: 'Newark News' },
+        { id: 'news', name: 'News' },
+      ],
+      'news',
+    );
+
+    expect(ranked.map((tag) => tag.name)).toEqual(['News', 'Aldershot News', 'Newark News']);
   });
 });
 

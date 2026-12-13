@@ -131,7 +131,7 @@ describe('Automation sidebar defaults', () => {
     } finally {
       finish();
     }
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
     await expect.element(automationsScreen.hideAutomationSidebarButton()).toBeVisible();
     const canvas = page.getByRole('region', { name: 'Editing canvas' });
     const card = page.getByRole('article', { name: 'Wait: 1 day' });
@@ -146,7 +146,7 @@ describe('Automation sidebar defaults', () => {
     await page.getByRole('textbox', { name: 'Wait for' }).fill('2');
     await expect.element(automationsScreen.showAutomationSidebarButton()).toBeVisible();
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
   });
 
   it('resets defaults between active and draft flows and when revisiting a closed flow', async () => {
@@ -162,7 +162,7 @@ describe('Automation sidebar defaults', () => {
     await expect.element(statusCard('Completed')).toBeVisible();
     await close();
     window.location.hash = '#/automations/second';
-    await expect.element(statusCard('Completed')).toHaveTextContent('2,500');
+    await expect.element(statusCard('Completed')).toMatchTextContent('2,500');
     window.location.hash = '#/automations/draft';
     await expect.element(automationsScreen.showAutomationSidebarButton()).toBeVisible();
     expect(draftRequests.requests).toHaveLength(0);
@@ -218,19 +218,19 @@ describe('Automation sidebar data and errors', () => {
       .toBeVisible();
     expect(request.requests).toHaveLength(0);
     await open();
-    await expect.element(statusCard('In progress')).toHaveTextContent('118');
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
-    await expect.element(statusCard('Stopped')).toHaveTextContent('54');
+    await expect.element(statusCard('In progress')).toMatchTextContent('118');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
+    await expect.element(statusCard('Stopped')).toMatchTextContent('54');
     await expect
       .element(statuses().getByRole('status'))
-      .toHaveTextContent('Statistics loaded. 118 in progress, 1,260 completed, 54 stopped.');
+      .toMatchTextContent('Statistics loaded. 118 in progress, 1,260 completed, 54 stopped.');
     await expect(statuses().getByRole('button')).toHaveCount(3);
-    await expect.element(entries()).toHaveTextContent('1,432');
+    await expect.element(entries()).toMatchTextContent('1,432');
     await expect
       .poll(() => document.querySelector('aside')?.getBoundingClientRect().width)
       .toBe(480);
-    await expect.element(entries()).toHaveTextContent('22 Jun');
-    await expect.element(entries()).toHaveTextContent('23 Jun');
+    await expect.element(entries()).toMatchTextContent('22 Jun');
+    await expect.element(entries()).toMatchTextContent('23 Jun');
     expect(request.requests).toHaveLength(1);
     expect(new URL(request.requests[0].url).searchParams.get('timezone')).toBe(
       Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -260,23 +260,23 @@ describe('Automation sidebar data and errors', () => {
     await open();
     await expect
       .element(statuses().getByRole('status'))
-      .toHaveTextContent('Loading automation statuses');
+      .toMatchTextContent('Loading automation statuses');
     const statusAnnouncement = statuses().getByRole('status').element();
     const entryAnnouncement = entries().getByRole('status').element();
     expect(statusAnnouncement).toHaveAttribute('aria-atomic', 'true');
     expect(entryAnnouncement).toHaveAttribute('aria-atomic', 'true');
-    await expect.element(statusCard('Completed')).not.toHaveTextContent('0');
-    await expect.element(entries().getByRole('status')).toHaveTextContent('Loading total runs');
+    await expect.element(statusCard('Completed')).not.toMatchTextContent('0');
+    await expect.element(entries().getByRole('status')).toMatchTextContent('Loading total runs');
     finish();
     await expect.element(entries().getByRole('figure')).toBeVisible();
-    await expect.element(entries()).not.toHaveTextContent('No entries');
+    await expect.element(entries()).not.toMatchTextContent('No entries');
     for (const name of ['In progress', 'Completed', 'Stopped']) {
-      await expect.element(statusCard(name)).toHaveTextContent('0');
+      await expect.element(statusCard(name)).toMatchTextContent('0');
     }
     await expect
       .element(statuses().getByRole('status'))
-      .toHaveTextContent('Statistics loaded. 0 in progress, 0 completed, 0 stopped.');
-    await expect.element(entries().getByRole('status')).toHaveTextContent('Total runs loaded: 0.');
+      .toMatchTextContent('Statistics loaded. 0 in progress, 0 completed, 0 stopped.');
+    await expect.element(entries().getByRole('status')).toMatchTextContent('Total runs loaded: 0.');
     expect(statuses().getByRole('status').element()).toBe(statusAnnouncement);
     expect(entries().getByRole('status').element()).toBe(entryAnnouncement);
   });
@@ -295,7 +295,7 @@ describe('Automation sidebar data and errors', () => {
       await open();
       await expect
         .element(page.getByRole('alert'))
-        .toHaveTextContent('Could not load performance data');
+        .toMatchTextContent('Could not load performance data');
       await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(1);
       await expect.element(entries()).not.toBeInTheDocument();
       await expect.element(statuses()).not.toBeInTheDocument();
@@ -305,8 +305,8 @@ describe('Automation sidebar data and errors', () => {
       expect(failedRequest.requests).toHaveLength(1);
       const retry = fakeAdminEndpoint('GET', statsUrl('first'), response('first'));
       await page.getByRole('button', { name: 'Retry' }).click();
-      await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
-      await expect.element(entries()).toHaveTextContent('1,432');
+      await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
+      await expect.element(entries()).toMatchTextContent('1,432');
       expect(retry.requests).toHaveLength(1);
       await expect.element(page.getByRole('alert')).not.toBeInTheDocument();
     },
@@ -322,7 +322,7 @@ describe('Automation sidebar data and errors', () => {
     await open();
     await expect
       .element(page.getByRole('alert'))
-      .toHaveTextContent('Could not load performance data');
+      .toMatchTextContent('Could not load performance data');
     await expect.element(entries()).not.toBeInTheDocument();
     await expect.element(statuses()).not.toBeInTheDocument();
   });
@@ -333,8 +333,8 @@ describe('Automation sidebar request lifecycle', () => {
     const request = prepare();
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
-    await expect.element(entries()).toHaveTextContent('1,432');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
+    await expect.element(entries()).toMatchTextContent('1,432');
     await close();
     await open();
     window.dispatchEvent(new Event('focus'));
@@ -371,12 +371,12 @@ describe('Automation sidebar request lifecycle', () => {
       .element(page.getByRole('button', { name: 'Hide automation sidebar' }))
       .toBeVisible();
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('2,500');
+    await expect.element(statusCard('Completed')).toMatchTextContent('2,500');
     finish();
     await close();
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('2,500');
-    await expect.element(entries()).toHaveTextContent('2,672');
+    await expect.element(statusCard('Completed')).toMatchTextContent('2,500');
+    await expect.element(entries()).toMatchTextContent('2,672');
     const revisit = fakeAdminEndpoint(
       'GET',
       statsUrl('first'),
@@ -387,8 +387,8 @@ describe('Automation sidebar request lifecycle', () => {
       .element(page.getByRole('button', { name: 'Hide automation sidebar' }))
       .toBeVisible();
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,600');
-    await expect.element(entries()).toHaveTextContent('1,772');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,600');
+    await expect.element(entries()).toMatchTextContent('1,772');
     await expect.poll(() => revisit.requests.length).toBe(1);
   });
 });
@@ -398,7 +398,7 @@ describe('Automation sidebar layout', () => {
     prepare();
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
     await expect
       .poll(() => document.querySelector('aside')?.getBoundingClientRect().width)
       .toBe(480);
@@ -460,7 +460,7 @@ describe('Automation sidebar layout', () => {
       prepare();
       await renderAdminApp('/automations/first', flags);
       await open();
-      await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
+      await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
       const panel = document.querySelector('aside')!;
       const expectedWidth = panel.parentElement!.getBoundingClientRect().width;
       await expect.poll(() => panel.getBoundingClientRect().width).toBeCloseTo(expectedWidth, 0);
@@ -481,7 +481,7 @@ describe('Automation sidebar layout', () => {
     prepare();
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
     const inProgress = statusCard('In progress').element();
     const completed = statusCard('Completed').element();
     await expect
@@ -513,7 +513,7 @@ describe('Automation sidebar layout', () => {
     });
     await renderAdminApp('/automations/first', flags);
     await open();
-    await expect.element(entries().getByRole('status')).toHaveTextContent('Loading total runs');
+    await expect.element(entries().getByRole('status')).toMatchTextContent('Loading total runs');
     await expect
       .poll(() => document.querySelector('aside')?.getBoundingClientRect().width)
       .toBe(480);
@@ -523,8 +523,8 @@ describe('Automation sidebar layout', () => {
     await close();
     finish();
     await open();
-    await expect.element(statusCard('Completed')).toHaveTextContent('1,260');
-    await expect.element(entries()).toHaveTextContent('1,432');
+    await expect.element(statusCard('Completed')).toMatchTextContent('1,260');
+    await expect.element(entries()).toMatchTextContent('1,432');
     expect(entries().element().getBoundingClientRect().height).toBeCloseTo(chartHeight, 0);
     expect(statusCard('Completed').element().getBoundingClientRect().height).toBeCloseTo(
       cardHeight,
