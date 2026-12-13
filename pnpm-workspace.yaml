@@ -201,7 +201,7 @@ catalog:
   knex-migrator: 6.5.1
   libphonenumber-js: 1.13.18
   lodash: 4.18.1
-  lru-cache: 11.5.4
+  lru-cache: 11.6.0
   luxon: 3.7.2
   lucide-react: 1.89.0
   mingo: 2.5.3
