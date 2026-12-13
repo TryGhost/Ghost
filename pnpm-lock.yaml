@@ -661,8 +661,8 @@ catalogs:
       specifier: 17.15.0
       version: 17.15.0
     got:
-      specifier: 16.2.0
-      version: 16.2.0
+      specifier: 16.3.0
+      version: 16.3.0
     highlight.js:
       specifier: 11.12.0
       version: 11.12.0
@@ -941,7 +941,7 @@ overrides:
   broccoli-plugin>rimraf: ^6.1.4
   body-parser: 1.20.9
   express: 4.22.3
-  qs: 6.17.1
+  qs: 6.17.2
   readdir-glob: ^4.0.0
 
 packageExtensionsChecksum: sha256-OkdSCzOarL9HrzYaqZIC13XY1ltrFtNXykuDQ/ZvsSU=
@@ -2265,7 +2265,7 @@ importers:
         version: 4.22.3(supports-color@10.2.2)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
       stripe:
         specifier: 8.222.0
         version: 8.222.0
@@ -2600,10 +2600,10 @@ importers:
         version: 1.7.30(@opentelemetry/api@1.10.0)
       bookshelf:
         specifier: 1.2.0
-        version: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2))
+        version: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2))
       bookshelf-relations:
         specifier: 4.0.0
-        version: 4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2)
+        version: 4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2)
       bson-objectid:
         specifier: 'catalog:'
         version: 2.0.4
@@ -2699,7 +2699,7 @@ importers:
         version: 15.0.3
       got:
         specifier: 'catalog:'
-        version: 16.2.0
+        version: 16.3.0
       gscan:
         specifier: 6.8.0
         version: 6.8.0(bare-buffer@3.7.4)(supports-color@10.2.2)
@@ -2753,10 +2753,10 @@ importers:
         version: 11.1.1(patch_hash=9b56fcd925d7de8dd73a700a918dcb387ef39410581a11d9ac683b3eed9790d0)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
       knex-migrator:
         specifier: 'catalog:'
-        version: 6.5.1(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 6.5.1(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
       leaky-bucket:
         specifier: 4.1.4
         version: 4.1.4
@@ -2791,8 +2791,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       mysql2:
-        specifier: 3.26.4
-        version: 3.26.4(@types/node@22.20.7)
+        specifier: 3.26.5
+        version: 3.26.5(@types/node@22.20.7)
       nconf:
         specifier: 0.13.0
         version: 0.13.0
@@ -2892,7 +2892,7 @@ importers:
         version: 2.4.0(nock@14.0.17)
       '@types/bookshelf':
         specifier: 1.2.9
-        version: 1.2.9(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 1.2.9(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
       '@types/common-tags':
         specifier: 1.8.4
         version: 1.8.4
@@ -2999,8 +2999,8 @@ importers:
         specifier: 11.0.1
         version: 11.0.1(cssnano@7.1.9(postcss@8.5.34))(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15)
       qs:
-        specifier: 6.17.1
-        version: 6.17.1
+        specifier: 6.17.2
+        version: 6.17.2
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@22.20.7)
@@ -4537,7 +4537,7 @@ importers:
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
       typescript:
         specifier: 'catalog:'
         version: '@typescript/typescript6@6.0.2'
@@ -4868,10 +4868,10 @@ importers:
         version: 9.0.3
       knex:
         specifier: 'catalog:'
-        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+        version: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
       knex-migrator:
         specifier: 'catalog:'
-        version: 6.5.1(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
+        version: 6.5.1(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2)
       luxon:
         specifier: 'catalog:'
         version: 3.7.2
@@ -12205,8 +12205,8 @@ packages:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
 
-  got@16.2.0:
-    resolution: {integrity: sha512-aOgWdlVL/pipu3Cqr9okwOdRZPsWwntgTup+eTn2fE1k4vky6oybjVUZxCSdAfOJkSxoyGKcGlgxf2+LcPdgVg==}
+  got@16.3.0:
+    resolution: {integrity: sha512-Of/SbWYLYfyplJhvPONjmtmBSbI0Xf8cqiQZvb+UQh3S1IFj9T+8UBAKWPIy52Q8lM9xNqB2HrPy97Q9/BFHsw==}
     engines: {node: '>=22'}
 
   graceful-fs@4.2.12:
@@ -13721,8 +13721,8 @@ packages:
     resolution: {integrity: sha512-BzQguy9W9NJgoVn2mRWzbFrFWWztGCcng2QI9+41frfk+Athwgx3qhqhvStz7ExeUUu7Kzw427sNzHpEZNINog==}
     engines: {node: '>=16.0.0'}
 
-  mysql2@3.26.4:
-    resolution: {integrity: sha512-BNb7IMf9YLc6sQ0atVCRmFPn0khChpsrsFq9OtmMGfOG8FDGHDP9yHrtniXcsrqGNHpI73Ar22VohguFXhC/0w==}
+  mysql2@3.26.5:
+    resolution: {integrity: sha512-IKLjRNgGn/w5IEU8yZvGLcotKfHjoRaLzPd8z24c57g6fLbP7EacedIX8j5Yf8EOKh7I4+gEkJ3r4yaFQASagA==}
     engines: {node: '>= 8.0'}
     peerDependencies:
       '@types/node': '>= 8'
@@ -14806,8 +14806,8 @@ packages:
   pure-rand@8.4.2:
     resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
-  qs@6.17.1:
-    resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
+  qs@6.17.2:
+    resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
     engines: {node: '>=0.6'}
 
   quansync@0.2.11:
@@ -20861,7 +20861,7 @@ snapshots:
       '@tryghost/validator': 3.3.0
       '@tryghost/version': 2.4.0
       cacheable-lookup: 7.0.0
-      got: 16.2.0
+      got: 16.3.0
       lodash: 4.18.1
 
   '@tryghost/root-utils@2.4.0':
@@ -20964,12 +20964,12 @@ snapshots:
       '@types/connect': 3.4.38
       '@types/node': 22.20.7
 
-  '@types/bookshelf@1.2.9(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)':
+  '@types/bookshelf@1.2.9(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)':
     dependencies:
       '@types/bluebird': 3.5.42
       '@types/create-error': 0.3.33
       '@types/lodash': 4.17.28
-      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
     transitivePeerDependencies:
       - better-sqlite3
       - mariadb
@@ -22116,29 +22116,29 @@ snapshots:
       http-errors: 2.0.1
       iconv-lite: 0.4.24
       on-finished: 2.4.2
-      qs: 6.17.1
+      qs: 6.17.2
       raw-body: 2.5.3
       type-is: 1.6.18
       unpipe: 1.0.0
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf-relations@4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2):
+  bookshelf-relations@4.0.0(bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)))(supports-color@10.2.2):
     dependencies:
       '@tryghost/debug': 2.3.23(supports-color@10.2.2)
       '@tryghost/errors': 3.4.8
       bluebird: 3.7.2
-      bookshelf: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2))
+      bookshelf: 1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2))
       lodash: 4.18.1
     transitivePeerDependencies:
       - supports-color
 
-  bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)):
+  bookshelf@1.2.0(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)):
     dependencies:
       bluebird: 3.7.2
       create-error: 0.3.1
       inflection: 1.13.4
-      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
       lodash: 4.18.1
 
   boolbase@1.0.0: {}
@@ -23775,7 +23775,7 @@ snapshots:
       parseurl: 1.3.3
       path-to-regexp: 0.1.13
       proxy-addr: 2.0.8
-      qs: 6.17.1
+      qs: 6.17.2
       range-parser: 1.2.1
       safe-buffer: 5.2.1
       send: 0.19.2(supports-color@10.2.2)
@@ -24160,7 +24160,7 @@ snapshots:
 
   gopd@1.2.0: {}
 
-  got@16.2.0:
+  got@16.3.0:
     dependencies:
       '@sindresorhus/is': 8.1.0
       byte-counter: 0.1.0
@@ -24934,15 +24934,15 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knex-migrator@6.5.1(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2):
+  knex-migrator@6.5.1(@types/node@22.20.7)(knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2))(supports-color@10.2.2):
     dependencies:
       '@tryghost/database-info': 2.4.0
       '@tryghost/errors': 3.4.8
       '@tryghost/logging': 6.2.0(supports-color@10.2.2)
       commander: 15.1.0
       debug: 4.4.3(supports-color@10.2.2)
-      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2)
-      mysql2: 3.26.4(@types/node@22.20.7)
+      knex: 3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2)
+      mysql2: 3.26.5(@types/node@22.20.7)
       semver: 7.8.6
     optionalDependencies:
       better-sqlite3: 13.2.0
@@ -24950,7 +24950,7 @@ snapshots:
       - '@types/node'
       - supports-color
 
-  knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.4(@types/node@22.20.7))(supports-color@10.2.2):
+  knex@3.3.0(better-sqlite3@13.2.0)(mysql2@3.26.5(@types/node@22.20.7))(supports-color@10.2.2):
     dependencies:
       colorette: 2.0.19
       commander: 10.0.1
@@ -24968,7 +24968,7 @@ snapshots:
       tildify: 2.0.0
     optionalDependencies:
       better-sqlite3: 13.2.0
-      mysql2: 3.26.4(@types/node@22.20.7)
+      mysql2: 3.26.5(@types/node@22.20.7)
     transitivePeerDependencies:
       - supports-color
 
@@ -25931,7 +25931,7 @@ snapshots:
 
   mylas@2.1.14: {}
 
-  mysql2@3.26.4(@types/node@22.20.7):
+  mysql2@3.26.5(@types/node@22.20.7):
     dependencies:
       '@types/node': 22.20.7
       aws-ssl-profiles: 1.1.2
@@ -27107,7 +27107,7 @@ snapshots:
 
   pure-rand@8.4.2: {}
 
-  qs@6.17.1:
+  qs@6.17.2:
     dependencies:
       es-define-property: 1.0.1
       side-channel: 1.1.1
@@ -28192,7 +28192,7 @@ snapshots:
   stripe@8.222.0:
     dependencies:
       '@types/node': 22.20.7
-      qs: 6.17.1
+      qs: 6.17.2
 
   strnum@2.5.1:
     dependencies:
@@ -28262,7 +28262,7 @@ snapshots:
       formidable: 3.5.4
       methods: 1.1.2
       mime: 2.6.0
-      qs: 6.17.1
+      qs: 6.17.2
     transitivePeerDependencies:
       - supports-color
 

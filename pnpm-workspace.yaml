@@ -183,7 +183,7 @@ catalog:
   fs-extra: 11.4.1
   glob: 15.0.3
   globals: 17.15.0
-  got: 16.2.0
+  got: 16.3.0
   highlight.js: 11.12.0
   html-minifier-next: 9.1.4
   html-to-text: 10.0.1
@@ -234,7 +234,7 @@ catalog:
   preact: ^10.29.2
   prettier: 3.10.2
   proper-lockfile: 4.1.2
-  qs: 6.17.1
+  qs: 6.17.2
   react: 18.3.1
   react-day-picker: 9.14.0
   react-dom: 18.3.1
