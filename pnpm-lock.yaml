@@ -895,7 +895,7 @@ overrides:
   broccoli-plugin>rimraf: ^6.1.4
   body-parser: 1.20.9
   express: 4.22.3
-  qs: 6.17.1
+  qs: 6.17.2
   readdir-glob: ^4.0.0
 
 packageExtensionsChecksum: sha256-ObOLO7cMPhZpUKrGhf0yokgWfmIPQH99MnaBfCkqyCs=
@@ -2954,8 +2954,8 @@ importers:
         specifier: 11.0.1
         version: 11.0.1(cssnano@7.1.9(postcss@8.5.34))(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15)
       qs:
-        specifier: 6.17.1
-        version: 6.17.1
+        specifier: 6.17.2
+        version: 6.17.2
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@22.20.7)
@@ -14664,8 +14664,8 @@ packages:
   pure-rand@8.4.2:
     resolution: {integrity: sha512-vvuOGgcuPJAirlHvuQw1TrOiw7ptaIXXmIbNuiNOY6lNGJJH49PQ1Kj4nd783nPdQhQdicgOjVI2yI/9BD6/Ng==}
 
-  qs@6.17.1:
-    resolution: {integrity: sha512-jd3COkaKVgGUW+ZHyEHCG9bH7RoaaiWuMgzsIBjUMVjLAaWGWpoUAVwljVvBHxRu/2qEHnadLGZrkutYUBPQJA==}
+  qs@6.17.2:
+    resolution: {integrity: sha512-bvpC1/FAyCs9N4zOou5SfKHfyzEnDadNuspMmBKFU7enxU6Mx2DMtDhXavBs2G3SC1SpyDhJkOk5InIIMMEksw==}
     engines: {node: '>=0.6'}
 
   quansync@0.2.11:
@@ -21856,7 +21856,7 @@ snapshots:
       http-errors: 2.0.1
       iconv-lite: 0.4.24
       on-finished: 2.4.2
-      qs: 6.17.1
+      qs: 6.17.2
       raw-body: 2.5.3
       type-is: 1.6.18
       unpipe: 1.0.0
@@ -23515,7 +23515,7 @@ snapshots:
       parseurl: 1.3.3
       path-to-regexp: 0.1.13
       proxy-addr: 2.0.8
-      qs: 6.17.1
+      qs: 6.17.2
       range-parser: 1.2.1
       safe-buffer: 5.2.1
       send: 0.19.2(supports-color@10.2.2)
@@ -26839,7 +26839,7 @@ snapshots:
 
   pure-rand@8.4.2: {}
 
-  qs@6.17.1:
+  qs@6.17.2:
     dependencies:
       es-define-property: 1.0.1
       side-channel: 1.1.1
@@ -27924,7 +27924,7 @@ snapshots:
   stripe@8.222.0:
     dependencies:
       '@types/node': 22.20.7
-      qs: 6.17.1
+      qs: 6.17.2
 
   strnum@2.5.1:
     dependencies:
@@ -27994,7 +27994,7 @@ snapshots:
       formidable: 3.5.4
       methods: 1.1.2
       mime: 2.6.0
-      qs: 6.17.1
+      qs: 6.17.2
     transitivePeerDependencies:
       - supports-color
 
