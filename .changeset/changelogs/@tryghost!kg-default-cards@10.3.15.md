@@ -1,5 +1,7 @@
-## 1.5.8
+## 10.3.15
 
 ### Patch Changes
+
+- Updated dependencies
 
 - Updated dependencies
