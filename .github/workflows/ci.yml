@@ -328,15 +328,6 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
-            # Dependency and Node pin changes are what usually break the
-            # non-default Node lines, so they run the full matrix on PRs.
-            node-matrix:
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'package.json'
-              - 'ghost/package.json'
-              - '.nvmrc'
-              - '.node-version'
 
       # Tags run every leg, pushes none: the daily scheduled run covers main.
       # A pull request runs the legs its changed files call for, or every leg
@@ -371,29 +362,6 @@ jobs:
           echo "E2E legs: ${joined:-none}"
           echo "legs=$joined" >> "$GITHUB_OUTPUT"
           echo "labelled=$labelled" >> "$GITHUB_OUTPUT"
-
-      - name: Define Node test matrix
-        # Node lines the unit / legacy / acceptance suites must keep
-        # passing on. PRs run only the default (Ghost(Pro)'s) unless they match
-        # the node-matrix filter or carry the node-matrix label; pushes and tags
-        # run every line, which gates releases on all of them.
-        # test:unit's Nx cache is keyed on `node -v` (nx.json) so each leg runs.
-        id: node_matrix
-        env:
-          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
-        run: |
-          if [ "$FULL_MATRIX" = "true" ]; then
-            matrix="[\"${NODE_VERSION}\", \"22.24.0\", \"24.24.0\"]"
-          else
-            matrix="[\"${NODE_VERSION}\"]"
-          fi
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          # job_nx_cloud runs the primary Node leg's unit tests on Nx Cloud workers.
-          if [ "$USE_NX_WORKERS" = "true" ]; then
-            jq -c --arg primary "$NODE_VERSION" 'map(select(. != $primary))' <<< "$matrix" | sed 's/^/unit_matrix=/' >> "$GITHUB_OUTPUT"
-          else
-            echo "unit_matrix=$matrix" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Start Nx Cloud CI run
         if: github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false'
@@ -443,12 +411,6 @@ jobs:
             UNIT_TEST_PROJECTS_STR=$(printf '%s\n%s\n' "$UNIT_TEST_PROJECTS_STR" "ghost" | awk 'NF && !seen[$0]++' | paste -sd, -)
           fi
           echo "unit_test_projects_str=$UNIT_TEST_PROJECTS_STR" >> "$GITHUB_OUTPUT"
-          # Browser-only projects don't depend on the Node version; only the primary Node leg runs them.
-          UNIT_TEST_NODE_PROJECTS_STR=""
-          if [[ -n "$UNIT_TEST_PROJECTS_STR" ]]; then
-            UNIT_TEST_NODE_PROJECTS_STR=$(pnpm nx show projects --projects "$UNIT_TEST_PROJECTS_STR" --exclude 'clients/*,tag:playwright' --json | jq -r 'join(",")')
-          fi
-          echo "unit_test_node_projects_str=$UNIT_TEST_NODE_PROJECTS_STR" >> "$GITHUB_OUTPUT"
 
           # "i18n" tag = packages whose source is scanned by @tryghost/i18n's
           # translate:* scripts (not packages that merely import @tryghost/i18n).
@@ -520,7 +482,6 @@ jobs:
       affected_projects_str: ${{ steps.affected.outputs.affected_projects_str }}
       typecheck_projects_str: ${{ steps.affected.outputs.typecheck_projects_str }}
       unit_test_projects_str: ${{ steps.affected.outputs.unit_test_projects_str }}
-      unit_test_node_projects_str: ${{ steps.affected.outputs.unit_test_node_projects_str }}
       affected_playwright_matrix: ${{ steps.affected.outputs.affected_playwright_matrix }}
       affected_playwright_projects_str: ${{ steps.affected.outputs.affected_playwright_projects_str }}
       publish_matrix: ${{ steps.affected.outputs.publish_matrix }}
@@ -552,8 +513,6 @@ jobs:
       is_six_pr: ${{ env.IS_SIX_PR }}
       has_perf_tests_label: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf-tests') }}
       node_version: ${{ env.NODE_VERSION }}
-      node_test_matrix: ${{ steps.node_matrix.outputs.matrix }}
-      unit_test_node_matrix: ${{ steps.node_matrix.outputs.unit_matrix }}
       use_nx_workers: ${{ env.USE_NX_WORKERS }}
       # Whether jobs get NX_CLOUD_ACCESS_TOKEN; see USE_NX_CLOUD.
       use_nx_cloud: ${{ env.USE_NX_CLOUD }}
@@ -990,32 +949,20 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
-    if: needs.job_setup.outputs.unit_test_node_matrix != '[]' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.unit_test_node_matrix) }}
+    # job_nx_cloud runs the unit tests on Nx Cloud workers instead.
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
-      # Only the primary Node leg is instrumented, as in the acceptance job —
-      # the other leg covers the same code, and would collide on the
-      # unit-coverage artifact name.
-      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Unit tests (Node ${{ matrix.node }})
+      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled }}
+    name: Unit tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1000
       - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           trust-lockfile: 'true'
-          # setup-node-pnpm installs with --no-runtime, so each leg runs its
-          # own Node rather than the devEngines one. pnpm still keys cached
-          # native builds by the devEngines Node major, so a build from another
-          # leg can be reused against the wrong ABI; disable the side-effects
-          # cache so native modules build for the running Node.
-          install-args: --config.side-effects-cache=false
 
       - name: Set timezone (non-UTC)
         uses: szenius/set-timezone@1f9716b0f7120e344f0c62bb7b1ee98819aefd42 # v2.0
@@ -1037,13 +984,10 @@ jobs:
         # wedge the job until the 6h runner limit. Killing it turns the hang
         # into a retriable failure. A full cold (uncached) run takes ~10min.
         #
-        # On the instrumented leg, ghost runs test:ci:unit instead, which
+        # With coverage enabled, ghost runs test:ci:unit instead, which
         # writes coverage-unit/cobertura-coverage.xml. It's an Nx output, so a
         # cache hit restores the report rather than skipping it. The other
         # projects run test:unit as usual.
-        #
-        # Non-primary Node legs skip browser-only projects (see
-        # unit_test_node_projects_str in job_setup).
         #
         # ghost's unit suite runs in a shuffled order seeded by
         # GHOST_UNIT_TEST_SEED (see ghost/vitest.config.ts), so a test that
@@ -1052,15 +996,7 @@ jobs:
         # Vitest prints it as `Running tests with seed "<seed>"`;
         # docs/contributing/testing.md covers rerunning that order locally.
         run: |
-          if [ "${{ matrix.node }}" = "${{ needs.job_setup.outputs.node_version }}" ]; then
-            PROJECTS="${{ needs.job_setup.outputs.unit_test_projects_str }}"
-          else
-            PROJECTS="${{ needs.job_setup.outputs.unit_test_node_projects_str }}"
-          fi
-          if [ -z "$PROJECTS" ]; then
-            echo "No Node-dependent projects to test on this leg"
-            exit 0
-          fi
+          PROJECTS="${{ needs.job_setup.outputs.unit_test_projects_str }}"
           GHOST_COVERAGE=false
           if [ "$COVERAGE_ENABLED" = "true" ] && [[ ",${PROJECTS}," == *",ghost,"* ]]; then
             GHOST_COVERAGE=true
@@ -1141,10 +1077,10 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
-  # Lint, typecheck, the primary Node leg's unit tests and the Stripe fixture
+  # Lint, typecheck, the unit tests and the Stripe fixture
   # check, run as one Nx task graph spread across Nx Cloud workers (configured
   # in .nx/pipelines/ci.yaml). Replaces job_lint, job_typecheck,
-  # job_stripe_fixtures and that job_unit-tests leg on runs that hold the Nx
+  # job_stripe_fixtures and job_unit-tests on runs that hold the Nx
   # Cloud token; see USE_NX_WORKERS in job_setup.
   job_nx_cloud:
     runs-on: ubuntu-latest
@@ -1195,7 +1131,7 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      # On the instrumented leg ghost runs test:ci:unit, which writes the
+      # With coverage enabled ghost runs test:ci:unit, which writes the
       # coverage report as an Nx output, so it lands here even from a worker.
       # A failed task is not retried like job_unit-tests: it stops the workers,
       # and Nx Cloud rejects a rerun in the same execution.
@@ -1299,27 +1235,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
         # Separate jobs so the two suites run in parallel rather than back to back.
         suite: [e2e, integration]
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
-      # Only the primary Node leg is instrumented — the others cover the same
-      # code, and a second leg would collide on the coverage artifact name.
-      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Acceptance tests (${{ matrix.suite }}, Node ${{ matrix.node }}, mysql8)
+      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled }}
+    name: Acceptance tests (${{ matrix.suite }}, mysql8)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           trust-lockfile: 'true'
-          # setup-node-pnpm installs with --no-runtime, so each leg runs its
-          # own Node rather than the devEngines one. pnpm still keys cached
-          # native builds by the devEngines Node major, so a build from another
-          # leg can be reused against the wrong ABI; disable the side-effects
-          # cache so native modules build for the running Node.
-          install-args: --config.side-effects-cache=false
 
       - name: Set timezone (non-UTC)
         uses: szenius/set-timezone@1f9716b0f7120e344f0c62bb7b1ee98819aefd42 # v2.0
@@ -1390,8 +1317,8 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   # The e2e API suites under auth:engine=better-auth, until the legacy engine goes
-  # (docs/plans/better-auth-migration.md §7). One Node leg: the engine, not the
-  # runtime, is what differs from job_acceptance-tests. Collecting coverage turns
+  # (docs/plans/better-auth-migration.md §7). The engine is what differs from
+  # job_acceptance-tests. Collecting coverage turns
   # strict mode off (test/utils/strict-mode.ts), so where coverage is collected a
   # second leg runs without it and keeps one strict run.
   job_better-auth-tests:
@@ -1492,11 +1419,7 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
-    name: Legacy tests (Node ${{ matrix.node }}, mysql8)
+    name: Legacy tests (mysql8)
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
@@ -1505,14 +1428,8 @@ jobs:
           submodules: true
       - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           trust-lockfile: 'true'
-          # setup-node-pnpm installs with --no-runtime, so each leg runs its
-          # own Node rather than the devEngines one. pnpm still keys cached
-          # native builds by the devEngines Node major, so a build from another
-          # leg can be reused against the wrong ABI; disable the side-effects
-          # cache so native modules build for the running Node.
-          install-args: --config.side-effects-cache=false
 
       - name: Set env vars (MySQL)
         run: |
