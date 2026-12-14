@@ -8,6 +8,7 @@ import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
+import urlUtils from '../../../../core/shared/url-utils';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../../core/server/services/member-welcome-emails/constants';
 const dbUtils = require('../../../utils/db-utils');
 
@@ -24,6 +25,7 @@ describe('database automations repository', function () {
       getTinybirdClient: () => null,
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },
+      urlUtils,
     });
 
   async function insertAutomation({

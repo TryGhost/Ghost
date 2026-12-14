@@ -8,6 +8,7 @@ import config from '../../../shared/config';
 // @ts-expect-error This module lacks type definitions.
 import labs from '../../../shared/labs';
 import settingsCache from '../../../shared/settings-cache';
+import urlUtils from '../../../shared/url-utils';
 import { knex } from '../../data/db';
 // @ts-expect-error This module lacks type definitions.
 import lexicalLib from '../../lib/lexical';
@@ -45,7 +46,6 @@ const messages = {
 
   automationNotFound: 'Automation not found.',
   runNotFound: 'Automation run not found.',
-  automationActionNotFound: 'Automation action not found.',
   duplicateAutomationActionIdentity: 'Automation action identifiers must be unique.',
   invalidAutomationEdgeEndpoint: 'Automation edges must reference actions in the submitted graph.',
   duplicateAutomationEdge: 'Automation edges must be unique.',
@@ -75,6 +75,7 @@ const automationsApi2 = createAutomationsApi2({
   repository: createDatabaseAutomationsRepository2({
     knex,
   }),
+  urlUtils,
 });
 
 function getTinybirdClient() {
@@ -226,17 +227,7 @@ export async function readRunHistory(automationId: string, runId: string) {
   return history;
 }
 
-export async function browseActionLinks(automationId: string, actionId: string) {
-  const links = await repository.getAutomationActionLinks(automationId, actionId);
-
-  if (!links) {
-    throw new errors.NotFoundError({
-      message: tpl(messages.automationActionNotFound),
-    });
-  }
-
-  return links;
-}
+export const browseActionLinks = automationsApi2.browseActionLinks.bind(automationsApi2);
 
 export async function add(data: AddAutomationData) {
   await validateAutomationData(data);

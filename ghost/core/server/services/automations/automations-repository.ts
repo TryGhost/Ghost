@@ -35,11 +35,6 @@ export type AutomationEmailStats = {
   clicked_rate: number | null;
 };
 
-export type AutomationActionLink = {
-  url: string;
-  clicked_count: number;
-};
-
 export type SendEmailAction = {
   id: string;
   type: 'send_email';
@@ -163,10 +158,6 @@ export type AutomationsRepository = {
   ): Promise<Map<string, AutomationRunMember | null>>;
   // Null requests candidate scanning; an empty array means no matches.
   probeMemberSearch(automationId: string, query: string): Promise<string[] | null>;
-  getAutomationActionLinks(
-    automationId: string,
-    actionId: string,
-  ): Promise<AutomationActionLink[] | null>;
   add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
 };

@@ -43,6 +43,11 @@ describe('automations API', function () {
       },
       labs: createFakeLabs(true),
       repository: createTestAutomationsRepository2(),
+      urlUtils: {
+        transformReadyToAbsolute: () => {
+          throw new Error('transformReadyToAbsolute should not be called');
+        },
+      },
       ...overrides,
     });
 
@@ -117,6 +122,67 @@ describe('automations API', function () {
         await expect(result).rejects.toBeInstanceOf(errors.NotFoundError);
       }
       expect(automationExists).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'automation-id');
+    });
+  });
+
+  alphabeticalDescribe('browseActionLinks', function () {
+    const automationId = ObjectId().toHexString();
+    const actionId = ObjectId().toHexString();
+    const absoluteUrls = new Map([
+      ['__GHOST_URL__/zeta/', 'https://site.example/zeta/'],
+      ['https://example.com/alpha', 'https://example.com/alpha'],
+    ]);
+    const urlUtils = {
+      transformReadyToAbsolute: (url: string) => {
+        const absoluteUrl = absoluteUrls.get(url);
+        if (absoluteUrl === undefined) {
+          throw new Error(`Unexpected URL ${url}`);
+        }
+        return absoluteUrl;
+      },
+    };
+    const automationHasAction: Repository['automationHasAction'] = (_, automation, action) =>
+      automation === automationId && action === actionId;
+
+    it('returns absolute URLs with click counts in repository order', async function () {
+      const getActionLinks = vi.fn<Repository['getActionLinks']>(() => [
+        { url: '__GHOST_URL__/zeta/', clicked_count: 3 },
+        { url: 'https://example.com/alpha', clicked_count: 0 },
+      ]);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationHasAction, getActionLinks }),
+        urlUtils,
+      });
+
+      await expect(api.browseActionLinks(automationId, actionId)).resolves.toEqual([
+        { url: 'https://site.example/zeta/', clicked_count: 3 },
+        { url: 'https://example.com/alpha', clicked_count: 0 },
+      ]);
+      expect(getActionLinks).toHaveBeenCalledExactlyOnceWith(expect.anything(), actionId);
+    });
+
+    it('returns an empty list for an action without links', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          automationHasAction,
+          getActionLinks: () => [],
+        }),
+      });
+
+      await expect(api.browseActionLinks(automationId, actionId)).resolves.toEqual([]);
+    });
+
+    it('rejects an action the automation does not have before reading links', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationHasAction }),
+      });
+
+      await expect(
+        api.browseActionLinks(ObjectId().toHexString(), actionId),
+      ).rejects.toBeInstanceOf(errors.NotFoundError);
+      await expect(
+        api.browseActionLinks(automationId, ObjectId().toHexString()),
+      ).rejects.toBeInstanceOf(errors.NotFoundError);
     });
   });
 

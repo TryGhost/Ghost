@@ -7,6 +7,11 @@ import { addAutomationDataSchema } from './automations-schemas';
 
 export type AddAutomationData = z.infer<typeof addAutomationDataSchema>;
 
+export type ActionLink = {
+  url: string;
+  clicked_count: number;
+};
+
 export type ActionToInsert = {
   id: string;
   created_at: Date;
@@ -129,6 +134,12 @@ type NextActionRevisionRow = {
 export type AutomationsRepository2<Connection> = {
   automationExists: (connection: Connection, automationId: string) => Promisable<boolean>;
 
+  automationHasAction: (
+    connection: Connection,
+    automationId: string,
+    actionId: string,
+  ) => Promisable<boolean>;
+
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 
@@ -208,6 +219,8 @@ export type AutomationsRepository2<Connection> = {
       staleLockCutoff: Date;
     },
   ) => Promisable<string[]>;
+
+  getActionLinks: (connection: Connection, actionId: string) => Promisable<ActionLink[]>;
 
   /** Find every automation a member has entered, regardless of run progress. */
   getMemberEnrollments: (connection: Connection, memberId: string) => Promisable<string[]>;

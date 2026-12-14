@@ -1,7 +1,7 @@
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { type DatabaseDate, fromDatabaseDate } from '#support/database';
 import type {
@@ -249,6 +249,29 @@ describe('database automations repository', function () {
       expect(await repository.automationExists(trx, automation.id)).toBe(true);
       expect(await repository.automationExists(trx, archived.id)).toBe(true);
       expect(await repository.automationExists(trx, ObjectId().toHexString())).toBe(false);
+    });
+  });
+
+  alphabeticalDescribe('automationHasAction', function () {
+    it('finds non-deleted actions of the requested automation', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automation = createAutomation();
+      const other = createAutomation();
+      const action = createAction(automation.id);
+      const deleted = { ...createAction(automation.id), deleted_at: '2026-01-05 00:00:00' };
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      await trx('automations').insert([automation, other]);
+      await trx('automation_actions').insert([action, deleted]);
+
+      expect(await repository.automationHasAction(trx, automation.id, action.id)).toBe(true);
+      expect(await repository.automationHasAction(trx, other.id, action.id)).toBe(false);
+      expect(await repository.automationHasAction(trx, automation.id, deleted.id)).toBe(false);
+      expect(
+        await repository.automationHasAction(trx, automation.id, ObjectId().toHexString()),
+      ).toBe(false);
     });
   });
 
@@ -1049,6 +1072,90 @@ describe('database automations repository', function () {
         { id: second.id, step_attempts: 1 },
       ]);
       assert.equal(await repository.findNextPendingReadyAt(trx, later), null);
+    });
+  });
+
+  alphabeticalDescribe('getActionLinks', function () {
+    it('counts distinct clicking members per destination across revisions', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automation = createAutomation();
+      const action = createAction(automation.id);
+      const otherAction = createAction(automation.id);
+      const actionWithoutLinks = createAction(automation.id);
+      const firstRevision = createRevision(action.id);
+      const laterRevision = { ...createRevision(action.id), created_at: later };
+      const otherRevision = createRevision(otherAction.id);
+      const alice = createMember(ObjectId().toHexString());
+      const bob = createMember(ObjectId().toHexString());
+      const carol = createMember(ObjectId().toHexString());
+      const hash = (url: string) => createHash('sha256').update(url).digest();
+      const redirect = (revisionId: string, to: string, toHash: Buffer | null = hash(to)) => ({
+        id: ObjectId().toHexString(),
+        from: `/r/${ObjectId().toHexString()}`,
+        to,
+        to_hash: toHash,
+        automation_action_revision_id: revisionId,
+        created_at: now,
+      });
+      const redirects = {
+        alpha: redirect(firstRevision.id, 'https://example.com/alpha'),
+        laterAlpha: redirect(laterRevision.id, 'https://example.com/alpha'),
+        archive: redirect(
+          laterRevision.id,
+          '__GHOST_URL__/archive/',
+          hash('https://site/archive/'),
+        ),
+        beta: redirect(laterRevision.id, 'https://example.com/beta'),
+        betaAlias: redirect(
+          firstRevision.id,
+          'https://example.com/beta?ref',
+          hash('https://example.com/beta'),
+        ),
+        zero: redirect(laterRevision.id, 'https://example.com/zero'),
+        aaaZero: redirect(laterRevision.id, 'https://example.com/aaa-zero'),
+        unhashed: redirect(laterRevision.id, 'https://example.com/unhashed', null),
+        otherAction: redirect(otherRevision.id, 'https://example.com/alpha'),
+      };
+      const click = (member: { id: string }, redirectId: string) => ({
+        id: ObjectId().toHexString(),
+        member_id: member.id,
+        redirect_id: redirectId,
+        created_at: now,
+      });
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      await trx('automations').insert(automation);
+      await trx('members').insert([alice, bob, carol]);
+      await trx('automation_actions').insert([action, otherAction, actionWithoutLinks]);
+      await trx('automation_action_revisions').insert([
+        firstRevision,
+        laterRevision,
+        otherRevision,
+      ]);
+      await trx('redirects').insert(Object.values(redirects));
+      await trx('members_click_events').insert([
+        click(alice, redirects.alpha.id),
+        click(alice, redirects.laterAlpha.id),
+        click(bob, redirects.laterAlpha.id),
+        click(alice, redirects.archive.id),
+        click(bob, redirects.archive.id),
+        click(carol, redirects.archive.id),
+        click(carol, redirects.beta.id),
+        click(alice, redirects.betaAlias.id),
+        click(carol, redirects.unhashed.id),
+        click(carol, redirects.otherAction.id),
+      ]);
+
+      expect(await repository.getActionLinks(trx, action.id)).toStrictEqual([
+        { url: '__GHOST_URL__/archive/', clicked_count: 3 },
+        { url: 'https://example.com/alpha', clicked_count: 2 },
+        { url: 'https://example.com/beta', clicked_count: 2 },
+        { url: 'https://example.com/aaa-zero', clicked_count: 0 },
+        { url: 'https://example.com/zero', clicked_count: 0 },
+      ]);
+      expect(await repository.getActionLinks(trx, actionWithoutLinks.id)).toStrictEqual([]);
     });
   });
 

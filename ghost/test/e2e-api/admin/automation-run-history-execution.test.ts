@@ -12,6 +12,7 @@ import models from '../../../core/server/models';
 import { createDatabaseAutomationsRepository } from '../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../core/server/services/automations/automations-api-2';
+import urlUtils from '../../../core/shared/url-utils';
 import { poll } from '../../../core/server/services/automations/poll';
 import { MAX_ATTEMPTS } from '../../../core/server/services/automations/constants';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../core/server/services/member-welcome-emails/constants';
@@ -87,6 +88,7 @@ describe('Automation run history from the execution', function () {
       getTinybirdClient: () => null,
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },
+      urlUtils,
     });
     pollOptions = {
       automationsApi: { ...repository, ...automationsApi2 },
