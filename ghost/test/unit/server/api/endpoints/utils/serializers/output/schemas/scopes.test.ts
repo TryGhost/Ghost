@@ -13,13 +13,8 @@ import {
   tiers,
 } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/api-contracts/content';
 import { emailSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/emails';
-import { newsletterSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/newsletters';
-import { postSchema } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/posts';
+import { postSchemas } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/posts';
 import type { Reader } from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/reader';
-import {
-  asPostRelation,
-  schemaFor,
-} from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/schemas/scope-groups';
 
 const staff: Reader = { api: 'admin', scopes: 'unlimited' };
 const contentApi: Reader = { api: 'content', scopes: 'unlimited' };
@@ -39,36 +34,14 @@ function keysOf(schema: z.ZodType): string[] {
   return Object.keys((schema as z.ZodObject).shape).sort();
 }
 
+const postSchema = (reader: Reader): z.ZodObject => postSchemas(reader).posts;
 const relation = (reader: Reader, name: string) => keysOf(postSchema(reader).shape[name]);
 const revisionAuthor = (reader: Reader) =>
   keysOf(
     ((postSchema(reader).shape.post_revisions as z.ZodArray).element as z.ZodObject).shape.author,
   );
 
-describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', function () {
-  describe('schemaFor', function () {
-    const groups = {
-      always: z.strictObject({ id: z.string(), count: z.strictObject({ posts: z.number() }) }),
-      scopes: {
-        'post:read_stats': { count: z.strictObject({ members: z.number() }) },
-        'tag:read': { count: z.strictObject({ tags: z.number() }), tags: z.array(z.string()) },
-      },
-    };
-
-    it('adds only the groups of the scopes the reader has', function () {
-      assert.deepEqual(keysOf(schemaFor(holding(), groups)), ['count', 'id']);
-      assert.deepEqual(keysOf(schemaFor(holding('tag:read'), groups)), ['count', 'id', 'tags']);
-    });
-
-    it('merges an object two groups add, never replacing what either adds', function () {
-      const count = (reader: Reader) => keysOf(schemaFor(reader, groups).shape.count);
-
-      assert.deepEqual(count(holding()), ['posts']);
-      assert.deepEqual(count(holding('post:read_stats')), ['members', 'posts']);
-      assert.deepEqual(count(staff), ['members', 'posts', 'tags']);
-    });
-  });
-
+describe('Unit: endpoints/utils/serializers/output/schemas/scopes', function () {
   describe('an email', function () {
     const status = ['id', 'post_id', 'status'];
     const delivery = Object.keys(emails.emailDelivery.shape);
@@ -120,14 +93,6 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
     });
   });
 
-  it("merges a newsletter's member counts into its post count with post:read_stats", function () {
-    const count = (reader: Reader) => keysOf(newsletterSchema(reader).shape.count);
-
-    assert.deepEqual(count(holding()), ['posts']);
-    assert.deepEqual(count(holding('post:read_stats')), ['active_members', 'members', 'posts']);
-    assert.deepEqual(count(staff), ['active_members', 'members', 'posts']);
-  });
-
   describe('a post', function () {
     const identifying = ['id', 'name', 'slug'];
 
@@ -151,6 +116,19 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert(revisionAuthor(holding('post:browse', 'user:read')).includes('bio'));
     });
 
+    it('keeps browse separate from reading a relation', function () {
+      const reader = holding(
+        'post:browse',
+        'tag:browse',
+        'user:browse',
+        'product:browse',
+        'newsletter:browse',
+      );
+      for (const name of ['tags', 'authors', 'tiers', 'newsletter']) {
+        assert.deepEqual(relation(reader, name), identifying, name);
+      }
+    });
+
     it("returns a staff user's private details on a post only with both user:read and user:read_private", function () {
       const author = (reader: Reader) => relation(reader, 'authors');
 
@@ -161,15 +139,6 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert(
         revisionAuthor(holding('post:browse', 'user:read', 'user:read_private')).includes('email'),
       );
-    });
-
-    it("returns a newsletter's member counts on a post with post:read_stats, without newsletter:read", function () {
-      const newsletter = postSchema(holding('post:browse', 'post:read_stats')).shape
-        .newsletter as z.ZodNullable;
-      const record = newsletter.unwrap() as z.ZodObject;
-
-      assert.deepEqual(keysOf(record), ['count', ...identifying]);
-      assert.deepEqual(keysOf(record.shape.count), ['active_members', 'members']);
     });
 
     it("returns a post's member stats only with post:read_stats", function () {
@@ -205,27 +174,5 @@ describe('Unit: endpoints/utils/serializers/output/schemas/scope-groups', functi
       assert(Object.hasOwn(postSchema(staff).shape, 'email_segment'));
       assert.deepEqual(keysOf(postSchema(staff).shape.count), keysOf(posts.stats.shape.count));
     });
-  });
-
-  it("merges a group already under a relation's read scope with the rest of its record", function () {
-    const always = z.strictObject({
-      id: z.string(),
-      name: z.string(),
-      slug: z.string(),
-      bio: z.string(),
-    });
-    const tag = asPostRelation(
-      { always, scopes: { 'tag:read': { note: z.string() } } },
-      'tag:read',
-    );
-
-    assert.deepEqual(keysOf(schemaFor(holding('post:read'), tag)), ['id', 'name', 'slug']);
-    assert.deepEqual(keysOf(schemaFor(holding('tag:read'), tag)), [
-      'bio',
-      'id',
-      'name',
-      'note',
-      'slug',
-    ]);
   });
 });

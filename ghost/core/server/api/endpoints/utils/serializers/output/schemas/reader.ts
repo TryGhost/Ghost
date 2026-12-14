@@ -8,6 +8,9 @@ import {
 import { missingScope } from '../../../../../../auth/policy/scopes';
 import { reportOnly } from '../utils/strip-to-schema';
 
+// A related resource can always be identified by these fields.
+export const IDENTIFYING_FIELDS = { id: true, name: true, slug: true } as const;
+
 /**
  * Who a response is for: which API's records apply, and the caller's scopes. Every response
  * outside the Content API uses the Admin API's records.
