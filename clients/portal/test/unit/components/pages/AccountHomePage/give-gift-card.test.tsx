@@ -73,7 +73,7 @@ describe('GiveGiftCard', () => {
   test.each([
     {
       label: 'the member is free',
-      member: { ...getMemberData({ paid: false }), status: 'free' },
+      member: { ...getMemberData({ paid: false }), status: 'free' as const },
     },
     {
       label: 'the member is a gift recipient',

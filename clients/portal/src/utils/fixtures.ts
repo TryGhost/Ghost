@@ -99,7 +99,6 @@ export const site = getSiteData({
   portalProducts: products.map((p) => p.id),
 
   //
-  allowSelfSignup: true,
   membersSignupAccess: 'all',
   freePriceName: 'Free',
   freePriceDescription: 'Free preview',
@@ -115,6 +114,8 @@ export const site = getSiteData({
   newsletters: [
     {
       id: 'weekly',
+      uuid: 'weekly-uuid',
+      sort_order: 0,
       name: 'Weekly Rundown',
       description: 'Best of last week',
       subscribe_on_signup: true,
@@ -122,6 +123,8 @@ export const site = getSiteData({
     },
     {
       id: 'daily',
+      uuid: 'daily-uuid',
+      sort_order: 1,
       name: 'Daily Brief',
       description: 'One email every day',
       subscribe_on_signup: false,
@@ -215,7 +218,7 @@ export function paidMemberOnTier() {
   if (!products || !products[1]) {
     return null;
   }
-  const price = site?.products?.[1].monthlyPrice;
+  const price = site?.products?.[1]?.monthlyPrice;
   const updatedMember = getMemberData({
     paid: true,
     status: 'paid',

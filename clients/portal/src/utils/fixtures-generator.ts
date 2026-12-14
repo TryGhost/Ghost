@@ -1,11 +1,150 @@
 /* eslint-disable camelcase */
 
-/** @typedef {ReturnType<typeof getProductData> | ReturnType<typeof getFreeProduct>} Product */
-/** @typedef {ReturnType<typeof getNewsletterData>} Newsletter */
-/** @typedef {ReturnType<typeof getSubscriptionData>} Subscription */
-/** @typedef {ReturnType<typeof getOfferData>} Offer */
-/** @typedef {ReturnType<typeof getNextPaymentData>} NextPayment */
-/** @typedef {ReturnType<typeof getDiscountData>} Discount */
+import type { PortalDefaultPlan } from './gift-subscriptions';
+import type {
+  Discount,
+  EmailSuppression,
+  Member,
+  MemberNewsletter,
+  NextPayment,
+  Subscription,
+  SubscriptionPrice,
+} from '../types/member';
+import type { ApiOffer, OfferDuration, OfferType } from '../types/offer';
+import type {
+  Benefit,
+  MembersSignupAccess,
+  Newsletter,
+  PortalPlan,
+  Product,
+  ProductPrice,
+  Site,
+} from '../types/site';
+
+export type FixturePrice = ProductPrice & {
+  description: string | null;
+  stripe_price_id: string;
+  stripe_product_id: string;
+};
+
+export type FixtureBenefit = Required<Benefit>;
+
+type FixtureProductBase = Product & {
+  id: string;
+  name: string;
+  description: string;
+  benefits: FixtureBenefit[];
+  trial_days: number | null;
+};
+
+/** A paid tier as `getProductData` builds it. */
+export type FixturePaidProduct = FixtureProductBase & {
+  type: 'paid';
+  monthlyPrice: FixturePrice;
+  yearlyPrice: FixturePrice;
+};
+
+/** A free tier as `getProductData` builds it with `type: 'free'`: it keeps its fields but has no prices. */
+export type FixtureFreeTier = FixtureProductBase & {
+  type: 'free';
+  monthlyPrice: null;
+  yearlyPrice: null;
+};
+
+/** A free tier as `getFreeProduct` builds it: no prices and no trial days. */
+export type FixtureFreeProduct = Product & {
+  id: string;
+  name: string;
+  type: 'free';
+  description: string;
+  benefits: FixtureBenefit[];
+  monthlyPrice?: never;
+  yearlyPrice?: never;
+};
+
+export type FixtureNewsletter = Newsletter & {
+  description: string;
+  slug: string;
+  sender_email: string | null;
+  subscribe_on_signup: boolean;
+  visibility: string;
+};
+
+export type FixturePost = {
+  id: string;
+  title: string;
+  excerpt: string;
+  slug: string;
+  featured: boolean;
+};
+
+export type FixtureOffer = ApiOffer & { tier: { id: string; name: string } };
+
+type SiteLabs = NonNullable<Site['labs']>;
+
+type SiteOptions = {
+  title?: string | undefined;
+  description?: string | undefined;
+  logo?: string | undefined;
+  icon?: string | undefined;
+  url?: string | undefined;
+  plans?: { monthly: number; yearly: number; currency: string } | undefined;
+  products?: Product[] | undefined;
+  portalProducts?: Array<string | Product> | undefined;
+  accentColor?: string | undefined;
+  portalPlans?: PortalPlan[] | undefined;
+  portalDefaultPlan?: PortalDefaultPlan | '' | undefined;
+  membersSignupAccess?: MembersSignupAccess | undefined;
+  freePriceName?: string | undefined;
+  freePriceDescription?: string | undefined;
+  paidMembersEnabled?: boolean | undefined;
+  portalButton?: boolean | undefined;
+  portalName?: boolean | undefined;
+  portalButtonIcon?: string | undefined;
+  portalButtonSignupText?: string | undefined;
+  portalButtonStyle?: string | undefined;
+  membersSupportAddress?: string | undefined;
+  editorDefaultEmailRecipients?: string | undefined;
+  newsletters?: Newsletter[] | undefined;
+  posts?: FixturePost[] | undefined;
+  /** Anything but `'off'` turns comments on; the dev fixtures pass `true`. */
+  commentsEnabled?: NonNullable<Site['comments_enabled']> | boolean | undefined;
+  recommendations?: object[] | undefined;
+  recommendationsEnabled?: boolean | undefined;
+  labs?: SiteLabs | undefined;
+};
+
+/** A site as `getSiteData` builds it: every field it sets is present. */
+export type FixtureSite = Site & {
+  title: string;
+  description: string;
+  logo: string;
+  icon: string;
+  accent_color: string;
+  url: string;
+  plans: { monthly: number; yearly: number; currency: string };
+  products: Product[];
+  portal_products: Array<string | Product>;
+  members_signup_access: MembersSignupAccess;
+  free_price_name: string;
+  free_price_description: string;
+  paid_members_enabled: boolean;
+  portal_button: boolean;
+  portal_name: boolean;
+  portal_plans: PortalPlan[];
+  portal_default_plan?: PortalDefaultPlan;
+  portal_button_icon: string;
+  portal_button_signup_text: string;
+  portal_button_style: string;
+  members_support_address: string;
+  comments_enabled: NonNullable<Site['comments_enabled']>;
+  newsletters: Newsletter[];
+  recommendations: object[];
+  recommendations_enabled: boolean;
+  labs: SiteLabs;
+  editor_default_email_recipients: string;
+  posts: FixturePost[];
+};
 
 export const sites = {
   singleProduct: getSiteData({
@@ -13,7 +152,7 @@ export const sites = {
   }),
 };
 
-export function objectId() {
+export function objectId(): string {
   const timestamp = ((new Date().getTime() / 1000) | 0).toString(16);
   return (
     timestamp +
@@ -25,7 +164,7 @@ export function objectId() {
   );
 }
 
-export function generateUuid() {
+export function generateUuid(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
     const r = (Math.random() * 16) | 0;
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
@@ -33,36 +172,6 @@ export function generateUuid() {
   });
 }
 
-/** @param {{
- *   title?: string,
- *   description?: string,
- *   logo?: string,
- *   icon?: string,
- *   url?: string,
- *   plans?: {monthly: number, yearly: number, currency: string},
- *   products?: Product[],
- *   portalProducts?: string[],
- *   accentColor?: string,
- *   portalPlans?: string[],
- *   portalDefaultPlan?: string,
- *   membersSignupAccess?: string,
- *   freePriceName?: string,
- *   freePriceDescription?: string,
- *   paidMembersEnabled?: boolean,
- *   portalButton?: boolean,
- *   portalName?: boolean,
- *   portalButtonIcon?: string,
- *   portalButtonSignupText?: string,
- *   portalButtonStyle?: string,
- *   membersSupportAddress?: string,
- *   editorDefaultEmailRecipients?: string,
- *   newsletters?: Newsletter[],
- *   posts?: ReturnType<typeof getPostsData>,
- *   commentsEnabled?: string,
- *   recommendations?: object[],
- *   recommendationsEnabled?: boolean,
- *   labs?: Record<string, boolean>,
- * }} options */
 export function getSiteData({
   title = 'The Blueprint',
   description = 'Thoughts, stories and ideas.',
@@ -96,7 +205,7 @@ export function getSiteData({
   recommendations = [],
   recommendationsEnabled,
   labs = {},
-} = {}) {
+}: SiteOptions = {}): FixtureSite {
   return {
     title,
     description,
@@ -129,23 +238,24 @@ export function getSiteData({
   };
 }
 
-/** @param {{
- *   name?: string,
- *   code?: string,
- *   displayTitle?: string,
- *   displayDescription?: string,
- *   type?: string,
- *   cadence?: string,
- *   amount?: number,
- *   duration?: string,
- *   durationInMonths?: number | null,
- *   currencyRestriction?: boolean,
- *   currency?: string | null,
- *   status?: string,
- *   tierId?: string | undefined,
- *   tierName?: string,
- *   redemptionType?: string,
- * }} options */
+type OfferOptions = {
+  name?: string | undefined;
+  code?: string | undefined;
+  displayTitle?: string | undefined;
+  displayDescription?: string | undefined;
+  type?: OfferType | undefined;
+  cadence?: ApiOffer['cadence'] | undefined;
+  amount?: number | undefined;
+  duration?: OfferDuration | undefined;
+  durationInMonths?: number | null | undefined;
+  currencyRestriction?: boolean | undefined;
+  currency?: string | null | undefined;
+  status?: ApiOffer['status'] | undefined;
+  tierId?: string | undefined;
+  tierName?: string | undefined;
+  redemptionType?: ApiOffer['redemption_type'] | undefined;
+};
+
 export function getOfferData({
   name = 'Black Friday',
   code = 'black-friday',
@@ -162,7 +272,7 @@ export function getOfferData({
   tierId = '',
   tierName = 'Basic',
   redemptionType = 'signup',
-} = {}) {
+}: OfferOptions = {}): FixtureOffer {
   return {
     id: `offer_${objectId()}`,
     name,
@@ -185,20 +295,21 @@ export function getOfferData({
   };
 }
 
-/** @param {{
- *   originalAmount?: number,
- *   amount?: number,
- *   interval?: string,
- *   currency?: string,
- *   discount?: Discount | null,
- * }} options */
+type NextPaymentOptions = {
+  originalAmount?: number | undefined;
+  amount?: number | undefined;
+  interval?: string | undefined;
+  currency?: string | undefined;
+  discount?: Discount | null | undefined;
+};
+
 export function getNextPaymentData({
   originalAmount = 500,
   amount = 500,
   interval = 'month',
   currency = 'USD',
   discount = null,
-} = {}) {
+}: NextPaymentOptions = {}): NextPayment {
   return {
     original_amount: originalAmount,
     amount,
@@ -208,15 +319,16 @@ export function getNextPaymentData({
   };
 }
 
-/** @param {{
- *   offerId?: string,
- *   start?: string,
- *   end?: string | null,
- *   duration?: string,
- *   durationInMonths?: number | null,
- *   type?: string,
- *   amount?: number,
- * }} options */
+type DiscountOptions = {
+  offerId?: string | undefined;
+  start?: string | undefined;
+  end?: string | null | undefined;
+  duration?: OfferDuration | undefined;
+  durationInMonths?: number | null | undefined;
+  type?: OfferType | undefined;
+  amount?: number | undefined;
+};
+
 export function getDiscountData({
   offerId = `offer_${objectId()}`,
   start = '2025-01-01T00:00:00.000Z',
@@ -225,7 +337,7 @@ export function getDiscountData({
   durationInMonths = null,
   type = 'percent',
   amount = 20,
-} = {}) {
+}: DiscountOptions = {}): Discount {
   return {
     offer_id: offerId,
     start,
@@ -237,18 +349,28 @@ export function getDiscountData({
   };
 }
 
-/** @param {{
- *   name?: string,
- *   email?: string,
- *   firstname?: string,
- *   subscriptions?: Subscription[],
- *   paid?: boolean,
- *   status?: string,
- *   avatarImage?: string,
- *   subscribed?: boolean,
- *   email_suppression?: {suppressed: boolean, info: {reason: string, timestamp: string} | null},
- *   newsletters?: Newsletter[],
- * }} options */
+type MemberOptions = {
+  name?: string | undefined;
+  email?: string | undefined;
+  firstname?: string | undefined;
+  subscriptions?: Subscription[] | undefined;
+  paid?: boolean | undefined;
+  status?: Member['status'] | undefined;
+  avatarImage?: string | undefined;
+  subscribed?: boolean | undefined;
+  email_suppression?: EmailSuppression | undefined;
+  newsletters?: MemberNewsletter[] | undefined;
+};
+
+/** A member as `getMemberData` builds it: every field it sets is present. */
+export type FixtureMember = Member & {
+  name: string;
+  firstname: string;
+  avatar_image: string;
+  email_suppression: EmailSuppression;
+  newsletters: MemberNewsletter[];
+};
+
 export function getMemberData({
   name = 'Jamie Larson',
   email = 'jamie@example.com',
@@ -263,7 +385,7 @@ export function getMemberData({
     info: null,
   },
   newsletters = [],
-} = {}) {
+}: MemberOptions = {}): FixtureMember {
   const member = {
     uuid: generateUuid(),
     email,
@@ -276,10 +398,22 @@ export function getMemberData({
     email_suppression,
     newsletters,
     status: status === undefined ? (paid ? 'paid' : 'free') : status,
-  };
+  } satisfies FixtureMember;
 
   return member;
 }
+
+type NewsletterOptions = {
+  id?: string | undefined;
+  uuid?: string | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  slug?: string | undefined;
+  sender_email?: string | null | undefined;
+  subscribe_on_signup?: boolean | undefined;
+  visibility?: string | undefined;
+  sort_order?: number | undefined;
+};
 
 export function getNewsletterData({
   id = `${objectId()}`,
@@ -291,7 +425,7 @@ export function getNewsletterData({
   subscribe_on_signup = true,
   visibility = 'members',
   sort_order = 0,
-}) {
+}: NewsletterOptions): FixtureNewsletter {
   return {
     id,
     uuid,
@@ -305,7 +439,9 @@ export function getNewsletterData({
   };
 }
 
-export function getNewslettersData({ numOfNewsletters = 3 } = {}) {
+export function getNewslettersData({
+  numOfNewsletters = 3,
+}: { numOfNewsletters?: number | undefined } = {}): FixtureNewsletter[] {
   const newsletters = [];
   for (let i = 0; i < numOfNewsletters; i++) {
     newsletters.push(
@@ -318,7 +454,9 @@ export function getNewslettersData({ numOfNewsletters = 3 } = {}) {
   return newsletters.slice(0, numOfNewsletters);
 }
 
-export function getPostsData({ numOfPosts = 3 } = {}) {
+export function getPostsData({
+  numOfPosts = 3,
+}: { numOfPosts?: number | undefined } = {}): FixturePost[] {
   const posts = [];
   for (let i = 0; i < numOfPosts; i++) {
     posts.push(
@@ -331,13 +469,21 @@ export function getPostsData({ numOfPosts = 3 } = {}) {
   return posts.slice(0, numOfPosts);
 }
 
+type PostOptions = {
+  id?: string | undefined;
+  title?: string | undefined;
+  excerpt?: string | undefined;
+  slug?: string | undefined;
+  featured?: boolean | undefined;
+};
+
 export function getPostData({
   id = `post_${objectId()}`,
   title = 'Post',
   excerpt = 'Post excerpt',
   slug = 'post',
   featured = false,
-} = {}) {
+}: PostOptions = {}): FixturePost {
   return {
     id,
     title,
@@ -347,7 +493,25 @@ export function getPostData({
   };
 }
 
-export function getProductsData({ numOfProducts = 3 } = {}) {
+/** The first `count` of the three paid tiers `getProductsData` builds. */
+type FixturePaidProducts<Count extends 0 | 1 | 2 | 3> = Count extends 0
+  ? []
+  : Count extends 1
+    ? [FixturePaidProduct]
+    : Count extends 2
+      ? [FixturePaidProduct, FixturePaidProduct]
+      : [FixturePaidProduct, FixturePaidProduct, FixturePaidProduct];
+
+/** The first `numOfProducts` paid tiers (three at most), then a free tier. */
+export function getProductsData<Count extends 0 | 1 | 2 | 3 = 3>(options?: {
+  numOfProducts?: Count | undefined;
+}): [...FixturePaidProducts<Count>, FixtureFreeProduct];
+export function getProductsData(options?: {
+  numOfProducts?: number | undefined;
+}): [...FixturePaidProduct[], FixtureFreeProduct];
+export function getProductsData({
+  numOfProducts = 3,
+}: { numOfProducts?: number | undefined } = {}): [...FixturePaidProduct[], FixtureFreeProduct] {
   const products = [
     getProductData({
       name: 'Bronze',
@@ -395,16 +559,22 @@ export function getProductsData({ numOfProducts = 3 } = {}) {
   return [...paidProducts, freeProduct];
 }
 
-/** @param {{
- *   type?: string,
- *   name?: string,
- *   description?: string,
- *   id?: string,
- *   monthlyPrice?: ReturnType<typeof getPriceData>,
- *   yearlyPrice?: ReturnType<typeof getPriceData>,
- *   numOfBenefits?: number,
- *   trialDays?: number | null,
- * }} options */
+type ProductOptions = {
+  type?: Product['type'] | undefined;
+  name?: string | undefined;
+  description?: string | undefined;
+  id?: string | undefined;
+  monthlyPrice?: FixturePrice | undefined;
+  yearlyPrice?: FixturePrice | undefined;
+  numOfBenefits?: number | undefined;
+  trialDays?: number | null | undefined;
+};
+
+export function getProductData(options: ProductOptions & { type: 'free' }): FixtureFreeTier;
+export function getProductData(
+  options: ProductOptions & { type?: 'paid' | undefined },
+): FixturePaidProduct;
+export function getProductData(options: ProductOptions): FixturePaidProduct | FixtureFreeTier;
 export function getProductData({
   type = 'paid',
   name = 'Basic',
@@ -414,7 +584,11 @@ export function getProductData({
   yearlyPrice = getPriceData({ interval: 'year' }),
   numOfBenefits = 2,
   trialDays = null,
-}) {
+}: ProductOptions): FixtureProductBase & {
+  type: Product['type'];
+  monthlyPrice: FixturePrice | null;
+  yearlyPrice: FixturePrice | null;
+} {
   return {
     id,
     name,
@@ -427,12 +601,19 @@ export function getProductData({
   };
 }
 
+type FreeProductOptions = {
+  name?: string | undefined;
+  description?: string | undefined;
+  id?: string | undefined;
+  numOfBenefits?: number | undefined;
+};
+
 export function getFreeProduct({
   name = 'Free tier',
   description = 'Free tier description',
   id = `product_${objectId()}`,
   numOfBenefits = 2,
-}) {
+}: FreeProductOptions): FixtureFreeProduct {
   return {
     id,
     name,
@@ -442,7 +623,7 @@ export function getFreeProduct({
   };
 }
 
-export function getBenefits({ numOfBenefits }) {
+export function getBenefits({ numOfBenefits }: { numOfBenefits: number }): FixtureBenefit[] {
   // Generate a unique suffix for benefit names to avoid clashes across test runs
   const uniqueId = objectId();
 
@@ -455,12 +636,28 @@ export function getBenefits({ numOfBenefits }) {
   return benefits.slice(0, numOfBenefits);
 }
 
-export function getBenefitData({ id = `benefit_${objectId()}`, name = 'Benefit' }) {
+export function getBenefitData({
+  id = `benefit_${objectId()}`,
+  name = 'Benefit',
+}: {
+  id?: string | undefined;
+  name?: string | undefined;
+}): FixtureBenefit {
   return {
     id,
     name,
   };
 }
+
+type PriceOptions = {
+  interval?: ProductPrice['interval'] | undefined;
+  amount?: number | undefined;
+  nickname?: string | undefined;
+  description?: string | null | undefined;
+  currency?: string | undefined;
+  active?: boolean | undefined;
+  id?: string | undefined;
+};
 
 export function getPriceData({
   interval = 'month',
@@ -470,7 +667,7 @@ export function getPriceData({
   currency = 'usd',
   active = true,
   id = `price_${objectId()}`,
-} = {}) {
+}: PriceOptions = {}): FixturePrice {
   return {
     id,
     active,
@@ -485,23 +682,59 @@ export function getPriceData({
   };
 }
 
-/** @param {{
- *   id?: string,
- *   status?: string,
- *   currency?: string,
- *   interval?: string,
- *   amount?: number,
- *   nickname?: string,
- *   cardLast4?: string,
- *   offer?: Partial<Offer> | null | undefined,
- *   priceId?: string | undefined,
- *   startDate?: string | undefined,
- *   currentPeriodEnd?: string | Date | null,
- *   cancelAtPeriodEnd?: boolean,
- *   trialEndAt?: string | Date | null,
- *   nextPayment?: NextPayment | null,
- *   tier?: {id?: string, name?: string, expiry_at?: string | Date | null} | null | undefined,
- * }} options */
+type SubscriptionTierOption = {
+  id?: string | undefined;
+  name?: string | undefined;
+  expiry_at?: string | Date | null | undefined;
+};
+
+type SubscriptionOptions = {
+  id?: string | undefined;
+  status?: string | undefined;
+  currency?: string | undefined;
+  interval?: string | undefined;
+  amount?: number | undefined;
+  nickname?: string | undefined;
+  cardLast4?: string | undefined;
+  offer?: Partial<ApiOffer> | null | undefined;
+  priceId?: string | undefined;
+  startDate?: string | undefined;
+  currentPeriodEnd?: string | Date | null | undefined;
+  cancelAtPeriodEnd?: boolean | undefined;
+  trialEndAt?: string | Date | null | undefined;
+  nextPayment?: NextPayment | null | undefined;
+  tier?: SubscriptionTierOption | null | undefined;
+};
+
+/** The option's value when the caller passed one, otherwise the default the builder falls back to. */
+type OptionOr<O, K extends keyof SubscriptionOptions, Default> = K extends keyof O
+  ? Exclude<O[K], undefined> | (undefined extends O[K] ? Default : never)
+  : Default;
+
+/**
+ * A subscription as `getSubscriptionData` builds it. `offer`, `tier` and the dates are whatever the
+ * caller passed, so the result matches `Subscription` only when those do.
+ */
+export type FixtureSubscription<O extends SubscriptionOptions = Record<never, never>> = {
+  id: string;
+  customer: { id: string; name: string; email: string };
+  plan: { id: string; nickname: string; amount: number; interval: string; currency: string };
+  offer: OptionOr<O, 'offer', FixtureOffer>;
+  status: string;
+  start_date: string;
+  default_payment_card_last4: string;
+  cancel_at_period_end: boolean;
+  cancellation_reason: null;
+  current_period_end: OptionOr<O, 'currentPeriodEnd', string>;
+  trial_end_at: OptionOr<O, 'trialEndAt', null>;
+  next_payment: OptionOr<O, 'nextPayment', null>;
+  tier: OptionOr<O, 'tier', null>;
+  price: SubscriptionPrice & { type: 'recurring' };
+};
+
+export function getSubscriptionData<O extends SubscriptionOptions = Record<never, never>>(
+  options?: O,
+): FixtureSubscription<O>;
 export function getSubscriptionData({
   id = `sub_${objectId()}`,
   status = 'active',
@@ -518,7 +751,7 @@ export function getSubscriptionData({
   trialEndAt: trial_end_at = null,
   nextPayment: next_payment = null,
   tier = null,
-} = {}) {
+}: SubscriptionOptions = {}): FixtureSubscription<SubscriptionOptions> {
   return {
     id,
     customer: {
@@ -559,10 +792,10 @@ export function getSubscriptionData({
   };
 }
 
-export function getTestSite() {
+export function getTestSite(): FixtureSite {
   const products = getProductsData({ numOfProducts: 1 });
   const portalProducts = products.map((p) => p.id);
-  const portalPlans = ['free', 'monthly', 'yearly'];
+  const portalPlans: PortalPlan[] = ['free', 'monthly', 'yearly'];
   return getSiteData({
     products,
     portalPlans,

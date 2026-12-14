@@ -1,3 +1,4 @@
+import type { FixtureSite } from '../../src/utils/fixtures-generator';
 import {
   getFreeProduct,
   getMemberData,
@@ -8,27 +9,48 @@ import {
   getSubscriptionData,
   getNewsletterData,
 } from '../../src/utils/fixtures-generator';
+import type { Member } from '../../src/types/member';
 
+const transformFreeTier = getFreeProduct({
+  name: 'Free',
+  description: 'Free tier description',
+  numOfBenefits: 2,
+});
+const {
+  monthlyPrice: transformBronzeMonthlyPrice,
+  yearlyPrice: transformBronzeYearlyPrice,
+  ...transformBronzeTier
+} = getProductData({
+  name: 'Bronze',
+  // description: 'Access to all members articles',
+  description: '',
+  monthlyPrice: getPriceData({
+    interval: 'month',
+    amount: 700,
+  }),
+  yearlyPrice: getPriceData({
+    interval: 'year',
+    amount: 7000,
+  }),
+  numOfBenefits: 3,
+});
+
+/** The tiers as the Content API returns them: benefits as names, prices as amounts. */
 export const transformTierFixture = [
-  getFreeProduct({
-    name: 'Free',
-    description: 'Free tier description',
-    numOfBenefits: 2,
-  }),
-  getProductData({
-    name: 'Bronze',
-    // description: 'Access to all members articles',
-    description: '',
-    monthlyPrice: getPriceData({
-      interval: 'month',
-      amount: 700,
-    }),
-    yearlyPrice: getPriceData({
-      interval: 'year',
-      amount: 7000,
-    }),
-    numOfBenefits: 3,
-  }),
+  {
+    id: transformFreeTier.id,
+    name: transformFreeTier.name,
+    type: transformFreeTier.type,
+    description: transformFreeTier.description,
+    benefits: transformFreeTier.benefits.map(({ name }) => name),
+  },
+  {
+    ...transformBronzeTier,
+    benefits: transformBronzeTier.benefits.map(({ name }) => name),
+    currency: transformBronzeMonthlyPrice.currency,
+    monthly_price: transformBronzeMonthlyPrice.amount,
+    yearly_price: transformBronzeYearlyPrice.amount,
+  },
 ];
 
 export const newsletters = [
@@ -111,7 +133,6 @@ const baseSingleTierSite = getSiteData({
   },
   products: singleSiteTier,
   portalProducts: singleSiteTier.filter((p) => p.type === 'paid').map((p) => p.id),
-  allowSelfSignup: true,
   membersSignupAccess: 'all',
   freePriceName: 'Free',
   freePriceDescription: 'Free preview',
@@ -141,7 +162,6 @@ const baseMultiTierSite = getSiteData({
   },
   products: multipleSiteTiers,
   portalProducts: multipleSiteTiers.filter((p) => p.type === 'paid').map((p) => p.id),
-  allowSelfSignup: true,
   membersSignupAccess: 'all',
   freePriceName: 'Free',
   freePriceDescription: 'Free preview',
@@ -230,7 +250,7 @@ export const site = {
       ],
     },
   },
-};
+} satisfies Record<string, Record<string, FixtureSite>>;
 
 export const offer = getOfferData({
   tierId: singleSiteTier.find((p) => p.type === 'paid')?.id,
@@ -371,7 +391,6 @@ export const member = {
   }),
   subbedToNewsletter: getMemberData({
     newsletters,
-    enable_comment_notifications: true,
   }),
 };
 
@@ -382,4 +401,4 @@ export const memberWithNewsletter = {
   newsletters,
   enable_comment_notifications: true,
   status: 'free',
-};
+} satisfies Partial<Member>;
