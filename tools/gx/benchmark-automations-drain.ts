@@ -107,6 +107,10 @@ async function loadRuntime() {
     service: Parameters<typeof poll>[0]['memberWelcomeEmailService'];
   };
   const welcomeEmails = welcomeEmailsModule.default ?? welcomeEmailsModule;
+  // Use the same CommonJS service root that Ghost initializes during boot.
+  const { default: segments } = require('../../ghost/core/server/services/segments') as {
+    default: { service: { hasMember: (segmentId: string, memberId: string) => Promise<boolean> } };
+  };
   const automationsApi2 = createAutomationsApi2({
     domainEvents: { dispatch: () => {} },
     fakeWaitHoursMultiplier: 1,
@@ -124,7 +128,7 @@ async function loadRuntime() {
     ...automationsApi2,
   };
 
-  return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi };
+  return { knex, poll, toDatabaseDate, welcomeEmails, automationsApi, segments: segments.service };
 }
 
 type Runtime = Awaited<ReturnType<typeof loadRuntime>>;
@@ -291,7 +295,7 @@ async function assertRunsHealthy(knex: Knex, automationId: string, completedStep
 }
 
 async function drainQueue(
-  { knex, poll, automationsApi, welcomeEmails, toDatabaseDate }: Runtime,
+  { knex, poll, automationsApi, welcomeEmails, toDatabaseDate, segments }: Runtime,
   automationId: string,
   expectedStepCount: number,
 ) {
@@ -307,6 +311,7 @@ async function drainQueue(
     const nextPoll = { at: null as Date | null };
     await poll({
       automationsApi,
+      isMemberInSegment: (memberId, segmentId) => segments.hasMember(segmentId, memberId),
       memberWelcomeEmailService: welcomeEmails.service,
       scheduleAutomationEmailAnalyticsJob: async () => {},
       enqueueAnotherPollAt: (date) => {

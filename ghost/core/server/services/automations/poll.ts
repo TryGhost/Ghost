@@ -87,10 +87,13 @@ type PollOptions = {
     | 'retryStep'
   >;
   enqueueAnotherPollAt: (date: Readonly<Date>) => unknown;
+  isMemberInSegment: (memberId: string, segmentId: string) => Promise<boolean>;
   scheduleAutomationEmailAnalyticsJob: () => Promise<void>;
   memberWelcomeEmailService: MemberWelcomeEmailService;
   isEmailVerificationRequired: () => Promise<boolean>;
 };
+
+type StepCheckOptions = Readonly<Pick<PollOptions, 'automationsApi' | 'isMemberInSegment'>>;
 
 const groupByStepType = (
   steps: readonly AutomationStepToRun[],
@@ -268,7 +271,7 @@ const handleStepExecutionFailure = async ({
  * If checks succeed, updates the step and returns the associated member model.
  */
 const checkStep = async (
-  automationsApi: PollOptions['automationsApi'],
+  { automationsApi, isMemberInSegment }: StepCheckOptions,
   step: AutomationStepToRun,
 ): Promise<MemberModel | null> => {
   if (step.automation_status !== 'active') {
@@ -290,6 +293,7 @@ const checkStep = async (
   // Other trigger types have no 'from' rules, so this filter leaves them unchanged.
   const rulesToCheck = step.automation_trigger_rules.filter((rule) => rule.direction !== 'from');
   const labelRule = rulesToCheck.find((rule) => rule.trigger_type === 'label_added');
+  const segmentRule = rulesToCheck.find((rule) => rule.trigger_type === 'segment_entered');
 
   const memberRelationsToLoad: string[] = [];
   if (step.type === 'send_email') {
@@ -330,6 +334,14 @@ const checkStep = async (
   ) {
     await automationsApi.markStepTerminal(step, 'member label removed');
     return null;
+  }
+
+  if (segmentRule) {
+    const { segment_id: segmentId } = segmentRule;
+    if (segmentId === null || !(await isMemberInSegment(step.member_id, segmentId))) {
+      await automationsApi.markStepTerminal(step, 'member left segment');
+      return null;
+    }
   }
 
   let matchingRule: (typeof rulesToCheck)[number] | undefined;
@@ -385,17 +397,17 @@ const finishStep = async (
  * Resolves with the earliest time we should poll.
  */
 const processWaitSteps = async (
-  automationsApi: PollOptions['automationsApi'],
+  options: StepCheckOptions,
   steps: readonly WaitStep[],
 ): Promise<Date | null> => {
   const nextReadyAts = await Promise.all(
     steps.map((step) =>
       runStepFn(step, async () => {
-        const member = await checkStep(automationsApi, step);
+        const member = await checkStep(options, step);
         if (!member) {
           return null;
         }
-        return await finishStep(automationsApi, step);
+        return await finishStep(options.automationsApi, step);
       }),
     ),
   );
@@ -423,14 +435,15 @@ const hasUpdatesAndAnnouncementsEnabled = (member: MemberModel): boolean => {
  * failed, or an all-null result if the member has unsubscribed.
  */
 const prepareEmailSend = async (
-  automationsApi: PollOptions['automationsApi'],
+  options: StepCheckOptions,
   step: SendEmailStep,
 ): Promise<
   | { emailSend: null; retryAt: null }
   | { emailSend: EmailSend; retryAt: null }
   | { emailSend: null; retryAt: Date }
 > => {
-  const member = await checkStep(automationsApi, step);
+  const { automationsApi } = options;
+  const member = await checkStep(options, step);
   if (!member) {
     return { emailSend: null, retryAt: null };
   }
@@ -465,7 +478,7 @@ const prepareEmailSend = async (
 };
 
 const prepareEmailSends = async (
-  automationsApi: PollOptions['automationsApi'],
+  options: StepCheckOptions,
   steps: readonly SendEmailStep[],
 ): Promise<{ emailSends: EmailSend[]; retryAts: Date[] }> => {
   const emailSends: EmailSend[] = [];
@@ -474,7 +487,7 @@ const prepareEmailSends = async (
   await Promise.all(
     steps.map((step) =>
       runStepFn(step, async () => {
-        const { retryAt, emailSend } = await prepareEmailSend(automationsApi, step);
+        const { retryAt, emailSend } = await prepareEmailSend(options, step);
         if (retryAt) {
           retryAts.push(retryAt);
         }
@@ -707,6 +720,7 @@ const sendEmails = async ({
  */
 const processEmailSteps = async ({
   automationsApi,
+  isMemberInSegment,
   memberWelcomeEmailService,
   scheduleAutomationEmailAnalyticsJob,
   steps,
@@ -715,12 +729,16 @@ const processEmailSteps = async ({
   Pick<
     PollOptions,
     | 'automationsApi'
+    | 'isMemberInSegment'
     | 'memberWelcomeEmailService'
     | 'scheduleAutomationEmailAnalyticsJob'
     | 'isEmailVerificationRequired'
   > & { steps: readonly SendEmailStep[] }
 >): Promise<Date | null> => {
-  const { emailSends, retryAts } = await prepareEmailSends(automationsApi, steps);
+  const { emailSends, retryAts } = await prepareEmailSends(
+    { automationsApi, isMemberInSegment },
+    steps,
+  );
 
   const sent = await sendEmails({
     automationsApi,
@@ -757,6 +775,7 @@ const enqueuePollToKeepServerAliveDuringDrain = async (
 export const poll = async ({
   automationsApi,
   enqueueAnotherPollAt,
+  isMemberInSegment,
   scheduleAutomationEmailAnalyticsJob,
   memberWelcomeEmailService,
   isEmailVerificationRequired,
@@ -789,12 +808,13 @@ export const poll = async ({
   const [emailReadyAt, waitReadyAt] = await Promise.all([
     processEmailSteps({
       automationsApi,
+      isMemberInSegment,
       memberWelcomeEmailService,
       scheduleAutomationEmailAnalyticsJob,
       steps: emails,
       isEmailVerificationRequired,
     }),
-    processWaitSteps(automationsApi, waits),
+    processWaitSteps({ automationsApi, isMemberInSegment }, waits),
   ]);
 
   const nextPollAt = dateMin(nextStepReadyAt, fullClaimPollAt, waitReadyAt, emailReadyAt);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
 import ObjectId from 'bson-objectid';
+import { StartAutomationsPollEvent } from '../../../core/server/services/automations/events/start-automations-poll-event';
 
 // Required rather than imported, so the test shares the module instances Ghost boots with.
 const DomainEvents: typeof import('@tryghost/domain-events').default = require('@tryghost/domain-events');
@@ -158,6 +159,41 @@ describe('Segment-entered automation enrollment', function () {
         assert.deepEqual(await getEnrolledMembers(automation), [member]);
       },
       { timeout: 10_000 },
+    );
+  });
+
+  it('exits members who leave the segment and continues members who still match', async function () {
+    const segmentId = await createSegment('Renewal segment', 'label:[segment-renewal]');
+    const automation = await createAutomation(segmentId);
+    const labels = [{ name: 'segment-renewal' }];
+    const leaving = await addMember('segment-leaving@example.com', labels);
+    const staying = await addMember('segment-staying@example.com', labels);
+    await enterMembersIntoSegmentAutomations();
+
+    const runs = await knex('automation_runs').where('automation_id', automation.automationId);
+    assert.deepEqual(runs.map((run) => run.member_id).sort(), [leaving.id, staying.id].sort());
+    const steps = knex('automation_run_steps').whereIn(
+      'automation_run_id',
+      runs.map((run) => run.id),
+    );
+    assert.deepEqual(await steps.clone().pluck('status'), ['pending', 'pending']);
+
+    await agent
+      .put(`/members/${leaving.id}/`)
+      .body({ members: [{ labels: [] }] })
+      .expectStatus(200);
+    await DomainEvents.allSettled();
+    await steps.clone().update({ ready_at: new Date(Date.now() - 1000) });
+
+    DomainEvents.dispatch(StartAutomationsPollEvent.create());
+    await DomainEvents.allSettled();
+
+    const statusesByMember = await steps
+      .join('automation_runs', 'automation_runs.id', 'automation_run_steps.automation_run_id')
+      .select('automation_runs.member_id', 'automation_run_steps.status');
+    assert.deepEqual(
+      Object.fromEntries(statusesByMember.map((row) => [row.member_id, row.status])),
+      { [leaving.id]: 'member left segment', [staying.id]: 'finished' },
     );
   });
 });
