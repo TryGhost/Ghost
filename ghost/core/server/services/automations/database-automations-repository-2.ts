@@ -3,6 +3,7 @@ import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
+import { getMemberTierExpiryCutoff } from '../../lib/member-tier-expiry';
 import type { AutomationsRepository2 } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
@@ -70,10 +71,26 @@ const selectExists = async (connection: Connection, query: Knex.QueryBuilder): P
   return Boolean(Number(row?.exists));
 };
 
+const selectActiveMemberTier = (
+  connection: Connection,
+  memberId: string,
+  ruleProductColumn: string,
+) =>
+  connection('members_products as access')
+    .select(1)
+    .where('access.member_id', memberId)
+    .where('access.product_id', connection.ref(ruleProductColumn))
+    .where((expiry) =>
+      expiry
+        .whereNull('access.expiry_at')
+        .orWhere('access.expiry_at', '>=', getMemberTierExpiryCutoff().format('YYYY-MM-DD')),
+    );
+
 const applyMembershipStartedFilters = (
   query: Knex.QueryBuilder,
   connection: Connection,
   {
+    memberId,
     memberStatus,
     memberTierIds,
   }: Extract<
@@ -97,7 +114,8 @@ const applyMembershipStartedFilters = (
                 paid.orWhere((specific) =>
                   specific
                     .where('rule.scope', 'specific_paid_tier')
-                    .whereIn('rule.product_id', memberTierIds),
+                    .whereIn('rule.product_id', memberTierIds)
+                    .whereExists(selectActiveMemberTier(connection, memberId, 'rule.product_id')),
                 );
               }
             });
@@ -117,6 +135,7 @@ const applyPaidSubscriptionChangedFilters = (
   query: Knex.QueryBuilder,
   connection: Connection,
   {
+    memberId,
     memberStatus,
     memberTierIds,
     previousMemberTierIds,
@@ -166,10 +185,13 @@ const applyPaidSubscriptionChangedFilters = (
       .where('destination.automation_id', connection.ref('automation.id'))
       .where('destination.trigger_type', 'paid_subscription_changed')
       .where('destination.direction', 'to')
-      .where((to) => {
-        to.whereIn('destination.product_id', gainedTierIds);
+      .modify((to) => {
         if (memberStatus === 'free' && memberTierIds.length === 0) {
-          to.orWhere('destination.scope', 'free');
+          to.where('destination.scope', 'free');
+        } else {
+          to.whereIn('destination.product_id', gainedTierIds).whereExists(
+            selectActiveMemberTier(connection, memberId, 'destination.product_id'),
+          );
         }
       }),
   );
