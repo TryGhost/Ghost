@@ -305,6 +305,47 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('findAutomatedEmailRecipientsByMailgunIds', function () {
+    it('returns no recipients for no Mailgun message IDs', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      expect(await repository.findAutomatedEmailRecipientsByMailgunIds(knex, [])).toEqual([]);
+    });
+
+    it('returns matching automated recipients', async function () {
+      const { trx, repository, member, action, revision } = await setupRunSteps();
+      const secondRevision = { ...createRevision(action.id), created_at: later };
+      await trx('automation_action_revisions').insert(secondRevision);
+
+      const createRecipient = (revisionId: string | null) => ({
+        id: ObjectId().toHexString(),
+        automation_action_revision_id: revisionId,
+        mailgun_message_id: randomUUID(),
+      });
+      const first = createRecipient(revision.id);
+      const second = createRecipient(secondRevision.id);
+      const nonAutomated = createRecipient(null);
+      const unmatched = createRecipient(revision.id);
+      await trx('automated_email_recipients').insert(
+        [first, second, nonAutomated, unmatched].map((recipient) => ({
+          ...recipient,
+          member_id: member.id,
+          member_uuid: member.uuid,
+          member_email: member.email,
+          created_at: now,
+        })),
+      );
+
+      const recipients = await repository.findAutomatedEmailRecipientsByMailgunIds(trx, [
+        first.mailgun_message_id,
+        second.mailgun_message_id,
+        nonAutomated.mailgun_message_id,
+      ]);
+
+      expect(recipients).toHaveLength(2);
+      expect(recipients).toEqual(expect.arrayContaining([first, second]));
+    });
+  });
+
   alphabeticalDescribe('findAutomationMemberEnrollments', function () {
     let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
     let automationId: string;

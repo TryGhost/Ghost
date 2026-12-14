@@ -47,6 +47,12 @@ export type AutomatedEmailRecipientTrackingData = {
   automationActionRevisionId: string;
 };
 
+export type AutomatedEmailRecipientWithMailgunId = {
+  id: string;
+  mailgun_message_id: string;
+  automation_action_revision_id: string;
+};
+
 export type RecordEmailSentOptions = Readonly<{
   automationActionRevisionId: string;
   automationRunStepId: string;
@@ -132,6 +138,12 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     memberIds: Iterable<string>,
   ) => Promisable<Array<{ id: string; email: string }>>;
+
+  /** Find sent automation email recipients by their Mailgun message IDs. */
+  findAutomatedEmailRecipientsByMailgunIds: (
+    connection: Connection,
+    mailgunMessageIds: ReadonlyArray<string>,
+  ) => Promisable<AutomatedEmailRecipientWithMailgunId[]>;
 
   /** Find enrollments for some members in some automations. */
   findAutomationMemberEnrollments: (

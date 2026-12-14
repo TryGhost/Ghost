@@ -191,6 +191,12 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         return nextReadyAt;
       }),
 
+    getAutomatedEmailRecipientsByMailgunIds: (mailgunMessageIds: ReadonlyArray<string>) =>
+      repository.withConnection(
+        async (connection) =>
+          await repository.findAutomatedEmailRecipientsByMailgunIds(connection, mailgunMessageIds),
+      ),
+
     getMemberEnrollments: (memberId: string): Promise<string[]> =>
       repository.withConnection(
         async (connection) => await repository.getMemberEnrollments(connection, memberId),
