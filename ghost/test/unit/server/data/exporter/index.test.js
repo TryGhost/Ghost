@@ -219,7 +219,8 @@ describe('Exporter', function () {
       const {
         SETTING_KEYS_BLOCKLIST,
       } = require('../../../../../core/server/data/exporter/table-lists.js');
-      const defaultSettings = require('../../../../../core/server/data/schema/default-settings/default-settings.json');
+      const defaultSettings =
+        require('../../../../../core/server/data/schema/settings').buildDefaultSettings();
 
       // core settings are always excluded from exports
       const nonCoreKeysLength = Object.keys(defaultSettings)

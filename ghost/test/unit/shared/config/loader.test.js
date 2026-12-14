@@ -248,7 +248,6 @@ describe('Config Loader', function () {
         [
           'contentPath',
           'fixtures',
-          'defaultSettings',
           'assetSrc',
           'appRoot',
           'corePath',

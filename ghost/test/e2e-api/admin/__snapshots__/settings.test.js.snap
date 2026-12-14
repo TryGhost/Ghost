@@ -5,10 +5,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": "Ghost",
     },
@@ -219,6 +215,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -928,10 +928,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -1142,6 +1138,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -1402,10 +1402,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -1616,6 +1612,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -1876,10 +1876,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -2090,6 +2086,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -2395,10 +2395,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -2609,6 +2605,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -2868,10 +2868,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -3082,6 +3078,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -3890,10 +3890,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -4104,6 +4100,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -4364,10 +4364,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -4578,6 +4574,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -4838,10 +4838,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -5052,6 +5048,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -5316,10 +5316,6 @@ Object {
   },
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -5530,6 +5526,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -5789,10 +5789,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -6003,6 +5999,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -6267,10 +6267,6 @@ Object {
   },
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -6481,6 +6477,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -7133,10 +7133,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -7347,6 +7343,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -7607,10 +7607,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -7821,6 +7817,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -8081,10 +8081,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -8295,6 +8291,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -8556,10 +8556,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -8770,6 +8766,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",
@@ -9130,10 +9130,6 @@ Object {
   "meta": Object {},
   "settings": Array [
     Object {
-      "key": "members_track_sources",
-      "value": true,
-    },
-    Object {
       "key": "title",
       "value": null,
     },
@@ -9344,6 +9340,10 @@ Object {
     Object {
       "key": "members_yearly_price_id",
       "value": null,
+    },
+    Object {
+      "key": "members_track_sources",
+      "value": true,
     },
     Object {
       "key": "portal_name",

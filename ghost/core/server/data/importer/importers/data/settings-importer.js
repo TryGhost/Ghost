@@ -4,8 +4,10 @@ const _ = require('lodash');
 const BaseImporter = require('./base');
 const models = require('../../../../models');
 const defaultSettings = require('../../../schema').defaultSettings;
-const keyGroupMapper = require('../../../../api/endpoints/utils/serializers/input/utils/settings-key-group-mapper');
-const keyTypeMapper = require('../../../../api/endpoints/utils/serializers/input/utils/settings-key-type-mapper');
+const keyGroupMapper =
+  require('../../../../api/endpoints/utils/serializers/input/utils/settings-key-group-mapper').default;
+const keyTypeMapper =
+  require('../../../../api/endpoints/utils/serializers/input/utils/settings-key-type-mapper').default;
 const { WRITABLE_KEYS_ALLOWLIST } = require('../../../../../shared/labs');
 const { withoutSavedMemberViews } = require('./segments-importer');
 
