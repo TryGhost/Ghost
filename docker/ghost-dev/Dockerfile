@@ -64,7 +64,7 @@ COPY .github/hooks .github/hooks
 # Enable corepack so it can read packageManager from package.json and provide pnpm
 RUN npm install -g corepack@0.36.0 && corepack enable
 # node_modules must live in the image, not link into a pnpm store outside it
-ENV pnpm_config_enable_global_virtual_store=false
+ENV pnpm_config_virtual_store_type=project
 
 # Install ONLY ghost's workspace closure (its name is "ghost"; the trailing
 # "..." selects it plus every workspace dependency). Deps live in the shared

@@ -36,7 +36,7 @@ launch-templates:
       logging__level: 'fatal'
       DISABLE_V8_COMPILE_CACHE: '1'
       GHOST_UNIT_TEST_SEED: '${{ vars.GHOST_UNIT_TEST_SEED }}'
-      pnpm_config_enable_global_virtual_store: 'false'
+      pnpm_config_virtual_store_type: 'project'
     init-steps:
       - name: Checkout
         uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/checkout/main.yaml' # v6.1.1
@@ -79,7 +79,7 @@ launch-templates:
       # host's. Its workers are pages of one Chromium with no GPU, so they share
       # one compositor: at 6, the editor's frame-by-frame specs saw too few frames.
       TEST_WORKERS_COUNT: '4'
-      pnpm_config_enable_global_virtual_store: 'false'
+      pnpm_config_virtual_store_type: 'project'
     init-steps:
       - name: Checkout
         uses: 'nrwl/nx-cloud-workflows/5655c2bc5ccb62a86fdb036daa9db961720e1bc9/workflow-steps/checkout/main.yaml' # v6.1.1

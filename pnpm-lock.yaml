@@ -853,33 +853,27 @@ catalogs:
       version: 3.4.19
 
 overrides:
+  dtrace-provider:optional: '-'
+  mv:optional: '-'
   '@tryghost/errors': 3.4.8
   '@tryghost/logging': 6.2.0
   '@tryghost/nql': 0.14.2
   '@tryghost/nql-lang': 0.8.2
-  jackspeak: 4.2.3
   moment: 2.31.0
   moment-timezone: 0.6.6
   '@types/bookshelf>knex': 3.3.0
   juice>cheerio: 1.2.0
   mppx>ox: 0.14.67
   '@tryghost/kg-default-cards': workspace:*
-  '@tryghost/mg-utils>fast-xml-parser': ^5.12.1
   consolidate@0.15.1: ^1.0.4
   supports-color: 10.2.2
-  trim@<0.0.3: ^1.0.0
   katex@>=0.11.0 <0.18.2: ^0.19.0
-  re2js@>=2.2.0 <2.8.7: ^2.8.7
-  tinypool@<2.1.2: ^2.1.2
   glob@>=9.0.0 <=14.0.1: ^14.0.2
-  cross-spawn@>=7.0.0 <7.1.0: ^7.1.2
-  terser@>=5.0.0 <5.51.3: ^5.51.4
   minimatch@>=7.0.0 <11.0.10: ^11.0.10
   cheerio-select@2>css-what: ^8.1.0
   css-select@5>css-what: ^8.1.0
   css-select@6>css-what: ^8.1.0
   svgo@4>css-what: ^8.1.0
-  ws@>=8.0.0 <8.23.0: ^8.23.1
   i18next-parser>i18next: 26.7.2
   broccoli-plugin>rimraf: ^6.1.4
   body-parser: 1.20.9
@@ -12431,7 +12425,7 @@ packages:
   isows@1.0.7:
     resolution: {integrity: sha512-I1fSfDCZL5P0v33sVqeTDSpcstAg/N+wF5HS033mogOVIp4B+oHC7oOCsA3axAbBSGTJ8QubbNmnIRN/h8U7hg==}
     peerDependencies:
-      ws: ^8.23.1
+      ws: '*'
 
   istextorbinary@9.5.0:
     resolution: {integrity: sha512-5mbUj3SiZXCuRf9fT3ibzbSSEWiy63gFfksmGfdOzujPjW3k+z8WvIBxcJHBoQNlaZaiyB25deviif2+osLmLw==}
@@ -16008,7 +16002,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.51.4
+      terser: ^5.16.0
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -16391,10 +16385,6 @@ packages:
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
-
-ignoredOptionalDependencies:
-  - dtrace-provider
-  - mv
 
 snapshots:
 
