@@ -718,8 +718,8 @@ catalogs:
       specifier: 0.0.5
       version: 0.0.5
     postcss:
-      specifier: 8.5.34
-      version: 8.5.34
+      specifier: 8.5.35
+      version: 8.5.35
     preact:
       specifier: ^10.29.2
       version: 10.29.8
@@ -1606,7 +1606,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       autoprefixer:
         specifier: 10.7.1
-        version: 10.7.1(postcss@8.5.34)
+        version: 10.7.1(postcss@8.5.35)
       bson-objectid:
         specifier: 'catalog:'
         version: 2.0.4
@@ -1627,10 +1627,10 @@ importers:
         version: 2.31.0
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       postcss-import:
         specifier: 16.2.0
-        version: 16.2.0(postcss@8.5.34)
+        version: 16.2.0(postcss@8.5.35)
       sinon:
         specifier: 'catalog:'
         version: 22.1.0
@@ -1902,7 +1902,7 @@ importers:
         version: 30.1.3(@noble/hashes@2.5.0)
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       react:
         specifier: 'catalog:'
         version: 18.3.1
@@ -1972,7 +1972,7 @@ importers:
         version: typescript@7.0.2
       autoprefixer:
         specifier: 10.7.1
-        version: 10.7.1(postcss@8.5.34)
+        version: 10.7.1(postcss@8.5.35)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -1981,10 +1981,10 @@ importers:
         version: 3.18.3(tailwindcss@3.4.19(tsx@4.23.15)(yaml@2.9.1))
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       postcss-import:
         specifier: 16.2.0
-        version: 16.2.0(postcss@8.5.34)
+        version: 16.2.0(postcss@8.5.35)
       storybook:
         specifier: 'catalog:'
         version: 10.6.10(@types/react@18.3.32)(prettier@3.10.2)(react@18.3.1)
@@ -2033,7 +2033,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       autoprefixer:
         specifier: 10.7.1
-        version: 10.7.1(postcss@8.5.34)
+        version: 10.7.1(postcss@8.5.35)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -2045,10 +2045,10 @@ importers:
         version: 14.0.17
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       postcss-import:
         specifier: 16.2.0
-        version: 16.2.0(postcss@8.5.34)
+        version: 16.2.0(postcss@8.5.35)
       tailwindcss:
         specifier: catalog:tailwind3
         version: 3.4.19(tsx@4.23.15)(yaml@2.9.1)
@@ -2893,7 +2893,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       cssnano:
         specifier: 7.1.9
-        version: 7.1.9(postcss@8.5.34)
+        version: 7.1.9(postcss@8.5.35)
       esbuild:
         specifier: 'catalog:'
         version: 0.28.2
@@ -2920,10 +2920,10 @@ importers:
         version: 3.1.14
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       postcss-cli:
         specifier: 11.0.1
-        version: 11.0.1(cssnano@7.1.9(postcss@8.5.34))(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15)
+        version: 11.0.1(cssnano@7.1.9(postcss@8.5.35))(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.15)
       qs:
         specifier: 6.17.2
         version: 6.17.2
@@ -3459,7 +3459,7 @@ importers:
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       autoprefixer:
         specifier: 10.7.1
-        version: 10.7.1(postcss@8.5.34)
+        version: 10.7.1(postcss@8.5.35)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -3486,10 +3486,10 @@ importers:
         version: 30.1.3(@noble/hashes@2.5.0)
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       postcss-import:
         specifier: 16.2.0
-        version: 16.2.0(postcss@8.5.34)
+        version: 16.2.0(postcss@8.5.35)
       tailwindcss:
         specifier: catalog:tailwind3
         version: 3.4.19(tsx@4.23.15)(yaml@2.9.1)
@@ -3700,7 +3700,7 @@ importers:
         version: 5.1.2(vitest@5.1.2)
       autoprefixer:
         specifier: 10.7.1
-        version: 10.7.1(postcss@8.5.34)
+        version: 10.7.1(postcss@8.5.35)
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
@@ -3757,10 +3757,10 @@ importers:
         version: 8.0.0
       postcss:
         specifier: 'catalog:'
-        version: 8.5.34
+        version: 8.5.35
       postcss-import:
         specifier: 16.2.0
-        version: 16.2.0(postcss@8.5.34)
+        version: 16.2.0(postcss@8.5.35)
       prettier:
         specifier: 'catalog:'
         version: 3.10.2
@@ -14262,8 +14262,8 @@ packages:
   postcss-value-parser@4.2.0:
     resolution: {integrity: sha512-1NNCs6uurfkVbeXG4S8JFT9t19m45ICnif8zWLd5oPSZ50QnwMfK+H3jv408d4jw/7Bttv5axS5IiHoLaVNHeQ==}
 
-  postcss@8.5.34:
-    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
+  postcss@8.5.35:
+    resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
   preact@10.29.8:
@@ -19855,7 +19855,7 @@ snapshots:
       '@alloc/quick-lru': 5.3.0
       '@tailwindcss/node': 4.3.5
       '@tailwindcss/oxide': 4.3.5
-      postcss: 8.5.34
+      postcss: 8.5.35
       tailwindcss: 4.3.5
 
   '@tailwindcss/vite@4.3.5(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))':
@@ -21386,13 +21386,13 @@ snapshots:
 
   attr-accept@2.2.5: {}
 
-  autoprefixer@10.7.1(postcss@8.5.34):
+  autoprefixer@10.7.1(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
       caniuse-lite: 1.0.30001830
       fraction.js: 5.3.4
       picocolors: 1.1.1
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
   available-typed-arrays@1.0.7:
@@ -22098,9 +22098,9 @@ snapshots:
 
   crypto@0.0.3: {}
 
-  css-declaration-sorter@7.4.0(postcss@8.5.34):
+  css-declaration-sorter@7.4.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   css-select@5.2.2:
     dependencies:
@@ -22142,49 +22142,49 @@ snapshots:
 
   cssesc@3.0.0: {}
 
-  cssnano-preset-default@7.0.17(postcss@8.5.34):
+  cssnano-preset-default@7.0.17(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
-      css-declaration-sorter: 7.4.0(postcss@8.5.34)
-      cssnano-utils: 5.0.3(postcss@8.5.34)
-      postcss: 8.5.34
-      postcss-calc: 10.1.1(postcss@8.5.34)
-      postcss-colormin: 7.0.10(postcss@8.5.34)
-      postcss-convert-values: 7.0.12(postcss@8.5.34)
-      postcss-discard-comments: 7.0.8(postcss@8.5.34)
-      postcss-discard-duplicates: 7.0.4(postcss@8.5.34)
-      postcss-discard-empty: 7.0.3(postcss@8.5.34)
-      postcss-discard-overridden: 7.0.3(postcss@8.5.34)
-      postcss-merge-longhand: 7.0.7(postcss@8.5.34)
-      postcss-merge-rules: 7.0.11(postcss@8.5.34)
-      postcss-minify-font-values: 7.0.3(postcss@8.5.34)
-      postcss-minify-gradients: 7.0.5(postcss@8.5.34)
-      postcss-minify-params: 7.0.9(postcss@8.5.34)
-      postcss-minify-selectors: 7.1.2(postcss@8.5.34)
-      postcss-normalize-charset: 7.0.3(postcss@8.5.34)
-      postcss-normalize-display-values: 7.0.3(postcss@8.5.34)
-      postcss-normalize-positions: 7.0.4(postcss@8.5.34)
-      postcss-normalize-repeat-style: 7.0.4(postcss@8.5.34)
-      postcss-normalize-string: 7.0.3(postcss@8.5.34)
-      postcss-normalize-timing-functions: 7.0.3(postcss@8.5.34)
-      postcss-normalize-unicode: 7.0.9(postcss@8.5.34)
-      postcss-normalize-url: 7.0.3(postcss@8.5.34)
-      postcss-normalize-whitespace: 7.0.3(postcss@8.5.34)
-      postcss-ordered-values: 7.0.4(postcss@8.5.34)
-      postcss-reduce-initial: 7.0.9(postcss@8.5.34)
-      postcss-reduce-transforms: 7.0.3(postcss@8.5.34)
-      postcss-svgo: 7.1.3(postcss@8.5.34)
-      postcss-unique-selectors: 7.0.7(postcss@8.5.34)
+      css-declaration-sorter: 7.4.0(postcss@8.5.35)
+      cssnano-utils: 5.0.3(postcss@8.5.35)
+      postcss: 8.5.35
+      postcss-calc: 10.1.1(postcss@8.5.35)
+      postcss-colormin: 7.0.10(postcss@8.5.35)
+      postcss-convert-values: 7.0.12(postcss@8.5.35)
+      postcss-discard-comments: 7.0.8(postcss@8.5.35)
+      postcss-discard-duplicates: 7.0.4(postcss@8.5.35)
+      postcss-discard-empty: 7.0.3(postcss@8.5.35)
+      postcss-discard-overridden: 7.0.3(postcss@8.5.35)
+      postcss-merge-longhand: 7.0.7(postcss@8.5.35)
+      postcss-merge-rules: 7.0.11(postcss@8.5.35)
+      postcss-minify-font-values: 7.0.3(postcss@8.5.35)
+      postcss-minify-gradients: 7.0.5(postcss@8.5.35)
+      postcss-minify-params: 7.0.9(postcss@8.5.35)
+      postcss-minify-selectors: 7.1.2(postcss@8.5.35)
+      postcss-normalize-charset: 7.0.3(postcss@8.5.35)
+      postcss-normalize-display-values: 7.0.3(postcss@8.5.35)
+      postcss-normalize-positions: 7.0.4(postcss@8.5.35)
+      postcss-normalize-repeat-style: 7.0.4(postcss@8.5.35)
+      postcss-normalize-string: 7.0.3(postcss@8.5.35)
+      postcss-normalize-timing-functions: 7.0.3(postcss@8.5.35)
+      postcss-normalize-unicode: 7.0.9(postcss@8.5.35)
+      postcss-normalize-url: 7.0.3(postcss@8.5.35)
+      postcss-normalize-whitespace: 7.0.3(postcss@8.5.35)
+      postcss-ordered-values: 7.0.4(postcss@8.5.35)
+      postcss-reduce-initial: 7.0.9(postcss@8.5.35)
+      postcss-reduce-transforms: 7.0.3(postcss@8.5.35)
+      postcss-svgo: 7.1.3(postcss@8.5.35)
+      postcss-unique-selectors: 7.0.7(postcss@8.5.35)
 
-  cssnano-utils@5.0.3(postcss@8.5.34):
+  cssnano-utils@5.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  cssnano@7.1.9(postcss@8.5.34):
+  cssnano@7.1.9(postcss@8.5.35):
     dependencies:
-      cssnano-preset-default: 7.0.17(postcss@8.5.34)
+      cssnano-preset-default: 7.0.17(postcss@8.5.35)
       lilconfig: 3.1.5
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   csso@5.0.5:
     dependencies:
@@ -22947,7 +22947,7 @@ snapshots:
   eslint-plugin-tailwindcss@3.18.3(tailwindcss@3.4.19(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       fast-glob: 3.3.3
-      postcss: 8.5.34
+      postcss: 8.5.35
       synckit: 0.11.13
       tailwind-api-utils: 1.0.3(tailwindcss@3.4.19(tsx@4.23.15)(yaml@2.9.1))
       tailwindcss: 3.4.19(tsx@4.23.15)(yaml@2.9.1)
@@ -22956,8 +22956,8 @@ snapshots:
     dependencies:
       '@typescript-eslint/utils': 8.75.0(@typescript/typescript6@6.0.2)(eslint@9.39.5(jiti@2.7.0)(supports-color@10.2.2))(supports-color@10.2.2)(typescript@7.0.2)
       eslint: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
-      postcss: 8.5.34
-      postcss-nested: 7.0.2(postcss@8.5.34)
+      postcss: 8.5.35
+      postcss-nested: 7.0.2(postcss@8.5.35)
       synckit: 0.11.13
       tailwind-api-utils: 1.0.3(tailwindcss@4.3.5)
       tailwindcss: 4.3.5
@@ -26014,222 +26014,222 @@ snapshots:
 
   possible-typed-array-names@1.1.0: {}
 
-  postcss-calc@10.1.1(postcss@8.5.34):
+  postcss-calc@10.1.1(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
       postcss-value-parser: 4.2.0
 
-  postcss-cli@11.0.1(cssnano@7.1.9(postcss@8.5.34))(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15):
+  postcss-cli@11.0.1(cssnano@7.1.9(postcss@8.5.35))(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.15):
     dependencies:
       chokidar: 3.6.0
       dependency-graph: 1.0.0
       fs-extra: 11.4.1
       picocolors: 1.1.1
-      postcss: 8.5.34
-      postcss-load-config: 5.1.0(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15)
-      postcss-reporter: 7.1.0(postcss@8.5.34)
+      postcss: 8.5.35
+      postcss-load-config: 5.1.0(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.15)
+      postcss-reporter: 7.1.0(postcss@8.5.35)
       pretty-hrtime: 1.0.3
       read-cache: 1.0.2
       slash: 5.1.0
       tinyglobby: 0.2.17
       yargs: 17.7.3
     optionalDependencies:
-      cssnano: 7.1.9(postcss@8.5.34)
+      cssnano: 7.1.9(postcss@8.5.35)
     transitivePeerDependencies:
       - jiti
       - tsx
 
-  postcss-colormin@7.0.10(postcss@8.5.34):
+  postcss-colormin@7.0.10(postcss@8.5.35):
     dependencies:
       '@colordx/core': 5.8.0
       browserslist: 4.29.6
       caniuse-api: 3.0.0
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-convert-values@7.0.12(postcss@8.5.34):
+  postcss-convert-values@7.0.12(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-discard-comments@7.0.8(postcss@8.5.34):
+  postcss-discard-comments@7.0.8(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
-  postcss-discard-duplicates@7.0.4(postcss@8.5.34):
+  postcss-discard-duplicates@7.0.4(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-discard-empty@7.0.3(postcss@8.5.34):
+  postcss-discard-empty@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-discard-overridden@7.0.3(postcss@8.5.34):
+  postcss-discard-overridden@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-import@15.1.0(postcss@8.5.34):
+  postcss-import@15.1.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
       read-cache: 1.0.2
       resolve: 1.22.14
 
-  postcss-import@16.2.0(postcss@8.5.34):
+  postcss-import@16.2.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
       read-cache: 1.0.2
       resolve: 1.22.14
 
-  postcss-js@4.1.0(postcss@8.5.34):
+  postcss-js@4.1.0(postcss@8.5.35):
     dependencies:
       camelcase-css: 2.0.1
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-load-config@5.1.0(jiti@2.7.0)(postcss@8.5.34)(tsx@4.23.15):
+  postcss-load-config@5.1.0(jiti@2.7.0)(postcss@8.5.35)(tsx@4.23.15):
     dependencies:
       lilconfig: 3.1.5
       yaml: 2.9.1
     optionalDependencies:
       jiti: 2.7.0
-      postcss: 8.5.34
+      postcss: 8.5.35
       tsx: 4.23.15
 
-  postcss-load-config@6.0.1(jiti@1.21.7)(postcss@8.5.34)(tsx@4.23.15)(yaml@2.9.1):
+  postcss-load-config@6.0.1(jiti@1.21.7)(postcss@8.5.35)(tsx@4.23.15)(yaml@2.9.1):
     dependencies:
       lilconfig: 3.1.5
     optionalDependencies:
       jiti: 1.21.7
-      postcss: 8.5.34
+      postcss: 8.5.35
       tsx: 4.23.15
       yaml: 2.9.1
 
-  postcss-merge-longhand@7.0.7(postcss@8.5.34):
+  postcss-merge-longhand@7.0.7(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
-      stylehacks: 7.0.11(postcss@8.5.34)
+      stylehacks: 7.0.11(postcss@8.5.35)
 
-  postcss-merge-rules@7.0.11(postcss@8.5.34):
+  postcss-merge-rules@7.0.11(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
       caniuse-api: 3.0.0
-      cssnano-utils: 5.0.3(postcss@8.5.34)
-      postcss: 8.5.34
+      cssnano-utils: 5.0.3(postcss@8.5.35)
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
-  postcss-minify-font-values@7.0.3(postcss@8.5.34):
+  postcss-minify-font-values@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-minify-gradients@7.0.5(postcss@8.5.34):
+  postcss-minify-gradients@7.0.5(postcss@8.5.35):
     dependencies:
       '@colordx/core': 5.8.0
-      cssnano-utils: 5.0.3(postcss@8.5.34)
-      postcss: 8.5.34
+      cssnano-utils: 5.0.3(postcss@8.5.35)
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-minify-params@7.0.9(postcss@8.5.34):
+  postcss-minify-params@7.0.9(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
-      cssnano-utils: 5.0.3(postcss@8.5.34)
-      postcss: 8.5.34
+      cssnano-utils: 5.0.3(postcss@8.5.35)
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-minify-selectors@7.1.2(postcss@8.5.34):
+  postcss-minify-selectors@7.1.2(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
       caniuse-api: 3.0.0
       cssesc: 3.0.0
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
-  postcss-nested@6.2.0(postcss@8.5.34):
+  postcss-nested@6.2.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 6.1.6
 
-  postcss-nested@7.0.2(postcss@8.5.34):
+  postcss-nested@7.0.2(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
-  postcss-normalize-charset@7.0.3(postcss@8.5.34):
+  postcss-normalize-charset@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-normalize-display-values@7.0.3(postcss@8.5.34):
+  postcss-normalize-display-values@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-positions@7.0.4(postcss@8.5.34):
+  postcss-normalize-positions@7.0.4(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-repeat-style@7.0.4(postcss@8.5.34):
+  postcss-normalize-repeat-style@7.0.4(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-string@7.0.3(postcss@8.5.34):
+  postcss-normalize-string@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-timing-functions@7.0.3(postcss@8.5.34):
+  postcss-normalize-timing-functions@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-unicode@7.0.9(postcss@8.5.34):
+  postcss-normalize-unicode@7.0.9(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-url@7.0.3(postcss@8.5.34):
+  postcss-normalize-url@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-normalize-whitespace@7.0.3(postcss@8.5.34):
+  postcss-normalize-whitespace@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-ordered-values@7.0.4(postcss@8.5.34):
+  postcss-ordered-values@7.0.4(postcss@8.5.35):
     dependencies:
-      cssnano-utils: 5.0.3(postcss@8.5.34)
-      postcss: 8.5.34
+      cssnano-utils: 5.0.3(postcss@8.5.35)
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-reduce-initial@7.0.9(postcss@8.5.34):
+  postcss-reduce-initial@7.0.9(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
       caniuse-api: 3.0.0
-      postcss: 8.5.34
+      postcss: 8.5.35
 
-  postcss-reduce-transforms@7.0.3(postcss@8.5.34):
+  postcss-reduce-transforms@7.0.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
 
-  postcss-reporter@7.1.0(postcss@8.5.34):
+  postcss-reporter@7.1.0(postcss@8.5.35):
     dependencies:
       picocolors: 1.1.1
-      postcss: 8.5.34
+      postcss: 8.5.35
       thenby: 1.4.1
 
-  postcss-safe-parser@7.1.0(postcss@8.5.34):
+  postcss-safe-parser@7.1.0(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   postcss-selector-parser@6.1.6:
     dependencies:
@@ -26239,20 +26239,20 @@ snapshots:
     dependencies:
       util-deprecate: 1.0.2
 
-  postcss-svgo@7.1.3(postcss@8.5.34):
+  postcss-svgo@7.1.3(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-value-parser: 4.2.0
       svgo: 4.1.0
 
-  postcss-unique-selectors@7.0.7(postcss@8.5.34):
+  postcss-unique-selectors@7.0.7(postcss@8.5.35):
     dependencies:
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
   postcss-value-parser@4.2.0: {}
 
-  postcss@8.5.34:
+  postcss@8.5.35:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
@@ -27108,7 +27108,7 @@ snapshots:
       is-plain-object: 5.1.0
       launder: 1.7.2
       parse-srcset: 1.0.2
-      postcss: 8.5.34
+      postcss: 8.5.35
 
   sax@1.6.1: {}
 
@@ -27579,10 +27579,10 @@ snapshots:
     dependencies:
       inline-style-parser: 0.2.9
 
-  stylehacks@7.0.11(postcss@8.5.34):
+  stylehacks@7.0.11(postcss@8.5.35):
     dependencies:
       browserslist: 4.29.6
-      postcss: 8.5.34
+      postcss: 8.5.35
       postcss-selector-parser: 7.2.1
 
   stylelint@18.2.0:
@@ -27600,8 +27600,8 @@ snapshots:
       ignore: 7.0.17
       import-meta-resolve: 4.2.0
       picomatch: 4.0.7
-      postcss: 8.5.34
-      postcss-safe-parser: 7.1.0(postcss@8.5.34)
+      postcss: 8.5.35
+      postcss-safe-parser: 7.1.0(postcss@8.5.35)
       postcss-selector-parser: 7.2.1
       postcss-value-parser: 4.2.0
       tinyglobby: 0.2.17
@@ -27697,11 +27697,11 @@ snapshots:
       normalize-path: 3.0.0
       object-hash: 3.0.0
       picocolors: 1.1.1
-      postcss: 8.5.34
-      postcss-import: 15.1.0(postcss@8.5.34)
-      postcss-js: 4.1.0(postcss@8.5.34)
-      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.34)(tsx@4.23.15)(yaml@2.9.1)
-      postcss-nested: 6.2.0(postcss@8.5.34)
+      postcss: 8.5.35
+      postcss-import: 15.1.0(postcss@8.5.35)
+      postcss-js: 4.1.0(postcss@8.5.35)
+      postcss-load-config: 6.0.1(jiti@1.21.7)(postcss@8.5.35)(tsx@4.23.15)(yaml@2.9.1)
+      postcss-nested: 6.2.0(postcss@8.5.35)
       postcss-selector-parser: 6.1.6
       resolve: 1.22.14
       sucrase: 3.35.1
@@ -28405,7 +28405,7 @@ snapshots:
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.34
+      postcss: 8.5.35
       rolldown: 1.4.0
       tinyglobby: 0.2.17
     optionalDependencies:

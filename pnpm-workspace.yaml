@@ -210,7 +210,7 @@ catalog:
   oxfmt: 0.82.0
   '@oxlint/plugins': 1.97.0
   oxlint: 1.97.0
-  postcss: 8.5.34
+  postcss: 8.5.35
   preact: ^10.29.2
   prettier: 3.10.2
   qs: 6.17.2
