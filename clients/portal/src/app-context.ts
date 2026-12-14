@@ -1,10 +1,13 @@
 import React from 'react';
 import type { Member } from './types/member';
 import type { Site } from './types/site';
+import type { MemberCustomField } from './utils/custom-fields';
 
 export type PortalContext = {
   site: Site;
   member: Partial<Member> | null;
+  customFields?: MemberCustomField[] | null;
+  fieldErrors?: Record<string, string>;
   offers?: unknown[];
   action: string;
   actionErrorMessage?: string | null;

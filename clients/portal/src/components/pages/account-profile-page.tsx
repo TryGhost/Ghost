@@ -9,11 +9,41 @@ import { validateInputForm } from '../../utils/form';
 import { t } from '../../utils/i18n';
 import MemberCustomFields from '../common/member-custom-fields';
 import { changedCustomFields, customFieldTexts, fieldInput } from '../../utils/custom-fields';
+import type { CustomFieldValue } from '../../utils/custom-fields';
+import type { HeldMetafields } from '../../utils/tier-requirements';
 
-export default class AccountProfilePage extends React.Component {
-  static contextType = AppContext;
+type AccountProfileState = {
+  name: string | null;
+  email: string;
+  metafields: Record<string, CustomFieldValue>;
+  errors?: { name?: string | null; email?: string | null };
+};
 
-  constructor(props, context) {
+type ProfileInputField = {
+  type: string;
+  value: string;
+  placeholder: string;
+  label: string;
+  name: string;
+  required: boolean;
+  errorMessage: string;
+};
+
+const heldCustom = (metafields: HeldMetafields | null | undefined) => {
+  const held: HeldMetafields = metafields ?? {};
+  const { custom } = held;
+  return custom || {};
+};
+
+export default class AccountProfilePage extends React.Component<
+  Record<string, never>,
+  AccountProfileState
+> {
+  declare context: React.ContextType<typeof AppContext>;
+
+  static override contextType = AppContext;
+
+  constructor(props: Record<string, never>, context: React.ContextType<typeof AppContext>) {
     super(props, context);
     const { name = '', email = '', metafields } = context.member || {};
     this.state = {
@@ -21,12 +51,12 @@ export default class AccountProfilePage extends React.Component {
       email,
       metafields: customFieldTexts(
         (context.customFields ?? []).map(fieldInput),
-        metafields?.custom || {},
+        heldCustom(metafields),
       ),
     };
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const { member } = this.context;
     if (!member) {
       this.context.doAction('switchPage', {
@@ -35,7 +65,7 @@ export default class AccountProfilePage extends React.Component {
     }
   }
 
-  handleSignout(e) {
+  handleSignout(e: React.SyntheticEvent) {
     e.preventDefault();
     this.context.doAction('signout');
   }
@@ -44,7 +74,7 @@ export default class AccountProfilePage extends React.Component {
     this.context.doAction('back');
   }
 
-  onProfileSave(e) {
+  onProfileSave(e: React.SyntheticEvent) {
     e.preventDefault();
     this.setState(
       (state) => {
@@ -53,6 +83,10 @@ export default class AccountProfilePage extends React.Component {
         };
       },
       () => {
+        const { member } = this.context;
+        if (!member) {
+          return;
+        }
         const { email, name, errors } = this.state;
         const hasFormErrors = errors && Object.values(errors).filter((d) => !!d).length > 0;
         if (!hasFormErrors) {
@@ -60,11 +94,11 @@ export default class AccountProfilePage extends React.Component {
           const metafields = changedCustomFields(
             this.customFields(),
             this.state.metafields,
-            this.context.member.metafields?.custom || {},
+            heldCustom(member.metafields),
           );
           this.context.doAction('updateProfile', {
             email,
-            name,
+            name: name ?? undefined,
             ...(metafields ? { metafields } : {}),
           });
         }
@@ -81,20 +115,20 @@ export default class AccountProfilePage extends React.Component {
     const disabled = isRunning ? true : false;
     return (
       <ActionButton
-        dataTestId={'save-button'}
-        isRunning={isRunning}
-        onClick={(e) => this.onProfileSave(e)}
-        disabled={disabled}
         brandColor={this.context.brandColor}
+        dataTestId={'save-button'}
+        disabled={disabled}
+        isRunning={isRunning}
         label={label}
         style={{ width: '100%' }}
+        onClick={(e) => this.onProfileSave(e)}
       />
     );
   }
 
   renderDeleteAccountButton() {
     return (
-      <div style={{ cursor: 'pointer', color: 'red' }} role="button">
+      <div role="button" style={{ cursor: 'pointer', color: 'red' }}>
         {t('Delete account')}
       </div>
     );
@@ -110,7 +144,7 @@ export default class AccountProfilePage extends React.Component {
         <BackButton
           brandColor={this.context.brandColor}
           hidden={!this.context.lastPage}
-          onClick={(e) => this.onBack(e)}
+          onClick={() => this.onBack()}
         />
         <h3 className="gh-portal-main-title">{t('Account settings')}</h3>
       </header>
@@ -120,7 +154,7 @@ export default class AccountProfilePage extends React.Component {
   renderUserAvatar() {
     const avatarImg = this.context.member && this.context.member.avatar_image;
 
-    const avatarContainerStyle = {
+    const avatarContainerStyle: React.CSSProperties = {
       position: 'relative',
       display: 'flex',
       width: '64px',
@@ -144,13 +178,19 @@ export default class AccountProfilePage extends React.Component {
     );
   }
 
-  handleInputChange(e, field) {
-    this.setState({
-      [field.name]: e.target.value,
-    });
+  handleInputChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+    field: { name: string },
+  ) {
+    const value = e.target.value;
+    if (field.name === 'name') {
+      this.setState({ name: value });
+    } else if (field.name === 'email') {
+      this.setState({ email: value });
+    }
   }
 
-  handleCustomFieldChange(field, value) {
+  handleCustomFieldChange(field: { key: string }, value: CustomFieldValue) {
     this.setState(({ metafields }) => ({
       metafields: { ...metafields, [field.key]: value },
     }));
@@ -161,12 +201,18 @@ export default class AccountProfilePage extends React.Component {
     return (this.context.customFields ?? []).map(fieldInput);
   }
 
-  getInputFields({ state, fieldNames }) {
+  getInputFields({
+    state,
+    fieldNames,
+  }: {
+    state: AccountProfileState;
+    fieldNames?: string[];
+  }): ProfileInputField[] {
     const errors = state.errors || {};
     const fields = [
       {
         type: 'text',
-        value: state.name,
+        value: state.name ?? '',
         placeholder: t('Jamie Larson'),
         label: t('Name'),
         name: 'name',
@@ -191,7 +237,7 @@ export default class AccountProfilePage extends React.Component {
     return fields;
   }
 
-  onKeyDown(e) {
+  onKeyDown(e: React.KeyboardEvent) {
     // Handles submit on Enter press
     if (e.keyCode === 13) {
       this.onProfileSave(e);
@@ -205,22 +251,22 @@ export default class AccountProfilePage extends React.Component {
         <InputForm
           fields={this.getInputFields({ state: this.state })}
           onChange={(e, field) => this.handleInputChange(e, field)}
-          onKeyDown={(e, field) => this.onKeyDown(e, field)}
+          onKeyDown={(e) => this.onKeyDown(e)}
         />
         {customFields.length > 0 && (
           <MemberCustomFields
             errors={this.context.fieldErrors || {}}
             fields={customFields}
+            values={this.state.metafields}
             onChange={(field, value) => this.handleCustomFieldChange(field, value)}
             onKeyDown={(e) => this.onKeyDown(e)}
-            values={this.state.metafields}
           />
         )}
       </div>
     );
   }
 
-  render() {
+  override render() {
     const { member } = this.context;
     if (!member) {
       return null;
