@@ -18,24 +18,38 @@ type Resource = 'posts' | 'pages';
 
 type Answer = {
   status: number;
-  /** The refusal's code and message, when the write was refused */
-  refusal?: [string, string];
-  /** Everything the error says, when the answer is one */
-  said?: string;
   body: any;
 };
+
+type Refusal = [code: string, message: string];
 
 const IN_A_YEAR = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 const IN_TWO_YEARS = new Date(Date.now() + 2 * 365 * 24 * 60 * 60 * 1000).toISOString();
 
-const notAllowedTo = (what: string): [string, string] => [
+function assertRefused({ status, body }: Answer, expected: Refusal, context = 'App write') {
+  assert.equal(status, 403, `${context} returned HTTP ${status} instead of 403`);
+  const error = body.errors?.[0];
+  assert.ok(error, `${context} returned no error`);
+  // Ghost rewords the refusal of a standard action, and gives the original as its context
+  const message = error.message.startsWith('Permission error') ? error.context : error.message;
+  assert.deepEqual([error.code, message], expected);
+}
+
+function assertInvalid({ status, body }: Answer, expected: RegExp) {
+  assert.equal(status, 422);
+  const error = body.errors?.[0];
+  assert.ok(error);
+  assert.match(`${error.message} ${error.context}`, expected);
+}
+
+const notAllowedTo = (what: string): Refusal => [
   'APP_NOT_ALLOWED',
   `Apps are not allowed to ${what}`,
 ];
 
 const NO_CODE_INJECTION = notAllowedTo('change code injection');
 
-const lacks = (scope: string): [string, string] => [
+const lacks = (scope: string): Refusal => [
   'APP_SCOPE_REQUIRED',
   `This app was not approved for the ${scope} scope`,
 ];
@@ -65,19 +79,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
   async function answer(request: any, scopes: readonly string[]): Promise<Answer> {
     const response = await request.header('Authorization', await tokenFor(scopes));
-    const error = response.body.errors?.[0];
-    // Ghost rewords the refusal of a standard action, and gives the original as its context
-    const reworded = error?.message.startsWith('Permission error');
-    return {
-      status: response.statusCode,
-      body: response.body,
-      ...(error
-        ? {
-            refusal: [error.code, reworded ? error.context : error.message],
-            said: `${error.message} ${error.context}`,
-          }
-        : {}),
-    };
+    return { status: response.statusCode, body: response.body };
   }
 
   /** A post or page as staff left it */
@@ -206,8 +208,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           { status: 'scheduled', published_at: IN_A_YEAR },
         ]) {
           const refused = await create(['post:add'], fields);
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks('post:set_status'));
+          assertRefused(refused, lacks('post:set_status'));
         }
       });
 
@@ -228,8 +229,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           [published, { status: 'draft' }],
         ] as const) {
           const refused = await edit(['post:edit'], target, fields);
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks('post:set_status'));
+          assertRefused(refused, lacks('post:set_status'));
         }
         assert.equal((await stored(draft.id)).get('status'), 'draft');
         assert.equal((await stored(published.id)).get('status'), 'published');
@@ -256,8 +256,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           status: 'published',
         });
 
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('post:edit'));
+        assertRefused(refused, lacks('post:edit'));
       });
 
       it('can be sent back unchanged by an app approved for post:edit alone', async function () {
@@ -292,8 +291,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         }
 
         const refused = await create(['post:add'], { visibility: 'public' });
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('post:set_access'));
+        assertRefused(refused, lacks('post:set_access'));
       });
 
       it('is not changed by an app approved for post:edit alone', async function () {
@@ -304,8 +302,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           { visibility: 'tiers', tiers: [await paidTier()] },
         ]) {
           const refused = await edit(['post:edit'], target, fields);
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks('post:set_access'));
+          assertRefused(refused, lacks('post:set_access'));
         }
         assert.equal((await stored(target.id)).get('visibility'), 'public');
       });
@@ -331,8 +328,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         const target = await existing(resource, { visibility: 'tiers', tiers: [tier] });
 
         const refused = await edit(['post:edit'], target, { tiers: [] });
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('post:set_access'));
+        assertRefused(refused, lacks('post:set_access'));
 
         const sentBack = await edit(['post:edit'], target, { visibility: 'tiers', tiers: [tier] });
         assert.equal(sentBack.status, 200);
@@ -398,8 +394,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         assert.deepEqual(await idsOf(created.body[resource][0].id, 'authors'), [ownerId()]);
 
         const refused = await create(['post:add'], { authors: [{ id: admin().id }] });
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('post:set_authors'));
+        assertRefused(refused, lacks('post:set_authors'));
       });
 
       it('are not changed by an app approved for post:edit alone', async function () {
@@ -407,8 +402,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
         for (const authors of [[{ id: admin().id }], [{ id: ownerId() }, { id: admin().id }]]) {
           const refused = await edit(['post:edit'], target, { authors });
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks('post:set_authors'));
+          assertRefused(refused, lacks('post:set_authors'));
         }
         assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
       });
@@ -430,8 +424,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
         const refused = await edit(['post:edit'], target, { authors: [{ id: admin().id, slug }] });
 
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('post:set_authors'));
+        assertRefused(refused, lacks('post:set_authors'));
         assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
       });
 
@@ -486,16 +479,14 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         ]) {
           for (const held of [scopes, ['post:edit']]) {
             const byEmail = await edit(held, target, { authors: [email] });
-            assert.equal(byEmail.status, 422);
-            assert.match(byEmail.said ?? '', /Name each author by `id` or `slug`\./);
+            assertInvalid(byEmail, /Name each author by `id` or `slug`\./);
           }
         }
 
         const unknown = await edit(scopes, target, {
           authors: [{ id: '5ddc9141c35e7700383b2937' }],
         });
-        assert.equal(unknown.status, 422);
-        assert.match(unknown.said ?? '', /No staff user has the `id` or `slug`/);
+        assertInvalid(unknown, /No staff user has the `id` or `slug`/);
 
         assert.deepEqual(await idsOf(target.id, 'authors'), [ownerId()]);
       });
@@ -561,8 +552,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           }),
           await create(['post:add'], { tags: [name] }),
         ]) {
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks('tag:add'));
+          assertRefused(refused, lacks('tag:add'));
         }
         assert.equal(await tagNamed(name), undefined);
       });
@@ -609,8 +599,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           const refused = await edit(['post:edit'], await existing(resource), {
             tags: [{ id: tag.id, ...change }],
           });
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks('tag:edit'));
+          assertRefused(refused, lacks('tag:edit'));
         }
         assert.deepEqual(await tagNamed(tag.name), tag);
       });
@@ -623,8 +612,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
         for (const tags of [[tag.name.toUpperCase()], [{ name: tag.name.toLowerCase() }]]) {
           const refused = await edit(['post:edit'], await existing(resource), { tags });
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, lacks(matched ? 'tag:edit' : 'tag:add'));
+          assertRefused(refused, lacks(matched ? 'tag:edit' : 'tag:add'));
         }
         assert.deepEqual(await tagNamed(tag.name), tag);
 
@@ -632,8 +620,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           tags: [tag.name.toUpperCase()],
         });
         if (matched) {
-          assert.equal(creating.status, 403);
-          assert.deepEqual(creating.refusal, lacks('tag:edit'));
+          assertRefused(creating, lacks('tag:edit'));
         } else {
           assert.equal(creating.status, 200, JSON.stringify(creating.body));
         }
@@ -664,8 +651,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           tags: [{ id: tag.id, name: `Renamed on a ${one}` }, { name: tag.name }],
         });
 
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('tag:add'));
+        assertRefused(refused, lacks('tag:add'));
         assert.deepEqual(await tagNamed(tag.name), tag);
       });
 
@@ -751,13 +737,11 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           [published, 'addTag', { tags: [{ slug: 5 }] }, 'tag:add'],
         ] as const) {
           const refused = await bulk(['post:edit'], target, action, meta);
-          assert.equal(refused.status, 403, action);
-          assert.deepEqual(refused.refusal, lacks(scope));
+          assertRefused(refused, lacks(scope), action);
         }
         // Unscheduling in bulk turns email-only off, which is not post:set_status's to change
         const unscheduling = await bulk(['post:edit', 'post:set_status'], scheduled, 'unschedule');
-        assert.equal(unscheduling.status, 403);
-        assert.deepEqual(unscheduling.refusal, lacks('post:send_newsletter'));
+        assertRefused(unscheduling, lacks('post:send_newsletter'));
         // An action the check doesn't know, or none
         for (const body of [{ bulk: { action: 'archive' } }, {}]) {
           const refused = await answer(
@@ -766,11 +750,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
               .body(body),
             ['post:edit', 'post:set_status'],
           );
-          assert.equal(refused.status, 403, JSON.stringify(body));
-          assert.deepEqual(refused.refusal, [
-            'APP_NOT_ALLOWED',
-            'Apps are not allowed to take this bulk action',
-          ]);
+          assertRefused(refused, notAllowedTo('take this bulk action'), JSON.stringify(body));
         }
         assert.equal((await stored(published.id)).get('status'), 'published');
         assert.equal((await stored(published.id)).get('visibility'), 'public');
@@ -839,14 +819,12 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           [injected, { codeinjection_head: null }],
         ] as const) {
           const refused = await edit(['post:edit', 'post:set_status'], target, fields);
-          assert.equal(refused.status, 403);
-          assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+          assertRefused(refused, NO_CODE_INJECTION);
         }
         const created = await create(['post:add'], {
           codeinjection_head: '<script>app()</script>',
         });
-        assert.equal(created.status, 403);
-        assert.deepEqual(created.refusal, NO_CODE_INJECTION);
+        assertRefused(created, NO_CODE_INJECTION);
         assert.equal((await stored(injected.id)).get('codeinjection_head'), head);
         assert.equal((await stored(plain.id)).get('codeinjection_head'), null);
       });
@@ -930,8 +908,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           ['', { mobiledoc: mobiledoc('An app wrote this') }, 'change a mobiledoc body'],
         ] as const) {
           const refused = await put(query, fields);
-          assert.equal(refused.status, 403, query);
-          assert.deepEqual(refused.refusal, notAllowedTo(what));
+          assertRefused(refused, notAllowedTo(what), query);
         }
         const created = await answer(
           agent
@@ -939,7 +916,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
             .body({ [resource]: [{ title: 'x', html: '<p>y</p>' }] }),
           ['post:add'],
         );
-        assert.deepEqual(created.refusal, notAllowedTo('use the source parameter'));
+        assertRefused(created, notAllowedTo('use the source parameter'));
         assert.match((await mobiledocOf(target.id)) ?? '', /Staff wrote this/);
       });
 
@@ -971,8 +948,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
           const refused = await edit(['post:edit'], target, { published_at: publishedAt });
 
-          assert.equal(refused.status, 403, String(publishedAt));
-          assert.deepEqual(refused.refusal, lacks('post:set_status'));
+          assertRefused(refused, lacks('post:set_status'), String(publishedAt));
           assert.equal(
             (await stored(target.id)).get('published_at').getFullYear(),
             new Date(IN_A_YEAR).getFullYear(),
@@ -1053,8 +1029,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         `?newsletter=${newsletter().slug}`,
       );
 
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+      assertRefused(refused, lacks('post:send_newsletter'));
       assert.equal((await stored(target.id)).get('status'), 'draft');
       assert.deepEqual(await emailsOf(target.id), []);
     });
@@ -1064,8 +1039,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
       for (const fields of [{ status: 'published' }, { published_at: IN_TWO_YEARS }]) {
         const refused = await edit(publishing, target, fields);
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+        assertRefused(refused, lacks('post:send_newsletter'));
       }
       assert.equal((await stored(target.id)).get('status'), 'scheduled');
       assert.deepEqual(await emailsOf(target.id), []);
@@ -1086,8 +1060,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
       const refused = await edit(publishing, target, {}, '?email_segment=status:free');
 
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+      assertRefused(refused, lacks('post:send_newsletter'));
     });
 
     it('keeps its newsletter and audience when an app names others in the body', async function () {
@@ -1112,15 +1085,13 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
 
     it('is refused an app that makes a post email-only without post:send_newsletter', async function () {
       const refused = await edit(publishing, await existing('posts'), { email_only: true });
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+      assertRefused(refused, lacks('post:send_newsletter'));
 
       const created = await answer(
         agent.post('posts/').body({ posts: [{ title: 'Email only', email_only: true }] }),
         ['post:add'],
       );
-      assert.equal(created.status, 403);
-      assert.deepEqual(created.refusal, lacks('post:send_newsletter'));
+      assertRefused(created, lacks('post:send_newsletter'));
     });
 
     it('stays as it is on a scheduled post for an app without post:set_status', async function () {
@@ -1128,8 +1099,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       const emailing = ['post:edit', 'post:send_newsletter'];
 
       const refused = await edit(emailing, target, { email_only: true });
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, lacks('post:set_status'));
+      assertRefused(refused, lacks('post:set_status'));
       assert.equal(await emailOnly(target.id), false);
 
       const changed = await edit([...emailing, 'post:set_status'], target, { email_only: true });
@@ -1197,8 +1167,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         await knex()('emails').where({ id: email.id }).update({ status });
 
         const refused = await edit(publishing, current, { status: 'published' });
-        assert.equal(refused.status, 403, status);
-        assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+        assertRefused(refused, lacks('post:send_newsletter'), status);
       }
     });
 
@@ -1209,8 +1178,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
       assert.equal(sentBack.status, 200, JSON.stringify(sentBack.body));
 
       const refused = await edit(publishing, sentBack.body.posts[0], { email_only: false });
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, lacks('post:send_newsletter'));
+      assertRefused(refused, lacks('post:send_newsletter'));
     });
   });
   describe('The answer to a tag write', function () {
@@ -1266,8 +1234,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         [injected, { codeinjection_head: null }],
       ] as const) {
         const refused = await editTag(id, fields);
-        assert.equal(refused.status, 403);
-        assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+        assertRefused(refused, NO_CODE_INJECTION);
       }
       const created = await answer(
         agent
@@ -1275,8 +1242,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
           .body({ tags: [{ name: 'Injected by an app', codeinjection_head: head }] }),
         scopes,
       );
-      assert.equal(created.status, 403);
-      assert.deepEqual(created.refusal, NO_CODE_INJECTION);
+      assertRefused(created, NO_CODE_INJECTION);
       assert.equal(await headOf(plain), null);
       assert.equal(await headOf(injected), head);
     });
@@ -1330,8 +1296,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         ['post:edit', 'tag:add'],
       );
 
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+      assertRefused(refused, NO_CODE_INJECTION);
       assert.equal(await knex()('tags').where({ name }).first(), undefined);
     });
 
@@ -1346,8 +1311,7 @@ describe.skipIf(!isBetterAuth)('Post and page writes by an app acting for the Ow
         }),
         ['post:edit', 'tag:add'],
       );
-      assert.equal(refused.status, 403);
-      assert.deepEqual(refused.refusal, NO_CODE_INJECTION);
+      assertRefused(refused, NO_CODE_INJECTION);
 
       const byId = await answer(
         agent.put(`posts/bulk/?filter=${encodeURIComponent(`id:'${target.id}'`)}`).body({
