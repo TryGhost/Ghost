@@ -17,12 +17,16 @@ import LoaderIcon from '../../../../images/icons/loader.svg?react';
 import OfferTagIcon from '../../../../images/icons/offer-tag.svg?react';
 import { useContext } from 'react';
 import { t } from '../../../../utils/i18n';
+import type { NextPayment, Subscription, SubscriptionPrice } from '../../../../types/member';
 
 const PaidAccountActions = () => {
   const { member, site, doAction } = useContext(AppContext);
 
   const onManageBilling = () => {
     const subscription = getMemberSubscription({ member });
+    if (!subscription) {
+      return;
+    }
     doAction('manageBilling', { subscriptionId: subscription.id });
   };
 
@@ -35,7 +39,15 @@ const PaidAccountActions = () => {
     }
   };
 
-  const PlanLabel = ({ price, isComplimentary, subscription }) => {
+  const PlanLabel = ({
+    price,
+    isComplimentary,
+    subscription,
+  }: {
+    price: SubscriptionPrice | undefined;
+    isComplimentary: boolean | null | undefined;
+    subscription: Subscription | null | undefined;
+  }) => {
     const { next_payment: nextPayment } = subscription || {};
 
     let label = '';
@@ -106,7 +118,7 @@ const PaidAccountActions = () => {
     );
   };
 
-  const PlanUpdateButton = ({ isPaid }) => {
+  const PlanUpdateButton = ({ isPaid }: { isPaid: boolean | null | undefined }) => {
     const hasGiftSubscription = isGiftMember({ member });
 
     if (hasGiftSubscription && !arePaidMembersEnabled({ site })) {
@@ -133,11 +145,12 @@ const PaidAccountActions = () => {
       return (
         <button
           className="gh-portal-btn gh-portal-btn-list"
+          data-test-button="continue-gift-subscription"
+          type="button"
           onClick={(e) => {
             e.stopPropagation();
             doAction('continueGiftSubscription');
           }}
-          data-test-button="continue-gift-subscription"
         >
           {t('Continue')}
         </button>
@@ -146,18 +159,19 @@ const PaidAccountActions = () => {
     return (
       <button
         className="gh-portal-btn gh-portal-btn-list"
+        data-test-button="change-plan"
+        type="button"
         onClick={(e) => {
           e.stopPropagation();
-          openUpdatePlan(e);
+          openUpdatePlan();
         }}
-        data-test-button="change-plan"
       >
         {t('Change')}
       </button>
     );
   };
 
-  const CardLabel = ({ defaultCardLast4 }) => {
+  const CardLabel = ({ defaultCardLast4 }: { defaultCardLast4: string | null | undefined }) => {
     if (defaultCardLast4) {
       const label = `**** **** **** ${defaultCardLast4}`;
       return <p>{label}</p>;
@@ -165,7 +179,11 @@ const PaidAccountActions = () => {
     return null;
   };
 
-  const BillingSection = ({ defaultCardLast4 }) => {
+  const BillingSection = ({
+    defaultCardLast4,
+  }: {
+    defaultCardLast4: string | null | undefined;
+  }) => {
     const { action } = useContext(AppContext);
     const label =
       action === 'manageBilling:running' ? (
@@ -195,9 +213,9 @@ const PaidAccountActions = () => {
           <CardLabel defaultCardLast4={defaultCardLast4} />
         </div>
         <span
+          aria-hidden="true"
           className="gh-portal-list-action"
           data-test-button="manage-billing"
-          aria-hidden="true"
         >
           {label}
         </span>
@@ -232,8 +250,8 @@ const PaidAccountActions = () => {
               )}
             </h3>
             <PlanLabel
-              price={price}
               isComplimentary={isComplimentary}
+              price={price}
               subscription={subscription}
             />
           </div>
@@ -246,8 +264,8 @@ const PaidAccountActions = () => {
   return null;
 };
 
-function FreeTrialLabel({ subscription }) {
-  if (subscriptionHasFreeTrial({ sub: subscription })) {
+function FreeTrialLabel({ subscription }: { subscription: Subscription | null | undefined }) {
+  if (subscription && subscriptionHasFreeTrial({ sub: subscription })) {
     const trialEnd = getDateString(subscription.trial_end_at);
     return (
       <p className="gh-portal-account-discountcontainer">
@@ -283,7 +301,7 @@ function FreeTrialLabel({ subscription }) {
  *
  * @returns {string}
  */
-function getOfferLabel({ nextPayment }) {
+function getOfferLabel({ nextPayment }: { nextPayment: NextPayment | null | undefined }) {
   if (!nextPayment) {
     return '';
   }

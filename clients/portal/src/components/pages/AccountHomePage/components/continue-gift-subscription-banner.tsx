@@ -38,15 +38,15 @@ const ContinueGiftSubscriptionBanner = () => {
           )}
         </p>
         <ActionButton
-          onClick={() => doAction('continueGiftSubscription')}
-          isRunning={isRunning}
+          brandColor={brandColor}
           disabled={isRunning}
           isPrimary={true}
-          brandColor={brandColor}
+          isRunning={isRunning}
           label={t('Continue subscription')}
           style={{
             width: '100%',
           }}
+          onClick={() => doAction('continueGiftSubscription')}
         />
       </div>
     </div>

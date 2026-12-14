@@ -52,9 +52,13 @@ const useIntegrations = () => {
           signal: controller.signal,
         });
         if (response.ok) {
-          const data = await response.json();
+          const data: unknown = await response.json();
           if (!controller.signal.aborted) {
-            setTransistorPodcasts(data?.member === true);
+            const hasMember: unknown =
+              (typeof data === 'object' && data !== null) || typeof data === 'function'
+                ? Reflect.get(data, 'member')
+                : undefined;
+            setTransistorPodcasts(hasMember === true);
           }
         }
       } catch (e) {

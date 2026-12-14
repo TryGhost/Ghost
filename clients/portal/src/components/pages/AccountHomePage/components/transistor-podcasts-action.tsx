@@ -1,5 +1,6 @@
 import { t } from '../../../../utils/i18n';
 import { isHttpUrl } from '../../../../utils/safe-url';
+import type { TransistorPortalSettings } from '../../../../types/site';
 
 export const TransistorPodcastsActionStyles = `
     .gh-portal-action-transistor {
@@ -31,7 +32,7 @@ export const TRANSISTOR_DEFAULTS = {
  * Builds the member's Transistor link from a URL template. Only http and https
  * links are used; anything else falls back to the default template.
  */
-export function getTransistorUrl(urlTemplate, memberUuid) {
+export function getTransistorUrl(urlTemplate: unknown, memberUuid: string) {
   const url =
     typeof urlTemplate === 'string' ? urlTemplate.replace('{memberUuid}', memberUuid) : '';
 
@@ -42,17 +43,32 @@ export function getTransistorUrl(urlTemplate, memberUuid) {
   return TRANSISTOR_DEFAULTS.url_template.replace('{memberUuid}', memberUuid);
 }
 
-const TransistorPodcastsAction = ({ hasPodcasts, memberUuid, settings = {} }) => {
+type TransistorPodcastsActionProps = {
+  hasPodcasts: boolean | undefined;
+  memberUuid: string | null | undefined;
+  settings?: TransistorPortalSettings | undefined;
+};
+
+const TransistorPodcastsAction = ({
+  hasPodcasts,
+  memberUuid,
+  settings = {},
+}: TransistorPodcastsActionProps) => {
+  if (!hasPodcasts || !memberUuid) {
+    return null;
+  }
+
   const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     memberUuid,
   );
 
-  if (!hasPodcasts || !memberUuid || !isValidUuid) {
+  if (!isValidUuid) {
     return null;
   }
 
   // Translate default strings for i18n; custom admin-configured strings are displayed as-is
-  const isDefault = (value, key) => !value || value === TRANSISTOR_DEFAULTS[key];
+  const isDefault = (value: string | null | undefined, key: keyof typeof TRANSISTOR_DEFAULTS) =>
+    !value || value === TRANSISTOR_DEFAULTS[key];
   const heading = isDefault(settings.heading, 'heading') ? t('Podcasts') : settings.heading;
   const description = isDefault(settings.description, 'description')
     ? t('Access your RSS feeds')
@@ -69,9 +85,9 @@ const TransistorPodcastsAction = ({ hasPodcasts, memberUuid, settings = {} }) =>
         <p>{description}</p>
       </div>
       <a
+        className="gh-portal-btn gh-portal-btn-list"
         href={transistorUrl}
         rel="noopener noreferrer"
-        className="gh-portal-btn gh-portal-btn-list"
         target="_parent"
       >
         {buttonText}

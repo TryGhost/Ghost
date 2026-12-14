@@ -1,4 +1,5 @@
 import { fireEvent, render } from '../../../../utils/test-utils';
+import type { ContextOverrides } from '../../../../utils/test-utils';
 import PaidAccountActions from '../../../../../src/components/pages/AccountHomePage/components/paid-account-actions';
 import {
   getDiscountData,
@@ -8,9 +9,10 @@ import {
   getSiteData,
   getProductsData,
   getProductData,
+  getOfferData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides) => {
   const { mockDoActionFn, ...utils } = render(<PaidAccountActions />, {
     overrideContext: {
       ...overrides,
@@ -60,7 +62,7 @@ describe('PaidAccountActions', () => {
       const products = getProductsData({ numOfProducts: 1 });
       const site = getSiteData({ products, portalProducts: products.map((p) => p.id) });
 
-      const trialEndAt = new Date('2099-01-01T12:00:00.000Z');
+      const trialEndAt = '2099-01-01T12:00:00.000Z';
 
       const member = getMemberData({
         paid: true,
@@ -97,7 +99,7 @@ describe('PaidAccountActions', () => {
       const products = getProductsData({ numOfProducts: 1 });
       const site = getSiteData({ products, portalProducts: products.map((p) => p.id) });
 
-      const trialEndAt = new Date('2099-01-01T12:00:00.000Z');
+      const trialEndAt = '2099-01-01T12:00:00.000Z';
 
       const member = getMemberData({
         paid: true,
@@ -107,11 +109,7 @@ describe('PaidAccountActions', () => {
             amount: 500,
             currency: 'USD',
             interval: 'month',
-            offer: {
-              type: 'trial',
-              amount: 7,
-              duration: 'trial',
-            },
+            offer: getOfferData({ type: 'trial', amount: 7, duration: 'trial' }),
             trialEndAt,
             nextPayment: getNextPaymentData({
               originalAmount: 500,
@@ -135,7 +133,7 @@ describe('PaidAccountActions', () => {
       const products = getProductsData({ numOfProducts: 1 });
       const site = getSiteData({ products, portalProducts: products.map((p) => p.id) });
 
-      const expiryAt = new Date('2099-01-01T12:00:00.000Z');
+      const expiryAt = '2099-01-01T12:00:00.000Z';
 
       const member = getMemberData({
         paid: true,
@@ -148,6 +146,8 @@ describe('PaidAccountActions', () => {
             interval: 'month',
             offer: null,
             tier: {
+              id: products[0].id,
+              name: '',
               expiry_at: expiryAt,
             },
             nextPayment: getNextPaymentData({
@@ -205,7 +205,7 @@ describe('PaidAccountActions', () => {
       const products = getProductsData({ numOfProducts: 1 });
       const site = getSiteData({ products, portalProducts: products.map((p) => p.id) });
 
-      const expiryAt = new Date('2099-01-01T12:00:00.000Z');
+      const expiryAt = '2099-01-01T12:00:00.000Z';
 
       const member = getMemberData({
         paid: true,
@@ -218,6 +218,8 @@ describe('PaidAccountActions', () => {
             interval: 'month',
             offer: null,
             tier: {
+              id: products[0].id,
+              name: '',
               expiry_at: expiryAt,
             },
             nextPayment: getNextPaymentData({
@@ -250,11 +252,7 @@ describe('PaidAccountActions', () => {
             amount: 500,
             currency: 'USD',
             interval: 'month',
-            offer: {
-              type: 'percent',
-              amount: 20,
-              duration: 'forever',
-            },
+            offer: getOfferData({ type: 'percent', amount: 20, duration: 'forever' }),
             nextPayment: getNextPaymentData({
               originalAmount: 500,
               amount: 400,
@@ -296,12 +294,12 @@ describe('PaidAccountActions', () => {
             amount: 500,
             currency: 'USD',
             interval: 'month',
-            offer: {
+            offer: getOfferData({
               type: 'percent',
               amount: 20,
               duration: 'repeating',
-              duration_in_months: 2,
-            },
+              durationInMonths: 2,
+            }),
             currentPeriodEnd: currentPeriodEnd.toISOString(),
             nextPayment: getNextPaymentData({
               originalAmount: 500,
@@ -347,13 +345,13 @@ describe('PaidAccountActions', () => {
             amount: 500,
             currency: 'USD',
             interval: 'month',
-            offer: {
+            offer: getOfferData({
               type: 'percent',
               amount: 100,
               duration: 'repeating',
-              duration_in_months: 1,
-              redemption_type: 'retention',
-            },
+              durationInMonths: 1,
+              redemptionType: 'retention',
+            }),
             currentPeriodEnd: currentPeriodEnd.toISOString(),
             nextPayment: getNextPaymentData({
               originalAmount: 500,
@@ -393,11 +391,7 @@ describe('PaidAccountActions', () => {
             amount: 500,
             currency: 'USD',
             interval: 'month',
-            offer: {
-              type: 'percent',
-              amount: 20,
-              duration: 'once',
-            },
+            offer: getOfferData({ type: 'percent', amount: 20, duration: 'once' }),
             nextPayment: getNextPaymentData({
               originalAmount: 500,
               amount: 400,
@@ -436,12 +430,12 @@ describe('PaidAccountActions', () => {
             amount: 1000,
             currency: 'USD',
             interval: 'month',
-            offer: {
+            offer: getOfferData({
               type: 'fixed',
               amount: 300,
               duration: 'forever',
               currency: 'USD',
-            },
+            }),
             nextPayment: getNextPaymentData({
               originalAmount: 1000,
               amount: 700,
@@ -480,11 +474,7 @@ describe('PaidAccountActions', () => {
             amount: 5000,
             currency: 'USD',
             interval: 'year',
-            offer: {
-              type: 'percent',
-              amount: 10,
-              duration: 'forever',
-            },
+            offer: getOfferData({ type: 'percent', amount: 10, duration: 'forever' }),
             nextPayment: getNextPaymentData({
               originalAmount: 5000,
               amount: 4500,
@@ -530,7 +520,7 @@ describe('PaidAccountActions', () => {
       });
     };
 
-    const buildGiftMember = ({ tierId }) =>
+    const buildGiftMember = ({ tierId }: { tierId: string }) =>
       getMemberData({
         paid: true,
         status: 'gift',
@@ -540,7 +530,7 @@ describe('PaidAccountActions', () => {
             amount: 0,
             currency: 'USD',
             interval: 'month',
-            tier: { id: tierId, expiry_at: new Date('2099-01-01T12:00:00.000Z') },
+            tier: { id: tierId, name: '', expiry_at: '2099-01-01T12:00:00.000Z' },
           }),
         ],
       });
@@ -742,7 +732,7 @@ describe('PaidAccountActions', () => {
             amount: 0,
             currency: 'USD',
             interval: 'month',
-            tier: { id: products[0].id, expiry_at: new Date('2099-01-01T12:00:00.000Z') },
+            tier: { id: products[0].id, name: '', expiry_at: '2099-01-01T12:00:00.000Z' },
           }),
         ],
       });
@@ -791,19 +781,19 @@ describe('PaidAccountActions', () => {
       const { container, mockDoActionFn } = setup({ site, member });
 
       const billingRow = container
-        .querySelector('[data-test-button="manage-billing"]')
+        .querySelector('[data-test-button="manage-billing"]')!
         .closest('section');
       expect(billingRow).toHaveAttribute('role', 'button');
       expect(billingRow).toHaveAttribute('tabindex', '0');
 
-      fireEvent.keyDown(billingRow, { key: 'Enter' });
+      fireEvent.keyDown(billingRow!, { key: 'Enter' });
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'manageBilling',
         expect.objectContaining({ subscriptionId: subscription.id }),
       );
 
       mockDoActionFn.mockClear();
-      fireEvent.keyDown(billingRow, { key: ' ' });
+      fireEvent.keyDown(billingRow!, { key: ' ' });
       expect(mockDoActionFn).toHaveBeenCalledWith(
         'manageBilling',
         expect.objectContaining({ subscriptionId: subscription.id }),
@@ -828,7 +818,7 @@ describe('PaidAccountActions', () => {
       const { container, mockDoActionFn } = setup({ site, member });
 
       const billingBtn = container.querySelector('[data-test-button="manage-billing"]');
-      fireEvent.click(billingBtn);
+      fireEvent.click(billingBtn!);
 
       const billingCalls = mockDoActionFn.mock.calls.filter((call) => call[0] === 'manageBilling');
       expect(billingCalls).toHaveLength(1);

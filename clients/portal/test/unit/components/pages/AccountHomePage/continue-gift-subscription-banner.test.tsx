@@ -1,4 +1,5 @@
 import { render } from '../../../../utils/test-utils';
+import type { ContextOverrides } from '../../../../utils/test-utils';
 import ContinueGiftSubscriptionBanner from '../../../../../src/components/pages/AccountHomePage/components/continue-gift-subscription-banner';
 import {
   getMemberData,
@@ -7,7 +8,7 @@ import {
   getSubscriptionData,
 } from '../../../../../src/utils/fixtures-generator';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides) => {
   return render(<ContinueGiftSubscriptionBanner />, {
     overrideContext: {
       ...overrides,
@@ -15,7 +16,7 @@ const setup = (overrides) => {
   });
 };
 
-const buildGiftMember = ({ tierId }) =>
+const buildGiftMember = ({ tierId }: { tierId: string }) =>
   getMemberData({
     paid: true,
     status: 'gift',
@@ -25,7 +26,7 @@ const buildGiftMember = ({ tierId }) =>
         amount: 0,
         currency: 'USD',
         interval: 'month',
-        tier: { id: tierId, expiry_at: new Date('2099-01-01T12:00:00.000Z') },
+        tier: { id: tierId, name: '', expiry_at: '2099-01-01T12:00:00.000Z' },
       }),
     ],
   });

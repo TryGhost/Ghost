@@ -27,25 +27,25 @@ const ContinueSubscriptionButton = () => {
       <div className="gh-portal-cancel-banner">
         <p>
           <Interpolate
-            string={t('Your subscription has been canceled and will expire on {expiryDate}.')}
             mapping={{
               expiryDate: <strong>{expiryDate}</strong>,
             }}
+            string={t('Your subscription has been canceled and will expire on {expiryDate}.')}
           />
         </p>
         <ActionButton
+          brandColor={brandColor}
+          disabled={disabled}
+          isPrimary={true}
+          isRunning={isRunning}
+          label={label}
+          style={{
+            width: '100%',
+          }}
           onClick={() => {
             doAction('continueSubscription', {
               subscriptionId: subscription.id,
             });
-          }}
-          isRunning={isRunning}
-          disabled={disabled}
-          isPrimary={true}
-          brandColor={brandColor}
-          label={label}
-          style={{
-            width: '100%',
           }}
         />
       </div>

@@ -1,4 +1,5 @@
 import { render } from '../../../../utils/test-utils';
+import type { ContextOverrides } from '../../../../utils/test-utils';
 import AccountWelcome from '../../../../../src/components/pages/AccountHomePage/components/account-welcome';
 import {
   getDiscountData,
@@ -7,9 +8,11 @@ import {
   getProductsData,
   getSiteData,
   getSubscriptionData,
+  getOfferData,
 } from '../../../../../src/utils/fixtures-generator';
+import type { MembersSignupAccess } from '../../../../../src/types/site';
 
-const setup = (overrides) => {
+const setup = (overrides: ContextOverrides) => {
   return render(<AccountWelcome />, {
     overrideContext: {
       ...overrides,
@@ -18,20 +21,23 @@ const setup = (overrides) => {
 };
 
 describe('AccountWelcome', () => {
-  describe.each([
+  describe.each<{ membersSignupAccess: MembersSignupAccess }>([
     { membersSignupAccess: 'all' },
     { membersSignupAccess: 'paid' },
     { membersSignupAccess: 'invite' },
-  ])('free members when signup access is $membersSignupAccess', ({ membersSignupAccess }) => {
-    const member = getMemberData({ status: 'free', paid: false, subscriptions: [] });
+  ])(
+    'free members when signup access is $membersSignupAccess',
+    ({ membersSignupAccess }: { membersSignupAccess: MembersSignupAccess }) => {
+      const member = getMemberData({ status: 'free', paid: false, subscriptions: [] });
 
-    test('can view plans', () => {
-      const site = getSiteData({ membersSignupAccess });
-      const { queryByRole } = setup({ site, member });
+      test('can view plans', () => {
+        const site = getSiteData({ membersSignupAccess });
+        const { queryByRole } = setup({ site, member });
 
-      expect(queryByRole('button', { name: 'View plans' })).toBeInTheDocument();
-    });
-  });
+        expect(queryByRole('button', { name: 'View plans' })).toBeInTheDocument();
+      });
+    },
+  );
 
   test('shows gift expiry message for gift members', () => {
     const products = getProductsData({ numOfProducts: 1 });
@@ -47,7 +53,9 @@ describe('AccountWelcome', () => {
           currency: 'USD',
           interval: 'year',
           tier: {
-            expiry_at: new Date('2099-04-12T12:00:00.000Z'),
+            id: products[0].id,
+            name: '',
+            expiry_at: '2099-04-12T12:00:00.000Z',
           },
         }),
       ],
@@ -71,13 +79,13 @@ describe('AccountWelcome', () => {
           currency: 'USD',
           interval: 'month',
           currentPeriodEnd: '2099-01-15T12:00:00.000Z',
-          offer: {
+          offer: getOfferData({
             type: 'percent',
             amount: 100,
             duration: 'repeating',
-            duration_in_months: 2,
-            redemption_type: 'retention',
-          },
+            durationInMonths: 2,
+            redemptionType: 'retention',
+          }),
           nextPayment: getNextPaymentData({
             originalAmount: 500,
             amount: 0,

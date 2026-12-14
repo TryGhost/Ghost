@@ -27,7 +27,7 @@ export const AvatarStyles = `
 `;
 
 type MemberGravatarProps = {
-  gravatar?: string | null;
+  gravatar?: string | null | undefined;
   style?:
     | {
         avatarContainer?: CSSProperties;

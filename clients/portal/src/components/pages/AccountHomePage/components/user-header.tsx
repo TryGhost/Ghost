@@ -5,6 +5,9 @@ import { t } from '../../../../utils/i18n';
 
 const UserHeader = () => {
   const { member, brandColor } = useContext(AppContext);
+  if (!member) {
+    return null;
+  }
   const avatar = member.avatar_image;
   return (
     <header className="gh-portal-account-header">

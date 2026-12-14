@@ -1,27 +1,10 @@
 import React from 'react';
 import type { Member } from './types/member';
-import type { Newsletter } from './types/site';
+import type { Site } from './types/site';
 
 export type PortalContext = {
-  site: {
-    title?: string;
-    url?: string;
-    icon?: string | null;
-    portal_button?: boolean;
-    portal_button_icon?: string | null;
-    portal_button_style?: string;
-    portal_button_signup_text?: string | null;
-    members_signup_access?: string;
-    newsletters?: Newsletter[];
-    editor_default_email_recipients?: string | null;
-    comments_enabled?: 'off' | 'all' | 'paid' | boolean;
-  };
-  member: {
-    avatar_image?: string | null;
-    email?: string;
-    newsletters?: unknown[];
-    email_suppression?: Exclude<Member['email_suppression'], undefined>;
-  } | null;
+  site: Site;
+  member: Partial<Member> | null;
   offers?: unknown[];
   action: string;
   actionErrorMessage?: string | null;

@@ -27,12 +27,12 @@
       "count": 1
     }
   },
-  "src/components/pages/AccountHomePage/components/paid-account-actions.jsx": {
+  "src/components/pages/AccountHomePage/components/paid-account-actions.tsx": {
     "react-hooks/static-components": {
       "count": 3
     }
   },
-  "src/components/pages/AccountHomePage/components/use-integrations.js": {
+  "src/components/pages/AccountHomePage/components/use-integrations.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
