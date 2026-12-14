@@ -109,29 +109,6 @@ type TagEntry = {
   [field: string]: unknown;
 };
 
-/**
- * The tag entries the post model saves: it tidies the `slug` of an entry without an `id`, and
- * drops an entry whose `name` an earlier one has, whatever its case.
- */
-async function savedTags(entries: readonly TagEntry[]): Promise<TagEntry[]> {
-  const Tag = ghostBookshelf.model('Tag');
-  const saved: TagEntry[] = [];
-  for (const entry of entries) {
-    const { id, name, slug } = entry;
-    const tidied =
-      !id && slug
-        ? await ghostBookshelf.Model.generateSlug(Tag, slug, { skipDuplicateChecks: true })
-        : slug;
-    const repeated =
-      name &&
-      saved.some((earlier) => earlier.name?.toLocaleLowerCase() === name.toLocaleLowerCase());
-    if (!repeated) {
-      saved.push({ id, name, slug: tidied });
-    }
-  }
-  return saved;
-}
-
 type Named = {
   name: unknown;
   slug: unknown;
@@ -177,7 +154,11 @@ async function tagUse({ id, name, slug }: TagEntry, edited: Map<string, Named>):
 async function tagUses(entries: readonly TagEntry[]): Promise<TagUse[]> {
   const edited = new Map<string, Named>();
   const uses: TagUse[] = [];
-  for (const entry of await savedTags(entries)) {
+  // The model tidies slugs in place. Leave the request unchanged for the save.
+  const tags: TagEntry[] = await ghostBookshelf
+    .model('Post')
+    .tagsToSave(entries.map(({ id, name, slug }) => ({ id, name, slug })));
+  for (const entry of tags) {
     uses.push(await tagUse(entry, edited));
   }
   return uses;

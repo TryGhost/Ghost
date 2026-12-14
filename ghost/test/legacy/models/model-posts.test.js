@@ -2209,20 +2209,21 @@ describe('Post Model', function () {
       });
     });
 
-    it('can handle lowercase/uppercase tags', function () {
-      const newJSON = _.cloneDeep(postJSON);
+    it('keeps the first spelling of a tag and the order of tags named by slug or id', async function () {
+      const tags = [
+        { slug: 'Existing Tag A' },
+        { name: 'Test' },
+        { id: tagJSON[1].id },
+        { name: 'tEst', slug: 'another' },
+        { id: tagJSON[2].id },
+      ];
 
-      // Add conflicting tags to the end of the array
-      newJSON.tags = [];
-      newJSON.tags.push({ name: 'test' });
-      newJSON.tags.push({ name: 'tEst' });
+      const post = await models.Post.edit({ tags }, editOptions);
 
-      // Edit the post
-      return models.Post.edit(newJSON, editOptions).then(function (updatedPost) {
-        updatedPost = updatedPost.toJSON({ withRelated: ['tags'] });
-
-        assert.equal(updatedPost.tags.length, 1);
-      });
+      assert.deepEqual(
+        post.related('tags').map((tag) => tag.get('name')),
+        ['existing tag a', 'Test', 'existing-tag-b', 'existing_tag_c'],
+      );
     });
   });
 
