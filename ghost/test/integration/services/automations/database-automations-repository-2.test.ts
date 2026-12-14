@@ -764,7 +764,7 @@ describe('database automations repository', function () {
       { expiryAt: `${now.toISOString().slice(0, 10)} 00:00:00`, matches: true },
       { expiryAt: null, matches: true },
     ])(
-      'checks selected and destination tier access with expiry $expiryAt',
+      "checks the enrolling member's selected and destination tier access with expiry $expiryAt",
       async function ({ expiryAt, matches }) {
         vi.useFakeTimers({ toFake: ['Date'], now });
         onTestFinished(() => {
@@ -774,6 +774,18 @@ describe('database automations repository', function () {
         const previousTierId = await insertTier();
         const otherTierId = await insertTier();
         const selectedTierId = await insertTier();
+        const otherMemberId = ObjectId().toHexString();
+        await knex('members').insert({ ...createMember(otherMemberId), status: 'paid' });
+        onTestFinished(async () => {
+          await knex('members').where('id', otherMemberId).delete();
+        });
+        await knex('members_products').insert({
+          id: ObjectId().toHexString(),
+          member_id: otherMemberId,
+          product_id: selectedTierId,
+          sort_order: 0,
+          expiry_at: null,
+        });
         await knex('members_products')
           .where({ member_id: memberId, product_id: selectedTierId })
           .update({ expiry_at: expiryAt });
