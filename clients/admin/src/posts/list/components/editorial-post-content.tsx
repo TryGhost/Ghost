@@ -20,7 +20,7 @@ type EditorialPostContentProps = {
   emailSendingState: PostListRowEmailStatusState;
 };
 
-function publicationLabel(post: PostListItem) {
+function publicationLabel(post: PostListItem, sending: boolean) {
   if (didPostEmailFail(post)) {
     return 'Email failed';
   }
@@ -28,9 +28,9 @@ function publicationLabel(post: PostListItem) {
     return getPostStatusLabel(post);
   }
   if (post.status === 'sent' || post.email_only) {
-    return 'Email only';
+    return sending ? 'Sending' : 'Sent';
   }
-  return post.email ? null : 'Web only';
+  return post.email && !sending ? 'Published & sent' : 'Published';
 }
 
 export function EditorialPostContent({
@@ -43,7 +43,7 @@ export function EditorialPostContent({
 }: EditorialPostContentProps) {
   const author = getPostAuthorNames(post);
   const tag = post.primary_tag?.name;
-  const label = publicationLabel(post);
+  const label = publicationLabel(post, emailSendingState.status === 'sending');
   const live = post.status === 'published' || post.status === 'sent';
 
   return (
@@ -52,8 +52,8 @@ export function EditorialPostContent({
         align="center"
         className={cn(
           'cursor-pointer gap-x-4 gap-y-3 p-2 sm:p-4 @[660px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
-          '@[660px]:[--date:96px] @[660px]:[--photo:72px] @[660px]:[--stats:248px]',
-          '@[840px]:[--date:108px] @[840px]:[--photo:84px] @[840px]:[--stats:296px]',
+          '@[660px]:[--date:120px] @[660px]:[--photo:72px] @[660px]:[--stats:248px]',
+          '@[840px]:[--photo:84px] @[840px]:[--stats:296px]',
           '@[1020px]:[--date:128px] @[1020px]:[--stats:348px] @[1140px]:[--date:144px]',
           '@[660px]:grid-cols-[var(--date)_minmax(0,1fr)_var(--stats)_var(--photo)] @[660px]:grid-rows-[minmax(var(--photo),auto)]',
           post.feature_image && '@max-[660px]:grid-cols-[minmax(0,1fr)_68px]',
@@ -74,21 +74,15 @@ export function EditorialPostContent({
             gap="sm"
             wrap
           >
-            {label ? (
-              <span
-                className={cn(
-                  didPostEmailFail(post) && 'text-state-danger',
-                  post.status === 'draft' && 'text-pink',
-                  post.status === 'scheduled' && 'text-state-info',
-                )}
-              >
-                {label}
-              </span>
-            ) : (
-              <span className="sr-only">
-                {emailSendingState.status === 'sending' ? 'Published' : getPostStatusLabel(post)}
-              </span>
-            )}
+            <span
+              className={cn(
+                didPostEmailFail(post) && 'text-state-danger',
+                post.status === 'draft' && 'text-pink',
+                post.status === 'scheduled' && 'text-state-info',
+              )}
+            >
+              {label}
+            </span>
             <PostListDate post={post} timezone={timezone} />
           </Inline>
           <Stack className="min-w-0 gap-1.5" gap="none">
@@ -142,7 +136,7 @@ export function EditorialPostContent({
         {post.feature_image && (
           <img
             alt=""
-            className="col-start-2 row-start-1 size-[68px] rounded-sm bg-muted object-cover @max-[660px]:row-[1/3] @[660px]:col-start-4 @[660px]:size-[var(--photo)]"
+            className="col-start-2 row-start-1 size-[68px] rounded-[2px] bg-muted object-cover @max-[660px]:row-[1/3] @[660px]:col-start-4 @[660px]:size-[var(--photo)]"
             loading="lazy"
             src={post.feature_image}
           />

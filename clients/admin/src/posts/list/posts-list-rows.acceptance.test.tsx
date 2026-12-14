@@ -99,11 +99,10 @@ describe('Posts list rows', () => {
         .element(postsListScreen.rowLink().first())
         .toHaveAttribute('href', `#/editor/post/${target.id}`);
       await expect.element(row.getByLabelText('Featured')).toBeVisible();
+      await expect.element(row.getByText('Published')).toBeVisible();
       if (admin7Design) {
-        await expect.element(row.getByText('Web only')).toBeVisible();
         await expect.element(row).toMatchTextContent('By Ada in Travel');
       } else {
-        await expect.element(row.getByText('Published')).toBeVisible();
         await expect.element(row).toMatchTextContent('By Ada - in Travel');
         await expect.element(postsListScreen.rowAction().first()).toBeVisible();
       }
@@ -468,6 +467,7 @@ describe('Posts list email sending status', () => {
     await renderAdminApp('/posts?type=published', { labs: { admin7Design } });
     const row = postsListScreen.listItems().first();
     await expect.element(row).toMatchTextContent('Sending emails');
+    await expect.element(row).not.toMatchTextContent('Published & sent');
 
     sendingFailed = true;
     const pendingStatusRequestCount = statusRequestCount;
@@ -500,7 +500,9 @@ describe('Posts list email sending status', () => {
       const app = await renderAdminApp('/posts?type=published', { labs: { admin7Design } });
 
       const row = postsListScreen.listItems().first();
-      await expect.element(row).toMatchTextContent('Published and sent');
+      await expect
+        .element(row.getByText(admin7Design ? 'Published & sent' : 'Published and sent'))
+        .toBeVisible();
       await expect.element(row).not.toMatchTextContent('Sending emails');
       await expect.poll(() => statusApi.requests.length).toBe(1);
       await app.unmount();
@@ -763,6 +765,7 @@ describe('Posts list metric hover panels', () => {
     await renderAdminApp('/posts?type=published', editorialOptions);
     const row = postsListScreen.listItems().first();
     const area = row.getByRole('link', { name: 'View analytics for The weekly issue' });
+    await expect.element(row.getByText('Published & sent')).toBeVisible();
     await expect.element(area).toHaveAttribute('href', '#/posts/analytics/weekly');
     await expect.element(area).not.toMatchTextContent(/View analytics/);
     await expect.element(area.getByText('12,804')).toBeVisible();
@@ -815,6 +818,7 @@ describe('Posts list metric hover panels', () => {
     const both = items.filter({ hasText: 'Both rates' }).first();
     const partial = items.filter({ hasText: 'One rate' }).first();
     const empty = items.filter({ hasText: 'No rates' }).first();
+    await expect.element(both.getByText('Sent')).toBeVisible();
     await expect.element(both.getByText('0%')).toBeVisible();
     await expect.element(both).not.toMatchTextContent(/—|Visitors|Members/);
     await expect.element(partial.getByText('4%')).toBeVisible();
@@ -841,7 +845,7 @@ describe('Posts list metric hover panels', () => {
     ]);
     await renderAdminApp('/posts?type=sent', editorialOptions);
     const row = postsListScreen.listItems().first();
-    await expect.element(row.getByText('Sent')).toBeVisible();
+    await expect.element(postsListScreen.rowAction().first().getByText('Sent')).toBeVisible();
     await expect.element(row.getByText('247')).toBeVisible();
     await expect
       .element(postsListScreen.rowAction().first())

@@ -428,6 +428,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   // its own separator.
                   className={cn(
                     'max-lg:border-t-0',
+                    editorial && showFilterBar && 'pt-px',
                     !largeTitles && 'border-t border-border-default',
                     selection.modifierHeld && [
                       'cursor-default',
