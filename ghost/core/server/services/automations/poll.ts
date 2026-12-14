@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import moment from 'moment-timezone';
 import type { Promisable } from 'type-fest';
 import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { AutomationsApi2 } from './automations-api-2';
 import type { RecordEmailSentOptions } from './automations-repository-2';
 import type { AutomationStepToRun } from './automations-repository';
-import { getMemberTierExpiryCutoff } from '../../lib/member-tier-expiry';
+import { getMemberTierExpiryCutoff, hasMemberTierAccess } from '../../lib/member-tier-expiry';
 import { getMailgunError } from '../../lib/mailgun/mailgun-error';
 import logging from '@tryghost/logging';
 import errors from '@tryghost/errors';
@@ -183,13 +182,13 @@ const doesMemberMatchTriggerRuleScope = (
     case 'free':
       return true;
     case 'specific_paid_tier': {
-      const expiryCutoff = getMemberTierExpiryCutoff();
-      return member.related('products').models.some((tier) => {
-        const expiryAt = tier.get('expiry_at');
-        const hasValidAccess =
-          expiryAt === null || moment.utc(expiryAt).isSameOrAfter(expiryCutoff);
-        return tier.id === rule.product_id && hasValidAccess;
-      });
+      const expiryCutoff = getMemberTierExpiryCutoff(new Date());
+      return member
+        .related('products')
+        .models.some(
+          (tier) =>
+            tier.id === rule.product_id && hasMemberTierAccess(tier.get('expiry_at'), expiryCutoff),
+        );
     }
     default: {
       const _exhaustive: never = rule;

@@ -19,6 +19,10 @@ const crypto = require('crypto');
 const { hasActiveOffer } = require('../utils/has-active-offer');
 const { isSameEmailAddress } = require('../utils/same-email-address');
 const { afterCommit } = require('../../../../lib/after-commit');
+const {
+  getMemberTierExpiryCutoff,
+  hasMemberTierAccess,
+} = require('../../../../lib/member-tier-expiry');
 const { builder: f } = require('../../../../lib/filters');
 const {
   LabelAddedToMembersEvent,
@@ -2132,10 +2136,14 @@ module.exports = class MemberRepository {
       }
     }
 
+    const expiryCutoff = getMemberTierExpiryCutoff(new Date());
+    const previousActiveTierIds = oldMemberProducts
+      .filter((product) => hasMemberTierAccess(product.expiry_at ?? null, expiryCutoff))
+      .map((product) => product.id);
     await this.notifyPaidSubscriptionChangedAutomation({
       member: updatedMember,
       previousStatus: updatedMember._previousAttributes.status,
-      previousTierIds: oldMemberProductIds,
+      previousTierIds: previousActiveTierIds,
       tierIds: newMemberProductIds,
       options,
     });

@@ -83,7 +83,11 @@ const selectActiveMemberTier = (
     .where((expiry) =>
       expiry
         .whereNull('access.expiry_at')
-        .orWhere('access.expiry_at', '>=', getMemberTierExpiryCutoff().format('YYYY-MM-DD')),
+        .orWhere(
+          'access.expiry_at',
+          '>=',
+          getMemberTierExpiryCutoff(new Date()).format('YYYY-MM-DD'),
+        ),
     );
 
 const applyMembershipStartedFilters = (
