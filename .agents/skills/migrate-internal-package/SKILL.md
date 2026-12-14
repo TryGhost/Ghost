@@ -189,8 +189,8 @@ Before opening the PR, also verify the source split is reachable from the branch
 tip, the consumer resolves the workspace package through its production import
 path, package lint and tests pass through Nx, relevant consumer tests pass, the
 repository formatting check passes, `pnpm lint` passes including
-`lint:boundaries`, the full build passes, and the Ghost archive contains the
-internal package. Record the exact commit IDs and commands in the handoff. Keep
+`lint:boundaries`, the full build passes, and the production image
+(`docker build -f Dockerfile.production --target full .`) builds and contains the internal package. Record the exact commit IDs and commands in the handoff. Keep
 mechanical formatting in a focused integration commit so the subtree commit
 remains an exact history import and reviewers can distinguish format-only
 changes from behavioral adaptation.
@@ -201,10 +201,9 @@ silently skip them: name the consumer tests that were not run in the PR body,
 state that CI must cover them, and confirm they passed in CI before the merge
 checkpoint.
 
-`pnpm archive` can leave compiled `.js` and `.mjs` files under `ghost/` as
-untracked files. Like the archive itself, they are verification artifacts.
-Check `git status --short` afterward and stage integration files by path, never
-with `git add -A`.
+Builds can leave compiled `.js` and `.mjs` files under `ghost/` as untracked
+files. They are verification artifacts. Check `git status --short` afterward
+and stage integration files by path, never with `git add -A`.
 
 The pre-commit changeset check is a non-blocking reminder and can crash instead
 of reporting. A crash is not a pass: record that the changeset requirement was

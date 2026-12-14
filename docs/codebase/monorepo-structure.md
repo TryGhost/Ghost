@@ -188,7 +188,7 @@ Some parts of Ghost live in separate repositories:
 
 - [`TryGhost/gscan`](https://github.com/TryGhost/gscan) validates Ghost themes.
 - [`TryGhost/Ghost-CLI`](https://github.com/TryGhost/Ghost-CLI) installs and
-  manages production Ghost sites.
+  manages Ghost 6 and older sites; Ghost 7 self-hosts with Docker.
 - [`TryGhost/Source`](https://github.com/TryGhost/Source),
   [`TryGhost/Casper`](https://github.com/TryGhost/Casper), and
   [`TryGhost/Themes`](https://github.com/TryGhost/Themes) contain official

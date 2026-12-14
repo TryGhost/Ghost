@@ -47,7 +47,6 @@ It wires the module into:
 | [`ghost/bootstrap/shared.ts`](../bootstrap/shared.ts)                     | `startShared()` keeps the module in its `globalThis` slot, starts it last with `provideLogger()` and returns its interface |
 | [`ghost/core/site-dependencies.ts`](../core/site-dependencies.ts)         | A key in `SiteDependencies` and `SharedDependencies`                                                                       |
 | [`ghost/core/legacy-registry/index.ts`](../core/legacy-registry/index.ts) | The key in `Registered`, and a `register()` call in `registerShared()`                                                     |
-| [`ghost/scripts/pack.mts`](../scripts/pack.mts)                           | `shared/<name>/index.js` in `requiredFiles`, so a release without the compiled module fails to pack                        |
 | This README                                                               | A row in the index above, with an empty Provides cell                                                                      |
 
 Boot copies what `startShared()` returns onto `site` and calls

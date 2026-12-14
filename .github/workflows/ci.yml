@@ -203,21 +203,13 @@ jobs:
               - 'tools/scripts/lib/**'
               - 'tools/scripts/test/check-contracts.test.ts'
               - '.github/workflows/ci.yml'
-            # packages/ and contracts/ hold workspaces in Ghost's production
-            # closure that core leaves out; with core, job_pack's inputs.
-            pack:
-              - 'packages/**'
-              - 'contracts/**'
-              - '!**/test/**'
-              - '!**/*.md'
-              - '!**/*.mdx'
             core:
               - *shared
               - '!.github/CODEOWNERS'
               - 'ghost/**'
               - '!ghost/core/server/data/tinybird/**'
               # Unit tests + vitest config are exercised only by job_unit-tests;
-              # they never affect the acceptance / legacy / ghost-cli jobs.
+              # they never affect the acceptance / legacy jobs.
               - '!ghost/test/unit/**'
               - '!ghost/vitest.config.ts'
               - '!ghost/test/utils/vitest-setup.ts'
@@ -328,15 +320,6 @@ jobs:
             # it — the break lands on main and surfaces in someone else's PR.
             tb-cli:
               - 'docker/tb-cli/**'
-            # Dependency and Node pin changes are what usually break the
-            # non-default Node lines, so they run the full matrix on PRs.
-            node-matrix:
-              - 'pnpm-lock.yaml'
-              - 'pnpm-workspace.yaml'
-              - 'package.json'
-              - 'ghost/package.json'
-              - '.nvmrc'
-              - '.node-version'
 
       # Tags run every leg, pushes none: the daily scheduled run covers main.
       # A pull request runs the legs its changed files call for, or every leg
@@ -371,29 +354,6 @@ jobs:
           echo "E2E legs: ${joined:-none}"
           echo "legs=$joined" >> "$GITHUB_OUTPUT"
           echo "labelled=$labelled" >> "$GITHUB_OUTPUT"
-
-      - name: Define Node test matrix
-        # Node lines the unit / legacy / acceptance / Ghost-CLI suites must keep
-        # passing on. PRs run only the default (Ghost(Pro)'s) unless they match
-        # the node-matrix filter or carry the node-matrix label; pushes and tags
-        # run every line, which gates releases on all of them.
-        # test:unit's Nx cache is keyed on `node -v` (nx.json) so each leg runs.
-        id: node_matrix
-        env:
-          FULL_MATRIX: ${{ github.event_name != 'pull_request' || steps.changed.outputs.node-matrix == 'true' || contains(github.event.pull_request.labels.*.name, 'node-matrix') }}
-        run: |
-          if [ "$FULL_MATRIX" = "true" ]; then
-            matrix="[\"${NODE_VERSION}\", \"22.24.0\", \"24.24.0\"]"
-          else
-            matrix="[\"${NODE_VERSION}\"]"
-          fi
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
-          # job_nx_cloud runs the primary Node leg's unit tests on Nx Cloud workers.
-          if [ "$USE_NX_WORKERS" = "true" ]; then
-            jq -c --arg primary "$NODE_VERSION" 'map(select(. != $primary))' <<< "$matrix" | sed 's/^/unit_matrix=/' >> "$GITHUB_OUTPUT"
-          else
-            echo "unit_matrix=$matrix" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Start Nx Cloud CI run
         if: github.repository == 'TryGhost/Ghost' && vars.NX_CLOUD_WORKERS != 'false'
@@ -443,12 +403,6 @@ jobs:
             UNIT_TEST_PROJECTS_STR=$(printf '%s\n%s\n' "$UNIT_TEST_PROJECTS_STR" "ghost" | awk 'NF && !seen[$0]++' | paste -sd, -)
           fi
           echo "unit_test_projects_str=$UNIT_TEST_PROJECTS_STR" >> "$GITHUB_OUTPUT"
-          # Browser-only projects don't depend on the Node version; only the primary Node leg runs them.
-          UNIT_TEST_NODE_PROJECTS_STR=""
-          if [[ -n "$UNIT_TEST_PROJECTS_STR" ]]; then
-            UNIT_TEST_NODE_PROJECTS_STR=$(pnpm nx show projects --projects "$UNIT_TEST_PROJECTS_STR" --exclude 'clients/*,tag:playwright' --json | jq -r 'join(",")')
-          fi
-          echo "unit_test_node_projects_str=$UNIT_TEST_NODE_PROJECTS_STR" >> "$GITHUB_OUTPUT"
 
           # "i18n" tag = packages whose source is scanned by @tryghost/i18n's
           # translate:* scripts (not packages that merely import @tryghost/i18n).
@@ -520,7 +474,6 @@ jobs:
       affected_projects_str: ${{ steps.affected.outputs.affected_projects_str }}
       typecheck_projects_str: ${{ steps.affected.outputs.typecheck_projects_str }}
       unit_test_projects_str: ${{ steps.affected.outputs.unit_test_projects_str }}
-      unit_test_node_projects_str: ${{ steps.affected.outputs.unit_test_node_projects_str }}
       affected_playwright_matrix: ${{ steps.affected.outputs.affected_playwright_matrix }}
       affected_playwright_projects_str: ${{ steps.affected.outputs.affected_playwright_projects_str }}
       publish_matrix: ${{ steps.affected.outputs.publish_matrix }}
@@ -531,7 +484,6 @@ jobs:
       changed_service_inventory: ${{ steps.changed.outputs.service-inventory }}
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
       changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
-      changed_pack: ${{ steps.changed.outputs.pack }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
       # Single gate for the build lane, which builds and boots the images. True
       # for tags, or when a changed file could affect a running Ghost instance
@@ -552,8 +504,6 @@ jobs:
       is_six_pr: ${{ env.IS_SIX_PR }}
       has_perf_tests_label: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'perf-tests') }}
       node_version: ${{ env.NODE_VERSION }}
-      node_test_matrix: ${{ steps.node_matrix.outputs.matrix }}
-      unit_test_node_matrix: ${{ steps.node_matrix.outputs.unit_matrix }}
       use_nx_workers: ${{ env.USE_NX_WORKERS }}
       # Whether jobs get NX_CLOUD_ACCESS_TOKEN; see USE_NX_CLOUD.
       use_nx_cloud: ${{ env.USE_NX_CLOUD }}
@@ -990,32 +940,20 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
     needs: [job_setup]
-    if: needs.job_setup.outputs.unit_test_node_matrix != '[]' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.unit_test_node_matrix) }}
+    # job_nx_cloud runs the unit tests on Nx Cloud workers instead.
+    if: needs.job_setup.outputs.use_nx_workers != 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.unit_test_projects_str != '')
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
-      # Only the primary Node leg is instrumented, as in the acceptance job —
-      # the other leg covers the same code, and would collide on the
-      # unit-coverage artifact name.
-      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Unit tests (Node ${{ matrix.node }})
+      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled }}
+    name: Unit tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1000
       - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           trust-lockfile: 'true'
-          # setup-node-pnpm installs with --no-runtime, so each leg runs its
-          # own Node rather than the devEngines one. pnpm still keys cached
-          # native builds by the devEngines Node major, so a build from another
-          # leg can be reused against the wrong ABI; disable the side-effects
-          # cache so native modules build for the running Node.
-          install-args: --config.side-effects-cache=false
 
       - name: Set timezone (non-UTC)
         uses: szenius/set-timezone@1f9716b0f7120e344f0c62bb7b1ee98819aefd42 # v2.0
@@ -1037,13 +975,10 @@ jobs:
         # wedge the job until the 6h runner limit. Killing it turns the hang
         # into a retriable failure. A full cold (uncached) run takes ~10min.
         #
-        # On the instrumented leg, ghost runs test:ci:unit instead, which
+        # With coverage enabled, ghost runs test:ci:unit instead, which
         # writes coverage-unit/cobertura-coverage.xml. It's an Nx output, so a
         # cache hit restores the report rather than skipping it. The other
         # projects run test:unit as usual.
-        #
-        # Non-primary Node legs skip browser-only projects (see
-        # unit_test_node_projects_str in job_setup).
         #
         # ghost's unit suite runs in a shuffled order seeded by
         # GHOST_UNIT_TEST_SEED (see ghost/vitest.config.ts), so a test that
@@ -1052,15 +987,7 @@ jobs:
         # Vitest prints it as `Running tests with seed "<seed>"`;
         # docs/contributing/testing.md covers rerunning that order locally.
         run: |
-          if [ "${{ matrix.node }}" = "${{ needs.job_setup.outputs.node_version }}" ]; then
-            PROJECTS="${{ needs.job_setup.outputs.unit_test_projects_str }}"
-          else
-            PROJECTS="${{ needs.job_setup.outputs.unit_test_node_projects_str }}"
-          fi
-          if [ -z "$PROJECTS" ]; then
-            echo "No Node-dependent projects to test on this leg"
-            exit 0
-          fi
+          PROJECTS="${{ needs.job_setup.outputs.unit_test_projects_str }}"
           GHOST_COVERAGE=false
           if [ "$COVERAGE_ENABLED" = "true" ] && [[ ",${PROJECTS}," == *",ghost,"* ]]; then
             GHOST_COVERAGE=true
@@ -1141,10 +1068,10 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
-  # Lint, typecheck, the primary Node leg's unit tests and the Stripe fixture
+  # Lint, typecheck, the unit tests and the Stripe fixture
   # check, run as one Nx task graph spread across Nx Cloud workers (configured
   # in .nx/pipelines/ci.yaml). Replaces job_lint, job_typecheck,
-  # job_stripe_fixtures and that job_unit-tests leg on runs that hold the Nx
+  # job_stripe_fixtures and job_unit-tests on runs that hold the Nx
   # Cloud token; see USE_NX_WORKERS in job_setup.
   job_nx_cloud:
     runs-on: ubuntu-latest
@@ -1195,7 +1122,7 @@ jobs:
       - name: Lint dependencies
         run: pnpm lint:dependencies
 
-      # On the instrumented leg ghost runs test:ci:unit, which writes the
+      # With coverage enabled ghost runs test:ci:unit, which writes the
       # coverage report as an Nx output, so it lands here even from a worker.
       # A failed task is not retried like job_unit-tests: it stops the workers,
       # and Nx Cloud rejects a rerun in the same execution.
@@ -1299,27 +1226,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
         # Separate jobs so the two suites run in parallel rather than back to back.
         suite: [e2e, integration]
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
-      # Only the primary Node leg is instrumented — the others cover the same
-      # code, and a second leg would collide on the coverage artifact name.
-      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled == 'true' && matrix.node == needs.job_setup.outputs.node_version }}
-    name: Acceptance tests (${{ matrix.suite }}, Node ${{ matrix.node }}, mysql8)
+      COVERAGE_ENABLED: ${{ needs.job_setup.outputs.coverage_enabled }}
+    name: Acceptance tests (${{ matrix.suite }}, mysql8)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           trust-lockfile: 'true'
-          # setup-node-pnpm installs with --no-runtime, so each leg runs its
-          # own Node rather than the devEngines one. pnpm still keys cached
-          # native builds by the devEngines Node major, so a build from another
-          # leg can be reused against the wrong ABI; disable the side-effects
-          # cache so native modules build for the running Node.
-          install-args: --config.side-effects-cache=false
 
       - name: Set timezone (non-UTC)
         uses: szenius/set-timezone@1f9716b0f7120e344f0c62bb7b1ee98819aefd42 # v2.0
@@ -1390,8 +1308,8 @@ jobs:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
   # The e2e API suites under auth:engine=better-auth, until the legacy engine goes
-  # (docs/plans/better-auth-migration.md §7). One Node leg: the engine, not the
-  # runtime, is what differs from job_acceptance-tests. Collecting coverage turns
+  # (docs/plans/better-auth-migration.md §7). The engine is what differs from
+  # job_acceptance-tests. Collecting coverage turns
   # strict mode off (test/utils/strict-mode.ts), so where coverage is collected a
   # second leg runs without it and keeps one strict run.
   job_better-auth-tests:
@@ -1492,11 +1410,7 @@ jobs:
           --health-interval=10s
           --health-timeout=5s
           --health-retries=12
-    strategy:
-      fail-fast: false
-      matrix:
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
-    name: Legacy tests (Node ${{ matrix.node }}, mysql8)
+    name: Legacy tests (mysql8)
     env:
       NX_CLOUD_ACCESS_TOKEN: ${{ needs.job_setup.outputs.use_nx_cloud == 'true' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
     steps:
@@ -1505,14 +1419,8 @@ jobs:
           submodules: true
       - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ env.NODE_VERSION }}
           trust-lockfile: 'true'
-          # setup-node-pnpm installs with --no-runtime, so each leg runs its
-          # own Node rather than the devEngines one. pnpm still keys cached
-          # native builds by the devEngines Node major, so a build from another
-          # leg can be reused against the wrong ABI; disable the side-effects
-          # cache so native modules build for the running Node.
-          install-args: --config.side-effects-cache=false
 
       - name: Set env vars (MySQL)
         run: |
@@ -1840,100 +1748,6 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
-  job_ghost-cli:
-    name: Ghost-CLI tests (${{ matrix.scenario }}, Node ${{ matrix.node }})
-    needs: [job_setup, job_pack]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Clean install boots this build end to end, so it runs on every Node
-        # line `engines` claims — the same list the unit / legacy / acceptance
-        # matrices use. Boot is the only place runtime-only breakage shows up:
-        # a require/import race, a removed API. The suites that stop at module
-        # level can all pass while Ghost fails to start.
-        scenario: [clean-install]
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
-        include:
-          # Upgrade from the newest Ghost on npm. Runs on the default only;
-          # the step skips Ghost-CLI's engines check because the published
-          # release may predate the default Node line.
-          - scenario: latest-release
-            node: ${{ needs.job_setup.outputs.node_version }}
-    steps:
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        env:
-          FORCE_COLOR: 0
-        with:
-          node-version: ${{ matrix.node }}
-
-      - name: Install Ghost-CLI
-        run: npm install -g ghost-cli@latest
-
-      # Test against the same tarball that npm-publish ships, not a parallel rebuild.
-      # Ghost-CLI still requires the package/ prefix; switch this to
-      # ghost-release-tarball once it accepts a prefix-free archive too.
-      - name: Download npm tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghost-npm-tarball
-
-      - run: mv ghost-*-npm.tgz ghost.tgz
-
-      - name: Verify packaged package.json
-        run: tar -xOf ghost.tgz package/package.json | jq -e '.packageManager' >/dev/null
-
-      - name: Save Ghost CLI Debug Logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghost-cli-debug-logs-${{ matrix.scenario }}-${{ matrix.node }}
-          path: /home/runner/.ghost/logs/
-
-      - name: Clean Install
-        if: matrix.scenario == 'clean-install'
-        run: |
-          DIR=$(mktemp -d)
-          ghost install local -d "$DIR" --archive "$(pwd)/ghost.tgz"
-          URL=$(ghost config get url -d "$DIR" --no-prompt --no-color | tail -n1)
-          curl --retry 10 --retry-connrefused --retry-delay 3 -fsSI "$URL"
-          ghost stop -d "$DIR"
-
-      - name: Latest Release
-        if: matrix.scenario == 'latest-release'
-        # --force skips Ghost-CLI's version comparison between the archive and
-        # the installed release. Without it this step is coupled to how far the
-        # branch has drifted from main: a PR branched before the last release
-        # carries an older ghost version than what's on npm, and the CLI
-        # refuses with "Version in archive file ... is less than the current
-        # active version". Equal versions are just as bad in the other
-        # direction — the CLI logs "All up to date!", never installs the
-        # archive, and the curl below silently smoke-tests the published Ghost
-        # instead of this build. --force makes the update path run either way.
-        env:
-          # The published release may predate the default Node line in its engines.
-          GHOST_NODE_VERSION_CHECK: 'false'
-        run: |
-          DIR=$(mktemp -d)
-          ghost install local -d "$DIR"
-          ghost update -d "$DIR" --force --archive "$(pwd)/ghost.tgz"
-          URL=$(ghost config get url -d "$DIR" --no-prompt --no-color | tail -n1)
-          curl --retry 10 --retry-connrefused --retry-delay 3 -fsSI "$URL"
-          ghost stop -d "$DIR"
-
-      - name: Print debug logs
-        if: failure()
-        run: |
-          [ -f ~/.ghost/logs/*.log ] && cat ~/.ghost/logs/*.log
-
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
-        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          status: ${{ job.status }}
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-
   job_stripe_fixtures:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
@@ -2001,25 +1815,6 @@ jobs:
           fi
           pnpm nx run @tryghost/admin:build
 
-      # The built admin and embed renderer are packed into the Ghost-CLI archive
-      # by job_pack. job_docker builds its own identical copy in the image.
-      # Ship them as a tarball to preserve file modes and speed transfer.
-      #
-      # --exclude '*.map': ghost's `files` field strips sourcemaps from the
-      # Ghost-CLI archive (!core/built/**/*.map) anyway. Shipping builds
-      # (IS_SHIPPING) upload the React Admin maps to Sentry in
-      # job_upload_sourcemaps.
-      - name: Pack admin build
-        run: tar --exclude='*.map' -czf admin-build.tar.gz -C ghost/core/built admin embed-renderer
-
-      - name: Upload admin build artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: admin-build
-          path: admin-build.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-
       - name: Upload admin artifact for CD
         id: upload-admin
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2086,96 +1881,6 @@ jobs:
           fi
           node tools/scripts/build/upload-sentry-sourcemaps.ts --release "ghost@${VERSION}" clients/admin/dist
 
-  job_pack:
-    name: Build Ghost-CLI archive
-    needs: [job_setup, job_build_admin]
-    # job_ghost-cli (core changes) and the tag release jobs read the archive.
-    # It also builds when the closure's other workspaces change (the pack filter).
-    if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true' || needs.job_setup.outputs.changed_pack == 'true')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Themes (content/themes/casper|source) are submodules packed into the
-          # archive — without them the tarball ships empty theme dirs.
-          submodules: true
-
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          trust-lockfile: 'true'
-          # pack only needs ghost and its dependency subgraph (dev deps included, to
-          # build the prod closure below) — not the whole monorepo.
-          install-args: --filter ghost...
-          store-cache: 'false'
-
-      - name: Verify tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        working-directory: ghost
-        run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match package.json version ${PKG_VERSION}"
-            exit 1
-          fi
-
-      - name: Build production closure and server
-        # pack.mts's `pnpm pack` only tars existing build/ output; it does not build.
-        # Build ghost's prod workspace closure (kg-*/adapters; i18n has no build
-        # script) + ghost's own server output first. nx-free recursive filters.
-        run: |
-          pnpm --filter-prod "ghost^..." -r run build
-          pnpm --filter ghost run build:tsc
-          pnpm --filter ghost run build:assets
-
-      - name: Download admin build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: admin-build
-
-      - name: Extract admin build
-        # The archive includes core/built/admin and core/built/embed-renderer via
-        # ghost's files allowlist.
-        run: |
-          mkdir -p ghost/core/built
-          tar -xzf admin-build.tar.gz -C ghost/core/built
-
-      - name: Build standalone distribution
-        # Invoke the pack script directly (not `nx run ghost:archive`, whose
-        # dependsOn would rebuild admin/tsc/assets we already have).
-        run: pnpm --filter ghost run archive
-
-      # pack.mts emits the same tree in two layouts. The prefix-free tarball is
-      # the release asset; the -npm one carries the package/ prefix npm and
-      # today's Ghost-CLI need, and goes away with the npm publish in 7.0.
-      - name: Upload release tarball
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghost-release-tarball
-          path: |
-            ghost/ghost-*.tgz
-            !ghost/ghost-*-npm.tgz
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload npm tarball
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghost-npm-tarball
-          path: ghost/ghost-*-npm.tgz
-          retention-days: 7
-          if-no-files-found: error
-
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
-        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          status: ${{ job.status }}
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-
   job_docker:
     name: Build Docker Images
     # Builds admin and the public apps itself (Dockerfile admin-build and
@@ -2198,6 +1903,16 @@ jobs:
           persist-credentials: false
           # The deploy stage packs content/themes/casper|source (submodules).
           submodules: true
+
+      - name: Verify tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          PKG_VERSION=$(jq -r .version ghost/package.json)
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match package.json version ${PKG_VERSION}"
+            exit 1
+          fi
 
       - name: Determine build version
         # Baked into the images as GHOST_BUILD_VERSION (server-reported version).
@@ -2468,8 +2183,8 @@ jobs:
       # ghost-e2e stays a SEPARATE tag, so the deployed production image stays clean.
       #
       # On tag runs every e2e step below is continue-on-error: this job gates the
-      # release lane (publish_ghost ← job_ghost-cli), so an e2e-lane failure must
-      # not strand a half-published release (GHCR images pushed, npm not) — and
+      # release lane, so an e2e-lane failure must
+      # not strand a half-published release (GHCR images pushed, no GitHub release) — and
       # release.js --skip-checks can bypass a red e2e lane pre-tag but has no
       # override inside this run. The e2e tests on the tag run still fail visibly
       # if the image is missing or broken.
@@ -2702,8 +2417,8 @@ jobs:
     # runs the same build (Dockerfile public-apps-build), and nothing waits on this
     # job's output. Intentionally has no
     # `id-token: write` — PR-controlled code (nx build) must never execute in a job
-    # that can mint an npm OIDC token; the publish flows (publish_ghost here, and
-    # publish-packages.yml) hold the privileged path.
+    # that can mint an npm OIDC token; the publish flows (publish_continuous here,
+    # and publish-packages.yml) hold the privileged path.
     if: needs.job_setup.outputs.run_e2e == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
@@ -2814,9 +2529,7 @@ jobs:
         job_stripe_fixtures,
         job_i18n,
         job_build_admin,
-        job_pack,
         job_docker,
-        job_ghost-cli,
         job_typecheck,
         job_unit-tests,
         job_nx_cloud,
@@ -3234,57 +2947,18 @@ jobs:
               "ref": "${{ github.sha }}"
             }
 
-  # --------------------------------------------------------------------------- #
-  # Publish Ghost npm package — runs on version tags only (OIDC, no stored token)
-  # --------------------------------------------------------------------------- #
-  publish_ghost:
-    needs: [job_ghost-cli]
-    name: Publish Ghost to npm
-    runs-on: ubuntu-latest
-    if: |
-      startsWith(github.ref, 'refs/tags/v')
-      && github.repository == 'TryGhost/Ghost'
-    environment: npm-release
-    permissions:
-      id-token: write
-    steps:
-      - name: Download npm tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghost-npm-tarball
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-
-      # TODO: Remove once Node v24 ships with npm >= 11
-      - name: Install npm v11 (required for OIDC publishing)
-        run: npm install -g npm@11
-
-      - name: Verify tarball contents
-        run: tar -xOf ghost-*-npm.tgz package/package.json | jq -e '.packageManager' >/dev/null
-
-      # --provenance is explicit so a publish without an attestation fails the
-      # job instead of warning. Safe with no repo checkout: the SLSA statement
-      # is built from the GITHUB_* env vars plus the tarball digest, and the
-      # subject comes from the packed manifest — nothing reads a working tree.
-      - name: Publish to npm
-        run: npm publish ghost-*-npm.tgz --access public --provenance
-
-  # NOTE: Publishing the other workspace packages (koenig/*, packages/*, contracts/*, ...) is
+  # NOTE: Publishing the workspace packages (koenig/*, packages/*, contracts/*, ...) is
   # NOT a job here. The release tag triggers publish-packages.yml directly, in
   # parallel with this workflow — npm trusted publishing validates the
   # entry-point workflow, so that publish must be its own entry point rather than
   # a job reached from ci.yml. See .github/workflows/publish-packages.yml.
 
   # --------------------------------------------------------------------------- #
-  # Trigger docker-library-ghost auto-update — runs after the npm package is
-  # published so the Docker library picks up the new release.
+  # Trigger docker-library-ghost auto-update — runs after the images build, so
+  # the Docker library picks up the new release, which it builds from source.
   # --------------------------------------------------------------------------- #
   trigger_docker_library_update:
-    needs: [publish_ghost]
+    needs: [job_docker]
     name: Trigger docker-library-ghost update
     runs-on: ubuntu-slim
     if: |
@@ -3299,10 +2973,10 @@ jobs:
           event-type: ghost-version-publish
 
   # --------------------------------------------------------------------------- #
-  # Create GitHub Release — runs after successful npm publish
+  # Create GitHub Release — runs after the images build
   # --------------------------------------------------------------------------- #
   create_github_release:
-    needs: [publish_ghost]
+    needs: [job_docker]
     name: Create GitHub Release
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
@@ -3338,22 +3012,12 @@ jobs:
           fi
           cat /tmp/release-notes.md
 
-      # Attach the prefix-free tarball so the release is installable without an
-      # npm client. Same build tree as the npm package, just without the
-      # package/ wrapper dir.
-      - name: Download release tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghost-release-tarball
-          path: release-assets
-
       - name: Create GitHub Release
         id: create_release
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
-            --notes-file /tmp/release-notes.md \
-            release-assets/ghost-*.tgz
+            --notes-file /tmp/release-notes.md
 
       # Gate on create_release, not notes, so a failed release can't announce success
       - name: Notify Slack
@@ -3376,22 +3040,13 @@ jobs:
 
   # --------------------------------------------------------------------------- #
   # Notify on any release-path failure — fires if the tag was created but the
-  # publish run (build, npm publish, or GitHub Release) failed at any point.
+  # publish run (build, Docker images, or GitHub Release) failed at any point.
   # A single terminal job catches jobs skipped by an upstream failure, which a
   # per-job `if: failure()` step cannot.
   # --------------------------------------------------------------------------- #
   notify_release_failure:
     name: Notify release failure
-    needs:
-      [
-        job_setup,
-        job_build_admin,
-        job_pack,
-        job_docker,
-        job_ghost-cli,
-        publish_ghost,
-        create_github_release,
-      ]
+    needs: [job_setup, job_build_admin, job_docker, create_github_release]
     if: failure() && startsWith(github.ref, 'refs/tags/v') && github.repository == 'TryGhost/Ghost'
     runs-on: ubuntu-slim
     permissions: {} # only posts to Slack via curl; needs no GITHUB_TOKEN scopes
