@@ -234,6 +234,16 @@ export const createDatabaseAutomationsRepository2 = ({
       return z.array(z.object({ id: z.string(), email: z.string() })).parse(rows);
     },
 
+    async findAutomatedEmailRecipientsByMailgunIds(connection, mailgunMessageIds) {
+      if (mailgunMessageIds.length === 0) {
+        return [];
+      }
+      return await connection('automated_email_recipients')
+        .select('id', 'mailgun_message_id', 'automation_action_revision_id')
+        .whereNotNull('automation_action_revision_id')
+        .whereIn('mailgun_message_id', mailgunMessageIds);
+    },
+
     async findAutomationMemberEnrollments(connection, automationIds, memberIds) {
       if (automationIds.length === 0 || memberIds.length === 0) {
         return [];

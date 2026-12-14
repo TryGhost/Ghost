@@ -23,7 +23,7 @@ import {
   searchCursorScope,
 } from './automation-member-search';
 import { decodeRunCursor, encodeRunCursor, type RunCursorScope } from './automation-run-cursor';
-import type { Automation, AutomationsRepository } from './automations-repository';
+import type { Automation } from './automations-repository';
 import type { AddAutomationData, EditAutomationData } from './automations-schemas';
 import { createDatabaseAutomationsRepository } from './database-automations-repository';
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
@@ -506,11 +506,8 @@ export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
 
 export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
 
-export async function getAutomatedEmailRecipientsByMailgunIds(
-  ...args: Parameters<AutomationsRepository['getAutomatedEmailRecipientsByMailgunIds']>
-) {
-  return await repository.getAutomatedEmailRecipientsByMailgunIds(...args);
-}
+export const getAutomatedEmailRecipientsByMailgunIds =
+  automationsApi2.getAutomatedEmailRecipientsByMailgunIds.bind(automationsApi2);
 
 export const trackEmailDeliveredAndOpened =
   automationsApi2.trackEmailDeliveredAndOpened.bind(automationsApi2);

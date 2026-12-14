@@ -84,12 +84,6 @@ export type Automation = AutomationSummary & {
   trigger_rules: AutomationTriggerRuleDefinition[];
 };
 
-export type AutomatedEmailRecipientWithMailgunId = {
-  id: string;
-  mailgun_message_id: string;
-  automation_action_revision_id: string;
-};
-
 type AutomationStepBase = {
   id: string;
   locked_by: string;
@@ -176,10 +170,4 @@ export type AutomationsRepository = {
   ): Promise<AutomationActionLink[] | null>;
   add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
-  /**
-   * Fetch sent emails by their Mailgun IDs.
-   */
-  getAutomatedEmailRecipientsByMailgunIds(
-    mailgunMessageIds: ReadonlyArray<string>,
-  ): Promise<AutomatedEmailRecipientWithMailgunId[]>;
 };
