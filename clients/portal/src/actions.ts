@@ -20,10 +20,69 @@ import { refusedAnswer } from './utils/tier-requirements';
 import { t } from './utils/i18n';
 import { clearGiftFormState } from './components/pages/gift/form-state';
 import { restoreGiftEntryRoute } from './components/pages/gift/navigation';
+import type { FieldInput } from './utils/custom-fields';
+import type { UpdateMemberOptions } from './utils/api';
+import type { AppState } from './types/app-state';
+import type { Member } from './types/member';
+import type { ActionData, ActionName, ActionResult } from './types/portal-action';
+import type { GhostApi } from './utils/api';
+
+/** What every action handler is called with. */
+type ActionArgs<Name extends ActionName> = {
+  data: ActionData<Name>;
+  state: AppState;
+  api: GhostApi;
+};
+
+/**
+ * What a handler hands back to be merged into the App's state: nothing, for an action that
+ * leaves the page (a redirect to Stripe or a magic link).
+ */
+type HandlerResult = ActionResult | null | void;
+
+type ActionHandlers = {
+  [Name in ActionName]: (args: ActionArgs<Name>) => HandlerResult | Promise<HandlerResult>;
+};
+
+/** One value the site refused: the path it names and why. */
+type Refusal = {
+  property?: unknown;
+  message?: unknown;
+};
+
+/** Where a refusal belongs: on an input, in the notification, or nowhere this action shows. */
+type Placement =
+  | { input: string; message: string; sentence?: undefined }
+  | { input?: undefined; message?: undefined; sentence?: string };
+
+type Refusals = {
+  fieldErrors: Record<string, string>;
+  sentence?: string | null | undefined;
+  message: string;
+};
+
+/** A field a refusal can be placed on: what `refusedInput` reads, and the name to say it by. */
+type RefusableField = Parameters<typeof refusedInput>[0] & Pick<FieldInput, 'name'>;
+
+type MemberDataUpdate =
+  | { member: Member; success: true; error?: undefined }
+  | { success: false; error: unknown };
+
+type MemberEmailUpdate = { success: true; error?: undefined } | { success: false; error: unknown };
 
 const CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION = 'CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION';
 
-function switchPage({ data, state }) {
+function readProperty(value: unknown, key: string): unknown {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+function errorCodeOf(error: unknown) {
+  return readProperty(error, 'code');
+}
+
+function switchPage({ data, state }: ActionArgs<'switchPage'>): ActionResult {
   return {
     page: data.page,
     popupNotification: null,
@@ -36,13 +95,13 @@ function switchPage({ data, state }) {
   };
 }
 
-function togglePopup({ state }) {
+function togglePopup({ state }: ActionArgs<'togglePopup'>): ActionResult {
   return {
     showPopup: !state.showPopup,
   };
 }
 
-function openPopup({ data }) {
+function openPopup({ data }: ActionArgs<'openPopup'>): ActionResult {
   return {
     showPopup: true,
     reloadOnPopupClose: false,
@@ -52,7 +111,7 @@ function openPopup({ data }) {
   };
 }
 
-function back({ state }) {
+function back({ state }: Pick<ActionArgs<'back'>, 'state'>): ActionResult {
   if (state.page === 'gift') {
     clearGiftFormState();
   }
@@ -67,7 +126,7 @@ function back({ state }) {
   }
 }
 
-function closePopup({ state }) {
+function closePopup({ state }: Pick<ActionArgs<'closePopup'>, 'state'>): ActionResult {
   let restoredGiftEntryRoute = false;
   if (state.page === 'gift') {
     clearGiftFormState();
@@ -93,7 +152,12 @@ function closePopup({ state }) {
   };
 }
 
-function openNotification({ data, state }) {
+function openNotification({
+  data,
+  state,
+}: Omit<ActionArgs<'openNotification'>, 'data'> & {
+  data: ActionData<'openNotification'> | undefined;
+}): ActionResult {
   const {
     action = 'openNotification',
     status = 'success',
@@ -119,13 +183,13 @@ function openNotification({ data, state }) {
   };
 }
 
-function closeNotification() {
+function closeNotification(): ActionResult {
   return {
     notification: null,
   };
 }
 
-async function signout({ api, state }) {
+async function signout({ api, state }: ActionArgs<'signout'>): Promise<ActionResult> {
   try {
     await api.member.signout();
     return {
@@ -146,7 +210,7 @@ async function signout({ api, state }) {
   }
 }
 
-async function signin({ data, api, state }) {
+async function signin({ data, api, state }: ActionArgs<'signin'>): Promise<ActionResult> {
   try {
     const integrityToken = await api.member.getIntegrityToken();
     const payload = {
@@ -181,7 +245,12 @@ async function signin({ data, api, state }) {
   }
 }
 
-function startSigninOTCFromCustomForm({ data, state }) {
+function startSigninOTCFromCustomForm({
+  data,
+  state,
+}: Omit<ActionArgs<'startSigninOTCFromCustomForm'>, 'data'> & {
+  data: ActionData<'startSigninOTCFromCustomForm'> | undefined;
+}): ActionResult {
   const email = (data?.email || '').trim();
   const otcRef = data?.otcRef;
   const inboxLinks = data?.inboxLinks;
@@ -204,7 +273,7 @@ function startSigninOTCFromCustomForm({ data, state }) {
   };
 }
 
-async function verifyOTC({ data, api }) {
+async function verifyOTC({ data, api }: ActionArgs<'verifyOTC'>): Promise<ActionResult | void> {
   const genericErrorMessage = t('Failed to verify code, please try again');
 
   try {
@@ -227,7 +296,7 @@ async function verifyOTC({ data, api }) {
   }
 }
 
-async function signup({ data, state, api }) {
+async function signup({ data, state, api }: ActionArgs<'signup'>): Promise<ActionResult> {
   try {
     let { plan, tierId, cadence, email, name, newsletters, offerId } = data;
     name = name?.trim();
@@ -246,7 +315,11 @@ async function signup({ data, state, api }) {
       // so flag it as an upgrade to suppress the signup email.
       const metadata = state.member ? { checkoutType: 'upgrade' } : undefined;
       if (!tierId || !cadence) {
-        ({ tierId, cadence } = getProductCadenceFromPrice({ site: state?.site, priceId: plan }));
+        const productCadence = getProductCadenceFromPrice({ site: state?.site, priceId: plan });
+        if (!productCadence) {
+          throw new TypeError("Cannot read properties of undefined (reading 'tierId')");
+        }
+        ({ tierId, cadence } = productCadence);
       }
       await api.member.checkoutPlan({
         plan,
@@ -272,7 +345,7 @@ async function signup({ data, state, api }) {
       },
     };
   } catch (e) {
-    if (e.code === CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION) {
+    if (errorCodeOf(e) === CANNOT_CHECKOUT_WITH_EXISTING_SUBSCRIPTION) {
       if (state.member) {
         return {
           action: 'signup:failed',
@@ -313,7 +386,7 @@ async function signup({ data, state, api }) {
   }
 }
 
-async function redeemGift({ data, state, api }) {
+async function redeemGift({ data, state, api }: ActionArgs<'redeemGift'>): Promise<ActionResult> {
   try {
     let { email, name, giftToken } = data;
     name = name?.trim();
@@ -379,7 +452,7 @@ async function redeemGift({ data, state, api }) {
       autoHide: false,
       closeable: true,
       state,
-      message: getGiftRedemptionErrorMessage(e),
+      message: getGiftRedemptionErrorMessage({ code: errorCodeOf(e) }),
     });
     removePortalLinkFromUrl();
 
@@ -395,11 +468,19 @@ async function redeemGift({ data, state, api }) {
   }
 }
 
-async function checkoutPlan({ data, state, api }) {
+async function checkoutPlan({
+  data,
+  state,
+  api,
+}: ActionArgs<'checkoutPlan'>): Promise<ActionResult | void> {
   try {
     let { plan, offerId, tierId, cadence } = data;
     if (!tierId || !cadence) {
-      ({ tierId, cadence } = getProductCadenceFromPrice({ site: state?.site, priceId: plan }));
+      const productCadence = getProductCadenceFromPrice({ site: state?.site, priceId: plan });
+      if (!productCadence) {
+        throw new TypeError("Cannot read properties of undefined (reading 'tierId')");
+      }
+      ({ tierId, cadence } = productCadence);
     }
     await api.member.checkoutPlan({
       plan,
@@ -425,7 +506,10 @@ async function checkoutPlan({ data, state, api }) {
   }
 }
 
-async function continueGiftSubscription({ state, api }) {
+async function continueGiftSubscription({
+  state,
+  api,
+}: ActionArgs<'continueGiftSubscription'>): Promise<ActionResult | void> {
   try {
     await api.member.continueGiftCheckout();
   } catch (e) {
@@ -443,7 +527,11 @@ async function continueGiftSubscription({ state, api }) {
   }
 }
 
-async function checkoutGift({ data, state, api }) {
+async function checkoutGift({
+  data,
+  state,
+  api,
+}: ActionArgs<'checkoutGift'>): Promise<ActionResult> {
   try {
     const {
       tierId,
@@ -491,7 +579,7 @@ async function checkoutGift({ data, state, api }) {
  * was asked in. The server names a refused answer `answers[.<port>[.<part>]]`; anything else, such
  * as a refused change of plan, is left to the notification's own sentence.
  */
-function placeAnswerRefusal({ property, message }, asked) {
+function placeAnswerRefusal({ property, message }: Refusal, asked: FieldInput[]): Placement {
   if (typeof property !== 'string' || !/^answers(\.|$)/.test(property)) {
     return {};
   }
@@ -500,10 +588,20 @@ function placeAnswerRefusal({ property, message }, asked) {
   return refused ? placeOnField(refused.field, refused.part, said) : { sentence: said };
 }
 
-async function updateSubscription({ data, state, api }) {
+async function updateSubscription({
+  data,
+  state,
+  api,
+}: ActionArgs<'updateSubscription'>): Promise<ActionResult> {
   const { plan, planId, subscriptionId, cancelAtPeriodEnd, answers, asked = [] } = data;
   try {
-    const { tierId, cadence } = getProductCadenceFromPrice({ site: state?.site, priceId: planId });
+    const productCadence = getProductCadenceFromPrice({ site: state?.site, priceId: planId });
+    if (!productCadence) {
+      throw new TypeError(
+        "Cannot destructure property 'tierId' of 'getProductCadenceFromPrice(...)' as it is undefined.",
+      );
+    }
+    const { tierId, cadence } = productCadence;
 
     // The answers to what the new tier requires ride along, checked before the plan changes, so
     // a member whose answers are refused stays on their plan to correct them.
@@ -580,7 +678,15 @@ const PLAN_CHANGE_CHECKS = { attempts: 10, delayMs: 1000 };
  * made when Stripe tells the site it's paid, a moment after the payment. If that takes longer than
  * the checks, the member as they are then: the change is still made, and shows once it has been.
  */
-async function planChanged({ api, site, priceId }) {
+async function planChanged({
+  api,
+  site,
+  priceId,
+}: {
+  api: GhostApi;
+  site: AppState['site'];
+  priceId: string;
+}) {
   let member = await api.member.sessionData();
   for (let attempt = 1; attempt < PLAN_CHANGE_CHECKS.attempts; attempt += 1) {
     if (isMemberActivePrice({ priceId, site, member })) {
@@ -595,11 +701,15 @@ async function planChanged({ api, site, priceId }) {
 }
 
 /** Forgets what the site refused once the inputs it was about are gone, such as on going back. */
-function clearFieldErrors() {
+function clearFieldErrors(): ActionResult {
   return { fieldErrors: {} };
 }
 
-async function cancelSubscription({ data, state, api }) {
+async function cancelSubscription({
+  data,
+  state,
+  api,
+}: ActionArgs<'cancelSubscription'>): Promise<ActionResult> {
   try {
     const { subscriptionId, cancellationReason } = data;
     await api.member.updateSubscription({
@@ -630,7 +740,11 @@ async function cancelSubscription({ data, state, api }) {
   }
 }
 
-async function continueSubscription({ data, state, api }) {
+async function continueSubscription({
+  data,
+  state,
+  api,
+}: ActionArgs<'continueSubscription'>): Promise<ActionResult> {
   try {
     const { subscriptionId } = data;
     await api.member.updateSubscription({
@@ -660,7 +774,7 @@ async function continueSubscription({ data, state, api }) {
   }
 }
 
-async function applyOffer({ data, state, api }) {
+async function applyOffer({ data, state, api }: ActionArgs<'applyOffer'>): Promise<ActionResult> {
   try {
     const { offerId, subscriptionId } = data;
     await api.member.applyOffer({
@@ -699,7 +813,11 @@ async function applyOffer({ data, state, api }) {
   }
 }
 
-async function editBilling({ data, state, api }) {
+async function editBilling({
+  data,
+  state,
+  api,
+}: ActionArgs<'editBilling'>): Promise<ActionResult | void> {
   try {
     await api.member.editBilling(data);
   } catch (e) {
@@ -717,7 +835,11 @@ async function editBilling({ data, state, api }) {
   }
 }
 
-async function manageBilling({ data, state, api }) {
+async function manageBilling({
+  data,
+  state,
+  api,
+}: ActionArgs<'manageBilling'>): Promise<ActionResult | void> {
   try {
     await api.member.manageBilling(data);
   } catch (e) {
@@ -735,13 +857,16 @@ async function manageBilling({ data, state, api }) {
   }
 }
 
-async function clearPopupNotification() {
+async function clearPopupNotification(): Promise<ActionResult> {
   return {
     popupNotification: null,
   };
 }
 
-async function showPopupNotification({ data, state }) {
+async function showPopupNotification({
+  data,
+  state,
+}: ActionArgs<'showPopupNotification'>): Promise<ActionResult> {
   let { action, message = '', status = 'success' } = data;
   action = action || 'showPopupNotification:success';
   return {
@@ -756,7 +881,11 @@ async function showPopupNotification({ data, state }) {
   };
 }
 
-async function updateNewsletterPreference({ data, state, api }) {
+async function updateNewsletterPreference({
+  data,
+  state,
+  api,
+}: ActionArgs<'updateNewsletterPreference'>): Promise<ActionResult> {
   try {
     const {
       newsletters,
@@ -771,7 +900,7 @@ async function updateNewsletterPreference({ data, state, api }) {
     ) {
       return {};
     }
-    const updateData = {};
+    const updateData: UpdateMemberOptions = {};
     if (newsletters) {
       updateData.newsletters = newsletters;
     }
@@ -812,7 +941,10 @@ async function updateNewsletterPreference({ data, state, api }) {
   }
 }
 
-async function removeEmailFromSuppressionList({ state, api }) {
+async function removeEmailFromSuppressionList({
+  state,
+  api,
+}: ActionArgs<'removeEmailFromSuppressionList'>): Promise<ActionResult> {
   try {
     await api.member.deleteSuppression();
     const action = 'removeEmailFromSuppressionList:success';
@@ -842,7 +974,11 @@ async function removeEmailFromSuppressionList({ state, api }) {
   }
 }
 
-async function updateNewsletter({ data, state, api }) {
+async function updateNewsletter({
+  data,
+  state,
+  api,
+}: ActionArgs<'updateNewsletter'>): Promise<ActionResult> {
   try {
     const { subscribed } = data;
     const member = await api.member.update({ subscribed });
@@ -877,7 +1013,11 @@ async function updateNewsletter({ data, state, api }) {
   }
 }
 
-async function updateMemberEmail({ data, state, api }) {
+async function updateMemberEmail({
+  data,
+  state,
+  api,
+}: ActionArgs<'updateProfile'>): Promise<MemberEmailUpdate | null> {
   const { email } = data;
   const originalEmail = getMemberEmail({ member: state.member });
   if (email !== originalEmail) {
@@ -896,7 +1036,11 @@ async function updateMemberEmail({ data, state, api }) {
   return null;
 }
 
-async function updateMemberData({ data, state, api }) {
+async function updateMemberData({
+  data,
+  state,
+  api,
+}: ActionArgs<'updateProfile'>): Promise<MemberDataUpdate | null> {
   const name = data?.name?.trim();
   const metafields = data?.metafields;
   const originalName = getMemberName({ member: state.member });
@@ -921,7 +1065,10 @@ async function updateMemberData({ data, state, api }) {
   return null;
 }
 
-async function refreshMemberData({ state, api }) {
+async function refreshMemberData({
+  state,
+  api,
+}: ActionArgs<'refreshMemberData'>): Promise<ActionResult | null> {
   if (state.member) {
     try {
       const member = await api.member.sessionData();
@@ -954,15 +1101,24 @@ async function refreshMemberData({ state, api }) {
  * gives that part's input, so the box itself carries the message, the way a malformed
  * email address does.
  */
-function refusalOf(error, place, fallback) {
+function refusalOf(
+  caught: unknown,
+  place: (refusal: Refusal) => Placement,
+  fallback: string,
+): Refusals {
   // The site names every value it refused. The error's own message and property are the
   // first of them, so one refusal and several are read the same way.
-  const refusals = error?.details?.length
-    ? error.details
-    : [{ property: error?.property, message: error?.message }];
+  const details = readProperty(caught, 'details');
+  const refusals: Refusal[] =
+    Array.isArray(details) && details.length
+      ? details.map((detail: unknown) => ({
+          property: readProperty(detail, 'property'),
+          message: readProperty(detail, 'message'),
+        }))
+      : [{ property: readProperty(caught, 'property'), message: readProperty(caught, 'message') }];
 
-  const fieldErrors = {};
-  let sentence = null;
+  const fieldErrors: Record<string, string> = {};
+  let sentence: string | null = null;
 
   for (const refusal of refusals) {
     const placed = place(refusal);
@@ -982,7 +1138,7 @@ function refusalOf(error, place, fallback) {
  * Where one refusal belongs: on the input that holds the value, or, when no one input
  * does, in the notification.
  */
-function placeRefusal({ property, message }, state) {
+function placeRefusal({ property, message }: Refusal, state: AppState): Placement {
   // The server names a refused value as `metafields.custom.<key>[.<part>]`. Read as text
   // or not at all: this is the path that explains a failure, and it reaching for `split`
   // on something that is not a string would fail while reporting that something failed.
@@ -1011,7 +1167,7 @@ function placeRefusal({ property, message }, state) {
  * Where a refusal of a field's value belongs, given the part refused, or `''` for the whole value:
  * on the input that holds it, or, when no one input does, in the notification, naming the field.
  */
-function placeOnField(field, part, said) {
+function placeOnField(field: RefusableField, part: string, said: string): Placement {
   const input = refusedInput(field, part);
   if (!input) {
     return { sentence: t('{field}: {message}', { field: field.name, message: said }) };
@@ -1035,6 +1191,10 @@ function failureNotification({
   state,
   type = 'updateProfile:failed',
   autoHide = true,
+}: Refusals & {
+  state: AppState;
+  type?: string | undefined;
+  autoHide?: boolean | undefined;
 }) {
   if (Object.keys(fieldErrors).length > 0 && !sentence) {
     return null;
@@ -1049,7 +1209,11 @@ function failureNotification({
   });
 }
 
-async function updateProfile({ data, state, api }) {
+async function updateProfile({
+  data,
+  state,
+  api,
+}: ActionArgs<'updateProfile'>): Promise<ActionResult> {
   const [dataUpdate, emailUpdate] = await Promise.all([
     updateMemberData({ data, state, api }),
     updateMemberEmail({ data, state, api }),
@@ -1153,25 +1317,33 @@ async function updateProfile({ data, state, api }) {
   };
 }
 
-async function oneClickSubscribe({ data: { siteUrl }, state }) {
+async function oneClickSubscribe({
+  data: { siteUrl },
+  state,
+}: ActionArgs<'oneClickSubscribe'>): Promise<ActionResult> {
   const externalSiteApi = setupGhostApi({
     siteUrl,
     apiUrl: 'not-defined',
-    contentApiKey: 'not-defined',
   });
-  const { member } = state;
+  const { member, site } = state;
 
   const referrerUrl = window.location.href;
   const referrerSource = getRefDomain();
 
   const integrityToken = await externalSiteApi.member.getIntegrityToken();
+  if (!member) {
+    throw new TypeError(`Cannot read properties of ${member} (reading 'name')`);
+  }
+  if (!site) {
+    throw new TypeError(`Cannot read properties of ${site} (reading 'outbound_link_tagging')`);
+  }
   await externalSiteApi.member.sendMagicLink({
     emailType: 'signup',
     name: member.name,
     email: member.email,
     autoRedirect: false,
     integrityToken,
-    customUrlHistory: state.site.outbound_link_tagging
+    customUrlHistory: site.outbound_link_tagging
       ? [
           {
             time: Date.now(),
@@ -1186,10 +1358,13 @@ async function oneClickSubscribe({ data: { siteUrl }, state }) {
   return {};
 }
 
-function trackRecommendationClicked({ data: { recommendationId }, api }) {
+function trackRecommendationClicked({
+  data: { recommendationId },
+  api,
+}: ActionArgs<'trackRecommendationClicked'>): ActionResult | void {
   try {
     const existing = localStorage.getItem('ghost-recommendations-clicked');
-    const clicked = existing ? JSON.parse(existing) : [];
+    const clicked: string[] = existing ? JSON.parse(existing) : [];
     if (clicked.includes(recommendationId)) {
       // Already tracked
       return;
@@ -1206,7 +1381,10 @@ function trackRecommendationClicked({ data: { recommendationId }, api }) {
   return {};
 }
 
-async function trackRecommendationSubscribed({ data: { recommendationId }, api }) {
+async function trackRecommendationSubscribed({
+  data: { recommendationId },
+  api,
+}: ActionArgs<'trackRecommendationSubscribed'>): Promise<ActionResult> {
   api.recommendations.trackSubscribed({
     recommendationId,
   });
@@ -1214,7 +1392,7 @@ async function trackRecommendationSubscribed({ data: { recommendationId }, api }
   return {};
 }
 
-const Actions = {
+const Actions: ActionHandlers = {
   togglePopup,
   openPopup,
   closePopup,
@@ -1250,10 +1428,46 @@ const Actions = {
   trackRecommendationSubscribed,
 };
 
+function isKeyOf<T extends object>(value: T, key: PropertyKey): key is keyof T {
+  return Object.hasOwn(value, key);
+}
+
 /** Handle actions in the App, returns updated state */
-export default async function ActionHandler({ action, data, state, api }) {
+export default async function ActionHandler<Name extends ActionName>({
+  action,
+  data,
+  state,
+  api,
+}: {
+  action: Name;
+  data?: ActionData<Name> | undefined;
+  state: AppState;
+  api: GhostApi;
+}): Promise<ActionResult> {
   const handler = Actions[action];
   if (handler) {
+    if (data === undefined) {
+      const handlersWithoutData = {
+        back,
+        clearFieldErrors,
+        clearPopupNotification,
+        closeNotification,
+        closePopup,
+        continueGiftSubscription,
+        refreshMemberData,
+        removeEmailFromSuppressionList,
+        signout,
+        togglePopup,
+        openNotification,
+        startSigninOTCFromCustomForm,
+        editBilling,
+        manageBilling,
+      };
+      if (isKeyOf(handlersWithoutData, action)) {
+        return (await handlersWithoutData[action]({ state, api, data: {} })) || {};
+      }
+      throw new TypeError(`Missing data for Portal action ${action}`);
+    }
     return (await handler({ data, state, api })) || {};
   }
   return {};

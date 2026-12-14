@@ -4,6 +4,16 @@ import { requirementInputs } from '../src/utils/tier-requirements';
 import { vi, type MockInstance } from 'vitest';
 import { GIFT_FORM_STATE_KEY, createGiftFormState } from '../src/components/pages/gift/form-state';
 import { ensureGiftPlanRoute, setGiftRoute } from '../src/components/pages/gift/navigation';
+import {
+  getMemberData,
+  getPriceData,
+  getProductData,
+  getSubscriptionData,
+} from '../src/utils/fixtures-generator';
+import type { MemberCustomField } from '../src/utils/custom-fields';
+import { stubApi, stubState } from './utils/action-stubs';
+import { getGiftRedemptionData } from './utils/gift-fixtures';
+import type { Site } from '../src/types/site';
 
 describe('closePopup action', () => {
   beforeEach(() => {
@@ -19,20 +29,20 @@ describe('closePopup action', () => {
     const result = await ActionHandler({
       action: 'closePopup',
       data: {},
-      api: {},
-      state: {
+      api: stubApi(),
+      state: stubState({
         page: 'signin',
         pageData: {
           redirect: 'https://example.com/post/#ghost-comments-1',
           email: 'reader@example.com',
         },
-      },
+      }),
     });
 
     // the redirect is dropped...
-    expect(result.pageData.redirect).toBeUndefined();
+    expect(result.pageData!.redirect).toBeUndefined();
     // ...but other pageData is preserved
-    expect(result.pageData.email).toBe('reader@example.com');
+    expect(result.pageData!.email).toBe('reader@example.com');
     expect(result.showPopup).toBe(false);
   });
 
@@ -40,8 +50,8 @@ describe('closePopup action', () => {
     const result = await ActionHandler({
       action: 'closePopup',
       data: {},
-      api: {},
-      state: { page: 'signin' },
+      api: stubApi(),
+      state: stubState({ page: 'signin' }),
     });
     expect(result.pageData).toEqual({});
   });
@@ -59,8 +69,8 @@ describe('closePopup action', () => {
     const result = await ActionHandler({
       action: 'closePopup',
       data: {},
-      api: {},
-      state: { page: 'gift' },
+      api: stubApi(),
+      state: stubState({ page: 'gift' }),
     });
 
     expect(historyGoSpy).toHaveBeenCalledWith(-2);
@@ -73,31 +83,38 @@ describe('updateProfile action', () => {
   test('trims whitespace from name before saving', async () => {
     const mockApi = {
       member: {
-        update: vi.fn(() => Promise.resolve({ name: 'John Doe', email: 'john@example.com' })),
+        update: vi.fn(() =>
+          Promise.resolve(getMemberData({ name: 'John Doe', email: 'john@example.com' })),
+        ),
       },
     };
     const state = {
-      member: { name: 'Old Name', email: 'john@example.com' },
+      member: getMemberData({ name: 'Old Name', email: 'john@example.com' }),
     };
 
     await ActionHandler({
       action: 'updateProfile',
       data: { name: '  John Doe  ', email: 'john@example.com' },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.update).toHaveBeenCalledWith({ name: 'John Doe' });
   });
 
   test('marks the custom field the site refused', async () => {
-    const nickname = { key: 'nickname', name: 'Nickname', type: 'short_text' };
+    const nickname = {
+      key: 'nickname',
+      name: 'Nickname',
+      type: 'short_text',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Keep it under 255 characters.', {
       property: 'metafields.custom.nickname',
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [nickname],
     };
 
@@ -108,8 +125,8 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { nickname: 'x' } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('updateProfile:failed');
@@ -122,13 +139,14 @@ describe('updateProfile action', () => {
       name: 'Favourite animals',
       type: 'list',
       settings: { options: ['Dog', 'Cat', 'Fish'], multiple: true },
-    };
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Pick no more than two.', {
       property: 'metafields.custom.favourite_animals',
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [animals],
     };
 
@@ -139,8 +157,8 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { favourite_animals: ['Dog', 'Cat', 'Fish'] } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('updateProfile:failed');
@@ -151,13 +169,18 @@ describe('updateProfile action', () => {
   // the field would leave a member looking at six boxes with no idea which one to fix.
   // The refusal is keyed by the input so the box itself carries it.
   test('marks the part of a composite the site refused', async () => {
-    const address = { key: 'shipping_address', name: 'Shipping address', type: 'address' };
+    const address = {
+      key: 'shipping_address',
+      name: 'Shipping address',
+      type: 'address',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Use 255 characters or fewer.', {
       property: 'metafields.custom.shipping_address.line1',
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [address],
     };
 
@@ -168,8 +191,8 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { shipping_address: { line1: 'x' } } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('updateProfile:failed');
@@ -184,18 +207,23 @@ describe('updateProfile action', () => {
   // A verification mail going out says nothing about whether the values saved. Reporting
   // success here lost what the member typed and left the page before they could see why.
   test('does not call a save successful when the email sent but the values were refused', async () => {
-    const nickname = { key: 'nickname', name: 'Nickname', type: 'short_text' };
+    const nickname = {
+      key: 'nickname',
+      name: 'Nickname',
+      type: 'short_text',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Keep it under 255 characters.', {
       property: 'metafields.custom.nickname',
     });
     const mockApi = {
       member: {
         update: vi.fn(() => Promise.reject(refusal)),
-        updateEmailAddress: vi.fn(() => Promise.resolve({ success: true })),
+        updateEmailAddress: vi.fn(() => Promise.resolve('Success')),
       },
     };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [nickname],
     };
 
@@ -206,8 +234,8 @@ describe('updateProfile action', () => {
         email: 'new@example.com',
         metafields: { custom: { nickname: 'x' } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('updateProfile:failed');
@@ -219,13 +247,18 @@ describe('updateProfile action', () => {
   // The whole of a composite can be refused — archived, or closed to members, while the
   // page was open — and no one box is named for the field, so the notification keeps it.
   test('names the field when the whole of a composite is refused', async () => {
-    const address = { key: 'shipping_address', name: 'Shipping address', type: 'address' };
+    const address = {
+      key: 'shipping_address',
+      name: 'Shipping address',
+      type: 'address',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Cannot set custom field: custom.shipping_address', {
       property: 'metafields.custom.shipping_address',
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [address],
     };
 
@@ -236,12 +269,12 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { shipping_address: { line1: 'x' } } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.fieldErrors).toEqual({});
-    expect(result.popupNotification.message).toBe(
+    expect(result.popupNotification!.message).toBe(
       'Shipping address: Cannot set custom field: custom.shipping_address',
     );
   });
@@ -249,8 +282,18 @@ describe('updateProfile action', () => {
   // A refusal no box holds still has to be said when another box is marked, or the member
   // fixes the marked box and saves again without knowing what else was wrong.
   test('says what no box holds, beside the box it marks', async () => {
-    const nickname = { key: 'nickname', name: 'Nickname', type: 'short_text' };
-    const address = { key: 'shipping_address', name: 'Shipping address', type: 'address' };
+    const nickname = {
+      key: 'nickname',
+      name: 'Nickname',
+      type: 'short_text',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
+    const address = {
+      key: 'shipping_address',
+      name: 'Shipping address',
+      type: 'address',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Keep it under 255 characters.', {
       property: 'metafields.custom.nickname',
       details: [
@@ -263,7 +306,7 @@ describe('updateProfile action', () => {
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [nickname, address],
     };
 
@@ -274,12 +317,12 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { nickname: 'x', shipping_address: { line1: 'x' } } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.fieldErrors).toEqual({ 'custom:nickname': 'Keep it under 255 characters.' });
-    expect(result.popupNotification.message).toBe(
+    expect(result.popupNotification!.message).toBe(
       'Shipping address: Enter at least one part of the address.',
     );
   });
@@ -287,13 +330,18 @@ describe('updateProfile action', () => {
   // A refusal naming a part the field does not have would mark a box that is not on the
   // page, so without the notification the save would have failed without saying anything.
   test('says so when a refusal names a part that is not drawn', async () => {
-    const address = { key: 'shipping_address', name: 'Shipping address', type: 'address' };
+    const address = {
+      key: 'shipping_address',
+      name: 'Shipping address',
+      type: 'address',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Unrecognized key: "line3"', {
       property: 'metafields.custom.shipping_address.line3',
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [address],
     };
 
@@ -304,18 +352,23 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { shipping_address: { line1: 'x' } } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.fieldErrors).toEqual({});
-    expect(result.popupNotification.message).toBe('Shipping address: Unrecognized key: "line3"');
+    expect(result.popupNotification!.message).toBe('Shipping address: Unrecognized key: "line3"');
   });
 
   // The site refuses every value it objects to in one answer, so a member fixes an
   // address in one pass rather than learning about the next line each time they save.
   test('marks every part the site refused, not only the first', async () => {
-    const address = { key: 'shipping_address', name: 'Shipping address', type: 'address' };
+    const address = {
+      key: 'shipping_address',
+      name: 'Shipping address',
+      type: 'address',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Use 255 characters or fewer.', {
       property: 'metafields.custom.shipping_address.line1',
       details: [
@@ -335,7 +388,7 @@ describe('updateProfile action', () => {
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [address],
     };
 
@@ -346,8 +399,8 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { shipping_address: { line1: 'x' } } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.fieldErrors).toEqual({
@@ -363,14 +416,19 @@ describe('updateProfile action', () => {
   // a reason to take the page down: what reads these asks them for a translation, and
   // that does not survive being handed something which is not text.
   test('reads a refusal list it cannot make sense of as a single refusal', async () => {
-    const nickname = { key: 'nickname', name: 'Nickname', type: 'short_text' };
+    const nickname = {
+      key: 'nickname',
+      name: 'Nickname',
+      type: 'short_text',
+      access: { member: 'write' },
+    } satisfies MemberCustomField;
     const refusal = new HumanReadableError('Keep it under 255 characters.', {
       property: 'metafields.custom.nickname',
       details: [{ property: 42, message: { nope: true } }, 'not even an object', null] as never,
     });
     const mockApi = { member: { update: vi.fn(() => Promise.reject(refusal)) } };
     const state = {
-      member: { name: 'Jamie', email: 'jamie@example.com' },
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
       customFields: [nickname],
     };
 
@@ -381,8 +439,8 @@ describe('updateProfile action', () => {
         email: 'jamie@example.com',
         metafields: { custom: { nickname: 'x' } },
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('updateProfile:failed');
@@ -395,8 +453,8 @@ describe('updateProfile action', () => {
     const result = await ActionHandler({
       action: 'switchPage',
       data: { page: 'accountHome' },
-      state: { fieldErrors: { 'custom:nickname': 'Keep it under 255 characters.' } },
-      api: {},
+      state: stubState({ fieldErrors: { 'custom:nickname': 'Keep it under 255 characters.' } }),
+      api: stubApi(),
     });
 
     expect(result.fieldErrors).toEqual({});
@@ -406,31 +464,37 @@ describe('updateProfile action', () => {
   // input can show has nowhere else to be said.
   test('still says something when nothing on the page can', async () => {
     const mockApi = { member: { update: vi.fn(() => Promise.reject(new Error('offline'))) } };
-    const state = { member: { name: 'Jamie', email: 'jamie@example.com' }, customFields: [] };
+    const state = {
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
+      customFields: [],
+    };
 
     const result = await ActionHandler({
       action: 'updateProfile',
       data: { name: 'Renamed', email: 'jamie@example.com' },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(result.fieldErrors).toEqual({});
-    expect(result.popupNotification.message).toBe('Failed to update account details');
+    expect(result.popupNotification!.message).toBe('Failed to update account details');
   });
 
   test('keeps the usual message when a failure names no field', async () => {
     const mockApi = { member: { update: vi.fn(() => Promise.reject(new Error('offline'))) } };
-    const state = { member: { name: 'Jamie', email: 'jamie@example.com' }, customFields: [] };
+    const state = {
+      member: getMemberData({ name: 'Jamie', email: 'jamie@example.com' }),
+      customFields: [],
+    };
 
     const result = await ActionHandler({
       action: 'updateProfile',
       data: { name: 'Renamed', email: 'jamie@example.com' },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
-    expect(result.popupNotification.message).toBe('Failed to update account details');
+    expect(result.popupNotification!.message).toBe('Failed to update account details');
   });
 });
 
@@ -439,7 +503,7 @@ describe('signup action', () => {
     const mockApi = {
       member: {
         getIntegrityToken: vi.fn(() => Promise.resolve('token-123')),
-        sendMagicLink: vi.fn(() => Promise.resolve()),
+        sendMagicLink: vi.fn(() => Promise.resolve({})),
       },
     };
     const state = { site: {} };
@@ -447,8 +511,8 @@ describe('signup action', () => {
     await ActionHandler({
       action: 'signup',
       data: { plan: 'free', email: 'john@example.com', name: '  John Doe  ' },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.sendMagicLink).toHaveBeenCalledWith(
@@ -483,8 +547,8 @@ describe('signup action', () => {
         email: 'jamie@example.com',
         name: 'Jamie',
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.checkoutPlan).toHaveBeenCalled();
@@ -513,11 +577,11 @@ describe('signup action', () => {
     };
     const state = {
       site: {},
-      member: {
+      member: getMemberData({
         name: 'Jamie Larson',
         email: 'jamie@example.com',
         paid: true,
-      },
+      }),
     };
 
     const result = await ActionHandler({
@@ -527,8 +591,8 @@ describe('signup action', () => {
         tierId: 'tier_123',
         cadence: 'month',
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     // No sign-in email is sent for authenticated members, so the
@@ -554,51 +618,56 @@ describe('redeemGift action', () => {
         redeem: vi.fn(() =>
           Promise.resolve({
             gifts: [
-              {
+              getGiftRedemptionData({
                 token: 'gift-token-123',
-                status: 'redeemed',
-              },
+              }),
             ],
           }),
         ),
       },
       member: {
         sessionData: vi.fn(() =>
-          Promise.resolve({
-            name: 'Jamie Larson',
-            email: 'jamie@example.com',
-            paid: true,
-            status: 'gift',
-            subscriptions: [
-              {
-                status: 'active',
-                tier: {
-                  name: 'Premium',
-                  expiry_at: '2027-05-29T12:00:00.000Z',
-                },
-              },
-            ],
-          }),
+          Promise.resolve(
+            getMemberData({
+              name: 'Jamie Larson',
+              email: 'jamie@example.com',
+              paid: true,
+              status: 'gift',
+              subscriptions: [
+                getSubscriptionData({
+                  status: 'active',
+                  tier: {
+                    id: 'tier-premium',
+                    name: 'Premium',
+                    expiry_at: '2027-05-29T12:00:00.000Z',
+                  },
+                }),
+              ],
+            }),
+          ),
         ),
         getIntegrityToken: vi.fn(),
         sendMagicLink: vi.fn(),
       },
     };
     const state = {
-      member: {
+      member: getMemberData({
         name: 'Jamie Larson',
         email: 'jamie@example.com',
         status: 'free',
-      },
+      }),
       pageData: {
         token: 'gift-token-123',
-        gift: {
+        gift: getGiftRedemptionData({
           cadence: 'year',
           duration: 1,
           tier: {
+            id: 'tier-premium',
             name: 'Premium',
+            description: null,
+            benefits: [],
           },
-        },
+        }),
       },
     };
 
@@ -607,8 +676,8 @@ describe('redeemGift action', () => {
       data: {
         giftToken: 'gift-token-123',
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.gift.redeem).toHaveBeenCalledWith({ token: 'gift-token-123' });
@@ -649,13 +718,16 @@ describe('redeemGift action', () => {
       },
       pageData: {
         token: 'gift-token-123',
-        gift: {
+        gift: getGiftRedemptionData({
           cadence: 'month',
           duration: 3,
           tier: {
+            id: 'tier-ultra',
             name: 'Ultra',
+            description: null,
+            benefits: [],
           },
-        },
+        }),
       },
     };
 
@@ -666,8 +738,8 @@ describe('redeemGift action', () => {
         name: '  Jamie Larson  ',
         giftToken: 'gift-token-123',
       },
-      state,
-      api: mockApi,
+      state: stubState(state),
+      api: stubApi(mockApi),
     });
 
     const expectedRedirect = 'https://example.com/?giftRedemption=true';
@@ -699,7 +771,7 @@ describe('redeemGift action', () => {
 describe('startSigninOTCFromCustomForm action', () => {
   test('opens magic link popup with otcRef', async () => {
     const state = {
-      pageData: { existing: 'data' },
+      pageData: { offerId: 'offer_123' },
     };
     const result = await ActionHandler({
       action: 'startSigninOTCFromCustomForm',
@@ -707,8 +779,8 @@ describe('startSigninOTCFromCustomForm action', () => {
         email: ' test@example.com ',
         otcRef: 'ref-123',
       },
-      state,
-      api: {},
+      state: stubState(state),
+      api: stubApi(),
     });
 
     expect(result).toMatchObject({
@@ -717,7 +789,7 @@ describe('startSigninOTCFromCustomForm action', () => {
       lastPage: 'signin',
       otcRef: 'ref-123',
       pageData: {
-        existing: 'data',
+        offerId: 'offer_123',
         email: 'test@example.com',
       },
       popupNotification: null,
@@ -730,8 +802,8 @@ describe('startSigninOTCFromCustomForm action', () => {
       data: {
         email: 'test@example.com',
       },
-      state: {},
-      api: {},
+      state: stubState(),
+      api: stubApi(),
     });
 
     expect(result).toEqual({});
@@ -748,23 +820,23 @@ describe('notification actions', () => {
         autoHide: false,
         message: 'Gift could not be redeemed',
       },
-      state: {
+      state: stubState({
         notification: null,
         notificationSequence: -1,
-      },
-      api: {},
+      }),
+      api: stubApi(),
     });
 
-    expect(firstNotification.notification.count).toBe(0);
+    expect(firstNotification.notification!.count).toBe(0);
     expect(firstNotification.notificationSequence).toBe(0);
 
     const dismissedNotification = await ActionHandler({
       action: 'closeNotification',
       data: {},
-      state: {
+      state: stubState({
         ...firstNotification,
-      },
-      api: {},
+      }),
+      api: stubApi(),
     });
 
     expect(dismissedNotification).toEqual({
@@ -779,14 +851,14 @@ describe('notification actions', () => {
         autoHide: false,
         message: 'Gift could not be redeemed',
       },
-      state: {
+      state: stubState({
         ...firstNotification,
         ...dismissedNotification,
-      },
-      api: {},
+      }),
+      api: stubApi(),
     });
 
-    expect(secondNotification.notification.count).toBe(1);
+    expect(secondNotification.notification!.count).toBe(1);
     expect(secondNotification.notificationSequence).toBe(1);
   });
 });
@@ -795,16 +867,18 @@ describe('continueSubscription action', () => {
   test('returns reloadOnPopupClose on success', async () => {
     const mockApi = {
       member: {
-        updateSubscription: vi.fn(() => Promise.resolve()),
-        sessionData: vi.fn(() => Promise.resolve({ name: 'Test', email: 'test@example.com' })),
+        updateSubscription: vi.fn(() => Promise.resolve(null)),
+        sessionData: vi.fn(() =>
+          Promise.resolve(getMemberData({ name: 'Test', email: 'test@example.com' })),
+        ),
       },
     };
 
     const result = await ActionHandler({
       action: 'continueSubscription',
       data: { subscriptionId: 'sub_123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.reloadOnPopupClose).toBe(true);
@@ -821,8 +895,8 @@ describe('continueSubscription action', () => {
     const result = await ActionHandler({
       action: 'continueSubscription',
       data: { subscriptionId: 'sub_123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.reloadOnPopupClose).toBeUndefined();
@@ -836,16 +910,16 @@ describe('updateSubscription action', () => {
   test('sends the answers to what the new tier requires with the change of plan', async () => {
     const mockApi = {
       member: {
-        updateSubscription: vi.fn(() => Promise.resolve()),
-        sessionData: vi.fn(() => Promise.resolve({ email: 'test@example.com' })),
+        updateSubscription: vi.fn(() => Promise.resolve(null)),
+        sessionData: vi.fn(() => Promise.resolve(getMemberData({ email: 'test@example.com' }))),
       },
     };
 
     const result = await ActionHandler({
       action: 'updateSubscription',
       data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123', answers },
-      state: { site: { products: [] } },
-      api: mockApi,
+      state: stubState({ site: { products: [] } }),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.updateSubscription).toHaveBeenCalledWith(
@@ -855,14 +929,24 @@ describe('updateSubscription action', () => {
   });
 
   describe('when the change waits on a payment the member authenticates', () => {
-    const site = {
+    const site: Site = {
       portal_plans: ['monthly', 'yearly'],
       products: [
-        {
+        getProductData({
           id: 'tier_1',
-          monthlyPrice: { id: 'price_1', amount: 500, currency: 'usd' },
-          yearlyPrice: { id: 'price_2', amount: 5000, currency: 'usd' },
-        },
+          monthlyPrice: getPriceData({
+            id: 'price_1',
+            amount: 500,
+            currency: 'usd',
+            interval: 'month',
+          }),
+          yearlyPrice: getPriceData({
+            id: 'price_2',
+            amount: 5000,
+            currency: 'usd',
+            interval: 'year',
+          }),
+        }),
       ],
     };
     const pendingPayment = {
@@ -907,17 +991,17 @@ describe('updateSubscription action', () => {
       const acting = ActionHandler({
         action: 'updateSubscription',
         data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123' },
-        state: { site },
-        api: {
+        state: stubState({ site }),
+        api: stubApi({
           member: { updateSubscription: vi.fn(() => Promise.resolve(pendingPayment)), sessionData },
-        },
+        }),
       });
       await vi.advanceTimersByTimeAsync(1000);
       const result = await acting;
 
       expect(result.action).toBe('updateSubscription:success');
       expect(sessionData).toHaveBeenCalledTimes(2);
-      expect(result.member.subscriptions[0].tier.id).toBe('tier_1');
+      expect(result.member?.subscriptions[0]?.tier?.id).toBe('tier_1');
     });
 
     test('leaves the plan as it is when the payment is not made', async () => {
@@ -933,14 +1017,14 @@ describe('updateSubscription action', () => {
       const result = await ActionHandler({
         action: 'updateSubscription',
         data: { plan: 'Silver', planId: 'price_1', subscriptionId: 'sub_123' },
-        state: { site },
-        api: {
+        state: stubState({ site }),
+        api: stubApi({
           member: { updateSubscription: vi.fn(() => Promise.resolve(pendingPayment)), sessionData },
-        },
+        }),
       });
 
       expect(result.action).toBe('updateSubscription:failed');
-      expect(result.popupNotification.message).toMatch(/your plan hasn't changed/);
+      expect(result.popupNotification?.message).toMatch(/your plan hasn't changed/);
       expect(sessionData).not.toHaveBeenCalled();
     });
   });
@@ -960,13 +1044,20 @@ describe('updateSubscription action', () => {
     portal_plans: ['monthly', 'yearly'],
     products: [
       {
-        id: 'tier_1',
-        monthlyPrice: { id: 'price_1', amount: 500, currency: 'usd' },
-        yearlyPrice: { id: 'price_2', amount: 5000, currency: 'usd' },
+        ...getProductData({
+          id: 'tier_1',
+          monthlyPrice: getPriceData({ id: 'price_1', amount: 500, currency: 'usd' }),
+          yearlyPrice: getPriceData({
+            id: 'price_2',
+            interval: 'year',
+            amount: 5000,
+            currency: 'usd',
+          }),
+        }),
         requirements: SHIPPING,
       },
     ],
-  };
+  } satisfies Site;
 
   /** What the action makes of the site refusing the change of plan with this error. */
   async function refusedWith(error: Error) {
@@ -979,8 +1070,8 @@ describe('updateSubscription action', () => {
         answers,
         asked: requirementInputs(SHIPPING),
       },
-      state: { site: requiringShipping },
-      api: { member: { updateSubscription: vi.fn(() => Promise.reject(error)) } },
+      state: stubState({ site: requiringShipping }),
+      api: stubApi({ member: { updateSubscription: vi.fn(() => Promise.reject(error)) } }),
     });
   }
 
@@ -1007,7 +1098,7 @@ describe('updateSubscription action', () => {
     );
 
     expect(result.fieldErrors).toEqual({});
-    expect(result.popupNotification.message).toBe(
+    expect(result.popupNotification!.message).toBe(
       'Shipping address: Enter at least one part of the address.',
     );
   });
@@ -1029,7 +1120,7 @@ describe('updateSubscription action', () => {
     expect(result.fieldErrors).toEqual({
       'custom:checkout.shipping.name': 'Use 255 characters or fewer.',
     });
-    expect(result.popupNotification.message).toBe(
+    expect(result.popupNotification!.message).toBe(
       'Shipping address: Enter at least one part of the address.',
     );
   });
@@ -1038,7 +1129,7 @@ describe('updateSubscription action', () => {
     const result = await refusedWith(new Error('Failed to update subscription'));
 
     expect(result.fieldErrors).toEqual({});
-    expect(result.popupNotification.message).toBe(
+    expect(result.popupNotification!.message).toBe(
       'Failed to update subscription, please try again',
     );
   });
@@ -1048,16 +1139,18 @@ describe('cancelSubscription action', () => {
   test('returns reloadOnPopupClose on success', async () => {
     const mockApi = {
       member: {
-        updateSubscription: vi.fn(() => Promise.resolve()),
-        sessionData: vi.fn(() => Promise.resolve({ name: 'Test', email: 'test@example.com' })),
+        updateSubscription: vi.fn(() => Promise.resolve(null)),
+        sessionData: vi.fn(() =>
+          Promise.resolve(getMemberData({ name: 'Test', email: 'test@example.com' })),
+        ),
       },
     };
 
     const result = await ActionHandler({
       action: 'cancelSubscription',
       data: { subscriptionId: 'sub_123', cancellationReason: 'Too expensive' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.reloadOnPopupClose).toBe(true);
@@ -1074,8 +1167,8 @@ describe('cancelSubscription action', () => {
     const result = await ActionHandler({
       action: 'cancelSubscription',
       data: { subscriptionId: 'sub_123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.reloadOnPopupClose).toBeUndefined();
@@ -1087,16 +1180,18 @@ describe('applyOffer action', () => {
   test('returns reloadOnPopupClose on success', async () => {
     const mockApi = {
       member: {
-        applyOffer: vi.fn(() => Promise.resolve()),
-        sessionData: vi.fn(() => Promise.resolve({ name: 'Test', email: 'test@example.com' })),
+        applyOffer: vi.fn(() => Promise.resolve(true)),
+        sessionData: vi.fn(() =>
+          Promise.resolve(getMemberData({ name: 'Test', email: 'test@example.com' })),
+        ),
       },
     };
 
     const result = await ActionHandler({
       action: 'applyOffer',
       data: { offerId: 'offer_123', subscriptionId: 'sub_123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.reloadOnPopupClose).toBe(true);
@@ -1113,8 +1208,8 @@ describe('applyOffer action', () => {
     const result = await ActionHandler({
       action: 'applyOffer',
       data: { offerId: 'offer_123', subscriptionId: 'sub_123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.reloadOnPopupClose).toBeUndefined();
@@ -1156,8 +1251,8 @@ describe('verifyOTC action', () => {
     await ActionHandler({
       action: 'verifyOTC',
       data: { otc: '123456', otcRef: 'ref-123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockLocationAssign).toHaveBeenCalledWith('https://example.com/success');
@@ -1188,8 +1283,8 @@ describe('verifyOTC action', () => {
     const result = await ActionHandler({
       action: 'verifyOTC',
       data: { otc: '000000', otcRef: 'ref-123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('verifyOTC:failed');
@@ -1208,8 +1303,8 @@ describe('verifyOTC action', () => {
     const result = await ActionHandler({
       action: 'verifyOTC',
       data: { otc: '123456', otcRef: 'ref-123' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('verifyOTC:failed');
@@ -1236,8 +1331,8 @@ describe('verifyOTC action', () => {
         otcRef: 'ref-123',
         redirect: 'https://custom-redirect.com',
       },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.verifyOTC).toHaveBeenCalledWith({
@@ -1260,8 +1355,8 @@ describe('verifyOTC action', () => {
       const result = await ActionHandler({
         action: 'verifyOTC',
         data: { otc: '123456', otcRef: 'ref-123' },
-        state: {},
-        api: mockApi,
+        state: stubState(),
+        api: stubApi(mockApi),
       });
 
       expect(result.action).toBe('verifyOTC:failed');
@@ -1281,8 +1376,8 @@ describe('checkoutGift action', () => {
     const result = await ActionHandler({
       action: 'checkoutGift',
       data: { tierId: 'tier_123', cadence: 'month' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.checkoutGift).toHaveBeenCalledWith({
@@ -1302,8 +1397,8 @@ describe('checkoutGift action', () => {
     const result = await ActionHandler({
       action: 'checkoutGift',
       data: { tierId: 'tier_123', cadence: 'month', email: 'jamie@example.com' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.checkoutGift).toHaveBeenCalledWith({
@@ -1324,8 +1419,8 @@ describe('checkoutGift action', () => {
     const result = await ActionHandler({
       action: 'checkoutGift',
       data: { tierId: 'tier_123', duration: 3 },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.checkoutGift).toHaveBeenCalledWith({
@@ -1353,8 +1448,8 @@ describe('checkoutGift action', () => {
         buyerName: 'Jamie',
         personalMessage: 'Enjoy!',
       },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.checkoutGift).toHaveBeenCalledWith({
@@ -1384,8 +1479,8 @@ describe('checkoutGift action', () => {
         recipientEmail: 'recipient@example.com',
         deliveryDate: '2026-12-25',
       },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(mockApi.member.checkoutGift).toHaveBeenCalledWith(
@@ -1405,15 +1500,15 @@ describe('checkoutGift action', () => {
     const result = await ActionHandler({
       action: 'checkoutGift',
       data: { tierId: 'tier_123', cadence: 'month' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('checkoutGift:failed');
     expect(result.popupNotification).toBeDefined();
-    expect(result.popupNotification.type).toBe('checkoutGift:failed');
-    expect(result.popupNotification.status).toBe('error');
-    expect(result.popupNotification.message).toBe('Failed to process checkout, please try again');
+    expect(result.popupNotification!.type).toBe('checkoutGift:failed');
+    expect(result.popupNotification!.status).toBe('error');
+    expect(result.popupNotification!.message).toBe('Failed to process checkout, please try again');
   });
 
   test('shows the invite-only message when the site refuses the gift checkout', async () => {
@@ -1432,12 +1527,12 @@ describe('checkoutGift action', () => {
     const result = await ActionHandler({
       action: 'checkoutGift',
       data: { tierId: 'tier_123', cadence: 'month' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('checkoutGift:failed');
-    expect(result.popupNotification.message).toBe(
+    expect(result.popupNotification!.message).toBe(
       'This site is invite-only, contact the owner for access.',
     );
   });
@@ -1452,11 +1547,11 @@ describe('checkoutGift action', () => {
     const result = await ActionHandler({
       action: 'checkoutGift',
       data: { tierId: 'tier_123', cadence: 'month' },
-      state: {},
-      api: mockApi,
+      state: stubState(),
+      api: stubApi(mockApi),
     });
 
     expect(result.action).toBe('checkoutGift:failed');
-    expect(result.popupNotification.message).toBe('Failed to process checkout, please try again');
+    expect(result.popupNotification!.message).toBe('Failed to process checkout, please try again');
   });
 });

@@ -189,6 +189,7 @@ export type ManageBillingOptions = {
 
 export type UpdateSubscriptionOptions = {
   subscriptionId: string;
+  planName?: string | undefined;
   tierId?: string | undefined;
   cadence?: string | undefined;
   planId?: string | undefined;
