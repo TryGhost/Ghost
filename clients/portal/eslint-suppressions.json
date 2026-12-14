@@ -1,5 +1,5 @@
 {
-  "src/components/common/gift-email-preview.jsx": {
+  "src/components/common/gift-email-preview.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

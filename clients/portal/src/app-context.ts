@@ -3,6 +3,7 @@ import React from 'react';
 type PortalContext = {
   site: {
     title?: string;
+    url?: string;
     icon?: string | null;
     portal_button?: boolean;
     portal_button_icon?: string | null;

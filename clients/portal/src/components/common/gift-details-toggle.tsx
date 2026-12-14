@@ -1,22 +1,35 @@
+import type { GiftBenefit } from '../../utils/gift-subscriptions';
 import CheckmarkIcon from '../../images/icons/checkmark.svg?react';
 import { t } from '../../utils/i18n';
 
 const ChevronIcon = () => (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
+    aria-hidden="true"
     fill="none"
     stroke="currentColor"
-    strokeWidth="2.5"
     strokeLinecap="round"
     strokeLinejoin="round"
-    aria-hidden="true"
+    strokeWidth="2.5"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
   >
     <polyline points="6 9 12 15 18 9" />
   </svg>
 );
 
-const GiftDetailsToggle = ({ description, benefits, showDetails, onToggle }) => {
+type GiftDetailsToggleProps = {
+  description?: string | null | undefined;
+  benefits?: (string | GiftBenefit | null)[] | null | undefined;
+  showDetails: boolean;
+  onToggle: () => void;
+};
+
+const GiftDetailsToggle = ({
+  description,
+  benefits,
+  showDetails,
+  onToggle,
+}: GiftDetailsToggleProps) => {
   const visibleBenefits = (benefits || [])
     .map((benefit, index) => {
       const benefitName = typeof benefit === 'string' ? benefit : benefit?.name;
@@ -28,7 +41,7 @@ const GiftDetailsToggle = ({ description, benefits, showDetails, onToggle }) => 
       }
 
       return (
-        <div className="gh-portal-gift-checkout-benefit" key={benefitKey}>
+        <div key={benefitKey} className="gh-portal-gift-checkout-benefit">
           <CheckmarkIcon aria-hidden="true" focusable="false" />
           <span>{benefitName}</span>
         </div>
@@ -43,9 +56,9 @@ const GiftDetailsToggle = ({ description, benefits, showDetails, onToggle }) => 
   return (
     <>
       <div
+        aria-hidden={!showDetails}
         className="gh-portal-gift-checkout-details"
         data-open={showDetails}
-        aria-hidden={!showDetails}
       >
         <div className="gh-portal-gift-checkout-details-inner">
           {description && (
@@ -57,10 +70,10 @@ const GiftDetailsToggle = ({ description, benefits, showDetails, onToggle }) => 
         </div>
       </div>
       <button
-        type="button"
-        className={'gh-portal-gift-checkout-details-toggle' + (showDetails ? ' is-open' : '')}
-        onClick={onToggle}
         aria-expanded={showDetails}
+        className={'gh-portal-gift-checkout-details-toggle' + (showDetails ? ' is-open' : '')}
+        type="button"
+        onClick={onToggle}
       >
         {showDetails ? t('Hide details') : t('Gift details')}
         <ChevronIcon />

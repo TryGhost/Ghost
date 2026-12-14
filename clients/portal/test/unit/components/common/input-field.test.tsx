@@ -1,7 +1,9 @@
 import { render, fireEvent } from '@testing-library/react';
+import { assert } from 'vitest';
 import InputField from '../../../../src/components/common/input-field';
+import type { InputFieldProps } from '../../../../src/components/common/input-field';
 
-const setup = (overrides = {}) => {
+const setup = (overrides: Partial<InputFieldProps> = {}) => {
   const mockOnChangeFn = vi.fn();
   const props = {
     name: 'test-input',
@@ -44,7 +46,7 @@ describe('InputField', () => {
       ],
     });
 
-    expect(inputEl.tagName).toBe('SELECT');
+    assert.instanceOf(inputEl, HTMLSelectElement);
     expect(Array.from(inputEl.options).map((option) => option.textContent)).toEqual([
       'Country',
       'Germany',
@@ -69,6 +71,7 @@ describe('InputField', () => {
       placeholder: 'Country',
       options: [{ value: 'FI', label: 'Finland' }],
     });
+    assert.instanceOf(inputEl, HTMLSelectElement);
     expect(inputEl).not.toHaveClass('placeholder');
     expect(Array.from(inputEl.options).map((option) => option.textContent)).toEqual([
       '(None)',

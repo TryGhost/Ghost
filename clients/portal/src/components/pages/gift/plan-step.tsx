@@ -1,15 +1,8 @@
-import type { ChangeEvent } from 'react';
 import InputField from '../../common/input-field';
 import CheckmarkIcon from '../../../images/icons/checkmark.svg?react';
 import { getGiftDurationLabel } from '../../../utils/gift-redemption-notification';
 import { t } from '../../../utils/i18n';
 import type { GiftDuration, GiftInputField, GiftProduct } from './types';
-
-type TypedInputFieldProps = GiftInputField & {
-  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
-};
-
-const TypedInputField = InputField as unknown as (props: TypedInputFieldProps) => JSX.Element;
 
 interface GiftDurationSwitchProps {
   activeDuration: GiftDuration;
@@ -103,19 +96,15 @@ function GiftPlanStep({
       {(showBuyerName || showBuyerEmail) && (
         <div className="gh-portal-gift-checkout-section">
           {showBuyerName && (
-            <TypedInputField
+            <InputField
               {...buyerNameField}
-              onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                onBuyerNameChange(event.target.value)
-              }
+              onChange={(event) => onBuyerNameChange(event.target.value)}
             />
           )}
           {showBuyerEmail && (
-            <TypedInputField
+            <InputField
               {...buyerEmailField}
-              onChange={(event: ChangeEvent<HTMLInputElement>) =>
-                onBuyerEmailChange(event.target.value)
-              }
+              onChange={(event) => onBuyerEmailChange(event.target.value)}
             />
           )}
         </div>

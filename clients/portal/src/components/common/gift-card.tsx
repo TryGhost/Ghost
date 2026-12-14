@@ -1,11 +1,9 @@
-/** @import { Ref } from 'react' */
-
 import AppContext from '../../app-context';
 import { useContext } from 'react';
 import { t } from '../../utils/i18n';
 
 // Served by Ghost rather than bundled: Portal's UMD build inlines every asset.
-export const getGiftCardTextureUrls = (siteUrl) => {
+export const getGiftCardTextureUrls = (siteUrl: string | null | undefined) => {
   if (!siteUrl) {
     return [];
   }
@@ -14,23 +12,24 @@ export const getGiftCardTextureUrls = (siteUrl) => {
   return [`${base}/gift-card-orb.webp`, `${base}/gift-card-noise.webp`];
 };
 
-export const preloadGiftCardTextures = (siteUrl) => {
+export const preloadGiftCardTextures = (siteUrl: string | null | undefined) => {
   getGiftCardTextureUrls(siteUrl).forEach((url) => {
     new Image().src = url;
   });
 };
 
-/** @param {{
- *   cardRef?: Ref<HTMLDivElement>,
- *   duration?: string,
- *   tierName?: string,
- *   name?: string,
- *   toName?: string,
- *   fromName?: string,
- *   giftValue?: string,
- *   siteIcon?: string | null,
- *   siteTitle: string,
- * }} props */
+type GiftCardProps = {
+  cardRef?: React.Ref<HTMLDivElement> | undefined;
+  duration?: string | null | undefined;
+  tierName?: string | null | undefined;
+  name?: string | null | undefined;
+  toName?: string | null | undefined;
+  fromName?: string | null | undefined;
+  giftValue?: string | null | undefined;
+  siteIcon?: string | null | undefined;
+  siteTitle: string | null | undefined;
+};
+
 const GiftCard = ({
   cardRef,
   duration,
@@ -41,22 +40,19 @@ const GiftCard = ({
   giftValue,
   siteIcon,
   siteTitle,
-}) => {
+}: GiftCardProps) => {
   const { site } = useContext(AppContext);
   const [orbUrl, noiseUrl] = getGiftCardTextureUrls(site?.url);
+  const cardStyle: (React.CSSProperties & Record<`--${string}`, string>) | undefined = orbUrl
+    ? { '--gh-gift-orb': `url("${orbUrl}")`, '--gh-gift-noise': `url("${noiseUrl}")` }
+    : undefined;
   const hasMeta = duration && tierName;
   const hasDetails = name || toName || fromName || giftValue;
 
   return (
     <div className="gh-portal-gift-checkout-card-frame">
-      <div
-        ref={cardRef}
-        className="gh-portal-gift-checkout-card"
-        style={
-          orbUrl && { '--gh-gift-orb': `url("${orbUrl}")`, '--gh-gift-noise': `url("${noiseUrl}")` }
-        }
-      >
-        <div className="gh-portal-gift-checkout-card-notch" aria-hidden="true" />
+      <div ref={cardRef} className="gh-portal-gift-checkout-card" style={cardStyle}>
+        <div aria-hidden="true" className="gh-portal-gift-checkout-card-notch" />
         {hasMeta && (
           <div className="gh-portal-gift-checkout-card-meta">
             <div className="gh-portal-gift-checkout-card-duration" data-testid="gift-card-duration">
@@ -102,7 +98,7 @@ const GiftCard = ({
         )}
         <div className="gh-portal-gift-checkout-card-site">
           {siteIcon && (
-            <img className="gh-portal-gift-checkout-card-site-icon" src={siteIcon} alt="" />
+            <img alt="" className="gh-portal-gift-checkout-card-site-icon" src={siteIcon} />
           )}
           <span className="gh-portal-gift-checkout-card-site-name">{siteTitle}</span>
         </div>
