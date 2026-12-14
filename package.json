@@ -96,7 +96,6 @@
     "remark-cli": "catalog:",
     "remark-validate-links": "catalog:",
     "secretlint": "catalog:",
-    "shell-quote": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },

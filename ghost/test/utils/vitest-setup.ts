@@ -2,7 +2,7 @@
 // bridges the snapshot hook contract from @tryghost/express-test onto
 // vitest's globals so it's exercised end-to-end.
 
-import chalk from 'chalk';
+import { styleText } from 'node:util';
 import { beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 import { isConsoleAllowed, resetConsoleAllowed } from './console-guard';
 
@@ -160,7 +160,8 @@ afterEach(async () => {
   const timeout = setTimeout(() => {
     // eslint-disable-next-line no-console
     console.error(
-      chalk.yellow(
+      styleText(
+        'yellow',
         '\n[SLOW TEST] It takes longer than 2s to wait for all events ' +
           'to settle in the afterEach hook\n',
       ),

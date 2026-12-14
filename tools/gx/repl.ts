@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { start } from 'node:repl';
-import chalk from 'chalk';
+import { inspect, styleText } from 'node:util';
 import { z } from 'zod';
 import prettyCli from '@tryghost/pretty-cli';
 
@@ -9,7 +9,7 @@ const logging = prettyCli.ui.log;
 async function main() {
   const env = process.env.NODE_ENV || 'development';
   process.env.NODE_ENV = env;
-  logging.warn(`Node environment: ${chalk.bold(env)}`);
+  logging.warn(`Node environment: ${styleText('bold', env)}`);
   if (!['development', 'local'].includes(env)) {
     logging.fatal(`Command REPL is not permitted in ${env}`);
     process.exitCode = 2;
@@ -24,13 +24,14 @@ async function main() {
     .strict()
     .string('--color', { defaultValue: 'yellow', hidden: true });
   const argv = z.object({ color: z.string().default('yellow') }).parse(await cli.parseAndExit());
-  const color = Reflect.get(chalk, argv.color);
-  if (typeof color !== 'function') {
+  if (!Object.hasOwn(inspect.colors, argv.color)) {
     throw new Error(`Unknown REPL color: ${argv.color}`);
   }
-  logging.debug(Reflect.apply(color, chalk, ['== Ghost development REPL ==']));
-  logging.info(`a knex database instance is available as ${chalk.magenta('knex')}`);
-  logging.info(`bookshelf models are available as ${chalk.magenta('models')}`);
+  logging.debug(
+    styleText(argv.color as Parameters<typeof styleText>[0], '== Ghost development REPL =='),
+  );
+  logging.info(`a knex database instance is available as ${styleText('magenta', 'knex')}`);
+  logging.info(`bookshelf models are available as ${styleText('magenta', 'models')}`);
 
   // The models capture adapters when they load, so register the adapter manager in
   // the legacy registry as boot does before loading them. Some models check limits, such
