@@ -65,8 +65,51 @@ describe('Posts list rows', () => {
     await expect.element(row).toMatchTextContent('Published');
   });
 
-  // Scoped to one bucket: the fake doesn't implement NQL, so an unfiltered
-  // render would serve these same posts to all three status queries.
+  it('shows the planned publication time and delivery details for a scheduled post', async () => {
+    const publishedAt = '2032-03-19T12:30:00.000Z';
+    fakePosts([
+      post({
+        status: 'scheduled',
+        published_at: publishedAt,
+        updated_at: '2026-03-18T10:00:00.000Z',
+      }),
+    ]);
+    await renderAdminApp('/posts?type=scheduled', { labs: { admin7Design: true } });
+    const row = postsListScreen.listItems().first();
+    await expect.element(row.getByText('Scheduled')).toBeVisible();
+    const date = row.element().querySelector('time');
+    expect(date?.dateTime).toBe(publishedAt);
+    expect(date?.title).toContain('to be published');
+  });
+
+  it.each([false, true])(
+    'keeps post editing and featured markers with admin7Design %s',
+    async (admin7Design) => {
+      const target = post({
+        title: 'Weekly news',
+        status: 'published',
+        featured: true,
+        authors: [{ id: 'one', name: 'Ada' }],
+        primary_tag: tag({ name: 'Travel' }),
+      });
+      fakePosts([target]);
+      await renderAdminApp('/posts?type=published', { labs: { admin7Design } });
+      const row = postsListScreen.listItems().first();
+      await expect
+        .element(postsListScreen.rowLink().first())
+        .toHaveAttribute('href', `#/editor/post/${target.id}`);
+      await expect.element(row.getByLabelText('Featured')).toBeVisible();
+      if (admin7Design) {
+        await expect.element(row.getByText('Web only')).toBeVisible();
+        await expect.element(row).toMatchTextContent('By Ada in Travel');
+      } else {
+        await expect.element(row.getByText('Published')).toBeVisible();
+        await expect.element(row).toMatchTextContent('By Ada - in Travel');
+        await expect.element(postsListScreen.rowAction().first()).toBeVisible();
+      }
+    },
+  );
+
   it('marks a featured post', async () => {
     fakePosts([
       post({ title: 'Featured one', status: 'published', featured: true }),
@@ -148,19 +191,25 @@ describe('Posts list rows', () => {
       return { boot: { browseMe: { response: me } } };
     };
 
-    it('links a published post out to the site instead of the editor', async () => {
-      const target = post({
-        title: 'Live post',
-        status: 'published',
-        url: 'https://example.com/live-post/',
-      });
-      fakePosts([target]);
-      await renderAdminApp('/posts?type=published', asContributor());
+    it.each([false, true])(
+      'links a published post offsite with admin7Design %s',
+      async (admin7Design) => {
+        const target = post({
+          title: 'Live post',
+          status: 'published',
+          url: 'https://example.com/live-post/',
+        });
+        fakePosts([target]);
+        await renderAdminApp('/posts?type=published', {
+          ...asContributor(),
+          labs: { admin7Design },
+        });
 
-      const link = postsListScreen.rowLink().first();
-      await expect.element(link).toHaveAttribute('href', 'https://example.com/live-post/');
-      await expect.element(link).toHaveAttribute('target', '_blank');
-    });
+        const link = postsListScreen.rowLink().first();
+        await expect.element(link).toHaveAttribute('href', 'https://example.com/live-post/');
+        await expect.element(link).toHaveAttribute('target', '_blank');
+      },
+    );
 
     // Only status === 'published' counts as published, so an
     // email-only post still opens in the editor.
@@ -195,20 +244,24 @@ describe('Posts list rows', () => {
       .toHaveAttribute('href', `#/editor/page/${target.id}`);
   });
 
-  it('renders page metrics without linking to post analytics', async () => {
-    fakePages([post({ title: 'A tracked page', status: 'published' })]);
-    await renderAdminApp('/pages?type=published', {
-      boot: {
-        browseSettings: {
-          response: settingsResponse({ settings: { web_analytics_enabled: true } }),
+  it.each([false, true])(
+    'keeps page metrics unlinked with admin7Design %s',
+    async (admin7Design) => {
+      fakePages([post({ title: 'A tracked page', status: 'published' })]);
+      await renderAdminApp('/pages?type=published', {
+        labs: { admin7Design },
+        boot: {
+          browseSettings: {
+            response: settingsResponse({ settings: { web_analytics_enabled: true } }),
+          },
         },
-      },
-    });
+      });
 
-    const visitors = postsListScreen.metricCell('Visitors');
-    await expect.element(visitors).toBeVisible();
-    await expect.element(visitors).not.toHaveAttribute('href');
-  });
+      const visitors = postsListScreen.metricCell('Visitors');
+      await expect.element(visitors).toBeVisible();
+      await expect.element(visitors).not.toHaveAttribute('href');
+    },
+  );
 });
 
 describe('Posts list email sending status', () => {
@@ -373,7 +426,8 @@ describe('Posts list email sending status', () => {
     await expect.element(row.getByLabelText(/Clicks/)).toMatchTextContent('6%');
   });
 
-  it('uses the existing failure state when polling reports a failure', async () => {
+  it.each([false, true])('shows a polling failure with admin7Design %s', async (admin7Design) => {
+    const expected = admin7Design ? 'Email failed' : 'Published but failed to send newsletter';
     const sendingPost = post({
       id: 'failed-post',
       title: 'Failed post',
@@ -411,7 +465,7 @@ describe('Posts list email sending status', () => {
       };
     });
 
-    await renderAdminApp('/posts?type=published');
+    await renderAdminApp('/posts?type=published', { labs: { admin7Design } });
     const row = postsListScreen.listItems().first();
     await expect.element(row).toMatchTextContent('Sending emails');
 
@@ -420,35 +474,38 @@ describe('Posts list email sending status', () => {
     await expect
       .poll(() => statusRequestCount, { timeout: 3500 })
       .toBeGreaterThan(pendingStatusRequestCount);
-    await expect.element(row).toMatchTextContent('Published but failed to send newsletter');
+    await expect.element(row).toMatchTextContent(expected);
     await expect.element(row).not.toMatchTextContent('Emails failed to send');
     await expect.poll(() => postsApi.requests.length).toBeGreaterThan(1);
   });
 
-  it('falls back to the existing row when the status endpoint is unavailable', async () => {
-    fakePosts([
-      post({
-        id: 'unsupported-post',
-        title: 'Unsupported post',
-        status: 'published',
-        email: { id: EMAIL_ID, status: 'submitting', email_count: 1000, opened_count: 0 },
-      }),
-    ]);
-    const statusApi = fakeAdminEndpoint(
-      'GET',
-      `/emails/${EMAIL_ID}/status/`,
-      { errors: [{ message: 'Resource not found' }] },
-      { status: 404 },
-    );
+  it.each([false, true])(
+    'falls back when the status endpoint is unavailable with admin7Design %s',
+    async (admin7Design) => {
+      fakePosts([
+        post({
+          id: 'unsupported-post',
+          title: 'Unsupported post',
+          status: 'published',
+          email: { id: EMAIL_ID, status: 'submitting', email_count: 1000, opened_count: 0 },
+        }),
+      ]);
+      const statusApi = fakeAdminEndpoint(
+        'GET',
+        `/emails/${EMAIL_ID}/status/`,
+        { errors: [{ message: 'Resource not found' }] },
+        { status: 404 },
+      );
 
-    const app = await renderAdminApp('/posts?type=published');
+      const app = await renderAdminApp('/posts?type=published', { labs: { admin7Design } });
 
-    const row = postsListScreen.listItems().first();
-    await expect.element(row).toMatchTextContent('Published and sent');
-    await expect.element(row).not.toMatchTextContent('Sending emails');
-    await expect.poll(() => statusApi.requests.length).toBe(1);
-    await app.unmount();
-  });
+      const row = postsListScreen.listItems().first();
+      await expect.element(row).toMatchTextContent('Published and sent');
+      await expect.element(row).not.toMatchTextContent('Sending emails');
+      await expect.poll(() => statusApi.requests.length).toBe(1);
+      await app.unmount();
+    },
+  );
 
   it('polls every concurrently active email independently', async () => {
     const firstEmailId = '64d623b64676110001e897a1';
@@ -612,6 +669,21 @@ describe('Posts list trailing action button', () => {
     await expect.element(action).toHaveAttribute('href', `#/editor/post/${emailedPost.id}`);
   });
 
+  it('keeps the editor link and hides admin-only analytics links for authors in the editorial layout', async () => {
+    fakeAdminEndpoint('GET', /^\/settings\//, settingsWithTracking);
+    fakePosts([emailedPost]);
+    await renderAdminApp('/posts?type=published', {
+      ...asRole('Author', 'an-author'),
+      labs: { admin7Design: true },
+    });
+    const row = postsListScreen.listItems().first();
+    await expect.element(row.getByText('50%')).toBeVisible();
+    await expect(row.getByRole('link')).toHaveCount(1);
+    await expect
+      .element(postsListScreen.rowLink().first())
+      .toHaveAttribute('href', `#/editor/post/${emailedPost.id}`);
+  });
+
   it('links a contributor out to the live post', async () => {
     const published = post({
       title: 'Live one',
@@ -651,6 +723,129 @@ describe('Posts list trailing action button', () => {
 describe('Posts list metric hover panels', () => {
   beforeEach(() => {
     fakePostsListScreen();
+  });
+
+  const editorialOptions = {
+    labs: { admin7Design: true },
+    boot: {
+      browseSettings: {
+        response: settingsResponse({
+          settings: {
+            email_track_opens: true,
+            email_track_clicks: true,
+            members_track_sources: true,
+            web_analytics_enabled: true,
+            members_signup_access: 'all',
+          },
+        }),
+      },
+    },
+  };
+
+  it('groups the editorial figures in one analytics link with a shared newsletter breakdown', async () => {
+    fakeAdminEndpoint('POST', '/stats/posts-visitor-counts/', {
+      stats: [{ data: { visitor_counts: { weekly: 12804 } } }],
+    });
+    fakeAdminEndpoint('POST', '/stats/posts-member-counts/', {
+      stats: [{ weekly: { free_members: 140, paid_members: 3 } }],
+    });
+    fakePosts([
+      post({
+        id: 'weekly',
+        uuid: 'weekly',
+        title: 'The weekly issue',
+        status: 'published',
+        feature_image: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+        email: { email_count: 100, opened_count: 68, track_opens: true, track_clicks: true },
+        count: { clicks: 12, negative_feedback: 0, positive_feedback: 0 },
+      }),
+    ]);
+    await renderAdminApp('/posts?type=published', editorialOptions);
+    const row = postsListScreen.listItems().first();
+    const area = row.getByRole('link', { name: 'View analytics for The weekly issue' });
+    await expect.element(area).toHaveAttribute('href', '#/posts/analytics/weekly');
+    await expect.element(area).not.toMatchTextContent(/View analytics/);
+    await expect.element(area.getByText('12,804')).toBeVisible();
+    await expect.element(area.getByText('143')).toBeVisible();
+    await expect(row.getByRole('link')).toHaveCount(2);
+    await row.hover();
+    await expect.element(row).not.toMatchTextContent(/sent to 100 members/i);
+    const opens = area.getByText('68%');
+    const clicks = area.getByText('12%');
+    await opens.hover();
+    const panel = postsListScreen.metricPanel();
+    await expect.element(panel).toMatchTextContent('Newsletter performance');
+    await expect.element(panel).toMatchTextContent(/Sent\s*100/);
+    const original = panel.element();
+    await clicks.hover();
+    expect(panel.element()).toBe(original);
+  });
+
+  it('keeps measured zeroes and skips unavailable figures on editorial rows', async () => {
+    const email = { email_count: 100, opened_count: 0, track_opens: true, track_clicks: true };
+    const count = { clicks: 4, negative_feedback: 0, positive_feedback: 0 };
+    fakeAdminEndpoint('POST', '/stats/posts-visitor-counts/', {
+      stats: [{ data: { visitor_counts: { web: 1 } } }],
+    });
+    fakeAdminEndpoint('POST', '/stats/posts-member-counts/', {
+      stats: [{ web: { free_members: 0, paid_members: 0 } }],
+    });
+    fakePosts([
+      post({ id: 'web', uuid: 'web', title: 'Just web', status: 'published' }),
+      post({ id: 'both', title: 'Both rates', status: 'sent', email_only: true, email, count }),
+      post({
+        id: 'partial',
+        title: 'One rate',
+        status: 'sent',
+        email_only: true,
+        email: { ...email, track_opens: false },
+        count,
+      }),
+      post({
+        id: 'empty',
+        title: 'No rates',
+        status: 'sent',
+        email_only: true,
+        email: { ...email, status: 'failed' },
+      }),
+    ]);
+    await renderAdminApp('/posts?type=published,sent', editorialOptions);
+    const items = postsListScreen.listItems();
+    const web = items.filter({ hasText: 'Just web' }).first();
+    const both = items.filter({ hasText: 'Both rates' }).first();
+    const partial = items.filter({ hasText: 'One rate' }).first();
+    const empty = items.filter({ hasText: 'No rates' }).first();
+    await expect.element(both.getByText('0%')).toBeVisible();
+    await expect.element(both).not.toMatchTextContent(/—|Visitors|Members/);
+    await expect.element(partial.getByText('4%')).toBeVisible();
+    await expect.element(partial).not.toMatchTextContent(/—|Visitors|Members|Opens/);
+    await expect.element(web.getByText('Visitors')).toBeVisible();
+    await expect.element(web.getByText('Members')).toBeVisible();
+    await expect.element(web).not.toMatchTextContent(/Opens|Clicks/);
+    await expect.element(web.getByText('0')).toBeVisible();
+    await expect.element(web.getByText('1')).toBeVisible();
+    await expect.element(empty.getByText('Email failed')).toBeVisible();
+    await expect.element(empty).not.toMatchTextContent(/—|Visitors|Members|Opens|Clicks/);
+    await expect(empty.getByRole('link')).toHaveCount(1);
+  });
+
+  it('keeps the sent count when neither newsletter rate is tracked', async () => {
+    fakePosts([
+      post({
+        id: 'untracked',
+        title: 'Untracked',
+        status: 'sent',
+        email_only: true,
+        email: { email_count: 247, opened_count: 0, track_opens: false, track_clicks: false },
+      }),
+    ]);
+    await renderAdminApp('/posts?type=sent', editorialOptions);
+    const row = postsListScreen.listItems().first();
+    await expect.element(row.getByText('Sent')).toBeVisible();
+    await expect.element(row.getByText('247')).toBeVisible();
+    await expect
+      .element(postsListScreen.rowAction().first())
+      .toHaveAttribute('href', '#/posts/analytics/untracked/newsletter');
   });
 
   it('opens the newsletter breakdown on hovering a metric', async () => {

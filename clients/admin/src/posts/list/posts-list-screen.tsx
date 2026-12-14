@@ -1,3 +1,4 @@
+import { PostListClock } from './components/post-list-date';
 import { Box, Container, Stack, Text } from '@tryghost/shade/primitives';
 import { LoadingIndicator } from '@tryghost/shade/components';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
@@ -73,6 +74,8 @@ const CONFIRMABLE_ACTIONS: PostContextMenuKey[] = ['delete', 'unpublish', 'unsch
 const GiftLinkModal = lazy(() => import('@/posts/analytics/modals/gift-link-modal'));
 
 export function PostsListScreen({ resource }: { resource: PostResource }) {
+  const admin7Design = useFeatureFlag('admin7Design');
+  const editorial = admin7Design && resource === 'posts';
   const copy = getPostResourceCopy(resource);
   const listRef = useRef<HTMLDivElement>(null);
   const { params, filters, order, setFilters, setOrder, hasFilters, clearFilters } =
@@ -440,29 +443,32 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   data-selection={selection.state.inverted ? 'inverted' : undefined}
                   data-testid="posts-list"
                 >
-                  {items.map((item) => (
-                    <PostListRow
-                      key={item.id}
-                      getMenuItems={getMenuItems}
-                      hasAdminAccess={isAdmin}
-                      isContributor={isContributor}
-                      isSelected={selection.isSelected(item.id)}
-                      memberCounts={memberCounts}
-                      menuEnabled={selection.enabled}
-                      menuOnAction={stableRunPostAction}
-                      menuOnOpenChange={selection.getContextMenuOpenHandler(item.id)}
-                      metricsSettings={metricsSettings}
-                      paidMembersEnabled={paidMembersEnabled}
-                      post={item}
-                      presenceActive={showPresence ? presenceForResource(item.id) : undefined}
-                      resource={resource}
-                      showGiftLink={menuGiftLinkPostId === item.id}
-                      timezone={timezone}
-                      visitorCounts={visitorCounts}
-                      onSelectClick={selection.onRowClick}
-                      onSelectMouseDown={selection.onRowMouseDown}
-                    />
-                  ))}
+                  <PostListClock enabled={editorial}>
+                    {items.map((item) => (
+                      <PostListRow
+                        key={item.id}
+                        editorial={editorial}
+                        getMenuItems={getMenuItems}
+                        hasAdminAccess={isAdmin}
+                        isContributor={isContributor}
+                        isSelected={selection.isSelected(item.id)}
+                        memberCounts={memberCounts}
+                        menuEnabled={selection.enabled}
+                        menuOnAction={stableRunPostAction}
+                        menuOnOpenChange={selection.getContextMenuOpenHandler(item.id)}
+                        metricsSettings={metricsSettings}
+                        paidMembersEnabled={paidMembersEnabled}
+                        post={item}
+                        presenceActive={showPresence ? presenceForResource(item.id) : undefined}
+                        resource={resource}
+                        showGiftLink={menuGiftLinkPostId === item.id}
+                        timezone={timezone}
+                        visitorCounts={visitorCounts}
+                        onSelectClick={selection.onRowClick}
+                        onSelectMouseDown={selection.onRowMouseDown}
+                      />
+                    ))}
+                  </PostListClock>
                 </ul>
                 {hasNextPage && (
                   <LoadMoreButton isLoading={isFetchingNextPage} onClick={fetchNextPage} />

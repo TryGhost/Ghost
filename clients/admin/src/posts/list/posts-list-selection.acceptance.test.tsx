@@ -3,6 +3,7 @@ import { userEvent } from 'vitest/browser';
 
 import {
   currentUserResponse,
+  fakeAdminStats,
   fakePosts,
   fakePostsListScreen,
   post,
@@ -42,20 +43,25 @@ async function renderList(options: object = {}) {
 describe('Posts list selection', () => {
   beforeEach(() => {
     fakePostsListScreen();
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
   });
 
-  it('selects a row on cmd-click without following its link', async () => {
-    await renderList();
+  it.each([false, true])(
+    'selects without following the link on cmd-click with admin7Design %s',
+    async (admin7Design) => {
+      await renderList({ labs: { admin7Design } });
 
-    await postsListScreen
-      .listItems()
-      .nth(1)
-      .click({ modifiers: ['Meta'] });
+      await postsListScreen
+        .listItems()
+        .nth(1)
+        .click({ modifiers: ['Meta'] });
 
-    await expect.poll(() => postsListScreen.selectedTitles()).toEqual(['Second post']);
-    // The row is a link; a modifier-click must not navigate to the editor.
-    expect(window.location.hash).toContain('/posts');
-  });
+      await expect.poll(() => postsListScreen.selectedTitles()).toEqual(['Second post']);
+      // The row is a link; a modifier-click must not navigate to the editor.
+      expect(window.location.hash).toContain('/posts');
+    },
+  );
 
   it('adds a second row rather than replacing the first', async () => {
     await renderList();
