@@ -182,6 +182,7 @@ describe('Media inliner service root', function () {
     const jobsService = sinon.createStubInstance(JobsService);
     registerJobHandlers({
       jobsService,
+      automations: { enterMembersIntoSegmentAutomations: sinon.stub().resolves() },
       gifts: { startFetch: sinon.stub().resolves() },
       automationAnalytics: { startFetch: sinon.stub().resolves() },
       newsletters: { startFetch: sinon.stub().resolves() },

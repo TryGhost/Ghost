@@ -535,6 +535,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
   assert(emailService.service, 'Email service should be initialized');
   registerJobHandlers({
     gifts: emailAnalytics.getGifts(),
+    automations: automationsService,
     automationAnalytics: emailAnalytics.getAutomations(),
     newsletters: emailAnalytics.getNewsletters(),
     jobsService,
@@ -641,6 +642,10 @@ async function initBackgroundServices({ config }) {
   // unrelated background service fails.
   // Each is scheduled in turn and isolated from the others.
   const jobsBeforeActivityPub = [
+    () =>
+      require('./server/services/automations').automationsService.scheduleSegmentEnteredChecks(
+        jobsService,
+      ),
     () => require('./server/services/gifts/jobs').scheduleGiftCleanupJob(jobsService),
     () => require('./server/services/gifts/jobs').scheduleGiftReminderJob(jobsService),
     () => require('./server/services/members/jobs').scheduleTokenCleanupJob(jobsService),

@@ -188,6 +188,81 @@ describe('automations API', function () {
 
   alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
+  alphabeticalDescribe('enterMembersIntoSegmentAutomations', function () {
+    it.each([
+      ['automations', createFakeLabs('automations')],
+      ['automationsSegments', createFakeLabs('automationsSegments')],
+    ])('does nothing if the %s flag is disabled', async function (_flag, labs) {
+      const getMemberIdsInSegment = vi.fn();
+      const api = createApi({ labs });
+
+      await api.enterMembersIntoSegmentAutomations(getMemberIdsInSegment);
+
+      expect(getMemberIdsInSegment).not.toHaveBeenCalled();
+    });
+
+    it('notifies about the members of each segment that has an active automation, in batches of 1000', async function () {
+      const findFirstActionRevisions = vi.fn().mockReturnValue([]);
+      const fetchAndLockMembers = vi.fn((_connection: unknown, memberIds: Iterable<string>) =>
+        [...memberIds].map((id) => ({ id, email: `${id}@example.com` })),
+      );
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers,
+          findActiveTriggerSegmentIds: () => ['segment-1', 'segment-2'],
+          findAutomationMemberEnrollments: () => [],
+          findFirstActionRevisions,
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+      });
+      const manyMemberIds = Array.from({ length: 1001 }, (_, index) => `member-${index}`);
+      const members = new Map([
+        ['segment-1', manyMemberIds],
+        ['segment-2', ['other-member']],
+      ]);
+
+      await api.enterMembersIntoSegmentAutomations(
+        async (segmentId) => members.get(segmentId) ?? [],
+      );
+
+      expect(fetchAndLockMembers.mock.calls.map(([, memberIds]) => memberIds)).toEqual([
+        manyMemberIds.slice(0, 1000),
+        manyMemberIds.slice(1000),
+        ['other-member'],
+      ]);
+      expect(findFirstActionRevisions.mock.calls.map(([, options]) => options)).toEqual([
+        { eventName: 'segment_entered', segmentId: 'segment-1' },
+        { eventName: 'segment_entered', segmentId: 'segment-1' },
+        { eventName: 'segment_entered', segmentId: 'segment-2' },
+      ]);
+    });
+
+    it('moves on to the next segment when one fails', async function () {
+      const fetchAndLockMembers = vi.fn(() => []);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          fetchAndLockMembers,
+          findActiveTriggerSegmentIds: () => ['broken', 'working'],
+          findAutomationMemberEnrollments: () => [],
+          findFirstActionRevisions: () => [],
+          insertRuns: noop,
+          insertRunSteps: noop,
+        }),
+      });
+
+      await api.enterMembersIntoSegmentAutomations(async (segmentId) => {
+        if (segmentId === 'broken') {
+          throw new Error('Segment filter is invalid');
+        }
+        return ['member'];
+      });
+
+      expect(fetchAndLockMembers).toHaveBeenCalledOnce();
+      expect(fetchAndLockMembers).toHaveBeenCalledWith(expect.anything(), ['member']);
+    });
+  });
+
   alphabeticalDescribe('fetchAndLockSteps', function () {
     it('handles a completely empty queue', async function () {
       const repository = createTestAutomationsRepository2({
