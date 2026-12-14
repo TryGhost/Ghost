@@ -613,7 +613,6 @@ Post = ghostBookshelf.Model.extend(
 
       const self = this;
       let title;
-      let i;
 
       // Variables to make the slug checking more readable
       const newTitle = this.get('title');
@@ -625,7 +624,6 @@ Post = ghostBookshelf.Model.extend(
       const publishedAt = this.get('published_at');
       const publishedAtHasChanged = this.hasDateChanged('published_at', { beforeWrite: true });
       const generatedFields = ['html', 'plaintext'];
-      let tagsToSave;
       const ops = [];
 
       // CASE: disallow published -> scheduled
@@ -712,33 +710,9 @@ Post = ghostBookshelf.Model.extend(
         }
       }
 
-      // CASE: detect lowercase/uppercase tag slugs
-      if (this.get('tags') !== undefined && this.get('tags') !== null) {
-        tagsToSave = [];
-
-        //  and deduplicate upper/lowercase tags
-        loopTags: for (const tag of this.get('tags')) {
-          if (!tag.id && !tag.tag_id && tag.slug) {
-            // Clean up the provided slugs before we do any matching with existing tags
-            tag.slug = await ghostBookshelf.Model.generateSlug(Tag, tag.slug, {
-              skipDuplicateChecks: true,
-            });
-          }
-
-          for (i = 0; i < tagsToSave.length; i = i + 1) {
-            if (
-              tagsToSave[i].name &&
-              tag.name &&
-              tagsToSave[i].name.toLocaleLowerCase() === tag.name.toLocaleLowerCase()
-            ) {
-              continue loopTags;
-            }
-          }
-
-          tagsToSave.push(tag);
-        }
-
-        this.set('tags', tagsToSave);
+      const tags = this.get('tags');
+      if (tags !== undefined && tags !== null) {
+        this.set('tags', await Post.tagsToSave(tags));
       }
 
       /**
@@ -1390,6 +1364,28 @@ Post = ghostBookshelf.Model.extend(
 
       _.merge(filteredData, extraData);
       return filteredData;
+    },
+
+    // The scope check and the save must match tags in the same order, with the same slugs.
+    async tagsToSave(tags) {
+      const saved = [];
+      for (const tag of tags) {
+        if (!tag.id && !tag.tag_id && tag.slug) {
+          tag.slug = await ghostBookshelf.Model.generateSlug(Tag, tag.slug, {
+            skipDuplicateChecks: true,
+          });
+        }
+        const repeated = saved.some(
+          (earlier) =>
+            earlier.name &&
+            tag.name &&
+            earlier.name.toLocaleLowerCase() === tag.name.toLocaleLowerCase(),
+        );
+        if (!repeated) {
+          saved.push(tag);
+        }
+      }
+      return saved;
     },
 
     // ## Model Data Functions
