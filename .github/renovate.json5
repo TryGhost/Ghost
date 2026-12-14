@@ -22,6 +22,11 @@
   branchConcurrentLimit: 20,
   // Keep manually-closed immortal/grouped PRs closed unless explicitly
   // reopened from the Dependency Dashboard.
+  // Side effect: with 'never', Renovate also turns automerge off for any PR
+  // whose branch and title match an earlier merged PR ("Disabled because a
+  // matching PR was automerged previously"). Recurring automerge groups have
+  // the same title every time, so their package rules set 'auto' to keep
+  // automerging.
   recreateWhen: 'never',
   // pnpm lockfile generation (`pnpm install --lockfile-only` across all 20
   // workspace projects — a ~47k-line, ~4300-entry lockfile) needs well over
@@ -447,9 +452,12 @@
 
     // Split the broad shared TryGhost group into smaller logical lanes so
     // failures in one area (e.g. email rendering) don't block unrelated
-    // internal package updates from merging.
+    // internal package updates from merging. Each lane recurs under the
+    // same title, so it sets recreateWhen: 'auto' to keep automerging (see
+    // the global recreateWhen).
     {
       groupName: 'TryGhost runtime packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/bookshelf-plugins',
         '@tryghost/database-info',
@@ -474,6 +482,7 @@
     },
     {
       groupName: 'TryGhost admin support packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/color-utils',
         '@tryghost/custom-fonts',
@@ -483,6 +492,7 @@
 
     {
       groupName: 'TryGhost content and email packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/config-url-helpers',
         '@tryghost/content-api',
@@ -497,6 +507,7 @@
     },
     {
       groupName: 'TryGhost test support packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/email-mock-receiver',
         '@tryghost/express-test',
@@ -586,10 +597,37 @@
     // Docker tag changes can alter runtime/service behavior even without a
     // manifest change. Keep those updates manual and visibly labelled; the
     // controlled digest rule immediately below remains automergeable.
+    // ghost/traffic-analytics is excluded: see its own rule below.
     {
       description: 'Require human review for Docker tag updates',
       matchDatasources: ['docker'],
+      matchPackageNames: ['!ghost/traffic-analytics'],
       matchUpdateTypes: ['major', 'minor', 'patch'],
+      automerge: false,
+      addLabels: ['needs:review'],
+    },
+
+    // We publish ghost/traffic-analytics, and Ghost's production image does
+    // not include it. Here it only backs `pnpm dev:analytics`
+    // and the CI analytics E2E lane, which runs on every PR that changes
+    // compose.dev.analytics.yaml, so that lane is the review. It releases
+    // several times a week, so take the newest soaked release once a week,
+    // on the same weekend schedule as the digest group below. Its majors
+    // stay manual and labelled, like every other Docker tag.
+    {
+      description: 'Weekly automerge for ghost/traffic-analytics minor and patch tag updates',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['ghost/traffic-analytics'],
+      matchUpdateTypes: ['minor', 'patch'],
+      schedule: ['* * * * 0,6'],
+      automerge: true,
+      automergeType: 'pr',
+    },
+    {
+      description: 'Require human review for ghost/traffic-analytics major tag updates',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['ghost/traffic-analytics'],
+      matchUpdateTypes: ['major'],
       automerge: false,
       addLabels: ['needs:review'],
     },
@@ -638,6 +676,8 @@
       schedule: ['* * * * 0,6'],
       automerge: true,
       automergeType: 'pr',
+      // The group recurs under the same title; see the global recreateWhen.
+      recreateWhen: 'auto',
     },
 
     // better-auth publishes several releases a week, so every soak-cleared
