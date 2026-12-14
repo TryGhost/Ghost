@@ -115,7 +115,7 @@ export async function fetchAutomationPerformanceStats(
       timezone: 'UTC',
       ...options,
     });
-    const parsed = z.array(performanceRowSchema).min(1).safeParse(rows);
+    const parsed = z.tuple([performanceRowSchema], performanceRowSchema).safeParse(rows);
     if (
       !parsed.success ||
       new Set(parsed.data.map((row) => row.date)).size !== parsed.data.length
@@ -123,21 +123,25 @@ export async function fetchAutomationPerformanceStats(
       logging.error('Unexpected response from the Tinybird automation performance stats pipe');
       return null;
     }
+    const toEntry = (row: z.infer<typeof performanceRowSchema>) => ({
+      date: row.date,
+      count: row.in_progress_run_count + row.completed_run_count + row.exited_early_run_count,
+    });
+    const [firstRow, ...otherRows] = parsed.data;
     const stats: AutomationPerformanceStats = {
       total_run_count: 0,
       in_progress_run_count: 0,
       completed_run_count: 0,
       exited_early_run_count: 0,
-      entries: [],
+      entries: [toEntry(firstRow), ...otherRows.map(toEntry)],
     };
     for (const row of parsed.data) {
-      const count =
-        row.in_progress_run_count + row.completed_run_count + row.exited_early_run_count;
-      stats.total_run_count += count;
       stats.in_progress_run_count += row.in_progress_run_count;
       stats.completed_run_count += row.completed_run_count;
       stats.exited_early_run_count += row.exited_early_run_count;
-      stats.entries.push({ date: row.date, count });
+    }
+    for (const { count } of stats.entries) {
+      stats.total_run_count += count;
     }
     if (!Number.isSafeInteger(stats.total_run_count)) {
       logging.error('Automation entry total exceeds the supported integer range');
@@ -181,12 +185,12 @@ export function isValidRunPage(
   const expectedSign = options.direction === 'asc' ? -1 : 1;
   const uniqueIds = new Set(rows.map((row) => row.id)).size === rows.length;
   const matchesFilter = !options.status || rows.every((row) => row.status === options.status);
-  const continuesCursor =
-    !options.after || rows.length === 0 || compareRuns(options.after, rows[0]) === expectedSign;
-  const inOrder = rows.every(
-    (row, index) => index === 0 || compareRuns(rows[index - 1], row) === expectedSign,
-  );
-  return uniqueIds && matchesFilter && continuesCursor && inOrder;
+  const positions: AutomationRunPosition[] = [...(options.after ? [options.after] : []), ...rows];
+  const inOrder = positions.every((position, index) => {
+    const next = positions[index + 1];
+    return !next || compareRuns(position, next) === expectedSign;
+  });
+  return uniqueIds && matchesFilter && inOrder;
 }
 
 export async function fetchAutomationRuns(

@@ -16,7 +16,7 @@ import requestExternal from '../../lib/request-external';
 import { create as createTinybirdClient } from '../stats/utils/tinybird';
 // @ts-expect-error This module lacks type definitions.
 import TinybirdServiceWrapper from '../tinybird';
-import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
+import { parseEntryStatsOptions } from './automation-entry-stats';
 import {
   browseMemberSearch,
   normalizeMemberSearch,
@@ -29,7 +29,6 @@ import { createDatabaseAutomationsRepository } from './database-automations-repo
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
 import {
   EMPTY_AUTOMATION_STATS,
-  fetchAutomationPerformanceStats,
   fetchAutomationRuns,
   fetchAutomationStats,
 } from './tinybird-automation-stats';
@@ -43,8 +42,6 @@ const messages = {
   invalidRunOrder: 'Automation run order must be one of: created_at desc, created_at asc.',
   invalidRunStatus: 'Automation run status must be one of: in_progress, completed, exited_early.',
   tinybirdRunsFailed: 'Could not load Tinybird automation runs.',
-  tinybirdEntriesOutsideRange: 'Tinybird returned entries outside the requested range.',
-  tinybirdPerformanceStatsFailed: 'Could not load Tinybird automation performance stats.',
 
   automationNotFound: 'Automation not found.',
   runNotFound: 'Automation run not found.',
@@ -73,6 +70,7 @@ const repository = createDatabaseAutomationsRepository({
 const automationsApi2 = createAutomationsApi2({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getTinybirdClient,
   labs,
   repository: createDatabaseAutomationsRepository2({
     knex,
@@ -138,48 +136,7 @@ export async function read(automationId: string) {
   return automation;
 }
 
-export async function readPerformanceStats(automationId: string, options: unknown = {}) {
-  const exists = await repository.exists(automationId);
-  if (!exists) {
-    throw new errors.NotFoundError({ message: tpl(messages.automationNotFound) });
-  }
-
-  const client = getTinybirdClient();
-  if (!client) {
-    throw new errors.InternalServerError({
-      message: tpl(messages.tinybirdPerformanceStatsFailed),
-    });
-  }
-  const { timezone, window: requestedWindow } = parseEntryStatsOptions(options);
-  const stats = await fetchAutomationPerformanceStats(client, automationId, {
-    timezone,
-    ...(requestedWindow
-      ? { dateFrom: requestedWindow.date_from, dateTo: requestedWindow.date_to }
-      : {}),
-  });
-  if (stats === null) {
-    throw new errors.InternalServerError({
-      message: tpl(messages.tinybirdPerformanceStatsFailed),
-    });
-  }
-  const returnedWindow = getEntryStatsWindow(stats.entries, timezone);
-  const entryWindow = requestedWindow
-    ? { ...requestedWindow, bucket: returnedWindow.bucket }
-    : returnedWindow;
-  if (
-    stats.entries.some(({ date }) => {
-      const day = entryDate(date, timezone);
-      return day < entryWindow.date_from || day >= entryWindow.date_to;
-    })
-  ) {
-    throw new errors.InternalServerError({ message: tpl(messages.tinybirdEntriesOutsideRange) });
-  }
-  return {
-    automation_id: automationId,
-    ...stats,
-    entry_window: entryWindow,
-  };
-}
+export const readPerformanceStats = automationsApi2.readPerformanceStats.bind(automationsApi2);
 
 export async function browseRuns(automationId: string, options: Record<string, unknown> = {}) {
   const { status, order, cursor } = options;
@@ -223,10 +180,7 @@ export async function browseRuns(automationId: string, options: Record<string, u
           preserveEndDate: !query && options.date_to === undefined,
         });
   const scope = continuation?.scope ?? requestedScope;
-  const exists = await repository.exists(automationId);
-  if (!exists) {
-    throw new errors.NotFoundError({ message: tpl(messages.automationNotFound) });
-  }
+  await automationsApi2.assertAutomationExists(automationId);
   const client = getTinybirdClient();
   if (!client) {
     throw new errors.InternalServerError({ message: tpl(messages.tinybirdRunsFailed) });
@@ -264,10 +218,7 @@ export async function browseRuns(automationId: string, options: Record<string, u
 }
 
 export async function readRunHistory(automationId: string, runId: string) {
-  const exists = await repository.exists(automationId);
-  if (!exists) {
-    throw new errors.NotFoundError({ message: tpl(messages.automationNotFound) });
-  }
+  await automationsApi2.assertAutomationExists(automationId);
   const history = await repository.getRunHistory(automationId, runId);
   if (!history) {
     throw new errors.NotFoundError({ message: tpl(messages.runNotFound) });

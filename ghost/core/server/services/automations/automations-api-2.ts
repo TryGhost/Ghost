@@ -5,6 +5,7 @@ import ObjectId from 'bson-objectid';
 import { randomUUID } from 'node:crypto';
 import type { ReadonlyDeep } from 'type-fest';
 import { AutoFillingMap } from '#support/collections';
+import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationStepToRun } from './automations-repository';
 import type {
@@ -21,6 +22,7 @@ import type {
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
+import { fetchAutomationPerformanceStats, type TinybirdClient } from './tinybird-automation-stats';
 import type { AutomationTriggerRule } from './trigger-rules';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
@@ -29,6 +31,12 @@ type Labs = {
 };
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
+
+const messages = {
+  automationNotFound: 'Automation not found.',
+  tinybirdEntriesOutsideRange: 'Tinybird returned entries outside the requested range.',
+  tinybirdPerformanceStatsFailed: 'Could not load Tinybird automation performance stats.',
+};
 
 const hashEnrollment = (
   enrollment: Readonly<Pick<RunToInsert, 'automation_id' | 'member_id'>>,
@@ -44,14 +52,25 @@ const hashEnrollment = (
 export const createAutomationsApi2 = <RepositoryTransaction>({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getTinybirdClient,
   labs,
   repository,
 }: Readonly<{
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
+  getTinybirdClient: () => TinybirdClient | null;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
 }>) => {
+  const assertAutomationExists = async (automationId: string): Promise<void> => {
+    const exists = await repository.withConnection((connection) =>
+      repository.automationExists(connection, automationId),
+    );
+    if (!exists) {
+      throw new errors.NotFoundError({ message: messages.automationNotFound });
+    }
+  };
+
   const getRulesByAutomation = async (
     trx: RepositoryTransaction,
     steps: ReadonlyArray<ClaimedStep>,
@@ -94,6 +113,8 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
+    assertAutomationExists,
+
     deferStep: async (
       step: LockedRunStep & { step_attempts: number },
       readyAt: Readonly<Date>,
@@ -400,6 +421,46 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       if (didEnroll) {
         requestPoll();
       }
+    },
+
+    readPerformanceStats: async (automationId: string, options: unknown = {}) => {
+      await assertAutomationExists(automationId);
+
+      const client = getTinybirdClient();
+      if (!client) {
+        throw new errors.InternalServerError({
+          message: messages.tinybirdPerformanceStatsFailed,
+        });
+      }
+      const { timezone, window: requestedWindow } = parseEntryStatsOptions(options);
+      const stats = await fetchAutomationPerformanceStats(client, automationId, {
+        timezone,
+        ...(requestedWindow
+          ? { dateFrom: requestedWindow.date_from, dateTo: requestedWindow.date_to }
+          : {}),
+      });
+      if (stats === null) {
+        throw new errors.InternalServerError({
+          message: messages.tinybirdPerformanceStatsFailed,
+        });
+      }
+      const returnedWindow = getEntryStatsWindow(stats.entries, timezone);
+      const entryWindow = requestedWindow
+        ? { ...requestedWindow, bucket: returnedWindow.bucket }
+        : returnedWindow;
+      if (
+        stats.entries.some(({ date }) => {
+          const day = entryDate(date, timezone);
+          return day < entryWindow.date_from || day >= entryWindow.date_to;
+        })
+      ) {
+        throw new errors.InternalServerError({ message: messages.tinybirdEntriesOutsideRange });
+      }
+      return {
+        automation_id: automationId,
+        ...stats,
+        entry_window: entryWindow,
+      };
     },
 
     recordEmailSent: async ({

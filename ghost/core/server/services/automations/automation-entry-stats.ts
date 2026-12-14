@@ -9,9 +9,11 @@ export type EntryStatsWindow = {
   timezone: string;
 };
 
+type EntryStatsEntry = { date: string; count: number };
+
 export type EntryStatsData = {
   total_run_count: number;
-  entries: { date: string; count: number }[];
+  entries: [EntryStatsEntry, ...EntryStatsEntry[]];
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -94,10 +96,12 @@ export function getEntryStatsWindow(
   entries: EntryStatsData['entries'],
   timezone = 'UTC',
 ): EntryStatsWindow {
+  const [first, ...rest] = entries;
+  const last = rest.at(-1) ?? first;
   return {
-    date_from: entryDate(entries[0].date, timezone),
-    date_to: nextDate(entryDate(entries[entries.length - 1].date, timezone)),
-    bucket: entries[0].date.includes('T') ? 'hour' : 'day',
+    date_from: entryDate(first.date, timezone),
+    date_to: nextDate(entryDate(last.date, timezone)),
+    bucket: first.date.includes('T') ? 'hour' : 'day',
     timezone,
   };
 }

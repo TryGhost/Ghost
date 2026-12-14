@@ -234,6 +234,23 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('automationExists', function () {
+    it('finds automations of any status', async function () {
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const automation = createAutomation();
+      const archived = { ...createAutomation(), status: 'archived' };
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      await trx('automations').insert([automation, archived]);
+
+      expect(await repository.automationExists(trx, automation.id)).toBe(true);
+      expect(await repository.automationExists(trx, archived.id)).toBe(true);
+      expect(await repository.automationExists(trx, ObjectId().toHexString())).toBe(false);
+    });
+  });
+
   alphabeticalDescribe('fetchAndLockMembers', function () {
     let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
     let automationId: string;

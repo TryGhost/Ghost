@@ -127,6 +127,8 @@ type NextActionRevisionRow = {
  * NOTE: `AutomationsRepository2` will soon subsume `AutomationsRepository`. See NY-1704.
  */
 export type AutomationsRepository2<Connection> = {
+  automationExists: (connection: Connection, automationId: string) => Promisable<boolean>;
+
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 

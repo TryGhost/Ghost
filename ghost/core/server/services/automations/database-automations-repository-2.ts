@@ -211,6 +211,10 @@ export const createDatabaseAutomationsRepository2 = ({
   knex: Knex;
 }>) => {
   return {
+    async automationExists(connection, automationId) {
+      return !!(await connection('automations').where({ id: automationId }).first('id'));
+    },
+
     async clearLabelReferences(connection, labelId) {
       await connection('automation_trigger_rules')
         .where('label_id', labelId)

@@ -20,6 +20,7 @@ export const createTestAutomationsRepository2 = (
     withConnection: (fn) => fn(fakeConnection),
     withTransaction: (fn) => fn(fakeConnection),
     ...errorIfCalled([
+      'automationExists',
       'clearLabelReferences',
       'deleteTriggerRules',
       'fetchAndLockMembers',

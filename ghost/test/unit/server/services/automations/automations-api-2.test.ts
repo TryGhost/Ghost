@@ -1,6 +1,9 @@
+import errors from '@tryghost/errors';
+import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
 import { noop } from 'lodash';
+import { onTestFinished } from 'vitest';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type {
   AutomationsRepository2,
@@ -35,6 +38,9 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
+      getTinybirdClient: () => {
+        throw new Error('getTinybirdClient should not be called');
+      },
       labs: createFakeLabs(true),
       repository: createTestAutomationsRepository2(),
       ...overrides,
@@ -96,6 +102,21 @@ describe('automations API', function () {
       const expected = actual.toSorted();
 
       expect(actual).toEqual(expected);
+    });
+  });
+
+  alphabeticalDescribe('assertAutomationExists', function () {
+    it.each([true, false])('checks automation %s', async function (exists) {
+      const automationExists = vi.fn<Repository['automationExists']>(() => exists);
+      const repository = createTestAutomationsRepository2({ automationExists });
+      const result = createApi({ repository }).assertAutomationExists('automation-id');
+
+      if (exists) {
+        await expect(result).resolves.toBeUndefined();
+      } else {
+        await expect(result).rejects.toBeInstanceOf(errors.NotFoundError);
+      }
+      expect(automationExists).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'automation-id');
     });
   });
 
@@ -968,6 +989,119 @@ describe('automations API', function () {
       await expect(api.notify(event)).rejects.toBe(failure);
 
       expect(domainEvents.dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  alphabeticalDescribe('readPerformanceStats', function () {
+    const automationId = ObjectId().toHexString();
+    const row = (date: string, inProgress: number) => ({
+      date,
+      in_progress_run_count: inProgress,
+      completed_run_count: 1,
+      exited_early_run_count: 0,
+      invalid_run_count: 0,
+    });
+    const createStatsApi = (rows: unknown) => {
+      const fetch = vi.fn(async () => rows);
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationExists: () => true }),
+        getTinybirdClient: () => ({ fetch }),
+      });
+      return { api, fetch };
+    };
+
+    it('rejects a missing automation before reading options or Tinybird', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationExists: () => false }),
+      });
+
+      await expect(
+        api.readPerformanceStats(automationId, { timezone: 'Not/A_Zone' }),
+      ).rejects.toBeInstanceOf(errors.NotFoundError);
+    });
+
+    it('fails when Tinybird is unavailable', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({ automationExists: () => true }),
+        getTinybirdClient: () => null,
+      });
+
+      await expect(
+        api.readPerformanceStats(automationId, { timezone: 'Not/A_Zone' }),
+      ).rejects.toBeInstanceOf(errors.InternalServerError);
+    });
+
+    it('returns the requested window in the requested timezone', async function () {
+      const { api, fetch } = createStatsApi([
+        row('2026-01-01T05:00:00Z', 2),
+        row('2026-01-02T03:00:00Z', 0),
+      ]);
+
+      await expect(
+        api.readPerformanceStats(automationId, {
+          date_from: '2026-01-01',
+          date_to: '2026-01-01',
+          timezone: 'America/New_York',
+        }),
+      ).resolves.toEqual({
+        automation_id: automationId,
+        total_run_count: 4,
+        in_progress_run_count: 2,
+        completed_run_count: 2,
+        exited_early_run_count: 0,
+        entries: [
+          { date: '2026-01-01T05:00:00Z', count: 3 },
+          { date: '2026-01-02T03:00:00Z', count: 1 },
+        ],
+        entry_window: {
+          date_from: '2026-01-01',
+          date_to: '2026-01-02',
+          bucket: 'hour',
+          timezone: 'America/New_York',
+        },
+      });
+      expect(fetch).toHaveBeenCalledExactlyOnceWith('api_automation_performance_stats', {
+        version: '',
+        automationId,
+        timezone: 'America/New_York',
+        dateFrom: '2026-01-01',
+        dateTo: '2026-01-02',
+      });
+    });
+
+    it('returns the window Tinybird covered when none was requested', async function () {
+      const { api } = createStatsApi([row('2026-01-01', 0), row('2026-01-03', 0)]);
+
+      await expect(api.readPerformanceStats(automationId)).resolves.toMatchObject({
+        entry_window: {
+          date_from: '2026-01-01',
+          date_to: '2026-01-04',
+          bucket: 'day',
+          timezone: 'UTC',
+        },
+      });
+    });
+
+    it('rejects entries outside the requested window', async function () {
+      const { api } = createStatsApi([row('2026-01-02T06:00:00Z', 0)]);
+
+      await expect(
+        api.readPerformanceStats(automationId, {
+          date_from: '2026-01-01',
+          date_to: '2026-01-01',
+          timezone: 'America/New_York',
+        }),
+      ).rejects.toBeInstanceOf(errors.InternalServerError);
+    });
+
+    it('fails when Tinybird returns an invalid response', async function () {
+      const logError = vi.spyOn(logging, 'error').mockImplementation(noop);
+      onTestFinished(() => logError.mockRestore());
+      const { api } = createStatsApi([]);
+
+      await expect(api.readPerformanceStats(automationId)).rejects.toBeInstanceOf(
+        errors.InternalServerError,
+      );
     });
   });
 
