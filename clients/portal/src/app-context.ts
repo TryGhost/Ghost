@@ -2,7 +2,7 @@ import React from 'react';
 import type { Member } from './types/member';
 import type { Newsletter } from './types/site';
 
-type PortalContext = {
+export type PortalContext = {
   site: {
     title?: string;
     url?: string;
@@ -22,14 +22,14 @@ type PortalContext = {
     newsletters?: unknown[];
     email_suppression?: Exclude<Member['email_suppression'], undefined>;
   } | null;
-  offers: unknown[];
+  offers?: unknown[];
   action: string;
-  actionErrorMessage: string | null;
-  lastPage: string | null;
+  actionErrorMessage?: string | null;
+  lastPage?: string | null;
   brandColor: string;
   pageData?: (Record<string, unknown> & { direct?: boolean }) | null | undefined;
   doAction: (action: string, data?: unknown) => unknown;
-  dir: string;
+  dir?: string;
   showPopup?: boolean;
   notification?: object | null;
   scrollbarWidth?: number;

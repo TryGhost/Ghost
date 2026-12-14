@@ -38,7 +38,7 @@ type PreferenceUpdate = Partial<Record<PreferenceKey, boolean>> & { successMessa
 type UpdateNewsletters = (data: PreferenceUpdate) => Promise<typeof member>;
 type DoAction = (
   action: string,
-  data: PreferenceUpdate,
+  data?: unknown,
 ) => Promise<{ action: string; member?: typeof member } | undefined>;
 
 const setup = ({
@@ -110,13 +110,17 @@ describe('Unsubscribe Page', () => {
     async (toggleTestId, linkParams, updateKey, field, successMessage) => {
       let saveSucceeds = false;
       const doAction = vi.fn<DoAction>(async (action, data) => {
-        if (action !== 'updateNewsletterPreference') {
+        if (action !== 'updateNewsletterPreference' || typeof data !== 'object' || data === null) {
           return undefined;
+        }
+        const enabled: unknown = Reflect.get(data, updateKey);
+        if (typeof enabled !== 'boolean') {
+          throw new TypeError('Expected a boolean newsletter preference');
         }
         return saveSucceeds
           ? {
               action: 'updateNewsletterPref:success',
-              member: { ...member, [field]: data[updateKey] },
+              member: { ...member, [field]: enabled },
             }
           : { action: 'updateNewsletterPref:failed' };
       });
