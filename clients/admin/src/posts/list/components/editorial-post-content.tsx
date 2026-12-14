@@ -60,17 +60,15 @@ export function EditorialPostContent({
         )}
         gap="none"
       >
+        {/* Align each column to the title's first baseline, even when it wraps. */}
         <Grid
           align="baseline"
-          className={cn(
-            'min-w-0 @max-[660px]:contents @[660px]:col-start-1 @[660px]:row-start-1 @[660px]:grid-cols-[var(--date)_minmax(0,1fr)] @[660px]:gap-x-[inherit]',
-            live ? '@[660px]:col-end-3' : '@[660px]:col-end-4',
-          )}
+          className="min-w-0 @max-[660px]:contents @[660px]:col-span-3 @[660px]:row-start-1 @[660px]:grid-cols-subgrid @[660px]:gap-x-[inherit]"
           gap="none"
         >
           <Inline
             align="start"
-            className="text-[11px] leading-4 font-[510] tracking-wide text-muted-foreground uppercase @max-[660px]:-mb-1.5 @[660px]:flex-col @[660px]:gap-1"
+            className="text-[11px] leading-4 font-[510] tracking-wide text-muted-foreground uppercase @max-[660px]:-mb-1.5 @[660px]:flex-col @[660px]:gap-2"
             gap="sm"
             wrap
           >
@@ -85,7 +83,10 @@ export function EditorialPostContent({
             </span>
             <PostListDate post={post} timezone={timezone} />
           </Inline>
-          <Stack className="min-w-0 gap-1.5" gap="none">
+          <Stack
+            className={cn('min-w-0 gap-1.5 @[660px]:gap-[5px]', !live && '@[660px]:col-span-2')}
+            gap="none"
+          >
             <Inline align="baseline" gap="sm">
               {post.featured && (
                 <LucideIcon.Star
@@ -94,7 +95,7 @@ export function EditorialPostContent({
                   data-testid="post-featured"
                 />
               )}
-              <h3 className="min-w-0 text-[17px] leading-[1.16] font-medium tracking-[-0.025em] text-pretty [overflow-wrap:anywhere] @[620px]:text-[18px]">
+              <h3 className="min-w-0 text-[17px] leading-[1.3] font-medium tracking-[-0.025em] text-pretty [overflow-wrap:anywhere] @[620px]:text-[18px]">
                 {title}
               </h3>
               {presence}
@@ -132,6 +133,11 @@ export function EditorialPostContent({
               </Inline>
             )}
           </Stack>
+          {live && (
+            <div className="min-w-0 empty:hidden @max-[660px]:col-span-full @[660px]:-my-2 @[660px]:mr-2 @[840px]:mr-3 @[1020px]:mr-4">
+              {metrics}
+            </div>
+          )}
         </Grid>
         {post.feature_image && (
           <img
@@ -140,11 +146,6 @@ export function EditorialPostContent({
             loading="lazy"
             src={post.feature_image}
           />
-        )}
-        {live && (
-          <div className="min-w-0 empty:hidden @max-[660px]:col-span-full @[660px]:col-start-3 @[660px]:row-start-1 @[660px]:mr-2 @[840px]:mr-3 @[1020px]:mr-4">
-            {metrics}
-          </div>
         )}
       </Grid>
     </div>

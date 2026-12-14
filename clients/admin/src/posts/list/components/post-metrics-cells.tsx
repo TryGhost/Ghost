@@ -162,7 +162,7 @@ export function PostMetricsCells({
               gap="none"
             >
               {group.map((column) => (
-                <Stack key={column.key} align="end" className="min-w-0" gap="xs">
+                <Stack key={column.key} align="end" className="min-w-0 @[660px]:gap-1.5" gap="xs">
                   <span className="max-w-full truncate text-[14px] leading-[22px] font-normal tracking-[-0.015em] text-foreground tabular-nums">
                     {metricValue(column, post, visitorCounts, memberCounts)}
                   </span>

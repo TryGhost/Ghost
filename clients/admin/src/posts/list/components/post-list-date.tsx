@@ -32,7 +32,7 @@ export function PostListDate({ post, timezone }: { post: PostListItem; timezone?
     : formatPostListDate(date, { timezone, now });
   return (
     <time
-      className="relative z-10 text-[11px] leading-4 font-medium tracking-wide text-foreground/60 uppercase tabular-nums"
+      className="relative z-10 text-[11px] leading-4 font-medium tracking-wide uppercase tabular-nums"
       dateTime={date}
       title={
         scheduled
