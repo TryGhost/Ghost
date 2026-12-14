@@ -88,14 +88,6 @@ describe('image inline source-map pruning', () => {
     assert.equal(await fs.readFile(original, 'utf8'), source);
   });
 
-  it('leaves maps intact for the archive profile', async (t) => {
-    const rel = `${packagePath}/inline.js`;
-    const source = `${code}${lineMap}\n`;
-    const root = await fixture(t, { [rel]: source });
-    assert.deepEqual((await prune(root, { profile: 'archive' })).inlineSourceMaps, {});
-    assert.equal(await fs.readFile(path.join(root, rel), 'utf8'), source);
-  });
-
   it('includes savings in the CLI image report JSON', async (t) => {
     const root = await fixture(t, { [`${packagePath}/inline.js`]: `${code}${lineMap}\n` });
     const reportPath = path.join(root, 'report.json');
@@ -133,9 +125,6 @@ describe('image prebuild pruning', () => {
       [`${prebuilds}/${otherForeign}`]: 'musl',
       [`${packagePath}/prebuilds/${foreign}`]: 'other package',
     });
-
-    const archive = await prune(root, { profile: 'archive' });
-    assert.equal(archive.removed, 0);
 
     const image = await prune(root, { profile: 'image' });
     assert.deepEqual(image.byRule.prebuilds, { files: 2, bytes: 11 });

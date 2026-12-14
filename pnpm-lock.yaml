@@ -889,7 +889,7 @@ overrides:
 
 packageExtensionsChecksum: sha256-h9eufKYdslI6Lxd6DwFqug0p3U5//HfmznOeZBlWAbI=
 
-pnpmfileChecksum: sha256-AwKRiqAiiyw7mhu7r5HOhmmr0OlIegIp2REd/wgTGuM=
+pnpmfileChecksum: sha256-s7aTeHyeGHgqpemfWTIH+SdGuNM0/iiuSUR/YLPcvEw=
 
 patchedDependencies:
   '@elastic/elasticsearch@8.19.2': 725142a9606e50dff3ed4c17fb9256d5457c7c75ce262898b87ef0ffff14dcc2

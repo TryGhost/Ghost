@@ -77,8 +77,9 @@ Framework packages differ from `packages/` in these ways:
   default exports in source.
 
 A package exists only because the mechanisms need one: Node's `imports` targets
-must stay inside Ghost's own package or name a package, and the release ships
-Ghost's production workspace dependencies as component tarballs. Do not add
+must stay inside Ghost's own package or name a package, and the production
+image's `pnpm deploy` installs Ghost's production workspace dependencies as
+packages. Do not add
 package surface beyond that.
 
 ## Checks
@@ -163,5 +164,5 @@ pnpm lint
 ```
 
 When exports or runtime files change, also verify Ghost's consumers through
-`#support/*` and `#foundation/*` in source mode and as compiled code, and check the `pnpm archive`
-release, as the [golden path](../packages/README.md#verification) describes.
+`#support/*` and `#foundation/*` in source mode and as compiled code, and check the production image
+build, as the [golden path](../packages/README.md#verification) describes.

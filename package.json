@@ -7,7 +7,6 @@
   "author": "Ghost Foundation",
   "repository": "https://github.com/TryGhost/Ghost",
   "scripts": {
-    "archive": "pnpm nx run ghost:archive",
     "build": "pnpm nx run-many -t build",
     "dev": "nx run ghost-monorepo:dev:host",
     "dev:docker": "export pnpm_config_enable_global_virtual_store=false GHOST_DEV_LISTEN=0.0.0.0 && pnpm install && pnpm nx run ghost-monorepo:docker:dev",

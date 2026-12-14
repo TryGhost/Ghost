@@ -203,14 +203,6 @@ jobs:
               - 'tools/scripts/lib/**'
               - 'tools/scripts/test/check-contracts.test.ts'
               - '.github/workflows/ci.yml'
-            # packages/ and contracts/ hold workspaces in Ghost's production
-            # closure that core leaves out; with core, job_pack's inputs.
-            pack:
-              - 'packages/**'
-              - 'contracts/**'
-              - '!**/test/**'
-              - '!**/*.md'
-              - '!**/*.mdx'
             core:
               - *shared
               - '!.github/CODEOWNERS'
@@ -492,7 +484,6 @@ jobs:
       changed_service_inventory: ${{ steps.changed.outputs.service-inventory }}
       changed_package_standards: ${{ steps.changed.outputs.package-standards }}
       changed_contract_standards: ${{ steps.changed.outputs.contract-standards }}
-      changed_pack: ${{ steps.changed.outputs.pack }}
       changed_tb_cli: ${{ steps.changed.outputs.tb-cli }}
       # Single gate for the build lane, which builds and boots the images. True
       # for tags, or when a changed file could affect a running Ghost instance
@@ -1824,25 +1815,6 @@ jobs:
           fi
           pnpm nx run @tryghost/admin:build
 
-      # The built admin and embed renderer are packed into the Ghost-CLI archive
-      # by job_pack. job_docker builds its own identical copy in the image.
-      # Ship them as a tarball to preserve file modes and speed transfer.
-      #
-      # --exclude '*.map': ghost's `files` field strips sourcemaps from the
-      # Ghost-CLI archive (!core/built/**/*.map) anyway. Shipping builds
-      # (IS_SHIPPING) upload the React Admin maps to Sentry in
-      # job_upload_sourcemaps.
-      - name: Pack admin build
-        run: tar --exclude='*.map' -czf admin-build.tar.gz -C ghost/core/built admin embed-renderer
-
-      - name: Upload admin build artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: admin-build
-          path: admin-build.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-
       - name: Upload admin artifact for CD
         id: upload-admin
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1909,96 +1881,6 @@ jobs:
           fi
           node tools/scripts/build/upload-sentry-sourcemaps.ts --release "ghost@${VERSION}" clients/admin/dist
 
-  job_pack:
-    name: Build Ghost-CLI archive
-    needs: [job_setup, job_build_admin]
-    # The tag release jobs read the archive.
-    # It also builds when the closure's other workspaces change (the pack filter).
-    if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true' || needs.job_setup.outputs.changed_pack == 'true')
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Themes (content/themes/casper|source) are submodules packed into the
-          # archive — without them the tarball ships empty theme dirs.
-          submodules: true
-
-      - uses: ./.github/actions/setup-node-pnpm
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          trust-lockfile: 'true'
-          # pack only needs ghost and its dependency subgraph (dev deps included, to
-          # build the prod closure below) — not the whole monorepo.
-          install-args: --filter ghost...
-          store-cache: 'false'
-
-      - name: Verify tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/v')
-        working-directory: ghost
-        run: |
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match package.json version ${PKG_VERSION}"
-            exit 1
-          fi
-
-      - name: Build production closure and server
-        # pack.mts's `pnpm pack` only tars existing build/ output; it does not build.
-        # Build ghost's prod workspace closure (kg-*/adapters; i18n has no build
-        # script) + ghost's own server output first. nx-free recursive filters.
-        run: |
-          pnpm --filter-prod "ghost^..." -r run build
-          pnpm --filter ghost run build:tsc
-          pnpm --filter ghost run build:assets
-
-      - name: Download admin build
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: admin-build
-
-      - name: Extract admin build
-        # The archive includes core/built/admin and core/built/embed-renderer via
-        # ghost's files allowlist.
-        run: |
-          mkdir -p ghost/core/built
-          tar -xzf admin-build.tar.gz -C ghost/core/built
-
-      - name: Build standalone distribution
-        # Invoke the pack script directly (not `nx run ghost:archive`, whose
-        # dependsOn would rebuild admin/tsc/assets we already have).
-        run: pnpm --filter ghost run archive
-
-      # pack.mts emits the same tree in two layouts. The prefix-free tarball is
-      # the release asset; the -npm one carries the package/ prefix npm and
-      # today's Ghost-CLI need, and goes away with the npm publish in 7.0.
-      - name: Upload release tarball
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghost-release-tarball
-          path: |
-            ghost/ghost-*.tgz
-            !ghost/ghost-*-npm.tgz
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload npm tarball
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghost-npm-tarball
-          path: ghost/ghost-*-npm.tgz
-          retention-days: 7
-          if-no-files-found: error
-
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
-        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          status: ${{ job.status }}
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-
   job_docker:
     name: Build Docker Images
     # Builds admin and the public apps itself (Dockerfile admin-build and
@@ -2021,6 +1903,16 @@ jobs:
           persist-credentials: false
           # The deploy stage packs content/themes/casper|source (submodules).
           submodules: true
+
+      - name: Verify tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          PKG_VERSION=$(jq -r .version ghost/package.json)
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$PKG_VERSION" != "$TAG_VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} doesn't match package.json version ${PKG_VERSION}"
+            exit 1
+          fi
 
       - name: Determine build version
         # Baked into the images as GHOST_BUILD_VERSION (server-reported version).
@@ -2292,7 +2184,7 @@ jobs:
       #
       # On tag runs every e2e step below is continue-on-error: this job gates the
       # release lane, so an e2e-lane failure must
-      # not strand a half-published release (GHCR images pushed, npm not) — and
+      # not strand a half-published release (GHCR images pushed, no GitHub release) — and
       # release.js --skip-checks can bypass a red e2e lane pre-tag but has no
       # override inside this run. The e2e tests on the tag run still fail visibly
       # if the image is missing or broken.
@@ -2525,8 +2417,8 @@ jobs:
     # runs the same build (Dockerfile public-apps-build), and nothing waits on this
     # job's output. Intentionally has no
     # `id-token: write` — PR-controlled code (nx build) must never execute in a job
-    # that can mint an npm OIDC token; the publish flows (publish_ghost here, and
-    # publish-packages.yml) hold the privileged path.
+    # that can mint an npm OIDC token; the publish flows (publish_continuous here,
+    # and publish-packages.yml) hold the privileged path.
     if: needs.job_setup.outputs.run_e2e == 'true' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
@@ -2637,7 +2529,6 @@ jobs:
         job_stripe_fixtures,
         job_i18n,
         job_build_admin,
-        job_pack,
         job_docker,
         job_typecheck,
         job_unit-tests,
@@ -3056,57 +2947,18 @@ jobs:
               "ref": "${{ github.sha }}"
             }
 
-  # --------------------------------------------------------------------------- #
-  # Publish Ghost npm package — runs on version tags only (OIDC, no stored token)
-  # --------------------------------------------------------------------------- #
-  publish_ghost:
-    needs: [job_pack]
-    name: Publish Ghost to npm
-    runs-on: ubuntu-latest
-    if: |
-      startsWith(github.ref, 'refs/tags/v')
-      && github.repository == 'TryGhost/Ghost'
-    environment: npm-release
-    permissions:
-      id-token: write
-    steps:
-      - name: Download npm tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghost-npm-tarball
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          package-manager-cache: false
-
-      # TODO: Remove once Node v24 ships with npm >= 11
-      - name: Install npm v11 (required for OIDC publishing)
-        run: npm install -g npm@11
-
-      - name: Verify tarball contents
-        run: tar -xOf ghost-*-npm.tgz package/package.json | jq -e '.packageManager' >/dev/null
-
-      # --provenance is explicit so a publish without an attestation fails the
-      # job instead of warning. Safe with no repo checkout: the SLSA statement
-      # is built from the GITHUB_* env vars plus the tarball digest, and the
-      # subject comes from the packed manifest — nothing reads a working tree.
-      - name: Publish to npm
-        run: npm publish ghost-*-npm.tgz --access public --provenance
-
-  # NOTE: Publishing the other workspace packages (koenig/*, packages/*, contracts/*, ...) is
+  # NOTE: Publishing the workspace packages (koenig/*, packages/*, contracts/*, ...) is
   # NOT a job here. The release tag triggers publish-packages.yml directly, in
   # parallel with this workflow — npm trusted publishing validates the
   # entry-point workflow, so that publish must be its own entry point rather than
   # a job reached from ci.yml. See .github/workflows/publish-packages.yml.
 
   # --------------------------------------------------------------------------- #
-  # Trigger docker-library-ghost auto-update — runs after the npm package is
-  # published so the Docker library picks up the new release.
+  # Trigger docker-library-ghost auto-update — runs after the images build, so
+  # the Docker library picks up the new release, which it builds from source.
   # --------------------------------------------------------------------------- #
   trigger_docker_library_update:
-    needs: [publish_ghost]
+    needs: [job_docker]
     name: Trigger docker-library-ghost update
     runs-on: ubuntu-slim
     if: |
@@ -3121,10 +2973,10 @@ jobs:
           event-type: ghost-version-publish
 
   # --------------------------------------------------------------------------- #
-  # Create GitHub Release — runs after successful npm publish
+  # Create GitHub Release — runs after the images build
   # --------------------------------------------------------------------------- #
   create_github_release:
-    needs: [publish_ghost]
+    needs: [job_docker]
     name: Create GitHub Release
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
@@ -3160,22 +3012,12 @@ jobs:
           fi
           cat /tmp/release-notes.md
 
-      # Attach the prefix-free tarball so the release is installable without an
-      # npm client. Same build tree as the npm package, just without the
-      # package/ wrapper dir.
-      - name: Download release tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghost-release-tarball
-          path: release-assets
-
       - name: Create GitHub Release
         id: create_release
         run: |
           gh release create "${GITHUB_REF_NAME}" \
             --title "${GITHUB_REF_NAME}" \
-            --notes-file /tmp/release-notes.md \
-            release-assets/ghost-*.tgz
+            --notes-file /tmp/release-notes.md
 
       # Gate on create_release, not notes, so a failed release can't announce success
       - name: Notify Slack
@@ -3198,13 +3040,13 @@ jobs:
 
   # --------------------------------------------------------------------------- #
   # Notify on any release-path failure — fires if the tag was created but the
-  # publish run (build, npm publish, or GitHub Release) failed at any point.
+  # publish run (build, Docker images, or GitHub Release) failed at any point.
   # A single terminal job catches jobs skipped by an upstream failure, which a
   # per-job `if: failure()` step cannot.
   # --------------------------------------------------------------------------- #
   notify_release_failure:
     name: Notify release failure
-    needs: [job_setup, job_build_admin, job_pack, job_docker, publish_ghost, create_github_release]
+    needs: [job_setup, job_build_admin, job_docker, create_github_release]
     if: failure() && startsWith(github.ref, 'refs/tags/v') && github.repository == 'TryGhost/Ghost'
     runs-on: ubuntu-slim
     permissions: {} # only posts to Slack via curl; needs no GITHUB_TOKEN scopes
