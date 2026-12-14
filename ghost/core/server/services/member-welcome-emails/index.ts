@@ -3,7 +3,7 @@ import { AutomatedEmailRenderer } from '../../lib/email-rendering/automated-emai
 import { readFileSync } from 'node:fs';
 import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
-import { createTemplateLoader } from './email-template-files';
+import { createTemplateLoader } from '../../lib/email-rendering/automated-email-templates';
 
 const VERIFICATION_TOKEN_VALIDITY = 24 * 60 * 60 * 1000;
 const VERIFICATION_TOKEN_VALIDITY_AFTER_USAGE = 10 * 60 * 1000;
