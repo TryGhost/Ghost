@@ -24,6 +24,33 @@ import AppContext from '../../app-context';
 import { calculateDiscount } from '../../utils/discount';
 import Interpolate from '@doist/react-interpolate';
 import { t } from '../../utils/i18n';
+import type {
+  FreeProductPlaceholder,
+  PricedProduct,
+  Product,
+  ProductPrice,
+} from '../../types/site';
+
+/** A tier the signup sections list: a paid tier with both prices, or the free placeholder. */
+export type ProductsSectionProduct = PricedProduct | FreeProductPlaceholder;
+
+type Interval = 'month' | 'year';
+
+/** Called with the price id of the tier whose button was clicked, or `'free'`. */
+export type ChooseSignupHandler = (e: React.MouseEvent<HTMLButtonElement>, priceId: string) => void;
+
+type ProductsContextValue = {
+  selectedInterval: Interval | undefined;
+  selectedProduct: string | undefined;
+  selectedPlan?: string | null | undefined;
+  setSelectedProduct: (productId: string) => void;
+};
+
+function isFreeProductPlaceholder(
+  product: ProductsSectionProduct,
+): product is FreeProductPlaceholder {
+  return product.id === 'free';
+}
 
 export const ProductsSectionStyles = () => {
   // const products = getSiteProducts({site});
@@ -548,30 +575,43 @@ export const ProductsSectionStyles = () => {
     `;
 };
 
-const ProductsContext = React.createContext({
+const ProductsContext = React.createContext<ProductsContextValue>({
   selectedInterval: 'month',
   selectedProduct: 'free',
   selectedPlan: null,
-  setSelectedProduct: null,
+  setSelectedProduct: () => {},
 });
 
-function ProductBenefits({ product }) {
+type ProductBenefitsProps = {
+  product: Pick<Product, 'benefits'>;
+};
+
+function ProductBenefits({ product }: ProductBenefitsProps) {
   if (!product.benefits || !product.benefits.length) {
     return null;
   }
 
-  return product.benefits.map((benefit, idx) => {
-    const key = benefit?.id || `benefit-${idx}`;
-    return (
-      <div className="gh-portal-product-benefit" key={key}>
-        <CheckmarkIcon className="gh-portal-benefit-checkmark" aria-hidden="true" />
-        <div className="gh-portal-benefit-title">{benefit.name}</div>
-      </div>
-    );
-  });
+  return (
+    <>
+      {product.benefits.map((benefit, idx) => {
+        const key = benefit?.id || `benefit-${idx}`;
+        return (
+          <div key={key} className="gh-portal-product-benefit">
+            <CheckmarkIcon aria-hidden="true" className="gh-portal-benefit-checkmark" />
+            <div className="gh-portal-benefit-title">{benefit.name}</div>
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
-function ProductBenefitsContainer({ product, hide = false }) {
+type ProductBenefitsContainerProps = {
+  product: Pick<Product, 'benefits'>;
+  hide?: boolean | undefined;
+};
+
+function ProductBenefitsContainer({ product, hide = false }: ProductBenefitsContainerProps) {
   if (!product.benefits || !product.benefits.length || hide) {
     return null;
   }
@@ -584,9 +624,16 @@ function ProductBenefitsContainer({ product, hide = false }) {
   );
 }
 
-function ProductCardAlternatePrice({ price }) {
+type ProductCardAlternatePriceProps = {
+  price: ProductPrice;
+};
+
+function ProductCardAlternatePrice({ price }: ProductCardAlternatePriceProps) {
   const { site } = useContext(AppContext);
   const { portal_plans: portalPlans } = site;
+  if (!portalPlans) {
+    throw new TypeError(`Cannot read properties of ${portalPlans} (reading 'includes')`);
+  }
   if (!portalPlans.includes('monthly') || !portalPlans.includes('yearly')) {
     return <div className="gh-portal-product-alternative-price"></div>;
   }
@@ -596,7 +643,17 @@ function ProductCardAlternatePrice({ price }) {
   );
 }
 
-function ProductCardTrialDays({ trialDays, discount, selectedInterval }) {
+type ProductCardTrialDaysProps = {
+  trialDays: number | null | undefined;
+  discount: number;
+  selectedInterval: Interval | undefined;
+};
+
+function ProductCardTrialDays({
+  trialDays,
+  discount,
+  selectedInterval,
+}: ProductCardTrialDaysProps) {
   const { site } = useContext(AppContext);
 
   if (hasFreeTrialTier({ site })) {
@@ -620,7 +677,11 @@ function ProductCardTrialDays({ trialDays, discount, selectedInterval }) {
   return null;
 }
 
-function ProductCardPrice({ product }) {
+type ProductCardPriceProps = {
+  product: Pick<PricedProduct, 'monthlyPrice' | 'yearlyPrice' | 'trial_days'>;
+};
+
+function ProductCardPrice({ product }: ProductCardPriceProps) {
   const { selectedInterval } = useContext(ProductsContext);
   const { site } = useContext(AppContext);
   const monthlyPrice = product.monthlyPrice;
@@ -651,16 +712,12 @@ function ProductCardPrice({ product }) {
               <span className="billing-period">/{interval}</span>
             </div>
             <ProductCardTrialDays
-              trialDays={trialDays}
               discount={yearlyDiscount}
               selectedInterval={selectedInterval}
+              trialDays={trialDays}
             />
           </div>
-          {selectedInterval === 'year' ? (
-            <YearlyDiscount discount={yearlyDiscount} trialDays={trialDays} />
-          ) : (
-            ''
-          )}
+          {selectedInterval === 'year' ? <YearlyDiscount discount={yearlyDiscount} /> : ''}
           <ProductCardAlternatePrice price={alternatePrice} />
         </div>
         {/* <span className="after-trial-amount">Then {currencySymbol}{formatPrice(getStripeAmount(activePrice.amount), site.locale)}/{activePrice.interval}</span> */}
@@ -687,7 +744,13 @@ function ProductCardPrice({ product }) {
   );
 }
 
-function FreeProductCard({ products, handleChooseSignup, error }) {
+type FreeProductCardProps = {
+  products: ProductsSectionProduct[];
+  handleChooseSignup: ChooseSignupHandler;
+  error: string | null | undefined;
+};
+
+function FreeProductCard({ products, handleChooseSignup, error }: FreeProductCardProps) {
   const { site, action } = useContext(AppContext);
   const { selectedProduct, setSelectedProduct } = useContext(ProductsContext);
 
@@ -706,8 +769,9 @@ function FreeProductCard({ products, handleChooseSignup, error }) {
 
   // @TODO: doublecheck this!
   let currencySymbol = '$';
-  if (products && products[1]) {
-    currencySymbol = getCurrencySymbol(products[1].monthlyPrice.currency);
+  const secondProduct = products[1];
+  if (secondProduct && !isFreeProductPlaceholder(secondProduct)) {
+    currencySymbol = getCurrencySymbol(secondProduct.monthlyPrice.currency);
   } else {
     currencySymbol = '$';
   }
@@ -730,11 +794,11 @@ function FreeProductCard({ products, handleChooseSignup, error }) {
     <>
       <div
         className={cardClass}
+        data-test-tier="free"
         onClick={(e) => {
           e.stopPropagation();
           setSelectedProduct('free');
         }}
-        data-test-tier="free"
       >
         <div className="gh-portal-product-card-header">
           <h4 className="gh-portal-product-name">{getFreeTierTitle({ site })}</h4>
@@ -763,15 +827,16 @@ function FreeProductCard({ products, handleChooseSignup, error }) {
             ) : (
               ''
             )}
-            <ProductBenefitsContainer product={product} />
+            {product ? <ProductBenefitsContainer product={product} /> : null}
           </div>
           {!hasOnlyFree ? (
             <div className="gh-portal-btn-product">
               {}
               <button
-                data-test-button="select-tier"
                 className="gh-portal-btn"
+                data-test-button="select-tier"
                 disabled={disabled}
+                type="button"
                 onClick={(e) => {
                   handleChooseSignup(e, 'free');
                 }}
@@ -793,26 +858,54 @@ function FreeProductCard({ products, handleChooseSignup, error }) {
   );
 }
 
-function ProductCardButton({ selectedProduct, product, disabled, noOfProducts, trialDays }) {
+type ProductCardButtonProps = {
+  selectedProduct: string | undefined;
+  product: Pick<Product, 'id'>;
+  disabled: boolean;
+  noOfProducts: number;
+  trialDays: number | null | undefined;
+};
+
+function ProductCardButton({
+  selectedProduct,
+  product,
+  disabled,
+  noOfProducts,
+  trialDays,
+}: ProductCardButtonProps) {
   if (selectedProduct === product.id && disabled) {
     return <LoaderIcon className="gh-portal-loadingicon" />;
   }
 
-  if (trialDays > 0) {
+  if ((trialDays ?? 0) > 0) {
     return (
       <Interpolate
-        string={t('Start {amount}-day free trial')}
         mapping={{
           amount: trialDays,
         }}
+        string={t('Start {amount}-day free trial')}
       />
     );
   }
 
-  return noOfProducts > 1 ? t('Choose') : t('Continue');
+  return <>{noOfProducts > 1 ? t('Choose') : t('Continue')}</>;
 }
 
-function ProductCard({ product, products, selectedInterval, handleChooseSignup, error }) {
+type ProductCardProps = {
+  product: PricedProduct;
+  products: ProductsSectionProduct[];
+  selectedInterval: Interval | undefined;
+  handleChooseSignup: ChooseSignupHandler;
+  error: string | null | undefined;
+};
+
+function ProductCard({
+  product,
+  products,
+  selectedInterval,
+  handleChooseSignup,
+  error,
+}: ProductCardProps) {
   const { selectedProduct, setSelectedProduct } = useContext(ProductsContext);
   const { action } = useContext(AppContext);
   const trialDays = product.trial_days;
@@ -837,13 +930,13 @@ function ProductCard({ product, products, selectedInterval, handleChooseSignup, 
   return (
     <>
       <div
-        className={cardClass}
         key={product.id}
+        className={cardClass}
+        data-test-tier="paid"
         onClick={(e) => {
           e.stopPropagation();
           setSelectedProduct(product.id);
         }}
-        data-test-tier="paid"
       >
         <div className="gh-portal-product-card-header">
           <h4 className="gh-portal-product-name">{product.name}</h4>
@@ -858,15 +951,19 @@ function ProductCard({ product, products, selectedInterval, handleChooseSignup, 
           </div>
           <div className="gh-portal-btn-product">
             <button
+              className="gh-portal-btn"
               data-test-button="select-tier"
               disabled={disabled}
-              className="gh-portal-btn"
+              type="button"
               onClick={(e) => {
                 const selectedPrice = getSelectedPrice({
                   products,
                   selectedInterval,
                   selectedProduct: product.id,
                 });
+                if (!selectedPrice) {
+                  throw new TypeError('The selected product has no price');
+                }
                 handleChooseSignup(e, selectedPrice.id);
               }}
             >
@@ -882,7 +979,20 @@ function ProductCard({ product, products, selectedInterval, handleChooseSignup, 
   );
 }
 
-function getProductErrorMessage({ product, products, selectedInterval, errors }) {
+/** A price error message, by the id of the price the member tried to sign up with. */
+export type PriceErrors = Record<string, string>;
+
+function getProductErrorMessage({
+  product,
+  products,
+  selectedInterval,
+  errors,
+}: {
+  product: Pick<Product, 'id'>;
+  products: PriceSource[];
+  selectedInterval: Interval | null | undefined;
+  errors: PriceErrors | undefined;
+}) {
   const selectedPrice = getSelectedPrice({
     products,
     selectedInterval,
@@ -894,37 +1004,60 @@ function getProductErrorMessage({ product, products, selectedInterval, errors })
   return null;
 }
 
-function ProductCards({ products, selectedInterval, handleChooseSignup, errors }) {
-  return products.map((product) => {
-    const error = getProductErrorMessage({ product, products, selectedInterval, errors });
-    if (product.id === 'free') {
-      return (
-        <FreeProductCard
-          products={products}
-          key={product.id}
-          handleChooseSignup={handleChooseSignup}
-          error={error}
-        />
-      );
-    }
-    return (
-      <ProductCard
-        products={products}
-        product={product}
-        selectedInterval={selectedInterval}
-        key={product.id}
-        handleChooseSignup={handleChooseSignup}
-        error={error}
-      />
-    );
-  });
+type ProductCardsProps = {
+  products: ProductsSectionProduct[];
+  selectedInterval: Interval | undefined;
+  handleChooseSignup: ChooseSignupHandler;
+  errors: PriceErrors | undefined;
+};
+
+function ProductCards({
+  products,
+  selectedInterval,
+  handleChooseSignup,
+  errors,
+}: ProductCardsProps) {
+  return (
+    <>
+      {products.map((product) => {
+        const error = getProductErrorMessage({ product, products, selectedInterval, errors });
+        if (isFreeProductPlaceholder(product)) {
+          return (
+            <FreeProductCard
+              key={product.id}
+              error={error}
+              handleChooseSignup={handleChooseSignup}
+              products={products}
+            />
+          );
+        }
+        return (
+          <ProductCard
+            key={product.id}
+            error={error}
+            handleChooseSignup={handleChooseSignup}
+            product={product}
+            products={products}
+            selectedInterval={selectedInterval}
+          />
+        );
+      })}
+    </>
+  );
 }
 
-function YearlyDiscount({ discount }) {
+type YearlyDiscountProps = {
+  discount: number;
+};
+
+function YearlyDiscount({ discount }: YearlyDiscountProps) {
   const { site } = useContext(AppContext);
   const { portal_plans: portalPlans } = site;
 
-  if (discount === 0 || !portalPlans.includes('monthly')) {
+  if (discount !== 0 && !portalPlans) {
+    throw new TypeError(`Cannot read properties of ${portalPlans} (reading 'includes')`);
+  }
+  if (discount === 0 || !portalPlans?.includes('monthly')) {
     return null;
   }
 
@@ -945,10 +1078,22 @@ function YearlyDiscount({ discount }) {
   }
 }
 
-function ProductPriceSwitch({ selectedInterval, setSelectedInterval, products }) {
+type ProductPriceSwitchProps = {
+  selectedInterval: Interval | undefined;
+  setSelectedInterval: (interval: Interval) => void;
+  products: ProductsSectionProduct[];
+};
+
+function ProductPriceSwitch({
+  selectedInterval,
+  setSelectedInterval,
+  products,
+}: ProductPriceSwitchProps) {
   const { site } = useContext(AppContext);
   const { portal_plans: portalPlans } = site;
-  const paidProducts = products.filter((product) => product.type !== 'free');
+  const paidProducts = products.filter(
+    (product): product is PricedProduct => product.type !== 'free',
+  );
 
   // Extract discounts from products
   const prices = paidProducts.map((product) =>
@@ -958,6 +1103,9 @@ function ProductPriceSwitch({ selectedInterval, setSelectedInterval, products })
   // Find the highest price using Math.max
   const highestYearlyDiscount = Math.max(...prices);
 
+  if (!portalPlans) {
+    throw new TypeError(`Cannot read properties of ${portalPlans} (reading 'includes')`);
+  }
   if (!portalPlans.includes('monthly') || !portalPlans.includes('yearly')) {
     return null;
   }
@@ -968,9 +1116,10 @@ function ProductPriceSwitch({ selectedInterval, setSelectedInterval, products })
         className={'gh-portal-products-pricetoggle' + (selectedInterval === 'month' ? ' left' : '')}
       >
         <button
+          className={'gh-portal-btn' + (selectedInterval === 'month' ? ' active' : '')}
           data-test-button="switch-monthly"
           data-testid="monthly-switch"
-          className={'gh-portal-btn' + (selectedInterval === 'month' ? ' active' : '')}
+          type="button"
           onClick={() => {
             setSelectedInterval('month');
           }}
@@ -978,9 +1127,10 @@ function ProductPriceSwitch({ selectedInterval, setSelectedInterval, products })
           {t('Monthly')}
         </button>
         <button
+          className={'gh-portal-btn' + (selectedInterval === 'year' ? ' active' : '')}
           data-test-button="switch-yearly"
           data-testid="yearly-switch"
-          className={'gh-portal-btn' + (selectedInterval === 'year' ? ' active' : '')}
+          type="button"
           onClick={() => {
             setSelectedInterval('year');
           }}
@@ -997,7 +1147,23 @@ function ProductPriceSwitch({ selectedInterval, setSelectedInterval, products })
   );
 }
 
-function getSelectedPrice({ products, selectedProduct, selectedInterval }) {
+/** What `getSelectedPrice` reads from a tier; the free placeholder fits too. */
+type PriceSource = {
+  id: string;
+  type: string;
+  monthlyPrice?: ProductPrice | null | undefined;
+  yearlyPrice?: ProductPrice | null | undefined;
+};
+
+function getSelectedPrice({
+  products,
+  selectedProduct,
+  selectedInterval,
+}: {
+  products: PriceSource[];
+  selectedProduct: string | undefined;
+  selectedInterval: Interval | null | undefined;
+}) {
   let selectedPrice = null;
   if (selectedProduct === 'free') {
     selectedPrice = { id: 'free' };
@@ -1011,16 +1177,36 @@ function getSelectedPrice({ products, selectedProduct, selectedInterval }) {
   return selectedPrice;
 }
 
-function ProductsSection({ onPlanSelect, products, type = null, handleChooseSignup, errors }) {
+export type ProductsSectionProps = {
+  /** Called with the selected price id, or `'free'`, whenever the selection changes. */
+  onPlanSelect: (e: null, priceId: string) => void;
+  products: ProductsSectionProduct[];
+  type?: 'upgrade' | null | undefined;
+  handleChooseSignup: ChooseSignupHandler;
+  errors?: PriceErrors | undefined;
+};
+
+function ProductsSection({
+  onPlanSelect,
+  products,
+  type = null,
+  handleChooseSignup,
+  errors,
+}: ProductsSectionProps) {
   const { site, member } = useContext(AppContext);
   const { portal_plans: portalPlans, portal_default_plan: portalDefaultPlan } = site;
-  const defaultProductId = products.length > 0 ? products[0].id : 'free';
+  const firstProduct = products[0];
+  const defaultProductId = firstProduct ? firstProduct.id : 'free';
 
   // Note: by default we set it to null, so that it changes reactively in the preview version of Portal
-  const [selectedInterval, setSelectedInterval] = useState(null);
+  const [selectedInterval, setSelectedInterval] = useState<Interval | null>(null);
   const [selectedProduct, setSelectedProduct] = useState(defaultProductId);
 
   const selectedPrice = getSelectedPrice({ products, selectedInterval, selectedProduct });
+  if (!selectedPrice) {
+    throw new TypeError('The selected product has no price');
+  }
+  const selectedPriceId = selectedPrice.id;
   const activeInterval = getActiveInterval({ portalPlans, portalDefaultPlan, selectedInterval });
 
   const isComplimentary = isComplimentaryMember({ member });
@@ -1031,8 +1217,8 @@ function ProductsSection({ onPlanSelect, products, type = null, handleChooseSign
   }, [defaultProductId]);
 
   useEffect(() => {
-    onPlanSelect(null, selectedPrice.id);
-  }, [selectedPrice.id, onPlanSelect]);
+    onPlanSelect(null, selectedPriceId);
+  }, [selectedPriceId, onPlanSelect]);
 
   if (products.length === 0) {
     if (isComplimentary) {
@@ -1078,10 +1264,10 @@ function ProductsSection({ onPlanSelect, products, type = null, handleChooseSign
 
         <div className="gh-portal-products-grid">
           <ProductCards
+            errors={errors}
+            handleChooseSignup={handleChooseSignup}
             products={products}
             selectedInterval={activeInterval}
-            handleChooseSignup={handleChooseSignup}
-            errors={errors}
           />
         </div>
       </section>
@@ -1089,14 +1275,32 @@ function ProductsSection({ onPlanSelect, products, type = null, handleChooseSign
   );
 }
 
-export function ChangeProductSection({ onPlanSelect, selectedPlan, products, type = null }) {
+/** Called with the price id of the tier whose button was clicked. */
+export type ChangePlanSelectHandler = (e: null, priceId: string | undefined) => void;
+
+export type ChangeProductSectionProps = {
+  onPlanSelect: ChangePlanSelectHandler;
+  selectedPlan?: string | null | undefined;
+  products: ProductsSectionProduct[];
+  type?: 'upgrade' | 'changePlan' | null | undefined;
+};
+
+export function ChangeProductSection({
+  onPlanSelect,
+  selectedPlan,
+  products,
+  type = null,
+}: ChangeProductSectionProps) {
   const { site, member } = useContext(AppContext);
   const { portal_plans: portalPlans } = site;
   const activePrice = getMemberActivePrice({ member });
+  if (!activePrice) {
+    throw new TypeError('Changing products requires an active price');
+  }
   const activeMemberProduct = getProductFromPrice({ site, priceId: activePrice.id });
   const defaultInterval = getActiveInterval({
     portalPlans,
-    selectedInterval: activePrice.interval,
+    selectedInterval: activePrice?.interval,
   });
   const defaultProductId = activeMemberProduct?.id || products?.[0]?.id;
   const [selectedInterval, setSelectedInterval] = useState(defaultInterval);
@@ -1109,6 +1313,9 @@ export function ChangeProductSection({ onPlanSelect, selectedPlan, products, typ
     setSelectedProduct(defaultProductId);
   }, [defaultProductId]);
 
+  if (!portalPlans) {
+    throw new TypeError(`Cannot read properties of ${portalPlans} (reading 'includes')`);
+  }
   if (!portalPlans.includes('monthly') && !portalPlans.includes('yearly')) {
     return null;
   }
@@ -1136,9 +1343,9 @@ export function ChangeProductSection({ onPlanSelect, selectedPlan, products, typ
     >
       <section className={className}>
         <ProductPriceSwitch
+          products={products}
           selectedInterval={activeInterval}
           setSelectedInterval={setSelectedInterval}
-          products={products}
         />
 
         <div className="gh-portal-products-grid">
@@ -1158,7 +1365,11 @@ export function ChangeProductSection({ onPlanSelect, selectedPlan, products, typ
   );
 }
 
-function ProductDescription({ product }) {
+type ProductDescriptionProps = {
+  product: Pick<Product, 'description'>;
+};
+
+function ProductDescription({ product }: ProductDescriptionProps) {
   if (product?.description) {
     return (
       <div className="gh-portal-product-description" data-testid="product-description">
@@ -1169,14 +1380,18 @@ function ProductDescription({ product }) {
   return null;
 }
 
-function ChangeProductCard({ product, onPlanSelect }) {
+type ChangeProductCardProps = {
+  product: PricedProduct;
+  onPlanSelect: ChangePlanSelectHandler;
+};
+
+function ChangeProductCard({ product, onPlanSelect }: ChangeProductCardProps) {
   const { member, site } = useContext(AppContext);
   const { selectedProduct, setSelectedProduct, selectedInterval } = useContext(ProductsContext);
   const cardClass =
     selectedProduct === product.id ? 'gh-portal-product-card checked' : 'gh-portal-product-card';
   const monthlyPrice = product.monthlyPrice;
   const yearlyPrice = product.yearlyPrice;
-  const memberActivePrice = getMemberActivePrice({ member });
 
   const selectedPrice = selectedInterval === 'month' ? monthlyPrice : yearlyPrice;
 
@@ -1184,13 +1399,13 @@ function ChangeProductCard({ product, onPlanSelect }) {
 
   return (
     <div
-      className={cardClass + (currentPlan ? ' disabled' : '')}
       key={product.id}
+      className={cardClass + (currentPlan ? ' disabled' : '')}
+      data-test-tier="paid"
       onClick={(e) => {
         e.stopPropagation();
         setSelectedProduct(product.id);
       }}
-      data-test-tier="paid"
     >
       <div className="gh-portal-product-card-header">
         <h4 className="gh-portal-product-name">{product.name}</h4>
@@ -1198,15 +1413,7 @@ function ChangeProductCard({ product, onPlanSelect }) {
       </div>
       <div className="gh-portal-product-card-details">
         <div className="gh-portal-product-card-detaildata">
-          {product.description ? (
-            <ProductDescription
-              product={product}
-              selectedPrice={selectedPrice}
-              activePrice={memberActivePrice}
-            />
-          ) : (
-            ''
-          )}
+          {product.description ? <ProductDescription product={product} /> : ''}
           <ProductBenefitsContainer product={product} />
         </div>
         {currentPlan ? (
@@ -1218,8 +1425,9 @@ function ChangeProductCard({ product, onPlanSelect }) {
         ) : (
           <div className="gh-portal-btn-product">
             <button
-              data-test-button="select-tier"
               className="gh-portal-btn"
+              data-test-button="select-tier"
+              type="button"
               onClick={() => {
                 onPlanSelect(null, selectedPrice?.id);
               }}
@@ -1233,13 +1441,22 @@ function ChangeProductCard({ product, onPlanSelect }) {
   );
 }
 
-function ChangeProductCards({ products, onPlanSelect }) {
-  return products.map((product) => {
-    if (!product || product.id === 'free') {
-      return null;
-    }
-    return <ChangeProductCard product={product} key={product.id} onPlanSelect={onPlanSelect} />;
-  });
+type ChangeProductCardsProps = {
+  products: ProductsSectionProduct[];
+  onPlanSelect: ChangePlanSelectHandler;
+};
+
+function ChangeProductCards({ products, onPlanSelect }: ChangeProductCardsProps) {
+  return (
+    <>
+      {products.map((product) => {
+        if (!product || isFreeProductPlaceholder(product)) {
+          return null;
+        }
+        return <ChangeProductCard key={product.id} product={product} onPlanSelect={onPlanSelect} />;
+      })}
+    </>
+  );
 }
 
 export default ProductsSection;

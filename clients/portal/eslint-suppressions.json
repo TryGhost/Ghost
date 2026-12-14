@@ -17,7 +17,7 @@
       "count": 1
     }
   },
-  "src/components/common/products-section.jsx": {
+  "src/components/common/products-section.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
