@@ -97,24 +97,6 @@ const features: Feature[] = [
     flag: 'apps',
   },
   {
-    title: 'Editor presence polling',
-    description:
-      'Record which staff have a post open in the editor and poll for it. Shows nothing yet.',
-    flag: 'editorPresencePolling',
-  },
-  {
-    title: 'Editor presence indicators',
-    description:
-      'Show who else has a post or page open, in the editor header and on list rows. Needs editor presence polling.',
-    flag: 'editorPresence',
-  },
-  {
-    title: 'Editor lease',
-    description:
-      'Let one editor tab at a time edit a post or page. Others open it read-only and can take over. Needs editor presence polling.',
-    flag: 'editorLeaseV2',
-  },
-  {
     title: 'OAuth bridge',
     description:
       'Connect Stripe through account.ghost.org, which sends the connection back to Admin, instead of pasting a secure key.',
