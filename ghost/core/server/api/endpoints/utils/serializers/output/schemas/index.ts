@@ -3,7 +3,7 @@ import { meta } from './api-contracts';
 import { posts as adminPosts } from './api-contracts/admin';
 import { emailSchema } from './emails';
 import { newsletterSchema } from './newsletters';
-import { emailPostSchema, pageSchema, postSchema, previewSchema } from './posts';
+import { postSchemas } from './posts';
 import { isScoped, type Reader } from './reader';
 import { siteSchema } from './site';
 import { slugSchema } from './slugs';
@@ -18,6 +18,7 @@ import { userSchema } from './users';
  * every endpoint until each controller method declares its own response contract.
  */
 export function responseSchema(reader: Reader) {
+  const { posts, pages, previews, emailPosts } = postSchemas(reader);
   const users = z.array(userSchema(reader)).optional();
   // Declared without a record, so the key is returned unchanged. Use it for a scoped reader only
   // when that reader may receive the whole value.
@@ -27,10 +28,10 @@ export function responseSchema(reader: Reader) {
     users,
     authors: users,
     tags: z.array(tagSchema(reader)).optional(),
-    posts: z.array(postSchema(reader)).optional(),
-    pages: z.array(pageSchema(reader)).optional(),
-    previews: z.array(previewSchema(reader)).optional(),
-    email_posts: z.array(emailPostSchema(reader)).optional(),
+    posts: z.array(posts).optional(),
+    pages: z.array(pages).optional(),
+    previews: z.array(previews).optional(),
+    email_posts: z.array(emailPosts).optional(),
     tiers: z.array(tierSchema(reader)).optional(),
     newsletters: z.array(newsletterSchema(reader)).optional(),
     emails: z.array(emailSchema(reader)).optional(),

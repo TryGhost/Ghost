@@ -62,7 +62,7 @@ and the Members API return the same site record.
 ### Posts and pages
 
 A post's `record` has only the post's own fields. Two parts are separate, so
-`postSchema` can decide each of them per reader:
+`postSchemas` can decide each of them per reader:
 
 - `relationFields` returns the post's relation fields: its authors, tags,
   tiers and, in the Admin API, its newsletter, email and revisions. It takes
@@ -122,35 +122,12 @@ A call from Ghost's own code has no principal. The output stage treats it as
 `internal`, or as `anonymous` when the call isn't marked internal. Both have
 unlimited scopes.
 
-## Scope groups
+## Fields by scope
 
-The record for a reader is built from scope groups. A resource whose fields
-depend on scopes has a function that returns its `ScopeGroups`. The site and
-generated slugs have none, and their schema functions return the record:
-
-- `always` has the fields every reader of the record receives.
-- `scopes` maps a scope to the fields that scope adds.
-
-Contract records stay plain zod, and the groups are built from them:
-
-```ts
-export function emailGroups(reader: Reader): ScopeGroups {
-  return {
-    always: enforcedForScoped(reader, emails.emailStatus),
-    scopes: {
-      'post:read_stats': emails.emailDelivery.shape,
-      'email:read': emails.emailContent.shape,
-    },
-  };
-}
-```
-
-`schemaFor(reader, groups)` returns `always`, extended with the fields of
-each scope the reader has. Where two groups add the same object, such as a
-newsletter's `count`, the object's fields are merged, not replaced. A scoped
-reader never receives a field or relation that is in no group.
-
-An unlimited reader has every scope, so the groups limit only scoped readers.
+Each resource builds its record from the API contracts. For example,
+`emailSchema` starts with the email status and adds delivery and content
+independently. `postSchemas` builds the author, tag and tier records once and
+shares them across posts, pages, previews and emailed posts.
 
 ### What each scope adds so far
 
@@ -185,37 +162,15 @@ Notes on the table:
 
 ### Relations on a post
 
-`asPostRelation(groups, readScope)` returns the groups of a tag, user, tier
-or newsletter when it is a relation on a post:
+A post identifies each author, tag, tier and newsletter by `id`, `name` and
+`slug`. Reading the rest of a related record requires its resource's `read`
+scope. A `browse` scope only applies to the resource's own routes. These
+rules apply to both default and requested includes.
 
-- its `id`, `name` and `slug` require no extra scope;
-- the rest of its `always` fields require `read` on its resource;
-- its other groups still require their own scopes.
-
-A relation requires `read` on its resource, never `browse`, because loading a
-related record is a read. Without the `read` scope a relation is returned
-with those three fields and the fields of any other group the reader's scopes
-add, such as a newsletter's member counts with `post:read_stats`. This is the
-same whether Ghost includes the relation by default or the caller asks for it
-with `include`.
-
-A revision's author follows the same scope rules as a post's author. It never
-has `url`, which only the users serialiser adds.
-
-### Finer scopes
-
-A finer scope, such as `user:read_private`, unlocks extra fields of a
-resource:
-
-- When a record's groups have both the resource's read scope and the finer
-  scope, the finer scope's fields require both. A user on a post is the
-  example: private details require `user:read` and `user:read_private`.
-- When the groups have only the finer scope, as on the users endpoints, the
-  finer scope is enough alone. The route's own scope already allows reading
-  the record.
-- A scope of another resource is not a finer scope of this one, so it is
-  enough alone: `post:read_stats` unlocks a newsletter's member counts
-  without `newsletter:read`.
+Private details of an author on a post require both `user:read` and
+`user:read_private`. The same applies to a revision's author, who never
+has a `url`. Newsletter member counts belong to post stats, so a reader
+with `post:read_stats` receives them even without `newsletter:read`.
 
 ### The answer to a write
 

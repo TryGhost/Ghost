@@ -145,6 +145,27 @@ describe('Unit: endpoints/utils/serializers/output/schemas', function () {
     assert.deepEqual(Object.keys(revision.author), ['id', 'name', 'email']);
   });
 
+  it('adds newsletter member counts independently of reading the related newsletter', function () {
+    const newsletter = { id: 'news', count: { posts: 3, members: 2, active_members: 1 } };
+    const response = { newsletters: [newsletter], posts: [{ newsletter }] };
+    const read = (...scopes: string[]) =>
+      stripToSchema(
+        response,
+        responseSchema(scopedStaff(['post:read', 'newsletter:browse', ...scopes])),
+        fail,
+      );
+
+    assert.deepEqual(read().newsletters, [{ id: 'news', count: { posts: 3 } }]);
+    const stats = read('post:read_stats');
+    assert.deepEqual(stats.newsletters, [newsletter]);
+    assert.deepEqual(stats.posts[0].newsletter, {
+      id: 'news',
+      count: { members: 2, active_members: 1 },
+    });
+    assert.deepEqual(read('post:read_stats', 'newsletter:read'), response);
+    assert.deepEqual(stripToSchema(response, responseSchema(admin), fail), response);
+  });
+
   it('gives a reader that can write a post, page or tag but not read it only what it needs to write again', function () {
     const written = () => ({
       posts: [

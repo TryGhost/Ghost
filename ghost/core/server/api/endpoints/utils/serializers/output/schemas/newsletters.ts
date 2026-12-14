@@ -1,24 +1,24 @@
-import { newsletters as adminNewsletters } from './api-contracts/admin';
-import { newsletters as contentNewsletters } from './api-contracts/content';
-import { enforcedForScoped, type Reader } from './reader';
-import { schemaFor, type ScopeGroups } from './scope-groups';
+import { newsletters as admin } from './api-contracts/admin';
+import { newsletters as content } from './api-contracts/content';
+import { enforcedForScoped, holds, IDENTIFYING_FIELDS, type Reader } from './reader';
 
-// The Admin API record has `count.posts` but not the member counts, which require
-// `post:read_stats`
-const records = {
-  content: contentNewsletters.record,
-  admin: adminNewsletters.recordFor(['count.posts']),
-};
-
-/** A newsletter's scope groups. Only the Admin API returns a newsletter's member counts. */
-export function newsletterGroups(reader: Reader): ScopeGroups {
-  return {
-    always: enforcedForScoped(reader, records[reader.api]),
-    scopes:
-      reader.api === 'admin' ? { 'post:read_stats': { count: adminNewsletters.memberCounts } } : {},
-  };
-}
+const withPosts = admin.recordFor(['count.posts']);
+const withAllCounts = admin.recordFor(['count.posts', 'count.members', 'count.active_members']);
 
 export function newsletterSchema(reader: Reader) {
-  return schemaFor(reader, newsletterGroups(reader));
+  if (reader.api === 'content') {
+    return enforcedForScoped(reader, content.record);
+  }
+  const record = holds(reader, 'post:read_stats') ? withAllCounts : withPosts;
+  return enforcedForScoped(reader, record);
+}
+
+/** Member counts belong to post stats even when the reader can't read newsletters. */
+export function postNewsletterSchema(reader: Reader) {
+  if (holds(reader, 'newsletter:read')) {
+    return newsletterSchema(reader);
+  }
+  return admin.record.pick(IDENTIFYING_FIELDS).extend({
+    ...(holds(reader, 'post:read_stats') && { count: admin.memberCounts }),
+  });
 }
