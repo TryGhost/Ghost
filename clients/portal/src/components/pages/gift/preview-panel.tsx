@@ -18,7 +18,7 @@ interface GiftPreviewPanelProps {
   recipientEmail: string;
   recipientName: string;
   showEmailPreview: boolean;
-  siteIcon: string | undefined;
+  siteIcon: string | null | undefined;
   siteTitle: string;
 }
 

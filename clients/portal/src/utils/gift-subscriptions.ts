@@ -1,4 +1,5 @@
 import { isInviteOnly } from './helpers';
+import type { Site as PortalSite } from '../types/site';
 
 // Must match the server-owned catalogue in
 // ghost/core/server/services/members/members-api/utils/gift-checkout-offer.js
@@ -32,28 +33,29 @@ export interface GiftProduct {
   id: string;
   name: string;
   description?: string | null;
-  benefits?: GiftBenefit[];
+  benefits?: GiftBenefit[] | undefined;
   type?: string;
-  monthlyPrice?: Price | null;
-  yearlyPrice?: Price | null;
+  monthlyPrice?: Price | null | undefined;
+  yearlyPrice?: Price | null | undefined;
 }
 
 // the slice of Portal's site data that gift purchasing reads
-export interface Site {
-  url?: string;
-  locale?: string;
-  title?: string;
-  icon?: string;
-  timezone?: string;
-  paid_members_enabled?: boolean;
-  members_signup_access?: string;
-  portal_plans?: PortalPlan[];
-  portal_default_plan?: PortalDefaultPlan;
-  portal_products?: string[];
-  products?: GiftProduct[];
-  portal_signup_gift_promotion?: boolean;
-  portal_account_gift_promotion?: boolean;
-}
+export type Site = Pick<
+  PortalSite,
+  | 'url'
+  | 'locale'
+  | 'title'
+  | 'icon'
+  | 'timezone'
+  | 'paid_members_enabled'
+  | 'members_signup_access'
+  | 'portal_plans'
+  | 'portal_default_plan'
+  | 'portal_products'
+  | 'products'
+  | 'portal_signup_gift_promotion'
+  | 'portal_account_gift_promotion'
+>;
 
 function getPriceForDuration(product: GiftProduct, duration: GiftDuration): Price | null {
   if (duration === 12) {
@@ -78,7 +80,7 @@ function isDurationEnabled({
   portalPlans,
   duration,
 }: {
-  portalPlans: PortalPlan[];
+  portalPlans: string[];
   duration: GiftDuration;
 }): boolean {
   return duration === 12 ? portalPlans.includes('yearly') : portalPlans.includes('monthly');
@@ -140,7 +142,7 @@ export function getAvailableGiftDurations({ site }: { site: Site | null }): Gift
 
 // Invite-only sites block new members, so a gift recipient who isn't already a member couldn't
 // join to redeem. They get the invite-only message instead of gifts.
-export function signupAccessAllowsGifts({ site }: { site: Site | null }): boolean {
+export function signupAccessAllowsGifts({ site }: { site: Site | null | undefined }): boolean {
   return !isInviteOnly({ site: site ?? undefined });
 }
 
@@ -162,7 +164,7 @@ export function getActiveGiftDuration({
   selectedDuration,
 }: {
   availableDurations: readonly GiftDuration[];
-  portalDefaultPlan: PortalDefaultPlan | null;
+  portalDefaultPlan: string | null;
   selectedDuration: GiftDuration | null;
 }): GiftDuration | null {
   if (selectedDuration && availableDurations.includes(selectedDuration)) {

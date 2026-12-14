@@ -1,5 +1,92 @@
 import { getDateString } from './date-time';
 import { t } from './i18n';
+import type { Member, Subscription, SubscriptionPrice } from '../types/member';
+import type {
+  Notification,
+  NotificationMessage,
+  NotificationStatus,
+  PopupNotification,
+} from '../types/notification';
+import type { Offer } from '../types/offer';
+import type {
+  AvailablePrice,
+  Benefit,
+  FreeProductPlaceholder,
+  Newsletter,
+  PricedProduct,
+  Product,
+  ProductPrice,
+  Site,
+  SitePrice,
+} from '../types/site';
+
+type SiteArg = Site | null | undefined;
+type SitePick<K extends keyof Site> = Pick<Site, K> | null | undefined;
+
+/** The part of a member that the subscription helpers read. */
+type MemberWithSubscriptions<S = Subscription> = {
+  paid?: boolean | undefined;
+  subscriptions?: S[] | undefined;
+};
+type MemberArg = MemberWithSubscriptions | null | undefined;
+
+/** What `getMemberSubscription` reads from a subscription. */
+type SubscriptionLike = { status: string; price?: unknown; plan?: unknown };
+
+/** A subscription's price as `getPriceFromSubscription` reshapes it. */
+export type SubscriptionPriceDetails = SubscriptionPrice & {
+  stripe_price_id: string;
+  price: number;
+  name: string;
+  tierId: string | undefined;
+  cadence: 'month' | 'year';
+  currency_symbol: string;
+};
+
+type PriceWithAmount = { amount: number; currency: string };
+type ProductWithPrices = {
+  monthlyPrice?: PriceWithAmount | null | undefined;
+  yearlyPrice?: PriceWithAmount | null | undefined;
+};
+type WithBothPrices<P extends ProductWithPrices> = P & {
+  monthlyPrice: NonNullable<P['monthlyPrice']>;
+  yearlyPrice: NonNullable<P['yearlyPrice']>;
+};
+
+/** A tier as the Content API's tiers endpoint returns it, before `transformApiTiersData`. */
+type ApiTier = Omit<
+  Product,
+  | 'benefits'
+  | 'type'
+  | 'currency'
+  | 'monthly_price'
+  | 'yearly_price'
+  | 'monthlyPrice'
+  | 'yearlyPrice'
+> & {
+  benefits?: string[] | null | undefined;
+} & (
+    | {
+        type: 'paid';
+        currency: string;
+        monthly_price?: number | null | undefined;
+        yearly_price?: number | null | undefined;
+      }
+    | {
+        type: 'free';
+        currency?: null | undefined;
+        monthly_price?: null | undefined;
+        yearly_price?: null | undefined;
+      }
+  );
+
+type SentryEvent = {
+  exception?:
+    | {
+        values?: Array<{ stacktrace?: { frames?: Array<{ filename?: string | undefined }> } }>;
+      }
+    | undefined;
+};
 
 export function removePortalLinkFromUrl() {
   const [path] = window.location.hash.substr(1).split('?');
@@ -18,8 +105,13 @@ export function removePortalLinkFromUrl() {
   }
 }
 
-export function getPortalLinkPath({ page }) {
-  const Links = {
+export function getPortalLinkPath({ page }: { page: string }) {
+  const Links: {
+    signin: string;
+    signup: string;
+    default?: undefined;
+    [page: string]: string | undefined;
+  } = {
     signin: '#/portal/signin',
     signup: '#/portal/signup',
   };
@@ -29,7 +121,13 @@ export function getPortalLinkPath({ page }) {
   return Links.default;
 }
 
-export function getPortalLink({ page, siteUrl }) {
+export function getPortalLink({
+  page,
+  siteUrl,
+}: {
+  page: string;
+  siteUrl?: string | null | undefined;
+}) {
   const url =
     siteUrl || `${window.location.protocol}//${window.location.host}${window.location.pathname}`;
   const portalLinkPath = getPortalLinkPath({ page });
@@ -40,16 +138,20 @@ export function isCookiesDisabled() {
   return !(navigator && navigator.cookieEnabled);
 }
 
-export function isSentryEventAllowed({ event: sentryEvent }) {
+export function isSentryEventAllowed({ event: sentryEvent }: { event: SentryEvent }) {
   const frames = sentryEvent?.exception?.values?.[0]?.stacktrace?.frames || [];
   const fileNames = frames.map((frame) => frame.filename).filter((filename) => !!filename);
   const lastFileName = fileNames[fileNames.length - 1] || '';
   return lastFileName.includes('@tryghost/portal');
 }
 
-export function getMemberSubscription({ member = {} }) {
+export function getMemberSubscription<S extends SubscriptionLike = Subscription>({
+  member = {},
+}: {
+  member?: MemberWithSubscriptions<S> | null | undefined;
+}): S | null | undefined {
   if (isPaidMember({ member })) {
-    const subscriptions = member.subscriptions || [];
+    const subscriptions = member?.subscriptions || [];
     const activeSubscription = subscriptions.find((sub) => {
       return ['active', 'trialing', 'unpaid', 'past_due'].includes(sub.status);
     });
@@ -61,7 +163,7 @@ export function getMemberSubscription({ member = {} }) {
   return null;
 }
 
-export function isComplimentaryMember({ member = {} }) {
+export function isComplimentaryMember({ member = {} }: { member?: MemberArg }) {
   if (!member) {
     return false;
   }
@@ -75,23 +177,40 @@ export function isComplimentaryMember({ member = {} }) {
   return false;
 }
 
-export function isPaidMember({ member = {} }) {
+export function isPaidMember({
+  member = {},
+}: {
+  member?: { paid?: boolean | undefined } | null | undefined;
+}) {
   return member && member.paid;
 }
 
-/** @param {{member?: {status?: string} | null | undefined}} options */
-export function isGiftMember({ member = {} }) {
+export function isGiftMember({
+  member = {},
+}: {
+  member?: { status?: string | undefined } | null | undefined;
+}) {
   return member?.status === 'gift';
 }
 
-export function getProductCurrency({ product }) {
+export function getProductCurrency({
+  product,
+}: {
+  product?: Pick<Product, 'monthlyPrice'> | null | undefined;
+}) {
   if (!product?.monthlyPrice) {
     return null;
   }
   return product.monthlyPrice.currency;
 }
 
-export function getNewsletterFromUuid({ site, uuid }) {
+export function getNewsletterFromUuid({
+  site,
+  uuid,
+}: {
+  site?: SitePick<'newsletters'>;
+  uuid?: string | null | undefined;
+}) {
   if (!uuid) {
     return null;
   }
@@ -102,11 +221,19 @@ export function getNewsletterFromUuid({ site, uuid }) {
   });
 }
 
-export function hasNewsletterSendingEnabled({ site }) {
+export function hasNewsletterSendingEnabled({
+  site,
+}: {
+  site?: SitePick<'editor_default_email_recipients'>;
+}) {
   return site?.editor_default_email_recipients !== 'disabled';
 }
 
-export function getSubscriptionExpiry({ member }) {
+export function getSubscriptionExpiry<
+  S extends SubscriptionLike & {
+    tier?: { expiry_at?: string | null | undefined } | null | undefined;
+  } = Subscription,
+>({ member }: { member?: MemberWithSubscriptions<S> | null | undefined }) {
   const subscription = getMemberSubscription({ member });
   if (subscription?.tier?.expiry_at) {
     return getDateString(subscription.tier.expiry_at);
@@ -114,7 +241,11 @@ export function getSubscriptionExpiry({ member }) {
   return '';
 }
 
-export function isArchivedTier({ member, site }) {
+export function isArchivedTier<
+  S extends SubscriptionLike & {
+    tier?: { id?: string | undefined } | null | undefined;
+  } = Subscription,
+>({ member, site }: { member?: MemberWithSubscriptions<S> | null | undefined; site?: SiteArg }) {
   const subscription = getMemberSubscription({ member });
   const tierId = subscription?.tier?.id;
 
@@ -126,7 +257,7 @@ export function isArchivedTier({ member, site }) {
   return !getProductFromId({ site, productId: tierId });
 }
 
-export function getUpgradeProducts({ site, member }) {
+export function getUpgradeProducts({ site, member }: { site?: SiteArg; member?: MemberArg }) {
   const activePrice = getMemberActivePrice({ member });
   const activePriceCurrency = activePrice?.currency;
   const availableProducts = getAvailableProducts({ site });
@@ -138,13 +269,23 @@ export function getUpgradeProducts({ site, member }) {
   });
 }
 
-export function getFilteredPrices({ prices, currency }) {
+export function getFilteredPrices<P extends { currency?: string | null | undefined }>({
+  prices,
+  currency,
+}: {
+  prices: P[];
+  currency?: string | null | undefined;
+}) {
   return prices.filter((d) => {
     return isSameCurrency(d.currency || '', currency || '');
   });
 }
 
-export function getPriceFromSubscription({ subscription }) {
+export function getPriceFromSubscription({
+  subscription,
+}: {
+  subscription?: Partial<Pick<Subscription, 'price' | 'tier'>> | null | undefined;
+}): SubscriptionPriceDetails | null {
   if (subscription && subscription.price) {
     return {
       ...subscription.price,
@@ -161,12 +302,18 @@ export function getPriceFromSubscription({ subscription }) {
   return null;
 }
 
-export function getMemberActivePrice({ member }) {
+export function getMemberActivePrice({ member }: { member?: MemberArg }) {
   const subscription = getMemberSubscription({ member });
   return getPriceFromSubscription({ subscription });
 }
 
-export function getMemberActiveProduct({ member, site }) {
+export function getMemberActiveProduct({
+  member,
+  site,
+}: {
+  member?: MemberArg;
+  site?: SiteArg;
+}): PricedProduct | undefined {
   const subscription = getMemberSubscription({ member });
   const price = getPriceFromSubscription({ subscription });
   const allProducts = getAllProductsForSite({ site });
@@ -175,35 +322,65 @@ export function getMemberActiveProduct({ member, site }) {
   });
 }
 
-export function isMemberActivePrice({ priceId, site, member }) {
+export function isMemberActivePrice({
+  priceId,
+  site,
+  member,
+}: {
+  priceId?: string | null | undefined;
+  site?: SiteArg;
+  member?: MemberArg;
+}) {
   const activePrice = getMemberActivePrice({ member });
-  const { tierId, cadence } = getProductCadenceFromPrice({ site, priceId });
+  const productCadence = getProductCadenceFromPrice({ site, priceId });
+  if (!productCadence) {
+    throw new TypeError('A product cadence is required to check the active price');
+  }
+  const { tierId, cadence } = productCadence;
   if (activePrice?.tierId === tierId && activePrice?.cadence === cadence) {
     return true;
   }
   return false;
 }
 
-export function getSubscriptionFromId({ member, subscriptionId }) {
+export function getSubscriptionFromId({
+  member,
+  subscriptionId,
+}: {
+  member?: MemberArg;
+  subscriptionId?: string | null | undefined;
+}) {
   if (isPaidMember({ member })) {
-    const subscriptions = member.subscriptions || [];
+    const subscriptions = member?.subscriptions || [];
     return subscriptions.find((d) => d.id === subscriptionId);
   }
   return null;
 }
 
-export function getMemberTierName({ member }) {
+export function getMemberTierName({ member }: { member?: MemberArg }) {
   const subscription = getMemberSubscription({ member });
 
   return subscription?.tier?.name || '';
 }
 
-export function hasOnlyFreePlan({ plans, site = {} }) {
+export function hasOnlyFreePlan({
+  plans,
+  site = {},
+}: {
+  plans?: SitePrice[] | null | undefined;
+  site?: SiteArg;
+}) {
   plans = plans || getSitePrices({ site });
-  return !plans || plans.length === 0 || (plans.length === 1 && plans[0].type === 'free');
+  return !plans || plans.length === 0 || (plans.length === 1 && plans[0]?.type === 'free');
 }
 
-export function hasPrice({ site = {}, plan }) {
+export function hasPrice({
+  site = {},
+  plan,
+}: {
+  site?: SiteArg;
+  plan?: string | null | undefined;
+}) {
   const prices = getSitePrices({ site });
   if (plan === 'free') {
     return !prices || prices.length === 0 || prices.find((p) => p.type === 'free');
@@ -217,7 +394,7 @@ export function hasPrice({ site = {}, plan }) {
   return false;
 }
 
-export function getCheckoutSessionDataFromPlanAttribute(site, plan) {
+export function getCheckoutSessionDataFromPlanAttribute(site: SiteArg, plan: string) {
   const products = getAvailableProducts({ site });
   const defaultTier = products.find((p) => p.type === 'paid');
   if (plan === 'monthly') {
@@ -237,10 +414,16 @@ export function getCheckoutSessionDataFromPlanAttribute(site, plan) {
   };
 }
 
-export function getQueryPrice({ site = {}, priceId }) {
+export function getQueryPrice({
+  site = {},
+  priceId,
+}: {
+  site?: SiteArg;
+  priceId?: string | null | undefined;
+}) {
   const prices = getAvailablePrices({ site });
   if (priceId === 'free') {
-    return !prices || prices.length === 0 || prices.find((p) => p.type === 'free');
+    return prices.length === 0 ? true : undefined;
   } else if (prices && prices.length > 0 && priceId === 'monthly') {
     const monthlyByName = prices.find((p) => p.name === 'Monthly');
     const monthlyByInterval = prices.find((p) => p.interval === 'month');
@@ -255,40 +438,49 @@ export function getQueryPrice({ site = {}, priceId }) {
   return null;
 }
 
-export function capitalize(str) {
+export function capitalize(str: unknown) {
   if (typeof str !== 'string' || !str) {
     return '';
   }
   return str.charAt(0).toUpperCase() + str.slice(1);
 }
 
-export function isPaidMembersOnly({ site }) {
+export function isPaidMembersOnly({ site }: { site?: SitePick<'members_signup_access'> }) {
   return site?.members_signup_access === 'paid';
 }
 
-export function isInviteOnly({ site = {} }) {
+export function isInviteOnly({
+  site = {},
+}: {
+  site?: { members_signup_access?: string | undefined } | null | undefined;
+}) {
   return site?.members_signup_access === 'invite';
 }
 
-export function hasAvailablePrices({ site = {}, pageQuery = '' }) {
+export function hasAvailablePrices({
+  site = {},
+  pageQuery = '',
+}: {
+  site?: SiteArg;
+  pageQuery?: string | undefined;
+}) {
   const prices = getSitePrices({ site, pageQuery });
   return prices.length > 0;
 }
 
-export function hasRecommendations({ site }) {
+export function hasRecommendations({ site }: { site?: SitePick<'recommendations_enabled'> }) {
   return site?.recommendations_enabled === true;
 }
 
-/** @param {{site?: {paid_members_enabled?: boolean} | null}} options */
-export function arePaidMembersEnabled({ site }) {
+export function arePaidMembersEnabled({ site }: { site?: SitePick<'paid_members_enabled'> }) {
   return site?.paid_members_enabled === true;
 }
 
-export function isSigninAllowed({ site }) {
+export function isSigninAllowed({ site }: { site?: SitePick<'members_signup_access'> }) {
   return site?.members_signup_access !== 'none';
 }
 
-export function isSignupAllowed({ site }) {
+export function isSignupAllowed({ site }: { site?: SiteArg }) {
   const hasSignupAccess =
     site?.members_signup_access === 'all' || site?.members_signup_access === 'paid';
   const hasSignupConfigured = site?.paid_members_enabled || hasOnlyFreePlan({ site });
@@ -296,11 +488,11 @@ export function isSignupAllowed({ site }) {
   return hasSignupAccess && hasSignupConfigured;
 }
 
-export function isFreeSignupAllowed({ site }) {
+export function isFreeSignupAllowed({ site }: { site?: SitePick<'members_signup_access'> }) {
   return site?.members_signup_access === 'all';
 }
 
-export function hasMultipleProducts({ site }) {
+export function hasMultipleProducts({ site }: { site?: SiteArg }) {
   const products = getAvailableProducts({ site });
 
   if (products?.length > 1) {
@@ -314,11 +506,11 @@ export function getRefDomain() {
   return referrerSource;
 }
 
-export function hasCommentsEnabled({ site }) {
+export function hasCommentsEnabled({ site }: { site?: SitePick<'comments_enabled'> }) {
   return site?.comments_enabled && site?.comments_enabled !== 'off';
 }
 
-export function transformApiSiteData({ site }) {
+export function transformApiSiteData({ site }: { site?: SiteArg }): SiteArg {
   try {
     if (!site) {
       return null;
@@ -360,13 +552,15 @@ export function transformApiSiteData({ site }) {
     /* eslint-disable no-console */
     console.warn(`[Portal] Failed to read site data:`, error);
   }
+  return undefined;
 }
 
-export function getAvailableProducts({ site }) {
+export function getAvailableProducts({ site }: { site?: SiteArg }): PricedProduct[] {
   const {
     portal_products: portalProducts,
     products = [],
     portal_plans: portalPlans = [],
+    paid_members_enabled: paidMembersEnabled,
   } = site || {};
 
   if (!portalPlans.includes('monthly') && !portalPlans.includes('yearly')) {
@@ -376,12 +570,12 @@ export function getAvailableProducts({ site }) {
   return products
     .filter((product) => !!product)
     .filter((product) => {
-      if (site.paid_members_enabled) {
+      if (paidMembersEnabled) {
         return true;
       }
       return product.type !== 'paid';
     })
-    .filter((product) => {
+    .filter((product): product is PricedProduct => {
       return !!(product.monthlyPrice && product.yearlyPrice);
     })
     .filter((product) => {
@@ -411,19 +605,22 @@ export function getAvailableProducts({ site }) {
     });
 }
 
-export function getFreeProduct({ site }) {
+export function getFreeProduct({ site }: { site?: SitePick<'products'> }) {
   const { products = [] } = site || {};
   return products.find((product) => product.type === 'free');
 }
 
-/**
- * @template {{
- *   monthlyPrice?: {amount?: number, currency?: string} | null,
- *   yearlyPrice?: {amount?: number, currency?: string} | null
- * }} Product
- * @param {{site?: {products?: (Product | null | undefined)[], portal_plans?: string[]} | null}} options
- */
-export function getAllProductsForSite({ site }) {
+export function getAllProductsForSite<P extends ProductWithPrices = Product>({
+  site,
+}: {
+  site?:
+    | {
+        products?: Array<P | null | undefined> | undefined;
+        portal_plans?: string[] | undefined;
+      }
+    | null
+    | undefined;
+}): WithBothPrices<P>[] {
   const { products = [], portal_plans: portalPlans = [] } = site || {};
 
   if (!portalPlans.includes('monthly') && !portalPlans.includes('yearly')) {
@@ -431,8 +628,8 @@ export function getAllProductsForSite({ site }) {
   }
 
   return products
-    .filter((product) => !!product)
-    .filter((product) => {
+    .filter((product): product is P => !!product)
+    .filter((product): product is WithBothPrices<P> => {
       return !!(product.monthlyPrice && product.yearlyPrice);
     })
     .filter((product) => {
@@ -456,8 +653,14 @@ export function getAllProductsForSite({ site }) {
     });
 }
 
-export function getSiteProducts({ site, pageQuery }) {
-  const products = getAvailableProducts({ site });
+export function getSiteProducts({
+  site,
+  pageQuery,
+}: {
+  site?: SiteArg;
+  pageQuery?: string | undefined;
+}) {
+  const products: Array<PricedProduct | FreeProductPlaceholder> = getAvailableProducts({ site });
   const showOnlyFree = pageQuery === 'free';
   if (showOnlyFree) {
     return [];
@@ -471,29 +674,35 @@ export function getSiteProducts({ site, pageQuery }) {
   return products;
 }
 
-export function hasFreeTrialTier({ site, pageQuery }) {
+export function hasFreeTrialTier({
+  site,
+  pageQuery,
+}: {
+  site?: SiteArg;
+  pageQuery?: string | undefined;
+}) {
   const tiers = getSiteProducts({ site, pageQuery });
-  return tiers.some((tier) => {
+  return tiers.some((tier: { id: string; trial_days?: number | null | undefined }) => {
     return !!tier?.trial_days;
   });
 }
 
-export function getFreeProductBenefits({ site }) {
+export function getFreeProductBenefits({ site }: { site?: SitePick<'products'> }): Benefit[] {
   const freeProduct = getFreeProduct({ site });
   return freeProduct?.benefits || [];
 }
 
-export function getFreeTierTitle({ site }) {
+export function getFreeTierTitle({ site }: { site?: SitePick<'products'> }) {
   const freeProduct = getFreeProduct({ site });
   return freeProduct?.name || 'Free';
 }
 
-export function getFreeTierDescription({ site }) {
+export function getFreeTierDescription({ site }: { site?: SitePick<'products'> }) {
   const freeProduct = getFreeProduct({ site });
   return freeProduct?.description;
 }
 
-export function freeHasBenefitsOrDescription({ site }) {
+export function freeHasBenefitsOrDescription({ site }: { site?: SitePick<'products'> }) {
   const freeProduct = getFreeProduct({ site });
 
   if (freeProduct?.description || freeProduct?.benefits?.length) {
@@ -502,7 +711,11 @@ export function freeHasBenefitsOrDescription({ site }) {
   return false;
 }
 
-export function getProductBenefits({ product }) {
+export function getProductBenefits({
+  product,
+}: {
+  product?: Pick<Product, 'monthlyPrice' | 'yearlyPrice' | 'benefits'> | null | undefined;
+}): { monthly: Benefit[]; yearly: Benefit[] } | undefined {
   if (product?.monthlyPrice && product?.yearlyPrice) {
     const productBenefits = product?.benefits || [];
     const monthlyBenefits = productBenefits;
@@ -512,20 +725,33 @@ export function getProductBenefits({ product }) {
       yearly: yearlyBenefits,
     };
   }
+  return undefined;
 }
 
-export function getProductFromId({ site, productId }) {
+export function getProductFromId({
+  site,
+  productId,
+}: {
+  site?: SiteArg;
+  productId?: string | null | undefined;
+}): PricedProduct | undefined {
   const availableProducts = getAllProductsForSite({ site });
   return availableProducts.find((product) => product.id === productId);
 }
 
-export function getPricesFromProducts({ site = null, products = null }) {
+export function getPricesFromProducts({
+  site = null,
+  products = null,
+}: {
+  site?: SiteArg;
+  products?: Product[] | null | undefined;
+}) {
   if (!site && !products) {
     return [];
   }
 
   const availableProducts = products || getAvailableProducts({ site });
-  const prices = availableProducts.reduce((accumPrices, product) => {
+  const prices = availableProducts.reduce<ProductPrice[]>((accumPrices, product) => {
     if (product.monthlyPrice && product.yearlyPrice) {
       accumPrices.push(product.monthlyPrice);
       accumPrices.push(product.yearlyPrice);
@@ -535,13 +761,21 @@ export function getPricesFromProducts({ site = null, products = null }) {
   return prices;
 }
 
-export function hasFreeProductPrice({ site }) {
-  const { portal_plans: portalPlans } = site || {};
+export function hasFreeProductPrice({
+  site,
+}: {
+  site?: SitePick<'portal_plans' | 'members_signup_access'>;
+}) {
+  const { portal_plans: portalPlans = [] } = site || {};
 
   return isFreeSignupAllowed({ site }) && portalPlans.includes('free');
 }
 
-export function getSiteNewsletters({ site }) {
+export function getSiteNewsletters<N extends { sort_order: number } = Newsletter>({
+  site,
+}: {
+  site?: { newsletters?: N[] | undefined } | null | undefined;
+}) {
   const { newsletters = [] } = site || {};
   newsletters?.sort((a, b) => {
     return a.sort_order - b.sort_order;
@@ -549,38 +783,58 @@ export function getSiteNewsletters({ site }) {
   return newsletters;
 }
 
-export function hasMultipleNewsletters({ site }) {
+export function hasMultipleNewsletters({ site }: { site?: SitePick<'newsletters'> }) {
   const { newsletters } = site || {};
-  return newsletters?.length > 1;
+  return (newsletters?.length ?? 0) > 1;
 }
 
-export function isEmailSuppressed({ member }) {
+export function isEmailSuppressed({
+  member,
+}: {
+  member?: Pick<Member, 'email_suppression'> | null | undefined;
+}) {
   return member?.email_suppression?.suppressed;
 }
 
-export function hasOnlyFreeProduct({ site }) {
+export function hasOnlyFreeProduct({ site }: { site?: SiteArg }) {
   const products = getSiteProducts({ site });
   return products.length === 1 && hasFreeProductPrice({ site });
 }
 
-export function getSubFreeTrialDaysLeft({ sub } = {}) {
-  if (!subscriptionHasFreeTrial({ sub })) {
+/** What the free trial helpers read from a subscription. */
+type TrialSubscription = {
+  offer?: { type?: string | undefined } | null | undefined;
+  trial_end_at?: string | null | undefined;
+};
+
+export function getSubFreeTrialDaysLeft({
+  sub,
+}: { sub?: TrialSubscription | null | undefined } = {}) {
+  const trialEndAt = sub?.trial_end_at;
+  if (!subscriptionHasFreeTrial({ sub }) || !trialEndAt) {
     return 0;
   }
   const today = new Date().setHours(0, 0, 0, 0);
-  const freeTrialEnd = new Date(sub.trial_end_at).setHours(0, 0, 0, 0);
+  const freeTrialEnd = new Date(trialEndAt).setHours(0, 0, 0, 0);
   const ONE_DAY = 1000 * 60 * 60 * 24;
   return Math.ceil((freeTrialEnd - today) / ONE_DAY);
 }
 
-export function subscriptionHasFreeTrial({ sub } = {}) {
+export function subscriptionHasFreeTrial({
+  sub,
+}: { sub?: TrialSubscription | null | undefined } = {}) {
   const isTrial = !sub?.offer || sub?.offer?.type === 'trial';
   const isTrialActive = isTrial && sub?.trial_end_at && !isInThePast(new Date(sub?.trial_end_at));
 
   return isTrialActive;
 }
 
-export function isFreeMonthsOffer(offer) {
+export function isFreeMonthsOffer(
+  offer:
+    | Partial<Pick<Offer, 'type' | 'amount' | 'duration' | 'redemption_type'>>
+    | null
+    | undefined,
+) {
   return (
     offer?.type === 'percent' &&
     offer?.amount === 100 &&
@@ -589,11 +843,17 @@ export function isFreeMonthsOffer(offer) {
   );
 }
 
-export function isInThePast(date) {
+export function isInThePast(date: Date) {
   return date < new Date();
 }
 
-export function getProductFromPrice({ site, priceId }) {
+export function getProductFromPrice({
+  site,
+  priceId,
+}: {
+  site?: SiteArg;
+  priceId?: string | null | undefined;
+}): Product | undefined {
   if (priceId === 'free') {
     return getFreeProduct({ site });
   }
@@ -603,7 +863,16 @@ export function getProductFromPrice({ site, priceId }) {
   });
 }
 
-export function getProductCadenceFromPrice({ site, priceId }) {
+export function getProductCadenceFromPrice({
+  site,
+  priceId,
+}: {
+  site?: SiteArg;
+  priceId?: string | null | undefined;
+}):
+  | (Product & { tierId?: never; cadence?: never })
+  | { tierId: string | undefined; cadence: 'month' | 'year' }
+  | undefined {
   if (priceId === 'free') {
     return getFreeProduct({ site });
   }
@@ -611,7 +880,7 @@ export function getProductCadenceFromPrice({ site, priceId }) {
   const tier = products.find((product) => {
     return product?.monthlyPrice?.id === priceId || product?.yearlyPrice?.id === priceId;
   });
-  let cadence = 'month';
+  let cadence: 'month' | 'year' = 'month';
   if (tier?.yearlyPrice?.id === priceId) {
     cadence = 'year';
   }
@@ -621,7 +890,13 @@ export function getProductCadenceFromPrice({ site, priceId }) {
   };
 }
 
-export function getAvailablePrices({ site, products = null }) {
+export function getAvailablePrices({
+  site,
+  products = null,
+}: {
+  site?: SiteArg;
+  products?: Product[] | null | undefined;
+}): AvailablePrice[] {
   const { portal_plans: portalPlans = [] } = site || {};
 
   if (!arePaidMembersEnabled({ site })) {
@@ -666,22 +941,26 @@ export function getAvailablePrices({ site, products = null }) {
     });
 }
 
-export function getFreePriceCurrency({ site }) {
+export function getFreePriceCurrency({ site }: { site?: SiteArg }) {
   const stripePrices = getAvailablePrices({ site });
 
   const freePriceCurrencyDetail = {
     currency: 'usd',
     currency_symbol: '$',
   };
-  if (stripePrices?.length > 0) {
-    freePriceCurrencyDetail.currency = stripePrices[0].currency;
-    freePriceCurrencyDetail.currency_symbol = stripePrices[0].currency_symbol;
+  const firstPrice = stripePrices[0];
+  if (firstPrice) {
+    freePriceCurrencyDetail.currency = firstPrice.currency;
+    freePriceCurrencyDetail.currency_symbol = firstPrice.currency_symbol;
   }
   return freePriceCurrencyDetail;
 }
 
-export function getSitePrices({ site = {}, pageQuery = '' } = {}) {
-  const plansData = [];
+export function getSitePrices({
+  site = {},
+  pageQuery = '',
+}: { site?: SiteArg; pageQuery?: string | undefined } = {}) {
+  const plansData: SitePrice[] = [];
 
   if (hasFreeProductPrice({ site })) {
     const freePriceCurrencyDetail = getFreePriceCurrency({ site });
@@ -706,32 +985,44 @@ export function getSitePrices({ site = {}, pageQuery = '' } = {}) {
   return plansData;
 }
 
-export const getMemberEmail = ({ member }) => {
+export const getMemberEmail = ({
+  member,
+}: {
+  member?: Pick<Member, 'email'> | null | undefined;
+}) => {
   if (!member) {
     return '';
   }
   return member.email;
 };
 
-export const hasMemberGotEmailSuppression = ({ member }) => {
+export const hasMemberGotEmailSuppression = ({
+  member,
+}: {
+  member?: Pick<Member, 'email_suppression'> | null | undefined;
+}) => {
   if (!member) {
     return '';
   }
   return member.email_suppression;
 };
 
-export const getFirstpromoterId = ({ site }) => {
+export const getFirstpromoterId = ({ site }: { site?: SitePick<'firstpromoter_account'> }) => {
   return site && site.firstpromoter_account;
 };
 
-export const getMemberName = ({ member }) => {
+export const getMemberName = ({ member }: { member?: Pick<Member, 'name'> | null | undefined }) => {
   if (!member) {
     return '';
   }
   return member.name;
 };
 
-export const getSupportAddress = ({ site }) => {
+export const getSupportAddress = ({
+  site,
+}: {
+  site?: SitePick<'members_support_address' | 'support_email_address' | 'url'>;
+}) => {
   const { members_support_address: oldSupportAddress, support_email_address: supportAddress } =
     site || {};
 
@@ -741,13 +1032,13 @@ export const getSupportAddress = ({ site }) => {
   }
 
   // Deprecated: use the saved setting members_support_address
-  if (oldSupportAddress?.indexOf('@') < 0) {
+  if (typeof oldSupportAddress === 'string' && oldSupportAddress.indexOf('@') < 0) {
     const siteDomain = getSiteDomain({ site });
     const updatedDomain = siteDomain?.replace(/^(www)\.(?=[^/]*\..{2,5})/, '') || '';
     return `${oldSupportAddress}@${updatedDomain}`;
   }
 
-  if (oldSupportAddress?.split('@')?.length > 1) {
+  if (typeof oldSupportAddress === 'string' && oldSupportAddress.split('@').length > 1) {
     const [recipient, domain] = oldSupportAddress.split('@');
     const updatedDomain = domain?.replace(/^(www)\.(?=[^/]*\..{2,5})/, '') || '';
     return `${recipient}@${updatedDomain}`;
@@ -756,7 +1047,16 @@ export const getSupportAddress = ({ site }) => {
   return oldSupportAddress || '';
 };
 
-export const getDefaultNewsletterSender = ({ site }) => {
+export const getDefaultNewsletterSender = ({
+  site,
+}: {
+  site?:
+    | (Pick<Site, 'default_email_address' | 'url'> & {
+        newsletters?: Array<Pick<Newsletter, 'sort_order' | 'sender_email'>> | undefined;
+      })
+    | null
+    | undefined;
+}) => {
   const { default_email_address: defaultEmailAddress } = site || {};
 
   // If available, use the calculated setting default_email_address as default
@@ -772,7 +1072,10 @@ export const getDefaultNewsletterSender = ({ site }) => {
   }
 };
 
-export const getSiteDomain = ({ site }) => {
+export const getSiteDomain = ({ site }: { site?: SitePick<'url'> }) => {
+  if (typeof site?.url !== 'string') {
+    throw new TypeError('A site URL is required');
+  }
   try {
     return new URL(site.url).origin.replace(/^http(s?):\/\//, '').replace(/\/$/, '');
   } catch (e) {
@@ -780,33 +1083,43 @@ export const getSiteDomain = ({ site }) => {
   }
 };
 
-export const getCurrencySymbol = (currency) => {
-  return Intl.NumberFormat('en', { currency, style: 'currency' })
+export const getCurrencySymbol = (currency: string | null | undefined) => {
+  const options: Intl.NumberFormatOptions = { style: 'currency' };
+  if (currency !== undefined) {
+    options.currency = String(currency);
+  }
+  return Intl.NumberFormat('en', options)
     .format(0)
     .replace(/[\d\s.]/g, '');
 };
 
-export const getStripeAmount = (amount) => {
+export const getStripeAmount = (amount: number) => {
   if (isNaN(amount)) {
     return 0;
   }
   return amount / 100;
 };
 
-export const getPriceString = (price = {}, locale) => {
+export const getPriceString = (
+  price: Pick<ProductPrice, 'currency' | 'amount' | 'interval'>,
+  locale?: string | null | undefined,
+) => {
   const symbol = getCurrencySymbol(price.currency);
   const amount = getStripeAmount(price.amount);
   return `${symbol}${formatPrice(amount, locale)}/${price.interval}`;
 };
 
-export const formatNumber = (amount) => {
+export const formatNumber = (amount: number | null | undefined) => {
   if (amount === undefined || amount === null) {
     return '';
   }
   return amount.toLocaleString();
 };
 
-export const formatPrice = (amount, locale) => {
+export const formatPrice = (
+  amount: number | string | null | undefined,
+  locale?: string | null | undefined,
+) => {
   if (amount === undefined || amount === null) {
     return '';
   }
@@ -828,6 +1141,20 @@ export const formatPrice = (amount, locale) => {
   }
 };
 
+type PopupNotificationOptions = {
+  type: string;
+  status: NotificationStatus;
+  autoHide: boolean;
+  duration?: number | undefined;
+  closeable?: boolean | undefined;
+  state?:
+    | { popupNotification?: Pick<PopupNotification, 'count'> | null | undefined }
+    | null
+    | undefined;
+  message?: string | undefined;
+  meta?: PopupNotification['meta'] | undefined;
+};
+
 export const createPopupNotification = ({
   type,
   status,
@@ -837,7 +1164,7 @@ export const createPopupNotification = ({
   state,
   message,
   meta = {},
-}) => {
+}: PopupNotificationOptions): PopupNotification => {
   let count = 0;
   if (state && state.popupNotification) {
     count = (state.popupNotification.count || 0) + 1;
@@ -854,6 +1181,19 @@ export const createPopupNotification = ({
   };
 };
 
+type NotificationOptions = {
+  type: string;
+  status: NotificationStatus;
+  autoHide: boolean;
+  duration?: number | undefined;
+  closeable: boolean;
+  state: {
+    notificationSequence?: number | undefined;
+    notification?: Pick<Notification, 'count'> | null | undefined;
+  };
+  message: NotificationMessage;
+};
+
 export const createNotification = ({
   type,
   status,
@@ -862,11 +1202,12 @@ export const createNotification = ({
   closeable,
   state,
   message,
-}) => {
+}: NotificationOptions): Notification => {
   const previousCount = Number.isInteger(state?.notificationSequence)
     ? state.notificationSequence
     : state?.notification?.count;
-  const count = Number.isInteger(previousCount) ? previousCount + 1 : 0;
+  const count =
+    typeof previousCount === 'number' && Number.isInteger(previousCount) ? previousCount + 1 : 0;
 
   return {
     type,
@@ -879,26 +1220,44 @@ export const createNotification = ({
   };
 };
 
-export function isSameCurrency(currency1, currency2) {
+export function isSameCurrency(
+  currency1: string | null | undefined,
+  currency2: string | null | undefined,
+) {
   return currency1?.toLowerCase() === currency2?.toLowerCase();
 }
 
-export function getPriceIdFromPageQuery({ site, pageQuery }) {
+export function getPriceIdFromPageQuery({
+  site,
+  pageQuery,
+}: {
+  site?: SiteArg;
+  pageQuery?: string | undefined;
+}) {
   const productMonthlyPriceQueryRegex = /^(?:(\S+?))?\/monthly$/;
   const productYearlyPriceQueryRegex = /^(?:(\S+?))?\/yearly$/;
-  if (productMonthlyPriceQueryRegex.test(pageQuery || '')) {
-    const [, productId] = pageQuery.match(productMonthlyPriceQueryRegex);
+  const monthlyMatch = (pageQuery || '').match(productMonthlyPriceQueryRegex);
+  const yearlyMatch = (pageQuery || '').match(productYearlyPriceQueryRegex);
+  if (monthlyMatch) {
+    const [, productId] = monthlyMatch;
     const product = getProductFromId({ site, productId });
     return product?.monthlyPrice?.id;
-  } else if (productYearlyPriceQueryRegex.test(pageQuery || '')) {
-    const [, productId] = pageQuery.match(productYearlyPriceQueryRegex);
+  } else if (yearlyMatch) {
+    const [, productId] = yearlyMatch;
     const product = getProductFromId({ site, productId });
     return product?.yearlyPrice?.id;
   }
   return null;
 }
 
-export const getOfferOffAmount = ({ offer }) => {
+export const getOfferOffAmount = ({
+  offer,
+}: {
+  offer: Pick<
+    Offer,
+    'type' | 'amount' | 'duration' | 'redemption_type' | 'duration_in_months' | 'currency'
+  >;
+}) => {
   if (isFreeMonthsOffer(offer)) {
     const months = offer.duration_in_months;
     if (months === 1) {
@@ -907,21 +1266,29 @@ export const getOfferOffAmount = ({ offer }) => {
 
     return t('{months} months', { months });
   } else if (offer.type === 'fixed') {
-    return `${getCurrencySymbol(offer.currency)}${formatPrice(offer.amount / 100)}`;
+    return `${getCurrencySymbol(offer.currency)}${formatPrice(Number(offer.amount) / 100)}`;
   } else if (offer.type === 'percent') {
     return `${offer.amount}%`;
   }
   return '';
 };
 
-export const getUpdatedOfferPrice = ({ offer, price, useFormatted = false }) => {
+export const getUpdatedOfferPrice = ({
+  offer,
+  price,
+  useFormatted = false,
+}: {
+  offer: Partial<Pick<Offer, 'type' | 'amount'>> & { currency?: string | null | undefined };
+  price: { amount: number; currency: string };
+  useFormatted?: boolean | undefined;
+}) => {
   const originalAmountInCents = price.amount;
   let updatedAmountInCents = originalAmountInCents;
 
   if (offer.type === 'fixed' && isSameCurrency(offer.currency, price.currency)) {
-    updatedAmountInCents = Math.max(0, originalAmountInCents - offer.amount);
+    updatedAmountInCents = Math.max(0, originalAmountInCents - Number(offer.amount));
   } else if (offer.type === 'percent') {
-    const discountInCents = Math.round(originalAmountInCents * (offer.amount / 100));
+    const discountInCents = Math.round(originalAmountInCents * (Number(offer.amount) / 100));
     updatedAmountInCents = Math.max(0, originalAmountInCents - discountInCents);
   }
 
@@ -936,11 +1303,17 @@ export const getUpdatedOfferPrice = ({ offer, price, useFormatted = false }) => 
   return updatedAmount;
 };
 
-export const isRetentionOffer = ({ offer }) => {
+export const isRetentionOffer = ({ offer }: { offer: Pick<Offer, 'redemption_type'> }) => {
   return offer.redemption_type === 'retention';
 };
 
-export const isActiveOffer = ({ site, offer }) => {
+export const isActiveOffer = ({
+  site,
+  offer,
+}: {
+  site?: SiteArg;
+  offer?: Pick<Offer, 'status' | 'tier' | 'redemption_type'> | null | undefined;
+}) => {
   if (offer?.status !== 'active') {
     return false;
   }
@@ -955,7 +1328,13 @@ export const isActiveOffer = ({ site, offer }) => {
   return !!product;
 };
 
-function createMonthlyPrice({ tier, priceId }) {
+function createMonthlyPrice({
+  tier,
+  priceId,
+}: {
+  tier: ApiTier;
+  priceId: number;
+}): ProductPrice | null {
   if (tier?.monthly_price) {
     return {
       id: `price-${priceId}`,
@@ -970,7 +1349,13 @@ function createMonthlyPrice({ tier, priceId }) {
   return null;
 }
 
-function createYearlyPrice({ tier, priceId }) {
+function createYearlyPrice({
+  tier,
+  priceId,
+}: {
+  tier: ApiTier;
+  priceId: number;
+}): ProductPrice | null {
   if (tier?.yearly_price) {
     return {
       id: `price-${priceId}`,
@@ -985,7 +1370,7 @@ function createYearlyPrice({ tier, priceId }) {
   return null;
 }
 
-function createBenefits({ tier }) {
+function createBenefits({ tier }: { tier: ApiTier }): Benefit[] | undefined {
   return tier?.benefits?.map((benefit) => {
     return {
       name: benefit,
@@ -993,7 +1378,7 @@ function createBenefits({ tier }) {
   });
 }
 
-export const transformApiTiersData = ({ tiers }) => {
+export const transformApiTiersData = ({ tiers }: { tiers: ApiTier[] }) => {
   let priceId = 0;
 
   return tiers.map((tier) => {
@@ -1016,15 +1401,14 @@ export const transformApiTiersData = ({ tiers }) => {
 /**
  * Returns the member attribution URL history, which is stored in sessionStorage, if there is any.
  * @warning If you make changes here, please also update the one in signup-form!
- * @returns {Object[]|undefined}
  */
-export function getUrlHistory() {
+export function getUrlHistory(): unknown[] | undefined {
   const STORAGE_KEY = 'ghost-history';
 
   try {
     const historyString = sessionStorage.getItem(STORAGE_KEY);
     if (historyString) {
-      const parsed = JSON.parse(historyString);
+      const parsed: unknown = JSON.parse(historyString);
 
       if (Array.isArray(parsed)) {
         return parsed;
@@ -1036,16 +1420,20 @@ export function getUrlHistory() {
 
     console.warn(`[Portal] Failed to load member URL history:`, error);
   }
+  return undefined;
 }
 
-export function addMonths(date, numberOfMonths = 1) {
-  const originalDate = new Date(date);
+export function addMonths(
+  date: string | number | Date | null | undefined,
+  numberOfMonths: number | null = 1,
+) {
+  const originalDate = new Date(date === null ? 0 : (date ?? NaN));
 
   if (isNaN(originalDate.getTime())) {
     return null;
   }
 
-  if (!Number.isInteger(numberOfMonths) || numberOfMonths < 1) {
+  if (numberOfMonths === null || !Number.isInteger(numberOfMonths) || numberOfMonths < 1) {
     return originalDate;
   }
 
@@ -1073,7 +1461,11 @@ export function addMonths(date, numberOfMonths = 1) {
 }
 
 // Check if member is a recent member, i.e. created in last 24 hours
-export function isRecentMember({ member }) {
+export function isRecentMember({
+  member,
+}: {
+  member?: Pick<Member, 'created_at'> | null | undefined;
+}) {
   if (!member?.created_at) {
     return false;
   }
@@ -1086,7 +1478,18 @@ export function isRecentMember({ member }) {
   return diffHours < 24;
 }
 
-export function getActiveInterval({ portalPlans, portalDefaultPlan, selectedInterval }) {
+export function getActiveInterval({
+  portalPlans,
+  portalDefaultPlan,
+  selectedInterval,
+}: {
+  portalPlans: string[] | undefined;
+  portalDefaultPlan?: string | null | undefined;
+  selectedInterval?: string | null | undefined;
+}): 'month' | 'year' | undefined {
+  if (!portalPlans) {
+    throw new TypeError(`Cannot read properties of ${portalPlans} (reading 'includes')`);
+  }
   if (selectedInterval === 'month' && portalPlans.includes('monthly')) {
     return 'month';
   }
@@ -1113,7 +1516,7 @@ export function getActiveInterval({ portalPlans, portalDefaultPlan, selectedInte
 }
 
 // Translate cadence to human readable string
-export function translateCadence(cadence) {
+export function translateCadence(cadence: string | null | undefined) {
   if (cadence === 'month') {
     return t('month');
   } else if (cadence === 'year') {

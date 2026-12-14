@@ -1,5 +1,4 @@
 import type { PortalDefaultPlan } from '../utils/gift-subscriptions';
-
 import type { SiteRequirement } from '../utils/tier-requirements';
 
 /** A plan a site can offer in Portal. */
@@ -51,6 +50,44 @@ export type Product = {
   yearlyPrice?: ProductPrice | null | undefined;
   requirements?: SiteRequirement[];
 };
+
+/** A tier that has both prices, as `getAvailableProducts` and `getAllProductsForSite` return them. */
+export type PricedProduct = Product & {
+  monthlyPrice: ProductPrice;
+  yearlyPrice: ProductPrice;
+};
+
+/**
+ * The placeholder `getSiteProducts` puts first in the list when the site offers free signup. It is
+ * not a tier: it has no name, description or benefits.
+ */
+export type FreeProductPlaceholder = {
+  id: 'free';
+  type: 'free';
+};
+
+/** A price a member can pick at signup, as `getAvailablePrices` returns it. */
+export type AvailablePrice = ProductPrice & {
+  price_id: string;
+  /** In the currency's major unit. */
+  price: number;
+  name: string;
+  currency_symbol: string;
+};
+
+/** The free plan `getSitePrices` lists first when the site offers free signup. */
+type FreePrice = {
+  id: 'free';
+  type: 'free';
+  price: 0;
+  amount: 0;
+  name: string;
+  currency: string;
+  currency_symbol: string;
+};
+
+/** A plan `getSitePrices` lists. */
+export type SitePrice = FreePrice | AvailablePrice;
 
 /** The two prices the preview URL can set for a site that has no tiers. `active` is `1`. */
 type PreviewPrice = {

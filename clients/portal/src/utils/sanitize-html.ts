@@ -18,7 +18,7 @@ export function sanitizeHtml(html: string | null | undefined) {
  * Validates hex color
  * Returns the color if valid or an empty string
  */
-export function validateHexColor(color: string) {
+export function validateHexColor(color: string | null | undefined) {
   if (!color || typeof color !== 'string') {
     return '';
   }

@@ -177,7 +177,6 @@ describe('validateHexColor', () => {
   });
 
   test('returns empty string for null', () => {
-    // @ts-expect-error Deliberately passing the wrong type.
     expect(validateHexColor(null)).toBe('');
   });
 

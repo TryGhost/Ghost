@@ -1,4 +1,6 @@
 import React from 'react';
+import type { Member } from './types/member';
+import type { Newsletter } from './types/site';
 
 type PortalContext = {
   site: {
@@ -9,8 +11,17 @@ type PortalContext = {
     portal_button_icon?: string | null;
     portal_button_style?: string;
     portal_button_signup_text?: string | null;
+    members_signup_access?: string;
+    newsletters?: Newsletter[];
+    editor_default_email_recipients?: string | null;
+    comments_enabled?: 'off' | 'all' | 'paid' | boolean;
   };
-  member: { avatar_image?: string | null; email?: string; newsletters?: unknown[] } | null;
+  member: {
+    avatar_image?: string | null;
+    email?: string;
+    newsletters?: unknown[];
+    email_suppression?: Exclude<Member['email_suppression'], undefined>;
+  } | null;
   offers: unknown[];
   action: string;
   actionErrorMessage: string | null;

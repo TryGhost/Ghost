@@ -3,7 +3,7 @@ type SiteDateOptions = {
   timezone?: string | null | undefined;
 };
 
-export const getDateString = (date: Date | string | null) => {
+export const getDateString = (date: Date | string | null | undefined) => {
   if (!date) {
     return '';
   }
