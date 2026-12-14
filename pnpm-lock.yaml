@@ -382,8 +382,8 @@ catalogs:
       specifier: 3.8.0
       version: 3.8.0
     '@tryghost/mg-clean-html':
-      specifier: 0.13.9
-      version: 0.13.9
+      specifier: 0.13.10
+      version: 0.13.10
     '@tryghost/mongo-knex':
       specifier: 0.13.1
       version: 0.13.1
@@ -2451,7 +2451,7 @@ importers:
         version: 3.8.0(supports-color@10.2.2)
       '@tryghost/mg-clean-html':
         specifier: 'catalog:'
-        version: 0.13.9
+        version: 0.13.10
       '@tryghost/mongo-knex':
         specifier: 'catalog:'
         version: 0.13.1(supports-color@10.2.2)
@@ -9010,11 +9010,11 @@ packages:
   '@tryghost/metrics@3.8.0':
     resolution: {integrity: sha512-QORjylKYizLDMZXn3xQJxWp8NpmQOSUp9np6ik85ihK8N0Ymt4vHMwDO/OuZkdtxRfJw7da7SzozYaBIczXYtA==}
 
-  '@tryghost/mg-clean-html@0.13.9':
-    resolution: {integrity: sha512-XrYThqD/EuNs6S5SkvHpk2Bhm28kzrcXg1XHivvHgscKnzLP3HPZ+2Kc78YGj/6Yg8tWvj5vhfpr6BDkEvLFxw==}
+  '@tryghost/mg-clean-html@0.13.10':
+    resolution: {integrity: sha512-AYJPmOlI2zPAHavDzFsC0speSrgqiM1+bkbPzXWHYfzUVFeNpvZgVOUQEtOoGTs2ZOAPvCF1HaTTeiyD3lZJJA==}
 
-  '@tryghost/mg-utils@0.12.9':
-    resolution: {integrity: sha512-hGx8OadqZ5ML0QGAxqOw7SxCSRge5Xrl9+Qlqhj9HBQjNcbBZkv3nJXbrriLNm51HiILGtCPH/dumSFSDDj9vA==}
+  '@tryghost/mg-utils@0.12.10':
+    resolution: {integrity: sha512-EzaOY/f2PsVFLF0s7sNQtkHQKn6T/J7yiJQdR3P9C6DDGE3XcX7aXnzCDqb2Fs9/m5X7WFt3f3jauvqDSTvqVA==}
 
   '@tryghost/mongo-knex@0.13.1':
     resolution: {integrity: sha512-uSj14ye4wn0RjKtxcI8/gDECjK8cbRD7YxUl4+OP1GyyzhrUcGPpZcthW3tAQ7TUFS6r+03mjStw5Jrx7Yy2kA==}
@@ -20208,15 +20208,15 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@tryghost/mg-clean-html@0.13.9':
+  '@tryghost/mg-clean-html@0.13.10':
     dependencies:
-      '@tryghost/mg-utils': 0.12.9
+      '@tryghost/mg-utils': 0.12.10
       escape-string-regexp: 5.0.0
       style-to-object: 2.0.2
     transitivePeerDependencies:
       - canvas
 
-  '@tryghost/mg-utils@0.12.9':
+  '@tryghost/mg-utils@0.12.10':
     dependencies:
       '@tryghost/kg-default-cards': link:koenig/kg-default-cards
       fast-xml-parser: 5.12.1
