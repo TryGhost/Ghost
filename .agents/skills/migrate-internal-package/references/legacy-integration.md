@@ -172,9 +172,8 @@ Also verify:
 - the package resolves through the consumer's production `require()` or import;
 - relevant consumer tests pass, or the handoff names the database-backed ones
   left to CI because MySQL was unavailable;
-- `pnpm archive` succeeds from `ghost`;
-- the resulting Ghost archive contains the package component.
+- the production image (`docker build -f Dockerfile.production --target full .`) builds;
+- the image's `/home/ghost/node_modules` contains the package.
 
-Generated archives are verification artifacts, not files to commit. The same
-applies to compiled `.js` and `.mjs` files that `pnpm archive` can leave
-untracked under `ghost/`.
+Compiled `.js` and `.mjs` files that builds leave untracked under `ghost/` are
+verification artifacts, not files to commit.

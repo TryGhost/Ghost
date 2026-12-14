@@ -319,8 +319,7 @@ overrides:
   # it dragged its own published kg-utils, kg-markdown-html-renderer and
   # url-utils in with it. Point that edge at the workspace package instead, so
   # content import renders cards with the same code Ghost itself renders them
-  # with. The override is global rather than scoped to mg-utils so the component
-  # tarball override that pack.mts writes under the same key replaces it.
+  # with.
   '@tryghost/kg-default-cards': 'workspace:*'
   # GHSA-7cfw-w2rf-f3jc; mg-utils still asks for 5.12.0
   '@tryghost/mg-utils>fast-xml-parser': '^5.12.1'

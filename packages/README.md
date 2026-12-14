@@ -170,7 +170,7 @@ Also verify:
 - representative consumers through the same import or `require()` path they use
   in production;
 - both raw `source` resolution and compiled output when a consumer uses both;
-- the packed package or Ghost archive when runtime assets or exports change;
+- the packed package or production image when runtime assets or exports change;
 - `pnpm build` when build graph or packaging behavior changes.
 
 ## Existing packages and exceptions

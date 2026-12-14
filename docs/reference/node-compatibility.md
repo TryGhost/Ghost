@@ -15,6 +15,9 @@ There are two different compatibility relationships:
 - Ghost-CLI's own `engines.node` field defines the Node.js versions that can run
   that Ghost-CLI release.
 
+Ghost 7 drops Ghost-CLI in favour of Docker, so from 7.0 the Ghost-CLI columns
+and table only apply to Ghost 6 and older installations.
+
 ## Ghost compatibility
 
 Rows record compatibility changes and useful final-version milestones. A blank
@@ -62,6 +65,7 @@ Node.js or Ghost-CLI cell means that value did not change in that release.
 | 2026-12-08   | >= 6.81.0     | `^22.23.5 \|\| ^24.22.3 \|\| ^26.13.1` |                   | Added Node.js 26                               |
 | 2026-12-09   | >= 6.82.1     | `^22.24.0 \|\| ^24.24.0 \|\| ^26.15.0` |                   | Bumped Node.js minimums to security releases   |
 | 2026-12-17   | >= 6.84.2     | `^22.24.0 \|\| ^24.24.0 \|\| ^26.15.1` |                   | Bumped Node.js 26 minimum to security release  |
+| Unreleased   | 7.0.0         | `^26.15.1`                             | Not supported     | Removed Node.js 22 and 24 and Ghost-CLI        |
 
 ## Ghost-CLI Node.js compatibility
 

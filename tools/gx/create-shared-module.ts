@@ -23,7 +23,6 @@ const TESTS = 'ghost/test/unit/shared';
 const BOOTSTRAP = 'ghost/bootstrap/shared.ts';
 const SITE_DEPENDENCIES = 'ghost/core/site-dependencies.ts';
 const LEGACY_REGISTRY = 'ghost/core/legacy-registry/index.ts';
-const PACK = 'ghost/scripts/pack.mts';
 const INDEX = 'ghost/shared/README.md';
 const USAGE = `Usage: pnpm gx generate shared-module <name>
 
@@ -33,7 +32,7 @@ Use lowercase kebab-case beginning with a letter, e.g. sign-in-policy.
 `;
 
 // The files outside the module that the generator edits, in the order it reports them.
-export const wiredFiles = [BOOTSTRAP, SITE_DEPENDENCIES, LEGACY_REGISTRY, PACK, INDEX];
+export const wiredFiles = [BOOTSTRAP, SITE_DEPENDENCIES, LEGACY_REGISTRY, INDEX];
 
 function names(name: string) {
   const [first, ...rest] = name.split('-');
@@ -154,23 +153,21 @@ function wireTypeScript(file: string, text: string, name: string) {
   ) {
     unexpected(file, 'valid TypeScript');
   }
-  if (file !== PACK) {
-    const namesInUse = new RegExp(
-      `\\b(?:${camel}|${pascal}|${pascal}Dependencies|${camel}Interface)\\b`,
-    );
-    // Check the original token text, including quoted keys, but not comments between tokens.
-    function checkName(node: ts.Node) {
-      if (ts.isToken(node)) {
-        const match = namesInUse.exec(node.getText(source));
-        if (match) {
-          throw new Error(`${file} already uses the name ${match[0]}. Choose another module name.`);
-        }
-      } else if (!ts.isJSDoc(node)) {
-        node.getChildren(source).forEach(checkName);
+  const namesInUse = new RegExp(
+    `\\b(?:${camel}|${pascal}|${pascal}Dependencies|${camel}Interface)\\b`,
+  );
+  // Check the original token text, including quoted keys, but not comments between tokens.
+  function checkName(node: ts.Node) {
+    if (ts.isToken(node)) {
+      const match = namesInUse.exec(node.getText(source));
+      if (match) {
+        throw new Error(`${file} already uses the name ${match[0]}. Choose another module name.`);
       }
+    } else if (!ts.isJSDoc(node)) {
+      node.getChildren(source).forEach(checkName);
     }
-    checkName(source);
   }
+  checkName(source);
   const additions: [number, string][] = [];
   function identifier(node: ts.Node | undefined, label: string) {
     return node && ts.isIdentifier(node) && node.text === label;
@@ -411,26 +408,6 @@ function wireTypeScript(file: string, text: string, name: string) {
     }
   }
 
-  if (file === PACK) {
-    const required = variable(source.statements, 'requiredFiles').initializer;
-    if (!required || !ts.isArrayLiteralExpression(required)) {
-      unexpected(file, 'requiredFiles array');
-    }
-    const last = required.elements.findLastIndex(
-      (e) => ts.isStringLiteral(e) && /^shared\/[^/]+\/index\.js$/.test(e.text),
-    );
-    if (last < 0) {
-      unexpected(file, 'a compiled shared entry in requiredFiles');
-    }
-    const next = required.elements[last + 1];
-    if (!next && !required.elements.hasTrailingComma) {
-      additions.push([required.elements[last]!.end, ',']);
-    }
-    additions.push([
-      next ? afterTrailingComments(next.pos) : required.end - 1,
-      `\n  // tsc's output: bootstrap builds Ghost's ${name} module from it, and the prune drops its source.\n  'shared/${name}/index.js',`,
-    ]);
-  }
   // Keep source positions valid as we insert, without reprinting unrelated declarations.
   for (const [pos, addition] of additions.reverse().sort(([a], [b]) => b - a)) {
     text = text.slice(0, pos) + addition + text.slice(pos);

@@ -335,9 +335,7 @@ pnpm nx run ghost:test:integration test/integration/cli/entrypoints.test.ts test
 ```
 
 A change here also changes how Ghost starts. Boot Ghost from source with
-`pnpm dev`. Check the compiled release by running `pnpm archive` from the
-repository root, which builds Admin, the server and its dependencies before
-packing. It writes two tarballs to `ghost/`; install
-`ghost-<version>-npm.tgz`, the one with the `package/` prefix that Ghost-CLI
-needs, with Ghost-CLI's `--archive` option, as the
-[shipping guide](../../docs/contributing/shipping.md) describes.
+`pnpm dev`. Check the compiled release by building and starting the production
+image (`docker build -f Dockerfile.production --target full .`) from the
+repository root, which builds Admin, the server and its dependencies the way a
+release does.

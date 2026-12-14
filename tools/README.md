@@ -19,7 +19,7 @@ running a script manually does not, by itself, decide ownership.
 | Application or domain behavior used by Ghost itself                                                                       | Its owning app, package or Core subsystem    | Imported by the application; a CLI can call it             |
 
 `tools/configs` defines settings and rules imported by tools, such as ESLint or
-Vite. `ghost/scripts` produces assets, release archives or policy exports for the
+Vite. `ghost/scripts` produces assets, prunes built trees or exports policy for the
 `ghost/` server workspace. Cross-workspace assembly, such as copying Admin and
 Koenig outputs into Ghost, belongs in `tools/scripts/build`. Application policy
 belongs in Core; a checkout exporter is executable tooling, not a reusable

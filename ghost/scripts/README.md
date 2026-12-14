@@ -1,29 +1,25 @@
 # Ghost build and packaging scripts
 
 Executable checkout tools for the `ghost/` server workspace: generate browser
-assets, assemble release archives, prune built trees and export Core policy for
-external integrations. Run them through package/Nx targets or the commands
-documented below. Downstream image builds can also use the shipped prune helper.
-See [tooling ownership](../../tools/README.md)
-for the boundary with repository automation, contributor commands and installed
-tools.
+assets, prune built trees and export Core policy for external integrations. Run
+them through package/Nx targets or the commands documented below. Downstream
+image builds can also use the shipped prune helper. See
+[tooling ownership](../../tools/README.md) for the boundary with repository
+automation, contributor commands and installed tools.
 
 | File                                                                 | Format                             | Purpose and invocation                                                                       | Placement                       |
 | -------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------- |
 | [build-card-assets.mts](build-card-assets.mts)                       | TypeScript ESM                     | Card CSS/JS manifest; `pnpm --filter ghost build:assets:cards`                               | Keep: Ghost asset build         |
 | [build-stale-assets.mts](build-stale-assets.mts)                     | TypeScript ESM                     | Rebuild stale browser assets before nodemon starts Ghost                                     | Keep: automatic build lifecycle |
 | [minify-assets.mts](minify-assets.mts)                               | TypeScript ESM                     | Browser JS bundling/minification; `pnpm --filter ghost build:assets:js`                      | Keep: Ghost asset build         |
-| [pack.mts](pack.mts)                                                 | TypeScript ESM                     | Ghost tarball assembly; root `pnpm archive` via Nx                                           | Keep: Ghost packaging           |
-| [prune.mts](prune.mts)                                               | TypeScript ESM                     | Prune built image/archive trees; Dockerfile, archive builder and downstream callers          | Keep: shipped build contract    |
+| [prune.mts](prune.mts)                                               | TypeScript ESM                     | Prune built image trees; Dockerfile and downstream image builds                              | Keep: shipped build contract    |
 | [export-query-parameter-policy.ts](export-query-parameter-policy.ts) | TypeScript, CommonJS through `tsx` | Validate/export normalized policy JSON; `pnpm query-parameter-policy:export --output <file>` | Keep: Ghost policy export       |
 
 ## Build and distribution
 
-Run asset and archive targets from the repository root after
-[development setup](../../docs/contributing/development-setup.md). `pnpm archive`
-builds its Nx prerequisites; it is not a command to run against an arbitrary
-installed site. `pack.mts` assembles the GitHub-release and npm-layout tarballs,
-including the production workspace component archives and installation metadata.
+Run asset targets from the repository root after
+[development setup](../../docs/contributing/development-setup.md). Releases ship
+as Docker images built from source by `Dockerfile.production`.
 
 `.mts` files are TypeScript ES modules run directly by Node. This folder is outside
 Core's TypeScript compiler `include`; running a script with type stripping is not
@@ -32,8 +28,8 @@ without emitting files through `scripts/tsconfig.json`, included in
 `pnpm --filter ghost test:types`.
 
 The [Ghost manifest](../package.json) ships `scripts/prune.mts`, rather than all of
-`scripts/`. The asset builders, archive builder and policy exporter are checkout
-tools. Preserve that explicit distribution boundary.
+`scripts/`. The asset builders and policy exporter are checkout tools. Preserve
+that explicit distribution boundary.
 
 ## Pruning a built tree
 
@@ -43,12 +39,11 @@ Inspect a disposable installed tree from its application directory:
 node scripts/prune.mts . --profile=image --dry-run
 ```
 
-The `image` profile handles source files and production dependencies. The `archive`
-profile handles the extracted archive tree without installed dependencies.
+The `image` profile handles source files and production dependencies.
 `--report=<file>` writes surviving package sizes and source-map measurements.
-The production Dockerfile and `pack.mts` call the same implementation. Preserve
-`scripts/prune.mts` for downstream builds; sharing installed-tree execution with
-`bin/` does not require breaking an established packaging path.
+The production Dockerfile and the Docker Official Image call the same
+implementation. Preserve `scripts/prune.mts` and its `--profile=image` flag for
+downstream builds.
 
 ## Query-parameter policy export
 
