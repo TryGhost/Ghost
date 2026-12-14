@@ -25,7 +25,7 @@ describe('Settings BREAD Service', function () {
       const defaultSettingsManager = new SettingsBreadService({
         SettingsModel: {},
         settingsCache: {
-          get: sinon.stub().withArgs('version_notifications', { resolve: false }).returns({
+          get: sinon.stub().withArgs('notifications', { resolve: false }).returns({
             key: 'portal_button_signup_text',
             value: 'Subscribe',
             group: 'portal',
@@ -37,10 +37,10 @@ describe('Settings BREAD Service', function () {
         labsService: {},
       });
 
-      const setting = await defaultSettingsManager.read('version_notifications');
+      const setting = await defaultSettingsManager.read('notifications');
 
       assert.deepEqual(setting, {
-        version_notifications: {
+        notifications: {
           key: 'portal_button_signup_text',
           value: 'Subscribe',
           group: 'portal',
@@ -52,8 +52,8 @@ describe('Settings BREAD Service', function () {
       const defaultSettingsManager = new SettingsBreadService({
         SettingsModel: {},
         settingsCache: {
-          get: sinon.stub().withArgs('version_notifications', { resolve: false }).returns({
-            key: 'version_notifications',
+          get: sinon.stub().withArgs('notifications', { resolve: false }).returns({
+            key: 'notifications',
             value: "['4.0']",
             group: 'core',
           }),
@@ -64,14 +64,14 @@ describe('Settings BREAD Service', function () {
         labsService: {},
       });
 
-      const setting = await defaultSettingsManager.read('version_notifications', {
+      const setting = await defaultSettingsManager.read('notifications', {
         internal: true,
       });
 
       assert.deepEqual(setting, {
-        version_notifications: {
+        notifications: {
           group: 'core',
-          key: 'version_notifications',
+          key: 'notifications',
           value: "['4.0']",
         },
       });
@@ -81,8 +81,8 @@ describe('Settings BREAD Service', function () {
       const defaultSettingsManager = new SettingsBreadService({
         SettingsModel: {},
         settingsCache: {
-          get: sinon.stub().withArgs('version_notifications', { resolve: false }).returns({
-            key: 'version_notifications',
+          get: sinon.stub().withArgs('notifications', { resolve: false }).returns({
+            key: 'notifications',
             value: "['4.0']",
             group: 'core',
           }),
@@ -94,7 +94,7 @@ describe('Settings BREAD Service', function () {
       });
 
       try {
-        await defaultSettingsManager.read('version_notifications');
+        await defaultSettingsManager.read('notifications');
         throw 'above line should have thrown';
       } catch (error) {
         assert.equal(error.errorType, 'NoPermissionError');
@@ -196,7 +196,7 @@ describe('Settings BREAD Service', function () {
           },
         },
         settingsCache: {
-          get: sinon.stub().withArgs('version_notifications', { resolve: false }).returns({
+          get: sinon.stub().withArgs('notifications', { resolve: false }).returns({
             key: 'portal_button_signup_text',
             value: 'Subscribe',
             group: 'portal',
