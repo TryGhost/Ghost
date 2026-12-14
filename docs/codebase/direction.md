@@ -76,11 +76,11 @@ that every migration path is settled:
   put together, lives in `ghost/`. Application code may depend on framework code;
   framework code must not depend on application code. Code used in many places
   is not framework code for that reason alone: when in doubt, keep it in the
-  application. `framework/` is experimental for now. Its packages, rules and
-  APIs may change without notice, so build product features on Ghost's
-  existing services unless a framework package already covers what you need. The
-  [application layers guide](application-layers.md) describes how framework,
-  bootstrap, shared modules and domains fit together.
+  application. `framework/` is the supported home for these mechanisms: use a
+  framework package when one covers what you need. Its APIs change through
+  review, like any other code. The [application layers
+  guide](application-layers.md) describes how framework, bootstrap, shared
+  modules and domains fit together.
 - **Type safety:** TypeScript is the language direction and Zod is the runtime
   boundary direction. Exact schema ownership and sharing patterns still need
   golden paths where the codebase has no established answer.
