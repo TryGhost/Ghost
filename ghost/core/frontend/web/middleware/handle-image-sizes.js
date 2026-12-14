@@ -25,10 +25,21 @@ module.exports = function handleImageSizes(req, res, next) {
     return next();
   }
 
-  const requestedDimension = req.url.match(SIZE_PATH_REGEX)[1];
+  // req.url keeps the request's percent-encoding, but storage is keyed by the
+  // decoded file name: an image saved as 写真.jpg is requested as
+  // /size/w600/%E5%86%99%E7%9C%9F.jpg. Look files up by the decoded path, or a
+  // non-ASCII name is never found (and a long one fails with ENAMETOOLONG).
+  let decodedUrl;
+  try {
+    decodedUrl = decodeURIComponent(req.url);
+  } catch {
+    return next();
+  }
+
+  const requestedDimension = decodedUrl.match(SIZE_PATH_REGEX)[1];
 
   // Note that we don't use sizeImageDir because we need to keep the trailing slash
-  let imagePath = req.url.replace(`/size/${requestedDimension}`, '');
+  let imagePath = decodedUrl.replace(`/size/${requestedDimension}`, '');
 
   // Check if we want to format the image
   let format = null;
@@ -54,7 +65,7 @@ module.exports = function handleImageSizes(req, res, next) {
     return res.redirect(url);
   };
 
-  const requestUrlFileExtension = path.parse(req.url).ext;
+  const requestUrlFileExtension = path.parse(decodedUrl).ext;
 
   // CASE: no file extension was given
   if (requestUrlFileExtension === '') {
@@ -115,7 +126,7 @@ module.exports = function handleImageSizes(req, res, next) {
   }
 
   storageInstance
-    .exists(req.url)
+    .exists(decodedUrl)
     .then((exists) => {
       if (exists) {
         return;
@@ -138,7 +149,7 @@ module.exports = function handleImageSizes(req, res, next) {
           });
         })
         .then((resizedImageBuffer) => {
-          return storageInstance.saveRaw(resizedImageBuffer, req.url);
+          return storageInstance.saveRaw(resizedImageBuffer, decodedUrl);
         });
     })
     .then(() => {

@@ -791,6 +791,67 @@ describe('handleImageSizes middleware', function () {
       return promise;
     });
 
+    it('reads and saves a percent-encoded file name by its decoded path', function () {
+      const { promise, resolve, reject } = Promise.withResolvers();
+      const existsSpy = sinon.stub(dummyStorage, 'exists').resolves(false);
+      const readSpy = sinon.spy(dummyStorage, 'read');
+
+      const fakeReq = {
+        url: '/size/w1000/2020/02/%E5%86%99%E7%9C%9F.png',
+        originalUrl: '/size/w1000/2020/02/%E5%86%99%E7%9C%9F.png',
+      };
+      const fakeRes = {
+        redirect() {
+          reject(new Error('Should not have called redirect'));
+        },
+        setHeader() {},
+      };
+
+      handleImageSizes(fakeReq, fakeRes, function next(err) {
+        if (err) {
+          return reject(err);
+        }
+        try {
+          sinon.assert.calledWith(existsSpy, '/size/w1000/2020/02/写真.png');
+          sinon.assert.calledOnceWithExactly(readSpy, { path: '/2020/02/写真.png' });
+          assert.equal(saveRawSpy.firstCall.args[1], '/size/w1000/2020/02/写真.png');
+        } catch (e) {
+          return reject(e);
+        }
+        resolve();
+      });
+      return promise;
+    });
+
+    it('calls next without touching storage if the url is not valid percent-encoding', function () {
+      const { promise, resolve, reject } = Promise.withResolvers();
+      const existsSpy = sinon.spy(dummyStorage, 'exists');
+
+      const fakeReq = {
+        url: '/size/w1000/2020/02/%E5.png',
+        originalUrl: '/size/w1000/2020/02/%E5.png',
+      };
+      const fakeRes = {
+        redirect() {
+          reject(new Error('Should not have called redirect'));
+        },
+        setHeader() {},
+      };
+
+      handleImageSizes(fakeReq, fakeRes, function next(err) {
+        if (err) {
+          return reject(err);
+        }
+        try {
+          sinon.assert.notCalled(existsSpy);
+        } catch (e) {
+          return reject(e);
+        }
+        resolve();
+      });
+      return promise;
+    });
+
     it('goes to next middleware with no error if source and resized image 404', function () {
       const { promise, resolve, reject } = Promise.withResolvers();
       dummyStorage.exists = async function () {
