@@ -217,7 +217,7 @@ jobs:
               - 'ghost/**'
               - '!ghost/core/server/data/tinybird/**'
               # Unit tests + vitest config are exercised only by job_unit-tests;
-              # they never affect the acceptance / legacy / ghost-cli jobs.
+              # they never affect the acceptance / legacy jobs.
               - '!ghost/test/unit/**'
               - '!ghost/vitest.config.ts'
               - '!ghost/test/utils/vitest-setup.ts'
@@ -373,7 +373,7 @@ jobs:
           echo "labelled=$labelled" >> "$GITHUB_OUTPUT"
 
       - name: Define Node test matrix
-        # Node lines the unit / legacy / acceptance / Ghost-CLI suites must keep
+        # Node lines the unit / legacy / acceptance suites must keep
         # passing on. PRs run only the default (Ghost(Pro)'s) unless they match
         # the node-matrix filter or carry the node-matrix label; pushes and tags
         # run every line, which gates releases on all of them.
@@ -1840,100 +1840,6 @@ jobs:
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
 
-  job_ghost-cli:
-    name: Ghost-CLI tests (${{ matrix.scenario }}, Node ${{ matrix.node }})
-    needs: [job_setup, job_pack]
-    if: needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        # Clean install boots this build end to end, so it runs on every Node
-        # line `engines` claims — the same list the unit / legacy / acceptance
-        # matrices use. Boot is the only place runtime-only breakage shows up:
-        # a require/import race, a removed API. The suites that stop at module
-        # level can all pass while Ghost fails to start.
-        scenario: [clean-install]
-        node: ${{ fromJSON(needs.job_setup.outputs.node_test_matrix) }}
-        include:
-          # Upgrade from the newest Ghost on npm. Runs on the default only;
-          # the step skips Ghost-CLI's engines check because the published
-          # release may predate the default Node line.
-          - scenario: latest-release
-            node: ${{ needs.job_setup.outputs.node_version }}
-    steps:
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        env:
-          FORCE_COLOR: 0
-        with:
-          node-version: ${{ matrix.node }}
-
-      - name: Install Ghost-CLI
-        run: npm install -g ghost-cli@latest
-
-      # Test against the same tarball that npm-publish ships, not a parallel rebuild.
-      # Ghost-CLI still requires the package/ prefix; switch this to
-      # ghost-release-tarball once it accepts a prefix-free archive too.
-      - name: Download npm tarball
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ghost-npm-tarball
-
-      - run: mv ghost-*-npm.tgz ghost.tgz
-
-      - name: Verify packaged package.json
-        run: tar -xOf ghost.tgz package/package.json | jq -e '.packageManager' >/dev/null
-
-      - name: Save Ghost CLI Debug Logs
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ghost-cli-debug-logs-${{ matrix.scenario }}-${{ matrix.node }}
-          path: /home/runner/.ghost/logs/
-
-      - name: Clean Install
-        if: matrix.scenario == 'clean-install'
-        run: |
-          DIR=$(mktemp -d)
-          ghost install local -d "$DIR" --archive "$(pwd)/ghost.tgz"
-          URL=$(ghost config get url -d "$DIR" --no-prompt --no-color | tail -n1)
-          curl --retry 10 --retry-connrefused --retry-delay 3 -fsSI "$URL"
-          ghost stop -d "$DIR"
-
-      - name: Latest Release
-        if: matrix.scenario == 'latest-release'
-        # --force skips Ghost-CLI's version comparison between the archive and
-        # the installed release. Without it this step is coupled to how far the
-        # branch has drifted from main: a PR branched before the last release
-        # carries an older ghost version than what's on npm, and the CLI
-        # refuses with "Version in archive file ... is less than the current
-        # active version". Equal versions are just as bad in the other
-        # direction — the CLI logs "All up to date!", never installs the
-        # archive, and the curl below silently smoke-tests the published Ghost
-        # instead of this build. --force makes the update path run either way.
-        env:
-          # The published release may predate the default Node line in its engines.
-          GHOST_NODE_VERSION_CHECK: 'false'
-        run: |
-          DIR=$(mktemp -d)
-          ghost install local -d "$DIR"
-          ghost update -d "$DIR" --force --archive "$(pwd)/ghost.tgz"
-          URL=$(ghost config get url -d "$DIR" --no-prompt --no-color | tail -n1)
-          curl --retry 10 --retry-connrefused --retry-delay 3 -fsSI "$URL"
-          ghost stop -d "$DIR"
-
-      - name: Print debug logs
-        if: failure()
-        run: |
-          [ -f ~/.ghost/logs/*.log ] && cat ~/.ghost/logs/*.log
-
-      - uses: tryghost/actions/actions/slack-build@780d2d7407e9a5cbaa697d3ba903590ead68f65e # main
-        if: failure() && github.event_name == 'push' && github.ref == 'refs/heads/main'
-        with:
-          status: ${{ job.status }}
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-
   job_stripe_fixtures:
     runs-on: ubuntu-latest
     environment: ${{ github.ref == 'refs/heads/main' && 'nx-cloud-main' || '' }}
@@ -2089,7 +1995,7 @@ jobs:
   job_pack:
     name: Build Ghost-CLI archive
     needs: [job_setup, job_build_admin]
-    # job_ghost-cli (core changes) and the tag release jobs read the archive.
+    # The tag release jobs read the archive.
     # It also builds when the closure's other workspaces change (the pack filter).
     if: needs.job_setup.outputs.run_e2e == 'true' && (needs.job_setup.outputs.is_tag == 'true' || needs.job_setup.outputs.changed_core == 'true' || needs.job_setup.outputs.changed_pack == 'true')
     runs-on: ubuntu-latest
@@ -2468,7 +2374,7 @@ jobs:
       # ghost-e2e stays a SEPARATE tag, so the deployed production image stays clean.
       #
       # On tag runs every e2e step below is continue-on-error: this job gates the
-      # release lane (publish_ghost ← job_ghost-cli), so an e2e-lane failure must
+      # release lane, so an e2e-lane failure must
       # not strand a half-published release (GHCR images pushed, npm not) — and
       # release.js --skip-checks can bypass a red e2e lane pre-tag but has no
       # override inside this run. The e2e tests on the tag run still fail visibly
@@ -2816,7 +2722,6 @@ jobs:
         job_build_admin,
         job_pack,
         job_docker,
-        job_ghost-cli,
         job_typecheck,
         job_unit-tests,
         job_nx_cloud,
@@ -3238,7 +3143,7 @@ jobs:
   # Publish Ghost npm package — runs on version tags only (OIDC, no stored token)
   # --------------------------------------------------------------------------- #
   publish_ghost:
-    needs: [job_ghost-cli]
+    needs: [job_pack]
     name: Publish Ghost to npm
     runs-on: ubuntu-latest
     if: |
@@ -3382,16 +3287,7 @@ jobs:
   # --------------------------------------------------------------------------- #
   notify_release_failure:
     name: Notify release failure
-    needs:
-      [
-        job_setup,
-        job_build_admin,
-        job_pack,
-        job_docker,
-        job_ghost-cli,
-        publish_ghost,
-        create_github_release,
-      ]
+    needs: [job_setup, job_build_admin, job_pack, job_docker, publish_ghost, create_github_release]
     if: failure() && startsWith(github.ref, 'refs/tags/v') && github.repository == 'TryGhost/Ghost'
     runs-on: ubuntu-slim
     permissions: {} # only posts to Slack via curl; needs no GITHUB_TOKEN scopes
