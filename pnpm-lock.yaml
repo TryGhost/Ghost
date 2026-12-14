@@ -862,7 +862,7 @@ overrides:
   moment-timezone: 0.6.6
   '@types/bookshelf>knex': 3.3.0
   juice>cheerio: 1.2.0
-  mppx>ox: 0.16.6
+  mppx>ox: 0.16.4
   '@tryghost/kg-default-cards': workspace:*
   '@tryghost/mg-utils>fast-xml-parser': ^5.12.1
   consolidate@0.15.1: ^1.0.4
@@ -13782,14 +13782,6 @@ packages:
       fastslhdsa:
         optional: true
 
-  ox@0.16.6:
-    resolution: {integrity: sha512-luczp26ChGafDGZTbe/3/OxvaYioX4/ELLinQy9AYGxmc0oZc4gJW/9r5qP6t1/BLfPF8A0yU+8Phf3ZbqdMWg==}
-    peerDependencies:
-      fastslhdsa: ^0.1.0
-    peerDependenciesMeta:
-      fastslhdsa:
-        optional: true
-
   oxc-parser@0.127.0:
     resolution: {integrity: sha512-bkgD4qHlN7WxLdX8bLXdaU54TtQtAIg/ZBAfm0aje/mo3MRDo3P0hZSgr4U7O3xfX+fQmR5AP04JS/TGcZLcFA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -25318,7 +25310,7 @@ snapshots:
 
   mppx@0.22.10(@x402/core@2.34.0)(@x402/evm@2.34.0)(@x402/hono@2.34.0)(express@4.22.3(supports-color@10.2.2))(hono@4.13.24)(viem@2.58.13):
     dependencies:
-      ox: 0.16.6
+      ox: 0.16.4
       structured-headers: 2.1.0
       viem: 2.58.13(mppx@0.22.10)
       zod: 4.6.7(patch_hash=011cbd2c390354e6d9b4a7c1d83ee357aec0ab419beb9a74d91587ce9b33c6a6)
@@ -25754,18 +25746,6 @@ snapshots:
       safe-push-apply: 1.0.0
 
   ox@0.16.4:
-    dependencies:
-      '@adraffy/ens-normalize': 1.11.1
-      '@noble/ciphers': 1.3.0
-      '@noble/curves': 1.9.1
-      '@noble/hashes': 1.8.0
-      '@noble/post-quantum': 0.4.1
-      '@scure/bip32': 1.7.0
-      '@scure/bip39': 1.6.0
-      abitype: 1.2.3
-      eventemitter3: 5.0.1
-
-  ox@0.16.6:
     dependencies:
       '@adraffy/ens-normalize': 1.11.1
       '@noble/ciphers': 1.3.0
