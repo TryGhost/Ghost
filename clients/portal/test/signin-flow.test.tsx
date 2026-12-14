@@ -2,10 +2,17 @@ import App from '../src/app';
 import { fireEvent, appRender, within, waitFor } from './utils/test-utils';
 import { site as FixtureSite } from './utils/test-fixtures';
 import setupGhostApi from '../src/utils/api.js';
+import { frameDocument } from './utils/frame';
+import { stubLocation } from './utils/location';
+import type { GhostApiClient, SendMagicLinkOptions } from '../src/utils/api';
+import type { Member } from '../src/types/member';
+import type { Site } from '../src/types/site';
+
+type SetupOptions = { site: Site; member?: Member | null };
 
 const OTC_LABEL_REGEX = /Code/i;
 
-const setup = async ({ site, member = null }) => {
+const setup = async ({ site, member = null }: SetupOptions) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
 
@@ -13,14 +20,15 @@ const setup = async ({ site, member = null }) => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
-  ghostApi.member.sendMagicLink = vi.fn(async ({ email }) => {
-    if (email.endsWith('@test-inbox-link.example')) {
+  ghostApi.member.sendMagicLink = vi.fn(async ({ email }: SendMagicLinkOptions) => {
+    if (email?.endsWith('@test-inbox-link.example')) {
       return {
         inboxLinks: {
-          provider: 'proton',
+          provider: 'proton' as const,
           android: 'https://fake-proton.example/',
           desktop: 'https://fake-proton.example/',
         },
@@ -42,12 +50,12 @@ const setup = async ({ site, member = null }) => {
 
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = frameDocument(popupFrame).documentElement;
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
   const signinButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign in' });
-  const siteTitle = within(popupIframeDocument).queryByText(site.title);
+  const siteTitle = within(popupIframeDocument).queryByText(site.title!);
   const freePlanTitle = within(popupIframeDocument).queryByText('Free');
   const monthlyPlanTitle = within(popupIframeDocument).queryByText('Monthly');
   const yearlyPlanTitle = within(popupIframeDocument).queryByText('Yearly');
@@ -71,18 +79,19 @@ const setup = async ({ site, member = null }) => {
   };
 };
 
-const multiTierSetup = async ({ site, member = null }) => {
+const multiTierSetup = async ({ site, member = null }: SetupOptions) => {
   const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
   ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init = vi.fn(() => {
     return Promise.resolve({
       site,
       member,
+      offers: [],
     });
   });
 
   ghostApi.member.sendMagicLink = vi.fn(() => {
-    return Promise.resolve('success');
+    return Promise.resolve({ success: true });
   });
 
   ghostApi.member.getIntegrityToken = vi.fn(() => {
@@ -97,14 +106,14 @@ const multiTierSetup = async ({ site, member = null }) => {
   const freeTierDescription = site.products?.find((p) => p.type === 'free')?.description;
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = utils.queryByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = frameDocument(popupFrame).documentElement;
   const emailInput = within(popupIframeDocument).queryByLabelText(/email/i);
   const nameInput = within(popupIframeDocument).queryByLabelText(/name/i);
   const submitButton = within(popupIframeDocument).queryByRole('button', { name: 'Continue' });
   const signinButton = within(popupIframeDocument).queryByRole('button', { name: 'Sign in' });
-  const siteTitle = within(popupIframeDocument).queryByText(site.title);
+  const siteTitle = within(popupIframeDocument).queryByText(site.title!);
   const freePlanTitle = within(popupIframeDocument).queryAllByText(/free$/i);
-  const freePlanDescription = within(popupIframeDocument).queryAllByText(freeTierDescription);
+  const freePlanDescription = within(popupIframeDocument).queryAllByText(freeTierDescription!);
   const monthlyPlanTitle = within(popupIframeDocument).queryByText('Monthly');
   const yearlyPlanTitle = within(popupIframeDocument).queryByText('Yearly');
   const fullAccessTitle = within(popupIframeDocument).queryByText('Full access');
@@ -127,10 +136,8 @@ const multiTierSetup = async ({ site, member = null }) => {
   };
 };
 
-const realLocation = window.location;
-
 // Helper function to verify OTC-enabled API calls
-const expectOTCEnabledSendMagicLinkAPICall = (ghostApi, email) => {
+const expectOTCEnabledSendMagicLinkAPICall = (ghostApi: GhostApiClient, email: string) => {
   expect(ghostApi.member.sendMagicLink).toHaveBeenCalledWith({
     email,
     emailType: 'signin',
@@ -143,15 +150,8 @@ describe('Signin', () => {
   describe('on single tier site', () => {
     beforeEach(() => {
       // Mock window.location
-      Object.defineProperty(window, 'location', {
-        value: new URL('https://portal.localhost/#/portal/signin'),
-        writable: true,
-      });
+      stubLocation(new URL('https://portal.localhost/#/portal/signin'));
     });
-    afterEach(() => {
-      window.location = realLocation;
-    });
-
     test('with default settings', async () => {
       const {
         ghostApi,
@@ -176,11 +176,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -211,11 +211,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -242,11 +242,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -259,10 +259,10 @@ describe('Signin', () => {
         site: FixtureSite.singleTier.basic,
       });
 
-      fireEvent.change(emailInput, { target: { value: 'test@test-inbox-link.example' } });
+      fireEvent.change(emailInput!, { target: { value: 'test@test-inbox-link.example' } });
 
       expect(emailInput).toHaveValue('test@test-inbox-link.example');
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const inboxLinkButton = await within(popupIframeDocument).findByRole('link', {
         name: /open proton mail/i,
@@ -275,17 +275,10 @@ describe('Signin', () => {
     });
   });
 
-  afterEach(() => {
-    window.location = realLocation;
-  });
-
   describe('on multi tier site', () => {
     beforeEach(() => {
       // Mock window.location
-      Object.defineProperty(window, 'location', {
-        value: new URL('https://portal.localhost/#/portal/signin'),
-        writable: true,
-      });
+      stubLocation(new URL('https://portal.localhost/#/portal/signin'));
     });
 
     test('with default settings', async () => {
@@ -307,11 +300,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -338,11 +331,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -369,11 +362,11 @@ describe('Signin', () => {
       expect(nameInput).not.toBeInTheDocument();
       expect(submitButton).toBeInTheDocument();
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
 
       expect(emailInput).toHaveValue('jamie@example.com');
 
-      fireEvent.click(submitButton);
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -383,10 +376,6 @@ describe('Signin', () => {
   });
 
   describe('redirect parameter handling', () => {
-    afterEach(() => {
-      window.location = realLocation;
-    });
-
     // Helper function to open location and complete signin flow
     async function openLocationAndCompleteSigninFlow() {
       const { ghostApi, popupIframeDocument, emailInput, submitButton } = await setup({
@@ -394,8 +383,8 @@ describe('Signin', () => {
         member: null, // No member to trigger signin requirement
       });
 
-      fireEvent.change(emailInput, { target: { value: 'jamie@example.com' } });
-      fireEvent.click(submitButton);
+      fireEvent.change(emailInput!, { target: { value: 'jamie@example.com' } });
+      fireEvent.click(submitButton!);
 
       const magicLink = await within(popupIframeDocument).findByText(/Now check your email/i);
       expect(magicLink).toBeInTheDocument();
@@ -405,10 +394,7 @@ describe('Signin', () => {
 
     test('passes redirect parameter to sendMagicLink when pageData.redirect is set', async () => {
       // Mock the window.location to simulate feedback URL that sets redirect
-      Object.defineProperty(window, 'location', {
-        value: new URL('https://portal.localhost/#/feedback/12345/1'),
-        writable: true,
-      });
+      stubLocation(new URL('https://portal.localhost/#/feedback/12345/1'));
 
       // opens /#/feedback/12345/1 which redirects to /#/signin,
       // setting pageData.redirect in the process
@@ -424,18 +410,13 @@ describe('Signin', () => {
 
     test('redirect parameter is not passed to sendMagicLink when pageData.redirect is not set', async () => {
       // Reset location to regular signin URL so there's no explicit setting of pageData.redirect
-      Object.defineProperty(window, 'location', {
-        value: new URL('https://portal.localhost/#/portal/signin'),
-        writable: true,
-      });
+      stubLocation(new URL('https://portal.localhost/#/portal/signin'));
 
       const { ghostApi } = await openLocationAndCompleteSigninFlow();
 
       // Verify redirect is not included in the sendMagicLink call
-      const lastCall =
-        ghostApi.member.sendMagicLink.mock.calls[
-          ghostApi.member.sendMagicLink.mock.calls.length - 1
-        ][0];
+      const { calls } = vi.mocked(ghostApi.member.sendMagicLink).mock;
+      const lastCall = calls[calls.length - 1]![0];
       expect(lastCall.redirect).toBeUndefined();
     });
   });
@@ -445,26 +426,32 @@ describe('OTC Integration Flow', () => {
   const locationAssignMock = vi.fn();
 
   beforeEach(() => {
-    const mockLocation = new URL('https://portal.localhost/#/portal/signin');
-    mockLocation.assign = locationAssignMock;
-    Object.defineProperty(window, 'location', {
-      value: mockLocation,
-      writable: true,
+    const mockLocation = Object.assign(new URL('https://portal.localhost/#/portal/signin'), {
+      assign: locationAssignMock,
     });
+    stubLocation(mockLocation);
   });
 
   afterEach(() => {
-    window.location = realLocation;
     vi.restoreAllMocks();
     locationAssignMock.mockReset();
   });
 
-  const setupOTCFlow = async ({ site, otcRef = 'test-otc-ref-123', returnOtcRef = true }) => {
+  const setupOTCFlow = async ({
+    site,
+    otcRef = 'test-otc-ref-123',
+    returnOtcRef = true,
+  }: {
+    site: Site;
+    otcRef?: string;
+    returnOtcRef?: boolean;
+  }) => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
     ghostApi.init = vi.fn(() => {
       return Promise.resolve({
         site,
         member: null,
+        offers: [],
       });
     });
 
@@ -489,7 +476,7 @@ describe('OTC Integration Flow', () => {
 
     await utils.findByTitle(/portal-trigger/i);
     const popupFrame = utils.queryByTitle(/portal-popup/i);
-    const popupIframeDocument = popupFrame.contentDocument;
+    const popupIframeDocument = frameDocument(popupFrame).documentElement;
 
     return {
       ghostApi,
@@ -499,7 +486,10 @@ describe('OTC Integration Flow', () => {
     };
   };
 
-  const submitSigninForm = async (popupIframeDocument, email = 'jamie@example.com') => {
+  const submitSigninForm = async (
+    popupIframeDocument: HTMLElement,
+    email = 'jamie@example.com',
+  ) => {
     const emailInput = within(popupIframeDocument).getByLabelText(/email/i);
     const submitButton = within(popupIframeDocument).getByRole('button', { name: 'Continue' });
 
@@ -510,7 +500,7 @@ describe('OTC Integration Flow', () => {
     expect(magicLinkText).toBeInTheDocument();
   };
 
-  const submitOTCForm = (popupIframeDocument, code = '123456') => {
+  const submitOTCForm = (popupIframeDocument: HTMLElement, code = '123456') => {
     const otcInput = within(popupIframeDocument).getByLabelText(OTC_LABEL_REGEX);
     const verifyButton = within(popupIframeDocument).getByRole('button', { name: 'Continue' });
 
@@ -595,7 +585,9 @@ describe('OTC Integration Flow', () => {
     });
 
     // Mock verifyOTC to return validation error
-    ghostApi.member.verifyOTC.mockRejectedValueOnce(new Error('Invalid verification code'));
+    vi.mocked(ghostApi.member.verifyOTC).mockRejectedValueOnce(
+      new Error('Invalid verification code'),
+    );
 
     await submitSigninForm(popupIframeDocument, 'jamie@example.com');
     submitOTCForm(popupIframeDocument, '000000');
@@ -619,7 +611,7 @@ describe('OTC Integration Flow', () => {
       site: FixtureSite.singleTier.basic,
     });
 
-    ghostApi.member.verifyOTC.mockResolvedValueOnce({});
+    vi.mocked(ghostApi.member.verifyOTC).mockResolvedValueOnce({});
 
     await submitSigninForm(popupIframeDocument, 'jamie@example.com');
     submitOTCForm(popupIframeDocument, '654321');
@@ -644,7 +636,7 @@ describe('OTC Integration Flow', () => {
     });
 
     // Mock verifyOTC to throw API error
-    ghostApi.member.verifyOTC.mockRejectedValueOnce(new Error('Network error'));
+    vi.mocked(ghostApi.member.verifyOTC).mockRejectedValueOnce(new Error('Network error'));
 
     await submitSigninForm(popupIframeDocument, 'jamie@example.com');
     submitOTCForm(popupIframeDocument, '123456');
@@ -666,10 +658,7 @@ describe('OTC Integration Flow', () => {
 
   describe('OTC redirect parameter handling', () => {
     test('passes redirect parameter from pageData to verifyOTC', async () => {
-      Object.defineProperty(window, 'location', {
-        value: new URL('https://portal.localhost/#/feedback/12345/1'),
-        writable: true,
-      });
+      stubLocation(new URL('https://portal.localhost/#/feedback/12345/1'));
 
       const { ghostApi, popupIframeDocument } = await setupOTCFlow({
         site: FixtureSite.singleTier.basic,
