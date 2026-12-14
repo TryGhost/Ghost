@@ -62,6 +62,16 @@ const getGhostKey = doBlock(() => {
   };
 });
 
+const getExploreKey = doBlock(() => {
+  let UNO_KEYPAIRINO;
+  return function getKey(type) {
+    if (!UNO_KEYPAIRINO) {
+      UNO_KEYPAIRINO = generateKeypair();
+    }
+    return UNO_KEYPAIRINO[type];
+  };
+});
+
 // For neatness, the defaults file is split into categories.
 // It's much easier for us to work with it as a single level
 // instead of iterating those categories every time
@@ -81,6 +91,8 @@ function parseDefaultSettings() {
     machine_payments_secret: () => crypto.randomBytes(64).toString('hex'),
     ghost_public_key: () => getGhostKey('public'),
     ghost_private_key: () => getGhostKey('private'),
+    explore_public_key: () => getExploreKey('public'),
+    explore_private_key: () => getExploreKey('private'),
     site_uuid: () => getOrGenerateSiteUuid(),
     indexnow_api_key: () => crypto.randomBytes(16).toString('hex'),
   };

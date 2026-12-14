@@ -14,7 +14,7 @@ import type { Settings as SettingsModel } from '../../models/settings';
 import type { JobsService } from '../jobs-service/jobs-service';
 import CheckSigningKeysJob from './check-signing-keys-job';
 
-export type SigningKeyPurpose = 'members' | 'staff';
+export type SigningKeyPurpose = 'members' | 'staff' | 'explore';
 
 export interface SigningKey {
   privateKey: string;
@@ -94,9 +94,10 @@ export const GRACE_PERIOD_MS = 2 * HOUR;
 const SETTING_PREFIX: Record<SigningKeyPurpose, string> = {
   members: 'members',
   staff: 'ghost',
+  explore: 'explore',
 };
 
-const PURPOSES: SigningKeyPurpose[] = ['members', 'staff'];
+const PURPOSES: SigningKeyPurpose[] = ['members', 'staff', 'explore'];
 
 function settingKeys(purpose: SigningKeyPurpose) {
   const prefix = SETTING_PREFIX[purpose];

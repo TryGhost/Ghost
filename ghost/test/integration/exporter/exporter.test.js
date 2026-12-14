@@ -215,6 +215,8 @@ describe('Exporter', function () {
       'members_email_auth_secret',
       'members_private_key',
       'ghost_private_key',
+      'explore_private_key',
+      'explore_next_private_key',
     ];
 
     assert.equal(_.filter(exportData.data.settings, { group: 'core' }).length, 0);

@@ -6,6 +6,7 @@ import {
   GRACE_PERIOD_MS,
   PUBLISH_DELAY_MS,
   SigningKeyService,
+  type SigningKeyPurpose,
 } from '../../../core/server/services/signing-keys/signing-key-service';
 import { getPublicKeyInfo } from '../../../core/server/lib/public-jwk';
 
@@ -25,6 +26,7 @@ function keypair(bits: number) {
 
 const oldKeys = keypair(1024);
 const strongKeys = keypair(2048);
+const exploreKeys = keypair(2048);
 const newKeys = [keypair(2048), keypair(2048)];
 
 const silent = { info() {}, warn() {} };
@@ -65,7 +67,7 @@ describe('SigningKeyService (integration)', function () {
 
   const kid = async (pem: string) => (await getPublicKeyInfo(pem)).kid;
 
-  const publishedKids = async (service: SigningKeyService, purpose: 'members' | 'staff') =>
+  const publishedKids = async (service: SigningKeyService, purpose: SigningKeyPurpose) =>
     (await service.forPurpose(purpose).getJwks()).keys.map((key) => key.kid);
 
   beforeAll(async function () {
@@ -84,10 +86,14 @@ describe('SigningKeyService (integration)', function () {
       members_public_key: oldKeys.publicKey,
       ghost_private_key: strongKeys.privateKey,
       ghost_public_key: strongKeys.publicKey,
+      explore_private_key: exploreKeys.privateKey,
+      explore_public_key: exploreKeys.publicKey,
       members_next_private_key: null,
       members_previous_public_key: null,
       ghost_next_private_key: null,
       ghost_previous_public_key: null,
+      explore_next_private_key: null,
+      explore_previous_public_key: null,
     });
   });
 
@@ -265,5 +271,68 @@ describe('SigningKeyService (integration)', function () {
     assert.equal(signing.privateKey, await setting('ghost_private_key'));
     assert.notEqual(signing.privateKey, oldKeys.privateKey);
     assert.equal(await setting('ghost_previous_public_key'), oldKeys.publicKey);
+  });
+
+  it('keeps the explore key apart from the members and staff keys', async function () {
+    const service = createService();
+    const kids = async (purpose: SigningKeyPurpose) =>
+      new Set(await publishedKids(service, purpose));
+    const explore = await kids('explore');
+
+    assert.deepEqual([...explore], [await kid(exploreKeys.privateKey)]);
+    assert.equal(
+      (await service.forPurpose('explore').getSigningKey()).privateKey,
+      exploreKeys.privateKey,
+    );
+    assert.equal(explore.isDisjointFrom(await kids('members')), true);
+    assert.equal(explore.isDisjointFrom(await kids('staff')), true);
+
+    // A token signed for Explore doesn't verify with the members or staff keys
+    const token = jwt.sign({}, exploreKeys.privateKey, { algorithm: 'RS256' });
+    for (const purpose of ['members', 'staff'] as const) {
+      const publicKey = await service.forPurpose(purpose).getVerificationKey();
+      assert.throws(() => jwt.verify(token, publicKey), /invalid signature/);
+    }
+  });
+
+  it('rotates the explore key the same way, without touching the other keys', async function () {
+    await edit({ members_private_key: strongKeys.privateKey });
+    const scheduleRecurring = vi.fn(async () => {});
+    const service = createService();
+    await service.scheduleCheckJob({ scheduleRecurring });
+    const explore = service.forPurpose('explore');
+
+    assert.equal(await service.rotate('explore'), true);
+    assert.equal(await setting('explore_next_private_key'), newKeys[0].privateKey);
+    // The hourly check advances the rotation
+    assert.equal(scheduleRecurring.mock.calls.length, 1);
+    assert.deepEqual(await publishedKids(service, 'explore'), [
+      await kid(exploreKeys.privateKey),
+      await kid(newKeys[0].privateKey),
+    ]);
+
+    advance(PUBLISH_DELAY_MS - HOUR);
+    await service.check();
+    assert.equal((await explore.getSigningKey()).privateKey, exploreKeys.privateKey);
+
+    advance(HOUR);
+    await service.check();
+    assert.equal((await explore.getSigningKey()).privateKey, newKeys[0].privateKey);
+    assert.equal(await setting('explore_private_key'), newKeys[0].privateKey);
+    assert.equal(await setting('explore_public_key'), newKeys[0].publicKey);
+    assert.equal(await setting('explore_previous_public_key'), exploreKeys.publicKey);
+    assert.deepEqual(await publishedKids(service, 'explore'), [
+      await kid(newKeys[0].privateKey),
+      await kid(exploreKeys.privateKey),
+    ]);
+
+    advance(GRACE_PERIOD_MS);
+    await service.check();
+    assert.equal(await setting('explore_previous_public_key'), null);
+    assert.deepEqual(await publishedKids(service, 'explore'), [await kid(newKeys[0].privateKey)]);
+
+    assert.equal(await setting('members_private_key'), strongKeys.privateKey);
+    assert.equal(await setting('ghost_private_key'), strongKeys.privateKey);
+    assert.equal(generated, 1);
   });
 });
