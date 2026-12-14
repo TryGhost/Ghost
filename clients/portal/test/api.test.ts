@@ -1,6 +1,10 @@
 import setupGhostApi from '../src/utils/api';
+import type { GhostApi } from '../src/utils/api';
 import { HumanReadableError } from '../src/utils/errors';
 import { vi } from 'vitest';
+import { mockFetch, requestJson, requestUrl } from './utils/fetch-mock';
+import type { FetchMock } from './utils/fetch-mock';
+import { stubLocation } from './utils/location';
 
 describe('Portal API gift redemption', () => {
   beforeEach(() => {
@@ -30,7 +34,7 @@ describe('Portal API gift redemption', () => {
 
     const response = await ghostApi.gift.fetchRedemptionData({ token: 'gift-token-123' });
 
-    expect(response.gifts[0].token).toBe('gift-token-123');
+    expect(response.gifts[0]!.token).toBe('gift-token-123');
     expect(window.fetch).toHaveBeenCalledWith(
       'https://example.com/members/api/gifts/gift-token-123/redeem/',
       {
@@ -150,7 +154,7 @@ describe('Portal API gift redemption', () => {
 
     const response = await ghostApi.gift.redeem({ token: 'gift-token-123' });
 
-    expect(response.gifts[0].status).toBe('redeemed');
+    expect(response.gifts[0]).toHaveProperty('status', 'redeemed');
     expect(window.fetch).toHaveBeenCalledWith(
       'https://example.com/members/api/gifts/gift-token-123/redeem/',
       {
@@ -248,22 +252,23 @@ describe('Portal API gift delivery details', () => {
     expires_at: '2027-12-24T23:59:59.000Z',
   };
   const requests = {
-    load: (ghostApi) => ghostApi.gift.fetchManageData({ id: 'gift_1', key: 'signed-key' }),
-    save: (ghostApi) =>
+    load: (ghostApi: GhostApi) =>
+      ghostApi.gift.fetchManageData({ id: 'gift_1', key: 'signed-key' }),
+    save: (ghostApi: GhostApi) =>
       ghostApi.gift.updateDelivery({
         id: 'gift_1',
         key: 'signed-key',
         changes: { delivery_date: '2026-12-26' },
       }),
   };
-  const respondWith = (body) =>
+  const respondWith = (body: unknown) =>
     vi
       .spyOn(window, 'fetch')
       .mockResolvedValue(
         new Response(typeof body === 'string' ? body : JSON.stringify(body), { status: 200 }),
       );
 
-  describe.each(Object.keys(requests))('%s', (request) => {
+  describe.each(['load', 'save'] as const)('%s', (request) => {
     test.each([
       { name: 'an empty body', body: '' },
       { name: 'no gift', body: {} },
@@ -301,26 +306,18 @@ describe('Portal API gift delivery details', () => {
 });
 
 describe('Portal API gift checkout', () => {
-  let originalLocation;
-
   beforeEach(() => {
     vi.restoreAllMocks();
-    originalLocation = window.location;
-    delete window.location;
-    window.location = {
+    stubLocation({
       href: 'https://example.com/#/portal/gift',
       assign: vi.fn(),
-    };
-  });
-
-  afterEach(() => {
-    window.location = originalLocation;
+    });
   });
 
   test('passes customer email when creating a gift checkout session', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
 
-    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+    mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
@@ -371,7 +368,7 @@ describe('Portal API gift checkout', () => {
 
   test('sends duration without cadence for customized gift checkout', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
-    const requestSpy = vi.spyOn(window, 'fetch').mockImplementation((url) => {
+    const requestSpy = mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
@@ -396,8 +393,8 @@ describe('Portal API gift checkout', () => {
       duration: 3,
     });
 
-    const [, request] = requestSpy.mock.calls.at(-1);
-    const body = JSON.parse(request.body);
+    const [, request] = requestSpy.mock.calls.at(-1)!;
+    const body = requestJson(request);
 
     expect(body).toMatchObject({
       type: 'gift',
@@ -410,7 +407,7 @@ describe('Portal API gift checkout', () => {
 
   test('sends immediate gift delivery details', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
-    const requestSpy = vi.spyOn(window, 'fetch').mockImplementation((url) => {
+    const requestSpy = mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
@@ -435,8 +432,8 @@ describe('Portal API gift checkout', () => {
       personalMessage: 'Enjoy!',
     });
 
-    const [, request] = requestSpy.mock.calls.at(-1);
-    expect(JSON.parse(request.body)).toMatchObject({
+    const [, request] = requestSpy.mock.calls.at(-1)!;
+    expect(requestJson(request)).toMatchObject({
       type: 'gift',
       tierId: 'tier_123',
       duration: 3,
@@ -450,7 +447,7 @@ describe('Portal API gift checkout', () => {
 
   test('sends a scheduled gift delivery date', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
-    const requestSpy = vi.spyOn(window, 'fetch').mockImplementation((url) => {
+    const requestSpy = mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
@@ -473,32 +470,24 @@ describe('Portal API gift checkout', () => {
       deliveryDate: '2026-12-25',
     });
 
-    const [, request] = requestSpy.mock.calls.at(-1);
-    expect(JSON.parse(request.body)).toMatchObject({ deliveryDate: '2026-12-25' });
+    const [, request] = requestSpy.mock.calls.at(-1)!;
+    expect(requestJson(request)).toMatchObject({ deliveryDate: '2026-12-25' });
   });
 });
 
 describe('Portal API member checkout', () => {
-  let originalLocation;
-
   beforeEach(() => {
     vi.restoreAllMocks();
-    originalLocation = window.location;
-    delete window.location;
-    window.location = {
+    stubLocation({
       href: 'https://example.com/#/portal/offers/offer_123',
       assign: vi.fn(),
-    };
-  });
-
-  afterEach(() => {
-    window.location = originalLocation;
+    });
   });
 
   test('preserves checkout session error code', async () => {
     const ghostApi = setupGhostApi({ siteUrl: 'https://example.com' });
 
-    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+    mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
@@ -539,10 +528,10 @@ describe('Portal API member checkout', () => {
 });
 
 describe('Portal API plan checkout', () => {
-  let originalLocation;
+  let fetchMock: FetchMock;
 
   const mockCheckoutFetch = () => {
-    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+    fetchMock = mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }
@@ -564,24 +553,18 @@ describe('Portal API plan checkout', () => {
   };
 
   const lastCheckoutBody = () => {
-    const call = window.fetch.mock.calls.find(([url]) =>
-      url.includes('/members/api/create-stripe-checkout-session/'),
+    const call = fetchMock.mock.calls.find(([url]) =>
+      requestUrl(url).includes('/members/api/create-stripe-checkout-session/'),
     );
-    return JSON.parse(call[1].body);
+    return requestJson(call![1]);
   };
 
   beforeEach(() => {
     vi.restoreAllMocks();
-    originalLocation = window.location;
-    delete window.location;
-    window.location = {
+    stubLocation({
       href: 'https://example.com/paid-article/',
       assign: vi.fn(),
-    };
-  });
-
-  afterEach(() => {
-    window.location = originalLocation;
+    });
   });
 
   test('derives a contextual successUrl from the current page when none is supplied', async () => {
@@ -594,9 +577,9 @@ describe('Portal API plan checkout', () => {
       cadence: 'month',
     });
 
-    const body = lastCheckoutBody();
-    expect(body.successUrl).toBe('https://example.com/paid-article/?stripe=success');
-    expect(body.cancelUrl).toBe('https://example.com/paid-article/?stripe=cancel');
+    const { successUrl, cancelUrl } = lastCheckoutBody();
+    expect(successUrl).toBe('https://example.com/paid-article/?stripe=success');
+    expect(cancelUrl).toBe('https://example.com/paid-article/?stripe=cancel');
   });
 
   test('falls back to the site root when the current page is off-site', async () => {
@@ -610,9 +593,9 @@ describe('Portal API plan checkout', () => {
       cadence: 'month',
     });
 
-    const body = lastCheckoutBody();
-    expect(body.successUrl).toBe('https://example.com/?stripe=success');
-    expect(body.cancelUrl).toBe('https://example.com/?stripe=cancel');
+    const { successUrl, cancelUrl } = lastCheckoutBody();
+    expect(successUrl).toBe('https://example.com/?stripe=success');
+    expect(cancelUrl).toBe('https://example.com/?stripe=cancel');
   });
 
   test('preserves an explicitly supplied successUrl', async () => {
@@ -627,9 +610,9 @@ describe('Portal API plan checkout', () => {
       cancelUrl: 'https://example.com/custom-cancel/',
     });
 
-    const body = lastCheckoutBody();
-    expect(body.successUrl).toBe('https://example.com/custom-welcome/');
-    expect(body.cancelUrl).toBe('https://example.com/custom-cancel/');
+    const { successUrl, cancelUrl } = lastCheckoutBody();
+    expect(successUrl).toBe('https://example.com/custom-welcome/');
+    expect(cancelUrl).toBe('https://example.com/custom-cancel/');
   });
 });
 
@@ -637,8 +620,8 @@ describe('Portal API plan checkout', () => {
 // caller only awaits it reads every refusal as success. This one matters more than most:
 // a member is told their plan changed and sent back to their account.
 describe('Portal API subscription update', () => {
-  const mockSubscriptionFetch = (response) => {
-    vi.spyOn(window, 'fetch').mockImplementation((url) => {
+  const mockSubscriptionFetch = (response: Response) => {
+    mockFetch((url) => {
       if (url.includes('/members/api/session/')) {
         return Promise.resolve(new Response('identity-token', { status: 200 }));
       }

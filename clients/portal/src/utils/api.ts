@@ -1,18 +1,285 @@
 import { HumanReadableError } from './errors';
 import { fetchWithEdgeChallenge } from './edge-challenge';
 import { transformApiSiteData, transformApiTiersData, getUrlHistory } from './helpers';
+import type { ListedCustomField } from './custom-fields';
+import type { Answers } from './tier-requirements';
+import type { Member, MemberNewsletterPreferences } from '../types/member';
+import type { ApiOffer } from '../types/offer';
+import type { Newsletter, Site } from '../types/site';
+import type { PendingPayment } from './pending-payment';
 
-/** @param {{siteUrl?: string, apiUrl?: string, apiKey?: string}} options */
-function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
+function readProperty(value: unknown, key: string): unknown {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+/** The members API client `setupGhostApi` builds. */
+export type GhostApi = ReturnType<typeof setupGhostApi>;
+
+/** A gift as the members API's gift redemption endpoints describe it. Dates are ISO strings. */
+export type GiftRedemption = {
+  token: string;
+  cadence: 'month' | 'year';
+  duration: number;
+  currency: string;
+  amount: number;
+  buyer_name: string | null;
+  recipient_name: string | null;
+  recipient_email: string | null;
+  message: string | null;
+  expires_at: string;
+  consumes_at: string | null;
+  tier: { id: string; name: string; description: string | null; benefits: string[] };
+};
+
+/** A site the publisher recommends, as the Content API's `recommendations` endpoint lists it. */
+export type Recommendation = {
+  id: string;
+  title: string;
+  url: string;
+  description: string | null;
+  favicon: string | null;
+  featured_image: string | null;
+  one_click_subscribe: boolean;
+};
+
+/** What a magic link response offers for opening the member's inbox. */
+export type InboxLinks = {
+  desktop: string;
+  android: string;
+  provider: 'gmail' | 'yahoo' | 'outlook' | 'proton' | 'icloud' | 'hey' | 'aol' | 'mailru';
+};
+
+/** A tier as the Content API's `tiers` endpoint lists it. */
+type ApiTier = Parameters<typeof transformApiTiersData>[0]['tiers'][number];
+
+/** A newsletter as a signup names it: by id, or by name from a form's inputs. */
+type NewsletterRef = Partial<Pick<Newsletter, 'id' | 'name'>>;
+
+export type SetupGhostApiOptions = {
+  siteUrl?: string | undefined;
+  apiUrl?: string | undefined;
+  apiKey?: string | undefined;
+};
+
+type RequestOptions = {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  credentials?: RequestCredentials | undefined;
+  body?: string | undefined;
+  edgeChallenge?: boolean;
+};
+
+/**
+ * What a Stripe checkout, update or billing portal session request answers with: a URL to go to,
+ * or a session for Stripe.js to open.
+ */
+export type StripeSessionResponse = {
+  url?: string;
+  publicKey?: string;
+  sessionId?: string;
+};
+
+export type FeedbackOptions = {
+  /** With `key`, identifies a member who is not signed in. */
+  uuid?: string | null | undefined;
+  key?: string | null | undefined;
+  postId?: string | undefined;
+  score?: number | undefined;
+};
+
+export type UpdateMemberOptions = {
+  name?: string | undefined;
+  subscribed?: boolean | undefined;
+  newsletters?: Array<Pick<Newsletter, 'id'>> | undefined;
+  enableCommentNotifications?: boolean | undefined;
+  enableUpdatesAndAnnouncements?: boolean | undefined;
+  metafields?: Record<string, Record<string, unknown>> | undefined;
+};
+
+export type SendMagicLinkOptions = {
+  email?: string | undefined;
+  emailType?: string | undefined;
+  labels?: string[] | undefined;
+  name?: string | null | undefined;
+  oldEmail?: string | undefined;
+  newsletters?: NewsletterRef[] | undefined;
+  redirect?: string | undefined;
+  integrityToken?: string | undefined;
+  phonenumber?: string | undefined;
+  customUrlHistory?: unknown[] | undefined;
+  token?: string | null | undefined;
+  giftToken?: string | null | undefined;
+  autoRedirect?: boolean | undefined;
+  includeOTC?: boolean | undefined;
+};
+
+export type MagicLinkResponse = {
+  success?: boolean;
+  inboxLinks?: InboxLinks;
+  otc_ref?: string;
+};
+
+export type VerifyOTCOptions = {
+  otc: string;
+  otcRef: string;
+  redirect?: string | undefined;
+  integrityToken?: string | undefined;
+};
+
+export type VerifyOTCResponse = {
+  redirectUrl?: string;
+  errors?: Array<{ message?: string }>;
+};
+
+export type UpdateNewslettersOptions = {
+  uuid: string | null | undefined;
+  key: string | null | undefined;
+  newsletters?: Array<Pick<Newsletter, 'id'>> | undefined;
+  enableCommentNotifications?: boolean | undefined;
+  enableUpdatesAndAnnouncements?: boolean | undefined;
+};
+
+export type CheckoutPlanOptions = {
+  plan?: string | null | undefined;
+  tierId?: string | undefined;
+  cadence?: string | undefined;
+  cancelUrl?: string | undefined;
+  successUrl?: string | undefined;
+  email?: string | undefined;
+  name?: string | undefined;
+  offerId?: string | undefined;
+  newsletters?: NewsletterRef[] | undefined;
+  metadata?: Record<string, unknown> | undefined;
+};
+
+export type CheckoutGiftOptions = {
+  tierId?: string | undefined;
+  cadence?: string | undefined;
+  /** In months or years, by the cadence. Sent instead of the cadence when set. */
+  duration?: number | undefined;
+  email?: string | undefined;
+  deliveryMethod?: 'email' | 'link' | undefined;
+  recipientEmail?: string | undefined;
+  recipientName?: string | undefined;
+  buyerName?: string | undefined;
+  personalMessage?: string | undefined;
+  deliveryDate?: string | undefined;
+};
+
+export type CheckoutDonationOptions = {
+  successUrl?: string | undefined;
+  cancelUrl?: string | undefined;
+  metadata?: Record<string, unknown> | undefined;
+  personalNote?: string | undefined;
+};
+
+export type EditBillingOptions = {
+  successUrl?: string | undefined;
+  cancelUrl?: string | undefined;
+  subscriptionId?: string | undefined;
+};
+
+export type ManageBillingOptions = {
+  returnUrl?: string | undefined;
+  subscriptionId?: string | undefined;
+};
+
+export type UpdateSubscriptionOptions = {
+  subscriptionId: string;
+  tierId?: string | undefined;
+  cadence?: string | undefined;
+  planId?: string | undefined;
+  smartCancel?: boolean | undefined;
+  cancelAtPeriodEnd?: boolean | undefined;
+  cancellationReason?: string | undefined;
+  /** The member's answers to what the new tier requires, by port. */
+  answers?: Answers | undefined;
+};
+
+/** What `api.init` loads. `site` is what `transformApiSiteData` returns. */
+export type InitData = {
+  site: Site | null | undefined;
+  member: Member | null;
+  offers: ApiOffer[];
+};
+
+/** The members API client `setupGhostApi` builds. */
+export type GhostApiClient = {
+  site: {
+    read(): Promise<unknown>;
+    newsletters(): Promise<{ newsletters: Newsletter[] }>;
+    tiers(): Promise<{ tiers: ApiTier[] }>;
+    settings(): Promise<{ settings: Site }>;
+    offer(options: { offerId: string }): Promise<{ offers: ApiOffer[] }>;
+    recommendations(options?: {
+      limit?: number | undefined;
+    }): Promise<{ recommendations: Recommendation[] }>;
+  };
+  feedback: {
+    add(options: FeedbackOptions): Promise<unknown>;
+  };
+  gift: {
+    fetchRedemptionData(options: { token: string }): Promise<{ gifts: GiftRedemption[] }>;
+    redeem(options: { token: string | null | undefined }): Promise<{ gifts: GiftRedemption[] }>;
+    fetchManageData(options: { id: string; key: string }): Promise<unknown>;
+    updateDelivery(options: {
+      id: string;
+      key: string;
+      changes: { recipient_email?: string; delivery_date?: string; send_now?: true };
+    }): Promise<unknown>;
+  };
+  recommendations: {
+    trackClicked(options: { recommendationId: string }): void;
+    trackSubscribed(options: { recommendationId: string }): void;
+  };
+  member: {
+    /** The member's session token, or null when nobody is signed in. */
+    identity(): Promise<string | null>;
+    sessionData(): Promise<Member | null>;
+    customFields(): Promise<ListedCustomField[]>;
+    update(options: UpdateMemberOptions): Promise<Member>;
+    deleteSuppression(): Promise<boolean>;
+    getIntegrityToken(): Promise<string>;
+    sendMagicLink(options: SendMagicLinkOptions): Promise<MagicLinkResponse>;
+    verifyOTC(options: VerifyOTCOptions): Promise<VerifyOTCResponse>;
+    signout(all?: boolean): Promise<string>;
+    newsletters(options: {
+      uuid: string | null | undefined;
+      key: string | null | undefined;
+    }): Promise<MemberNewsletterPreferences | null>;
+    updateNewsletters(options: UpdateNewslettersOptions): Promise<MemberNewsletterPreferences>;
+    updateEmailAddress(options: { email: string }): Promise<string>;
+    checkoutPlan(options?: CheckoutPlanOptions): Promise<void>;
+    continueGiftCheckout(): Promise<void>;
+    checkoutGift(options?: CheckoutGiftOptions): Promise<void>;
+    checkoutDonation(options?: CheckoutDonationOptions): Promise<StripeSessionResponse>;
+    editBilling(options?: EditBillingOptions): Promise<void>;
+    manageBilling(options?: ManageBillingOptions): Promise<void>;
+    /** The payment a change waits on, or null once the change is made. */
+    updateSubscription(options: UpdateSubscriptionOptions): Promise<PendingPayment | null>;
+    offers(): Promise<{ offers: ApiOffer[] }>;
+    applyOffer(options: { offerId: string | undefined; subscriptionId: string }): Promise<boolean>;
+  };
+  init(): Promise<InitData>;
+};
+
+function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }: SetupGhostApiOptions) {
   const apiPath = 'members/api';
 
-  function endpointFor({ type, resource }) {
-    if (type === 'members') {
-      return `${siteUrl.replace(/\/$/, '')}/${apiPath}/${resource}/`;
-    }
+  function endpointFor({ resource }: { resource: string }): string {
+    return `${siteUrl.replace(/\/$/, '')}/${apiPath}/${resource}/`;
   }
 
-  function contentEndpointFor({ resource, params = {} }) {
+  function contentEndpointFor({
+    resource,
+    params = {},
+  }: {
+    resource: string;
+    params?: Record<string, string | number>;
+  }) {
     if (apiUrl && apiKey) {
       const searchParams = new URLSearchParams({
         ...params,
@@ -30,20 +297,18 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     credentials = undefined,
     body = undefined,
     edgeChallenge = false,
-  }) {
-    const options = {
+  }: RequestOptions) {
+    const options: RequestInit = {
       method,
       headers,
-      credentials,
-      body,
+      ...(credentials === undefined ? {} : { credentials }),
+      ...(body === undefined ? {} : { body }),
     };
     return edgeChallenge ? fetchWithEdgeChallenge(url, options) : fetch(url, options);
   }
-  const api = {};
-
-  api.site = {
+  const siteApi: GhostApiClient['site'] = {
     read() {
-      const url = endpointFor({ type: 'members', resource: 'site' });
+      const url = endpointFor({ resource: 'site' });
       return makeRequest({
         url,
         method: 'GET',
@@ -148,9 +413,9 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
   };
 
-  api.feedback = {
+  const feedbackApi: GhostApiClient['feedback'] = {
     async add({ uuid, key, postId, score }) {
-      let url = endpointFor({ type: 'members', resource: 'feedback' });
+      let url = endpointFor({ resource: 'feedback' });
       if (uuid && key) {
         // only necessary if not logged in, and both are required if so
         url = url + `?uuid=${uuid}&key=${key}`;
@@ -182,7 +447,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
   };
 
-  const handleGiftResponse = async (res, fallbackMessage) => {
+  const handleGiftResponse = async (res: Response, fallbackMessage: string) => {
     if (res.ok) {
       return res.json();
     }
@@ -198,26 +463,30 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
   // The delivery details page relies on these fields, so a successful reply
   // without them (an empty body from a proxy, say) fails like a dropped
   // connection instead of showing a blank page or a save that didn't happen.
-  const readBuyerGiftResponse = (json, fallbackMessage) => {
-    const gift = json?.gifts?.[0];
+  const readBuyerGiftResponse = (json: unknown, fallbackMessage: string) => {
+    const gifts = readProperty(json, 'gifts');
+    const gift: unknown = Array.isArray(gifts) ? gifts[0] : undefined;
+    const state = readProperty(gift, 'state');
+    const recipientEmail = readProperty(gift, 'recipient_email');
     const isFinished =
-      ['closed', 'with_buyer'].includes(gift?.state) && typeof gift.status === 'string';
+      (state === 'closed' || state === 'with_buyer') &&
+      typeof readProperty(gift, 'status') === 'string';
     const isOpen =
-      ['scheduled', 'sending', 'sent', 'bounced', 'failed'].includes(gift?.state) &&
+      typeof state === 'string' &&
+      ['scheduled', 'sending', 'sent', 'bounced', 'failed'].includes(state) &&
       ['id', 'tier_name', 'today', 'max_delivery_date'].every(
-        (field) => typeof gift[field] === 'string',
+        (field) => typeof readProperty(gift, field) === 'string',
       ) &&
-      (typeof gift.recipient_email === 'string' || gift.recipient_email === null);
+      (typeof recipientEmail === 'string' || recipientEmail === null);
     if (!isFinished && !isOpen) {
       throw new Error(fallbackMessage);
     }
     return json;
   };
 
-  api.gift = {
+  const giftApi: GhostApiClient['gift'] = {
     async fetchRedemptionData({ token }) {
       const url = endpointFor({
-        type: 'members',
         resource: `gifts/${encodeURIComponent(token)}/redeem`,
       });
       const res = await makeRequest({
@@ -234,8 +503,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
 
     async redeem({ token }) {
       const url = endpointFor({
-        type: 'members',
-        resource: `gifts/${encodeURIComponent(token)}/redeem`,
+        resource: `gifts/${encodeURIComponent(String(token))}/redeem`,
       });
       const res = await makeRequest({
         url,
@@ -253,7 +521,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     // The buyer's private delivery details link, from a scheduled gift's receipt
     async fetchManageData({ id, key }) {
       const url = endpointFor({
-        type: 'members',
         resource: `gifts/manage/${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
       });
       const res = await makeRequest({
@@ -275,7 +542,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     // and the code tells a gift that can't be changed from a save to try again.
     async updateDelivery({ id, key, changes }) {
       const url = endpointFor({
-        type: 'members',
         resource: `gifts/manage/${encodeURIComponent(id)}/${encodeURIComponent(key)}`,
       });
       const res = await makeRequest({
@@ -287,22 +553,27 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         credentials: 'same-origin',
         body: JSON.stringify({ gifts: [changes] }),
       });
-      const json = await res.json().catch(() => ({}));
+      const json: unknown = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const apiError = json?.errors?.[0];
-        const error = new Error(apiError?.context || apiError?.message || 'Failed to update gift');
-        error.property = apiError?.property || null;
-        error.code = apiError?.code || null;
+        const errors = readProperty(json, 'errors');
+        const apiError: unknown = Array.isArray(errors) ? errors[0] : undefined;
+        const message =
+          readProperty(apiError, 'context') ||
+          readProperty(apiError, 'message') ||
+          'Failed to update gift';
+        const error = Object.assign(new Error(String(message)), {
+          property: readProperty(apiError, 'property') || null,
+          code: readProperty(apiError, 'code') || null,
+        });
         throw error;
       }
       return readBuyerGiftResponse(json, 'Failed to update gift');
     },
   };
 
-  api.recommendations = {
+  const recommendationsApi: GhostApiClient['recommendations'] = {
     trackClicked({ recommendationId }) {
       const url = endpointFor({
-        type: 'members',
         resource: 'recommendations/' + recommendationId + '/clicked',
       });
       navigator.sendBeacon(url);
@@ -310,16 +581,15 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
 
     trackSubscribed({ recommendationId }) {
       const url = endpointFor({
-        type: 'members',
         resource: 'recommendations/' + recommendationId + '/subscribed',
       });
       navigator.sendBeacon(url);
     },
   };
 
-  api.member = {
+  const memberApi: GhostApiClient['member'] = {
     identity() {
-      const url = endpointFor({ type: 'members', resource: 'session' });
+      const url = endpointFor({ resource: 'session' });
       return makeRequest({
         url,
         credentials: 'same-origin',
@@ -332,7 +602,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
 
     sessionData() {
-      const url = endpointFor({ type: 'members', resource: 'member' });
+      const url = endpointFor({ resource: 'member' });
       return makeRequest({
         url,
         credentials: 'same-origin',
@@ -349,7 +619,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
      * without the endpoint reads as no fields.
      */
     customFields() {
-      const url = endpointFor({ type: 'members', resource: 'member/metafields/custom' });
+      const url = endpointFor({ resource: 'member/metafields/custom' });
       return makeRequest({
         url,
         credentials: 'same-origin',
@@ -364,14 +634,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       });
     },
 
-    /** @param {{
-     *   name?: string,
-     *   subscribed?: boolean,
-     *   newsletters?: { id: string }[],
-     *   enableCommentNotifications?: boolean,
-     *   enableUpdatesAndAnnouncements?: boolean,
-     *   metafields?: Record<string, Record<string, unknown>>,
-     * }} props */
     update({
       name,
       subscribed,
@@ -380,8 +642,15 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       enableUpdatesAndAnnouncements,
       metafields,
     }) {
-      const url = endpointFor({ type: 'members', resource: 'member' });
-      const body = {
+      const url = endpointFor({ resource: 'member' });
+      const body: {
+        name: string | undefined;
+        subscribed: boolean | undefined;
+        newsletters: Array<Pick<Newsletter, 'id'>> | undefined;
+        metafields?: Record<string, Record<string, unknown>>;
+        enable_comment_notifications?: boolean;
+        enable_updates_and_announcements?: boolean;
+      } = {
         name,
         subscribed,
         newsletters,
@@ -415,7 +684,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
 
     deleteSuppression() {
-      const url = endpointFor({ type: 'members', resource: 'member/suppression' });
+      const url = endpointFor({ resource: 'member/suppression' });
 
       return makeRequest({
         url,
@@ -429,7 +698,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
 
     async getIntegrityToken() {
-      const url = endpointFor({ type: 'members', resource: 'integrity-token' });
+      const url = endpointFor({ resource: 'integrity-token' });
       const res = await makeRequest({
         url,
         method: 'GET',
@@ -447,33 +716,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       }
     },
 
-    /**
-     * @param {{
-     *   email: string,
-     *   emailType?: string,
-     *   labels?: string[],
-     *   name?: string,
-     *   oldEmail?: string,
-     *   newsletters?: string[],
-     *   redirect?: string,
-     *   integrityToken?: string,
-     *   phonenumber?: string,
-     *   customUrlHistory?: string,
-     *   token?: string,
-     *   giftToken?: string,
-     *   autoRedirect?: boolean,
-     *   includeOTC?: boolean
-     * }} options
-     * @returns {Promise<{
-     *     success?: boolean;
-     *     inboxLinks?: {
-     *         desktop: string;
-     *         android: string;
-     *         provider: 'gmail' | 'yahoo' | 'outlook' | 'proton' | 'icloud' | 'hey' | 'aol' | 'mailru';
-     *     };
-     *     otc_ref?: string;
-     * }>}
-     */
     async sendMagicLink({
       email,
       emailType,
@@ -490,8 +732,17 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       autoRedirect = true,
       includeOTC,
     }) {
-      const url = endpointFor({ type: 'members', resource: 'send-magic-link' });
-      const body = {
+      const url = endpointFor({ resource: 'send-magic-link' });
+      const body: Omit<
+        SendMagicLinkOptions,
+        'phonenumber' | 'customUrlHistory' | 'autoRedirect' | 'includeOTC'
+      > & {
+        requestSrc: string;
+        honeypot: string | undefined;
+        autoRedirect: boolean;
+        includeOTC: boolean | undefined;
+        urlHistory?: unknown[];
+      } = {
         name,
         email,
         newsletters,
@@ -543,7 +794,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
 
     async verifyOTC({ otc, otcRef, redirect, integrityToken }) {
-      const url = endpointFor({ type: 'members', resource: 'verify-otc' });
+      const url = endpointFor({ resource: 'verify-otc' });
       const body = {
         otc,
         otcRef,
@@ -572,7 +823,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
 
     signout(all = false) {
-      const url = endpointFor({ type: 'members', resource: 'session' });
+      const url = endpointFor({ resource: 'session' });
       return makeRequest({
         url,
         method: 'DELETE',
@@ -593,7 +844,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
 
     async newsletters({ uuid, key }) {
-      let url = endpointFor({ type: 'members', resource: `member/newsletters` });
+      let url = endpointFor({ resource: `member/newsletters` });
       url = url + `?uuid=${uuid}&key=${key}`;
       return makeRequest({
         url,
@@ -613,9 +864,13 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       enableCommentNotifications,
       enableUpdatesAndAnnouncements,
     }) {
-      let url = endpointFor({ type: 'members', resource: `member/newsletters` });
+      let url = endpointFor({ resource: `member/newsletters` });
       url = url + `?uuid=${uuid}&key=${key}`;
-      const body = {
+      const body: {
+        newsletters: Array<Pick<Newsletter, 'id'>> | undefined;
+        enable_comment_notifications?: boolean;
+        enable_updates_and_announcements?: boolean;
+      } = {
         newsletters,
       };
 
@@ -645,7 +900,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
 
     async updateEmailAddress({ email }) {
       const identity = await api.member.identity();
-      const url = endpointFor({ type: 'members', resource: 'member/email' });
+      const url = endpointFor({ resource: 'member/email' });
       const body = {
         email,
         identity,
@@ -662,26 +917,15 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         if (res.ok) {
           return 'Success';
         } else {
-          const errData = await res.json();
+          const errData: unknown = await res.json();
+          const err = readProperty(readProperty(errData, 'errors'), '0');
           const errMssg =
-            errData?.errors?.[0]?.message || 'Failed to send email address verification email';
-          throw new Error(errMssg);
+            readProperty(err, 'message') || 'Failed to send email address verification email';
+          throw new Error(String(errMssg));
         }
       });
     },
 
-    /** @param {{
-     *   plan?: string,
-     *   tierId?: string,
-     *   cadence?: string,
-     *   cancelUrl?: string,
-     *   successUrl?: string,
-     *   email?: string,
-     *   name?: string,
-     *   offerId?: string,
-     *   newsletters?: string[],
-     *   metadata?: object
-     * }} options */
     async checkoutPlan({
       plan,
       tierId,
@@ -696,7 +940,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     } = {}) {
       const siteUrlObj = new URL(siteUrl);
       const identity = await api.member.identity();
-      const url = endpointFor({ type: 'members', resource: 'create-stripe-checkout-session' });
+      const url = endpointFor({ resource: 'create-stripe-checkout-session' });
 
       if (!successUrl) {
         const checkoutSuccessUrl = window.location.href.startsWith(siteUrlObj.href)
@@ -721,7 +965,17 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         ...metadata,
       };
 
-      const body = {
+      const body: {
+        priceId?: string | null | undefined;
+        offerId: string | undefined;
+        identity: string | null;
+        metadata: Record<string, unknown>;
+        successUrl: string;
+        cancelUrl: string;
+        customerEmail?: string;
+        tierId?: string | null;
+        cadence?: string | null;
+      } = {
         priceId: offerId ? null : plan,
         offerId,
         identity,
@@ -749,11 +1003,11 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       })
         .then(async function (res) {
           if (!res.ok) {
-            const errData = await res.json();
-            const err = errData?.errors?.[0] || {};
-            const errMssg = err.message || 'Failed to signup, please try again.';
-            const error = new Error(errMssg);
-            error.code = err.code;
+            const errData: unknown = await res.json();
+            const err = readProperty(readProperty(errData, 'errors'), '0');
+            const errMssg = readProperty(err, 'message') || 'Failed to signup, please try again.';
+            const error: Error & { code?: unknown } = new Error(String(errMssg));
+            error.code = readProperty(err, 'code');
             throw error;
           }
           return res.json();
@@ -761,6 +1015,9 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         .then(function (responseBody) {
           if (responseBody.url) {
             return window.location.assign(responseBody.url);
+          }
+          if (!window.Stripe) {
+            throw new TypeError('window.Stripe is not a function');
           }
           const stripe = window.Stripe(responseBody.publicKey);
           return stripe
@@ -778,7 +1035,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     async continueGiftCheckout() {
       const siteUrlObj = new URL(siteUrl);
       const identity = await api.member.identity();
-      const url = endpointFor({ type: 'members', resource: 'create-stripe-checkout-session' });
+      const url = endpointFor({ resource: 'create-stripe-checkout-session' });
 
       const checkoutSuccessUrl = window.location.href.startsWith(siteUrlObj.href)
         ? new URL(window.location.href)
@@ -813,17 +1070,21 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       })
         .then(async function (res) {
           if (!res.ok) {
-            const errData = await res.json();
+            const errData: unknown = await res.json();
+            const err = readProperty(readProperty(errData, 'errors'), '0');
             const errMssg =
-              errData?.errors?.[0]?.message ||
+              readProperty(err, 'message') ||
               'Failed to continue gift subscription, please try again.';
-            throw new Error(errMssg);
+            throw new Error(String(errMssg));
           }
           return res.json();
         })
         .then(function (responseBody) {
           if (responseBody.url) {
             return window.location.assign(responseBody.url);
+          }
+          if (!window.Stripe) {
+            throw new TypeError('window.Stripe is not a function');
           }
           const stripe = window.Stripe(responseBody.publicKey);
           return stripe
@@ -851,9 +1112,9 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       deliveryDate,
     } = {}) {
       const siteUrlObj = new URL(siteUrl);
-      const url = endpointFor({ type: 'members', resource: 'create-stripe-checkout-session' });
+      const url = endpointFor({ resource: 'create-stripe-checkout-session' });
 
-      let identity = null;
+      let identity: string | null = null;
       try {
         identity = await api.member.identity();
       } catch (e) {
@@ -865,7 +1126,13 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         : new URL(siteUrl);
       cancelUrlObj.hash = duration === undefined ? '#/portal/gift' : '#/portal/gift/delivery';
 
-      const body = {
+      const body: Omit<CheckoutGiftOptions, 'email'> & {
+        identity: string | null;
+        metadata: { requestSrc: string };
+        type: 'gift';
+        cancelUrl: string;
+        customerEmail?: string;
+      } = {
         identity,
         metadata: {
           requestSrc: 'portal',
@@ -895,7 +1162,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         body: JSON.stringify(body),
       });
 
-      let responseJson = {};
+      let responseJson: unknown = {};
       try {
         responseJson = await response.json();
       } catch (e) {
@@ -903,7 +1170,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       }
 
       if (!response.ok) {
-        const error = responseJson?.errors?.[0];
+        const error = readProperty(readProperty(responseJson, 'errors'), '0');
 
         if (error) {
           throw error;
@@ -912,8 +1179,9 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         throw new Error('Failed to process gift checkout, please try again.');
       }
 
-      if (responseJson.url) {
-        return window.location.assign(responseJson.url);
+      const checkoutUrl = readProperty(responseJson, 'url');
+      if (typeof checkoutUrl === 'string' && checkoutUrl) {
+        return window.location.assign(checkoutUrl);
       }
 
       throw new Error('Failed to process gift checkout, please try again.');
@@ -921,7 +1189,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
 
     async checkoutDonation({ successUrl, cancelUrl, metadata = {}, personalNote = '' } = {}) {
       const identity = await api.member.identity();
-      const url = endpointFor({ type: 'members', resource: 'create-stripe-checkout-session' });
+      const url = endpointFor({ resource: 'create-stripe-checkout-session' });
 
       const metadataObj = {
         fp_tid: (window.FPROM || window.$FPROM)?.data?.tid,
@@ -964,7 +1232,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     async editBilling({ successUrl, cancelUrl, subscriptionId } = {}) {
       const siteUrlObj = new URL(siteUrl);
       const identity = await api.member.identity();
-      const url = endpointFor({ type: 'members', resource: 'create-stripe-update-session' });
+      const url = endpointFor({ resource: 'create-stripe-update-session' });
       if (!successUrl) {
         const checkoutSuccessUrl = new URL(siteUrl);
         checkoutSuccessUrl.searchParams.set('stripe', 'billing-update-success');
@@ -998,6 +1266,9 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
           return res.json();
         })
         .then(function (result) {
+          if (!window.Stripe) {
+            throw new TypeError('window.Stripe is not a function');
+          }
           const stripe = window.Stripe(result.publicKey);
           return stripe.redirectToCheckout({
             sessionId: result.sessionId,
@@ -1016,7 +1287,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     async manageBilling({ returnUrl, subscriptionId } = {}) {
       const identity = await api.member.identity();
       const url = endpointFor({
-        type: 'members',
         resource: 'create-stripe-billing-portal-session',
       });
       if (!returnUrl) {
@@ -1051,20 +1321,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
         });
     },
 
-    /** @param {{
-     *   subscriptionId: string,
-     *   tierId?: string,
-     *   cadence?: string,
-     *   planId?: string,
-     *   smartCancel?: boolean,
-     *   cancelAtPeriodEnd?: boolean,
-     *   cancellationReason?: string,
-     *   answers?: object
-     * }} options
-     * @returns {Promise<import('./pending-payment').PendingPayment | null>} The payment a change of
-     * plan waits on, such as one the member's bank asks them to authenticate, or null once the
-     * change is made. A site that doesn't make changes wait on their payment answers with no content.
-     */
     async updateSubscription({
       subscriptionId,
       tierId,
@@ -1076,9 +1332,17 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
       answers,
     }) {
       const identity = await api.member.identity();
-      const url =
-        endpointFor({ type: 'members', resource: 'subscriptions' }) + subscriptionId + '/';
-      const body = {
+      const url = endpointFor({ resource: 'subscriptions' }) + subscriptionId + '/';
+      const body: {
+        smart_cancel: boolean | undefined;
+        cancel_at_period_end: boolean | undefined;
+        cancellation_reason: string | undefined;
+        identity: string | null;
+        priceId?: string | undefined;
+        answers: Answers | undefined;
+        tierId?: string;
+        cadence?: string;
+      } = {
         smart_cancel: smartCancel,
         cancel_at_period_end: cancelAtPeriodEnd,
         cancellation_reason: cancellationReason,
@@ -1123,7 +1387,7 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
 
     async offers() {
       const identity = await api.member.identity();
-      const url = endpointFor({ type: 'members', resource: 'member/offers' });
+      const url = endpointFor({ resource: 'member/offers' });
 
       return makeRequest({
         url,
@@ -1147,7 +1411,6 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     async applyOffer({ offerId, subscriptionId }) {
       const identity = await api.member.identity();
       const url = endpointFor({
-        type: 'members',
         resource: `subscriptions/${subscriptionId}/apply-offer`,
       });
 
@@ -1172,13 +1435,13 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     },
   };
 
-  api.init = async () => {
+  const init: GhostApiClient['init'] = async () => {
     const [member] = await Promise.all([api.member.sessionData()]);
-    let site = {};
-    let newsletters = [];
-    let tiers = [];
-    let settings = {};
-    let offers = [];
+    let site: Site | null | undefined = {};
+    let newsletters: Newsletter[] = [];
+    let tiers: ApiTier[] = [];
+    let settings: Site = {};
+    let offers: ApiOffer[] = [];
 
     try {
       [{ settings }, { tiers }, { newsletters }] = await Promise.all([
@@ -1209,6 +1472,15 @@ function setupGhostApi({ siteUrl = window.location.origin, apiUrl, apiKey }) {
     site = transformApiSiteData({ site });
 
     return { site, member, offers };
+  };
+
+  const api: GhostApiClient = {
+    site: siteApi,
+    feedback: feedbackApi,
+    gift: giftApi,
+    recommendations: recommendationsApi,
+    member: memberApi,
+    init,
   };
 
   return api;

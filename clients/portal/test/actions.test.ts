@@ -892,6 +892,7 @@ describe('updateSubscription action', () => {
     test('waits for the plan to change once the payment is made', async () => {
       vi.useFakeTimers();
       window.Stripe = vi.fn(() => ({
+        redirectToCheckout: vi.fn(),
         confirmCardPayment: vi.fn(() =>
           Promise.resolve({ paymentIntent: { status: 'succeeded' } }),
         ),
@@ -921,6 +922,7 @@ describe('updateSubscription action', () => {
 
     test('leaves the plan as it is when the payment is not made', async () => {
       window.Stripe = vi.fn(() => ({
+        redirectToCheckout: vi.fn(),
         confirmCardPayment: vi.fn(() => Promise.resolve({})),
         retrievePaymentIntent: vi.fn(() =>
           Promise.resolve({ paymentIntent: { status: 'requires_payment_method' } }),

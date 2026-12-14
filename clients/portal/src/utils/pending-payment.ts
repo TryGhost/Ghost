@@ -18,6 +18,7 @@ interface PaymentIntent {
 
 /** The part of Stripe.js used here, which Ghost loads on a site that takes payments. */
 interface StripeJs {
+  redirectToCheckout(options: { sessionId: string }): Promise<{ error?: { message: string } }>;
   confirmCardPayment(clientSecret: string): Promise<{ paymentIntent?: PaymentIntent }>;
   retrievePaymentIntent(clientSecret: string): Promise<{ paymentIntent?: PaymentIntent }>;
 }

@@ -13,3 +13,8 @@ declare module '*.css?inline' {
   const styles: string;
   export default styles;
 }
+
+interface Window {
+  FPROM?: { data?: { tid?: string } };
+  $FPROM?: { data?: { tid?: string } };
+}

@@ -1,7 +1,5 @@
 import type { Offer, OfferDuration, OfferType } from './offer';
-
 import type { Newsletter } from './site';
-
 import type { HeldMetafields } from '../utils/tier-requirements';
 
 type MemberStatus = 'free' | 'paid' | 'comped' | 'gift';
@@ -88,3 +86,15 @@ export type Member = {
   email_suppression?: EmailSuppression;
   metafields?: HeldMetafields;
 };
+
+/** A member's email preferences, as the members API's `member/newsletters` endpoint returns them. */
+export type MemberNewsletterPreferences = Pick<
+  Member,
+  | 'uuid'
+  | 'email'
+  | 'name'
+  | 'newsletters'
+  | 'enable_comment_notifications'
+  | 'enable_updates_and_announcements'
+  | 'status'
+>;

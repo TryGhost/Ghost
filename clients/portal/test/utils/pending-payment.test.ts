@@ -13,6 +13,7 @@ const payment = {
  */
 function stripeJs(confirmed: string | null, reads: string[] = []) {
   const stripe = {
+    redirectToCheckout: vi.fn(() => Promise.resolve({})),
     confirmCardPayment: vi.fn(() =>
       Promise.resolve(confirmed ? { paymentIntent: { status: confirmed } } : {}),
     ),
