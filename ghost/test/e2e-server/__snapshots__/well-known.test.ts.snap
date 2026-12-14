@@ -1,5 +1,30 @@
 // Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
 
+exports[`.well-known GET /explore/jwks.json should return the explore signing key, cached like the staff JWKS 1: [body] 1`] = `
+Object {
+  "keys": Array [
+    Object {
+      "e": "AQAB",
+      "kid": Any<String>,
+      "kty": "RSA",
+      "n": Any<String>,
+      "use": "sig",
+    },
+  ],
+}
+`;
+
+exports[`.well-known GET /explore/jwks.json should return the explore signing key, cached like the staff JWKS 2: [headers] 1`] = `
+Object {
+  "cache-control": "public, max-age=86400",
+  "content-length": "448",
+  "content-type": "application/json; charset=utf-8",
+  "etag": StringMatching /\\(\\?:W\\\\/\\)\\?"\\(\\?:\\[ !#-\\\\x7E\\\\x80-\\\\xFF\\]\\*\\|\\\\r\\\\n\\[\\\\t \\]\\|\\\\\\\\\\.\\)\\*"/,
+  "vary": "Accept-Encoding",
+  "x-powered-by": "Express",
+}
+`;
+
 exports[`.well-known GET /jwks.json should return a JWKS 1: [body] 1`] = `
 Object {
   "keys": Array [
