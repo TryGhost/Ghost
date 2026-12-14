@@ -27,20 +27,26 @@ The files in this directory are canonical. `docker-library/ghost` copies `docker
 ## Nightly
 
 [`docker-nightly.yml`](../../.github/workflows/docker-nightly.yml) builds this target daily at
-03:00 UTC for `linux/amd64` and `linux/arm64` from the newest `main` commit with a green CI run,
-smoke-tests it against MySQL, and publishes:
+03:00 UTC for `linux/amd64` and `linux/arm64` from the newest commit with a green CI run on `main`
+and on `seven`, the next major's branch. It smoke-tests each against MySQL and tags it by the major
+in `ghost/package.json`:
 
-| Registry                  | Tags                          |
-| ------------------------- | ----------------------------- |
-| `ghcr.io/tryghost/ghost`  | `nightly`, `nightly-YYYYMMDD` |
-| `docker.io/ghost/nightly` | `latest`, `YYYYMMDD`          |
+| Registry                  | Every build                                   | `main` only                   |
+| ------------------------- | --------------------------------------------- | ----------------------------- |
+| `ghcr.io/tryghost/ghost`  | `nightly-<major>`, `nightly-<major>-YYYYMMDD` | `nightly`, `nightly-YYYYMMDD` |
+| `docker.io/ghost/nightly` | `<major>`, `<major>-YYYYMMDD`                 | `latest`, `YYYYMMDD`          |
+
+A site that follows `<major>` gets that major's builds whichever branch it is on. `seven` is
+skipped once `main` reaches its major, so the two never publish the same tags.
 
 Docker Hub publishing needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets in the
 `dockerhub` environment, which only `main` can deploy to (a token with push access to
 `ghost/nightly`); without them the workflow publishes to GHCR only.
-Dated GHCR tags are removed after 14 days by `cleanup-ghcr.yml`.
+Dated GHCR tags are removed after 14 days by `cleanup-ghcr.yml`, which keeps the images behind
+`nightly` and every `nightly-<major>`.
 
-Nightlies are untested builds of `main`, which can include migrations that a later release changes.
+Nightlies are untested builds of `main` and `seven`, which can include migrations that a later
+release changes.
 Don't point one at a database you care about.
 
 ```bash

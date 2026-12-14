@@ -28,6 +28,9 @@ env:
   ORG: TryGhost
   RETENTION_DAYS: ${{ inputs.retention_days || 14 }}
   MIN_KEEP: ${{ inputs.min_keep || 10 }}
+  # The floating nightly tags: `nightly` and `nightly-<major>`, not the dated
+  # `nightly-YYYYMMDD` or `nightly-<major>-YYYYMMDD`.
+  NIGHTLY_TAGS: 'nightly(-[0-9]{1,3})?'
 
 jobs:
   cleanup:
@@ -37,7 +40,7 @@ jobs:
       matrix:
         package: [ghost, ghost-core, ghost-development]
     steps:
-      # Only needed to read the nightly's index (see below)
+      # Only needed to read the nightlies' indexes (see below)
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -87,30 +90,32 @@ jobs:
 
           total=$(echo "$all_versions" | jq 'length')
 
-          # The nightly (docker-nightly.yml) is a multi-arch index. Its
+          # The nightlies (docker-nightly.yml) are multi-arch indexes. Their
           # per-platform manifests and attestations are separate, untagged
-          # package versions, so keeping the `nightly` tag alone would leave a
-          # broken index once they age past the cutoff. Keep every manifest
-          # the current nightly references, one level of nesting deep. Fails
-          # closed: an unreadable index aborts the run rather than leaving its
-          # manifests protected by the age check alone.
+          # package versions, so keeping the floating tags alone would leave
+          # broken indexes once they age past the cutoff. Keep every manifest
+          # a current nightly (`nightly`, `nightly-<major>`) references, one
+          # level of nesting deep. Fails closed: an unreadable index aborts the
+          # run rather than leaving its manifests protected by the age check
+          # alone.
           referenced=""
-          if [ "$PACKAGE" = "ghost" ] && \
-             echo "$all_versions" | jq -e 'any(.[]; (.metadata.container.tags // []) | index("nightly"))' > /dev/null; then
+          if [ "$PACKAGE" = "ghost" ]; then
             image="ghcr.io/$(echo "$ORG" | tr '[:upper:]' '[:lower:]')/${PACKAGE}"
-            if ! raw=$(docker buildx imagetools inspect --raw "${image}:nightly"); then
-              echo "::error::Could not read ${image}:nightly; aborting to protect its manifests"
-              exit 1
-            fi
-            for digest in $(echo "$raw" | jq -r '.manifests[]?.digest'); do
-              referenced="${referenced} ${digest}"
-              if ! child=$(docker buildx imagetools inspect --raw "${image}@${digest}"); then
-                echo "::error::Could not read ${image}@${digest}; aborting to protect its manifests"
+            for tag in $(echo "$all_versions" | jq -r '.[].metadata.container.tags // [] | .[]' | grep -E "^${NIGHTLY_TAGS}$" || true); do
+              if ! raw=$(docker buildx imagetools inspect --raw "${image}:${tag}"); then
+                echo "::error::Could not read ${image}:${tag}; aborting to protect its manifests"
                 exit 1
               fi
-              referenced="${referenced} $(echo "$child" | jq -r '.manifests[]?.digest' | tr '\n' ' ')"
+              for digest in $(echo "$raw" | jq -r '.manifests[]?.digest'); do
+                referenced="${referenced} ${digest}"
+                if ! child=$(docker buildx imagetools inspect --raw "${image}@${digest}"); then
+                  echo "::error::Could not read ${image}@${digest}; aborting to protect its manifests"
+                  exit 1
+                fi
+                referenced="${referenced} $(echo "$child" | jq -r '.manifests[]?.digest' | tr '\n' ' ')"
+              done
+              echo "Manifests referenced so far, through ${image}:${tag}: $(wc -w <<< "$referenced")"
             done
-            echo "Manifests referenced by ${image}:nightly: $(wc -w <<< "$referenced")"
           fi
           echo "Total versions: ${total}"
 
@@ -133,13 +138,13 @@ jobs:
               continue
             fi
 
-            # Keep versions with 'latest', 'main', 'cache-main' or 'nightly' tags
-            if echo "$tags" | grep -qE '(^|,)(latest|main|cache-main|nightly)(,|$)'; then
+            # Keep versions with 'latest', 'main', 'cache-main' or a current nightly's tag
+            if echo "$tags" | grep -qE "(^|,)(latest|main|cache-main|${NIGHTLY_TAGS})(,|$)"; then
               keep=$((keep + 1))
               continue
             fi
 
-            # Keep the platform manifests behind the current nightly
+            # Keep the platform manifests behind the current nightlies
             name=$(_jq '.name')
             case " ${referenced} " in
               *" ${name} "*)
