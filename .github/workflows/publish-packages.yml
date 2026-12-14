@@ -7,9 +7,9 @@ name: Publish Packages
 # only workflow npm needs to trust for these packages:
 #
 #   - push (tag): a Ghost release tag publishes whatever `pnpm version -r`
-#     bumped for that tag. Runs in parallel with ci.yml's publish_ghost; order
+#     bumped for that tag. Runs in parallel with ci.yml's release jobs; order
 #     doesn't matter because the versions are already committed in the tag and
-#     nothing installs these from npm during the Ghost publish.
+#     nothing installs these from npm during the Ghost release.
 #   - workflow_dispatch: a packages-only publish that never touches Ghost —
 #     publishes any publishable package whose committed version is not yet on
 #     npm (optionally narrowed to one --package). This is the escape hatch; it

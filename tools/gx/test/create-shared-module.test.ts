@@ -164,26 +164,12 @@ test('registers the module in registerShared(), which boot and the test setups c
   );
 });
 
-test('requires the compiled module in the release', () => {
+test('keeps the mode of a file it edits', () => {
   const root = fixture();
-  const file = 'ghost/scripts/pack.mts';
-  // Neither the release requirement nor its meaning depends on the author's comments or quotes.
-  writeFileSync(
-    path.join(root, file),
-    read(root, file)
-      .replaceAll("// tsc's output: bootstrap builds", '// Keep the compiled entry for')
-      .replace("'shared/mail/index.js'", '"shared/mail/index.js" /* packaged mail */'),
-  );
+  const file = 'ghost/core/legacy-registry/index.ts';
   chmodSync(path.join(root, file), 0o775);
   createSharedModule({ name, rootDir: root });
   assert.equal(statSync(path.join(root, file)).mode & 0o777, 0o775);
-  const pack = read(root, file);
-  assert.match(
-    pack,
-    new RegExp(String.raw`const requiredFiles = \[[^\]]*'shared/${name}/index\.js',`),
-  );
-  assert.ok(pack.includes('// Keep the compiled entry for'));
-  assert.ok(pack.includes('/* packaged mail */'));
 });
 
 test('lists the module in the index', () => {
@@ -241,7 +227,6 @@ function assertWired(root: string, moduleName: string) {
     read(root, 'ghost/core/legacy-registry/index.ts'),
     new RegExp(`register\\(\\s*'${key}'`),
   );
-  assert.ok(read(root, 'ghost/scripts/pack.mts').includes(`'shared/${moduleName}/index.js'`));
   assert.ok(read(root, 'ghost/shared/README.md').includes(`(${moduleName}/README.md)`));
 }
 
@@ -397,26 +382,6 @@ test('refuses an existing module, test or clashing name without changing files',
   assert.deepEqual(snapshot(root), before);
 });
 
-test('writes nothing when a file it edits no longer has the shape it expects', () => {
-  const root = fixture();
-  const file = 'ghost/scripts/pack.mts';
-  const pack = read(root, file);
-  for (const unknown of [
-    pack.replaceAll("'shared/", "'lib/"),
-    `${pack}\nconst requiredFiles = [];`,
-  ]) {
-    writeFileSync(path.join(root, file), unknown);
-    const before = snapshot(root);
-    assert.throws(
-      () => createSharedModule({ name, rootDir: root }),
-      /Cannot wire the module into ghost\/scripts\/pack\.mts.*by hand/,
-    );
-    assert.deepEqual(snapshot(root), before);
-    assert.equal(existsSync(path.join(root, `ghost/shared/${name}`)), false);
-    assert.equal(existsSync(path.join(root, `ghost/test/unit/shared/${name}`)), false);
-  }
-});
-
 test('refuses bootstrap bindings and return types it cannot wire before writing', () => {
   const root = fixture();
   const file = 'ghost/bootstrap/shared.ts';
@@ -562,11 +527,11 @@ test('keeps the original of a file it cannot restore and says where', () => {
 
 test('keeps an uncommitted edit when the file size limit stops every write', () => {
   const root = fixture();
-  const pack = path.join(root, 'ghost/scripts/pack.mts');
+  const registry = 'ghost/core/legacy-registry/index.ts';
   // An edit git does not have.
-  writeFileSync(pack, `${read(root, 'ghost/scripts/pack.mts')}// a local note\n`);
+  writeFileSync(path.join(root, registry), `${read(root, registry)}// a local note\n`);
   const before = snapshot(root);
-  const limit = Math.floor(Buffer.byteLength(before[3]!) / 1024) - 1;
+  const limit = Math.floor(Buffer.byteLength(before[2]!) / 1024) - 1;
   // The shell command and script are constant; the paths reach them through the environment.
   const result = spawnSync(
     'bash',

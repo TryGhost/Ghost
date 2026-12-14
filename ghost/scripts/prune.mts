@@ -3,19 +3,16 @@
 /**
  * prune.mts — Strip files no consumer loads from a built Ghost tree.
  *
- * Two profiles:
+ * One profile:
  *
  *   image   — Dockerfile.production's deploy stage, against /home/ghost (Ghost's
  *             `files` set + a resolved production node_modules). The COPY layer
  *             that follows is extracted single-threaded, once per CI E2E shard,
  *             and that cost scales with file count rather than bytes.
- *   archive — scripts/pack.mts, against the extracted package/ dir. No
- *             node_modules there (the consumer installs its own), so only the
- *             source rules apply.
  *
- * This file ships inside the release tarballs (a ghost `files` entry), so a
- * downstream Docker build can run the `image` profile against its own installed
- * tree the same way Dockerfile.production does:
+ * This file ships in the deployed tree (a ghost `files` entry), so a downstream
+ * Docker build such as the Docker Official Image can run the `image` profile
+ * against its own installed tree the same way Dockerfile.production does:
  *
  *   node scripts/prune.mts . --profile=image
  *
@@ -32,7 +29,7 @@ import path from 'node:path';
 import { stripTypeScriptTypes } from 'node:module';
 import { parseArgs } from 'node:util';
 
-export type Profile = 'image' | 'archive';
+export type Profile = 'image';
 
 interface Rule {
   name: string;
@@ -57,7 +54,7 @@ export interface PruneResult {
   kept?: Record<string, Stats>;
 }
 
-// Path of this file, relative to the roots both profiles are pointed at.
+// Path of this file, relative to the root the profile is pointed at.
 const SELF = 'scripts/prune.mts';
 
 /**
@@ -83,13 +80,13 @@ const isScript = (base: string): boolean => /\.(js|json|mjs|cjs|node)$/.test(bas
 const RULES: Rule[] = [
   {
     name: 'source',
-    profiles: ['image', 'archive'],
+    profiles: ['image'],
     summary: 'TypeScript sources, declarations and sourcemaps',
     // build:tsc emits a .js beside every .ts in the shipped set, and nothing
     // runs node with --enable-source-maps (Sentry resolves frames from maps
     // uploaded at release time, not from disk). `[cm]?ts` covers the
     // declaration variants too — .d.ts, .d.mts, .d.cts.
-    // This file ships in the archive so downstream Docker builds can prune
+    // This file ships in the deployed tree so downstream Docker builds can prune
     // their own tree; it has to survive its own rule.
     match: (rel) => rel !== SELF && /\.(?:[cm]?ts|tsx|map)$/.test(rel),
   },
@@ -160,7 +157,7 @@ const RULES: Rule[] = [
   },
 ];
 
-export const PROFILES: Profile[] = ['image', 'archive'];
+export const PROFILES: Profile[] = ['image'];
 
 /**
  * Walk `dir` and yield every regular file, as a path relative to `dir`.
@@ -321,9 +318,7 @@ if (import.meta.main) {
   const [target] = positionals;
   const profile = values.profile as Profile | undefined;
   if (!target || !profile) {
-    console.error(
-      'Usage: prune.mts <target-dir> --profile=<image|archive> [--dry-run] [--report=<file>]',
-    );
+    console.error('Usage: prune.mts <target-dir> --profile=image [--dry-run] [--report=<file>]');
     process.exit(1);
   }
 

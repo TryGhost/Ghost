@@ -6,7 +6,7 @@ supporting packages, merged into the Ghost monorepo from the former
 history.
 
 Everything here resolves via `workspace:` specs — nothing in dev, CI, or the
-release archive installs these packages from npm. The npm-published versions
+production image installs these packages from npm. The npm-published versions
 exist for external consumers only (see [Shipping](#shipping)).
 
 ## Packages
@@ -107,11 +107,11 @@ Ghost itself never installs these packages from npm:
 - **Dev and CI** resolve them from the workspace (`workspace:~`).
 - **Ghost Admin** bundles the editor at build time: Admin's Vite build
   includes `koenig-lexical` in the admin assets.
-- **The release archive** embeds the kg-* packages as component tarballs —
-  `ghost/scripts/pack.mts` discovers them transitively from ghost's
-  dependencies and packs each one, so a deployed Ghost installs exactly the
-  versions it was built with. `src/` is excluded from each package's `files`
-  array, so raw source is never shipped.
+- **The production image** installs the kg-* packages from the workspace —
+  `pnpm deploy` in `Dockerfile.production` resolves them transitively from
+  ghost's dependencies, so a deployed Ghost runs exactly the versions it was
+  built with. `src/` is excluded from each package's `files` array, so raw
+  source is never shipped.
 
 ### npm publishing (external consumers)
 

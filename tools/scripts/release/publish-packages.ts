@@ -126,8 +126,7 @@ if (names.length === 0) {
 const pnpm = $({ cwd: ROOT_DIR, stdio: 'inherit' });
 
 // `pnpm publish` only tars existing build output, so build the selected packages
-// first (mirrors how the Ghost archive builds its component closure before
-// packing). Skipped for a dry run, which never packs. `--filter "<name>..."`
+// first. Skipped for a dry run, which never packs. `--filter "<name>..."`
 // pulls in each package's workspace deps too, and `run build` runs in dependency
 // order and skips packages without a build script (e.g. kg-simplemde).
 if (!dryRun) {

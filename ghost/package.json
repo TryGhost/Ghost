@@ -47,7 +47,6 @@
     "registry": "https://registry.npmjs.org/"
   },
   "scripts": {
-    "archive": "node scripts/pack.mts",
     "dev": "nodemon index.js",
     "build:assets": "pnpm run '/^build:assets:/'",
     "build:assets:js": "node scripts/minify-assets.mts",
@@ -302,8 +301,7 @@
     "cron-validate": "1.5.3"
   },
   "engines": {
-    "cli": "^1.29.1",
-    "node": "^22.24.0 || ^24.24.0 || ^26.15.0"
+    "node": "^26.15.0"
   },
   "nx": {
     "tags": [
@@ -318,18 +316,6 @@
       "build:tsc": {
         "dependsOn": [
           "^build"
-        ]
-      },
-      "archive": {
-        "dependsOn": [
-          "build:assets",
-          "build:tsc",
-          {
-            "projects": [
-              "@tryghost/admin"
-            ],
-            "target": "build"
-          }
         ]
       },
       "dev": {
