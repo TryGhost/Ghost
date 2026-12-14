@@ -29,7 +29,9 @@ jobs:
     permissions:
       contents: read
     env:
-      NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
+      # NX_CLOUD_WORKERS=false turns off Nx Cloud, as in ci.yml.
+      NX_NO_CLOUD: ${{ vars.NX_CLOUD_WORKERS == 'false' && 'true' || '' }}
+      NX_CLOUD_ACCESS_TOKEN: ${{ vars.NX_CLOUD_WORKERS != 'false' && secrets.NX_CLOUD_ACCESS_TOKEN || '' }}
       VITE_KLIPY_API_KEY: ${{ secrets.KLIPY_API_KEY }}
     steps:
       - name: Checkout repo
