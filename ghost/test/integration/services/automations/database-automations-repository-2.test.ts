@@ -150,6 +150,7 @@ describe('database automations repository', function () {
     afterEach(async function () {
       await knex('automated_email_recipients')
         .whereIn('automation_action_revision_id', revisionIds)
+        .orWhere('automation_run_step_id', stepId)
         .delete();
       await knex('automation_run_steps').where('id', stepId).delete();
       await knex('automation_runs').where('id', runId).delete();
@@ -416,6 +417,34 @@ describe('database automations repository', function () {
         clicked_at: null,
       });
 
+      await knex('automated_email_recipients')
+        .where('id', fixture.recipientId)
+        .update({ clicked_at: now });
+
+      expect(await findEmailRecipientForClick()).toEqual({
+        id: fixture.recipientId,
+        clicked_at: now,
+      });
+    });
+
+    it('selects the lowest ID when multiple deliveries match', async function () {
+      const id = '000000000000000000000001';
+      const recipient = await knex('automated_email_recipients')
+        .where('id', fixture.recipientId)
+        .first();
+      await knex('automated_email_recipients').insert({ ...recipient, id, created_at: later });
+
+      expect(await findEmailRecipientForClick()).toEqual({ id, clicked_at: null });
+    });
+
+    it('prefers a clicked recipient over an unclicked recipient with a lower ID', async function () {
+      const recipient = await knex('automated_email_recipients')
+        .where('id', fixture.recipientId)
+        .first();
+      await knex('automated_email_recipients').insert({
+        ...recipient,
+        id: '000000000000000000000001',
+      });
       await knex('automated_email_recipients')
         .where('id', fixture.recipientId)
         .update({ clicked_at: now });
