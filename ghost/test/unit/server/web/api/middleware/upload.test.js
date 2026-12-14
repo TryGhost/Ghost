@@ -9,6 +9,12 @@ const config = require('../../../../../../core/shared/config');
 const configUtils = require('../../../../../utils/config-utils');
 
 describe('web utils', function () {
+  // The SVG sanitizer loads jsdom on first use, which takes over a second on
+  // a busy runner. Pay for it here so no SVG case spends its time limit on it
+  beforeAll(function () {
+    validation.sanitizeSvgContent('<svg><rect/></svg>');
+  });
+
   describe('checkFileExists', function () {
     it('should return true if file exists in input', function () {
       assert.equal(validation.checkFileExists({ mimetype: 'file', path: 'path' }), true);
