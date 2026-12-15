@@ -704,6 +704,7 @@ describe('Managing apps', () => {
     await renderAdminApp(`/apps/${id}`, { labs });
 
     await expect.element(appsScreen.notInstalled()).toBeVisible();
+    await expect.element(page.getByRole('link', { name: 'Go to Apps' })).toBeVisible();
   });
 
   it('says an app is unavailable when Ghost can’t use its manifest, and opens it once it can', async () => {
@@ -1875,18 +1876,36 @@ describe('Managing apps', () => {
       await expect.poll(() => session.requests.length).toBe(1);
     });
 
-    it('lets the publisher ignore a missing app and return to the calling page', async () => {
-      await fakeAppPage(installation());
-      const route = APP_ROUTE + '/episodes/12';
-      await renderAdminApp(route, { labs });
-      await expect.element(appsScreen.frame()).toBeVisible();
-      void callAppFrame(APP_ORIGIN, 'open', { app: { id: 'org.ghost.missing' } }).catch(() => {});
+    it.each(['before lookup', 'before session start'])(
+      'returns to the calling page on Ignore when the linked app disappears %s',
+      async (when) => {
+        const caller = installation();
+        if (when === 'before session start') {
+          const target = installation({ id: 'installation-2', app_id: 'org.ghost.missing' });
+          fakeInstallations([caller, target]);
+          fakeSessionStart(
+            target.id,
+            apiError(404, 'This app is not installed.', 'APP_NOT_INSTALLED'),
+          );
+        }
+        await fakeAppPage(caller);
+        const route = APP_ROUTE + '/episodes/12';
+        await renderAdminApp(route, { labs });
+        await expect.element(appsScreen.frame()).toBeVisible();
+        void callAppFrame(APP_ORIGIN, 'open', { app: { id: 'org.ghost.missing' } }).catch(() => {});
 
-      await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
-      await page.getByRole('button', { name: 'Ignore' }).click();
-      await expect.poll(currentRoute).toBe(route);
-      await expect.element(appsScreen.frame()).toBeVisible();
-    });
+        await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+        if (when === 'before session start') {
+          expect(currentRoute()).toBe('/apps/installation-2');
+        }
+        await expect
+          .element(page.getByRole('link', { name: 'Go to Apps' }))
+          .not.toBeInTheDocument();
+        await page.getByRole('button', { name: 'Ignore' }).click();
+        await expect.poll(currentRoute).toBe(route);
+        await expect.element(appsScreen.frame()).toBeVisible();
+      },
+    );
 
     it('opens nothing that isn’t a place Admin offers', async () => {
       await fakeAppPage(installation(), { kind: 'raw' });

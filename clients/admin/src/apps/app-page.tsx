@@ -58,6 +58,7 @@ import {
   isAppLocation,
 } from './lib/app-path';
 import { createAdminApiFetch } from './lib/bridge-fetch';
+import { useAppReturn } from './lib/use-app-return';
 import { useAppTokenRenewal } from './lib/use-app-token-renewal';
 import { BridgeError, sessionEnded } from './lib/bridge-error';
 import { placeRoute } from './lib/bridge-places';
@@ -363,7 +364,7 @@ const AppFrame: React.FC<{
             signal,
           });
         } catch {
-          throw new BridgeError('network_error', 'Couldn’t load installed apps');
+          throw new BridgeError('network_error', 'Couldn’t check the app’s current permissions');
         }
         if (signal.aborted) {
           throw sessionEnded();
@@ -692,21 +693,29 @@ const NoAppsAccess: React.FC = () => (
   </Centered>
 );
 
-const NotInstalled: React.FC = () => (
-  <Centered testId="app-not-installed">
-    <EmptyIndicator
-      actions={
-        <Button asChild>
-          <Link to="/apps">Go to Apps</Link>
-        </Button>
-      }
-      description="It may have been uninstalled."
-      title="This app isn’t installed"
-    >
-      <LucideIcon.LayoutGrid />
-    </EmptyIndicator>
-  </Centered>
-);
+const NotInstalled: React.FC = () => {
+  const { fromApp, close } = useAppReturn();
+  // A linked app can disappear between resolving its ID and starting the session.
+  return (
+    <Centered testId="app-not-installed">
+      <EmptyIndicator
+        actions={
+          fromApp ? (
+            <Button onClick={close}>Ignore</Button>
+          ) : (
+            <Button asChild>
+              <Link to="/apps">Go to Apps</Link>
+            </Button>
+          )
+        }
+        description={fromApp ? undefined : 'It may have been uninstalled.'}
+        title="This app isn’t installed"
+      >
+        <LucideIcon.LayoutGrid />
+      </EmptyIndicator>
+    </Centered>
+  );
+};
 
 /** Why a session replaced the one before it, when the page has something to say about it. */
 type RestartReason = 'outdated-review';

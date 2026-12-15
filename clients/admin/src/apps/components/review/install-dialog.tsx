@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { isOutdatedReviewCode } from '@tryghost/app-contracts';
-import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
+import { useNavigate } from '@tryghost/admin-x-framework';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import { AlreadyInstalled } from './already-installed';
 import { Failed } from './failed';
@@ -11,6 +11,7 @@ import { ReviewDialog } from './review-dialog';
 import { REVIEW_CHANGED } from './review-header';
 import { type InstallFailure, apiErrorOf, installFailureOf } from '@/apps/lib/install-failure';
 import { appRoute } from '@/apps/lib/routes';
+import { useAppReturn } from '@/apps/lib/use-app-return';
 import { useInstallFlow } from '@/apps/lib/use-install-flow';
 
 /** Ghost puts the review it fetched instead in a 409's `details`, which is typed `unknown`. */
@@ -36,8 +37,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
   // Kept while shown, so Try again confirms the same review.
   const [confirmFailure, setConfirmFailure] = useState<InstallFailure>();
 
-  const state = useLocation().state as { fromApp?: boolean } | null;
-  const close = () => (state?.fromApp ? navigate(-1) : navigate('/apps', { replace: true }));
+  const { close } = useAppReturn();
   const open = (installationId: string) => navigate(appRoute(installationId), { replace: true });
 
   const confirmReviewed = async (reviewed: AppInstallationPreview) => {

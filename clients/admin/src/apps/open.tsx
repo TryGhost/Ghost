@@ -1,10 +1,11 @@
 import React from 'react';
-import { Navigate, useLocation, useNavigate, useParams } from '@tryghost/admin-x-framework';
+import { Navigate, useParams } from '@tryghost/admin-x-framework';
 import { useBrowseAppInstallations } from '@tryghost/admin-x-framework/api/app-installations';
 import { Button, EmptyIndicator, LoadingIndicator } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { AppsGate } from './components/apps-gate';
 import { appRoute } from './lib/routes';
+import { useAppReturn } from './lib/use-app-return';
 
 /**
  * Resolve a manifest ID after the calling frame has gone. Both active and suspended apps
@@ -12,8 +13,7 @@ import { appRoute } from './lib/routes';
  */
 const OpenById: React.FC = () => {
   const { appId } = useParams();
-  const navigate = useNavigate();
-  const state = useLocation().state as { fromApp?: boolean } | null;
+  const { fromApp, close } = useAppReturn();
   const { data, isFetching, isError } = useBrowseAppInstallations({
     refetchOnMount: 'always',
     defaultErrorHandler: false,
@@ -22,17 +22,16 @@ const OpenById: React.FC = () => {
     (item) => item.app_id === appId && item.status !== 'uninstalled',
   );
   if (!isFetching && !isError && installation) {
-    return <Navigate to={appRoute(installation.id)} replace />;
+    return <Navigate state={{ fromApp }} to={appRoute(installation.id)} replace />;
   }
 
-  const ignore = () => (state?.fromApp ? navigate(-1) : navigate('/apps', { replace: true }));
   return (
     <div className="flex flex-1 items-center justify-center py-16">
       {isFetching ? (
         <LoadingIndicator size="md" />
       ) : (
         <EmptyIndicator
-          actions={<Button onClick={ignore}>Ignore</Button>}
+          actions={<Button onClick={close}>Ignore</Button>}
           title={isError ? 'Couldn’t load apps' : 'This app isn’t installed'}
         >
           <LucideIcon.LayoutGrid />
