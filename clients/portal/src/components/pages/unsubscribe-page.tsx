@@ -8,13 +8,17 @@ import WarningIcon from '../../images/icons/warning-fill.svg?react';
 import Interpolate from '@doist/react-interpolate';
 import LoadingPage from './loading-page';
 import { t } from '../../utils/i18n';
+import type { MemberNewsletterPreferences } from '../../types/member';
+import type { PageData } from '../../types/navigation';
+import type { Newsletter } from '../../types/site';
+import type { GhostApi } from '../../utils/api';
 
 function SiteLogo() {
   const { site } = useContext(AppContext);
   const siteLogo = site.icon;
 
   if (siteLogo) {
-    return <img className="gh-portal-unsubscribe-logo" src={siteLogo} alt={site.title} />;
+    return <img alt={site.title} className="gh-portal-unsubscribe-logo" src={siteLogo} />;
   }
   return null;
 }
@@ -30,7 +34,11 @@ function AccountHeader() {
   );
 }
 
-function UnsubscribeErrorPage({ message }) {
+type UnsubscribeErrorPageProps = {
+  message: string;
+};
+
+function UnsubscribeErrorPage({ message }: UnsubscribeErrorPageProps) {
   const { doAction } = useContext(AppContext);
   return (
     <div className="gh-portal-content gh-portal-feedback with-footer">
@@ -43,18 +51,32 @@ function UnsubscribeErrorPage({ message }) {
         <p className="gh-portal-text-center">{message}</p>
       </div>
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={() => doAction('closePopup')}
-        disabled={false}
         brandColor="#000000"
-        label={t('Close')}
-        isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
+        disabled={false}
+        isRunning={false}
+        label={t('Close')}
+        style={{ width: '100%' }}
+        tabIndex={3}
+        onClick={() => doAction('closePopup')}
       />
     </div>
   );
 }
+
+type NewsletterRef = Pick<Newsletter, 'id'>;
+
+type NewsletterPreferenceUpdate = {
+  newsletters?: NewsletterRef[] | undefined;
+  enableCommentNotifications?: boolean | undefined;
+  enableUpdatesAndAnnouncements?: boolean | undefined;
+};
+
+type UpdateMemberNewslettersOptions = NewsletterPreferenceUpdate & {
+  api: GhostApi | undefined;
+  memberUuid: PageData['uuid'];
+  key: PageData['key'];
+};
 
 async function updateMemberNewsletters({
   api,
@@ -63,8 +85,11 @@ async function updateMemberNewsletters({
   newsletters,
   enableCommentNotifications,
   enableUpdatesAndAnnouncements,
-}) {
+}: UpdateMemberNewslettersOptions) {
   try {
+    if (!api) {
+      throw new TypeError('Newsletter preferences require the Portal API');
+    }
     return await api.member.updateNewsletters({
       uuid: memberUuid,
       key,
@@ -74,6 +99,7 @@ async function updateMemberNewsletters({
     });
   } catch (e) {
     // ignore auto unsubscribe error
+    return undefined;
   }
 }
 
@@ -81,8 +107,11 @@ async function updateMemberNewsletters({
 //  we need to update the member data in the context if logged in.
 export default function UnsubscribePage() {
   const { site, api, pageData, member: loggedInMember, doAction } = useContext(AppContext);
+  if (!pageData) {
+    throw new TypeError(`Cannot read properties of ${pageData} (reading 'uuid')`);
+  }
   // member is the member data fetched from the API based on the uuid and its state is limited to just this modal, not all of Portal
-  const [member, setMember] = useState();
+  const [member, setMember] = useState<Partial<MemberNewsletterPreferences> | null | undefined>();
   const loggedInAsDifferentMember = !!loggedInMember && loggedInMember.uuid !== pageData.uuid;
   const [loading, setLoading] = useState(true);
   const siteNewsletters = getSiteNewsletters({ site });
@@ -90,7 +119,8 @@ export default function UnsubscribePage() {
     return d.subscribe_on_signup;
   });
   const [hasInteracted, setHasInteracted] = useState(false);
-  const [subscribedNewsletters, setSubscribedNewsletters] = useState(defaultNewsletters);
+  const [subscribedNewsletters, setSubscribedNewsletters] =
+    useState<NewsletterRef[]>(defaultNewsletters);
   const [showPrefs, setShowPrefs] = useState(false);
   const { comments_enabled: commentsEnabled } = site;
   const canChangeUpdatesAndAnnouncements = !!site.labs?.automations;
@@ -101,8 +131,11 @@ export default function UnsubscribePage() {
 
   const hasNewslettersEnabled = hasNewsletterSendingEnabled({ site });
 
-  const updateNewsletters = async (newsletters, enableUpdatesAndAnnouncementsValue) => {
-    const update = { newsletters };
+  const updateNewsletters = async (
+    newsletters: NewsletterRef[],
+    enableUpdatesAndAnnouncementsValue?: boolean,
+  ) => {
+    const update: NewsletterPreferenceUpdate = { newsletters };
     if (enableUpdatesAndAnnouncementsValue !== undefined) {
       update.enableUpdatesAndAnnouncements = enableUpdatesAndAnnouncementsValue;
     }
@@ -124,7 +157,10 @@ export default function UnsubscribePage() {
     doAction('showPopupNotification', notification);
   };
 
-  const updateMemberPreference = async (update, successMessage) => {
+  const updateMemberPreference = async (
+    update: NewsletterPreferenceUpdate,
+    successMessage: string,
+  ) => {
     let updatedData;
     if (loggedInMember) {
       // when we have a member logged in, we need to update the newsletters in the context
@@ -153,20 +189,20 @@ export default function UnsubscribePage() {
     }
   };
 
-  const updateCommentNotifications = (enabled) =>
+  const updateCommentNotifications = (enabled: boolean) =>
     updateMemberPreference(
       { enableCommentNotifications: enabled },
       t('Comment preferences updated.'),
     );
 
-  const updateUpdatesAndAnnouncements = (enabled) =>
+  const updateUpdatesAndAnnouncements = (enabled: boolean) =>
     updateMemberPreference(
       { enableUpdatesAndAnnouncements: enabled },
       t('Email preferences updated.'),
     );
 
   const unsubscribeAll = async () => {
-    let updatedMember;
+    let updatedMember: Partial<MemberNewsletterPreferences>;
     if (loggedInMember) {
       await doAction('updateNewsletterPreference', {
         newsletters: [],
@@ -178,6 +214,9 @@ export default function UnsubscribePage() {
       updatedMember.enable_comment_notifications = false;
       updatedMember.enable_updates_and_announcements = false;
     } else {
+      if (!api) {
+        throw new TypeError('Newsletter preferences require the Portal API');
+      }
       updatedMember = await api.member.updateNewsletters({
         uuid: pageData.uuid,
         key: pageData.key,
@@ -203,6 +242,9 @@ export default function UnsubscribePage() {
       }
       let memberData;
       try {
+        if (!api) {
+          throw new TypeError('Newsletter preferences require the Portal API');
+        }
         memberData = await api.member.newsletters({ uuid: pageData.uuid, key: pageData.key });
         setMember(memberData ?? null);
         setLoading(false);
@@ -286,25 +328,26 @@ export default function UnsubscribePage() {
         <div>
           <p className="gh-portal-text-center">
             <Interpolate
-              string={t('{memberEmail} will no longer receive this newsletter.')}
               mapping={{
                 memberEmail: <strong>{member?.email}</strong>,
               }}
+              string={t('{memberEmail} will no longer receive this newsletter.')}
             />
           </p>
           <p className="gh-portal-text-center">
             <Interpolate
-              string={t("Didn't mean to do this? Manage your preferences <button>here</button>.")}
               mapping={{
                 button: (
                   <button
                     className="gh-portal-btn-link gh-portal-btn-branded gh-portal-btn-inline"
+                    type="button"
                     onClick={() => {
                       setShowPrefs(true);
                     }}
                   />
                 ),
               }}
+              string={t("Didn't mean to do this? Manage your preferences <button>here</button>.")}
             />
           </p>
         </div>
@@ -319,12 +362,12 @@ export default function UnsubscribePage() {
         <>
           <p className={`gh-portal-text-center gh-portal-header-message ${hideClassName}`}>
             <Interpolate
-              string={t(
-                '{memberEmail} will no longer receive emails when someone replies to your comments.',
-              )}
               mapping={{
                 memberEmail: <strong>{member?.email}</strong>,
               }}
+              string={t(
+                '{memberEmail} will no longer receive emails when someone replies to your comments.',
+              )}
             />
           </p>
         </>
@@ -337,10 +380,10 @@ export default function UnsubscribePage() {
         <>
           <p className={`gh-portal-text-center gh-portal-header-message ${hideClassName}`}>
             <Interpolate
-              string={t('{memberEmail} will no longer receive updates & announcements.')}
               mapping={{
                 memberEmail: <strong>{member?.email}</strong>,
               }}
+              string={t('{memberEmail} will no longer receive updates & announcements.')}
             />
           </p>
         </>
@@ -359,11 +402,11 @@ export default function UnsubscribePage() {
       <>
         <p className={`gh-portal-text-center gh-portal-header-message ${hideClassName}`}>
           <Interpolate
-            string={t('{memberEmail} will no longer receive {newsletterName} newsletter.')}
             mapping={{
               memberEmail: <strong>{member?.email}</strong>,
               newsletterName: <strong>{unsubscribedNewsletter?.name}</strong>,
             }}
+            string={t('{memberEmail} will no longer receive {newsletterName} newsletter.')}
           />
         </p>
       </>
@@ -372,24 +415,24 @@ export default function UnsubscribePage() {
 
   return (
     <NewsletterManagement
+      canChangeUpdatesAndAnnouncements={canChangeUpdatesAndAnnouncements}
+      enableCommentNotifications={enableCommentNotifications}
+      enableUpdatesAndAnnouncements={enableUpdatesAndAnnouncements ?? null}
       hasNewslettersEnabled={hasNewslettersEnabled}
+      isCommentsEnabled={commentsEnabled !== 'off'}
+      isPaidMember={member?.status !== 'free'}
       notification={HeaderNotification}
       subscribedNewsletters={subscribedNewsletters}
-      updateSubscribedNewsletters={async (newsletters, enableUpdatesAndAnnouncementsValue) => {
-        await updateNewsletters(newsletters, enableUpdatesAndAnnouncementsValue);
-        setHasInteracted(true);
-      }}
-      updateCommentNotifications={updateCommentNotifications}
-      updateUpdatesAndAnnouncements={updateUpdatesAndAnnouncements}
       unsubscribeAll={async () => {
         await unsubscribeAll();
         setHasInteracted(true);
       }}
-      isPaidMember={member?.status !== 'free'}
-      isCommentsEnabled={commentsEnabled !== 'off'}
-      enableCommentNotifications={enableCommentNotifications}
-      canChangeUpdatesAndAnnouncements={canChangeUpdatesAndAnnouncements}
-      enableUpdatesAndAnnouncements={enableUpdatesAndAnnouncements}
+      updateCommentNotifications={updateCommentNotifications}
+      updateSubscribedNewsletters={async (newsletters, enableUpdatesAndAnnouncementsValue) => {
+        await updateNewsletters(newsletters, enableUpdatesAndAnnouncementsValue);
+        setHasInteracted(true);
+      }}
+      updateUpdatesAndAnnouncements={updateUpdatesAndAnnouncements}
     />
   );
 }

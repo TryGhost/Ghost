@@ -6,6 +6,7 @@ import type { Notification, PopupNotification } from './types/notification';
 import type { PageData } from './types/navigation';
 import type { Offer } from './types/offer';
 import type { GhostApi } from './utils/api';
+import type { DoAction } from './types/portal-action';
 
 export type PortalContext = {
   api?: GhostApi;
@@ -19,7 +20,7 @@ export type PortalContext = {
   lastPage?: string | null;
   brandColor: string;
   pageData?: PageData | null | undefined;
-  doAction: (action: string, data?: unknown) => unknown;
+  doAction: (action: string, data?: unknown) => ReturnType<DoAction>;
   dir?: string;
   showPopup?: boolean;
   notification?: Partial<Notification> | null;

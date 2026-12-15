@@ -9,6 +9,7 @@ import ActionButton from '../common/action-button';
 import CloseButton from '../common/close-button';
 import LoadingPage from './loading-page';
 import { t } from '../../utils/i18n';
+import type { GhostApi } from '../../utils/api';
 
 export const FeedbackPageStyles = `
     .gh-portal-feedback {
@@ -170,7 +171,7 @@ export const FeedbackPageStyles = `
     }
 `;
 
-function ErrorPage({ error }) {
+function ErrorPage({ error }: { error: string }) {
   const { doAction } = useContext(AppContext);
 
   return (
@@ -184,24 +185,30 @@ function ErrorPage({ error }) {
         <p className="gh-portal-text-center">{error}</p>
       </div>
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={() => doAction('closePopup')}
-        disabled={false}
         brandColor="#000000"
-        label={t('Close')}
-        isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
+        disabled={false}
+        isRunning={false}
+        label={t('Close')}
+        style={{ width: '100%' }}
+        tabIndex={3}
+        onClick={() => doAction('closePopup')}
       />
     </div>
   );
 }
 
-const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
+type ConfirmDialogProps = {
+  onConfirm: (score: number | undefined) => Promise<void>;
+  loading: boolean;
+  initialScore: number | undefined;
+};
+
+const ConfirmDialog = ({ onConfirm, loading, initialScore }: ConfirmDialogProps) => {
   const { doAction, brandColor } = useContext(AppContext);
   const [score, setScore] = useState(initialScore);
 
-  const stopPropagation = (event) => {
+  const stopPropagation = (event: React.SyntheticEvent) => {
     event.stopPropagation();
   };
 
@@ -209,17 +216,17 @@ const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
     doAction('closePopup');
   };
 
-  const submit = async (event) => {
+  const submit = async (event: React.SyntheticEvent) => {
     event.stopPropagation();
     await onConfirm(score);
   };
 
-  const getButtonClassNames = (value) => {
+  const getButtonClassNames = (value: number) => {
     const baseClassName = 'gh-feedback-button';
     return value === score ? `${baseClassName} gh-feedback-button-selected` : baseClassName;
   };
 
-  const getInlineStyles = (value) => {
+  const getInlineStyles = (value: number) => {
     return value === score ? { color: brandColor } : {};
   };
 
@@ -231,6 +238,7 @@ const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
         <button
           className={getButtonClassNames(1)}
           style={getInlineStyles(1)}
+          type="button"
           onClick={() => setScore(1)}
         >
           <ThumbUpIcon />
@@ -240,6 +248,7 @@ const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
         <button
           className={getButtonClassNames(0)}
           style={getInlineStyles(0)}
+          type="button"
           onClick={() => setScore(0)}
         >
           <ThumbDownIcon />
@@ -248,25 +257,42 @@ const ConfirmDialog = ({ onConfirm, loading, initialScore }) => {
       </div>
 
       <ActionButton
-        classes="gh-portal-confirm-button"
-        onClick={submit}
-        disabled={false}
         brandColor={brandColor}
-        label={t('Submit feedback')}
+        classes="gh-portal-confirm-button"
+        disabled={false}
         isRunning={loading}
+        label={t('Submit feedback')}
         tabIndex={3}
+        onClick={submit}
       />
-      <CloseButton close={() => close(false)} />
+      <CloseButton onClick={close} />
     </div>
   );
 };
 
-async function sendFeedback({ siteUrl, uuid, key, postId, score }, api) {
+type SendFeedbackOptions = {
+  siteUrl: string | undefined;
+  uuid: string | null | undefined;
+  key: string | null | undefined;
+  postId: string | undefined;
+  score: number | undefined;
+};
+
+async function sendFeedback(
+  { siteUrl, uuid, key, postId, score }: SendFeedbackOptions,
+  api: GhostApi | undefined,
+) {
   const ghostApi = api || setupGhostApi({ siteUrl });
   await ghostApi.feedback.add({ uuid, postId, key, score });
 }
 
-const LoadingFeedbackView = ({ action, score }) => {
+const LoadingFeedbackView = ({
+  action,
+  score,
+}: {
+  action: (score: number | undefined) => Promise<void>;
+  score: number | undefined;
+}) => {
   useEffect(() => {
     action(score);
   });
@@ -274,7 +300,7 @@ const LoadingFeedbackView = ({ action, score }) => {
   return <LoadingPage />;
 };
 
-const ConfirmFeedback = ({ positive }) => {
+const ConfirmFeedback = ({ positive }: { positive: boolean }) => {
   const { doAction, brandColor } = useContext(AppContext);
 
   const icon = positive ? <ThumbUpIcon /> : <ThumbDownIcon />;
@@ -287,21 +313,24 @@ const ConfirmFeedback = ({ positive }) => {
       <h1 className="gh-portal-main-title">{t('Thanks for the feedback!')}</h1>
       <p className="gh-portal-text-center">{t('Your input helps shape what gets published.')}</p>
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={() => doAction('closePopup')}
-        disabled={false}
         brandColor={brandColor}
-        label={t('Close')}
-        isRunning={false}
-        tabIndex={3}
         classes={'sticky bottom'}
+        disabled={false}
+        isRunning={false}
+        label={t('Close')}
+        style={{ width: '100%' }}
+        tabIndex={3}
+        onClick={() => doAction('closePopup')}
       />
     </div>
   );
 };
 
 export default function FeedbackPage() {
-  const { site, pageData, member, api } = useContext(AppContext);
+  const { site, member, api, pageData } = useContext(AppContext);
+  if (!pageData) {
+    throw new TypeError(`Cannot destructure property 'uuid' of 'pageData' as it is ${pageData}.`);
+  }
   const { uuid, key, postId, score: initialScore } = pageData;
   const [score, setScore] = useState(initialScore);
   const positive = score === 1;
@@ -310,9 +339,9 @@ export default function FeedbackPage() {
 
   const [confirmed, setConfirmed] = useState(fromEmailLink && isLoggedIn);
   const [loading, setLoading] = useState(fromEmailLink && isLoggedIn);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const doSendFeedback = async (selectedScore) => {
+  const doSendFeedback = async (selectedScore: number | undefined) => {
     setLoading(true);
     try {
       await sendFeedback({ siteUrl: site.url, uuid, key, postId, score: selectedScore }, api);
@@ -327,7 +356,7 @@ export default function FeedbackPage() {
     setLoading(false);
   };
 
-  const onConfirm = async (selectedScore) => {
+  const onConfirm = async (selectedScore: number | undefined) => {
     await doSendFeedback(selectedScore);
     setConfirmed(true);
   };
@@ -338,7 +367,7 @@ export default function FeedbackPage() {
   }
 
   if (!confirmed) {
-    return <ConfirmDialog onConfirm={onConfirm} loading={loading} initialScore={score} />;
+    return <ConfirmDialog initialScore={score} loading={loading} onConfirm={onConfirm} />;
   } else {
     if (loading) {
       return <LoadingFeedbackView action={doSendFeedback} score={score} />;

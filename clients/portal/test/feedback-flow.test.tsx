@@ -1,15 +1,28 @@
 import App from '../src/app';
 import { appRender, fireEvent, waitFor, within } from './utils/test-utils';
+import { frameDocument } from './utils/frame';
 import setupGhostApi from '../src/utils/api.js';
+import type { FixtureMember, FixtureSite } from '../src/utils/fixtures-generator.js';
+import type { GhostApiClient } from '../src/utils/api.js';
 import { getMemberData, getPostsData, getSiteData } from '../src/utils/fixtures-generator.js';
 
 const siteData = getSiteData();
 const memberData = getMemberData();
 const posts = getPostsData();
-const postSlug = posts[0].slug;
-const postId = posts[0].id;
+const postSlug = posts[0]!.slug;
+const postId = posts[0]!.id;
 
-const setup = async (site = siteData, member = memberData, loggedOut = false, api = {}) => {
+type SetupApi = {
+  init?: GhostApiClient['init'];
+  add?: GhostApiClient['feedback']['add'];
+};
+
+const setup = async (
+  site: FixtureSite = siteData,
+  member: FixtureMember | null = memberData,
+  loggedOut = false,
+  api: SetupApi = {},
+) => {
   const ghostApi = setupGhostApi({ siteUrl: site.url });
   ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
   ghostApi.init =
@@ -18,6 +31,7 @@ const setup = async (site = siteData, member = memberData, loggedOut = false, ap
       return Promise.resolve({
         site,
         member: loggedOut ? null : member,
+        offers: [],
       });
     });
   ghostApi.feedback.add =
@@ -39,7 +53,7 @@ const setup = async (site = siteData, member = memberData, loggedOut = false, ap
 
   // Note: this await is CRITICAL otherwise the iframe won't be loaded
   const popupFrame = await utils.findByTitle(/portal-popup/i);
-  const popupIframeDocument = popupFrame.contentDocument;
+  const popupIframeDocument = frameDocument(popupFrame).documentElement;
 
   return {
     ghostApi,
