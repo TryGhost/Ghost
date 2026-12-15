@@ -190,6 +190,10 @@ export type AutomationsRepository2<Connection> = {
           eventName: 'label_added';
           labelId: string;
         }
+      | {
+          eventName: 'segment_entered';
+          segmentId: string;
+        }
     >,
   ) => Promisable<Array<NextActionRevisionRow & { automation_id: string }>>;
 
