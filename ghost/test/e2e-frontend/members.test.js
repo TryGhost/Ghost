@@ -381,16 +381,17 @@ describe('Front-end members behavior', function () {
       let memberUUID;
       let memberHmac;
 
-      beforeEach(async function () {
+      // Each test subscribes its own member, so no test sees another's unsubscribe
+      async function subscribeMember(email) {
         const newsletterId = fixtureManager.get('newsletters', 0).id;
         const member = await createMember({
-          email: `unsubscribe-failed-${crypto.randomBytes(6).toString('hex')}@example.com`,
+          email,
           newsletters: [{ id: newsletterId }],
         });
         memberUUID = member.get('uuid');
         sinon.stub(settingsHelpers, 'getMembersValidationKey').returns('test');
         memberHmac = crypto.createHmac('sha256', 'test').update(memberUUID).digest('hex');
-      });
+      }
 
       async function subscribedNewsletterCount() {
         const res = await request
@@ -400,12 +401,14 @@ describe('Front-end members behavior', function () {
       }
 
       it('returns 400 without a key and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-no-key@example.com');
         await request.post(`/unsubscribe/?uuid=${memberUUID}`).expect(400);
 
         assert.equal(await subscribedNewsletterCount(), 1);
       });
 
       it('returns 400 with a wrong key and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-wrong-key@example.com');
         const wrongKey = crypto.createHmac('sha256', 'wrong').update(memberUUID).digest('hex');
 
         await request.post(`/unsubscribe/?uuid=${memberUUID}&key=${wrongKey}`).expect(400);
@@ -414,6 +417,7 @@ describe('Front-end members behavior', function () {
       });
 
       it('returns 400 for a repeated uuid and keeps the member subscribed', async function () {
+        await subscribeMember('unsubscribe-failed-repeated-uuid@example.com');
         await request
           .post(`/unsubscribe/?uuid=${memberUUID}&uuid=${memberUUID}&key=${memberHmac}`)
           .expect(400);
@@ -422,6 +426,7 @@ describe('Front-end members behavior', function () {
       });
 
       it('returns 500 when the unsubscribe itself fails, so the sender can retry', async function () {
+        await subscribeMember('unsubscribe-failed-update-error@example.com');
         const update = sinon
           .stub(members.api.members, 'update')
           .rejects(new Error('Database unavailable'));
