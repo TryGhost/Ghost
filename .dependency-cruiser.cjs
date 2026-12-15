@@ -229,6 +229,7 @@ const specialistDependencies = [
       core('server/auth/api-key/admin.ts'),
       core('server/adapters/scheduling/utils.ts'),
       core('server/api/endpoints/featurebase.js'),
+      service('explore-ping/explore-ping-service.ts'),
       service('identity-tokens/identity-token-service.ts'),
       service('members/members-api/services/token-service.js'),
       service('tinybird/tinybird-service.js'),

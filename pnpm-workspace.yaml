@@ -111,7 +111,7 @@ catalog:
   '@tryghost/helpers': 1.1.112
   '@tryghost/http-cache-utils': 2.4.0
   '@tryghost/logging': 6.2.0
-  '@tryghost/mg-clean-html': 0.13.9
+  '@tryghost/mg-clean-html': 0.13.10
   '@tryghost/metrics': 3.8.0
   '@tryghost/mongo-knex': 0.13.1
   '@tryghost/nql': 0.14.2
@@ -199,7 +199,7 @@ catalog:
   lodash: 4.18.1
   lru-cache: 11.6.0
   luxon: 3.7.2
-  lucide-react: 1.89.0
+  lucide-react: 1.90.0
   mingo: 2.5.3
   moment: 2.31.0
   moment-timezone: 0.6.6
@@ -210,7 +210,7 @@ catalog:
   oxfmt: 0.82.0
   '@oxlint/plugins': 1.97.0
   oxlint: 1.97.0
-  postcss: 8.5.34
+  postcss: 8.5.35
   preact: ^10.29.2
   prettier: 3.10.2
   qs: 6.17.2
@@ -257,7 +257,7 @@ catalog:
   '@dnd-kit/sortable': 10.0.0
   '@dnd-kit/utilities': 3.2.2
   '@floating-ui/react-dom': 2.1.9
-  '@hookform/resolvers': 7.0.13
+  '@hookform/resolvers': 7.0.14
   unidecode: 1.1.0
   mppx: 0.17.4
   '@x402/core': 2.29.0

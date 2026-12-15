@@ -98,6 +98,35 @@ describe('Settings API', function () {
         });
     });
 
+    it('Never returns the explore signing keys', async function () {
+      const exploreKeys = [
+        'explore_private_key',
+        'explore_public_key',
+        'explore_next_private_key',
+        'explore_previous_public_key',
+      ];
+      const privateKey = settingsCache.get('explore_private_key');
+      assert.match(privateKey, /BEGIN RSA PRIVATE KEY/);
+      const assertNoKeys = (body) => {
+        const returned = new Set(body.settings.map((setting) => setting.key));
+        assert.deepEqual(
+          exploreKeys.filter((key) => returned.has(key)),
+          [],
+        );
+        assert.doesNotMatch(JSON.stringify(body), /PRIVATE KEY/);
+      };
+
+      assertNoKeys((await agent.get('settings/').expectStatus(200)).body);
+
+      // Edits drop keys that aren't editable, so this neither changes nor returns the key
+      const { body } = await agent
+        .put('settings/')
+        .body({ settings: [{ key: 'explore_private_key', value: 'replaced' }] })
+        .expectStatus(200);
+      assertNoKeys(body);
+      assert.equal(settingsCache.get('explore_private_key'), privateKey);
+    });
+
     it('Requesting core settings by group ignores the parameter and returns no settings', async function () {
       await agent
         .get('settings/?group=core')

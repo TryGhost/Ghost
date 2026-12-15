@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { setImmediate } from 'node:timers/promises';
+import { decode, type JwtPayload } from 'jsonwebtoken';
 import sinon from 'sinon';
 import { createLoggingFake } from '../../../../utils/logging-utils';
+import { staticSigningKeys } from '../../../../utils/signing-keys';
 import type {
   ExplorePingService as ExploreService,
   ExplorePingServiceDeps,
@@ -24,7 +27,17 @@ const POSTS_PATH =
   require.resolve('../../../../../core/server/services/posts/posts-service-instance');
 const postsFactory = require(POSTS_PATH);
 const ROOT_PATH = require.resolve('../../../../../core/server/services/explore-ping');
+// The root reads the signing-keys root boot started; each test gets a fresh one.
+const SIGNING_KEYS_PATH = require.resolve('../../../../../core/server/services/signing-keys');
+const {
+  SigningKeyService,
+}: typeof import('../../../../../core/server/services/signing-keys/signing-key-service') = require('../../../../../core/server/services/signing-keys/signing-key-service');
 const EXPLORE_URL = 'https://explore.example/update';
+const exploreKey = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'pkcs1', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
+}).privateKey;
 
 type Root = (typeof import('../../../../../core/server/services/explore-ping'))['default'];
 type Response = Awaited<ReturnType<ExplorePingServiceDeps['request']>>;
@@ -42,10 +55,21 @@ describe('explore-ping root', function () {
   let info: sinon.SinonStub;
   let warn: sinon.SinonStub;
   let logging: ReturnType<typeof createLoggingFake>;
+  let forPurpose: sinon.SinonStub;
+  let signingKeysRoot: (typeof import('../../../../../core/server/services/signing-keys'))['default'];
 
   beforeEach(async function () {
-    originalModules = new Map([ROOT_PATH, POSTS_PATH].map((path) => [path, require.cache[path]]));
+    originalModules = new Map(
+      [ROOT_PATH, POSTS_PATH, SIGNING_KEYS_PATH].map((path) => [path, require.cache[path]]),
+    );
     delete require.cache[ROOT_PATH];
+    delete require.cache[SIGNING_KEYS_PATH];
+    sandbox.stub(SigningKeyService.prototype, 'check').resolves();
+    forPurpose = sandbox
+      .stub(SigningKeyService.prototype, 'forPurpose')
+      .returns(staticSigningKeys(exploreKey));
+    signingKeysRoot = require(SIGNING_KEYS_PATH).default;
+    await signingKeysRoot.init({ logging: createLoggingFake() });
     createPosts = sandbox.spy(postsFactory);
     const postsModule = require.cache[POSTS_PATH];
     assert.ok(postsModule);
@@ -173,7 +197,11 @@ describe('explore-ping root', function () {
       );
 
       const wiredRequest = service.request;
-      const send = sandbox.stub(service, 'request').returns(response.promise);
+      const sent = Promise.withResolvers<void>();
+      const send = sandbox.stub(service, 'request').callsFake(() => {
+        sent.resolve();
+        return response.promise;
+      });
       assert.equal(wiredRequest, request);
       assert.equal(service.members, members);
       assert.equal(service.statsService, statsRoot.service);
@@ -186,7 +214,8 @@ describe('explore-ping root', function () {
       const getCurrentMrr = sandbox.stub().resolves([{ currency: 'gbp', mrr: 2500 }]);
       statsRoot.service.api = { mrr: { getCurrentMrr } };
       posts.resolve(5);
-      await setImmediate();
+      // Signing reads the key asynchronously, so wait for the request itself
+      await sent.promise;
 
       sinon.assert.calledOnceWithExactly(send, EXPLORE_URL, {
         method: 'POST',
@@ -203,8 +232,18 @@ describe('explore-ping root', function () {
           members_total: 7,
           mrr: [{ currency: 'gbp', mrr: 2500 }],
         }),
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Ghost-Explore-Token': sinon.match.string,
+        },
       });
+      // Signed with the explore purpose's key for the wired site URL, UUID and Explore URL
+      sinon.assert.calledOnceWithExactly(forPurpose, 'explore');
+      const headers = send.firstCall.args[1].headers as Record<string, string>;
+      const claims = decode(headers['X-Ghost-Explore-Token']) as JwtPayload;
+      assert.equal(claims.iss, 'https://publication.example/');
+      assert.equal(claims.sub, 'site-uuid');
+      assert.equal(claims.aud, EXPLORE_URL);
       sinon.assert.calledOnce(getCurrentMrr);
       assert.equal(completed, false, 'Ping finished before its request');
 
@@ -241,6 +280,17 @@ describe('explore-ping root', function () {
     sinon.assert.calledOnce(send);
     sinon.assert.calledOnceWithExactly(warn, 'Explore Error', 'Explore unavailable');
     assert.equal(info.calledWith('Explore Response'), false);
+  });
+
+  it('rejects init, without pinging, until boot has started the signing keys', async function () {
+    getSetting.withArgs('explore_ping').returns(true);
+    // A signing-keys root nothing has started yet
+    delete require.cache[SIGNING_KEYS_PATH];
+
+    await assert.rejects(root.init({ logging }), /Signing keys used before init\(\)/);
+
+    sinon.assert.notCalled(ping);
+    sinon.assert.notCalled(totalPosts);
   });
 
   it('rejects init with the original synchronous Posts construction error', async function () {
