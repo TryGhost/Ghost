@@ -46,12 +46,14 @@ function buildAuth() {
   });
 }
 
-describe('Better Auth native routes body size', function () {
+describe('Better Auth native routes', function () {
   let server: http.Server;
   let port: number;
 
   beforeAll(async function () {
     const app = express();
+    // As shared/express.js sets it
+    app.enable('trust proxy');
     app.use('/ghost/api/admin', betterAuthRouter(buildAuth()));
     app.use(
       (
@@ -140,6 +142,27 @@ describe('Better Auth native routes body size', function () {
     const response = await post([large], { 'content-length': large.length });
 
     assert.equal(response.status, 413);
+  });
+
+  it('takes the protocol from the first of several proxies, as Express does', async function () {
+    // Two proxies each append theirs; Better Auth's adapter would build `https,http://…`
+    const response = await post([small], {
+      'content-length': Buffer.byteLength(small),
+      'x-forwarded-proto': 'https,http',
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(JSON.parse(response.body).code, 'INVALID_EMAIL');
+  });
+
+  it('answers with an error, rather than hanging, when the request can’t be handled', async function () {
+    // No URL can be built from this host
+    const response = await post([small], {
+      'content-length': Buffer.byteLength(small),
+      host: 'local host',
+    });
+
+    assert.equal(response.status, 500);
   });
 
   it('stops reading a chunked body once it passes the limit', async function () {
