@@ -97,6 +97,12 @@ const features: Feature[] = [
     flag: 'apps',
   },
   {
+    title: 'OAuth external clients',
+    description:
+      'Prototype: let tools such as the Ghost CLI connect as a staff user through an OAuth consent screen. Needs the Better Auth engine and a restart.',
+    flag: 'oauthExternalClients',
+  },
+  {
     title: 'OAuth bridge',
     description:
       'Connect Stripe through account.ghost.org, which sends the connection back to Admin, instead of pasting a secure key.',

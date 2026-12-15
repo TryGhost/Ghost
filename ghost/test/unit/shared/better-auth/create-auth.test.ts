@@ -238,6 +238,10 @@ describe('createAuth', function () {
       '/change-email',
       '/delete-user',
       '/sign-in/social',
+      // PROTOTYPE: the oauthExternalClients routes, off without the flag
+      '/external-clients/consent-details',
+      '/external-clients/connections',
+      '/external-clients/revoke',
     ]);
     assert.equal(options.telemetry?.enabled, false);
   });

@@ -5,6 +5,7 @@ import type {
   AppTokenRefusal,
   GhostAuth,
   ValidatedAppToken,
+  ValidatedExternalToken,
 } from '../../../../shared/better-auth';
 import { getBetterAuth } from '../../../legacy-registry/better-auth';
 
@@ -134,4 +135,27 @@ export default function getAppTokens(): AppTokens {
     getAuth: () => appTokensAuth(getBetterAuth()),
   });
   return appTokens;
+}
+
+/** PROTOTYPE (oauthExternalClients): who an external client's token acts for, or null. */
+export async function validateExternalClientToken(
+  token: string,
+): Promise<ValidatedExternalToken | null> {
+  if (!require('../index').isBetterAuth) {
+    return null;
+  }
+  const { token: validated } = await getBetterAuth().api.validateExternalClientToken({
+    body: { token },
+  });
+  return validated
+    ? {
+        ...validated,
+        session: { ...validated.session, expiresAt: new Date(validated.session.expiresAt) },
+      }
+    : null;
+}
+
+/** PROTOTYPE (oauthExternalClients): the OAuth provider's server metadata. */
+export function getOAuthServerMetadata() {
+  return getBetterAuth().api.getOAuthServerConfig();
 }

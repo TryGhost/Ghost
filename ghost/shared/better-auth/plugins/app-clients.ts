@@ -17,7 +17,7 @@ const APP_PROVIDER_ID = 'oauth-provider' satisfies ReturnType<typeof oauthProvid
 export const APP_SESSION_GRANT = 'urn:ghost:params:oauth:grant-type:app-session';
 
 // Every client Ghost keeps for an installation starts with this
-const APP_CLIENT_PREFIX = 'ghost-app-';
+export const APP_CLIENT_PREFIX = 'ghost-app-';
 
 /** What the user client of an installation is kept in step with. */
 export const appClientInstallationSchema = z.object({

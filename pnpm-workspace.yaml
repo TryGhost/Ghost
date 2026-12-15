@@ -55,6 +55,7 @@ allowBuilds:
   protobufjs: false
 
 catalog:
+  '@better-auth/cimd': 1.7.30
   '@better-auth/core': 1.7.30
   '@better-auth/oauth-provider': 1.7.30
   '@better-auth/test-utils': 1.7.30

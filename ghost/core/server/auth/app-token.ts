@@ -12,6 +12,7 @@ import { findActiveStaffUser } from './staff-users';
 import { APP_TOKEN_PREFIX } from './app-token-prefix';
 import type { ValidatedAppToken } from './better-auth/app-tokens';
 import type { InstallationAccess } from '../services/app-installations';
+import type { ValidatedExternalToken } from '../../../shared/better-auth';
 
 /**
  * The app token in an `Authorization` header. Any Bearer credential that looks like an app
@@ -37,6 +38,10 @@ export interface AppTokenDeps {
   findInstallation(id: string): Promise<InstallationAccess | null>;
   /** An active staff user by id, with roles, or null */
   findActiveUser(id: string): Promise<User | null>;
+  /** PROTOTYPE: the `oauthExternalClients` flag, read per request */
+  isExternalClientsEnabled?(): boolean;
+  /** PROTOTYPE: null unless the token is an external client's, with consent and a usable session */
+  validateExternal?(token: string): Promise<ValidatedExternalToken | null>;
 }
 
 function refused(message: string) {
@@ -53,7 +58,34 @@ function refused(message: string) {
  * OAuth client out of step with its installation grants nothing.
  */
 export function createAppTokenAuthentication(deps: AppTokenDeps): RequestHandler {
+  /** PROTOTYPE: an external OAuth client acting for the staff user who connected it */
+  async function externalPrincipalFor(
+    validated: ValidatedExternalToken,
+  ): Promise<{ principal: Principal; user: User }> {
+    const user = await deps.findActiveUser(validated.userId);
+    if (!user) {
+      throw refused('The staff user behind the app token is not active.');
+    }
+    return {
+      principal: {
+        kind: 'app',
+        method: 'oauth_authorization_code',
+        app: { id: validated.clientId },
+        actingFor: userView(user),
+        session: sessionView({ ...validated.session, userId: validated.userId, verified: true }),
+        scopes: validated.scopes,
+      },
+      user,
+    };
+  }
+
   async function principalFor(token: string): Promise<{ principal: Principal; user: User }> {
+    if (deps.isExternalClientsEnabled?.() && deps.validateExternal) {
+      const external = await deps.validateExternal(token);
+      if (external) {
+        return externalPrincipalFor(external);
+      }
+    }
     if (!deps.isAppsEnabled()) {
       throw refused('Apps are not enabled on this site.');
     }
@@ -117,6 +149,9 @@ export function appTokenAuthentication(): RequestHandler {
     findInstallation: (id) =>
       require('../services/app-installations').default.service.readAccess(id),
     findActiveUser: findActiveStaffUser,
+    isExternalClientsEnabled: () => require('../../shared/labs').isSet('oauthExternalClients'),
+    validateExternal: (token) =>
+      require('./better-auth/app-tokens').validateExternalClientToken(token),
   });
 }
 

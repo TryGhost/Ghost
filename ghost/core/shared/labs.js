@@ -66,6 +66,7 @@ const PRIVATE_FEATURES = [
   'paywallImprovements',
   'machinePayments',
   'apps',
+  'oauthExternalClients',
   'oauthBridge',
   'settingsGroupedNav',
 ];

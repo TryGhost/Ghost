@@ -112,6 +112,17 @@ const appRoutes: RouteObject[] = [
     lazy: lazyComponent(lazyAppPageScreen),
   },
   {
+    // PROTOTYPE (oauthExternalClients): the OAuth consent screen, where Better Auth's provider
+    // sends a staff user an external client asked access for. Each screen checks the flag.
+    path: '/oauth/consent',
+    lazy: lazyComponent(() => import('./oauth-consent-prototype/consent-screen')),
+    handle: { hideAdminSidebar: true } satisfies AdminRouteHandle,
+  },
+  {
+    path: '/oauth/connections',
+    lazy: lazyComponent(() => import('./oauth-consent-prototype/connected-apps')),
+  },
+  {
     // The automation editor hides the admin sidebar for a focused,
     // full-screen editing surface.
     path: '/automations/:id',

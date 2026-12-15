@@ -21,6 +21,8 @@ import {
   reconcileAppUserClient,
   type AppClientOwner,
 } from './app-clients';
+import { EXTERNAL_CLIENT_SCOPES } from '../external-client-scopes';
+import { cimdDiscovery } from './external-client-discovery';
 
 /** An app user token for an app session, bound to the staff session it was issued in. */
 export const appTokenRequestSchema = z.object({
@@ -52,10 +54,41 @@ export type AppProviderOptions = {
   adminOrigin: string;
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
+  /**
+   * PROTOTYPE: the `oauthExternalClients` flag at boot. Opens authorization code with PKCE,
+   * token and revoke to external clients, identified by Client ID Metadata Documents, with
+   * Admin's consent screen as the login and consent page. Off, the options are exactly as Ghost
+   * Apps needs them.
+   */
+  externalClients?: boolean;
 };
 
+/** Admin's consent screen; a signed-out visitor signs in first and comes back to it. */
+export const EXTERNAL_CLIENT_CONSENT_ROUTE = '/ghost/#/oauth/consent';
+
 /** The provider's options, shared with the test that compares client rows with its own. */
-export function appProviderOptions({ adminOrigin, appTokenPrefix }: AppProviderOptions) {
+export function appProviderOptions({
+  adminOrigin,
+  appTokenPrefix,
+  externalClients = false,
+}: AppProviderOptions) {
+  if (externalClients) {
+    return {
+      ...appOnlyProviderOptions(adminOrigin, appTokenPrefix),
+      loginPage: `${adminOrigin}${EXTERNAL_CLIENT_CONSENT_ROUTE}`,
+      consentPage: `${adminOrigin}${EXTERNAL_CLIENT_CONSENT_ROUTE}`,
+      // What an external client may ask for; Ghost Apps' tokens are still narrowed by Ghost
+      scopes: [...EXTERNAL_CLIENT_SCOPES],
+      // App user clients list only APP_SESSION_GRANT, so they still reach no grant
+      grantTypes: ['authorization_code'],
+      // No dynamic registration: clients Ghost doesn't ship identify themselves by metadata URL
+      extensions: [{ clientDiscovery: cimdDiscovery() }],
+    } satisfies OAuthOptions<Scope[]>;
+  }
+  return appOnlyProviderOptions(adminOrigin, appTokenPrefix);
+}
+
+function appOnlyProviderOptions(adminOrigin: string, appTokenPrefix: string) {
   // No client can reach the authorize endpoint, so neither page is ever shown
   const adminPage = `${adminOrigin}/ghost/`;
   return {
@@ -63,10 +96,10 @@ export function appProviderOptions({ adminOrigin, appTokenPrefix }: AppProviderO
     loginPage: adminPage,
     consentPage: adminPage,
     // Ghost holds every token to the installation's approved scopes itself
-    scopes: [],
+    scopes: [] as string[],
     // Ghost issues every token itself, so the token endpoint accepts no grant and the
     // authorize endpoint answers 404
-    grantTypes: [],
+    grantTypes: [] as ('authorization_code' | 'client_credentials' | 'refresh_token')[],
     // Provider-wide; ID tokens are only for apps
     idTokenExpiresIn: 300,
     prefix: { opaqueAccessToken: appTokenPrefix },
@@ -90,16 +123,31 @@ export function appOAuthPlugins(options: AppProviderOptions) {
 export const APP_OAUTH_MOUNTED_PATHS: readonly string[] = [];
 
 /**
+ * PROTOTYPE: the routes the `oauthExternalClients` flag mounts. Authorization code with PKCE
+ * (authorize, the consent page's POST back, token) and revocation. No dynamic registration.
+ */
+export const EXTERNAL_CLIENT_MOUNTED_PATHS: readonly string[] = [
+  '/oauth2/authorize',
+  '/oauth2/consent',
+  '/oauth2/token',
+  '/oauth2/revoke',
+];
+
+/**
  * Every path the plugins declare but the mounted ones, so a route an upgrade adds is disabled
  * too. Server-only paths are included: the provider serves its metadata paths from `onRequest`.
  */
-export function appOAuthDisabledPaths(plugins: readonly BetterAuthPlugin[]): string[] {
+export function appOAuthDisabledPaths(
+  plugins: readonly BetterAuthPlugin[],
+  { externalClients = false }: { externalClients?: boolean } = {},
+): string[] {
+  const mounted = externalClients
+    ? [...APP_OAUTH_MOUNTED_PATHS, ...EXTERNAL_CLIENT_MOUNTED_PATHS]
+    : APP_OAUTH_MOUNTED_PATHS;
   const paths = plugins.flatMap((plugin) =>
     Object.values(plugin.endpoints ?? {}).map((endpoint) => endpoint.path),
   );
-  return [...new Set(paths)].filter(
-    (path): path is string => !!path && !APP_OAUTH_MOUNTED_PATHS.includes(path),
-  );
+  return [...new Set(paths)].filter((path): path is string => !!path && !mounted.includes(path));
 }
 
 /**
@@ -247,9 +295,9 @@ const staffSessionRowSchema = z.object({
 type StaffSessionRow = z.infer<typeof staffSessionRowSchema>;
 
 // The provider's default app user token lifetime
-const DEFAULT_ACCESS_TOKEN_SECONDS = 3600;
+export const DEFAULT_ACCESS_TOKEN_SECONDS = 3600;
 
-async function findStaffSession(
+export async function findStaffSession(
   ctx: { context: { adapter: Parameters<typeof getCurrentAdapter>[0] } },
   sessionId: string,
 ): Promise<StaffSessionRow | null> {
@@ -263,7 +311,7 @@ async function findStaffSession(
 }
 
 /** A staff session an app token can be issued in or used with: the user's, verified, unexpired */
-function isUsableStaffSession(
+export function isUsableStaffSession(
   session: StaffSessionRow | null,
   userId: string,
 ): session is StaffSessionRow {

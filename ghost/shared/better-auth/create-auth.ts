@@ -1,13 +1,18 @@
 // Minimal skips Kysely, which only serves direct connections and migrations;
 // Ghost brings its own Knex adapter and knex-migrator
 import { betterAuth } from 'better-auth/minimal';
-import { createAuthMiddleware, isAPIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import type { Knex } from 'knex';
 import { createKnexAdapter } from './knex-adapter';
 import { rateLimitStorage, type Limiters } from './rate-limit';
 import { ghostSso } from './plugins/sso';
 import { appOAuthDisabledPaths, appOAuthPlugins, ghostApps } from './plugins/apps';
-import { deleteAppTokens } from './plugins/app-clients';
+import { APP_CLIENT_PREFIX, deleteAppTokens } from './plugins/app-clients';
+import {
+  EXTERNAL_CLIENT_ROUTES,
+  ghostExternalClients,
+  type StaffAccess,
+} from './plugins/external-clients';
 import {
   DEVICE_TRUST_COOKIE,
   ghostDeviceVerification,
@@ -74,6 +79,13 @@ export type CreateAuthDeps = {
   /** Starts every app token, so the Admin API can tell one apart from other Bearer credentials */
   appTokenPrefix: string;
   staffStatuses: StaffStatuses;
+  /**
+   * PROTOTYPE: the `oauthExternalClients` flag at boot. Registers the provider (as `apps` does)
+   * and opens its authorization code flow to external clients.
+   */
+  externalClients?: boolean;
+  /** An active staff user's grants and roles; external clients' consent screen reads it */
+  staffAccess?(userId: string): Promise<StaffAccess | null>;
 };
 
 type SessionPins = { userId?: string; verified?: boolean; origin?: string | null };
@@ -145,9 +157,11 @@ export function createAuth(deps: CreateAuthDeps) {
           ? { name: `__Secure-${name}`, path: '/ghost' }
           : { name: `__Host-${name}`, path: '/' },
       );
-  const appPlugins = deps.apps
-    ? appOAuthPlugins({ adminOrigin, appTokenPrefix: deps.appTokenPrefix })
-    : [];
+  const externalClients = deps.externalClients ?? false;
+  const appPlugins =
+    deps.apps || externalClients
+      ? appOAuthPlugins({ adminOrigin, appTokenPrefix: deps.appTokenPrefix, externalClients })
+      : [];
   const [, appProvider] = appPlugins;
 
   return betterAuth({
@@ -203,13 +217,23 @@ export function createAuth(deps: CreateAuthDeps) {
       ROUTES.changeEmail,
       ROUTES.deleteUser,
       ROUTES.signInSocial,
-      ...appOAuthDisabledPaths(appPlugins),
+      ...appOAuthDisabledPaths(appPlugins, { externalClients }),
+      ...(externalClients ? [] : Object.values(EXTERNAL_CLIENT_ROUTES)),
     ],
     hooks: {
       // A password change ends every other session, as PUT /users/password does
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path === ROUTES.changePassword) {
           return { context: { body: { ...ctx.body, revokeOtherSessions: true } } };
+        }
+        // PROTOTYPE: revocation is mounted for external clients only; app clients stay shut out
+        const clientId = (ctx.body as { client_id?: unknown } | undefined)?.client_id;
+        if (
+          ctx.path === '/oauth2/revoke' &&
+          typeof clientId === 'string' &&
+          clientId.toLowerCase().startsWith(APP_CLIENT_PREFIX)
+        ) {
+          throw new APIError('BAD_REQUEST', { error: 'unauthorized_client' });
         }
         return undefined;
       }),
@@ -288,6 +312,10 @@ export function createAuth(deps: CreateAuthDeps) {
         sendCode: deps.sendDeviceVerificationCode,
       }),
       ghostApps(appProvider?.options ?? null),
+      ghostExternalClients(externalClients ? (appProvider?.options ?? null) : null, {
+        enabled: externalClients,
+        staffAccess: deps.staffAccess ?? (async () => null),
+      }),
       ...appPlugins,
     ],
     telemetry: { enabled: false },

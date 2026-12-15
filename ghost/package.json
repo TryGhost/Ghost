@@ -83,6 +83,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1189.0",
+    "@better-auth/cimd": "catalog:",
     "@better-auth/core": "catalog:",
     "@better-auth/oauth-provider": "catalog:",
     "@breejs/later": "catalog:",

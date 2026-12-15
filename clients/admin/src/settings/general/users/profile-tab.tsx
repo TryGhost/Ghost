@@ -1,6 +1,7 @@
 import ChangePasswordForm from './change-password-form';
 import RoleSelector from './role-selector';
 import StaffToken from './staff-token';
+import { ConnectedApps } from '@/oauth-consent-prototype/connected-apps';
 import {
   Field,
   FieldDescription,
@@ -106,6 +107,7 @@ const BasicInputs: React.FC<UserDetailProps> = ({ errors, clearError, user, setU
         )}
       </Field>
       {user.id === currentUser.id && <StaffToken />}
+      {user.id === currentUser.id && <ConnectedApps />}
     </SettingGroupContent>
   );
 };

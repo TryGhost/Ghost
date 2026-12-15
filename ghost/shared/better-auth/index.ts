@@ -7,6 +7,7 @@ export type { CreateAuthDeps, GhostAuth } from './create-auth';
 export type { DeviceVerificationCode } from './plugins/device-verification';
 export type { StaffStatuses } from './plugins/staff-lifecycle';
 export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
+export type { StaffAccess, ValidatedExternalToken } from './plugins/external-clients';
 
 /** The error codes device verification throws, which Ghost's session controller maps */
 export type DeviceVerificationErrorCodes = typeof DEVICE_VERIFICATION_ERROR_CODES;

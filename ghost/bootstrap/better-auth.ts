@@ -72,6 +72,22 @@ function betterAuthDependencies(): CreateAuthDeps {
         headers: Object.fromEntries(headers),
       }),
     apps: labs.isSet('apps'),
+    // PROTOTYPE: read at boot like `apps`, so it must come from config or the Labs setting
+    externalClients: labs.isSet('oauthExternalClients'),
+    async staffAccess(userId) {
+      const { findActiveStaffUser } = require('../core/server/auth/staff-users');
+      const { capabilities } = require('../core/server/auth/policy/capabilities');
+      const { userView } = require('../core/server/auth/principal');
+      const user = await findActiveStaffUser(userId);
+      if (!user) {
+        return null;
+      }
+      const view = userView(user);
+      return {
+        granted: capabilities({ kind: 'user', method: 'session', user: view }).granted,
+        roles: view.roles.map((role: { name: string }) => role.name),
+      };
+    },
     cookieNames: {
       session: adminCookies.SESSION_COOKIE_NAME,
       device: adminCookies.DEVICE_COOKIE_NAME,
