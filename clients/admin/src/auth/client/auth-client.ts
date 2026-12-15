@@ -6,7 +6,8 @@
  * Ghost extensions with no BetterAuth equivalent. `describeUnexpectedError`
  * turns a thrown failure into the text to show.
  *
- * The implementation is chosen here; screens import only from this module.
+ * The implementation is chosen in `use-auth-client.ts` from the site's
+ * `auth.client`; screens import only from this module.
  */
 
 export type AuthErrorCode =
@@ -15,7 +16,9 @@ export type AuthErrorCode =
   /** Sign in: the account is locked and a reset email has already been sent. */
   | 'PASSWORD_RESET_REQUIRED'
   /** Verification: the emailed code is wrong or has expired. */
-  | 'INVALID_CODE';
+  | 'INVALID_CODE'
+  /** Sign in (Better Auth client): the email or password is wrong; it doesn't say which. */
+  | 'INVALID_EMAIL_OR_PASSWORD';
 
 export interface AuthError {
   status: number;
@@ -46,7 +49,7 @@ export interface AuthClient {
   twoFactor: {
     /** Emails a new code, replacing the one sent at sign-in. */
     sendOtp(): Promise<AuthResult<{ status: true }>>;
-    verifyOtp(body: { code: string }): Promise<AuthResult<{ redirect: false }>>;
+    verifyOtp(body: { code: string }): Promise<AuthResult<{ status: true }>>;
   };
   requestPasswordReset(body: { email: string }): Promise<AuthResult<{ status: true }>>;
   /** On Ghost the reset also signs the user in; screens reload either way. */
@@ -102,7 +105,7 @@ export interface Invitation {
 
 export {
   describeUnexpectedError,
-  useGhostAuthClient as useAuthClient,
   useGhostInvitation as useInvitation,
   useGhostSetupStatus as useSetupStatus,
 } from './ghost-auth-client';
+export { useAuthClient, useSiteAuth } from './use-auth-client';

@@ -16,6 +16,16 @@ export const record = z.strictObject({
   sentry_dsn: z.string().optional(),
   sentry_env: z.string().optional(),
   site_uuid: z.string(),
+  /**
+   * How staff sign in: the engine, and which Admin client to use. Only the
+   * Admin API's `/site/` (site.readAdmin) has it.
+   */
+  auth: z
+    .strictObject({
+      engine: z.enum(['legacy', 'better-auth']),
+      client: z.enum(['ghost', 'better-auth']),
+    })
+    .optional(),
 });
 
 export const responses = {

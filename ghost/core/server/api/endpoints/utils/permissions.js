@@ -17,12 +17,12 @@ const messages = {
  * the pipeline has no name to list, so it runs through `pipeline()` first, which for methods
  * written as single functions adds only this check.
  *
- * - `site.read`: the site's public config, which anyone may read without signing in: its
- *   title, description, images and accent colour, but also its URL, locale, timezone, Ghost's
- *   version, the site's UUID, whether anyone can sign up, and the browser Sentry DSN and
- *   environment where those are set
+ * - `site.readAdmin`: the Admin API's `/site/`, the site's public config, which anyone may read
+ *   without signing in: its title, description, images and accent colour, but also its URL,
+ *   locale, timezone, Ghost's version, the site's UUID, whether anyone can sign up, the browser
+ *   Sentry DSN and environment where those are set, and how staff sign in
  */
-const APP_UNCHECKED_ALLOWLIST = new Set(['site.read']);
+const APP_UNCHECKED_ALLOWLIST = new Set(['site.readAdmin']);
 
 /** The object type a docName names in permissions, e.g. `posts` → `post` */
 const singularOf = (docName) =>
