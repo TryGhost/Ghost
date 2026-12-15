@@ -293,7 +293,7 @@ export function describeSendingTests({ describe, it, withHarness }: ContractTest
     );
 
     it(
-      'gives a recipient key the same message id when it is sent again',
+      'gives a recipient key the same message id when it is sent to the same address again',
       withHarness(async (harness) => {
         const first = await harness.provider.sendMessages(messageBatch([ADA, GRACE]));
         const second = await harness.provider.sendMessages(messageBatch([ADA, GRACE]));
