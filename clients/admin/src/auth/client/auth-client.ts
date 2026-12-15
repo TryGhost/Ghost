@@ -49,7 +49,7 @@ export interface AuthClient {
   twoFactor: {
     /** Emails a new code, replacing the one sent at sign-in. */
     sendOtp(): Promise<AuthResult<{ status: true }>>;
-    verifyOtp(body: { code: string }): Promise<AuthResult<{ redirect: false }>>;
+    verifyOtp(body: { code: string }): Promise<AuthResult<{ status: true }>>;
   };
   requestPasswordReset(body: { email: string }): Promise<AuthResult<{ status: true }>>;
   /** On Ghost the reset also signs the user in; screens reload either way. */

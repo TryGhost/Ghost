@@ -158,7 +158,7 @@ export function useGhostAuthClient(): AuthClient {
         async verifyOtp({ code }) {
           try {
             await verifySession({ token: code });
-            return { data: { redirect: false }, error: null };
+            return { data: { status: true }, error: null };
           } catch (error) {
             // A wrong or expired code is a bare 401 with a text body.
             if (error instanceof UnauthorizedError && error.response?.status === 401) {

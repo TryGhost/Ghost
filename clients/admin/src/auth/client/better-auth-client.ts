@@ -22,9 +22,6 @@ const CODES: Record<string, AuthErrorCode> = {
   INVALID_CODE: 'INVALID_CODE',
 };
 
-/** ghostDeviceVerification's answer when sign-in needs the emailed code: twoFactor's, plus a reason */
-type EmailCodeRequired = Extract<SignInData, { twoFactorRedirect: true }>;
-
 class TransportError extends Error {}
 
 /**
@@ -44,10 +41,9 @@ function toAuthError(error: BetterAuthError): AuthError {
   };
 }
 
-function settle<T, R>(result: BetterAuthResult<T>, toData: (data: T) => R): AuthResult<R> {
-  return result.error
-    ? { data: null, error: toAuthError(result.error) }
-    : { data: toData(result.data), error: null };
+/** The server's data passes through; only an error changes shape */
+function toResult<T>(result: BetterAuthResult<T>): AuthResult<T> {
+  return result.error ? { data: null, error: toAuthError(result.error) } : result;
 }
 
 let loading: Promise<StaffAuthClient> | undefined;
@@ -75,37 +71,23 @@ export function createBetterAuthClient(
 ): AuthClient {
   return {
     signIn: {
-      async email({ email, password }): Promise<AuthResult<SignInData>> {
-        const result = (await (
-          await client()
-        ).signIn.email({ email, password })) as BetterAuthResult<Partial<EmailCodeRequired>>;
-        // Both a session and a code request succeed, so the body tells them apart
-        return settle<Partial<EmailCodeRequired>, SignInData>(
-          result,
-          ({ twoFactorRedirect, twoFactorReason }) =>
-            twoFactorRedirect
-              ? { twoFactorRedirect, twoFactorMethods: ['otp'], twoFactorReason }
-              : { redirect: false },
-        );
+      // A session answers `{redirect: false, ...}` and a code request twoFactor's
+      // `{twoFactorRedirect: true, ...}`, both already the contract's shapes
+      async email(body) {
+        const result = await (await client()).signIn.email(body);
+        return toResult(result as BetterAuthResult<SignInData>);
       },
     },
 
     twoFactor: {
-      async sendOtp() {
-        return settle(await post<unknown>('/device-verification/send'), () => ({
-          status: true as const,
-        }));
-      },
-      async verifyOtp({ code }) {
-        return settle(await post<unknown>('/device-verification/verify', { code }), () => ({
-          redirect: false as const,
-        }));
-      },
+      sendOtp: async () => toResult(await post<{ status: true }>('/device-verification/send')),
+      verifyOtp: async ({ code }) =>
+        toResult(await post<{ status: true }>('/device-verification/verify', { code })),
     },
 
     async signOut() {
-      const result = (await (await client()).signOut()) as BetterAuthResult<unknown>;
-      return settle(result, () => ({ success: true as const }));
+      const result = await (await client()).signOut();
+      return toResult(result as BetterAuthResult<{ success: true }>);
     },
 
     requestPasswordReset: (body) => delegate.requestPasswordReset(body),
