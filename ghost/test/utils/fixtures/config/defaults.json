@@ -9,6 +9,9 @@
         },
         "debug": false
     },
+    "platformApps": {
+        "marketplace": "https://marketplace.ghostapps.io"
+    },
     "spam": {
         "user_login": {
             "minWait": 600000,
