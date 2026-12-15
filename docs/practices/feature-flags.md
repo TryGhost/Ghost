@@ -141,11 +141,11 @@ permission and backend capability checks independent of the temporary flag.
 
 With `admin7Design` on, Shade's `Tabs` defaults to underline and respects
 explicit variants. Button tabs, including Settings previews, and route-based
-`PageMenu` use the previous inactive fill for selection, while inactive items
-have a transparent surface and an outline matching the header divider
-(`border-border`). The active fill stays unchanged on hover; pressed and
-expanded items use the ghost-button background. Compact button tabs keep their
-smaller size, and KPI tabs keep their chart-card layout. With the flag off,
+`PageMenu` use the same foreground color for selected and inactive labels.
+Inactive items are transparent and borderless and hover like ghost buttons.
+Selected items keep their muted gray fill on hover. Pressed and expanded
+items use the ghost button background. Compact button tabs keep their smaller
+size, and KPI tabs keep their chart-card layout. With the flag off,
 the default remains segmented and explicit underline tabs keep their previous
 styling. Only the enabled design uses a 1px indicator aligned with the divider
 and prevents vertical scrolling within the tab row. Underline tabs use 14px
@@ -279,9 +279,10 @@ between their desktop columns, hidden when the columns stack.
 Meta data has no helper description under its heading. At desktop widths, the metadata
 column is 400px wide to accommodate previews, with the same 80px gap as member
 details. The columns stack below the sidebarlg breakpoint, with 32px between them.
-Metadata navigation uses underline tabs. Button and button-small tabs
-use a muted selected fill and outlined inactive items with foreground text,
-matching page navigation and Settings preview controls. Metadata fields and previews sit directly on the page without
+Metadata navigation uses underline tabs. Button and button-small tabs share
+the styling of page navigation and Settings previews. Selected tabs have a
+muted fill. Inactive tabs are transparent and hover like ghost buttons.
+Metadata fields and previews sit directly on the page without
 an inset background or padding. The flag-off design keeps its underline tabs and
 outlined cards; tag editing, uploads, previews and saving use the same behavior
 in both designs.

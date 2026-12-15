@@ -393,24 +393,28 @@ const TabsDropdownTrigger = React.forwardRef<HTMLButtonElement, TabsDropdownTrig
   ({ children, className, ...props }, ref) => {
     const { variant, controlShape } = React.useContext(TabsContext);
     const { admin7Design } = useShade();
+    const buttonTab = variant === 'button' || variant === 'button-sm';
+    const ghostTab = buttonTab && admin7Design;
     return (
       <div
         className={cn(
-          'relative rounded-control hover:bg-tab-hover',
-          (variant === 'button' || variant === 'button-sm') &&
-            controlShape === 'pill' &&
-            'rounded-full',
+          'relative rounded-control',
+          ghostTab ? 'group/tab' : 'hover:bg-tab-hover',
+          buttonTab && controlShape === 'pill' && 'rounded-full',
         )}
       >
         <TabsPrimitive.Trigger
           ref={ref}
           className={cn(
             tabsTriggerVariants({ variant, controlShape, admin7Design }),
-            (variant === 'button' || variant === 'button-sm') &&
+            buttonTab &&
               tabSurfaceVariants({
                 admin7Design,
                 size: variant === 'button-sm' ? 'compact' : 'default',
               }),
+            // The dropdown trigger covers the tab, so its wrapper receives the hover.
+            ghostTab &&
+              'group-hover/tab:data-[state=inactive]:bg-button-ghost-hover group-hover/tab:data-[state=inactive]:text-foreground',
             className,
           )}
           {...props}

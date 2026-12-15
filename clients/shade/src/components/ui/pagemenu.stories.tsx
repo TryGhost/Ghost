@@ -12,7 +12,7 @@ const meta: Meta<typeof PageMenu> = {
     docs: {
       description: {
         component:
-          'Responsive page navigation menu that automatically collapses overflowing items into a dropdown. With admin7Design on, active items have a muted fill that stays unchanged on hover, and inactive items have an outline matching the page-header divider. Pressed and expanded items use the ghost-button background. Pass `value` and `onValueChange` to control the active item, for example from the current route, or `defaultValue` to let the menu track it.',
+          'Responsive page navigation menu that automatically collapses overflowing items into a dropdown. With admin7Design on, inactive items are transparent and hover like ghost buttons. The selected item keeps its muted fill on hover. Pressed and expanded items use the ghost button background. Pass `value` and `onValueChange` to control the active item, for example from the current route, or `defaultValue` to let the menu track it.',
       },
     },
   },
@@ -77,7 +77,7 @@ export const WithPrimaryAction: Story = {
     docs: {
       description: {
         story:
-          'Use muted active navigation and outlined inactive items alongside a primary page action. With admin7Design off, navigation keeps its previous appearance.',
+          'Use borderless navigation alongside a primary page action. With admin7Design off, navigation keeps its previous appearance.',
       },
     },
   },
