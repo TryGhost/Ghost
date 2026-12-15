@@ -1075,6 +1075,43 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('findRunWithMember', function () {
+    it('returns the current member, or null once the member is deleted', async function () {
+      const { trx, repository, automation, member, run } = await setupRunSteps();
+      await trx('members').where('id', member.id).update({ name: 'Current name' });
+      await trx('automation_runs')
+        .where('id', run.id)
+        .update({ member_email: 'historical@example.com' });
+
+      expect(await repository.findRunWithMember(trx, automation.id, run.id)).toStrictEqual({
+        id: run.id,
+        automation_id: automation.id,
+        created_at: now,
+        member: { id: member.id, name: 'Current name', email: member.email },
+      });
+
+      await trx('automation_run_steps').where('automation_run_id', run.id).delete();
+      await trx('members').where('id', member.id).delete();
+      expect(await repository.findRunWithMember(trx, automation.id, run.id)).toStrictEqual({
+        id: run.id,
+        automation_id: automation.id,
+        created_at: now,
+        member: null,
+      });
+    });
+
+    it('scopes the run to its automation', async function () {
+      const { trx, repository, automation, run } = await setupRunSteps();
+      const other = createAutomation();
+      await trx('automations').insert(other);
+
+      expect(await repository.findRunWithMember(trx, other.id, run.id)).toBeNull();
+      expect(
+        await repository.findRunWithMember(trx, automation.id, ObjectId().toHexString()),
+      ).toBeNull();
+    });
+  });
+
   alphabeticalDescribe('getActionLinks', function () {
     it('counts distinct clicking members per destination across revisions', async function () {
       const repository = createDatabaseAutomationsRepository2({ knex });
@@ -1751,6 +1788,224 @@ describe('database automations repository', function () {
         },
       ]);
       assert.deepEqual(await repository.loadLockedSteps(trx, [second.id], 'other'), []);
+    });
+  });
+
+  alphabeticalDescribe('loadRecordedRunSteps', function () {
+    const setupHistory = async () => {
+      const setup = await setupRunSteps();
+      const { trx, automation, member, run, first } = setup;
+      const emailAction = { ...createAction(automation.id), type: 'send_email' };
+      const emailRevision = {
+        ...createRevision(emailAction.id),
+        wait_hours: null,
+        email_subject: 'Recorded subject',
+        email_lexical: '',
+      };
+      const editedRevision = {
+        ...createRevision(emailAction.id),
+        created_at: later,
+        wait_hours: null,
+        email_subject: 'Edited subject',
+        email_lexical: '{"edited":true}',
+      };
+      const emailStep = {
+        ...createRunStep(run.id, emailRevision.id),
+        id: '000000000000000000000001',
+        created_at: later,
+        ready_at: createdAt,
+      };
+      await trx('automation_actions').insert(emailAction);
+      await trx('automation_action_revisions').insert([emailRevision, editedRevision]);
+      await trx('automation_run_steps').insert(emailStep);
+      await trx('automation_run_steps')
+        .where('id', first.id)
+        .update({ status: 'finished', started_at: readyAt, finished_at: readyAt });
+      await trx('automation_actions').where('id', emailAction.id).update({ deleted_at: later });
+      const addRecipient = (
+        stepId: string,
+        revisionId: string,
+        sentAt: Date,
+        deliveredAt: Date | null,
+      ) =>
+        trx('automated_email_recipients').insert({
+          id: ObjectId().toHexString(),
+          automation_action_revision_id: revisionId,
+          automation_run_step_id: stepId,
+          member_id: member.id,
+          member_uuid: member.uuid,
+          member_email: 'private-recipient@example.com',
+          created_at: sentAt,
+          delivered_at: deliveredAt,
+        });
+      return {
+        ...setup,
+        emailAction,
+        emailRevision,
+        editedRevision,
+        emailStep,
+        addRecipient,
+      };
+    };
+
+    it('loads recorded revisions, including deleted actions, oldest first', async function () {
+      const {
+        trx,
+        repository,
+        automation,
+        run,
+        action,
+        revision,
+        first,
+        second,
+        emailAction,
+        emailRevision,
+        emailStep,
+      } = await setupHistory();
+      const [firstId, secondId] = [first.id, second.id].toSorted();
+      const otherRun = createRun(automation.id, run.member_id);
+      await trx('automation_action_revisions').where('id', revision.id).update({ wait_hours: 0 });
+      await trx('automation_runs').insert(otherRun);
+      await trx('automation_run_steps').insert(createRunStep(otherRun.id, revision.id));
+
+      const steps = await repository.loadRecordedRunSteps(trx, automation.id, run.id);
+
+      expect(steps.map((step) => step.id)).toStrictEqual([firstId, secondId, emailStep.id]);
+      expect(steps.find((step) => step.id === first.id)).toStrictEqual({
+        id: first.id,
+        automation_action_revision_id: revision.id,
+        created_at: createdAt,
+        updated_at: updatedAt,
+        ready_at: readyAt,
+        started_at: readyAt,
+        finished_at: readyAt,
+        email_sent_at: null,
+        email_delivered_at: null,
+        status: 'finished',
+        action_id: action.id,
+        action_type: 'wait',
+        wait_hours: 0,
+      });
+      expect(steps[2]).toStrictEqual({
+        id: emailStep.id,
+        automation_action_revision_id: emailRevision.id,
+        created_at: later,
+        updated_at: updatedAt,
+        ready_at: createdAt,
+        started_at: null,
+        finished_at: null,
+        email_sent_at: null,
+        email_delivered_at: null,
+        status: 'pending',
+        action_id: emailAction.id,
+        action_type: 'send_email',
+        email_subject: 'Recorded subject',
+        email_lexical: '',
+      });
+    });
+
+    it('reads the earliest send and delivery for the step and its revision', async function () {
+      const {
+        trx,
+        repository,
+        automation,
+        run,
+        first,
+        emailRevision,
+        editedRevision,
+        emailStep,
+        addRecipient,
+      } = await setupHistory();
+      const at = (minute: number) => new Date(Date.UTC(2026, 0, 5, 0, minute));
+      await addRecipient(emailStep.id, emailRevision.id, at(3), at(4));
+      await addRecipient(emailStep.id, emailRevision.id, at(2), null);
+      await addRecipient(emailStep.id, emailRevision.id, at(5), at(6));
+      await addRecipient(emailStep.id, editedRevision.id, at(0), at(0));
+      await addRecipient(first.id, emailRevision.id, at(1), at(1));
+
+      const steps = await repository.loadRecordedRunSteps(trx, automation.id, run.id);
+      const email = steps.find((step) => step.id === emailStep.id);
+
+      expect(email).toMatchObject({ email_sent_at: at(2), email_delivered_at: at(4) });
+      expect(steps.find((step) => step.id === first.id)).toMatchObject({
+        email_sent_at: null,
+        email_delivered_at: null,
+      });
+      expect(JSON.stringify(steps)).not.toContain('private-recipient');
+    });
+
+    it('returns no steps for a run without recorded steps', async function () {
+      const { trx, repository, automation, run } = await setupRunSteps();
+      await trx('automation_run_steps').where('automation_run_id', run.id).delete();
+
+      expect(await repository.loadRecordedRunSteps(trx, automation.id, run.id)).toStrictEqual([]);
+    });
+
+    it.each(['wait_hours', 'email_subject', 'email_lexical'])(
+      'names missing %s',
+      async function (field) {
+        const { trx, repository, automation, run, action, revision, emailAction, emailRevision } =
+          await setupHistory();
+        const isWait = field === 'wait_hours';
+        await trx('automation_action_revisions')
+          .where('id', isWait ? revision.id : emailRevision.id)
+          .update({ [field]: null });
+
+        await expect(
+          repository.loadRecordedRunSteps(trx, automation.id, run.id),
+        ).rejects.toMatchObject({
+          errorType: 'InternalServerError',
+          message: `Automation action "${isWait ? action.id : emailAction.id}" of type "${isWait ? 'wait' : 'send_email'}" is missing required revision field "${field}".`,
+        });
+      },
+    );
+
+    it.each<[string, 'foreign' | 'status' | 'unfinished' | 'type']>([
+      ['revision content from another automation', 'foreign'],
+      ['an unknown step status even when a revision field is missing', 'status'],
+      ['a terminal step without a completion time', 'unfinished'],
+      ['an unknown action type', 'type'],
+    ])('rejects %s', async function (_, problem) {
+      const { trx, repository, automation, run, action, revision, first } = await setupRunSteps();
+      switch (problem) {
+        case 'foreign': {
+          const other = createAutomation();
+          const foreignAction = createAction(other.id);
+          const foreignRevision = createRevision(foreignAction.id);
+          await trx('automations').insert(other);
+          await trx('automation_actions').insert(foreignAction);
+          await trx('automation_action_revisions').insert(foreignRevision);
+          await trx('automation_run_steps')
+            .where('id', first.id)
+            .update({ automation_action_revision_id: foreignRevision.id });
+          break;
+        }
+        case 'status':
+          await trx('automation_action_revisions')
+            .where('id', revision.id)
+            .update({ wait_hours: null });
+          await trx('automation_run_steps')
+            .where('id', first.id)
+            .update({ status: 'unknown status', finished_at: now });
+          break;
+        case 'unfinished':
+          await trx('automation_run_steps').where('id', first.id).update({ status: 'finished' });
+          break;
+        case 'type':
+          await trx('automation_actions').where('id', action.id).update({ type: 'future action' });
+          break;
+        default: {
+          const _exhaustive: never = problem;
+          throw new Error(`Unexpected run history fixture: ${_exhaustive}`);
+        }
+      }
+
+      await expect(
+        repository.loadRecordedRunSteps(trx, automation.id, run.id),
+      ).rejects.toMatchObject({
+        errorType: 'InternalServerError',
+        message: 'Invalid automation run history.',
+      });
     });
   });
 

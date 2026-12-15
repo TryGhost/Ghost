@@ -45,7 +45,6 @@ const messages = {
   tinybirdRunsFailed: 'Could not load Tinybird automation runs.',
 
   automationNotFound: 'Automation not found.',
-  runNotFound: 'Automation run not found.',
   duplicateAutomationActionIdentity: 'Automation action identifiers must be unique.',
   invalidAutomationEdgeEndpoint: 'Automation edges must reference actions in the submitted graph.',
   duplicateAutomationEdge: 'Automation edges must be unique.',
@@ -218,14 +217,7 @@ export async function browseRuns(automationId: string, options: Record<string, u
   };
 }
 
-export async function readRunHistory(automationId: string, runId: string) {
-  await automationsApi2.assertAutomationExists(automationId);
-  const history = await repository.getRunHistory(automationId, runId);
-  if (!history) {
-    throw new errors.NotFoundError({ message: tpl(messages.runNotFound) });
-  }
-  return history;
-}
+export const readRunHistory = automationsApi2.readRunHistory.bind(automationsApi2);
 
 export const browseActionLinks = automationsApi2.browseActionLinks.bind(automationsApi2);
 
