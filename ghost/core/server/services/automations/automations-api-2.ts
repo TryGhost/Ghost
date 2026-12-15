@@ -4,6 +4,7 @@ import logging from '@tryghost/logging';
 import ObjectId from 'bson-objectid';
 import { randomUUID } from 'node:crypto';
 import type { ReadonlyDeep } from 'type-fest';
+import type UrlUtils from '@tryghost/url-utils';
 import { AutoFillingMap } from '#support/collections';
 import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
@@ -33,6 +34,7 @@ type Labs = {
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
 const messages = {
+  automationActionNotFound: 'Automation action not found.',
   automationNotFound: 'Automation not found.',
   tinybirdEntriesOutsideRange: 'Tinybird returned entries outside the requested range.',
   tinybirdPerformanceStatsFailed: 'Could not load Tinybird automation performance stats.',
@@ -55,12 +57,14 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
   getTinybirdClient,
   labs,
   repository,
+  urlUtils,
 }: Readonly<{
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
   getTinybirdClient: () => TinybirdClient | null;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
+  urlUtils: Pick<UrlUtils, 'transformReadyToAbsolute'>;
 }>) => {
   const assertAutomationExists = async (automationId: string): Promise<void> => {
     const exists = await repository.withConnection((connection) =>
@@ -114,6 +118,22 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 
   return {
     assertAutomationExists,
+
+    browseActionLinks: async (automationId: string, actionId: string) => {
+      const links = await repository.withConnection(async (connection) => {
+        if (!(await repository.automationHasAction(connection, automationId, actionId))) {
+          return null;
+        }
+        return await repository.getActionLinks(connection, actionId);
+      });
+      if (!links) {
+        throw new errors.NotFoundError({ message: messages.automationActionNotFound });
+      }
+      return links.map((link) => ({
+        ...link,
+        url: urlUtils.transformReadyToAbsolute(link.url),
+      }));
+    },
 
     deferStep: async (
       step: LockedRunStep & { step_attempts: number },

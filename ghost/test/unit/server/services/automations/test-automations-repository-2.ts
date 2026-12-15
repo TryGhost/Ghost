@@ -21,6 +21,7 @@ export const createTestAutomationsRepository2 = (
     withTransaction: (fn) => fn(fakeConnection),
     ...errorIfCalled([
       'automationExists',
+      'automationHasAction',
       'clearLabelReferences',
       'deleteTriggerRules',
       'fetchAndLockMembers',
@@ -31,6 +32,7 @@ export const createTestAutomationsRepository2 = (
       'findNextActionRevision',
       'findNextPendingReadyAt',
       'findReadyStepIds',
+      'getActionLinks',
       'getMemberEnrollments',
       'getNumberOfAutomations',
       'getTriggerRulesForAutomations',

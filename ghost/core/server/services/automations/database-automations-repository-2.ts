@@ -7,6 +7,11 @@ import type { AutomationsRepository2 } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
 
+const actionLinkRowSchema = z.object({
+  url: z.string(),
+  clicked_count: z.coerce.number().int().nonnegative(),
+});
+
 const emailRecipientIdRowSchema = z.object({
   id: z.string(),
 });
@@ -215,6 +220,13 @@ export const createDatabaseAutomationsRepository2 = ({
       return !!(await connection('automations').where({ id: automationId }).first('id'));
     },
 
+    async automationHasAction(connection, automationId, actionId) {
+      return !!(await connection('automation_actions')
+        .where({ id: actionId, automation_id: automationId })
+        .whereNull('deleted_at')
+        .first('id'));
+    },
+
     async clearLabelReferences(connection, labelId) {
       await connection('automation_trigger_rules')
         .where('label_id', labelId)
@@ -387,6 +399,24 @@ export const createDatabaseAutomationsRepository2 = ({
         .orderBy(['priority', 'ready_at', 'created_at', 'id'])
         .limit(limit)
         .pluck('id');
+    },
+
+    async getActionLinks(connection, actionId) {
+      const rows = await connection('redirects as redirects')
+        .countDistinct({ clicked_count: 'members_click_events.member_id' })
+        .select(connection.raw('MIN(??) as ??', ['redirects.to', 'url']))
+        .innerJoin(
+          'automation_action_revisions as revisions',
+          'revisions.id',
+          'redirects.automation_action_revision_id',
+        )
+        .leftJoin('members_click_events', 'members_click_events.redirect_id', 'redirects.id')
+        .where('revisions.action_id', actionId)
+        .whereNotNull('redirects.to_hash')
+        .groupBy('redirects.to_hash')
+        .orderBy('clicked_count', 'desc')
+        .orderBy('url', 'asc');
+      return z.array(actionLinkRowSchema).parse(rows);
     },
 
     async getMemberEnrollments(connection, memberId) {
