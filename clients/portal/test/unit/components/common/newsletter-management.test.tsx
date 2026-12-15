@@ -31,10 +31,10 @@ describe('NewsletterManagement', () => {
   describe('CommentsSection isUpdating guard', () => {
     test('coalesces rapid double-clicks on the inner Switch into a single update', async () => {
       // Slow update: stays pending so the second click hits the guard.
-      let resolveUpdate;
+      let resolveUpdate: ((value?: void) => void) | undefined;
       const updateCommentNotifications = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             resolveUpdate = resolve;
           }),
       );
@@ -46,23 +46,23 @@ describe('NewsletterManagement', () => {
       const commentsSwitch = switches[0];
 
       // Two rapid clicks while the first update is still in flight.
-      fireEvent.click(commentsSwitch);
-      fireEvent.click(commentsSwitch);
+      fireEvent.click(commentsSwitch!);
+      fireEvent.click(commentsSwitch!);
 
       // Only one call dispatched — the second is dropped by the isUpdating guard.
       expect(updateCommentNotifications).toHaveBeenCalledTimes(1);
 
       // Drain the pending promise to satisfy React's act() expectations.
       await act(async () => {
-        resolveUpdate();
+        resolveUpdate!();
       });
     });
 
     test('coalesces rapid double-clicks on the row into a single update', async () => {
-      let resolveUpdate;
+      let resolveUpdate: ((value?: void) => void) | undefined;
       const updateCommentNotifications = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             resolveUpdate = resolve;
           }),
       );
@@ -77,17 +77,17 @@ describe('NewsletterManagement', () => {
       expect(updateCommentNotifications).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        resolveUpdate();
+        resolveUpdate!();
       });
     });
   });
 
   describe('UpdatesAndAnnouncementsSection isUpdating guard', () => {
     test('coalesces rapid double-clicks on the inner Switch into a single update', async () => {
-      let resolveUpdate;
+      let resolveUpdate: ((value?: void) => void) | undefined;
       const updateUpdatesAndAnnouncements = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             resolveUpdate = resolve;
           }),
       );
@@ -98,13 +98,13 @@ describe('NewsletterManagement', () => {
       const updatesRow = getByTestId('updates-and-announcements-toggle');
       const updatesSwitch = updatesRow.querySelector('[data-testid="switch-input"]');
 
-      fireEvent.click(updatesSwitch);
-      fireEvent.click(updatesSwitch);
+      fireEvent.click(updatesSwitch!);
+      fireEvent.click(updatesSwitch!);
 
       expect(updateUpdatesAndAnnouncements).toHaveBeenCalledTimes(1);
 
       await act(async () => {
-        resolveUpdate();
+        resolveUpdate!();
       });
     });
   });

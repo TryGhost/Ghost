@@ -1,5 +1,4 @@
-/** @import { ComponentType } from 'react' */
-
+import type { ComponentType } from 'react';
 import AppContext from '../../app-context';
 import CloseButton from './close-button';
 import BackButton from './back-button';
@@ -8,6 +7,7 @@ import Switch from './switch';
 import { getSiteNewsletters, hasMemberGotEmailSuppression } from '../../utils/helpers';
 import ActionButton from './action-button';
 import { t } from '../../utils/i18n';
+import type { Newsletter } from '../../types/site';
 
 function AccountHeader() {
   const { brandColor, lastPage, doAction } = useContext(AppContext);
@@ -25,13 +25,25 @@ function AccountHeader() {
   );
 }
 
-function NewsletterPrefSection({ newsletter, subscribedNewsletters, setSubscribedNewsletters }) {
+type NewsletterRef = { id: string };
+
+type NewsletterPrefSectionProps = {
+  newsletter: Newsletter;
+  subscribedNewsletters: NewsletterRef[];
+  setSubscribedNewsletters: (newsletters: NewsletterRef[]) => void;
+};
+
+function NewsletterPrefSection({
+  newsletter,
+  subscribedNewsletters,
+  setSubscribedNewsletters,
+}: NewsletterPrefSectionProps) {
   const isChecked = subscribedNewsletters.some((d) => {
     return d.id === newsletter?.id;
   });
 
   const handleToggle = () => {
-    let updatedNewsletters = [];
+    let updatedNewsletters: NewsletterRef[] = [];
     if (isChecked) {
       updatedNewsletters = subscribedNewsletters.filter((d) => {
         return d.id !== newsletter.id;
@@ -48,11 +60,11 @@ function NewsletterPrefSection({ newsletter, subscribedNewsletters, setSubscribe
 
   return (
     <section
+      aria-pressed={isChecked}
       className="gh-portal-list-toggle-wrapper gh-portal-list-clickable"
       data-testid="newsletter-toggle"
       role="button"
       tabIndex={0}
-      aria-pressed={isChecked}
       onClick={handleToggle}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) {
@@ -70,23 +82,29 @@ function NewsletterPrefSection({ newsletter, subscribedNewsletters, setSubscribe
       </div>
       <div style={{ display: 'flex', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
         <Switch
-          id={newsletter.id}
-          label={newsletter.name}
-          onToggle={handleToggle}
           checked={isChecked}
           dataTestId="switch-input"
+          id={newsletter.id}
+          label={newsletter.name}
           presentational={true}
+          onToggle={handleToggle}
         />
       </div>
     </section>
   );
 }
 
+type CommentsSectionProps = {
+  updateCommentNotifications: (enabled: boolean) => unknown;
+  isCommentsEnabled: boolean;
+  enableCommentNotifications: boolean;
+};
+
 function CommentsSection({
   updateCommentNotifications,
   isCommentsEnabled,
   enableCommentNotifications,
-}) {
+}: CommentsSectionProps) {
   const isChecked = !!enableCommentNotifications;
   // Ref-based guard so rapid synchronous clicks see the in-flight state
   // immediately — state updates wouldn't be visible until the next render.
@@ -112,11 +130,11 @@ function CommentsSection({
 
   return (
     <section
+      aria-pressed={isChecked}
       className="gh-portal-list-toggle-wrapper gh-portal-list-clickable"
       data-testid="comment-toggle"
       role="button"
       tabIndex={0}
-      aria-pressed={isChecked}
       onClick={handleToggle}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) {
@@ -134,23 +152,29 @@ function CommentsSection({
       </div>
       <div style={{ display: 'flex', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
         <Switch
-          id="comments"
-          label={t('Comments')}
-          onToggle={handleToggle}
           checked={isChecked}
           dataTestId="switch-input"
+          id="comments"
+          label={t('Comments')}
           presentational={true}
+          onToggle={handleToggle}
         />
       </div>
     </section>
   );
 }
 
+type UpdatesAndAnnouncementsSectionProps = {
+  updateUpdatesAndAnnouncements: (enabled: boolean) => unknown;
+  canChangeUpdatesAndAnnouncements: boolean;
+  enableUpdatesAndAnnouncements: boolean;
+};
+
 function UpdatesAndAnnouncementsSection({
   updateUpdatesAndAnnouncements,
   canChangeUpdatesAndAnnouncements,
   enableUpdatesAndAnnouncements,
-}) {
+}: UpdatesAndAnnouncementsSectionProps) {
   const { site } = useContext(AppContext);
   // Ref-based guard so rapid synchronous clicks see the in-flight state
   // immediately — state updates wouldn't be visible until the next render.
@@ -176,11 +200,11 @@ function UpdatesAndAnnouncementsSection({
 
   return (
     <section
+      aria-pressed={!!enableUpdatesAndAnnouncements}
       className="gh-portal-list-toggle-wrapper gh-portal-list-clickable"
       data-testid="updates-and-announcements-toggle"
       role="button"
       tabIndex={0}
-      aria-pressed={!!enableUpdatesAndAnnouncements}
       onClick={handleToggle}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) {
@@ -198,38 +222,48 @@ function UpdatesAndAnnouncementsSection({
       </div>
       <div style={{ display: 'flex', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
         <Switch
-          id="updates-and-announcements"
-          label={t('Updates & announcements')}
-          onToggle={handleToggle}
           checked={enableUpdatesAndAnnouncements}
           dataTestId="switch-input"
+          id="updates-and-announcements"
+          label={t('Updates & announcements')}
           presentational={true}
+          onToggle={handleToggle}
         />
       </div>
     </section>
   );
 }
 
+type NewsletterPrefsProps = {
+  subscribedNewsletters: NewsletterRef[];
+  setSubscribedNewsletters: (newsletters: NewsletterRef[]) => void;
+  hasNewslettersEnabled: boolean;
+};
+
 function NewsletterPrefs({
   subscribedNewsletters,
   setSubscribedNewsletters,
   hasNewslettersEnabled,
-}) {
+}: NewsletterPrefsProps) {
   const { site } = useContext(AppContext);
   const newsletters = getSiteNewsletters({ site });
   if (!hasNewslettersEnabled) {
     return null;
   }
-  return newsletters.map((newsletter) => {
-    return (
-      <NewsletterPrefSection
-        key={newsletter?.id}
-        newsletter={newsletter}
-        subscribedNewsletters={subscribedNewsletters}
-        setSubscribedNewsletters={setSubscribedNewsletters}
-      />
-    );
-  });
+  return (
+    <>
+      {newsletters.map((newsletter) => {
+        return (
+          <NewsletterPrefSection
+            key={newsletter?.id}
+            newsletter={newsletter}
+            setSubscribedNewsletters={setSubscribedNewsletters}
+            subscribedNewsletters={subscribedNewsletters}
+          />
+        );
+      })}
+    </>
+  );
 }
 
 function EmailHelpSection() {
@@ -239,6 +273,7 @@ function EmailHelpSection() {
       <span className="gh-portal-list-help-label">{t('Not receiving emails?')}</span>
       <button
         className="gh-portal-btn-text gh-email-faq-page-button"
+        type="button"
         onClick={() =>
           doAction('switchPage', { page: 'emailReceivingFAQ', pageData: { direct: false } })
         }
@@ -249,7 +284,12 @@ function EmailHelpSection() {
   );
 }
 
-function ShowPaidMemberMessage({ site, isPaid }) {
+type ShowPaidMemberMessageProps = {
+  site: { title?: string | undefined } | null | undefined;
+  isPaid: boolean | null | undefined;
+};
+
+function ShowPaidMemberMessage({ site, isPaid }: ShowPaidMemberMessageProps) {
   if (isPaid) {
     return (
       <p className="gh-portal-btn-unsubscribe-note">
@@ -262,20 +302,24 @@ function ShowPaidMemberMessage({ site, isPaid }) {
   return null;
 }
 
-/** @param {{
- *   hasNewslettersEnabled: boolean,
- *   notification?: ComponentType,
- *   subscribedNewsletters: { id: string }[],
- *   updateSubscribedNewsletters: (newsletters: { id: string }[], enableUpdatesAndAnnouncements?: boolean) => unknown,
- *   updateCommentNotifications: (enabled: boolean) => unknown,
- *   updateUpdatesAndAnnouncements: (enabled: boolean) => unknown,
- *   unsubscribeAll: () => unknown,
- *   isPaidMember: boolean,
- *   isCommentsEnabled: boolean,
- *   enableCommentNotifications: boolean,
- *   canChangeUpdatesAndAnnouncements: boolean,
- *   enableUpdatesAndAnnouncements: boolean | null,
- * }} props */
+export type NewsletterManagementProps = {
+  hasNewslettersEnabled: boolean;
+  notification?: ComponentType | undefined;
+  subscribedNewsletters: NewsletterRef[];
+  updateSubscribedNewsletters: (
+    newsletters: NewsletterRef[],
+    enableUpdatesAndAnnouncements?: boolean,
+  ) => unknown;
+  updateCommentNotifications: (enabled: boolean) => unknown;
+  updateUpdatesAndAnnouncements: (enabled: boolean) => unknown;
+  unsubscribeAll: () => unknown;
+  isPaidMember: boolean | null | undefined;
+  isCommentsEnabled: boolean;
+  enableCommentNotifications: boolean;
+  canChangeUpdatesAndAnnouncements: boolean;
+  enableUpdatesAndAnnouncements: boolean | null;
+};
+
 export default function NewsletterManagement({
   hasNewslettersEnabled,
   notification,
@@ -289,7 +333,7 @@ export default function NewsletterManagement({
   enableCommentNotifications,
   canChangeUpdatesAndAnnouncements,
   enableUpdatesAndAnnouncements,
-}) {
+}: NewsletterManagementProps) {
   const { brandColor, member, site } = useContext(AppContext);
 
   // Snapshot the updates & announcements value when the modal opens. When the member has no
@@ -325,7 +369,6 @@ export default function NewsletterManagement({
         <div className="gh-portal-list">
           <NewsletterPrefs
             hasNewslettersEnabled={hasNewslettersEnabled}
-            subscribedNewsletters={subscribedNewsletters}
             setSubscribedNewsletters={(updatedNewsletters) => {
               const newsletters = updatedNewsletters.map((d) => {
                 return {
@@ -338,10 +381,11 @@ export default function NewsletterManagement({
                 updateSubscribedNewsletters(newsletters);
               }
             }}
+            subscribedNewsletters={subscribedNewsletters}
           />
           <CommentsSection
-            isCommentsEnabled={isCommentsEnabled}
             enableCommentNotifications={enableCommentNotifications}
+            isCommentsEnabled={isCommentsEnabled}
             updateCommentNotifications={updateCommentNotifications}
           />
           <UpdatesAndAnnouncementsSection
@@ -354,17 +398,17 @@ export default function NewsletterManagement({
       </div>
       <div className="gh-portal-btn-unsubscribe">
         <ActionButton
+          brandColor={brandColor}
+          dataTestId="unsubscribe-from-all-emails"
+          disabled={isDisabled}
+          isDestructive={true}
+          isPrimary={false}
           isRunning={false}
+          label={t('Unsubscribe from all emails')}
+          style={{ width: '100%' }}
           onClick={() => {
             unsubscribeAll();
           }}
-          disabled={isDisabled}
-          brandColor={brandColor}
-          isPrimary={false}
-          label={t('Unsubscribe from all emails')}
-          isDestructive={true}
-          style={{ width: '100%' }}
-          dataTestId="unsubscribe-from-all-emails"
         />
         <ShowPaidMemberMessage isPaid={isPaidMember} site={site} />
       </div>

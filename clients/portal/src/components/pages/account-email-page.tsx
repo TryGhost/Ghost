@@ -4,11 +4,13 @@ import { isPaidMember, getSiteNewsletters, hasNewsletterSendingEnabled } from '.
 import NewsletterManagement from '../common/newsletter-management';
 import Interpolate from '@doist/react-interpolate';
 import { t } from '../../utils/i18n';
+import type { PageData } from '../../types/navigation';
+import type { ActionData } from '../../types/portal-action';
 
 export default function AccountEmailPage() {
   const { member, doAction, site, pageData } = useContext(AppContext);
-  let newsletterUuid;
-  let action;
+  let newsletterUuid: PageData['newsletterUuid'];
+  let action: PageData['action'];
   if (pageData) {
     newsletterUuid = pageData.newsletterUuid;
     action = pageData.action;
@@ -31,35 +33,37 @@ export default function AccountEmailPage() {
     // attempt auto-unsubscribe if we were redirected here from an unsubscribe link
     if (newsletterUuid && action === 'unsubscribe') {
       // Filter out the newsletter that matches the uuid
-      const remainingNewsletterSubscriptions = member?.newsletters.filter(
+      const remainingNewsletterSubscriptions = member?.newsletters?.filter(
         (n) => n.uuid !== newsletterUuid,
       );
-      setSubscribedNewsletters(remainingNewsletterSubscriptions);
-      setHasInteracted(false); // this shows the dialog
-      doAction('updateNewsletterPreference', { newsletters: remainingNewsletterSubscriptions });
+      if (remainingNewsletterSubscriptions) {
+        setSubscribedNewsletters(remainingNewsletterSubscriptions);
+        setHasInteracted(false); // this shows the dialog
+        doAction('updateNewsletterPreference', { newsletters: remainingNewsletterSubscriptions });
+      }
     }
   }, []);
 
   const HeaderNotification = () => {
-    if (pageData.comments && commentsEnabled) {
+    if (pageData?.comments && commentsEnabled) {
       const hideClassName = hasInteracted ? 'gh-portal-hide' : '';
       return (
         <>
           <p className={`gh-portal-text-center gh-portal-header-message ${hideClassName}`}>
             <Interpolate
-              string={t(
-                '{memberEmail} will no longer receive emails when someone replies to your comments.',
-              )}
               mapping={{
                 memberEmail: <strong>{member?.email}</strong>,
               }}
+              string={t(
+                '{memberEmail} will no longer receive emails when someone replies to your comments.',
+              )}
             />
           </p>
         </>
       );
     }
     const unsubscribedNewsletter = siteNewsletters?.find((d) => {
-      return d.uuid === pageData.newsletterUuid;
+      return d.uuid === pageData?.newsletterUuid;
     });
 
     if (!unsubscribedNewsletter) {
@@ -71,11 +75,11 @@ export default function AccountEmailPage() {
       <>
         <p className={`gh-portal-text-center gh-portal-header-message ${hideClassName}`}>
           <Interpolate
-            string={t('{memberEmail} will no longer receive {newsletterName} newsletter.')}
             mapping={{
               memberEmail: <strong>{member?.email}</strong>,
               newsletterName: <strong>{unsubscribedNewsletter?.name}</strong>,
             }}
+            string={t('{memberEmail} will no longer receive {newsletterName} newsletter.')}
           />
         </p>
       </>
@@ -83,7 +87,9 @@ export default function AccountEmailPage() {
   };
 
   const defaultSubscribedNewsletters = [...(member?.newsletters || [])];
-  const [subscribedNewsletters, setSubscribedNewsletters] = useState(defaultSubscribedNewsletters);
+  const [subscribedNewsletters, setSubscribedNewsletters] = useState<{ id: string }[]>(
+    defaultSubscribedNewsletters,
+  );
   const { comments_enabled: commentsEnabled } = site;
   const canChangeUpdatesAndAnnouncements = !!site.labs?.automations;
   const {
@@ -97,9 +103,35 @@ export default function AccountEmailPage() {
 
   return (
     <NewsletterManagement
+      canChangeUpdatesAndAnnouncements={canChangeUpdatesAndAnnouncements}
+      enableCommentNotifications={enableCommentNotifications ?? false}
+      enableUpdatesAndAnnouncements={enableUpdatesAndAnnouncements ?? null}
       hasNewslettersEnabled={hasNewslettersEnabled}
-      notification={newsletterUuid ? HeaderNotification : null}
+      isCommentsEnabled={commentsEnabled !== 'off'}
+      isPaidMember={isPaidMember({ member })}
+      notification={newsletterUuid ? HeaderNotification : undefined}
       subscribedNewsletters={subscribedNewsletters}
+      unsubscribeAll={() => {
+        setSubscribedNewsletters([]);
+        doAction('showPopupNotification', {
+          action: 'updated:success',
+          message: t(`Unsubscribed from all emails.`),
+        });
+        const data: ActionData<'updateNewsletterPreference'> = { newsletters: [] };
+        if (commentsEnabled) {
+          data.enableCommentNotifications = false;
+        }
+        if (canChangeUpdatesAndAnnouncements) {
+          data.enableUpdatesAndAnnouncements = false;
+        }
+        doAction('updateNewsletterPreference', data);
+      }}
+      updateCommentNotifications={(enabled) =>
+        doAction('updateNewsletterPreference', {
+          enableCommentNotifications: enabled,
+          successMessage: t('Comment preferences updated.'),
+        })
+      }
       updateSubscribedNewsletters={(updatedNewsletters, enableUpdatesAndAnnouncementsValue) => {
         setSubscribedNewsletters(updatedNewsletters);
         doAction('updateNewsletterPreference', {
@@ -111,38 +143,12 @@ export default function AccountEmailPage() {
           message: t('Email preferences updated.'),
         });
       }}
-      updateCommentNotifications={(enabled) =>
-        doAction('updateNewsletterPreference', {
-          enableCommentNotifications: enabled,
-          successMessage: t('Comment preferences updated.'),
-        })
-      }
       updateUpdatesAndAnnouncements={(enabled) =>
         doAction('updateNewsletterPreference', {
           enableUpdatesAndAnnouncements: enabled,
           successMessage: t('Email preferences updated.'),
         })
       }
-      unsubscribeAll={() => {
-        setSubscribedNewsletters([]);
-        doAction('showPopupNotification', {
-          action: 'updated:success',
-          message: t(`Unsubscribed from all emails.`),
-        });
-        const data = { newsletters: [] };
-        if (commentsEnabled) {
-          data.enableCommentNotifications = false;
-        }
-        if (canChangeUpdatesAndAnnouncements) {
-          data.enableUpdatesAndAnnouncements = false;
-        }
-        doAction('updateNewsletterPreference', data);
-      }}
-      isPaidMember={isPaidMember({ member })}
-      isCommentsEnabled={commentsEnabled !== 'off'}
-      enableCommentNotifications={enableCommentNotifications}
-      canChangeUpdatesAndAnnouncements={canChangeUpdatesAndAnnouncements}
-      enableUpdatesAndAnnouncements={enableUpdatesAndAnnouncements}
     />
   );
 }
