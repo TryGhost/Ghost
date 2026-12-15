@@ -1800,7 +1800,7 @@ describe('database automations repository', function () {
         ...createRevision(emailAction.id),
         wait_hours: null,
         email_subject: 'Recorded subject',
-        email_lexical: '{"recorded":true}',
+        email_lexical: '',
       };
       const editedRevision = {
         ...createRevision(emailAction.id),
@@ -1864,6 +1864,7 @@ describe('database automations repository', function () {
       } = await setupHistory();
       const [firstId, secondId] = [first.id, second.id].toSorted();
       const otherRun = createRun(automation.id, run.member_id);
+      await trx('automation_action_revisions').where('id', revision.id).update({ wait_hours: 0 });
       await trx('automation_runs').insert(otherRun);
       await trx('automation_run_steps').insert(createRunStep(otherRun.id, revision.id));
 
@@ -1881,16 +1882,25 @@ describe('database automations repository', function () {
         email_sent_at: null,
         email_delivered_at: null,
         status: 'finished',
-        action: { id: action.id, type: 'wait', data: { wait_hours: 1 } },
+        action_id: action.id,
+        action_type: 'wait',
+        wait_hours: 0,
       });
-      expect(steps[2]).toMatchObject({
-        status: 'pending',
+      expect(steps[2]).toStrictEqual({
+        id: emailStep.id,
         automation_action_revision_id: emailRevision.id,
-        action: {
-          id: emailAction.id,
-          type: 'send_email',
-          data: { email_subject: 'Recorded subject', email_lexical: '{"recorded":true}' },
-        },
+        created_at: later,
+        updated_at: updatedAt,
+        ready_at: createdAt,
+        started_at: null,
+        finished_at: null,
+        email_sent_at: null,
+        email_delivered_at: null,
+        status: 'pending',
+        action_id: emailAction.id,
+        action_type: 'send_email',
+        email_subject: 'Recorded subject',
+        email_lexical: '',
       });
     });
 
@@ -1931,10 +1941,28 @@ describe('database automations repository', function () {
       expect(await repository.loadRecordedRunSteps(trx, automation.id, run.id)).toStrictEqual([]);
     });
 
-    it.each<[string, 'foreign' | 'missing' | 'status' | 'unfinished' | 'type']>([
+    it.each(['wait_hours', 'email_subject', 'email_lexical'])(
+      'names missing %s',
+      async function (field) {
+        const { trx, repository, automation, run, action, revision, emailAction, emailRevision } =
+          await setupHistory();
+        const isWait = field === 'wait_hours';
+        await trx('automation_action_revisions')
+          .where('id', isWait ? revision.id : emailRevision.id)
+          .update({ [field]: null });
+
+        await expect(
+          repository.loadRecordedRunSteps(trx, automation.id, run.id),
+        ).rejects.toMatchObject({
+          errorType: 'InternalServerError',
+          message: `Automation action "${isWait ? action.id : emailAction.id}" of type "${isWait ? 'wait' : 'send_email'}" is missing required revision field "${field}".`,
+        });
+      },
+    );
+
+    it.each<[string, 'foreign' | 'status' | 'unfinished' | 'type']>([
       ['revision content from another automation', 'foreign'],
-      ['missing revision content', 'missing'],
-      ['an unknown step status', 'status'],
+      ['an unknown step status even when a revision field is missing', 'status'],
       ['a terminal step without a completion time', 'unfinished'],
       ['an unknown action type', 'type'],
     ])('rejects %s', async function (_, problem) {
@@ -1952,12 +1980,10 @@ describe('database automations repository', function () {
             .update({ automation_action_revision_id: foreignRevision.id });
           break;
         }
-        case 'missing':
+        case 'status':
           await trx('automation_action_revisions')
             .where('id', revision.id)
             .update({ wait_hours: null });
-          break;
-        case 'status':
           await trx('automation_run_steps')
             .where('id', first.id)
             .update({ status: 'unknown status', finished_at: now });
@@ -1978,6 +2004,7 @@ describe('database automations repository', function () {
         repository.loadRecordedRunSteps(trx, automation.id, run.id),
       ).rejects.toMatchObject({
         errorType: 'InternalServerError',
+        message: 'Invalid automation run history.',
       });
     });
   });

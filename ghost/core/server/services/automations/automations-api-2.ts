@@ -553,7 +553,18 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           email_sent_at: step.email_sent_at?.toISOString() ?? null,
           email_delivered_at: step.email_delivered_at?.toISOString() ?? null,
           status: step.status,
-          action: step.action,
+          action:
+            step.action_type === 'wait'
+              ? {
+                  id: step.action_id,
+                  type: step.action_type,
+                  data: { wait_hours: step.wait_hours },
+                }
+              : {
+                  id: step.action_id,
+                  type: step.action_type,
+                  data: { email_subject: step.email_subject, email_lexical: step.email_lexical },
+                },
         })),
       };
     },

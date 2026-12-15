@@ -4,7 +4,6 @@ import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
 import { AUTOMATION_STEP_TERMINAL_STATUSES } from './automation-step-status';
-import type { AutomationRunHistoryAction } from './automations-repository';
 import type { AutomationsRepository2 } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
@@ -79,19 +78,22 @@ const recordedRunRowSchema = z.object({
   member_email: z.string().nullable(),
 });
 
-const recordedRunStepRowSchema = z
-  .object({
-    id: z.string(),
-    automation_action_revision_id: z.string(),
-    created_at: DbDate,
-    updated_at: DbDate,
-    ready_at: DbDate,
-    started_at: DbDate.nullable(),
-    finished_at: DbDate.nullable(),
-    email_sent_at: DbDate.nullable(),
-    email_delivered_at: DbDate.nullable(),
-    status: z.enum(['pending', ...AUTOMATION_STEP_TERMINAL_STATUSES]),
-    action_id: z.string(),
+const recordedRunStepBaseSchema = z.object({
+  id: z.string(),
+  automation_action_revision_id: z.string(),
+  created_at: DbDate,
+  updated_at: DbDate,
+  ready_at: DbDate,
+  started_at: DbDate.nullable(),
+  finished_at: DbDate.nullable(),
+  email_sent_at: DbDate.nullable(),
+  email_delivered_at: DbDate.nullable(),
+  status: z.enum(['pending', ...AUTOMATION_STEP_TERMINAL_STATUSES]),
+  action_id: z.string(),
+});
+
+const recordedRunStepRowSchema = recordedRunStepBaseSchema
+  .extend({
     action_type: z.enum(['wait', 'send_email']),
     revision_id: z.string(),
     wait_hours: z.number().nullable(),
@@ -102,49 +104,20 @@ const recordedRunStepRowSchema = z
     message: 'Terminal automation steps must have a completion timestamp.',
   });
 
-type RecordedRunStepRow = z.infer<typeof recordedRunStepRowSchema>;
+const recordedRunStepSchema = z.discriminatedUnion('action_type', [
+  recordedRunStepBaseSchema.extend({
+    action_type: z.literal('wait'),
+    wait_hours: z.number(),
+  }),
+  recordedRunStepBaseSchema.extend({
+    action_type: z.literal('send_email'),
+    email_subject: z.string(),
+    email_lexical: z.string(),
+  }),
+]);
 
 const invalidRunHistoryError = () =>
   new errors.InternalServerError({ message: 'Invalid automation run history.' });
-
-const requireRevisionField = <FieldT extends 'wait_hours' | 'email_subject' | 'email_lexical'>(
-  row: RecordedRunStepRow,
-  field: FieldT,
-): NonNullable<RecordedRunStepRow[FieldT]> => {
-  const value = row[field];
-  if (value === null) {
-    throw new errors.InternalServerError({
-      message: `Automation action "${row.action_id}" of type "${row.action_type}" is missing required revision field "${field}".`,
-    });
-  }
-  return value;
-};
-
-const decodeRecordedRunStepAction = (row: RecordedRunStepRow): AutomationRunHistoryAction => {
-  switch (row.action_type) {
-    case 'wait':
-      return {
-        id: row.action_id,
-        type: 'wait',
-        data: { wait_hours: requireRevisionField(row, 'wait_hours') },
-      };
-    case 'send_email':
-      return {
-        id: row.action_id,
-        type: 'send_email',
-        data: {
-          email_subject: requireRevisionField(row, 'email_subject'),
-          email_lexical: requireRevisionField(row, 'email_lexical'),
-        },
-      };
-    /* v8 ignore start -- @preserve */
-    default: {
-      const _exhaustive: never = row.action_type;
-      throw new errors.InternalServerError({ message: `Unhandled action type: ${_exhaustive}` });
-    }
-    /* v8 ignore stop -- @preserve */
-  }
-};
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -754,19 +727,19 @@ export const createDatabaseAutomationsRepository2 = ({
       if (!parsed.success) {
         throw invalidRunHistoryError();
       }
-      return parsed.data.map((row) => ({
-        id: row.id,
-        automation_action_revision_id: row.automation_action_revision_id,
-        created_at: row.created_at,
-        updated_at: row.updated_at,
-        ready_at: row.ready_at,
-        started_at: row.started_at,
-        finished_at: row.finished_at,
-        email_sent_at: row.email_sent_at,
-        email_delivered_at: row.email_delivered_at,
-        status: row.status,
-        action: decodeRecordedRunStepAction(row),
-      }));
+      return parsed.data.map((row) => {
+        const step = recordedRunStepSchema.safeParse(row);
+        if (step.success) {
+          return step.data;
+        }
+        const field = step.error.issues[0]?.path[0];
+        if (field === 'wait_hours' || field === 'email_subject' || field === 'email_lexical') {
+          throw new errors.InternalServerError({
+            message: `Automation action "${row.action_id}" of type "${row.action_type}" is missing required revision field "${field}".`,
+          });
+        }
+        throw invalidRunHistoryError();
+      });
     },
 
     async lockActionRevisions(connection, revisionIds) {

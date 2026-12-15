@@ -1171,11 +1171,7 @@ describe('automations API', function () {
       created_at: new Date('2026-09-14T12:00:00Z'),
       member: { id: 'member-id', name: null, email: 'current@example.com' },
     };
-    const step = (
-      id: string,
-      status: RecordedRunStep['status'],
-      overrides: Partial<RecordedRunStep> = {},
-    ): RecordedRunStep => ({
+    const stepFields = (id: string, status: RecordedRunStep['status']) => ({
       id,
       automation_action_revision_id: `${id}-revision`,
       created_at: new Date('2026-09-14T12:00:00Z'),
@@ -1186,8 +1182,12 @@ describe('automations API', function () {
       email_sent_at: null,
       email_delivered_at: null,
       status,
-      action: { id: `${id}-action`, type: 'wait', data: { wait_hours: 24 } },
-      ...overrides,
+      action_id: `${id}-action`,
+    });
+    const step = (id: string, status: RecordedRunStep['status']): RecordedRunStep => ({
+      ...stepFields(id, status),
+      action_type: 'wait',
+      wait_hours: 24,
     });
     const createHistoryApi = (steps: RecordedRunStep[], overrides: Partial<Repository> = {}) => {
       let inTransaction = false;
@@ -1228,15 +1228,15 @@ describe('automations API', function () {
     };
 
     it('returns the run, current member and recorded steps in repository order', async function () {
-      const email = step('b', 'finished', {
+      const email: RecordedRunStep = {
+        ...stepFields('b', 'finished'),
         email_sent_at: new Date('2026-09-15T12:00:04Z'),
         email_delivered_at: new Date('2026-09-15T12:00:05Z'),
-        action: {
-          id: 'email-action',
-          type: 'send_email',
-          data: { email_subject: 'Hello', email_lexical: '' },
-        },
-      });
+        action_id: 'email-action',
+        action_type: 'send_email',
+        email_subject: 'Hello',
+        email_lexical: '',
+      };
       const { api, findRunWithMember, loadRecordedRunSteps, transactionStarted } = createHistoryApi(
         [email, step('a', 'pending')],
       );
@@ -1260,7 +1260,11 @@ describe('automations API', function () {
             email_sent_at: '2026-09-15T12:00:04.000Z',
             email_delivered_at: '2026-09-15T12:00:05.000Z',
             status: 'finished',
-            action: email.action,
+            action: {
+              id: 'email-action',
+              type: 'send_email',
+              data: { email_subject: 'Hello', email_lexical: '' },
+            },
           },
           {
             id: 'a',

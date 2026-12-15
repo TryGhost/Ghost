@@ -1,8 +1,4 @@
-import type {
-  AutomationRunHistoryAction,
-  AutomationRunMember,
-  AutomationStepToRun,
-} from './automations-repository';
+import type { AutomationRunMember, AutomationStepToRun } from './automations-repository';
 import type { AutomationStepStatus, AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
 import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
@@ -107,8 +103,11 @@ export type RecordedRunStep = {
   email_sent_at: Date | null;
   email_delivered_at: Date | null;
   status: AutomationStepStatus;
-  action: AutomationRunHistoryAction;
-};
+  action_id: string;
+} & (
+  | { action_type: 'wait'; wait_hours: number }
+  | { action_type: 'send_email'; email_subject: string; email_lexical: string }
+);
 
 export type LockedRunStep = Readonly<{
   id: string;
