@@ -1,11 +1,20 @@
-import { automationTriggerRuleSchema } from './trigger-rules';
+import {
+  automationTriggerRuleDefinitionSchema,
+  automationTriggerRuleSchema,
+} from './trigger-rules';
 import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
 import type { AutomationRunMember } from './automations-repository';
 import type { AutomationsRepository2 } from './automations-repository-2';
-import { recordedRunStepRowSchema, recordedRunStepSchema } from './automations-schemas';
+import {
+  actionEmailCountsRowSchema,
+  automationRowSchema,
+  currentActionRowSchema,
+  recordedRunStepRowSchema,
+  recordedRunStepSchema,
+} from './automations-schemas';
 
 type Connection = Knex | Knex.Transaction;
 
@@ -638,6 +647,90 @@ export const createDatabaseAutomationsRepository2 = ({
       return await selectExists(connection, query);
     },
 
+    async loadActionEmailCounts(connection, actionIds) {
+      if (actionIds.length === 0) {
+        return new Map();
+      }
+
+      const rows: unknown = await connection('automation_action_revisions')
+        .select('action_id')
+        .sum({
+          email_clicked_count: 'email_clicked_count',
+          email_sent_count: 'email_sent_count',
+          email_opened_count: 'email_opened_count',
+        })
+        .whereIn('action_id', actionIds)
+        .groupBy('action_id');
+
+      const counts = z.array(actionEmailCountsRowSchema).safeParse(rows);
+      if (!counts.success) {
+        throw new errors.InternalServerError({
+          message: 'Invalid automation action email counts.',
+        });
+      }
+      return new Map(
+        counts.data.map(({ action_id: actionId, ...emailCounts }) => [actionId, emailCounts]),
+      );
+    },
+
+    async loadAutomation(connection, automationId) {
+      const row: unknown = await connection('automations')
+        .select('id', 'slug', 'name', 'description', 'status', 'created_at', 'updated_at')
+        .where('id', automationId)
+        .first();
+      if (row === undefined) {
+        return null;
+      }
+      const automation = automationRowSchema.safeParse(row);
+      if (!automation.success) {
+        throw new errors.InternalServerError({ message: `Invalid automation "${automationId}".` });
+      }
+      return automation.data;
+    },
+
+    async loadCurrentActions(connection, automationId) {
+      const rows: Record<string, unknown>[] = await connection('automation_actions as a')
+        .select(
+          'a.id as id',
+          'a.type as type',
+          'r.wait_hours as wait_hours',
+          'r.email_subject as email_subject',
+          'r.email_lexical as email_lexical',
+          'r.email_design_setting_id as email_design_setting_id',
+        )
+        .innerJoin('automation_action_revisions as r', 'r.action_id', 'a.id')
+        .where('a.automation_id', automationId)
+        .whereNull('a.deleted_at')
+        .where(
+          'r.created_at',
+          connection('automation_action_revisions')
+            .max('created_at')
+            .where('action_id', connection.ref('a.id')),
+        )
+        .orderBy(['a.created_at', 'a.id']);
+      return rows.map((row) => {
+        const action = currentActionRowSchema.safeParse(row);
+        if (action.success) {
+          return action.data;
+        }
+        if (typeof row.id === 'string' && typeof row.type === 'string') {
+          for (const {
+            path: [field],
+          } of action.error.issues) {
+            if (typeof field === 'string' && (row[field] === null || row[field] === undefined)) {
+              throw new errors.InternalServerError({
+                message: `Automation action "${row.id}" of type "${row.type}" is missing required revision field "${field}".`,
+              });
+            }
+          }
+        }
+        const actionName = typeof row.id === 'string' ? ` "${row.id}"` : '';
+        throw new errors.InternalServerError({
+          message: `Invalid automation action${actionName}.`,
+        });
+      });
+    },
+
     async loadEdgeRows(connection, automationId) {
       return await connection('automation_action_edges as e')
         .select('e.source_action_id', 'e.target_action_id')
@@ -747,6 +840,14 @@ export const createDatabaseAutomationsRepository2 = ({
         }
         throw invalidRunHistoryError();
       });
+    },
+
+    async loadTriggerRuleDefinitions(connection, automationId) {
+      const rules = await connection('automation_trigger_rules')
+        .select('trigger_type', 'scope', 'product_id', 'direction', 'label_id')
+        .where('automation_id', automationId)
+        .orderBy(['product_id', 'direction']);
+      return rules.map((rule) => automationTriggerRuleDefinitionSchema.parse(rule));
     },
 
     async lockActionRevisions(connection, revisionIds) {

@@ -450,6 +450,7 @@ type RunRow = {
 describe('automations repository', function () {
   let knex: Knex;
   let repo: AutomationsRepository;
+  let api: ReturnType<typeof createAutomationsApi2<Knex>>;
 
   const getRunsByMemberEmail = async (email: string): Promise<RunRow[]> =>
     await knex('automation_runs')
@@ -485,9 +486,7 @@ describe('automations repository', function () {
       (automation) => automation.slug === slug,
     );
     assert(automationSummary);
-    const automation = await repo.getById(automationSummary.id);
-    assert(automation);
-    return automation;
+    return await api.read(automationSummary.id);
   };
 
   const getRunCountByAutomationId = async (automationId: string) => {
@@ -711,6 +710,15 @@ describe('automations repository', function () {
   beforeEach(async function () {
     knex = await createDatabase();
     repo = createDatabaseAutomationsRepository({ knex });
+    api = createAutomationsApi2({
+      repository: createDatabaseAutomationsRepository2({ knex }),
+      domainEvents: { dispatch: () => {} },
+      labs: { isSet: () => true },
+      fakeWaitHoursMultiplier: null,
+      getSiteId: () => 'site-a',
+      getTinybirdClient: () => null,
+      urlUtils,
+    });
   });
 
   afterEach(async function () {
@@ -759,7 +767,7 @@ describe('automations repository', function () {
       ];
       const added = await repo.add({ ...data, trigger_rules });
       assert.deepEqual(added.trigger_rules, trigger_rules);
-      assert.deepEqual((await repo.getById(added.id))?.trigger_rules, trigger_rules);
+      assert.deepEqual((await api.read(added.id)).trigger_rules, trigger_rules);
 
       const editedRules = [
         {
@@ -777,7 +785,7 @@ describe('automations repository', function () {
       ];
       const edited = await repo.edit(added.id, { ...data, trigger_rules: editedRules });
       assert.deepEqual(edited?.trigger_rules, editedRules);
-      assert.deepEqual((await repo.getById(added.id))?.trigger_rules, editedRules);
+      assert.deepEqual((await api.read(added.id)).trigger_rules, editedRules);
     });
 
     it.each([
@@ -820,7 +828,7 @@ describe('automations repository', function () {
       );
       assert.deepEqual(automation.actions, data.actions);
       assert.deepEqual(automation.edges, data.edges);
-      assert.deepEqual(await repo.getById(automation.id), automation);
+      assert.deepEqual(await api.read(automation.id), automation);
       const row = await knex('automations').where({ id: automation.id }).first();
       assert.equal(row.created_at, row.updated_at);
       assert.deepEqual(
@@ -849,7 +857,7 @@ describe('automations repository', function () {
             },
           ],
         });
-        assert.deepEqual(await repo.getById(saved.id), saved);
+        assert.deepEqual(await api.read(saved.id), saved);
         assert.deepEqual(saved.actions, []);
         assert.deepEqual(saved.edges, []);
         const browse = await repo.browse();
@@ -859,8 +867,7 @@ describe('automations repository', function () {
 
     it('rejects actions that belong to another automation', async function () {
       const existingId = await insertAutomation({ slug: null, triggerTierScope: 'free' });
-      const existing = await repo.getById(existingId);
-      assert(existing);
+      const existing = await api.read(existingId);
       await assert.rejects(
         repo.add({ ...data, actions: existing.actions, edges: existing.edges }),
         {
@@ -870,7 +877,7 @@ describe('automations repository', function () {
       );
       assert.equal(await knex('automations').where({ name: data.name }).first(), undefined);
       assert.deepEqual(await knex('automation_trigger_rules').whereIn('product_id', tierIds), []);
-      assert.deepEqual(await repo.getById(existingId), existing);
+      assert.deepEqual(await api.read(existingId), existing);
     });
 
     it('reads stored trigger settings and preserves them when editing actions', async function () {
@@ -880,8 +887,7 @@ describe('automations repository', function () {
         triggerTierIds: tierIds,
         status: 'inactive',
       });
-      const automation = await repo.getById(automationId);
-      assert(automation);
+      const automation = await api.read(automationId);
       assert.deepEqual(
         automation.trigger_rules,
         [...tierIds].toSorted().map((productId) => ({
@@ -909,15 +915,6 @@ describe('automations repository', function () {
       );
     });
 
-    it('rejects automations without trigger rules', async function () {
-      const automationId = await insertAutomation({ slug: null, triggerTierScope: 'free' });
-      await knex('automation_trigger_rules').where('automation_id', automationId).delete();
-      await assert.rejects(repo.getById(automationId), {
-        errorType: 'InternalServerError',
-        message: `No trigger rules for automation ${automationId}`,
-      });
-    });
-
     it.each([null, ''])(
       'rejects trying to load invalid trigger rules from the database when product_id is %j',
       async function (productId) {
@@ -929,7 +926,7 @@ describe('automations repository', function () {
         await knex('automation_trigger_rules')
           .where('automation_id', automationId)
           .update({ product_id: productId });
-        await assert.rejects(repo.getById(automationId), { name: 'ZodError' });
+        await assert.rejects(api.read(automationId), { name: 'ZodError' });
       },
     );
 
@@ -1011,8 +1008,7 @@ describe('automations repository', function () {
       emailDesignSettingId: string,
     ) => {
       for (const automation of automations) {
-        const result = await repo.getById(automation.id);
-        assert(result);
+        const result = await api.read(automation.id);
         assert.deepEqual(result.edges, []);
         assert.equal(result.actions.length, 1);
         const action = result.actions[0];
@@ -1036,8 +1032,7 @@ describe('automations repository', function () {
 
         await repo.browse();
 
-        const converted = await repo.getById(automation.id);
-        assert(converted);
+        const converted = await api.read(automation.id);
         assert.equal(converted.actions.length, 1);
         const revision = await knex('automation_action_revisions')
           .where('action_id', converted.actions[0].id)
@@ -1047,8 +1042,7 @@ describe('automations repository', function () {
         await repo.edit(automation.id, { status, actions: [], edges: [] });
 
         await repo.browse();
-        const cleared = await repo.getById(automation.id);
-        assert(cleared);
+        const cleared = await api.read(automation.id);
         assert.equal(cleared.status, status);
         assert.deepEqual(cleared.actions, []);
         assert.deepEqual(cleared.edges, []);
@@ -1147,10 +1141,10 @@ describe('automations repository', function () {
         ],
       );
 
-      assert.deepEqual((await repo.getById(automations[0].id))?.trigger_rules, [
+      assert.deepEqual((await api.read(automations[0].id)).trigger_rules, [
         { trigger_type: 'free_signup' as const, scope: null, product_id: null, direction: null },
       ]);
-      assert.deepEqual((await repo.getById(automations[1].id))?.trigger_rules, [
+      assert.deepEqual((await api.read(automations[1].id)).trigger_rules, [
         {
           trigger_type: 'paid_subscription_started' as const,
           scope: 'any_paid_tier' as const,
@@ -1203,26 +1197,37 @@ describe('automations repository', function () {
     });
   });
 
-  describe('URL serialization', function () {
-    it('returns stored transform-ready email URLs as absolute URLs', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const emailAction = automation.actions.find((action) => action.type === 'send_email');
-      assert(emailAction);
+  describe('automation detail reads', function () {
+    it('rejects an automation row with an unknown status', async function () {
+      const automationId = await insertAutomation({ slug: null, triggerTierScope: 'free' });
+      await knex('automations').where('id', automationId).update({ status: 'unsupported' });
 
-      await knex('automation_action_revisions')
-        .where('action_id', emailAction.id)
-        .update({
-          email_lexical: linkLexical('__GHOST_URL__/archive/'),
-        });
-
-      const result = await repo.getById(automation.id);
-      assert(result);
-      const returnedEmailAction = result.actions.find((action) => action.id === emailAction.id);
-      assert(returnedEmailAction?.type === 'send_email');
-      assert(returnedEmailAction.data.email_lexical.includes(`${ghostConfig.get('url')}/archive/`));
-      assert(!returnedEmailAction.data.email_lexical.includes('__GHOST_URL__'));
+      await assert.rejects(api.read(automationId), {
+        errorType: 'InternalServerError',
+        statusCode: 500,
+        message: `Invalid automation "${automationId}".`,
+      });
     });
 
+    it.each([null, 'tomorrow'])('rejects a stored wait duration of %j', async function (waitHours) {
+      const automationId = await insertAutomation({ slug: null, triggerTierScope: 'free' });
+      const action = await getActionByIndex(automationId, 0);
+      await knex('automation_action_revisions')
+        .where('id', action.revision_id)
+        .update({ wait_hours: waitHours });
+
+      await assert.rejects(api.read(automationId), {
+        errorType: 'InternalServerError',
+        statusCode: 500,
+        message:
+          waitHours === null
+            ? `Automation action "${action.action_id}" of type "wait" is missing required revision field "wait_hours".`
+            : `Invalid automation action "${action.action_id}".`,
+      });
+    });
+  });
+
+  describe('URL serialization', function () {
     it('stores internal URLs as transform-ready without creating a revision on an unchanged save', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
       const emailAction = automation.actions.find((action) => action.type === 'send_email');
@@ -1278,8 +1283,7 @@ describe('automations repository', function () {
         email_opened_count: null,
       });
 
-      const result = await repo.getById(automation.id);
-      assert(result);
+      const result = await api.read(automation.id);
       const action = result.actions.find((candidate) => candidate.id === emailAction.id);
       assert(action);
       if (action.type !== 'send_email') {
@@ -1308,62 +1312,6 @@ describe('automations repository', function () {
         opened_rate: null,
         clicked_rate: null,
       });
-    });
-
-    it('calculates the open rate from the total sent count', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const emailAction = automation.actions.find((action) => action.type === 'send_email');
-      assert(emailAction);
-
-      await knex('automation_action_revisions').where('action_id', emailAction.id).update({
-        email_sent_count: 4,
-        email_opened_count: 3,
-      });
-
-      const result = await repo.getById(automation.id);
-      assert(result);
-      const action = result.actions.find((candidate) => candidate.id === emailAction.id);
-      assert(action);
-      if (action.type !== 'send_email') {
-        assert.fail('Expected a send_email action');
-      }
-      assert.deepEqual(action.stats, {
-        email_clicked_count: 0,
-        email_sent_count: 4,
-        email_opened_count: 3,
-        opened_rate: 75,
-        clicked_rate: 0,
-      });
-    });
-
-    it('aggregates click counts across revisions and rounds the rate', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const emailAction = automation.actions.find((action) => action.type === 'send_email');
-      assert(emailAction);
-      const firstRevision = await knex('automation_action_revisions')
-        .where('action_id', emailAction.id)
-        .first();
-      assert(firstRevision);
-      await knex('automation_action_revisions').where('id', firstRevision.id).update({
-        email_sent_count: 3,
-        email_opened_count: 1,
-        email_clicked_count: 2,
-      });
-      await knex('automation_action_revisions').insert({
-        ...firstRevision,
-        id: ObjectId().toHexString(),
-        created_at: toDatabaseDate(new Date(new Date(firstRevision.created_at).getTime() + 1000)),
-        email_sent_count: 5,
-        email_opened_count: 1,
-        email_clicked_count: 1,
-      });
-
-      const result = await repo.getById(automation.id);
-      assert(result);
-      const action = result.actions.find((candidate) => candidate.id === emailAction.id);
-      assert(action?.type === 'send_email');
-      assert.equal(action.stats?.email_clicked_count, 3);
-      assert.equal(action.stats?.clicked_rate, 38);
     });
   });
 
@@ -1453,7 +1401,7 @@ describe('automations repository', function () {
           message: `No trigger rules for automation ${initial.id}`,
         },
       );
-      assert.deepEqual(await repo.getById(initial.id), initial);
+      assert.deepEqual(await api.read(initial.id), initial);
       assert.deepEqual(
         await knex('automation_trigger_rules').where('automation_id', initial.id),
         before,
@@ -1567,7 +1515,7 @@ describe('automations repository', function () {
           'trigger_rules',
           /paid tiers/,
         );
-        assert.deepEqual(await repo.getById(initial.id), initial);
+        assert.deepEqual(await api.read(initial.id), initial);
       }
     });
 
@@ -1588,7 +1536,7 @@ describe('automations repository', function () {
       assert.equal(renamed.name, 'Renamed flow');
       assert.equal(renamed.description, 'Updated description');
       assert.equal(renamed.slug, automation.slug);
-      assert.deepEqual(await repo.getById(automation.id), renamed);
+      assert.deepEqual(await api.read(automation.id), renamed);
 
       const unchanged = await repo.edit(automation.id, graph);
       assert(unchanged);
@@ -1884,16 +1832,6 @@ describe('automations repository', function () {
   });
 
   describe('trackEmailClicked', function () {
-    const createClickApi = () =>
-      createAutomationsApi2({
-        repository: createDatabaseAutomationsRepository2({ knex }),
-        domainEvents: { dispatch: () => {} },
-        labs: { isSet: () => true },
-        fakeWaitHoursMultiplier: null,
-        getSiteId: () => 'site-a',
-        getTinybirdClient: () => null,
-        urlUtils,
-      });
     const FIRST_CLICK = new Date('2026-01-01T00:00:00.000Z');
     const LATER_CLICK = new Date('2026-02-02T00:00:00.000Z');
 
@@ -1934,7 +1872,7 @@ describe('automations repository', function () {
       automationRunStepId?: string;
     } = {}): Promise<void> => {
       await knex.transaction(async (transaction) => {
-        await createClickApi().trackEmailClicked(
+        await api.trackEmailClicked(
           {
             automationActionRevisionId: firstRevisionId,
             automationRunStepId,

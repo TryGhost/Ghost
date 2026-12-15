@@ -117,3 +117,36 @@ export const recordedRunStepSchema = z.discriminatedUnion('action_type', [
     email_lexical: z.string(),
   }),
 ]);
+
+export const automationRowSchema = z.object({
+  id: z.string(),
+  slug: z.string().nullable(),
+  name: z.string(),
+  description: z.string(),
+  status: z.enum(['active', 'inactive', 'archived']),
+  created_at: DbDate,
+  updated_at: DbDate,
+});
+
+export const currentActionRowSchema = z.discriminatedUnion('type', [
+  z.object({ id: z.string(), type: z.literal('wait'), wait_hours: z.number() }),
+  z.object({
+    id: z.string(),
+    type: z.literal('send_email'),
+    email_subject: z.string(),
+    email_lexical: z.string(),
+    email_design_setting_id: z.string(),
+  }),
+]);
+
+const emailCount = z
+  .number()
+  .nullable()
+  .transform((count) => count ?? 0);
+
+export const actionEmailCountsRowSchema = z.object({
+  action_id: z.string(),
+  email_clicked_count: emailCount,
+  email_sent_count: emailCount,
+  email_opened_count: emailCount,
+});

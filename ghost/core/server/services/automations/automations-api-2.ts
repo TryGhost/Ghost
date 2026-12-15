@@ -7,6 +7,7 @@ import type { ReadonlyDeep } from 'type-fest';
 import type UrlUtils from '@tryghost/url-utils';
 import { z } from 'zod';
 import { AutoFillingMap } from '#support/collections';
+import { buildAutomation } from './automation-detail';
 import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
 import {
   browseMemberSearch,
@@ -573,6 +574,19 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       if (didEnroll) {
         requestPoll();
       }
+    },
+
+    read: async (automationId: string) => {
+      const automation = await repository.withTransaction(async (trx) => {
+        const row = await repository.loadAutomation(trx, automationId);
+        return row ? await buildAutomation(repository, urlUtils, trx, row) : null;
+      });
+
+      if (!automation) {
+        throw new errors.NotFoundError({ message: messages.automationNotFound });
+      }
+
+      return automation;
     },
 
     readPerformanceStats: async (automationId: string, options: unknown = {}) => {

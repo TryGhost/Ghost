@@ -1,9 +1,15 @@
 import type { AutomationRunMember, AutomationStepToRun } from './automations-repository';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
-import type { AutomationTriggerRule } from './trigger-rules';
+import type { AutomationTriggerRule, AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
-import type { addAutomationDataSchema, recordedRunStepSchema } from './automations-schemas';
+import type {
+  actionEmailCountsRowSchema,
+  addAutomationDataSchema,
+  automationRowSchema,
+  currentActionRowSchema,
+  recordedRunStepSchema,
+} from './automations-schemas';
 
 export type AddAutomationData = z.infer<typeof addAutomationDataSchema>;
 
@@ -11,6 +17,12 @@ export type ActionLink = {
   url: string;
   clicked_count: number;
 };
+
+export type AutomationRow = z.input<typeof automationRowSchema>;
+
+export type ActionEmailCounts = Omit<z.infer<typeof actionEmailCountsRowSchema>, 'action_id'>;
+
+export type CurrentActionRow = z.infer<typeof currentActionRowSchema>;
 
 export type ActionToInsert = {
   id: string;
@@ -299,6 +311,21 @@ export type AutomationsRepository2<Connection> = {
   /** Is this step's automation active? */
   isAutomationActiveForRunStep: (connection: Connection, runStepId: string) => Promisable<boolean>;
 
+  loadActionEmailCounts: (
+    connection: Connection,
+    actionIds: ReadonlyArray<string>,
+  ) => Promisable<Map<string, ActionEmailCounts>>;
+
+  loadAutomation: (
+    connection: Connection,
+    automationId: string,
+  ) => Promisable<AutomationRow | null>;
+
+  loadCurrentActions: (
+    connection: Connection,
+    automationId: string,
+  ) => Promisable<CurrentActionRow[]>;
+
   /** Load the edges connecting (non-deleted) actions. */
   loadEdgeRows: (connection: Connection, automationId: string) => Promisable<EdgeRow[]>;
 
@@ -314,6 +341,11 @@ export type AutomationsRepository2<Connection> = {
     automationId: string,
     runId: string,
   ) => Promisable<RecordedRunStep[]>;
+
+  loadTriggerRuleDefinitions: (
+    connection: Connection,
+    automationId: string,
+  ) => Promisable<AutomationTriggerRuleDefinition[]>;
 
   /** Load this automation's trigger rules. */
   getTriggerRulesForAutomations: (

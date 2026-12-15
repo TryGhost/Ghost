@@ -107,17 +107,7 @@ export const getNumberOfAutomations = automationsApi2.getNumberOfAutomations.bin
 
 export const hasActiveLabelAddedTrigger = automationsApi2.hasActiveLabelAddedTrigger;
 
-export async function read(automationId: string) {
-  const automation = await repository.getById(automationId);
-
-  if (!automation) {
-    throw new errors.NotFoundError({
-      message: tpl(messages.automationNotFound),
-    });
-  }
-
-  return automation;
-}
+export const read = automationsApi2.read;
 
 export const readPerformanceStats = automationsApi2.readPerformanceStats.bind(automationsApi2);
 

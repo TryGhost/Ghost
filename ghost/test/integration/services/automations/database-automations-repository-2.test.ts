@@ -1693,6 +1693,102 @@ describe('database automations repository', function () {
     );
   });
 
+  alphabeticalDescribe('loadActionEmailCounts', function () {
+    it('sums revisions per requested action and normalizes null counts', async function () {
+      const { trx, repository, automation, action, revision } = await setupRunSteps();
+      const second = createAction(automation.id);
+      const excluded = createAction(automation.id);
+      await trx('automation_actions').insert([second, excluded]);
+      await trx('automation_action_revisions').where('id', revision.id).update({
+        email_sent_count: 3,
+        email_opened_count: 1,
+        email_clicked_count: 1,
+      });
+      await trx('automation_action_revisions').insert([
+        {
+          ...createRevision(action.id),
+          created_at: later,
+          email_sent_count: 8,
+          email_opened_count: 5,
+          email_clicked_count: 2,
+        },
+        {
+          ...createRevision(second.id),
+          email_sent_count: 4,
+          email_opened_count: null,
+          email_clicked_count: 2,
+        },
+        {
+          ...createRevision(excluded.id),
+          email_sent_count: 20,
+          email_opened_count: 12,
+          email_clicked_count: 9,
+        },
+      ]);
+
+      await expect(repository.loadActionEmailCounts(trx, [second.id, action.id])).resolves.toEqual(
+        new Map([
+          [action.id, { email_sent_count: 11, email_opened_count: 6, email_clicked_count: 3 }],
+          [second.id, { email_sent_count: 4, email_opened_count: 0, email_clicked_count: 2 }],
+        ]),
+      );
+    });
+  });
+
+  alphabeticalDescribe('loadCurrentActions', function () {
+    it('uses the latest revision by date and omits deleted actions', async function () {
+      const { trx, repository, automation, action, revision } = await setupRunSteps();
+      const deleted = { ...createAction(automation.id), deleted_at: later };
+      const design = await trx<{ id: string }>('email_design_settings')
+        .where('slug', 'default-automated-email')
+        .first('id');
+      assert(design);
+      const emailData = {
+        email_subject: 'Updated subject',
+        email_lexical: '{"root":{"children":[]}}',
+        email_design_setting_id: design.id,
+      };
+      await trx('automation_actions').insert(deleted);
+      await trx('automation_actions').where('id', action.id).update({ type: 'send_email' });
+      await trx('automation_action_revisions')
+        .where('id', revision.id)
+        .update({
+          ...emailData,
+          created_at: later,
+          wait_hours: null,
+        });
+      await trx('automation_action_revisions').insert([
+        {
+          ...createRevision(action.id),
+          ...emailData,
+          wait_hours: null,
+          email_subject: 'Old subject',
+        },
+        createRevision(deleted.id),
+      ]);
+
+      await expect(repository.loadCurrentActions(trx, automation.id)).resolves.toEqual([
+        { id: action.id, type: 'send_email', ...emailData },
+      ]);
+    });
+
+    it('rejects a current email revision without its design setting', async function () {
+      const { trx, repository, automation, action, revision } = await setupRunSteps();
+      await trx('automation_actions').where('id', action.id).update({ type: 'send_email' });
+      await trx('automation_action_revisions').where('id', revision.id).update({
+        wait_hours: null,
+        email_subject: 'Welcome',
+        email_lexical: '{"root":{"children":[]}}',
+        email_design_setting_id: null,
+      });
+
+      await expect(repository.loadCurrentActions(trx, automation.id)).rejects.toMatchObject({
+        errorType: 'InternalServerError',
+        message: `Automation action "${action.id}" of type "send_email" is missing required revision field "email_design_setting_id".`,
+      });
+    });
+  });
+
   alphabeticalDescribe('loadEdgeRows', function () {
     let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
     let automationId: string;
@@ -2006,6 +2102,48 @@ describe('database automations repository', function () {
         errorType: 'InternalServerError',
         message: 'Invalid automation run history.',
       });
+    });
+  });
+
+  alphabeticalDescribe('loadTriggerRuleDefinitions', function () {
+    it('orders definitions by product ID, then direction', async function () {
+      const { trx, repository, automation } = await setupRunSteps();
+      const lowTier = ObjectId().toHexString();
+      const highTier = ObjectId().toHexString();
+      await trx('products').insert(
+        [highTier, lowTier].map((id) => ({
+          id,
+          name: id,
+          slug: id,
+          type: 'paid',
+          created_at: now,
+        })),
+      );
+      const rule = { trigger_type: 'paid_subscription_changed' };
+      const highFrom = {
+        ...rule,
+        scope: 'specific_paid_tier',
+        product_id: highTier,
+        direction: 'from',
+      };
+      const lowTo = { ...rule, scope: 'specific_paid_tier', product_id: lowTier, direction: 'to' };
+      const freeTo = { ...rule, scope: 'free', product_id: null, direction: 'to' };
+      const anyPaidFrom = { ...rule, scope: 'any_paid_tier', product_id: null, direction: 'from' };
+      await trx('automation_trigger_rules').insert(
+        [highFrom, freeTo, lowTo, anyPaidFrom].map((definition) => ({
+          ...definition,
+          id: ObjectId().toHexString(),
+          automation_id: automation.id,
+          created_at: now,
+        })),
+      );
+
+      await expect(repository.loadTriggerRuleDefinitions(trx, automation.id)).resolves.toEqual([
+        anyPaidFrom,
+        freeTo,
+        lowTo,
+        highFrom,
+      ]);
     });
   });
 

@@ -160,7 +160,7 @@ describe('database automations repository', function () {
           created_at: automation.created_at,
           updated_at: automation.updated_at,
         });
-        assert.deepEqual(await repo.getById(automation.id), automation);
+        assert.deepEqual(await createApi().read(automation.id), automation);
         const row = await knex('automations').where('id', automation.id).first();
         assert(row);
         assert(row.created_at);
