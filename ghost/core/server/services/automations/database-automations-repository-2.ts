@@ -3,8 +3,8 @@ import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
-import { AUTOMATION_STEP_TERMINAL_STATUSES } from './automation-step-status';
 import type { AutomationsRepository2 } from './automations-repository-2';
+import { recordedRunStepRowSchema, recordedRunStepSchema } from './recorded-run-step-schemas';
 
 type Connection = Knex | Knex.Transaction;
 
@@ -77,44 +77,6 @@ const recordedRunRowSchema = z.object({
   member_name: z.string().nullable(),
   member_email: z.string().nullable(),
 });
-
-const recordedRunStepBaseSchema = z.object({
-  id: z.string(),
-  automation_action_revision_id: z.string(),
-  created_at: DbDate,
-  updated_at: DbDate,
-  ready_at: DbDate,
-  started_at: DbDate.nullable(),
-  finished_at: DbDate.nullable(),
-  email_sent_at: DbDate.nullable(),
-  email_delivered_at: DbDate.nullable(),
-  status: z.enum(['pending', ...AUTOMATION_STEP_TERMINAL_STATUSES]),
-  action_id: z.string(),
-});
-
-const recordedRunStepRowSchema = recordedRunStepBaseSchema
-  .extend({
-    action_type: z.enum(['wait', 'send_email']),
-    revision_id: z.string(),
-    wait_hours: z.number().nullable(),
-    email_subject: z.string().nullable(),
-    email_lexical: z.string().nullable(),
-  })
-  .refine((step) => step.status === 'pending' || step.finished_at !== null, {
-    message: 'Terminal automation steps must have a completion timestamp.',
-  });
-
-const recordedRunStepSchema = z.discriminatedUnion('action_type', [
-  recordedRunStepBaseSchema.extend({
-    action_type: z.literal('wait'),
-    wait_hours: z.number(),
-  }),
-  recordedRunStepBaseSchema.extend({
-    action_type: z.literal('send_email'),
-    email_subject: z.string(),
-    email_lexical: z.string(),
-  }),
-]);
 
 const invalidRunHistoryError = () =>
   new errors.InternalServerError({ message: 'Invalid automation run history.' });

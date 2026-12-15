@@ -1,9 +1,10 @@
 import type { AutomationRunMember, AutomationStepToRun } from './automations-repository';
-import type { AutomationStepStatus, AutomationStepTerminalStatus } from './automation-step-status';
+import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
 import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
 import { addAutomationDataSchema } from './automations-schemas';
+import type { recordedRunStepSchema } from './recorded-run-step-schemas';
 
 export type AddAutomationData = z.infer<typeof addAutomationDataSchema>;
 
@@ -92,22 +93,7 @@ export type RecordedRun = {
   member: AutomationRunMember | null;
 };
 
-export type RecordedRunStep = {
-  id: string;
-  automation_action_revision_id: string;
-  created_at: Date;
-  updated_at: Date;
-  ready_at: Date;
-  started_at: Date | null;
-  finished_at: Date | null;
-  email_sent_at: Date | null;
-  email_delivered_at: Date | null;
-  status: AutomationStepStatus;
-  action_id: string;
-} & (
-  | { action_type: 'wait'; wait_hours: number }
-  | { action_type: 'send_email'; email_subject: string; email_lexical: string }
-);
+export type RecordedRunStep = z.infer<typeof recordedRunStepSchema>;
 
 export type LockedRunStep = Readonly<{
   id: string;
