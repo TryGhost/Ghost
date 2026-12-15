@@ -130,8 +130,10 @@ milestone-specific scope and exclusions alongside the affected design.
 
 Content-list and table row behavior follows Shade's
 [Lists and tables contract](../../clients/shade/src/docs/list-rows.mdx#shared-defaults)
-in both the current and upcoming UI. Row alignment, feedback, primary actions
-and press behavior are shared defaults, independent of `admin7Design`.
+in both designs. With `admin7Design` on, content has side padding and the
+square highlight and click target stop at the row edges. With the flag off,
+content stays flush and the rounded highlight and click target extend into
+the gutters. Primary actions, keyboard focus and touch behavior are shared.
 
 Test the flag boundary and preserve existing behavioral coverage. Styling-only
 changes need visual review, not tests that assert appearance. Keep permanent

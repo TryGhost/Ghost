@@ -98,7 +98,7 @@ describe('shared content row surfaces in the browser', () => {
       await page.getByRole('button', { name: 'Edit custom row' }).click();
       expect(edit).toHaveBeenCalledTimes(1);
       expect(open).not.toHaveBeenCalled();
-      await custom.click({ position: { x: -8, y: 12 } });
+      await custom.click({ position: { x: admin7Design ? 8 : -8, y: 12 } });
       expect(open).toHaveBeenCalledTimes(1);
     },
   );
@@ -118,7 +118,7 @@ describe('shared content row surfaces in the browser', () => {
     expect(primaryAction).toHaveBeenCalledExactlyOnceWith('First');
   });
 
-  it('extends the fill without moving content and hides both body separators', async () => {
+  it('fills only the row without moving content and hides both body separators', async () => {
     await renderRows();
     const content = page.getByRole('button', { name: 'Open Second' });
     await document.fonts.ready;
@@ -128,19 +128,28 @@ describe('shared content row surfaces in the browser', () => {
     await content.hover();
 
     expect(fill(row(1)).opacity).toBe('1');
-    expect(fill(row(1)).left).toBe('-16px');
-    expect(fill(row(1)).right).toBe('-16px');
+    expect(fill(row(1)).left).toBe('0px');
+    expect(fill(row(1)).right).toBe('0px');
+    const bounds = row(1).getBoundingClientRect();
+    for (const x of [bounds.left - 8, bounds.right + 8]) {
+      expect(
+        document.elementFromPoint(x, bounds.top + bounds.height / 2)?.closest('.shade-row'),
+      ).toBeFalsy();
+    }
     expect(geometry(content.element())).toEqual(before);
     expect(getComputedStyle(row(0)).borderBottomColor).toBe(transparent);
     expect(getComputedStyle(row(1)).borderBottomColor).toBe(transparent);
     expect(getComputedStyle(page.getByRole('list').element()).borderTopColor).toBe(headerBorder);
   });
 
-  it('activates the primary action from the extended edge and keeps secondary actions independent', async () => {
+  it('activates the primary action from the row padding and keeps secondary actions independent', async () => {
     await renderRows();
-    await page.getByRole('button', { name: 'Open Second' }).click({
-      position: { x: -8, y: 12 },
-    });
+    await page
+      .getByRole('listitem')
+      .nth(1)
+      .click({
+        position: { x: 8, y: 12 },
+      });
     expect(primaryAction).toHaveBeenCalledExactlyOnceWith('Second');
 
     await page.getByRole('button', { name: 'Edit Second' }).click();
@@ -165,7 +174,7 @@ describe('shared content row surfaces in the browser', () => {
     expect(getComputedStyle(row(1)).borderBottomColor).not.toBe(transparent);
   });
 
-  it('retains individual selection shapes and suppresses ordinary fill while dragging', async () => {
+  it('keeps adjacent selections visible and suppresses ordinary fill while dragging', async () => {
     await renderRows();
     await page.getByRole('button', { name: 'Open Second' }).hover();
     const hoverColor = fill(row(1)).backgroundColor;
@@ -177,8 +186,8 @@ describe('shared content row surfaces in the browser', () => {
     expect(fill(row(1)).backgroundColor).toBe(selectionColor);
     expect(fill(row(0)).opacity).toBe('1');
     expect(fill(row(1)).opacity).toBe('1');
-    expect(parseFloat(fill(row(0)).borderTopLeftRadius)).toBeGreaterThan(0);
-    expect(parseFloat(fill(row(1)).borderTopLeftRadius)).toBeGreaterThan(0);
+    expect(fill(row(0)).borderTopLeftRadius).toBe('0px');
+    expect(fill(row(1)).borderTopLeftRadius).toBe('0px');
 
     page.getByRole('list').element().setAttribute('data-row-dragging', 'true');
     expect(fill(row(0)).opacity).toBe('1');
@@ -220,8 +229,8 @@ describe('shared content row surfaces in the browser', () => {
     const table = page.getByRole('table').element();
     expect(header.getBoundingClientRect().left).toBe(table.getBoundingClientRect().left);
     expect(cell.element().getBoundingClientRect().left).toBe(table.getBoundingClientRect().left);
-    expect(getComputedStyle(header).paddingLeft).toBe('0px');
-    expect(getComputedStyle(cell.element()).paddingLeft).toBe('0px');
+    expect(getComputedStyle(header).paddingLeft).toBe(admin7Design ? '16px' : '0px');
+    expect(getComputedStyle(cell.element()).paddingLeft).toBe(admin7Design ? '16px' : '0px');
     const background = getComputedStyle(cell.element()).backgroundColor;
     await cell.hover();
     expect(fill(page.getByRole('row').nth(1).element()).opacity).toBe('0');
@@ -257,7 +266,7 @@ describe('shared content row surfaces in the browser', () => {
       </Box>,
       { labs: { admin7Design: true } },
     );
-    await page.getByRole('row').click({ position: { x: -8, y: 12 } });
+    await page.getByRole('row').click({ position: { x: 8, y: 12 } });
     expect(open).toHaveBeenCalledTimes(1);
     await page.getByRole('button', { name: 'Edit entry' }).click();
     expect(edit).toHaveBeenCalledTimes(1);
@@ -419,7 +428,9 @@ it.each([false, true])(
     await secondary.click();
     expect(edit).toHaveBeenCalledOnce();
     expect(open).not.toHaveBeenCalled();
-    await page.getByTestId('native-controls-row').click({ position: { x: -8, y: 12 } });
+    await page
+      .getByTestId('native-controls-row')
+      .click({ position: { x: admin7Design ? 8 : -8, y: 12 } });
     expect(open).toHaveBeenCalledOnce();
     await page.getByRole('button', { name: 'Open control dialog' }).click();
     await expect.element(page.getByRole('dialog')).toBeVisible();

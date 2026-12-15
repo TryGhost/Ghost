@@ -162,25 +162,32 @@ describe('Posts list rows', () => {
       .toHaveAttribute('href', `#/editor/post/${target.id}`);
   });
 
-  it.each([false, true])('expands post hit areas with admin7Design %s', async (admin7Design) => {
-    const target = post({ title: 'Expanded target', status: 'draft' });
-    fakePosts([target]);
-    await renderAdminApp('/posts', { labs: { admin7Design } });
+  it.each([false, true])(
+    'matches post hit areas to the highlight with admin7Design %s',
+    async (admin7Design) => {
+      const target = post({ title: 'Row target', status: 'draft' });
+      fakePosts([target]);
+      await renderAdminApp('/posts', { labs: { admin7Design } });
 
-    const row = postsListScreen.listItems().first();
-    const link = postsListScreen.rowLink().first();
-    await expect.element(link).toBeVisible();
+      const row = postsListScreen.listItems().first();
+      const link = postsListScreen.rowLink().first();
+      await expect.element(link).toBeVisible();
 
-    await expect
-      .poll(() => {
-        const bounds = row.element().getBoundingClientRect();
-        const y = bounds.top + bounds.height / 2;
-        return [bounds.left - 8, bounds.right + 8].every(
-          (x) => document.elementFromPoint(x, y)?.closest('a') === link.element(),
-        );
-      })
-      .toBe(true);
-  });
+      await expect
+        .poll(() => {
+          const bounds = row.element().getBoundingClientRect();
+          const y = bounds.top + bounds.height / 2;
+          const hitsLink = (x: number) =>
+            document.elementFromPoint(x, y)?.closest('a') === link.element();
+          return (
+            hitsLink(bounds.left + 8) &&
+            hitsLink(bounds.left - 8) === !admin7Design &&
+            hitsLink(bounds.right + 8) === !admin7Design
+          );
+        })
+        .toBe(true);
+    },
+  );
 
   describe('as a Contributor', () => {
     const asContributor = () => {

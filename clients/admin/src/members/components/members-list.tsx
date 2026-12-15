@@ -272,7 +272,7 @@ function MembersList({
 
       <div
         ref={horizontalScrollRef}
-        className="-mx-4 w-auto overflow-x-auto overflow-y-hidden px-4"
+        className="-mx-(--list-row-overhang) w-auto overflow-x-auto overflow-y-hidden px-(--list-row-overhang)"
       >
         <Table
           className="w-full border-collapse max-sm:table-fixed sm:max-lg:table-auto lg:max-[1440px]:table-auto min-[1440px]:w-[var(--members-table-width)] min-[1440px]:min-w-[var(--members-table-min-width)] min-[1440px]:table-fixed"

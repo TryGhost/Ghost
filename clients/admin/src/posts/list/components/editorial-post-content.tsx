@@ -47,7 +47,7 @@ export function EditorialPostContent({
   const live = post.status === 'published' || post.status === 'sent';
 
   return (
-    <div className="@container font-sans">
+    <div className="font-sans">
       <Grid
         align="center"
         className={cn(
@@ -56,7 +56,7 @@ export function EditorialPostContent({
           '[--post-step:clamp(0px,(100vw_-_1120px)/1440,1px)]',
           '[--photo-height:calc(48px_+_36*var(--post-step))] [--photo-width:calc(72px_+_12*var(--post-step))]',
           // Give wrapped titles the space around the image before growing the row.
-          'min-h-[calc(68px_+_48*var(--post-step))] cursor-pointer gap-x-4 gap-y-3 p-2 sm:px-4 @[560px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
+          'min-h-[calc(68px_+_48*var(--post-step))] cursor-pointer gap-x-4 gap-y-3 py-2 @[560px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
           post.feature_image && '@max-[560px]:grid-cols-[minmax(0,1fr)_var(--photo-width)]',
           '@[560px]:grid-cols-[minmax(0,1fr)_auto_var(--photo-width)]',
           '@[660px]:[--date:120px] @[660px]:[--stats:248px]',

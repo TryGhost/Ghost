@@ -91,7 +91,7 @@ const OffersFilterMenu: React.FC<{
 };
 
 const mobileOfferRowClasses = cn(
-  'max-sm:grid max-sm:grid-cols-[max-content_minmax(0,1fr)_auto] max-sm:gap-1 max-sm:py-4',
+  'max-sm:grid max-sm:grid-cols-[max-content_minmax(0,1fr)_auto] max-sm:gap-1 max-sm:shade-row-stacked max-sm:py-4',
   'max-sm:[&>td]:col-span-3 max-sm:[&>td]:min-w-0 max-sm:[&>td]:[overflow-wrap:anywhere] max-sm:[&>td]:whitespace-normal max-sm:[&>td]:before:[inset-inline:0]!',
   'max-sm:[&>td:first-child]:static max-sm:[&>td:first-child]:col-span-2 max-sm:[&>td:first-child]:mb-1 max-sm:[&>td:first-child]:pr-3 max-sm:[&>td>a]:p-0 max-sm:[&>td>button]:p-0',
   'max-sm:[&>td:last-child]:col-span-1 max-sm:[&>td:last-child]:col-start-3 max-sm:[&>td:last-child]:row-start-1 max-sm:[&>td:nth-child(4)]:text-muted-foreground',
@@ -505,7 +505,7 @@ export const OffersIndexModal: React.FC = () => {
   );
 
   const listLayoutOutput = (
-    <div className="-mx-4 overflow-x-auto px-4">
+    <div className="-mx-(--list-row-overhang) overflow-x-auto px-(--list-row-overhang)">
       <Table className="m-0 min-w-[900px] max-sm:min-w-0 max-sm:table-fixed">
         <colgroup className="max-sm:hidden">
           <col className="w-[25%]" />

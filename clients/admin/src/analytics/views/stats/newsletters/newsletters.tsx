@@ -137,7 +137,7 @@ const NewsletterTableRows: React.FC<{
             className={cn(
               'last:border-none [&>td]:py-2.5',
               mobile &&
-                '@max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-3 @max-[680px]/newsletters:gap-x-4 @max-[680px]/newsletters:py-4 @max-[680px]/newsletters:first:pt-2 @max-[680px]/newsletters:last:pb-0 @max-[680px]/newsletters:hover:bg-transparent @max-[680px]/newsletters:[&>td]:p-0',
+                '@max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-3 @max-[680px]/newsletters:gap-x-4 @max-[680px]/newsletters:shade-row-stacked @max-[680px]/newsletters:py-4 @max-[680px]/newsletters:first:pt-2 @max-[680px]/newsletters:last:pb-0 @max-[680px]/newsletters:hover:bg-transparent @max-[680px]/newsletters:[&>td]:p-0',
             )}
           >
             <TableCell

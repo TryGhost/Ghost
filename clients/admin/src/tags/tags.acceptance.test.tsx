@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest';
+import { page } from 'vitest/browser';
 
 import {
   currentRoute,
@@ -67,18 +68,38 @@ describe('Tags list', () => {
       const row = tagsScreen.tagRows();
       await expect.element(row).toBeVisible();
       const firstCell = row.getByRole('cell').elements()[0];
-      expect(getComputedStyle(firstCell).paddingLeft).toBe('0px');
+      expect(getComputedStyle(firstCell).paddingLeft).toBe(admin7Design ? '16px' : '0px');
       const slugCell = row.getByRole('cell').elements()[1].getBoundingClientRect();
       expect(
         document
           .elementFromPoint(slugCell.x + slugCell.width / 2, slugCell.y + slugCell.height / 2)
           ?.closest('a'),
       ).toBe(tagsScreen.link('News').element());
-      await row.click({ position: { x: -8, y: 12 } });
+      await row.click({ position: { x: admin7Design ? 8 : -8, y: 12 } });
 
       await expect.poll(currentRoute).toBe('/tags/news');
     },
   );
+
+  it.each([390, 768])('keeps stacked tag rows clickable up to the edge at %spx', async (width) => {
+    await page.viewport(width, 800);
+    onTestFinished(() => page.viewport(1280, 800));
+    const news = tag({ name: 'News', slug: 'news', count: { posts: 1 } });
+    fakeTags([news]);
+    fakeAdminEndpoint('GET', /^\/tags\/slug\/news\//, { tags: [news] });
+    await renderAdminApp('/tags', { labs: { admin7Design: true } });
+
+    const row = tagsScreen.tagRows();
+    await expect.element(row).toBeVisible();
+    const bounds = row.element().getBoundingClientRect();
+    const link = tagsScreen.link('News').element();
+    expect(link.getBoundingClientRect().left - bounds.left).toBeCloseTo(width < 640 ? 8 : 16);
+    expect(document.elementFromPoint(bounds.left - 4, bounds.top + 12)?.closest('a')).not.toBe(
+      link,
+    );
+    await row.click({ position: { x: 4, y: 12 } });
+    await expect.poll(currentRoute).toBe('/tags/news');
+  });
 
   it('keeps the posts count link independent from the tag action', async () => {
     fakePostsListScreen();

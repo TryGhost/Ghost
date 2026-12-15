@@ -86,11 +86,9 @@ and lets Enter or Space activate it.
 
 ## Shared defaults
 
-Rows behave the same in the current and upcoming Admin UI, with `admin7Design`
-on or off. `TableRow` and `ListItem` handle highlighting, touch presses,
-and clicks on the empty space around the main link. You do not need to repeat
-that code in each screen. Your screen still decides where a link goes, what a
-button does, and who is allowed to use it.
+With either setting of `admin7Design`, `TableRow` and `ListItem` handle
+highlighting, touch presses, and clicks on empty space around the main link.
+Your screen decides where a link goes, what a button does, and who can use it.
 
 A row’s own `onClick` takes precedence over forwarding to its main control.
 Remove handlers that only click the main link; Shade already does that and
@@ -98,14 +96,17 @@ preserves modifier keys. Keep handlers that perform a different row action.
 
 ## Spacing and dividing lines
 
-Line up row content with the page or section heading and with the table's
-column headings. Keep spacing between columns, but remove padding at the
-outside edges. Row content stays in the same place when highlighted.
+With `admin7Design` on, align the row edges with the filter bar and dividers.
+The square highlight and click target stop at those edges. Shade adds the
+padding, so leave the page gutters clear and keep the spacing between columns.
 
-The rounded background extends **16px on each side** into the space beside the
-list. If there is less room, reduce the extension so it fits. It should not be
-cut off or create a horizontal scrollbar. Keep existing scrolling, fixed
-columns, and rendering of long lists working as before.
+- `--list-row-padding-inline` sets the side padding inside list rows, table
+  headings and body rows. It defaults to 16px, or 8px below 640px.
+- `--filter-bar-padding` sets the filter bar's own padding, currently 8px.
+
+With the flag off, content stays flush with the list edges. The rounded
+highlight and click target extend 16px on either side. Use
+`rowSurfaceClasses.inset` in tight containers that cannot fit this extension.
 
 When a row is highlighted, hide the dividing lines immediately above and
 below it. Keep the line below the column headings and any border around the
@@ -115,10 +116,10 @@ whole card or table. Hiding a line must not change row height.
 
 | When someone…                                     | What the row does                                                                                                                        |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Moves the pointer over a clickable row            | Shows the rounded background and hides the dividing lines above and below it.                                                            |
+| Moves the pointer over a clickable row            | Shows the row background and hides the dividing lines above and below it.                                                                |
 | Tabs to a link or button in a clickable row       | Shows the same background, with a visible focus ring on the actual link or button.                                                       |
 | Selects a row                                     | Keeps the selection background visible, using the stronger selection color.                                                              |
-| Selects neighboring rows                          | Keeps a separate rounded background for each row, without adding gaps.                                                                   |
+| Selects neighboring rows                          | Highlights the selected rows without adding gaps.                                                                                        |
 | Presses a row on a touch screen                   | Shows the background during the press, then clears it on release, cancellation, or scrolling. A tap runs the row’s main action directly. |
 | Drags an item to reorder it                       | Hides ordinary hover and focus backgrounds during the drag. Selection remains visible, and the dragged item keeps its drag styling.      |
 | Uses a row with no main action, or a disabled row | Gets no hover background or extra row action. Any available buttons and links still work.                                                |
@@ -136,12 +137,10 @@ settings help keep its rows working the same way:
   link's clickable area can cover the row. This is why the table example uses
   `className="static"` on its first cell. Standard controls already stay above
   that clickable area; use `data-row-secondary` for a custom control.
-- Use `rowSurfaceClasses.inset` when a scrolling container has no room for a
-  highlight outside its edges. The highlight will stay inside the row.
-- When columns disappear on smaller screens, add `max-sm:shade-row-end` or a
-  matching breakpoint to the last visible cell. This keeps its rounded edge
-  and removes its outside padding. Use `rowSurfaceClasses.end` when that cell
-  is always last.
+- When a table switches to a grid, use `max-lg:shade-row-stacked max-lg:grid`
+  or the matching breakpoint to move the padding from the cells to the row.
+- When a table hides trailing columns, use `max-sm:shade-row-end` or the
+  matching breakpoint on the last visible cell to mark the edge in both designs.
 - `SortableList` handles the drag state for its rows. For a custom drag
   implementation, set `data-row-dragging="true"` on the list during the drag.
 

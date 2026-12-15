@@ -176,12 +176,13 @@ it.each([false, true])(
       expect(modified.mock.calls[1][0]).toBe(true);
       const row = automationsScreen.rows();
       const rowBounds = row.element().getBoundingClientRect();
-      expect(document.elementFromPoint(rowBounds.right + 8, rowBounds.y + 12)?.closest('a')).toBe(
-        anchor,
-      );
+      const edgeOffset = admin7Design ? -8 : 8;
+      expect(
+        document.elementFromPoint(rowBounds.right + edgeOffset, rowBounds.y + 12)?.closest('a'),
+      ).toBe(anchor);
       await row.click({
         force: true,
-        position: { x: rowBounds.width + 8, y: 12 },
+        position: { x: rowBounds.width + edgeOffset, y: 12 },
         modifiers: ['ControlOrMeta'],
       });
       expect(modified).toHaveBeenCalledTimes(3);

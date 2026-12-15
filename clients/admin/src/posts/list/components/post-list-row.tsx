@@ -245,8 +245,6 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
         {...rest}
         className={cn(
           'group border-b border-border-default max-lg:border-b-border max-lg:[--table-row-hover:transparent]',
-          // Keep the shared expanded hit area, but align the highlight with the filter bar.
-          editorial && 'before:inset-x-0! before:rounded-none!',
           // A light blue rather than a grey: selection is a different
           // kind of state from hover, and two greys a step apart read as
           // degrees of the same thing.

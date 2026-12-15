@@ -265,7 +265,7 @@ const MembersListItem = forwardRef<
     >
       <TableCell
         className={cn(
-          'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover max-[1440px]:ps-0 max-[1440px]:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 max-sm:pe-0 min-[1440px]:sticky min-[1440px]:left-0 min-[1440px]:z-20',
+          'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover max-[1440px]:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 max-sm:pe-(--list-row-padding-inline) min-[1440px]:sticky min-[1440px]:left-0 min-[1440px]:z-20',
         )}
         data-row-pinned
       >
@@ -296,7 +296,7 @@ const MembersListItem = forwardRef<
         )}
       </TableCell>
       <TableCell
-        className="hidden px-4 py-3 max-[1440px]:pe-0 sm:table-cell sm:max-[1440px]:shade-row-end lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
+        className="hidden px-4 py-3 max-[1440px]:pe-(--list-row-padding-inline) sm:table-cell sm:max-[1440px]:shade-row-end lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
         style={columnStyles.status}
       >
         <MembersListItemStatus status={item.status} tiers={item.tiers} />

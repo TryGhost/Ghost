@@ -428,6 +428,8 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   // its own separator.
                   className={cn(
                     'max-lg:border-t-0',
+                    // Measure the full list width before Shade adds padding to each row.
+                    editorial && '@container',
                     editorial && showFilterBar && 'pt-px',
                     !largeTitles && 'border-t border-border-default',
                     selection.modifierHeld && [
