@@ -3,8 +3,7 @@ import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
 import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
-import { addAutomationDataSchema } from './automations-schemas';
-import type { recordedRunStepSchema } from './recorded-run-step-schemas';
+import type { addAutomationDataSchema, recordedRunStepSchema } from './automations-schemas';
 
 export type AddAutomationData = z.infer<typeof addAutomationDataSchema>;
 

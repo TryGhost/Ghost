@@ -4,7 +4,7 @@ import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
 import type { AutomationsRepository2 } from './automations-repository-2';
-import { recordedRunStepRowSchema, recordedRunStepSchema } from './recorded-run-step-schemas';
+import { recordedRunStepRowSchema, recordedRunStepSchema } from './automations-schemas';
 
 type Connection = Knex | Knex.Transaction;
 
