@@ -150,6 +150,7 @@ export class AutomationsService {
       oneAtATime(() =>
         poll({
           automationsApi,
+          isMemberInSegment: (memberId, segmentId) => segments.hasMember(segmentId, memberId),
           memberWelcomeEmailService: memberWelcomeEmails.service,
           scheduleAutomationEmailAnalyticsJob,
           enqueueAnotherPollAt: enqueuePollAt,
