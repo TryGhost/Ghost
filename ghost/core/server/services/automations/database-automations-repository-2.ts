@@ -3,6 +3,8 @@ import errors from '@tryghost/errors';
 import { type Knex } from 'knex';
 import { z } from 'zod';
 import { DbDate, toDatabaseDate } from '#support/database';
+import { AUTOMATION_STEP_TERMINAL_STATUSES } from './automation-step-status';
+import type { AutomationRunHistoryAction } from './automations-repository';
 import type { AutomationsRepository2 } from './automations-repository-2';
 
 type Connection = Knex | Knex.Transaction;
@@ -67,6 +69,82 @@ const claimedStepSchema = z.discriminatedUnion('type', [
     email_design_setting_id: z.string().nullable(),
   }),
 ]);
+
+const recordedRunRowSchema = z.object({
+  id: z.string(),
+  automation_id: z.string(),
+  created_at: DbDate,
+  member_id: z.string().nullable(),
+  member_name: z.string().nullable(),
+  member_email: z.string().nullable(),
+});
+
+const recordedRunStepRowSchema = z
+  .object({
+    id: z.string(),
+    automation_action_revision_id: z.string(),
+    created_at: DbDate,
+    updated_at: DbDate,
+    ready_at: DbDate,
+    started_at: DbDate.nullable(),
+    finished_at: DbDate.nullable(),
+    email_sent_at: DbDate.nullable(),
+    email_delivered_at: DbDate.nullable(),
+    status: z.enum(['pending', ...AUTOMATION_STEP_TERMINAL_STATUSES]),
+    action_id: z.string(),
+    action_type: z.enum(['wait', 'send_email']),
+    revision_id: z.string(),
+    wait_hours: z.number().nullable(),
+    email_subject: z.string().nullable(),
+    email_lexical: z.string().nullable(),
+  })
+  .refine((step) => step.status === 'pending' || step.finished_at !== null, {
+    message: 'Terminal automation steps must have a completion timestamp.',
+  });
+
+type RecordedRunStepRow = z.infer<typeof recordedRunStepRowSchema>;
+
+const invalidRunHistoryError = () =>
+  new errors.InternalServerError({ message: 'Invalid automation run history.' });
+
+const requireRevisionField = <FieldT extends 'wait_hours' | 'email_subject' | 'email_lexical'>(
+  row: RecordedRunStepRow,
+  field: FieldT,
+): NonNullable<RecordedRunStepRow[FieldT]> => {
+  const value = row[field];
+  if (value === null) {
+    throw new errors.InternalServerError({
+      message: `Automation action "${row.action_id}" of type "${row.action_type}" is missing required revision field "${field}".`,
+    });
+  }
+  return value;
+};
+
+const decodeRecordedRunStepAction = (row: RecordedRunStepRow): AutomationRunHistoryAction => {
+  switch (row.action_type) {
+    case 'wait':
+      return {
+        id: row.action_id,
+        type: 'wait',
+        data: { wait_hours: requireRevisionField(row, 'wait_hours') },
+      };
+    case 'send_email':
+      return {
+        id: row.action_id,
+        type: 'send_email',
+        data: {
+          email_subject: requireRevisionField(row, 'email_subject'),
+          email_lexical: requireRevisionField(row, 'email_lexical'),
+        },
+      };
+    /* v8 ignore start -- @preserve */
+    default: {
+      const _exhaustive: never = row.action_type;
+      throw new errors.InternalServerError({ message: `Unhandled action type: ${_exhaustive}` });
+    }
+    /* v8 ignore stop -- @preserve */
+  }
+};
 
 const selectExists = async (connection: Connection, query: Knex.QueryBuilder): Promise<boolean> => {
   const row = await connection
@@ -401,6 +479,38 @@ export const createDatabaseAutomationsRepository2 = ({
         .pluck('id');
     },
 
+    async findRunWithMember(connection, automationId, runId) {
+      const row = await connection('automation_runs as runs')
+        .leftJoin('members', 'members.id', 'runs.member_id')
+        .where({ 'runs.id': runId, 'runs.automation_id': automationId })
+        .select(
+          'runs.id',
+          'runs.automation_id',
+          'runs.created_at',
+          'members.id as member_id',
+          'members.name as member_name',
+          'members.email as member_email',
+        )
+        .first();
+      if (!row) {
+        return null;
+      }
+      const parsed = recordedRunRowSchema.safeParse(row);
+      if (!parsed.success) {
+        throw invalidRunHistoryError();
+      }
+      const run = parsed.data;
+      return {
+        id: run.id,
+        automation_id: run.automation_id,
+        created_at: run.created_at,
+        member:
+          run.member_id && run.member_email
+            ? { id: run.member_id, name: run.member_name, email: run.member_email }
+            : null,
+      };
+    },
+
     async getActionLinks(connection, actionId) {
       const rows = await connection('redirects as redirects')
         .countDistinct({ clicked_count: 'members_click_events.member_id' })
@@ -597,6 +707,66 @@ export const createDatabaseAutomationsRepository2 = ({
         .where('step.locked_by', lockId)
         .orderBy(['step.priority', 'step.ready_at', 'step.created_at', 'step.id']);
       return rows.map((row) => claimedStepSchema.parse(row));
+    },
+
+    async loadRecordedRunSteps(connection, automationId, runId) {
+      // Scope revision content to this automation before joining it to recorded steps.
+      const revisions = connection('automation_action_revisions as revisions')
+        .join('automation_actions as actions', 'actions.id', 'revisions.action_id')
+        .where('actions.automation_id', automationId)
+        .select('revisions.*', 'actions.type as action_type');
+      const rows = await connection('automation_run_steps as steps')
+        .leftJoin(revisions.as('revisions'), 'revisions.id', 'steps.automation_action_revision_id')
+        .where('steps.automation_run_id', runId)
+        .select(
+          'steps.id',
+          'steps.automation_action_revision_id',
+          'steps.created_at',
+          'steps.updated_at',
+          'steps.ready_at',
+          'steps.started_at',
+          'steps.finished_at',
+          'steps.status',
+          'revisions.action_id',
+          'revisions.action_type',
+          'revisions.id as revision_id',
+          'revisions.wait_hours',
+          'revisions.email_subject',
+          'revisions.email_lexical',
+          // A retry can leave more than one recipient record. Read the first
+          // successful send/delivery without duplicating the recorded step or
+          // exposing recipient identity. Both the step and revision must match.
+          ...Object.entries({
+            created_at: 'email_sent_at',
+            delivered_at: 'email_delivered_at',
+          }).map(([column, alias]) =>
+            connection('automated_email_recipients as recipient')
+              .min(`recipient.${column}`)
+              .where('recipient.automation_run_step_id', connection.ref('steps.id'))
+              .where('recipient.automation_action_revision_id', connection.ref('revisions.id'))
+              .where('revisions.action_type', 'send_email')
+              .as(alias),
+          ),
+        )
+        .orderBy('steps.created_at', 'asc')
+        .orderBy('steps.id', 'asc');
+      const parsed = z.array(recordedRunStepRowSchema).safeParse(rows);
+      if (!parsed.success) {
+        throw invalidRunHistoryError();
+      }
+      return parsed.data.map((row) => ({
+        id: row.id,
+        automation_action_revision_id: row.automation_action_revision_id,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        ready_at: row.ready_at,
+        started_at: row.started_at,
+        finished_at: row.finished_at,
+        email_sent_at: row.email_sent_at,
+        email_delivered_at: row.email_delivered_at,
+        status: row.status,
+        action: decodeRecordedRunStepAction(row),
+      }));
     },
 
     async lockActionRevisions(connection, revisionIds) {

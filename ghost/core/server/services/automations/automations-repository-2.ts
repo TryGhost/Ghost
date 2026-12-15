@@ -1,5 +1,9 @@
-import type { AutomationStepToRun } from './automations-repository';
-import type { AutomationStepTerminalStatus } from './automation-step-status';
+import type {
+  AutomationRunHistoryAction,
+  AutomationRunMember,
+  AutomationStepToRun,
+} from './automations-repository';
+import type { AutomationStepStatus, AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule } from './trigger-rules';
 import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
@@ -83,6 +87,27 @@ export type EmailRecipientToInsert = {
   mailgun_message_id?: string;
   track_clicks: boolean;
   track_opens: boolean;
+};
+
+export type RecordedRun = {
+  id: string;
+  automation_id: string;
+  created_at: Date;
+  member: AutomationRunMember | null;
+};
+
+export type RecordedRunStep = {
+  id: string;
+  automation_action_revision_id: string;
+  created_at: Date;
+  updated_at: Date;
+  ready_at: Date;
+  started_at: Date | null;
+  finished_at: Date | null;
+  email_sent_at: Date | null;
+  email_delivered_at: Date | null;
+  status: AutomationStepStatus;
+  action: AutomationRunHistoryAction;
 };
 
 export type LockedRunStep = Readonly<{
@@ -220,6 +245,12 @@ export type AutomationsRepository2<Connection> = {
     },
   ) => Promisable<string[]>;
 
+  findRunWithMember: (
+    connection: Connection,
+    automationId: string,
+    runId: string,
+  ) => Promisable<RecordedRun | null>;
+
   getActionLinks: (connection: Connection, actionId: string) => Promisable<ActionLink[]>;
 
   /** Find every automation a member has entered, regardless of run progress. */
@@ -286,6 +317,12 @@ export type AutomationsRepository2<Connection> = {
     candidateIds: string[],
     lockId: string,
   ) => Promisable<ClaimedStep[]>;
+
+  loadRecordedRunSteps: (
+    connection: Connection,
+    automationId: string,
+    runId: string,
+  ) => Promisable<RecordedRunStep[]>;
 
   /** Load this automation's trigger rules. */
   getTriggerRulesForAutomations: (

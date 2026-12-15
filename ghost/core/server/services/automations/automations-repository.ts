@@ -150,7 +150,6 @@ export type AutomationRunMember = {
 export type AutomationsRepository = {
   browse(): Promise<Page<AutomationSummary>>;
   getById(id: string): Promise<Automation | null>;
-  getRunHistory(automationId: string, runId: string): Promise<AutomationRunHistory | null>;
   getRunMembers(
     automationId: string,
     runIds: string[],
