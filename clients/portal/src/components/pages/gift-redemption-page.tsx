@@ -55,13 +55,19 @@ export const GiftRedemptionStyles = `
 }
 `;
 
+type RedemptionErrors = { name?: string | null; email?: string | null };
+
+type FieldChangeEvent = React.ChangeEvent<
+  HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+>;
+
 const GiftRedemptionPage = () => {
   const { action, brandColor, doAction, member, pageData, site } = useContext(AppContext);
-  const gift = pageData?.gift;
+  const gift = pageData?.gift && 'tier' in pageData.gift ? pageData.gift : null;
   const isLoggedIn = !!member;
   const [name, setName] = useState(gift?.recipient_name || member?.name || '');
   const [email, setEmail] = useState(member?.email || gift?.recipient_email || '');
-  const [errors, setErrors] = useState({});
+  const [errors, setErrors] = useState<RedemptionErrors>({});
   const [showDetails, setShowDetails] = useState(false);
   const { cardRef, containerProps: cardTiltProps } = useCardTilt();
 
@@ -119,7 +125,7 @@ const GiftRedemptionPage = () => {
     },
   ];
 
-  const handleFieldChange = (event, field) => {
+  const handleFieldChange = (event: FieldChangeEvent, field: { name: string }) => {
     setErrors((currentErrors) => ({
       ...currentErrors,
       [field.name]: '',
@@ -134,7 +140,7 @@ const GiftRedemptionPage = () => {
     }
   };
 
-  const handleKeyDown = (event) => {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.keyCode === 13) {
       if (isRedeeming) {
         return;
@@ -144,7 +150,7 @@ const GiftRedemptionPage = () => {
     }
   };
 
-  const handleRedeemClick = (event) => {
+  const handleRedeemClick = (event: React.SyntheticEvent) => {
     event.preventDefault();
 
     if (isRedeeming) {
@@ -205,7 +211,7 @@ const GiftRedemptionPage = () => {
         <CloseButton />
         <div className="gh-portal-gift-checkout">
           <div className="gh-portal-gift-checkout-left">
-            <div className="gh-portal-gift-checkout-bg" aria-hidden="true" />
+            <div aria-hidden="true" className="gh-portal-gift-checkout-bg" />
             <div className="gh-portal-gift-checkout-inner">
               <header className="gh-portal-gift-checkout-header">
                 <h1 className="gh-portal-main-title">{t('A gift, just for you')}</h1>
@@ -238,11 +244,11 @@ const GiftRedemptionPage = () => {
               <ActionButton
                 brandColor={brandColor}
                 classes="gh-portal-gift-checkout-cta"
-                label={buttonLabel}
-                onClick={handleRedeemClick}
-                style={{ width: '100%' }}
                 disabled={isRedeeming}
                 isRunning={isRedeeming}
+                label={buttonLabel}
+                style={{ width: '100%' }}
+                onClick={handleRedeemClick}
               />
 
               {expiryLabel && (
@@ -261,16 +267,16 @@ const GiftRedemptionPage = () => {
                 <GiftCard
                   cardRef={cardRef}
                   duration={getGiftDurationLabel(gift)}
-                  tierName={gift.tier.name}
-                  toName={name.trim() || null}
                   fromName={buyerName || null}
                   siteIcon={siteIcon}
                   siteTitle={siteTitle}
+                  tierName={gift.tier.name}
+                  toName={name.trim() || null}
                 />
 
                 <GiftDetailsToggle
-                  description={tierDescription}
                   benefits={benefits}
+                  description={tierDescription}
                   showDetails={showDetails}
                   onToggle={() => setShowDetails((s) => !s)}
                 />

@@ -1,8 +1,9 @@
 import { fireEvent, render, waitFor } from '../../../utils/test-utils';
 import GiftRedemptionPage from '../../../../src/components/pages/gift-redemption-page';
 import { member, testSite } from '../../../../src/utils/fixtures';
+import { getGiftRedemptionData } from '../../../utils/gift-fixtures';
 
-const gift = {
+const gift = getGiftRedemptionData({
   cadence: 'year',
   duration: 1,
   tier: {
@@ -11,7 +12,7 @@ const gift = {
     description: 'Premium tier',
     benefits: ['Premium articles', 'Members-only newsletter'],
   },
-};
+});
 
 const renderGiftRedemptionPage = (Page: typeof GiftRedemptionPage, overrideContext = {}) => {
   return render(<Page />, {

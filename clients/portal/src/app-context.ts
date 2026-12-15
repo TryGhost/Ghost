@@ -3,6 +3,7 @@ import type { Member } from './types/member';
 import type { Site } from './types/site';
 import type { MemberCustomField } from './utils/custom-fields';
 import type { Notification, PopupNotification } from './types/notification';
+import type { PageData } from './types/navigation';
 
 export type PortalContext = {
   site: Site;
@@ -14,7 +15,7 @@ export type PortalContext = {
   actionErrorMessage?: string | null;
   lastPage?: string | null;
   brandColor: string;
-  pageData?: (Record<string, unknown> & { direct?: boolean }) | null | undefined;
+  pageData?: PageData | null | undefined;
   doAction: (action: string, data?: unknown) => unknown;
   dir?: string;
   showPopup?: boolean;

@@ -109,28 +109,28 @@ export const GiftSuccessStyle = `
 
 const CopyIcon = () => (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="2"
     strokeLinecap="round"
     strokeLinejoin="round"
+    strokeWidth="2"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
   >
-    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+    <rect height="13" rx="2" ry="2" width="13" x="9" y="9" />
     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
   </svg>
 );
 
 const CheckIcon = () => (
   <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
-    strokeWidth="2.5"
     strokeLinecap="round"
     strokeLinejoin="round"
+    strokeWidth="2.5"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
   >
     <polyline points="20 6 9 17 4 12" />
   </svg>
@@ -145,7 +145,10 @@ const GiftSuccessPage = () => {
   const token = pageData?.token;
   const tierId = pageData?.tierId;
   const cadence = pageData?.cadence;
-  const duration = pageData?.duration || 1;
+  // The only code that opens this page (app.tsx, the gift purchase return) sets a catalogue
+  // month count or null, so the offer duration strings never arrive here.
+  const givenDuration = pageData?.duration || 1;
+  const duration = typeof givenDuration === 'number' ? givenDuration : 1;
   const deliveryMethod = pageData?.deliveryMethod;
   const deliveryDate = pageData?.deliveryDate;
   const scheduledAt = pageData?.scheduledAt;
@@ -189,10 +192,10 @@ const GiftSuccessPage = () => {
         <CloseButton />
         <div className="gh-portal-gift-checkout">
           <div className="gh-portal-gift-checkout-left">
-            <div className="gh-portal-gift-checkout-bg" aria-hidden="true" />
+            <div aria-hidden="true" className="gh-portal-gift-checkout-bg" />
             <div className="gh-portal-gift-checkout-inner">
               <header className="gh-portal-gift-checkout-header">
-                <span className="gh-portal-gift-success-badge" aria-hidden="true">
+                <span aria-hidden="true" className="gh-portal-gift-success-badge">
                   <CheckIcon />
                 </span>
                 <h1 className="gh-portal-main-title">{titleText}</h1>
@@ -209,8 +212,8 @@ const GiftSuccessPage = () => {
                   </span>
                   <button
                     className={'gh-portal-gift-success-copy' + (copied ? ' is-copied' : '')}
-                    onClick={handleCopy}
                     type="button"
+                    onClick={handleCopy}
                   >
                     {copied ? <CheckIcon /> : <CopyIcon />}
                     {copied ? t('Copied') : t('Copy')}
@@ -255,7 +258,6 @@ const GiftSuccessPage = () => {
                         })
                       : null
                   }
-                  tierName={tier && cadence ? tier.name : null}
                   giftValue={
                     tier && cadence
                       ? formatGiftValue(
@@ -270,12 +272,13 @@ const GiftSuccessPage = () => {
                   }
                   siteIcon={siteIcon}
                   siteTitle={siteTitle}
+                  tierName={tier && cadence ? tier.name : null}
                 />
 
                 {tier && (
                   <GiftDetailsToggle
-                    description={tier.description}
                     benefits={tier.benefits}
+                    description={tier.description}
                     showDetails={showDetails}
                     onToggle={() => setShowDetails((s) => !s)}
                   />

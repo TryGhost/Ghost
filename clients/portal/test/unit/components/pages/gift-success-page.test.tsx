@@ -6,6 +6,7 @@ import {
 } from '../../../../src/utils/fixtures-generator';
 import { render } from '../../../utils/test-utils';
 import { toDateValue } from '../../../../src/utils/date-time';
+import type { GiftDuration } from '../../../../src/utils/gift-subscriptions';
 
 function setup({
   Page,
@@ -19,7 +20,7 @@ function setup({
   Page: typeof GiftSuccessPage;
   monthlyPrice: ReturnType<typeof getPriceData> | null;
   deliveryMethod?: 'email' | 'link';
-  duration?: number;
+  duration?: GiftDuration;
   deliveryDate?: string;
   scheduledAt?: number;
   locale?: string;

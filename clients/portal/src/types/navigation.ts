@@ -51,8 +51,8 @@ export type PageData = Partial<Omit<Offer, 'duration' | 'cadence' | 'name'>> & {
   uuid?: string | null | undefined;
   key?: string | null | undefined;
   newsletterUuid?: string | null | undefined;
-  comments?: string | null | undefined;
-  updatesAndAnnouncements?: string | null | undefined;
+  comments?: string | boolean | null | undefined;
+  updatesAndAnnouncements?: string | boolean | null | undefined;
   /** `cancel` opens the account plan page on cancelling `subscriptionId`. Set to null once done. */
   action?: 'cancel' | 'unsubscribe' | null | undefined;
   subscriptionId?: string | undefined;

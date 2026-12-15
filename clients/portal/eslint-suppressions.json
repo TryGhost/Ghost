@@ -50,12 +50,12 @@
       "count": 2
     }
   },
-  "src/components/pages/gift-redemption-page.jsx": {
+  "src/components/pages/gift-redemption-page.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "src/components/pages/gift-success-page.jsx": {
+  "src/components/pages/gift-success-page.tsx": {
     "react-hooks/purity": {
       "count": 1
     }
