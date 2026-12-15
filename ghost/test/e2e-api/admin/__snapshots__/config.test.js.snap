@@ -34,6 +34,9 @@ Object {
     "labs": Any<Object>,
     "mail": "",
     "mailgunIsConfigured": false,
+    "platformApps": Object {
+      "marketplace": "https://marketplace.ghostapps.io",
+    },
     "security": Object {
       "allowWebhookInternalIPs": true,
       "embedPreviewUrl": "https://public.ghostembeds.com/",

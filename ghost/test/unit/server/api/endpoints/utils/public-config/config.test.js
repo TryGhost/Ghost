@@ -23,6 +23,7 @@ const allowedKeys = [
   'hostSettings',
   'klipy',
   'pintura',
+  'platformApps',
   'signupForm',
   'security',
   'auth',
@@ -62,6 +63,18 @@ describe('Public-config response builders', function () {
         assert(cardVisibility.includes(nodeType), `expected ${nodeType} in cardVisibility`);
       }
       assert(!cardVisibility.includes('embed'));
+    });
+
+    it('supplies Browse by default and respects the host’s platform app configuration', function () {
+      assert.deepEqual(getConfigProperties().platformApps, {
+        marketplace: 'https://marketplace.ghostapps.io',
+      });
+      configUtils.set({ 'platformApps:marketplace': 'https://catalogue.example' });
+      assert.deepEqual(getConfigProperties().platformApps, {
+        marketplace: 'https://catalogue.example',
+      });
+      configUtils.set({ 'platformApps:marketplace': false });
+      assert.deepEqual(getConfigProperties().platformApps, { marketplace: false });
     });
 
     it('should return the auth engine outside security', function () {

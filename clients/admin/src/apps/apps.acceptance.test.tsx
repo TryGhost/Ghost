@@ -162,14 +162,16 @@ describe('Managing apps', () => {
   });
 
   it('leads from the empty state to Browse until something is installed', async () => {
-    await renderAdminApp('/apps', { labs });
+    const response = configResponse({ labs });
+    response.config.platformApps = { marketplace: false };
+    await renderAdminApp('/apps', { boot: { browseConfig: { response } } });
 
     await expect.element(appsScreen.emptyState()).toBeVisible();
     await expect(appsScreen.browseAppsLink()).toHaveCount(1);
 
     await appsScreen.browseAppsLink().click();
     await expect.poll(currentRoute).toBe('/apps/browse');
-    // Browse lists no apps until it's settled how they get there.
+    // This host has disabled the marketplace.
     await expect.element(appsScreen.browseEmptyState()).toBeVisible();
 
     await appsScreen.browseBreadcrumb().click();
@@ -190,6 +192,19 @@ describe('Managing apps', () => {
     await appsScreen.browseBreadcrumb().click();
     await expect.poll(currentRoute).toBe('/apps');
     await expect(appsScreen.rows()).toHaveCount(1);
+  });
+
+  it.each([
+    'http://insecure.example',
+    'https://user@example.org',
+    'https://example.org/path',
+    'https://' + window.location.hostname,
+  ])('refuses to frame an invalid marketplace at %s', async (marketplace) => {
+    const response = configResponse({ labs });
+    response.config.platformApps = { marketplace };
+    await renderAdminApp('/apps/browse', { boot: { browseConfig: { response } } });
+    await expect.element(page.getByText('Couldn’t load the marketplace')).toBeVisible();
+    await expect.element(page.getByTitle('App marketplace')).not.toBeInTheDocument();
   });
 
   it('hides Browse without the apps flag', async () => {

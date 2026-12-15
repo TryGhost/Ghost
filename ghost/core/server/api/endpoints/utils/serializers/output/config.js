@@ -20,6 +20,7 @@ module.exports = {
       'hostSettings',
       'klipy',
       'pintura',
+      'platformApps',
       'signupForm',
       'stats',
       'security',

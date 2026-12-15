@@ -65,6 +65,7 @@ module.exports = function getConfigProperties() {
     hostSettings: sanitizeHostSettings(config.get('hostSettings')),
     klipy: config.get('klipy'),
     pintura: config.get('pintura'),
+    platformApps: pick(config.get('platformApps'), ['marketplace']),
     signupForm: config.get('signupForm'),
     security: config.get('security'),
     // Allowlisted, unlike `security`, which is exposed verbatim

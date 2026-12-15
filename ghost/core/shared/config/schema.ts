@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { auth } from './schema/auth';
 import { database } from './schema/database';
 import { explore } from './schema/explore';
+import { platformApps } from './schema/platform-apps';
 import { httpUrl } from './schema/primitives';
 import { spam } from './schema/spam';
 import { updateCheck } from './schema/update-check';
@@ -136,6 +137,7 @@ const configShape = z.looseObject({
   // Feature config, one file per area in ./schema. See SCHEMA.md.
   auth,
   explore,
+  platformApps,
   spam,
   updateCheck,
 });

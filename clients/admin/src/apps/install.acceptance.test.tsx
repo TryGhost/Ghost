@@ -6,9 +6,11 @@ import type {
   AppManifest,
 } from '@tryghost/admin-x-framework/api/app-installations';
 import {
+  configResponse,
   currentRoute,
   currentUserResponse,
   fakeAdminEndpoint,
+  fakeFrameOrigin,
   renderAdminApp,
   staffRole,
 } from '@test-utils/acceptance';
@@ -106,6 +108,56 @@ const fakePreview = (response: Parameters<typeof fakeAdminEndpoint>[2]) =>
 const previewResponse = (body: AppInstallationPreview) => ({ app_installation_previews: [body] });
 
 describe('Installing an app', () => {
+  it('lets the configured marketplace request an Admin review, without installing', async () => {
+    const origin = 'https://catalogue.example';
+    const response = configResponse({ labs });
+    response.config.platformApps = { marketplace: origin };
+    fakeInstallations();
+    const previews = fakePreview(previewResponse(preview()));
+    const installs = fakeAdminEndpoint('POST', '/apps/installations/', {});
+    await fakeFrameOrigin(
+      origin,
+      `<!doctype html><script>
+      window.addEventListener('message', ({data, origin}) => {
+        if (data.type === 'ghost:marketplace:init') {
+          parent.postMessage({type: 'ghost:marketplace:ready'}, origin);
+        }
+      });
+    </script>`,
+    );
+    await renderAdminApp('/apps/browse', { boot: { browseConfig: { response } } });
+
+    const frame = page.getByTitle('App marketplace');
+    await expect.element(frame).toBeVisible();
+    await expect.element(frame).toHaveAttribute('sandbox', 'allow-scripts allow-same-origin');
+    const element = frame.element();
+    if (!(element instanceof HTMLIFrameElement)) {
+      throw new Error('Expected the marketplace frame');
+    }
+    const review = (sender: string, source: Window | null, manifestUrl: string) => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: sender,
+          source,
+          data: { type: 'ghost:marketplace:review', manifestUrl },
+        }),
+      );
+    };
+    review('https://elsewhere.example', element.contentWindow, MANIFEST_URL);
+    review(origin, window, MANIFEST_URL);
+    review(origin, element.contentWindow, 'http://example.org/manifest.json');
+    await userEvent.keyboard('{Tab}');
+    expect(currentRoute()).toBe('/apps/browse');
+    expect(previews.requests).toHaveLength(0);
+
+    review(origin, element.contentWindow, MANIFEST_URL);
+    await expect.element(appsScreen.installDialog()).toMatchTextContent('Podcast');
+    expect(previews.requests.map(({ body }) => body)).toEqual([
+      { app_installation_previews: [{ manifest_url: MANIFEST_URL }] },
+    ]);
+    expect(installs.requests).toHaveLength(0);
+  });
+
   it('is hidden without the apps flag', async () => {
     await renderAdminApp(INSTALL_ROUTE);
 

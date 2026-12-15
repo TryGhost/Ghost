@@ -542,6 +542,18 @@ describe('Validated Config', function () {
       assert.ok(Object.isFrozen(validated.paths));
     });
 
+    it.each([
+      'broken',
+      'http://example.org',
+      'https://example.org/path',
+      'https://user@example.org',
+    ])('rejects a marketplace that is not a public HTTPS origin (%s)', (marketplace) => {
+      assert.throws(
+        () => validateConfig(configSources({ platformApps: { marketplace } })),
+        /platformApps:marketplace/,
+      );
+    });
+
     it('throws outside production when the config is invalid', function () {
       assert.throws(
         () => validateConfig(configSources({ url: 'no-protocol' })),

@@ -11,6 +11,7 @@ interface JSONArray extends Array<string | number | boolean | Date | JSONObject 
 export type Config = {
   version: string;
   environment: string;
+  platformApps?: { marketplace: string | false };
   signupForm: {
     url: string;
     version: string;

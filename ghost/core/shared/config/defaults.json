@@ -394,6 +394,9 @@
     "url": "https://cdn.jsdelivr.net/ghost/admin-toolbar@~{version}/umd/admin-toolbar.min.js",
     "version": "0.1"
   },
+  "platformApps": {
+    "marketplace": "https://marketplace.ghostapps.io"
+  },
   "signupForm": {
     "url": "https://cdn.jsdelivr.net/ghost/signup-form@~{version}/umd/signup-form.min.js",
     "version": "0.4"
