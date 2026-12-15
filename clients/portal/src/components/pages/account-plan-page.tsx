@@ -1,4 +1,5 @@
 import React, { useContext, useState } from 'react';
+import type { MouseEventHandler } from 'react';
 import AppContext from '../../app-context';
 import ActionButton from '../common/action-button';
 import CloseButton from '../common/close-button';
@@ -36,6 +37,29 @@ import {
 import Interpolate from '@doist/react-interpolate';
 import { t } from '../../utils/i18n';
 import { translateCadence } from '../../utils/helpers';
+import type { SubscriptionPriceDetails } from '../../utils/helpers';
+import type { MultipleProductsPlansSectionProps } from '../common/plans-section';
+import type { ChangePlanSelectHandler, ChooseSignupHandler } from '../common/products-section';
+import type { Answers, SiteRequirement } from '../../utils/tier-requirements';
+import type { FieldInput } from '../../utils/custom-fields';
+import type { Member, Subscription } from '../../types/member';
+import type { Offer } from '../../types/offer';
+import type { AvailablePrice } from '../../types/site';
+
+type ConfirmationType = 'changePlan' | 'cancel' | 'subscribe' | 'offerRetention';
+
+/** The plan a confirmation is about: a price the member picked, or the one they are subscribed to. */
+type ConfirmationPlan = AvailablePrice | SubscriptionPriceDetails;
+
+/** What the member answered what the new tier requires, and the inputs they were asked in. */
+type PlanChangeAnswers = { answers: Answers; asked: FieldInput[] };
+
+type ConfirmHandler = (event: React.SyntheticEvent, data: PlanChangeAnswers | string) => void;
+
+type CancelSubscriptionHandler = (data: {
+  subscriptionId: string;
+  cancelAtPeriodEnd?: boolean | undefined;
+}) => void;
 
 export const AccountPlanPageStyles = `
     .account-plan.full-size .gh-portal-main-title {
@@ -92,7 +116,12 @@ export const AccountPlanPageStyles = `
     }
 `;
 
-function getConfirmationPageTitle({ confirmationType, pendingOffer }) {
+type ConfirmationTitleArgs = {
+  confirmationType: ConfirmationType | null | undefined;
+  pendingOffer: Pick<Offer, 'display_title'> | null | undefined;
+};
+
+function getConfirmationPageTitle({ confirmationType, pendingOffer }: ConfirmationTitleArgs) {
   if (confirmationType === 'changePlan') {
     return t('Confirm subscription');
   } else if (confirmationType === 'cancel') {
@@ -102,11 +131,16 @@ function getConfirmationPageTitle({ confirmationType, pendingOffer }) {
   } else if (confirmationType === 'offerRetention') {
     return pendingOffer?.display_title || t('Before you go');
   }
+  return undefined;
 }
 
-const Header = ({ showConfirmation, confirmationType, pendingOffer }) => {
+type HeaderProps = ConfirmationTitleArgs & {
+  showConfirmation: boolean | undefined;
+};
+
+const Header = ({ showConfirmation, confirmationType, pendingOffer }: HeaderProps) => {
   const { member } = useContext(AppContext);
-  let title = isPaidMember({ member }) ? t('Change plan') : t('Choose a plan');
+  let title: string | undefined = isPaidMember({ member }) ? t('Change plan') : t('Choose a plan');
   if (showConfirmation) {
     title = getConfirmationPageTitle({ confirmationType, pendingOffer });
   }
@@ -117,8 +151,20 @@ const Header = ({ showConfirmation, confirmationType, pendingOffer }) => {
   );
 };
 
-const CancelSubscriptionButton = ({ member, onCancelSubscription, action, brandColor }) => {
-  if (!member.paid) {
+type CancelSubscriptionButtonProps = {
+  member: Partial<Member> | null | undefined;
+  onCancelSubscription: CancelSubscriptionHandler;
+  action: string;
+  brandColor: string;
+};
+
+const CancelSubscriptionButton = ({
+  member,
+  onCancelSubscription,
+  action,
+  brandColor,
+}: CancelSubscriptionButtonProps) => {
+  if (!member?.paid) {
     return null;
   }
   if (isGiftMember({ member })) {
@@ -137,27 +183,28 @@ const CancelSubscriptionButton = ({ member, onCancelSubscription, action, brandC
   const isRunning = ['cancelSubscription:running'].includes(action);
   const disabled = isRunning ? true : false;
   const isPrimary = !!subscription.cancel_at_period_end;
-  const isDestructive = !subscription.cancelAtPeriodEnd;
+  // Preserve the legacy camelCase lookup during conversion.
+  const isDestructive = !Reflect.get(subscription, 'cancelAtPeriodEnd');
 
   return (
     <div className="gh-portal-expire-container">
       <ActionButton
+        brandColor={brandColor}
+        classes="gh-portal-btn-text mt2 mb4"
         dataTestId={'cancel-subscription'}
+        disabled={disabled}
+        isDestructive={isDestructive}
+        isPrimary={isPrimary}
+        isRunning={isRunning}
+        label={label}
+        style={{
+          width: '100%',
+        }}
         onClick={() => {
           onCancelSubscription({
             subscriptionId: subscription.id,
             cancelAtPeriodEnd: true,
           });
-        }}
-        isRunning={isRunning}
-        disabled={disabled}
-        isPrimary={isPrimary}
-        isDestructive={isDestructive}
-        classes="gh-portal-btn-text mt2 mb4"
-        brandColor={brandColor}
-        label={label}
-        style={{
-          width: '100%',
         }}
       />
     </div>
@@ -165,10 +212,16 @@ const CancelSubscriptionButton = ({ member, onCancelSubscription, action, brandC
 };
 
 /** What a change asks for when it asks nothing, the same on every render. */
-const NO_REQUIREMENTS = [];
+const NO_REQUIREMENTS: SiteRequirement[] = [];
+
+type PlanConfirmationSectionProps = {
+  plan: ConfirmationPlan | null | undefined;
+  type: ConfirmationType | null | undefined;
+  onConfirm: ConfirmHandler;
+};
 
 // For confirmation flows
-const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
+const PlanConfirmationSection = ({ plan, type, onConfirm }: PlanConfirmationSectionProps) => {
   const { site, action, member, brandColor, fieldErrors } = useContext(AppContext);
   const [reason, setReason] = useState('');
   const currentActivePlan = getMemberActivePrice({ member });
@@ -180,6 +233,12 @@ const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
   const requirements = (changesTier && product?.requirements) || NO_REQUIREMENTS;
   const asked = useAskedRequirements(requirements, member?.metafields);
   const subscription = getMemberSubscription({ member });
+  if (!subscription) {
+    throw new TypeError(`Cannot read properties of ${subscription} (reading 'current_period_end')`);
+  }
+  if (!currentActivePlan || !plan) {
+    throw new TypeError(`Cannot read properties of ${currentActivePlan ?? plan} (reading 'id')`);
+  }
   const isRunning = [
     'updateSubscription:running',
     'checkoutPlan:running',
@@ -201,7 +260,7 @@ const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
           <section>
             <div className="gh-portal-list-detail">
               <h3>{t('Account')}</h3>
-              <p>{member.email}</p>
+              <p>{member?.email}</p>
             </div>
           </section>
           <section>
@@ -217,17 +276,17 @@ const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
           </div>
         )}
         <ActionButton
-          dataTestId={'confirm-action'}
-          onClick={(e) => onConfirm(e, { answers: answersOf(asked), asked: asked.inputs })}
-          disabled={!answeredAll(asked)}
-          isRunning={isRunning}
-          isPrimary={true}
           brandColor={brandColor}
+          dataTestId={'confirm-action'}
+          disabled={!answeredAll(asked)}
+          isPrimary={true}
+          isRunning={isRunning}
           label={label}
           style={{
             width: '100%',
             height: '40px',
           }}
+          onClick={(e) => onConfirm(e, { answers: answersOf(asked), asked: asked.inputs })}
         />
       </div>
     );
@@ -236,12 +295,12 @@ const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
       <div className="gh-portal-logged-out-form-container gh-portal-cancellation-form">
         <p>
           <Interpolate
-            string={t(
-              `If you cancel your subscription now, you will continue to have access until {periodEnd}.`,
-            )}
             mapping={{
               periodEnd: <strong>{getDateString(subscription.current_period_end)}</strong>,
             }}
+            string={t(
+              `If you cancel your subscription now, you will continue to have access until {periodEnd}.`,
+            )}
           />
         </p>
         <section className="gh-portal-input-section">
@@ -249,30 +308,29 @@ const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
             <label className="gh-portal-input-label">{t('Cancellation reason')}</label>
           </div>
           <textarea
-            data-test-input="cancellation-reason"
-            className="gh-portal-input"
             key="cancellation_reason"
-            label="Cancellation reason"
-            type="text"
+            className="gh-portal-input"
+            data-test-input="cancellation-reason"
+            {...{ label: 'Cancellation reason', type: 'text' }}
+            maxLength={500}
             name="cancellation_reason"
             placeholder=""
+            rows={2}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            rows="2"
-            maxLength="500"
           />
         </section>
         <ActionButton
-          dataTestId={'confirm-cancel-subscription'}
-          onClick={(e) => onConfirm(e, reason)}
-          isRunning={isRunning}
-          isPrimary={true}
           brandColor={brandColor}
+          dataTestId={'confirm-cancel-subscription'}
+          isPrimary={true}
+          isRunning={isRunning}
           label={t('Confirm cancellation')}
           style={{
             width: '100%',
             height: '40px',
           }}
+          onClick={(e) => onConfirm(e, reason)}
         />
       </div>
     );
@@ -280,17 +338,25 @@ const PlanConfirmationSection = ({ plan, type, onConfirm }) => {
 };
 
 // For paid members
-const ChangePlanSection = ({ plans, selectedPlan, onPlanSelect, onCancelSubscription }) => {
+type ChangePlanSectionProps = {
+  selectedPlan: string | null | undefined;
+  onPlanSelect: ChangePlanSelectHandler;
+  onCancelSubscription: CancelSubscriptionHandler;
+};
+
+const ChangePlanSection = ({
+  selectedPlan,
+  onPlanSelect,
+  onCancelSubscription,
+}: ChangePlanSectionProps) => {
   const { member, action, brandColor } = useContext(AppContext);
   return (
     <section>
       <div className="gh-portal-section gh-portal-accountplans-main">
         <PlansOrProductSection
-          showLabel={false}
-          plans={plans}
+          changePlan={true}
           selectedPlan={selectedPlan}
           onPlanSelect={onPlanSelect}
-          changePlan={true}
         />
       </div>
       <CancelSubscriptionButton {...{ member, onCancelSubscription, action, brandColor }} />
@@ -298,25 +364,43 @@ const ChangePlanSection = ({ plans, selectedPlan, onPlanSelect, onCancelSubscrip
   );
 };
 
-function PlansOrProductSection({ selectedPlan, onPlanSelect, onPlanCheckout, changePlan = false }) {
+type PlansOrProductSectionProps = Pick<
+  MultipleProductsPlansSectionProps,
+  'selectedPlan' | 'onPlanSelect' | 'changePlan'
+> & {
+  /** Missing in the change-plan flow, which does not check out. */
+  onPlanCheckout?: ChooseSignupHandler | undefined;
+};
+
+function PlansOrProductSection({
+  selectedPlan,
+  onPlanSelect,
+  onPlanCheckout,
+  changePlan = false,
+}: PlansOrProductSectionProps) {
   const { site, member } = useContext(AppContext);
   const products = getUpgradeProducts({ site, member });
   const isComplimentary = isComplimentaryMember({ member });
   const activeProduct = getMemberActiveProduct({ member, site });
   return (
     <MultipleProductsPlansSection
+      changePlan={changePlan}
       products={
         products.length > 0 || isComplimentary || !activeProduct ? products : [activeProduct]
       }
       selectedPlan={selectedPlan}
-      changePlan={changePlan}
-      onPlanSelect={onPlanSelect}
       onPlanCheckout={onPlanCheckout}
+      onPlanSelect={onPlanSelect}
     />
   );
 }
 
-function getRetentionOfferLabel(offer, amountOff) {
+type RetentionOfferTerms = Pick<
+  Offer,
+  'type' | 'amount' | 'duration' | 'redemption_type' | 'duration_in_months' | 'cadence'
+>;
+
+function getRetentionOfferLabel(offer: RetentionOfferTerms, amountOff: string) {
   if (isFreeMonthsOffer(offer)) {
     const months = offer.duration_in_months;
     if (months === 1) {
@@ -328,7 +412,13 @@ function getRetentionOfferLabel(offer, amountOff) {
   return t('{amount} off', { amount: amountOff });
 }
 
-function getRetentionOfferMessage(offer, originalPrice, currency, amountOff, subscription) {
+function getRetentionOfferMessage(
+  offer: RetentionOfferTerms,
+  originalPrice: string,
+  currency: string,
+  amountOff: string,
+  subscription: Pick<Subscription, 'current_period_end'>,
+) {
   if (isFreeMonthsOffer(offer)) {
     const months = offer.duration_in_months;
     const nextPaymentDate = addMonths(subscription.current_period_end, months);
@@ -377,7 +467,7 @@ function getRetentionOfferMessage(offer, originalPrice, currency, amountOff, sub
     );
   }
 
-  if (offer.duration === 'repeating' && offer.duration_in_months > 1) {
+  if (offer.duration === 'repeating' && (offer.duration_in_months ?? 0) > 1) {
     return t(
       'Save {amountOff} on your next {durationInMonths} billing cycles. Then {currency}{originalPrice}/{cadence}.',
       {
@@ -393,11 +483,26 @@ function getRetentionOfferMessage(offer, originalPrice, currency, amountOff, sub
   return '';
 }
 
-const RetentionOfferSection = ({ subscription, offer, onAcceptOffer, onDeclineOffer }) => {
+type RetentionOfferSectionProps = {
+  subscription: Subscription;
+  offer: Offer;
+  onAcceptOffer: MouseEventHandler<HTMLButtonElement>;
+  onDeclineOffer: MouseEventHandler<HTMLButtonElement>;
+};
+
+const RetentionOfferSection = ({
+  subscription,
+  offer,
+  onAcceptOffer,
+  onDeclineOffer,
+}: RetentionOfferSectionProps) => {
   const { brandColor, action } = useContext(AppContext);
   const isAcceptingOffer = action === 'applyOffer:running';
 
   const price = getPriceFromSubscription({ subscription });
+  if (!price) {
+    throw new TypeError(`Cannot read properties of ${price} (reading 'amount')`);
+  }
   const originalAmount = price.amount / 100;
   const originalPrice = formatPrice(originalAmount);
   const currency = getCurrencySymbol(price.currency);
@@ -453,41 +558,53 @@ const RetentionOfferSection = ({ subscription, offer, onAcceptOffer, onDeclineOf
         </div>
 
         <ActionButton
+          brandColor={brandColor}
           dataTestId={'accept-retention-offer'}
-          onClick={onAcceptOffer}
-          isRunning={isAcceptingOffer}
           disabled={isAcceptingOffer}
           isPrimary={true}
-          brandColor={brandColor}
+          isRunning={isAcceptingOffer}
           label={t('Continue subscription')}
           style={{
             width: '100%',
             height: '40px',
             marginTop: '20px',
           }}
+          onClick={onAcceptOffer}
         />
       </div>
 
       <ActionButton
-        dataTestId={'decline-retention-offer'}
-        onClick={onDeclineOffer}
-        isPrimary={false}
-        isDestructive={true}
-        classes={'gh-portal-btn-text'}
         brandColor={brandColor}
+        classes={'gh-portal-btn-text'}
+        dataTestId={'decline-retention-offer'}
+        isDestructive={true}
+        isPrimary={false}
         label={t('No thanks, I want to cancel')}
         style={{
           width: '100%',
           marginTop: '32px',
           marginBottom: '24px',
         }}
+        onClick={onDeclineOffer}
       />
     </div>
   );
 };
 
 // For free members
-const UpgradePlanSection = ({ plans, selectedPlan, onPlanSelect, onPlanCheckout }) => {
+type UpgradePlanSectionProps = {
+  plans: AvailablePrice[];
+  selectedPlan: string | null | undefined;
+  onPlanSelect: ChangePlanSelectHandler;
+  onPlanCheckout: ChooseSignupHandler;
+};
+
+const UpgradePlanSection = ({
+  plans,
+  selectedPlan,
+  onPlanSelect,
+  onPlanCheckout,
+}: UpgradePlanSectionProps) => {
   const { member } = useContext(AppContext);
   // const {action, brandColor} = useContext(AppContext);
   // const isRunning = ['checkoutPlan:running'].includes(action);
@@ -499,11 +616,9 @@ const UpgradePlanSection = ({ plans, selectedPlan, onPlanSelect, onPlanCheckout 
     <section>
       <div className={`gh-portal-section gh-portal-accountplans-main ${singlePlanClass}`}>
         <PlansOrProductSection
-          showLabel={false}
-          plans={plans}
           selectedPlan={selectedPlan}
-          onPlanSelect={onPlanSelect}
           onPlanCheckout={onPlanCheckout}
+          onPlanSelect={onPlanSelect}
         />
       </div>
       {!isPaidMember({ member }) && (
@@ -538,6 +653,21 @@ const NoPlansAvailableMessage = () => {
   );
 };
 
+type PlansContainerProps = {
+  plans: AvailablePrice[];
+  selectedPlan: string | null | undefined;
+  confirmationPlan: ConfirmationPlan | null | undefined;
+  confirmationType: ConfirmationType | null | undefined;
+  showConfirmation?: boolean | undefined;
+  pendingOffer: Offer | null | undefined;
+  onPlanSelect: ChangePlanSelectHandler;
+  onPlanCheckout: ChooseSignupHandler;
+  onConfirm: ConfirmHandler;
+  onCancelSubscription: CancelSubscriptionHandler;
+  onAcceptRetentionOffer: MouseEventHandler<HTMLButtonElement>;
+  onDeclineRetentionOffer: MouseEventHandler<HTMLButtonElement>;
+};
+
 const PlansContainer = ({
   plans,
   selectedPlan,
@@ -551,7 +681,7 @@ const PlansContainer = ({
   onCancelSubscription,
   onAcceptRetentionOffer,
   onDeclineRetentionOffer,
-}) => {
+}: PlansContainerProps) => {
   const { member } = useContext(AppContext);
   // Plan upgrade flow for free, complimentary, or gift members.
   if (!isPaidMember({ member }) || isComplimentaryMember({ member }) || isGiftMember({ member })) {
@@ -566,7 +696,7 @@ const PlansContainer = ({
 
   // Plan change flow for a paid member
   if (!showConfirmation) {
-    return <ChangePlanSection {...{ plans, selectedPlan, onCancelSubscription, onPlanSelect }} />;
+    return <ChangePlanSection {...{ selectedPlan, onCancelSubscription, onPlanSelect }} />;
   }
 
   // Retention offer flow - shown before cancellation confirmation
@@ -576,8 +706,8 @@ const PlansContainer = ({
     if (subscription) {
       return (
         <RetentionOfferSection
-          subscription={subscription}
           offer={pendingOffer}
+          subscription={subscription}
           onAcceptOffer={onAcceptRetentionOffer}
           onDeclineOffer={onDeclineRetentionOffer}
         />
@@ -590,20 +720,39 @@ const PlansContainer = ({
   return (
     <PlanConfirmationSection
       key={confirmationPlan?.id}
-      {...{ plan: confirmationPlan, type: confirmationType, onConfirm }}
+      {...{
+        plan: confirmationPlan,
+        type: confirmationType,
+        onConfirm,
+      }}
     />
   );
 };
 
-export default class AccountPlanPage extends React.Component {
-  static contextType = AppContext;
+type AccountPlanPageState = {
+  selectedPlan: string | null | undefined;
+  pendingOffer: Offer | null | undefined;
+  targetSubscriptionId: string | null;
+  showConfirmation?: boolean | undefined;
+  confirmationPlan?: ConfirmationPlan | null | undefined;
+  confirmationType?: ConfirmationType | null | undefined;
+};
 
-  constructor(props, context) {
+export default class AccountPlanPage extends React.Component<
+  Record<string, never>,
+  AccountPlanPageState
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare prices: AvailablePrice[];
+  declare timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(props: Record<string, never>, context: React.ContextType<typeof AppContext>) {
     super(props, context);
     this.state = this.getInitialState();
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const { member, site } = this.context;
     if (!member) {
       this.context.doAction('switchPage', {
@@ -624,15 +773,15 @@ export default class AccountPlanPage extends React.Component {
     this.handleCancelActionFromPageData();
   }
 
-  componentDidUpdate() {
+  override componentDidUpdate() {
     this.handleCancelActionFromPageData();
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     clearTimeout(this.timeoutId);
   }
 
-  getRetentionOfferSignature(offer) {
+  getRetentionOfferSignature(offer: Offer | null | undefined) {
     if (!offer) {
       return '';
     }
@@ -677,7 +826,7 @@ export default class AccountPlanPage extends React.Component {
     pageData.action = null;
   }
 
-  getInitialState() {
+  getInitialState(): AccountPlanPageState {
     const { member, site } = this.context;
 
     this.prices = getAvailablePrices({ site });
@@ -710,7 +859,7 @@ export default class AccountPlanPage extends React.Component {
     };
   }
 
-  handleSignout(e) {
+  handleSignout(e: React.SyntheticEvent) {
     e.preventDefault();
     this.context.doAction('signout');
   }
@@ -739,7 +888,7 @@ export default class AccountPlanPage extends React.Component {
   }
 
   /** `given` is what the member answered what the new tier requires, and the inputs they were asked in. */
-  onPlanCheckout(e, priceId, given) {
+  onPlanCheckout(priceId: string | null | undefined, given?: PlanChangeAnswers | undefined) {
     const { doAction, member } = this.context;
     let { confirmationPlan, selectedPlan } = this.state;
     if (priceId) {
@@ -753,7 +902,7 @@ export default class AccountPlanPage extends React.Component {
     ) {
       const subscription = getMemberSubscription({ member });
       const subscriptionId = subscription ? subscription.id : '';
-      if (subscriptionId) {
+      if (subscriptionId && confirmationPlan) {
         doAction('updateSubscription', {
           plan: confirmationPlan.name,
           planId: confirmationPlan.id,
@@ -768,7 +917,7 @@ export default class AccountPlanPage extends React.Component {
     }
   }
 
-  onPlanSelect = (e, priceId) => {
+  onPlanSelect = (e: React.SyntheticEvent | null, priceId: string | undefined) => {
     e?.preventDefault();
 
     const { member } = this.context;
@@ -801,7 +950,7 @@ export default class AccountPlanPage extends React.Component {
     }
   };
 
-  onCancelSubscription({ subscriptionId }) {
+  onCancelSubscription({ subscriptionId }: { subscriptionId: string }) {
     const { member, offers } = this.context;
     const subscription = getSubscriptionFromId({ subscriptionId, member });
     if (!subscription) {
@@ -852,10 +1001,10 @@ export default class AccountPlanPage extends React.Component {
     });
   }
 
-  onCancelSubscriptionConfirmation(reason) {
+  onCancelSubscriptionConfirmation(reason: string) {
     const { targetSubscriptionId } = this.state;
     if (!targetSubscriptionId) {
-      return null;
+      return;
     }
     this.context.doAction('cancelSubscription', {
       subscriptionId: targetSubscriptionId,
@@ -864,7 +1013,7 @@ export default class AccountPlanPage extends React.Component {
     });
   }
 
-  getActivePriceId({ member }) {
+  getActivePriceId({ member }: { member: Partial<Member> | null | undefined }) {
     const activePrice = getMemberActivePrice({ member });
     if (activePrice) {
       return activePrice.id;
@@ -872,16 +1021,19 @@ export default class AccountPlanPage extends React.Component {
     return null;
   }
 
-  onConfirm(e, data) {
+  onConfirm(_event: React.SyntheticEvent, data: PlanChangeAnswers | string) {
     const { confirmationType } = this.state;
     if (confirmationType === 'cancel') {
+      if (typeof data !== 'string') {
+        throw new TypeError('Cancellation confirmation requires a reason');
+      }
       return this.onCancelSubscriptionConfirmation(data);
-    } else if (['changePlan', 'subscribe'].includes(confirmationType)) {
-      return this.onPlanCheckout(e, null, data);
+    } else if (confirmationType === 'changePlan' || confirmationType === 'subscribe') {
+      return this.onPlanCheckout(null, typeof data === 'string' ? undefined : data);
     }
   }
 
-  render() {
+  override render() {
     const plans = this.prices;
     const { selectedPlan, showConfirmation, confirmationPlan, confirmationType, pendingOffer } =
       this.state;
@@ -889,10 +1041,9 @@ export default class AccountPlanPage extends React.Component {
     return (
       <>
         <div className="gh-portal-content">
-          <BackButton onClick={(e) => this.onBack(e)} hidden={!lastPage && !showConfirmation} />
+          <BackButton hidden={!lastPage && !showConfirmation} onClick={() => this.onBack()} />
           <CloseButton />
           <Header
-            onBack={(e) => this.onBack(e)}
             confirmationType={confirmationType}
             pendingOffer={pendingOffer}
             showConfirmation={showConfirmation}
@@ -906,12 +1057,12 @@ export default class AccountPlanPage extends React.Component {
               confirmationType,
               pendingOffer,
             }}
-            onConfirm={(...args) => this.onConfirm(...args)}
-            onCancelSubscription={(data) => this.onCancelSubscription(data)}
             onAcceptRetentionOffer={() => this.onAcceptRetentionOffer()}
+            onCancelSubscription={(data) => this.onCancelSubscription(data)}
+            onConfirm={(event, data) => this.onConfirm(event, data)}
             onDeclineRetentionOffer={() => this.onDeclineRetentionOffer()}
+            onPlanCheckout={(_e, name) => this.onPlanCheckout(name)}
             onPlanSelect={this.onPlanSelect}
-            onPlanCheckout={(e, name) => this.onPlanCheckout(e, name)}
           />
         </div>
       </>

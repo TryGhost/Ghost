@@ -4,13 +4,14 @@ import type { Site } from './types/site';
 import type { MemberCustomField } from './utils/custom-fields';
 import type { Notification, PopupNotification } from './types/notification';
 import type { PageData } from './types/navigation';
+import type { Offer } from './types/offer';
 
 export type PortalContext = {
   site: Site;
   member: Partial<Member> | null;
   customFields?: MemberCustomField[] | null;
   fieldErrors?: Record<string, string>;
-  offers?: unknown[];
+  offers?: Offer[];
   action: string;
   actionErrorMessage?: string | null;
   lastPage?: string | null;

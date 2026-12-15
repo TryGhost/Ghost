@@ -15,16 +15,7 @@ export type ContextOverrides = Record<string, unknown> &
     member?: Partial<Member> | null;
   };
 
-type TestContext = Omit<
-  ContextOverrides,
-  'site' | 'member' | 'action' | 'brandColor' | 'doAction'
-> & {
-  site: Site;
-  member: Partial<Member> | null;
-  action: string;
-  brandColor: string;
-  doAction: PortalContext['doAction'];
-};
+type TestContext = PortalContext & Record<string, unknown>;
 
 type RenderWithContextOptions = {
   options?: RenderOptions;
