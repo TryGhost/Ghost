@@ -84,6 +84,7 @@ describe('Automation run history from the execution', function () {
     automationsApi2 = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex: db }),
       fakeWaitHoursMultiplier: null,
+      getTinybirdClient: () => null,
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },
     });

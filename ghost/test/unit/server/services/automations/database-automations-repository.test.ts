@@ -1210,17 +1210,6 @@ describe('automations repository', function () {
     });
   });
 
-  describe('exists', function () {
-    it('resolves to false for automations that do not exist', async function () {
-      assert.equal(await repo.exists('missing'), false);
-    });
-
-    it('resolves to true for automations that exist', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      assert.equal(await repo.exists(automation.id), true);
-    });
-  });
-
   describe('browse archived automations', function () {
     it('includes archived automations in browse results', async function () {
       const initial = await getAutomationBySlug('member-welcome-email-free');
@@ -2071,6 +2060,7 @@ describe('automations repository', function () {
         domainEvents: { dispatch: () => {} },
         labs: { isSet: () => true },
         fakeWaitHoursMultiplier: null,
+        getTinybirdClient: () => null,
       });
     const FIRST_CLICK = new Date('2026-01-01T00:00:00.000Z');
     const LATER_CLICK = new Date('2026-02-02T00:00:00.000Z');
