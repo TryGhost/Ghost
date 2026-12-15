@@ -32,9 +32,37 @@ function readBody(limit: number) {
   };
 }
 
+/**
+ * Better Auth's Node adapter builds the request URL from the raw
+ * `X-Forwarded-Proto`, which proxies in a chain each append to
+ * (`https,http`), and no URL parses from that. It gets the protocol `trust
+ * proxy` resolved instead, as `setClientIPHeader` does for the IP.
+ */
+function setForwardedProto(req: Request, _res: Response, next: NextFunction) {
+  req.headers['x-forwarded-proto'] = req.protocol;
+  next();
+}
+
+/**
+ * Better Auth's handler for Express 4, which ignores a rejected promise and
+ * would leave the request hanging; the error handler answers it instead.
+ */
+function handle(auth: GhostAuth) {
+  const handler = toNodeHandler(auth);
+  return function betterAuthHandler(req: Request, res: Response, next: NextFunction) {
+    handler(req, res).catch(next);
+  };
+}
+
 /** Serves Better Auth's native routes under `/auth/*`, which Better Auth rate limits itself. */
 export function betterAuthRouter(auth: GhostAuth): Router {
   const router: Router = express.Router('admin api better auth');
-  router.all('/auth/*', setClientIPHeader, readBody(BODY_SIZE_LIMIT), toNodeHandler(auth));
+  router.all(
+    '/auth/*',
+    setClientIPHeader,
+    setForwardedProto,
+    readBody(BODY_SIZE_LIMIT),
+    handle(auth),
+  );
   return router;
 }
