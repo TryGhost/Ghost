@@ -185,7 +185,7 @@ jobs:
         with:
           ref: ${{ matrix.target.sha }}
           persist-credentials: false
-          # The deploy stage packs content/themes/casper|source (submodules).
+          # The deploy stage packs the theme submodules under content/themes.
           submodules: true
 
       - name: Setup Docker Registry Mirrors
@@ -267,7 +267,7 @@ jobs:
           fi
 
           curl -fsS -o /dev/null http://127.0.0.1:2368/ghost/
-          docker exec ghost test -d /home/ghost/content/themes/casper
+          docker exec ghost test -d /home/ghost/content/themes/source
           uid=$(docker exec ghost awk '/^Uid:/ { print $2 }' /proc/1/status)
           if [ "$uid" != "1000" ]; then
             echo "::error::Ghost is running as uid ${uid}, expected 1000"
