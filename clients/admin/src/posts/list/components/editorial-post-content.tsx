@@ -51,12 +51,18 @@ export function EditorialPostContent({
       <Grid
         align="center"
         className={cn(
-          'cursor-pointer gap-x-4 gap-y-3 p-2 sm:p-4 @[660px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
-          '@[660px]:[--date:120px] @[660px]:[--photo:72px] @[660px]:[--stats:248px]',
-          '@[840px]:[--photo:84px] @[840px]:[--stats:296px]',
+          // The list caps at 1200px. Scale each pixel of growth from 0 to 1
+          // across 1120–2560px viewports, independently of the column breakpoints.
+          '[--post-step:clamp(0px,(100vw_-_1120px)/1440,1px)]',
+          '[--photo-height:calc(48px_+_36*var(--post-step))] [--photo-width:calc(72px_+_12*var(--post-step))]',
+          // Give wrapped titles the space around the image before growing the row.
+          'min-h-[calc(68px_+_48*var(--post-step))] cursor-pointer gap-x-4 gap-y-3 p-2 sm:px-4 @[560px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
+          post.feature_image && '@max-[560px]:grid-cols-[minmax(0,1fr)_var(--photo-width)]',
+          '@[560px]:grid-cols-[minmax(0,1fr)_auto_var(--photo-width)]',
+          '@[660px]:[--date:120px] @[660px]:[--stats:248px]',
+          '@[840px]:[--stats:296px]',
           '@[1020px]:[--date:128px] @[1020px]:[--stats:348px] @[1140px]:[--date:144px]',
-          '@[660px]:grid-cols-[var(--date)_minmax(0,1fr)_var(--stats)_var(--photo)] @[660px]:grid-rows-[minmax(var(--photo),auto)]',
-          post.feature_image && '@max-[660px]:grid-cols-[minmax(0,1fr)_68px]',
+          '@[660px]:grid-cols-[var(--date)_minmax(0,1fr)_var(--stats)_var(--photo-width)]',
         )}
         gap="none"
       >
@@ -84,7 +90,10 @@ export function EditorialPostContent({
             <PostListDate post={post} timezone={timezone} />
           </Inline>
           <Stack
-            className={cn('min-w-0 gap-1.5 @[660px]:gap-[5px]', !live && '@[660px]:col-span-2')}
+            className={cn(
+              'min-w-0 gap-[calc(6px_-_var(--post-step))] @max-[660px]:col-start-1',
+              !live && '@[660px]:col-span-2',
+            )}
             gap="none"
           >
             <Inline align="baseline" gap="sm">
@@ -95,7 +104,7 @@ export function EditorialPostContent({
                   data-testid="post-featured"
                 />
               )}
-              <h3 className="min-w-0 text-[17px] leading-[1.3] font-medium tracking-[-0.025em] text-pretty [overflow-wrap:anywhere] @[620px]:text-[18px]">
+              <h3 className="min-w-0 text-[length:calc(1.6rem_+_2*var(--post-step))] leading-[1.3] font-medium tracking-[-0.025em] text-pretty [overflow-wrap:anywhere]">
                 {title}
               </h3>
               {presence}
@@ -134,7 +143,7 @@ export function EditorialPostContent({
             )}
           </Stack>
           {live && (
-            <div className="min-w-0 empty:hidden @max-[660px]:col-span-full @[660px]:-my-2 @[660px]:mr-2 @[840px]:mr-3 @[1020px]:mr-4">
+            <div className="min-w-0 empty:hidden @max-[560px]:col-span-full @[560px]:@max-[660px]:col-start-2 @[560px]:@max-[660px]:row-[1/3] @[560px]:@max-[660px]:w-[248px] @[660px]:-my-2 @[660px]:mr-2 @[840px]:mr-3 @[1020px]:mr-4">
               {metrics}
             </div>
           )}
@@ -142,7 +151,7 @@ export function EditorialPostContent({
         {post.feature_image && (
           <img
             alt=""
-            className="col-start-2 row-start-1 size-[68px] rounded-[2px] bg-muted object-cover @max-[660px]:row-[1/3] @[660px]:col-start-4 @[660px]:size-[var(--photo)]"
+            className="col-start-2 row-start-1 h-(--photo-height) w-(--photo-width) rounded-[2px] bg-muted object-cover @max-[660px]:row-[1/3] @[560px]:col-start-3 @[660px]:col-start-4"
             loading="lazy"
             src={post.feature_image}
           />

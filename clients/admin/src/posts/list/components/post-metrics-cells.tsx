@@ -166,7 +166,7 @@ export function PostMetricsCells({
                   <span className="max-w-full truncate text-[14px] leading-[22px] font-normal tracking-[-0.015em] text-foreground tabular-nums">
                     {metricValue(column, post, visitorCounts, memberCounts)}
                   </span>
-                  <span className="text-[12px] leading-4 text-muted-foreground transition-colors group-hover/stats:text-foreground group-focus-visible/stats:text-foreground @[660px]:@max-[840px]:text-[11px]">
+                  <span className="text-[12px] leading-4 text-muted-foreground transition-colors group-hover/stats:text-foreground group-focus-visible/stats:text-foreground @[560px]:@max-[840px]:text-[11px]">
                     {column.label}
                   </span>
                 </Stack>
