@@ -5,6 +5,7 @@ import CloseButton from '../common/close-button';
 import SignupGiftPromotion from '../common/signup-gift-promotion';
 import SiteTitleBackButton from '../common/site-title-back-button';
 import NewsletterSelectionPage from './newsletter-selection-page';
+import type { NewsletterStepData } from './newsletter-selection-page';
 import ProductsSection from '../common/products-section';
 import InputForm from '../common/input-form';
 import { validateInputForm } from '../../utils/form';
@@ -26,6 +27,9 @@ import InvitationIcon from '../../images/icons/invitation.svg?react';
 import { interceptAnchorClicks } from '../../utils/links';
 import { sanitizeHtml } from '../../utils/sanitize-html';
 import { t } from '../../utils/i18n';
+import type { ChooseSignupHandler, PriceErrors } from '../common/products-section';
+import type { InputFieldProps } from '../common/input-field';
+import type { SitePrice } from '../../types/site';
 
 export const SignupPageStyles = `
 .gh-portal-back-sitetitle {
@@ -396,10 +400,41 @@ html[dir=rtl] .gh-portal-signup-terms .checkbox:before {
 }
 `;
 
-class SignupPage extends React.Component {
-  static contextType = AppContext;
+type SignupFormErrors = {
+  name?: string | null | undefined;
+  email?: string | null | undefined;
+  phonenumber?: string | null | undefined;
+  checkbox?: string | boolean | null | undefined;
+};
 
-  constructor(props) {
+type SignupField = Omit<InputFieldProps, 'value'> & {
+  value?: string | undefined;
+  required: boolean;
+  type: string;
+};
+
+type SignupPageState = {
+  name: string;
+  email: string;
+  plan: string;
+  termsCheckboxChecked: boolean;
+  phonenumber?: string | undefined;
+  token?: string | null | undefined;
+  errors?: SignupFormErrors | undefined;
+} & (
+  | { showNewsletterSelection: false; pageData?: NewsletterStepData | undefined }
+  | { showNewsletterSelection: true; pageData: NewsletterStepData }
+);
+
+type SignupPageProps = Record<string, never>;
+
+class SignupPage extends React.Component<SignupPageProps, SignupPageState> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare termsRef: React.RefObject<HTMLDivElement>;
+  declare timeoutId: ReturnType<typeof setTimeout>;
+
+  constructor(props: SignupPageProps) {
     super(props);
     this.state = {
       name: '',
@@ -409,10 +444,10 @@ class SignupPage extends React.Component {
       termsCheckboxChecked: false,
     };
 
-    this.termsRef = React.createRef();
+    this.termsRef = React.createRef<HTMLDivElement>();
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const { member } = this.context;
     if (member) {
       this.context.doAction('switchPage', {
@@ -424,7 +459,7 @@ class SignupPage extends React.Component {
     this.handleSelectedPlan();
   }
 
-  componentDidUpdate() {
+  override componentDidUpdate() {
     this.handleSelectedPlan();
   }
 
@@ -440,11 +475,11 @@ class SignupPage extends React.Component {
     }
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     clearTimeout(this.timeoutId);
   }
 
-  getFormErrors(state) {
+  getFormErrors(state: SignupPageState): SignupFormErrors {
     const checkboxRequired =
       this.context.site.portal_signup_checkbox_required &&
       this.context.site.portal_signup_terms_html;
@@ -496,28 +531,40 @@ class SignupPage extends React.Component {
     );
   }
 
-  handleSignup(e) {
+  handleSignup(e: React.SyntheticEvent) {
     e.preventDefault();
     this.doSignup();
   }
 
-  handleChooseSignup(e, plan) {
+  handleChooseSignup(e: Parameters<ChooseSignupHandler>[0], plan: string) {
     e.preventDefault();
     this.setState({ plan }, () => {
       this.doSignup();
     });
   }
 
-  handleInputChange(e, field) {
-    const fieldName = field.name;
+  handleInputChange(
+    e: Parameters<React.ComponentProps<typeof InputForm>['onChange']>[0],
+    field: Parameters<React.ComponentProps<typeof InputForm>['onChange']>[1],
+  ) {
     const value = e.target.value;
-    this.setState({
-      [fieldName]: value,
-    });
+    switch (field.name) {
+      case 'name':
+        this.setState({ name: value });
+        break;
+      case 'email':
+        this.setState({ email: value });
+        break;
+      case 'phonenumber':
+        this.setState({ phonenumber: value });
+        break;
+    }
   }
 
-  handleSelectPlan = (e, priceId) => {
-    e && e.preventDefault();
+  handleSelectPlan = (e: Event | null, priceId: string) => {
+    if (e) {
+      e.preventDefault();
+    }
     // Hack: React checkbox gets out of sync with dom state with instant update
     this.timeoutId = setTimeout(() => {
       this.setState(() => {
@@ -528,14 +575,14 @@ class SignupPage extends React.Component {
     }, 5);
   };
 
-  onKeyDown(e) {
+  onKeyDown(e: Parameters<NonNullable<InputFieldProps['onKeyDown']>>[0]) {
     // Handles submit on Enter press
     if (e.keyCode === 13) {
       this.handleSignup(e);
     }
   }
 
-  getSelectedPriceId(prices = [], selectedPriceId) {
+  getSelectedPriceId(prices: SitePrice[] = [], selectedPriceId: string) {
     if (!prices || prices.length === 0 || selectedPriceId === 'free') {
       return 'free';
     }
@@ -543,20 +590,27 @@ class SignupPage extends React.Component {
       return p.id === selectedPriceId;
     });
 
-    if (!hasSelectedPlan) {
-      return prices[0].id || 'free';
+    const firstPrice = prices[0];
+    if (!hasSelectedPlan && firstPrice) {
+      return firstPrice.id || 'free';
     }
 
     return selectedPriceId;
   }
 
-  getInputFields({ state, fieldNames }) {
+  getInputFields({
+    state,
+    fieldNames,
+  }: {
+    state: SignupPageState;
+    fieldNames?: string[] | undefined;
+  }): SignupField[] {
     const {
       site: { portal_name: portalName },
     } = this.context;
 
     const errors = state.errors || {};
-    const fields = [
+    const fields: SignupField[] = [
       {
         type: 'email',
         value: state.email,
@@ -594,7 +648,10 @@ class SignupPage extends React.Component {
         errorMessage: errors.name || '',
       });
     }
-    fields[0].autoFocus = true;
+    const firstField = fields[0];
+    if (firstField) {
+      firstField.autoFocus = true;
+    }
     if (fieldNames && fieldNames.length > 0) {
       return fields.filter((f) => {
         return fieldNames.includes(f.name);
@@ -610,7 +667,7 @@ class SignupPage extends React.Component {
       return null;
     }
 
-    const handleCheckboxChange = (e) => {
+    const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       this.setState({
         termsCheckboxChecked: e.target.checked,
       });
@@ -618,17 +675,17 @@ class SignupPage extends React.Component {
 
     const termsText = (
       <div
+        dangerouslySetInnerHTML={{ __html: sanitizeHtml(site.portal_signup_terms_html ?? '') }}
         className="gh-portal-signup-terms-content"
-        dangerouslySetInnerHTML={{ __html: sanitizeHtml(site.portal_signup_terms_html) }}
       ></div>
     );
 
     const signupTerms = site.portal_signup_checkbox_required ? (
       <label>
         <input
-          type="checkbox"
           checked={!!this.state.termsCheckboxChecked}
           required={true}
+          type="checkbox"
           onChange={handleCheckboxChange}
         />
         <span className="checkbox"></span>
@@ -643,7 +700,7 @@ class SignupPage extends React.Component {
     const className = `gh-portal-signup-terms ${errorClassName}`;
 
     return (
-      <div className={className} onClick={interceptAnchorClicks} ref={this.termsRef}>
+      <div ref={this.termsRef} className={className} onClick={interceptAnchorClicks}>
         {signupTerms}
       </div>
     );
@@ -677,13 +734,13 @@ class SignupPage extends React.Component {
     const disabled = action === 'signup:running' ? true : false;
     return (
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={(e) => this.handleSignup(e)}
-        disabled={disabled}
         brandColor={brandColor}
-        label={label}
+        disabled={disabled}
         isRunning={isRunning}
+        label={label}
+        style={{ width: '100%' }}
         tabIndex={3}
+        onClick={(e) => this.handleSignup(e)}
       />
     );
   }
@@ -692,7 +749,7 @@ class SignupPage extends React.Component {
     const { site, pageQuery } = this.context;
     const products = getSiteProducts({ site, pageQuery });
     const errors = this.state.errors || {};
-    const priceErrors = {};
+    const priceErrors: PriceErrors = {};
 
     // If we have at least one error, set an error message for the current selected plan
     if (Object.keys(errors).length > 0 && this.state.plan) {
@@ -702,10 +759,10 @@ class SignupPage extends React.Component {
     return (
       <>
         <ProductsSection
+          errors={priceErrors}
           handleChooseSignup={(...args) => this.handleChooseSignup(...args)}
           products={products}
           onPlanSelect={this.handleSelectPlan}
-          errors={priceErrors}
         />
       </>
     );
@@ -729,7 +786,7 @@ class SignupPage extends React.Component {
     return null;
   }
 
-  renderLoginMessage({ showGiftPromotion = true } = {}) {
+  renderLoginMessage({ showGiftPromotion = true }: { showGiftPromotion?: boolean } = {}) {
     const { brandColor, doAction } = this.context;
 
     return (
@@ -739,10 +796,11 @@ class SignupPage extends React.Component {
           <div className="gh-portal-signup-message-row">
             <div>{t('Already a member?')}</div>
             <button
+              className="gh-portal-btn gh-portal-btn-link"
               data-test-button="signin-switch"
               data-testid="signin-switch"
-              className="gh-portal-btn gh-portal-btn-link"
               style={{ color: brandColor }}
+              type="button"
               onClick={() => doAction('switchPage', { page: 'signin' })}
             >
               <span>{t('Sign in')}</span>
@@ -759,11 +817,12 @@ class SignupPage extends React.Component {
   renderForm() {
     const fields = this.getInputFields({ state: this.state });
     const { site, pageQuery } = this.context;
+    const { state } = this;
 
-    if (this.state.showNewsletterSelection) {
+    if (state.showNewsletterSelection) {
       return (
         <NewsletterSelectionPage
-          pageData={this.state.pageData}
+          pageData={state.pageData}
           onBack={() => {
             this.setState({
               showNewsletterSelection: false,
@@ -890,7 +949,7 @@ class SignupPage extends React.Component {
     const siteIcon = site.icon;
 
     if (siteIcon) {
-      return <img className="gh-portal-signup-logo" src={siteIcon} alt={site.title} />;
+      return <img alt={site.title} className="gh-portal-signup-logo" src={siteIcon} />;
     }
 
     if (
@@ -924,10 +983,12 @@ class SignupPage extends React.Component {
     let sectionClass = '';
     let footerClass = '';
 
+    const firstPlan = plansData[0];
+
     if (plansData.length <= 1 || isInviteOnly({ site })) {
       if (
-        (plansData.length === 1 && plansData[0].type === 'free') ||
-        isInviteOnly({ site, pageQuery })
+        (plansData.length === 1 && firstPlan && firstPlan.type === 'free') ||
+        isInviteOnly({ site })
       ) {
         sectionClass = freeHasBenefitsOrDescription({ site }) ? 'singleplan' : 'noplan';
         if (fields.length === 1) {
@@ -945,7 +1006,7 @@ class SignupPage extends React.Component {
     return { sectionClass, footerClass };
   }
 
-  render() {
+  override render() {
     const { sectionClass } = this.getClassNames();
     return (
       <>

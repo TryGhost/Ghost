@@ -19,6 +19,7 @@ export type PortalContext = {
   actionErrorMessage?: string | null;
   lastPage?: string | null;
   brandColor: string;
+  pageQuery?: string | undefined;
   pageData?: PageData | null | undefined;
   doAction: (action: string, data?: unknown) => ReturnType<DoAction>;
   dir?: string;

@@ -6,8 +6,10 @@ import {
 } from '../../../../src/utils/fixtures-generator';
 import { render, fireEvent, getByTestId, queryByTestId } from '../../../utils/test-utils';
 import SignupPage from '../../../../src/components/pages/signup-page';
+import type { ContextOverrides } from '../../../utils/test-utils';
+import type { MembersSignupAccess } from '../../../../src/types/site';
 
-const setup = (overrides) => {
+const setup = (overrides?: ContextOverrides) => {
   const { mockDoActionFn, ...utils } = render(<SignupPage />, {
     overrideContext: {
       member: null,
@@ -15,12 +17,12 @@ const setup = (overrides) => {
     },
   });
 
-  let emailInput;
-  let nameInput;
-  let submitButton;
-  let chooseButton;
-  let signinButton;
-  let freeTrialMessage;
+  let emailInput: HTMLElement | undefined;
+  let nameInput: HTMLElement | undefined;
+  let submitButton: HTMLElement | null | undefined;
+  let chooseButton: HTMLElement[] | undefined;
+  let signinButton: HTMLElement | null | undefined;
+  let freeTrialMessage: HTMLElement | null | undefined;
 
   try {
     emailInput = utils.getByLabelText(/email/i);
@@ -92,12 +94,12 @@ describe('SignupPage', () => {
     const emailVal = 'jsmith@example.com';
     const planVal = 'free';
 
-    fireEvent.change(nameInput, { target: { value: nameVal } });
-    fireEvent.change(emailInput, { target: { value: emailVal } });
+    fireEvent.change(nameInput!, { target: { value: nameVal } });
+    fireEvent.change(emailInput!, { target: { value: emailVal } });
     expect(nameInput).toHaveValue(nameVal);
     expect(emailInput).toHaveValue(emailVal);
 
-    fireEvent.click(chooseButton[0]);
+    fireEvent.click(chooseButton![0]!);
     expect(mockDoActionFn).toHaveBeenCalledWith('signup', {
       email: emailVal,
       name: nameVal,
@@ -108,7 +110,7 @@ describe('SignupPage', () => {
   test('can call swithPage for signin', () => {
     const { signinButton, mockDoActionFn } = setup();
 
-    fireEvent.click(signinButton);
+    fireEvent.click(signinButton!);
     expect(mockDoActionFn).toHaveBeenCalledWith('switchPage', { page: 'signin' });
   });
 
@@ -128,7 +130,7 @@ describe('SignupPage', () => {
     });
   });
 
-  test.each([
+  test.each<{ label: string; membersSignupAccess: MembersSignupAccess; pageQuery?: string }>([
     {
       label: 'the site is invite-only',
       membersSignupAccess: 'invite',
@@ -202,8 +204,8 @@ describe('SignupPage', () => {
 
     const termsContent = container.querySelector('.gh-portal-signup-terms-content');
     expect(termsContent).toBeInTheDocument();
-    expect(termsContent.innerHTML).toBe('');
-    expect(termsContent.querySelector('img')).toBeNull();
+    expect(termsContent!.innerHTML).toBe('');
+    expect(termsContent!.querySelector('img')).toBeNull();
   });
 
   describe('when members are disabled', () => {
