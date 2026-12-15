@@ -23,6 +23,7 @@ import {
 import {
   type ActiveAppSession,
   type AppInstallation,
+  type AppInstallationsResponseType,
   type AppSession,
   type ApprovalPreview,
   isActiveAppSession,
@@ -277,10 +278,7 @@ const AppFrame: React.FC<{
   const { installation } = session;
   // What the page shows around the app. The frame stays pinned to the session's installation.
   const shown = useSessionEnd(session, onEnded);
-  const { refetch: readInstallations } = useBrowseAppInstallations({
-    enabled: false,
-    defaultErrorHandler: false,
-  });
+  const fetchApi = useFetchApi();
   // Owned by this session, like the frame's session below, and renewed in place, so a new token
   // never reloads the frame.
   const [tokenHolder] = useState(() =>
@@ -356,19 +354,27 @@ const AppFrame: React.FC<{
         ghostVersion,
         token: tokenHolder,
       }),
-      listInstalledApps: async () => {
-        const result = await readInstallations({ cancelRefetch: false });
-        if (!result.isSuccess) {
+      readSessionApps: async (signal) => {
+        // A grant can change in another tab. A cached or already pending sidebar request
+        // can predate the change, so start a fresh read for this call.
+        let result: AppInstallationsResponseType;
+        try {
+          result = await fetchApi<AppInstallationsResponseType>(apiUrl('/apps/installations/'), {
+            signal,
+          });
+        } catch {
           throw new BridgeError('network_error', 'Couldn’t load installed apps');
         }
-        const installations = result.data.app_installations;
-        // A grant can change in another tab. Check the caller in the same fresh read before
-        // returning any data, even if this session hasn't heard about the change yet.
+        if (signal.aborted) {
+          throw sessionEnded();
+        }
+        const installations = result.app_installations;
         const caller = installations.find((item) => item.id === id);
         if (
           caller?.status !== 'active' ||
           caller.session_revision !== installation.session_revision
         ) {
+          onEnded();
           throw sessionEnded();
         }
         return installations.flatMap(({ app_id: appId, status }) =>

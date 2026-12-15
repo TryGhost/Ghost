@@ -650,6 +650,22 @@ describe('open', () => {
     expect(host.open).not.toHaveBeenCalled();
   });
 
+  it('can request a review when only the install place is supported', async () => {
+    const host = hostExports();
+    frame();
+    admin = new FakeAdmin(host, ['open.install']);
+    const connecting = sdk.connect();
+    admin.connect();
+    await admin.start(startContext());
+    const ghost = await connecting;
+    const review = { install: { manifest_url: 'https://example.org/app' } };
+    await ghost.open(review);
+    expect(host.open).toHaveBeenCalledWith(review);
+    await expect(ghost.open({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+  });
+
   it('reads installed apps and asks Admin to open one by its manifest ID', async () => {
     const host = hostExports();
     const apps = [{ app_id: 'org.ghost.logbook', status: 'active' }] as const;

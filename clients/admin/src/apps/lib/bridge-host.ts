@@ -33,7 +33,8 @@ export interface AppFrameHandlers {
   pathChanged(path: string, move: PathMove): string;
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
-  listInstalledApps: HostExports['listInstalledApps'];
+  /** Checks the current session on a fresh read. Only the list grant exposes the result. */
+  readSessionApps(signal: AbortSignal): ReturnType<HostExports['listInstalledApps']>;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -191,10 +192,16 @@ export function bindAppFrame({
           parseFromFrame(PathMoveSchema, move),
         ),
       ),
-      open: guarded((place: unknown) => {
+      open: guarded(async (place: unknown) => {
         const destination = parseFromFrame(PlaceSchema, place);
-        if ('install' in destination && !scopes.includes('app:request_install')) {
-          throw new BridgeError('blocked', 'Install review requires app:request_install');
+        if ('install' in destination) {
+          if (!scopes.includes('app:request_install')) {
+            throw new BridgeError('blocked', 'Install review requires app:request_install');
+          }
+          await handlers.readSessionApps(ended);
+          if (ended.aborted) {
+            throw sessionEnded();
+          }
         }
         if (!handlers.open(destination)) {
           throw new BridgeError('rejected', 'The publisher is on their way elsewhere in Admin');
@@ -204,7 +211,7 @@ export function bindAppFrame({
         if (!scopes.includes('app:list_installed')) {
           throw new BridgeError('blocked', 'Listing apps requires app:list_installed');
         }
-        return handlers.listInstalledApps();
+        return handlers.readSessionApps(ended);
       }),
       overlayShown: guarded((options: unknown) => {
         if (!handlers.overlayShown(parseFromFrame(OverlayOptionsSchema, options))) {

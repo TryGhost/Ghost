@@ -1786,7 +1786,9 @@ describe('Managing apps', () => {
 
     it('opens the native review with the whole URL and leaves approval to the publisher', async () => {
       const url = 'https://other.example.com/ghost-app.json?channel=test&version=2';
-      await fakeAppPage(installation({ manifest: manifest({ scopes: ['app:request_install'] }) }));
+      const caller = installation({ manifest: manifest({ scopes: ['app:request_install'] }) });
+      fakeInstallations([caller]);
+      await fakeAppPage(caller);
       const preview = fakeAdminEndpoint('POST', '/apps/installations/preview/', () => ({
         app_installation_previews: [
           {
@@ -1815,7 +1817,7 @@ describe('Managing apps', () => {
     it('lists only current IDs and statuses and checks the caller’s grant on every read', async () => {
       const caller = installation({ manifest: manifest({ scopes: ['app:list_installed'] }) });
       const installed = fakeInstallations([caller]);
-      await fakeAppPage(caller, { kind: 'raw' });
+      const { sessionsApi } = await fakeAppPage(caller, { kind: 'raw' });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
       expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
@@ -1829,10 +1831,31 @@ describe('Managing apps', () => {
         { app_id: caller.app_id, status: 'active' },
         { app_id: 'org.ghost.logbook', status: 'suspended' },
       ]);
-      installed.set([{ ...caller, session_revision: 1 }]);
-      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(
-        /^session_ended:/,
+      const changed = installation({ session_revision: 1 });
+      installed.set([changed]);
+      sessionsApi.set(changed);
+      void callHostRaw(APP_ORIGIN, 'listInstalledApps').catch(() => {});
+      await expect.poll(() => sessionsApi.requests.length).toBe(2);
+      await expect.element(appsScreen.frame()).toBeVisible();
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(/^blocked:/);
+    });
+
+    it('restarts the caller instead of opening a review after its grant changed in another tab', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:request_install'] }) });
+      const installed = fakeInstallations([caller]);
+      const { sessionsApi } = await fakeAppPage(caller);
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      const changed = installation({ session_revision: 1 });
+      installed.set([changed]);
+      sessionsApi.set(changed);
+      void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } }).catch(
+        () => {},
       );
+      await expect.poll(() => sessionsApi.requests.length).toBe(2);
+      expect(currentRoute()).toBe(APP_ROUTE);
+      await expect.element(appsScreen.frame()).toBeVisible();
     });
 
     it('opens a suspended app by ID without discovery permission and rechecks its session', async () => {
