@@ -1,5 +1,6 @@
 import AutomationsList from './automations-list';
 import React from 'react';
+import { TooltipProvider } from '@tryghost/shade/components';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -42,7 +43,12 @@ const automations = [
   },
 ];
 
-const renderWithRouter = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
+const renderWithRouter = (ui: React.ReactElement) =>
+  render(
+    <MemoryRouter>
+      <TooltipProvider>{ui}</TooltipProvider>
+    </MemoryRouter>,
+  );
 
 const AutomationEditorRoute = () => {
   const { id } = useParams();
@@ -139,6 +145,34 @@ describe('AutomationsList', () => {
     expect(screen.getByText('1,432')).toBeInTheDocument();
     expect(screen.getByText('118')).toBeInTheDocument();
     expect(screen.getByText('Jul 21')).toHaveAttribute('datetime', '2026-07-21T07:12:00.000Z');
+  });
+
+  it('uses the publication calendar for last starts in the Admin 7 list', () => {
+    // At 07:12 UTC on August 4 it is just past midnight in Los Angeles.
+    const withStart = (date: string) => ({
+      ...automations[0],
+      id: date,
+      stats: { ...automations[0].stats, last_run_created_at: date },
+    });
+    renderWithRouter(
+      <AutomationsList
+        automations={[
+          withStart('2026-08-04T07:07:00.000Z'),
+          withStart('2026-08-04T06:59:00.000Z'),
+          automations[0],
+          automations[1],
+        ]}
+        automationsToShow="non-archived"
+        canManage={false}
+        timezone="America/Los_Angeles"
+        admin7Design
+      />,
+    );
+
+    expect(screen.getByText('5 minutes ago')).toBeInTheDocument();
+    expect(screen.getByText('Yesterday')).toHaveAttribute('datetime', '2026-08-04T06:59:00.000Z');
+    expect(screen.getByText('21 Jul 2026')).toBeInTheDocument();
+    expect(screen.getByText('Never')).toBeInTheDocument();
   });
 
   it('renders Never when an automation has no last entry', () => {

@@ -1,6 +1,8 @@
 import AutomationStatusBadge from './automation-status-badge';
 import AutomationListActions from './automation-list-actions';
 import React from 'react';
+import { useListNow } from '@/shared/list-clock-context';
+import { formatListDate } from '@/shared/list-date';
 import type { AutomationBrowseItem } from '@tryghost/admin-x-framework/api/automations';
 import { Link } from '@tryghost/admin-x-framework';
 import {
@@ -12,27 +14,34 @@ import {
   TableHeader,
   TableRow,
   RowPrimaryAction,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from '@tryghost/shade/components';
 import { Stack, Text } from '@tryghost/shade/primitives';
 import { cn, formatNumber, formatTimestamp } from '@tryghost/shade/utils';
 
 // Widths are scoped to `lg` because below that the stats lay out on the row's
 // grid rather than in table cells, where a fixed width would fight the columns.
+const inlineColumn = 'lg:w-27 lg:max-xl:px-1.5 xl:w-32 2xl:w-36';
 const AUTOMATION_STAT_COLUMNS = [
   {
     key: 'lastEntry',
+    mobileSpan: 'max-lg:col-span-5',
     label: 'Last started',
     widthClassName: 'lg:w-40',
     skeletonWidthClassName: 'w-20',
   },
   {
     key: 'totalEntries',
+    mobileSpan: 'max-lg:col-span-3',
     label: 'Total runs',
     widthClassName: 'lg:w-32',
     skeletonWidthClassName: 'w-10',
   },
   {
     key: 'inProgressEntries',
+    mobileSpan: 'max-lg:col-span-4',
     label: 'In progress',
     widthClassName: 'lg:w-32',
     skeletonWidthClassName: 'w-10',
@@ -57,18 +66,80 @@ const EMPTY_COPY = {
 };
 
 interface AutomationsListProps {
+  admin7Design?: boolean;
+  timezone?: string;
   automations: AutomationBrowseItem[];
   automationsToShow: AutomationsToShow;
   isLoading?: boolean;
   canManage: boolean;
 }
 
-const AutomationsListSkeleton: React.FC = () => {
+function LastStarted({ date, timezone }: { date: string; timezone?: string }) {
+  const now = useListNow();
+  const label = timezone ? formatListDate(date, { timezone, now }) : formatTimestamp(date);
+  return <time dateTime={date}>{label || 'Unknown'}</time>;
+}
+
+function InlineAutomationName({ automation }: { automation: AutomationBrowseItem }) {
+  const [open, setOpen] = React.useState(false);
+  const description = automation.description.trim();
+  const label = (
+    <span className="relative z-10 inline-flex max-w-full items-baseline gap-2.5 align-middle">
+      <span
+        className={cn(
+          'max-w-full shrink-0 truncate text-md font-[550] @max-[180px]:line-clamp-2 @max-[180px]:leading-snug @max-[180px]:wrap-anywhere @max-[180px]:whitespace-normal',
+          description && '@[300px]:max-w-[65%]',
+        )}
+      >
+        {automation.name}
+      </span>
+      {description && (
+        <span className="truncate text-muted-foreground @max-[300px]:hidden">{description}</span>
+      )}
+    </span>
+  );
+
+  return (
+    <div className="@container">
+      <RowPrimaryAction asChild>
+        <Link
+          aria-description={description || undefined}
+          aria-label={automation.name}
+          className="rounded-sm focus-visible:outline-hidden"
+          to={`/automations/${automation.id}`}
+          onBlur={() => setOpen(false)}
+          onFocus={(event) => setOpen(event.currentTarget.matches(':focus-visible'))}
+        >
+          {/* The link stretches over the row. Only the text should trigger a hover preview. */}
+          {description ? (
+            <Tooltip delayDuration={600} open={open} disableHoverableContent onOpenChange={setOpen}>
+              <TooltipTrigger asChild>{label}</TooltipTrigger>
+              <TooltipContent
+                align="start"
+                className="max-w-80 text-sm leading-normal wrap-anywhere whitespace-pre-wrap"
+                sideOffset={8}
+              >
+                {description}
+              </TooltipContent>
+            </Tooltip>
+          ) : (
+            label
+          )}
+        </Link>
+      </RowPrimaryAction>
+    </div>
+  );
+}
+
+const AutomationsListSkeleton: React.FC<{ inline: boolean; canManage: boolean }> = ({
+  inline,
+  canManage,
+}) => {
   return (
     <Table
       aria-busy="true"
       aria-label="Automations"
-      className="flex table-auto flex-col lg:table"
+      className={cn('flex flex-col lg:table', inline ? 'lg:table-fixed' : 'table-auto')}
       data-testid="automations-list-loading"
     >
       <TableBody className="flex flex-col lg:table-row-group">
@@ -76,26 +147,35 @@ const AutomationsListSkeleton: React.FC = () => {
           <TableRow
             key={index}
             aria-hidden="true"
-            className="grid w-full grid-cols-[repeat(3,minmax(0,1fr))_auto] items-center gap-x-4 gap-y-3 py-6 max-lg:shade-row-stacked lg:table-row lg:gap-0 lg:p-0"
+            className={cn(
+              'grid w-full grid-cols-[repeat(3,minmax(0,1fr))_auto] items-center gap-x-4 gap-y-3 py-6 max-lg:shade-row-stacked lg:table-row lg:gap-0 lg:p-0',
+              inline && 'lg:h-14',
+            )}
           >
             <TableCell className="col-span-3 row-start-1 min-w-0 p-0 lg:table-cell lg:p-4">
-              <Skeleton className="mb-1 h-3 w-48 max-w-full " />
-              <Skeleton className="h-3 w-80 max-w-full" />
+              <Skeleton className="h-3 w-48 max-w-full" />
+              {!inline && <Skeleton className="mt-1 h-3 w-80 max-w-full" />}
             </TableCell>
             {AUTOMATION_STAT_COLUMNS.map((column) => (
               <TableCell
                 key={column.key}
                 className={cn(
                   'row-start-2 min-w-0 p-0 lg:table-cell lg:p-4',
-                  column.widthClassName,
+                  inline ? inlineColumn : column.widthClassName,
                 )}
               >
                 <Skeleton className={cn('h-3', column.skeletonWidthClassName)} />
               </TableCell>
             ))}
-            <TableCell className="col-start-4 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-28 lg:p-4 lg:text-left">
+            <TableCell
+              className={cn(
+                'col-start-4 row-start-1 w-auto p-0 text-right lg:table-cell lg:p-4 lg:text-left',
+                inline ? inlineColumn : 'lg:w-28',
+              )}
+            >
               <Skeleton className="ml-auto h-3 w-16 lg:ml-0" />
             </TableCell>
+            {inline && canManage && <TableCell className="hidden w-16 lg:table-cell" />}
           </TableRow>
         ))}
       </TableBody>
@@ -104,13 +184,15 @@ const AutomationsListSkeleton: React.FC = () => {
 };
 
 const AutomationsList: React.FC<AutomationsListProps> = ({
+  admin7Design = false,
+  timezone = 'Etc/UTC',
   automations,
   automationsToShow,
   isLoading = false,
   canManage,
 }) => {
   if (isLoading) {
-    return <AutomationsListSkeleton />;
+    return <AutomationsListSkeleton canManage={canManage} inline={admin7Design} />;
   }
 
   const filteredAutomations = automations.filter((automation) => {
@@ -144,7 +226,11 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
   return (
     <Table
       aria-label="Automations"
-      className={cn('flex table-auto flex-col lg:table', !showRunAnalytics && 'border-t')}
+      className={cn(
+        'flex flex-col lg:table',
+        admin7Design && showRunAnalytics ? 'lg:table-fixed' : 'table-auto',
+        !showRunAnalytics && 'border-t',
+      )}
       data-testid="automations-list"
     >
       {showRunAnalytics && (
@@ -156,13 +242,13 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             {AUTOMATION_STAT_COLUMNS.map((column) => (
               <TableHead
                 key={column.key}
-                className={cn('lg:px-4', column.widthClassName)}
+                className={cn('lg:px-4', admin7Design ? inlineColumn : column.widthClassName)}
                 scope="col"
               >
                 {column.label}
               </TableHead>
             ))}
-            <TableHead className="w-28 lg:px-4" scope="col">
+            <TableHead className={cn('lg:px-4', admin7Design ? inlineColumn : 'w-28')} scope="col">
               Status
             </TableHead>
             {canManage && (
@@ -182,7 +268,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
           const statCells = {
             lastEntry: {
               content: lastEntry ? (
-                <time dateTime={lastEntry}>{formatTimestamp(lastEntry)}</time>
+                <LastStarted date={lastEntry} timezone={admin7Design ? timezone : undefined} />
               ) : (
                 'Never'
               ),
@@ -206,23 +292,34 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
                 canManage
                   ? 'grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]'
                   : 'grid-cols-[repeat(3,minmax(0,1fr))_auto]',
+                admin7Design &&
+                  'max-lg:grid-cols-12 max-lg:gap-x-0 max-lg:py-4 lg:h-14 lg:[&>*]:py-2',
               )}
               data-testid="automation-list-row"
             >
               <TableHead
-                className="static col-span-3 row-start-1 h-auto min-w-0 p-0 text-left text-base font-normal tracking-normal text-foreground lg:table-cell lg:max-w-0 lg:p-4"
+                className={cn(
+                  'static col-span-3 row-start-1 h-auto min-w-0 p-0 text-left text-base font-normal tracking-normal text-foreground lg:table-cell lg:max-w-0 lg:p-4',
+                  admin7Design && (canManage ? 'max-lg:col-span-7' : 'max-lg:col-span-9'),
+                )}
                 scope="row"
               >
-                <RowPrimaryAction asChild>
-                  <Link
-                    className="rounded-sm focus-visible:outline-hidden"
-                    to={`/automations/${automation.id}`}
-                  >
-                    <span className="block text-md font-semibold">{automation.name}</span>
-                  </Link>
-                </RowPrimaryAction>
-                {description && (
-                  <span className="block truncate text-muted-foreground">{description}</span>
+                {admin7Design ? (
+                  <InlineAutomationName automation={automation} />
+                ) : (
+                  <>
+                    <RowPrimaryAction asChild>
+                      <Link
+                        className="rounded-sm focus-visible:outline-hidden"
+                        to={`/automations/${automation.id}`}
+                      >
+                        <span className="block text-md font-semibold">{automation.name}</span>
+                      </Link>
+                    </RowPrimaryAction>
+                    {description && (
+                      <span className="block truncate text-muted-foreground">{description}</span>
+                    )}
+                  </>
                 )}
               </TableHead>
               {showRunAnalytics &&
@@ -234,7 +331,9 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
                       key={column.key}
                       className={cn(
                         'row-start-2 flex min-w-0 flex-col p-0 lg:table-cell lg:p-4',
-                        column.widthClassName,
+                        admin7Design
+                          ? ['tabular-nums', inlineColumn, column.mobileSpan]
+                          : column.widthClassName,
                         cell.isEmpty && 'text-muted-foreground',
                       )}
                     >
@@ -251,12 +350,20 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
                 className={cn(
                   'col-start-4 row-start-1 w-auto p-0 text-right lg:table-cell lg:p-4',
                   showRunAnalytics ? 'lg:w-28 lg:text-left' : 'lg:w-32',
+                  admin7Design && 'max-lg:col-span-3',
+                  admin7Design && showRunAnalytics && inlineColumn,
+                  admin7Design && (canManage ? 'max-lg:col-start-8' : 'max-lg:col-start-10'),
                 )}
               >
-                <AutomationStatusBadge status={automation.status} />
+                <AutomationStatusBadge plain={admin7Design} status={automation.status} />
               </TableCell>
               {canManage && (
-                <TableCell className="col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4">
+                <TableCell
+                  className={cn(
+                    'col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4',
+                    admin7Design && 'max-lg:col-span-2 max-lg:col-start-11',
+                  )}
+                >
                   <AutomationListActions automation={automation} />
                 </TableCell>
               )}

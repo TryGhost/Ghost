@@ -241,6 +241,13 @@ The row keeps its editor or live-post destination. Staff with analytics access
 can open the post's analytics from the figures. Pages and the flag-off Posts
 list keep the existing row layout and separate action button.
 
+With `admin7Design` on, Automations shows descriptions inline when space
+allows. Hovering the name or description or focusing the link reveals the
+full description. Run statistics and status share equal column widths on
+desktop. Narrow screens group the statistics below the name. Last started
+follows the same publication calendar as Posts and Members. The flag-off
+layout keeps its stacked descriptions, status badges and original help cards.
+
 With `admin7Design` on, Comments separates the desktop analytics rail from
 the list with a vertical divider. Horizontal rules separate the chart,
 Top posts and Top commenters. The analytics sheet on narrower screens and

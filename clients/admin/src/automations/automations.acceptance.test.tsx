@@ -62,22 +62,61 @@ describe('Automations list', () => {
     await expect(automationsScreen.rows()).toHaveCount(1);
   });
 
-  it('hides run analytics when the backend does not return stats', async () => {
+  it('previews the full description on the Admin 7 name and dismisses it over the stats', async () => {
+    await page.viewport(1440, 900);
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    const name = 'Welcome series';
+    const description =
+      'Send new members a selection of our most popular posts during their first week.';
     fakeAutomations([
       automation({
-        name: 'Free member welcome flow',
-        slug: 'member-welcome-email-free',
-        status: 'active',
-        stats: undefined,
+        name,
+        description,
+        stats: { last_run_created_at: null, total_run_count: 21, in_progress_run_count: 3 },
       }),
     ]);
-    await renderAdminApp('/automations', AUTOMATIONS_ENABLED);
+    await renderAdminApp('/automations', { labs: { automations: true, admin7Design: true } });
 
-    await expect.element(automationsScreen.link('Free member welcome flow')).toBeVisible();
-    await expect.element(automationsScreen.columnHeader('Last started')).not.toBeInTheDocument();
-    await expect.element(automationsScreen.columnHeader('Total runs')).not.toBeInTheDocument();
-    await expect.element(automationsScreen.columnHeader('In progress')).not.toBeInTheDocument();
+    const link = automationsScreen.link(name);
+    const tooltip = page.getByRole('tooltip');
+    await link.getByText(name).hover();
+    await expect.element(tooltip).toMatchTextContent(description);
+    await link.getByText(description).hover();
+    await expect.element(tooltip).toMatchTextContent(description);
+    await automationsScreen.rows().getByRole('cell').nth(1).hover({ force: true });
+    await expect.element(tooltip).not.toBeInTheDocument();
+
+    const actions = page.getByRole('button', { name: 'Actions for Welcome series' });
+    (actions.element() as HTMLButtonElement).focus();
+    await userEvent.tab({ shift: true });
+    await expect.element(link).toHaveFocus();
+    await expect.element(tooltip).toMatchTextContent(description);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(tooltip).not.toBeInTheDocument();
   });
+
+  it.each([false, true])(
+    'hides run analytics without backend stats with admin7Design %s',
+    async (admin7Design) => {
+      fakeAdminStats.memberCount();
+      fakeAdminStats.mrr();
+      fakeAutomations([
+        automation({
+          name: 'Free member welcome flow',
+          slug: 'member-welcome-email-free',
+          status: 'active',
+          stats: undefined,
+        }),
+      ]);
+      await renderAdminApp('/automations', { labs: { automations: true, admin7Design } });
+
+      await expect.element(automationsScreen.link('Free member welcome flow')).toBeVisible();
+      await expect.element(automationsScreen.columnHeader('Last started')).not.toBeInTheDocument();
+      await expect.element(automationsScreen.columnHeader('Total runs')).not.toBeInTheDocument();
+      await expect.element(automationsScreen.columnHeader('In progress')).not.toBeInTheDocument();
+    },
+  );
 
   it('filters archived automations', async () => {
     fakeAutomations([
