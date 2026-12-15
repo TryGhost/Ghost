@@ -414,7 +414,7 @@ A refusal because of the staff user's role has no code, as for any staff
 request.
 
 A route that checks permissions itself, or checks none, is closed to apps
-unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which holds one method, `site.read`.
+unless it is on the allowlist in `api/endpoints/utils/permissions.js`, which holds one method, `site.readAdmin`.
 
 **The gate refuses an unlisted route before anything else runs.** Signing in,
 password reset and Better Auth's own routes under `/auth/*` take anyone's
@@ -504,7 +504,7 @@ in the app contracts' `src/bridge/server-gaps.ts`.
   section above describes the gate that refuses every other route.
 - Apps are refused on any method that checks permissions itself, or checks none, unless it
   is on the allowlist in `api/endpoints/utils/permissions.js`. The allowlist holds one
-  method, `site.read`. A unit test lists every such method the Admin API mounts, so adding
+  method, `site.readAdmin`. A unit test lists every such method the Admin API mounts, so adding
   one means deciding whether apps may call it.
 
 **Revocation**
