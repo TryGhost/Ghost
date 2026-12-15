@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict';
-import type { SuppressionReason } from '../../../core/server/lib/email-providers/suppressions';
+import type {
+  SuppressionReason,
+  SuppressionRemoval,
+} from '../../../core/server/lib/email-providers/suppressions';
 import { ADA } from './fixtures';
 import type { ContractTestContext, ProviderHarness } from './index';
 
 const REASONS: ReadonlyArray<SuppressionReason> = ['bounce', 'complaint', 'unsubscribe'];
 
-const removableReason = (harness: ProviderHarness): SuppressionReason => {
+/**
+ * A reason the provider removes, and what a removal that can't reach the provider reports: failed,
+ * or not-permitted from a provider that removes nothing
+ */
+const unreachableRemoval = (
+  harness: ProviderHarness,
+): { reason: SuppressionReason; expected: SuppressionRemoval } => {
   const [reason] = harness.provider.capabilities.removableSuppressions;
-  assert.ok(reason, 'every provider can remove some suppression');
-  return reason;
+  return reason ? { reason, expected: 'failed' } : { reason: 'bounce', expected: 'not-permitted' };
 };
 
 export function describeSuppressionTests({ describe, it, withHarness }: ContractTestContext): void {
@@ -31,11 +39,9 @@ export function describeSuppressionTests({ describe, it, withHarness }: Contract
       'reports a failed removal request without throwing',
       withHarness(async (harness) => {
         harness.failNextSuppressionRequest();
+        const { reason, expected } = unreachableRemoval(harness);
 
-        assert.equal(
-          await harness.provider.suppressions.remove(ADA.email, removableReason(harness)),
-          'failed',
-        );
+        assert.equal(await harness.provider.suppressions.remove(ADA.email, reason), expected);
       }),
     );
 
@@ -43,10 +49,9 @@ export function describeSuppressionTests({ describe, it, withHarness }: Contract
       'reports a removal while unconfigured as failed',
       withHarness(
         async (harness) => {
-          assert.equal(
-            await harness.provider.suppressions.remove(ADA.email, removableReason(harness)),
-            'failed',
-          );
+          const { reason, expected } = unreachableRemoval(harness);
+
+          assert.equal(await harness.provider.suppressions.remove(ADA.email, reason), expected);
         },
         { configured: false },
       ),

@@ -94,7 +94,9 @@ export type MessageBatch = Content & {
 export type MessageRecipient = {
   /**
    * The caller's id for this message, unique in the batch and the same on every retry, such as the
-   * automation run step id. Results are keyed by it, and a provider may use it for idempotency.
+   * automation run step id. Results are keyed by it. A provider gives a key the same message id
+   * every time it is sent, so events from an earlier attempt still find the recipient, and may
+   * use it for idempotency.
    */
   readonly key: string;
   /** Unique in the batch, ignoring case */

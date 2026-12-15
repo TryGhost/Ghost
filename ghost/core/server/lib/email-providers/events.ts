@@ -41,7 +41,8 @@ export type FetchEventsOptions = {
   readonly types: ReadonlyArray<ProviderEmailEventType>;
   /**
    * A soft limit: the source stops once it has handed over at least this many events, at the end
-   * of a batch
+   * of a batch, and only after handing over one later than `begin`, so a fetch resumed from its
+   * cursor always moves on
    */
   readonly maxEvents: number;
   /** Stops fetching at the next batch boundary */

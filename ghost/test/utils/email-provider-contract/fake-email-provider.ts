@@ -303,7 +303,9 @@ export class FakeEmailProvider implements EmailProvider {
       if (signal?.aborted) {
         return { safeCursor: lastTimestamp ?? begin, interrupted: true };
       }
-      if (handedCount >= maxEvents) {
+      // The limit is soft: stopping only once past begin means a fetch resumed at its cursor
+      // always moves on, however many events share one timestamp
+      if (handedCount >= maxEvents && lastTimestamp !== null && lastTimestamp > begin) {
         const safeCursor =
           this.#options.defect === 'skips-events-after-safe-cursor' ? end : lastTimestamp;
         return { safeCursor, interrupted: false };

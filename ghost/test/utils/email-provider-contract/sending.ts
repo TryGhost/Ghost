@@ -103,7 +103,10 @@ export function describeSendingTests({ describe, it, withHarness }: ContractTest
           assert.equal(delivery.text, expectedText(member));
           assert.equal(delivery.listUnsubscribe, unsubscribeUrl(member));
         }
-        assert.equal(new Set(harness.deliveries().map(({ messageId }) => messageId)).size, 2);
+        // Automation events find their recipient by message id; a newsletter batch may share one
+        if (templated.method === 'sendMessages') {
+          assert.equal(new Set(harness.deliveries().map(({ messageId }) => messageId)).size, 2);
+        }
       }),
     );
 
@@ -331,6 +334,11 @@ export function describeSendingTests({ describe, it, withHarness }: ContractTest
               results = await harness.provider.sendMessages(batch);
             } catch (err) {
               assertProviderError(failure)(err);
+              assert.equal(
+                after,
+                0,
+                'a provider that has already reached a recipient reports each failure per recipient',
+              );
               // Throwing tells the caller that no recipient was reached
               if (failure !== 'outcome-unknown') {
                 assert.deepEqual(harness.deliveries(), []);
