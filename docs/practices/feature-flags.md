@@ -241,6 +241,11 @@ The row keeps its editor or live-post destination. Staff with analytics access
 can open the post's analytics from the figures. Pages and the flag-off Posts
 list keep the existing row layout and separate action button.
 
+With `admin7Design` on, Comments separates the desktop analytics rail from
+the list with a vertical divider. Horizontal rules separate the chart,
+Top posts and Top commenters. The analytics sheet on narrower screens and
+the flag-off layout keep their outlined cards.
+
 The `admin7Design` milestone also moves the member detail sidebar to the right with
 Engagement first, and sections sit under larger headings with a line across the
 top instead of a card.

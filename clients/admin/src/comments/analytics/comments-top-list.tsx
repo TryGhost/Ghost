@@ -78,12 +78,13 @@ const Rows: React.FC<{ rows: TopListRow[]; onSelect: (row: TopListRow) => void }
 
 const CommentsTopList: React.FC<{
   title: string;
+  ruled: boolean;
   description: string;
   rows: TopListRow[] | undefined;
   isLoading: boolean;
   onSelect: (row: TopListRow) => void;
   'data-testid'?: string;
-}> = ({ title, description, rows, isLoading, onSelect, 'data-testid': testId }) => {
+}> = ({ title, description, rows, ruled, isLoading, onSelect, 'data-testid': testId }) => {
   const [viewAllOpen, setViewAllOpen] = useState(false);
   const selectFromSheet = (row: TopListRow) => {
     setViewAllOpen(false);
@@ -91,13 +92,17 @@ const CommentsTopList: React.FC<{
   };
 
   return (
-    <Card data-testid={testId}>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
+    <Card
+      className={ruled ? 'bg-transparent' : undefined}
+      data-testid={testId}
+      variant={ruled ? 'ruled' : 'outline'}
+    >
+      <CardHeader className={ruled ? 'pt-6' : undefined}>
+        <CardTitle className={ruled ? 'section-heading' : undefined}>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
-      <CardContent>
-        <Separator />
+      <CardContent className={ruled ? 'pt-2' : undefined}>
+        {!ruled && <Separator />}
         {isLoading || !rows ? (
           <SkeletonTable lines={PREVIEW_ROWS} />
         ) : rows.length ? (
