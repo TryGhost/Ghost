@@ -149,7 +149,6 @@ export type AutomationRunMember = {
 
 export type AutomationsRepository = {
   browse(): Promise<Page<AutomationSummary>>;
-  getById(id: string): Promise<Automation | null>;
   add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
 };

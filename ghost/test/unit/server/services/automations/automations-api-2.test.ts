@@ -7,6 +7,7 @@ import { onTestFinished } from 'vitest';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type { AutomationRunHistory } from '../../../../../core/server/services/automations/automations-repository';
 import type {
+  AutomationRow,
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
   RecordedRunStep,
@@ -1083,6 +1084,125 @@ describe('automations API', function () {
       await expect(api.notify(event)).rejects.toBe(failure);
 
       expect(domainEvents.dispatch).not.toHaveBeenCalled();
+    });
+  });
+
+  alphabeticalDescribe('read', function () {
+    const row: AutomationRow = {
+      id: 'automation-id',
+      slug: null,
+      name: 'Welcome flow',
+      description: '',
+      status: 'inactive',
+      created_at: new Date('2026-01-02T03:04:05.123Z'),
+      updated_at: new Date('2026-01-03T04:05:06.456Z'),
+    };
+
+    it('rejects a missing automation with a 404', async function () {
+      const repository = createTestAutomationsRepository2({ loadAutomation: () => null });
+      const api = createApi({ repository });
+
+      await expect(api.read(ObjectId().toHexString())).rejects.toMatchObject({
+        errorType: 'NotFoundError',
+        statusCode: 404,
+        message: 'Automation not found.',
+      });
+    });
+
+    it.each([true, false])(
+      'preserves waits and builds email stats (counts present: %s)',
+      async function (hasCounts) {
+        const storedLexical = '{"url":"__GHOST_URL__/archive/"}';
+        const absoluteLexical = '{"url":"https://site.example/archive/"}';
+        const repository = createTestAutomationsRepository2({
+          loadAutomation: (_, id) => (id === row.id ? row : null),
+          loadCurrentActions: () => [
+            { id: 'wait-id', type: 'wait', wait_hours: 7 },
+            {
+              id: 'email-id',
+              type: 'send_email',
+              email_subject: 'Welcome',
+              email_lexical: storedLexical,
+              email_design_setting_id: 'design-id',
+            },
+          ],
+          loadActionEmailCounts: () =>
+            new Map(
+              hasCounts
+                ? [
+                    [
+                      'email-id',
+                      { email_clicked_count: 2, email_sent_count: 7, email_opened_count: 4 },
+                    ],
+                  ]
+                : [],
+            ),
+          loadEdgeRows: () => [{ source_action_id: 'wait-id', target_action_id: 'email-id' }],
+          loadTriggerRuleDefinitions: () => [
+            { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
+          ],
+        });
+        const api = createApi({
+          repository,
+          urlUtils: {
+            transformReadyToAbsolute: (lexical) =>
+              lexical === storedLexical ? absoluteLexical : lexical,
+          },
+        });
+
+        await expect(api.read(row.id)).resolves.toEqual({
+          ...row,
+          created_at: '2026-01-02T03:04:05.000Z',
+          updated_at: '2026-01-03T04:05:06.000Z',
+          actions: [
+            { id: 'wait-id', type: 'wait', data: { wait_hours: 7 } },
+            {
+              id: 'email-id',
+              type: 'send_email',
+              data: {
+                email_subject: 'Welcome',
+                email_lexical: absoluteLexical,
+                email_design_setting_id: 'design-id',
+              },
+              stats: hasCounts
+                ? {
+                    email_clicked_count: 2,
+                    email_sent_count: 7,
+                    email_opened_count: 4,
+                    opened_rate: 57,
+                    clicked_rate: 29,
+                  }
+                : {
+                    email_clicked_count: 0,
+                    email_sent_count: 0,
+                    email_opened_count: 0,
+                    opened_rate: null,
+                    clicked_rate: null,
+                  },
+            },
+          ],
+          edges: [{ source_action_id: 'wait-id', target_action_id: 'email-id' }],
+          trigger_rules: [
+            { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
+          ],
+        });
+      },
+    );
+
+    it('rejects an automation without trigger rules', async function () {
+      const repository = createTestAutomationsRepository2({
+        loadAutomation: () => row,
+        loadCurrentActions: () => [],
+        loadActionEmailCounts: () => new Map(),
+        loadEdgeRows: () => [],
+        loadTriggerRuleDefinitions: () => [],
+      });
+      const api = createApi({ repository });
+
+      await expect(api.read(row.id)).rejects.toMatchObject({
+        errorType: 'InternalServerError',
+        message: `No trigger rules for automation ${row.id}`,
+      });
     });
   });
 

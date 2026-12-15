@@ -1,7 +1,4 @@
-import {
-  automationTriggerRuleDefinitionSchema,
-  type AutomationTriggerRuleDefinition,
-} from './trigger-rules';
+import type { AutomationTriggerRuleDefinition } from './trigger-rules';
 import errors from '@tryghost/errors';
 import tpl from '@tryghost/tpl';
 import { isDeepStrictEqual } from 'node:util';
@@ -18,13 +15,16 @@ import type {
   Automation,
   AutomationAction,
   AutomationEdge,
-  AutomationEmailStats,
-  AutomationStatus,
   AutomationSummary,
   AutomationsRepository,
   Page,
 } from './automations-repository';
-import type { ActionToInsert, EdgeRow, AutomationsRepository2 } from './automations-repository-2';
+import type {
+  ActionToInsert,
+  AutomationRow,
+  AutomationsRepository2,
+} from './automations-repository-2';
+import { buildAutomation, buildAutomationSummary } from './automation-detail';
 import type { EditAutomationData } from './automations-schemas';
 import { fromDatabaseDate, toDatabaseDate, type DatabaseDate } from '#support/database';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
@@ -54,39 +54,11 @@ const DEFAULT_WELCOME_EMAIL_AUTOMATIONS = [
 ] as const;
 
 const messages = {
-  invalidAutomationActionRevision:
-    'Automation action "{actionId}" of type "{actionType}" is missing required revision field "{field}".',
   conflictingAutomationActionId:
     'Automation action "{actionId}" already exists and cannot be inserted.',
   conflictingAutomationActionType:
     'Automation action "{actionId}" already exists with a different type.',
   defaultEmailDesignSettingNotFound: 'Default automated email design setting not found.',
-};
-
-type AutomationRow = {
-  id: string;
-  slug: null | string;
-  name: string;
-  description: string;
-  status: AutomationStatus;
-  created_at: DatabaseDate;
-  updated_at: DatabaseDate;
-};
-
-type ActionRow = {
-  id: string;
-  type: 'wait' | 'send_email';
-  wait_hours: number | null;
-  email_subject: string | null;
-  email_lexical: string | null;
-  email_design_setting_id: string | null;
-};
-
-type ActionStatsRow = {
-  action_id: string;
-  email_clicked_count: number | null;
-  email_sent_count: number | null;
-  email_opened_count: number | null;
 };
 
 type ActionRevisionRow = {
@@ -136,18 +108,6 @@ export function createDatabaseAutomationsRepository({
             pagination: buildPagination(data.length),
           },
         };
-      });
-    },
-
-    async getById(id: string): Promise<Automation | null> {
-      return await knex.transaction(async (trx) => {
-        const automation = await loadAutomation(trx, id);
-
-        if (!automation) {
-          return null;
-        }
-
-        return await buildAutomation(repository2, trx, automation);
       });
     },
 
@@ -216,7 +176,7 @@ export function createDatabaseAutomationsRepository({
 
         await replaceAutomationGraph(repository2, trx, automation.id, data.actions, data.edges);
 
-        return await buildAutomation(repository2, trx, automation);
+        return await buildAutomation(repository2, urlUtils, trx, automation);
       });
     },
 
@@ -224,7 +184,7 @@ export function createDatabaseAutomationsRepository({
       return await knex.transaction(async (trx) => {
         await repository2.lockAutomationChanges(trx);
 
-        const automation = await loadAutomation(trx, id);
+        const automation = await repository2.loadAutomation(trx, id);
 
         if (!automation) {
           return null;
@@ -273,11 +233,11 @@ export function createDatabaseAutomationsRepository({
         // rules as well. A deleted trigger must never become live again.
         const rulesToValidate =
           data.status === 'active' && data.trigger_rules === undefined
-            ? await loadTriggerRules(trx, id)
+            ? await repository2.loadTriggerRuleDefinitions(trx, id)
             : triggerRules;
         await validateTriggerReferences(trx, rulesToValidate);
 
-        const updatedAutomation = await updateAutomation(trx, {
+        const updatedAutomation = await updateAutomation(repository2, trx, {
           ...automation,
           name: data.name ?? automation.name,
           description: data.description ?? automation.description,
@@ -321,7 +281,7 @@ export function createDatabaseAutomationsRepository({
           }
         }
 
-        return await buildAutomation(repository2, trx, updatedAutomation);
+        return await buildAutomation(repository2, urlUtils, trx, updatedAutomation);
       });
     },
   };
@@ -497,17 +457,6 @@ async function cancelCancelablePendingStepsForAutomation(
     });
 }
 
-async function loadAutomation(
-  trx: Knex.Transaction,
-  automationId: string,
-): Promise<AutomationRow | null> {
-  const row = await trx('automations')
-    .select('id', 'slug', 'name', 'description', 'status', 'created_at', 'updated_at')
-    .where('id', automationId)
-    .first();
-  return row ?? null;
-}
-
 async function loadAutomations(trx: Knex.Transaction): Promise<AutomationRow[]> {
   return await trx('automations')
     .select('id', 'slug', 'name', 'description', 'status', 'created_at', 'updated_at')
@@ -516,6 +465,7 @@ async function loadAutomations(trx: Knex.Transaction): Promise<AutomationRow[]> 
 }
 
 async function updateAutomation(
+  repository: AutomationsRepository2<Knex | Knex.Transaction>,
   trx: Knex.Transaction,
   automation: AutomationRow,
 ): Promise<AutomationRow> {
@@ -528,7 +478,7 @@ async function updateAutomation(
     })
     .where('id', automation.id);
 
-  return requireAutomation(await loadAutomation(trx, automation.id), automation.id);
+  return requireAutomation(await repository.loadAutomation(trx, automation.id), automation.id);
 }
 
 async function replaceAutomationGraph(
@@ -678,7 +628,7 @@ async function loadDefaultEmailDesignSettingId(trx: Knex.Transaction): Promise<s
 async function loadAutomationActionRows(
   trx: Knex.Transaction,
   automationId: string,
-): Promise<Array<Pick<ActionRow, 'id' | 'type'>>> {
+): Promise<Array<Pick<AutomationAction, 'id' | 'type'>>> {
   return await trx('automation_actions')
     .select('id', 'type')
     .where('automation_id', automationId)
@@ -878,170 +828,6 @@ function requireAutomation(automation: AutomationRow | null, id: string): Automa
   }
 
   return automation;
-}
-
-async function loadTriggerRules(trx: Knex.Transaction, automationId: string) {
-  return (
-    await trx('automation_trigger_rules')
-      .select('trigger_type', 'scope', 'product_id', 'direction', 'label_id')
-      .where('automation_id', automationId)
-      .orderBy(['product_id', 'direction'])
-  ).map((rule) => automationTriggerRuleDefinitionSchema.parse(rule));
-}
-
-async function buildAutomation(
-  repository2: AutomationsRepository2<Knex | Knex.Transaction>,
-  trx: Knex.Transaction,
-  automation: AutomationRow,
-): Promise<Automation> {
-  const actionRows = await loadActionRows(trx, automation.id);
-  const actionStats = await loadActionStats(
-    trx,
-    actionRows.map((row) => row.id),
-  );
-  const edgeRows = await repository2.loadEdgeRows(trx, automation.id);
-  const rules = await loadTriggerRules(trx, automation.id);
-
-  if (rules.length === 0) {
-    throw new errors.InternalServerError({
-      message: `No trigger rules for automation ${automation.id}`,
-    });
-  }
-
-  return {
-    ...buildAutomationSummary(automation),
-    trigger_rules: rules,
-    actions: actionRows.map((row) => buildActionPayload(row, actionStats.get(row.id) ?? null)),
-    edges: edgeRows.map((row) => buildEdgePayload(row)),
-  };
-}
-
-function buildAutomationSummary(automation: AutomationRow): AutomationSummary {
-  return {
-    id: automation.id,
-    slug: automation.slug,
-    name: automation.name,
-    description: automation.description,
-    status: automation.status,
-    created_at: serializeDate(automation.created_at),
-    updated_at: serializeDate(automation.updated_at),
-  };
-}
-
-function serializeDate(date: DatabaseDate) {
-  const normalizedDate = fromDatabaseDate(date);
-  normalizedDate.setMilliseconds(0);
-  return normalizedDate.toISOString();
-}
-
-async function loadActionRows(trx: Knex.Transaction, automationId: string): Promise<ActionRow[]> {
-  return await trx('automation_actions as a')
-    .select(
-      'a.id as id',
-      'a.type as type',
-      'r.wait_hours as wait_hours',
-      'r.email_subject as email_subject',
-      'r.email_lexical as email_lexical',
-      'r.email_design_setting_id as email_design_setting_id',
-    )
-    .innerJoin('automation_action_revisions as r', 'r.action_id', 'a.id')
-    .where('a.automation_id', automationId)
-    .whereNull('a.deleted_at')
-    .where(
-      'r.created_at',
-      trx('automation_action_revisions').max('created_at').where('action_id', trx.ref('a.id')),
-    )
-    .orderBy(['a.created_at', 'a.id']);
-}
-
-async function loadActionStats(
-  trx: Knex.Transaction,
-  actionIds: ReadonlyArray<string>,
-): Promise<Map<string, AutomationEmailStats>> {
-  if (actionIds.length === 0) {
-    return new Map();
-  }
-
-  const rows: ActionStatsRow[] = await trx('automation_action_revisions')
-    .select('action_id')
-    .sum({
-      email_clicked_count: 'email_clicked_count',
-      email_sent_count: 'email_sent_count',
-      email_opened_count: 'email_opened_count',
-    })
-    .whereIn('action_id', actionIds)
-    .groupBy('action_id');
-
-  return new Map(rows.map((row) => [row.action_id, buildEmailStats(row)]));
-}
-
-function buildActionPayload(row: ActionRow, stats: AutomationEmailStats | null): AutomationAction {
-  switch (row.type) {
-    case 'wait':
-      return {
-        id: row.id,
-        type: 'wait',
-        data: {
-          wait_hours: requireValue(row, 'wait_hours'),
-        },
-      };
-    case 'send_email':
-      return {
-        id: row.id,
-        type: 'send_email',
-        data: {
-          email_subject: requireValue(row, 'email_subject'),
-          email_lexical: urlUtils.transformReadyToAbsolute(requireValue(row, 'email_lexical')),
-          email_design_setting_id: requireValue(row, 'email_design_setting_id'),
-        },
-        stats: stats ?? EMPTY_EMAIL_STATS,
-      };
-  }
-}
-
-const EMPTY_EMAIL_STATS: AutomationEmailStats = {
-  email_clicked_count: 0,
-  email_sent_count: 0,
-  email_opened_count: 0,
-  opened_rate: null,
-  clicked_rate: null,
-};
-
-function buildEmailStats(row: ActionStatsRow): AutomationEmailStats {
-  const emailClickedCount = row.email_clicked_count ?? 0;
-  const emailSentCount = row.email_sent_count ?? 0;
-  const emailOpenedCount = row.email_opened_count ?? 0;
-  return {
-    email_clicked_count: emailClickedCount,
-    email_sent_count: emailSentCount,
-    email_opened_count: emailOpenedCount,
-    opened_rate: emailSentCount ? Math.round((emailOpenedCount / emailSentCount) * 100) : null,
-    clicked_rate: emailSentCount ? Math.round((emailClickedCount / emailSentCount) * 100) : null,
-  };
-}
-
-function requireValue<RowT extends { id: string; type: string }, FieldT extends keyof RowT>(
-  row: RowT,
-  field: FieldT,
-): NonNullable<RowT[FieldT]> {
-  const value = row[field];
-  if (value === null || value === undefined) {
-    throw new errors.InternalServerError({
-      message: tpl(messages.invalidAutomationActionRevision, {
-        actionId: row.id,
-        actionType: row.type,
-        field,
-      }),
-    });
-  }
-  return value;
-}
-
-function buildEdgePayload(edge: EdgeRow): AutomationEdge {
-  return {
-    source_action_id: edge.source_action_id,
-    target_action_id: edge.target_action_id,
-  };
 }
 
 function buildPagination(total: number) {

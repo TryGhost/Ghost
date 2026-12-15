@@ -6,6 +6,7 @@ import * as db from '../../../core/server/data/db';
 const labs: { isSet(name: string): boolean } = require('../../../core/shared/labs');
 import type { AutomationStatus } from '../../../core/server/services/automations/automations-repository';
 import type { AddAutomationData } from '../../../core/server/services/automations/automations-repository-2';
+import { read } from '../../../core/server/services/automations/automations-api';
 
 const {
   createDatabaseAutomationsRepository,
@@ -239,14 +240,13 @@ describe('Automation host limits', () => {
       .body({ automated_emails: [{ name: free.name, status: 'active' }] })
       .expectStatus(200);
     await Promise.all([repository.add(payload()), repository.browse()]);
-    const automation = await repository.getById(free.id);
-    assert.ok(automation);
+    const automation = await read(free.id);
     assert.equal(automation.status, 'active');
     await repository.edit(free.id, {
       ...omit(automation, ['trigger_rules']),
       status: 'inactive',
     });
-    assert.equal((await repository.getById(free.id))?.status, 'inactive');
+    assert.equal((await read(free.id)).status, 'inactive');
   });
 
   it.each([0, 1, 2])(
@@ -371,14 +371,14 @@ describe('Automation host limits', () => {
       ...omit(active, ['trigger_rules']),
       status: 'inactive',
     });
-    assert.equal((await repository.getById(draft.id))?.description, 'Edited draft');
-    assert.equal((await repository.getById(active.id))?.status, 'inactive');
+    assert.equal((await read(draft.id)).description, 'Edited draft');
+    assert.equal((await read(active.id)).status, 'inactive');
     assert.equal(await countActiveAutomations(), 1);
     await repository.edit(republished.id, {
       ...omit(republished, ['trigger_rules']),
       description: 'Edited active',
     });
-    assert.equal((await repository.getById(republished.id))?.description, 'Edited active');
+    assert.equal((await read(republished.id)).description, 'Edited active');
     assert.equal(await countActiveAutomations(), 1);
   });
 
