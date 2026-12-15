@@ -77,9 +77,13 @@ You can link to an app by its manifest ID without asking for permissions.
 Admin opens it or tells the publisher it isn't installed. The call doesn't
 tell you which happened.
 
-Ask for `app:list_installed` to call `await ghost.listInstalledApps()`.
-It returns the site's installed apps as `{ app_id, status }` entries. Status
-is `active` or `suspended`. Opening a suspended app lets Admin check for changes.
+By default, `await ghost.listInstalledApps()` returns only **other** installed apps
+whose pinned identity key matches yours. Apps can use different backend keys.
+Sharing an author name or host doesn't count. If no other app matches, you get `[]`.
+
+Ask for `app:list_installed` to see every installed app, including your own.
+Each entry contains only `{ app_id, status }`. Status is `active` or `suspended`.
+Opening a suspended app lets Admin check for changes.
 
 With `app:request_install`, you can open Admin's install review in the same tab.
 Only the publisher can approve an installation.

@@ -149,7 +149,7 @@ export interface Ghost {
   fetch(path: string, init?: GhostFetchInit): Promise<Response>;
   /** Sends the person using the app to a place in Admin, such as `{ post: { id } }`. */
   open(place: Place): Promise<void>;
-  /** Lists installed apps by manifest ID and status. Requires `app:list_installed`. */
+  /** Lists other apps with the same pinned identity key, or all installed apps with `app:list_installed`. */
   listInstalledApps(): Promise<readonly InstalledApp[]>;
   /** Where dialogs and sheets render to cover all of Admin. Pass it to `ShadeApp`. */
   readonly overlay: GhostOverlay;

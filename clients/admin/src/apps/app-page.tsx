@@ -378,9 +378,22 @@ const AppFrame: React.FC<{
           onEnded();
           throw sessionEnded();
         }
-        return installations.flatMap(({ app_id: appId, status }) =>
-          status === 'uninstalled' ? [] : [{ app_id: appId, status }],
-        );
+        const canListAll = manifest.scopes.includes('app:list_installed');
+        // Ghost pins the verified identity key on install. All such keys are Ed25519
+        // with a canonical x, so compare those public bytes across approved manifests.
+        const signer = manifest.identity_key.x;
+        return installations.flatMap((item) => {
+          if (item.status === 'uninstalled') {
+            return [];
+          }
+          if (
+            !canListAll &&
+            (item.id === id || !signer || item.manifest.identity_key.x !== signer)
+          ) {
+            return [];
+          }
+          return [{ app_id: item.app_id, status: item.status }];
+        });
       },
       navigate: (next, { replace, move: appMove }) =>
         navigateForApp(appPathRoute(id, next, entryPath), { replace, state: { appMove } }),

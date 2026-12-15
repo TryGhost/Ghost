@@ -1712,6 +1712,11 @@ describe('Managing apps', () => {
   });
 
   describe('places the app opens', () => {
+    const differentKey = {
+      ...manifest().identity_key,
+      x: '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo',
+    };
+
     const postId = '6500000000000000000000a1';
     const pageId = '6500000000000000000000a3';
     const memberId = '6500000000000000000000b2';
@@ -1771,17 +1776,33 @@ describe('Managing apps', () => {
       await expect(appsScreen.rows()).toHaveCount(1);
     });
 
-    it('requires separate approval for an install review and for discovery, even without the SDK', async () => {
-      await fakeAppPage(installation(), { kind: 'raw' });
+    it('shows only same-signer siblings without a grant, even without the SDK', async () => {
+      const caller = installation();
+      const sibling = installation({
+        id: 'sibling',
+        app_id: 'org.ghost.sibling',
+        manifest: manifest({ backend_key: differentKey }),
+      });
+      const unrelated = installation({
+        id: 'unrelated',
+        app_id: 'com.example.unrelated',
+        // Same author, origin and backend key as the caller, but a different signer.
+        manifest: manifest({ identity_key: differentKey }),
+      });
+      const installed = fakeInstallations([caller, sibling, unrelated]);
+      await fakeAppPage(caller, { kind: 'raw' });
       await renderAdminApp(APP_ROUTE, { labs });
       await expect.element(appsScreen.frame()).toBeVisible();
 
       expect(
         refusal(await callHostRaw(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
       ).toMatch(/blocked: .*app:request_install/);
-      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(
-        /blocked: .*app:list_installed/,
-      );
+      const list = async () => answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'));
+      expect(await list()).toEqual([{ app_id: sibling.app_id, status: 'active' }]);
+      installed.set([caller, { ...sibling, status: 'suspended' }, unrelated]);
+      expect(await list()).toEqual([{ app_id: sibling.app_id, status: 'suspended' }]);
+      installed.set([caller, { ...sibling, status: 'uninstalled' }, unrelated]);
+      expect(await list()).toEqual([]);
       expect(currentRoute()).toBe(APP_ROUTE);
     });
 
@@ -1824,21 +1845,24 @@ describe('Managing apps', () => {
       expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
         { app_id: caller.app_id, status: 'active' },
       ]);
-      installed.set([
-        caller,
-        installation({ id: 'another', app_id: 'org.ghost.logbook', status: 'suspended' }),
-      ]);
+      const other = installation({
+        id: 'another',
+        app_id: 'org.ghost.logbook',
+        status: 'suspended',
+        manifest: manifest({ identity_key: differentKey }),
+      });
+      installed.set([caller, other]);
       expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
         { app_id: caller.app_id, status: 'active' },
         { app_id: 'org.ghost.logbook', status: 'suspended' },
       ]);
       const changed = installation({ session_revision: 1 });
-      installed.set([changed]);
+      installed.set([changed, other]);
       sessionsApi.set(changed);
       void callHostRaw(APP_ORIGIN, 'listInstalledApps').catch(() => {});
       await expect.poll(() => sessionsApi.requests.length).toBe(2);
       await expect.element(appsScreen.frame()).toBeVisible();
-      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(/^blocked:/);
+      expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([]);
     });
 
     it('restarts the caller instead of opening a review after its grant changed in another tab', async () => {

@@ -336,8 +336,10 @@ SDK rejects a call the connect doesn't list as `unsupported`, without sending it
 
 Admin advertises `open.app` and `open.install` separately. An app can link to another
 by its manifest ID. Admin looks it up after leaving the calling page. Opening a
-publisher's install review needs `app:request_install`. Reading the installed app IDs
-and statuses needs `app:list_installed`. Neither scope grants Admin API routes.
+publisher's install review needs `app:request_install`. By default, `listInstalledApps`
+returns only other installations with the caller's exact pinned identity key. With
+`app:list_installed` it returns all installed apps, including the caller. Both results
+contain only app IDs and active or suspended status. Neither scope grants Admin API routes.
 
 The bridge's rules that have no dependencies live in `src/bridge/rules.ts`, and
 the root entry point exports them as well:

@@ -33,7 +33,7 @@ export interface AppFrameHandlers {
   pathChanged(path: string, move: PathMove): string;
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
-  /** Checks the current session on a fresh read. Only the list grant exposes the result. */
+  /** Checks the current session and returns only the installations visible to the caller. */
   readSessionApps(signal: AbortSignal): ReturnType<HostExports['listInstalledApps']>;
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
@@ -207,12 +207,7 @@ export function bindAppFrame({
           throw new BridgeError('rejected', 'The publisher is on their way elsewhere in Admin');
         }
       }),
-      listInstalledApps: guarded(() => {
-        if (!scopes.includes('app:list_installed')) {
-          throw new BridgeError('blocked', 'Listing apps requires app:list_installed');
-        }
-        return handlers.readSessionApps(ended);
-      }),
+      listInstalledApps: guarded(() => handlers.readSessionApps(ended)),
       overlayShown: guarded((options: unknown) => {
         if (!handlers.overlayShown(parseFromFrame(OverlayOptionsSchema, options))) {
           throw new BridgeError(
