@@ -149,6 +149,55 @@ export function getPostMetricColumns(
   return keys.map((key) => ({ key, ...COLUMNS[key] }));
 }
 
+export const EMAIL_KEYS: PostMetricKey[] = ['opens', 'clicks', 'sent'];
+
+export function getVisiblePostMetricColumns(
+  post: PostListItem,
+  settings: PostMetricsSettings,
+  resource: PostResource,
+  {
+    editorial,
+    hideEmailMetrics,
+    hasVisitors,
+    hasMembers,
+  }: {
+    editorial: boolean;
+    hideEmailMetrics: boolean;
+    hasVisitors: boolean;
+    hasMembers: boolean;
+  },
+) {
+  return getPostMetricColumns(post, settings, resource).filter(({ key }) => {
+    if (hideEmailMetrics && EMAIL_KEYS.includes(key)) {
+      return false;
+    }
+    if (!editorial) {
+      return true;
+    }
+    // A missing count (including a request still in flight) is different from zero.
+    if (key === 'visitors' || key === 'members') {
+      return (
+        (resource === 'pages' || !post.email_only) &&
+        (key === 'visitors' ? hasVisitors : hasMembers)
+      );
+    }
+    if (
+      resource === 'pages' ||
+      post.email?.status === 'failed' ||
+      typeof post.email?.email_count !== 'number'
+    ) {
+      return false;
+    }
+    if (key === 'opens') {
+      return typeof post.email.opened_count === 'number';
+    }
+    if (key === 'clicks') {
+      return typeof post.count?.clicks === 'number';
+    }
+    return true;
+  });
+}
+
 export function getPostClickRate(post: PostListItem): number {
   const sent = post.email?.email_count;
   const clicks = post.count?.clicks;

@@ -223,8 +223,8 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
   );
   const membersEnabled = getSettingValue<string>(settings, 'members_signup_access') !== 'none';
 
-  // Changes on every selection change; rows read it through a stable ref
-  // below so their memo holds.
+  // An inverted selection can have just one loaded post and many more on the server.
+  const singlePost = isSingleRowSelected(selectionState) ? menuPosts[0] : undefined;
   const menuItems = useMemo(
     () =>
       getPostContextMenuItems({
@@ -232,21 +232,11 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
         resource,
         isAdmin,
         membersEnabled,
-        // The gift link is filtered back in per row below, since it is the one
-        // item that depends on *which* post rather than on the selection.
-        canCopyGiftLink: true,
+        canCopyGiftLink: !!singlePost && canCopyGiftLink({ user: currentUser, post: singlePost }),
       }),
-    [menuPosts, resource, isAdmin, membersEnabled],
+    [menuPosts, resource, isAdmin, membersEnabled, singlePost, currentUser],
   );
 
-  // Gated on one *selected* post, not on "one loaded post". After Cmd+A on a
-  // view with a single loaded row, everything is selected, and offering to
-  // gift-link it would be wrong.
-  const giftLinkPost = isSingleRowSelected(selectionState) ? menuPosts[0] : undefined;
-  const menuGiftLinkPostId =
-    giftLinkPost && canCopyGiftLink({ user: currentUser, post: giftLinkPost })
-      ? giftLinkPost.id
-      : null;
   // Opened from the context menu.
   const [giftLinkPostId, setGiftLinkPostId] = useState<string | null>(null);
 
@@ -463,7 +453,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                         post={item}
                         presenceActive={showPresence ? presenceForResource(item.id) : undefined}
                         resource={resource}
-                        showGiftLink={menuGiftLinkPostId === item.id}
+                        singleSelection={singlePost?.id === item.id}
                         timezone={timezone}
                         visitorCounts={visitorCounts}
                         onSelectClick={selection.onRowClick}

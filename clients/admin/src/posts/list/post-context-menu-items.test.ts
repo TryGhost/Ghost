@@ -206,19 +206,15 @@ describe('getPostContextMenuItems', () => {
     ]);
   });
 
-  // A separator goes above Unpublish only when the gift link is
-  // there — and whether it renders is decided per row, after this list is
-  // built. The menu draws that rule from adjacency, so Unpublish must not
-  // carry a flag that survives the gift link being filtered out.
-  it('leaves the gift-link separator to the menu, not the Unpublish item', () => {
-    const withGift = getPostContextMenuItems(
-      inputs([post({ status: 'published' })], { canCopyGiftLink: true }),
-    );
-    const withoutGift = getPostContextMenuItems(inputs([post({ status: 'published' })]));
-
-    expect(withGift.find((item) => item.key === 'unpublish')?.separated).toBe(false);
-    expect(withoutGift.find((item) => item.key === 'unpublish')?.separated).toBe(false);
-  });
+  it.each(['draft', 'scheduled', 'published', 'sent'] as const)(
+    'groups links, changes and deletion for a %s post',
+    (status) => {
+      const items = getPostContextMenuItems(inputs([post({ status })]));
+      expect(items[0].group).toBe('share');
+      expect(items.slice(1, -1).every((item) => item.group === 'edit')).toBe(true);
+      expect(items.at(-1)).toMatchObject({ key: 'delete', group: 'delete', destructive: true });
+    },
+  );
 
   it.each([
     ['posts', 'Copy link to post'],
