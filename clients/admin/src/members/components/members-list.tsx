@@ -1,3 +1,5 @@
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { ListClock } from '@/shared/list-clock';
 import MembersListItem from './members-list-item';
 import {
   LoadMoreButton,
@@ -26,10 +28,13 @@ const SpacerRow = ({ height }: { height: number }) => (
   </tr>
 );
 
-const PlaceholderRow = forwardRef<HTMLTableRowElement>(function PlaceholderRow(props, ref) {
+const PlaceholderRow = forwardRef<HTMLTableRowElement, { height: number }>(function PlaceholderRow(
+  { height, ...props },
+  ref,
+) {
   return (
     <TableRow ref={ref} {...props} aria-hidden="true">
-      <TableCell className="h-[72px] px-4 py-3" colSpan={999}>
+      <TableCell className="px-4 py-3" colSpan={999} style={{ height }}>
         <div
           className="h-full animate-pulse rounded-md bg-muted"
           data-testid="loading-placeholder"
@@ -68,6 +73,8 @@ function MembersList({
   pageHeaderRef,
   onRowClick,
 }: MembersListProps) {
+  const admin7Design = useFeatureFlag('admin7Design');
+  const rowHeight = admin7Design ? 56 : 72;
   const { largeTitles } = usePageChrome();
   const parentRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLTableSectionElement>(null);
@@ -209,7 +216,7 @@ function MembersList({
     isFetchingNextPage,
     fetchNextPage,
     parentRef,
-    estimateSize: () => 72, // Approximate row height
+    estimateSize: () => rowHeight,
   });
 
   const navigate = useNavigate();
@@ -292,28 +299,31 @@ function MembersList({
           />
           <TableBody>
             <SpacerRow height={spaceBefore} />
-            {visibleItems.map(({ key, virtualItem, item, props }) => {
-              const shouldRenderPlaceholder = virtualItem.index > items.length - 1;
+            <ListClock enabled={admin7Design}>
+              {visibleItems.map(({ key, virtualItem, item, props }) => {
+                const shouldRenderPlaceholder = virtualItem.index > items.length - 1;
 
-              if (shouldRenderPlaceholder) {
-                return <PlaceholderRow key={key} {...props} />;
-              }
+                if (shouldRenderPlaceholder) {
+                  return <PlaceholderRow key={key} {...props} height={rowHeight} />;
+                }
 
-              return (
-                <MembersListItem
-                  key={key}
-                  {...props}
-                  activeColumns={activeColumns}
-                  backPath={backPath}
-                  columnStyles={columnStyles}
-                  item={item}
-                  showEmailOpenRate={showEmailOpenRate}
-                  showPinnedEdge={showPinnedEdge}
-                  timezone={timezone}
-                  onClick={handleRowClick}
-                />
-              );
-            })}
+                return (
+                  <MembersListItem
+                    key={key}
+                    {...props}
+                    activeColumns={activeColumns}
+                    admin7Design={admin7Design}
+                    backPath={backPath}
+                    columnStyles={columnStyles}
+                    item={item}
+                    showEmailOpenRate={showEmailOpenRate}
+                    showPinnedEdge={showPinnedEdge}
+                    timezone={timezone}
+                    onClick={handleRowClick}
+                  />
+                );
+              })}
+            </ListClock>
             <SpacerRow height={spaceAfter} />
           </TableBody>
         </Table>

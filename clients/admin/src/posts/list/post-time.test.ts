@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatPostListDate, formatPostTime } from './post-time';
+import { formatPostTime } from './post-time';
 
 // The rules are order-dependent (the <=12h relative window wins over
 // everything, and "yesterday" is checked before "tomorrow"), so each branch is
@@ -163,32 +163,5 @@ describe('compact post time', () => {
     expect(formatPostTime('2027-01-01T09:00:00Z', { timezone: TZ, now: NOW, compact: true })).toBe(
       '09:00, 01 Jan 2027',
     );
-  });
-});
-
-describe('formatPostListDate', () => {
-  it.each([
-    ['2026-08-04T11:59:55Z', 'Just now'],
-    ['2026-08-04T11:59:00Z', '1 minute ago'],
-    ['2026-08-04T11:55:00Z', '5 minutes ago'],
-    ['2026-08-04T11:00:00Z', '1 hour ago'],
-    ['2026-08-04T02:00:00Z', '10 hours ago'],
-    ['2026-08-03T23:59:00Z', 'Yesterday'],
-    ['2026-08-02T23:59:00Z', '02 Aug 2026'],
-    [undefined, ''],
-  ])('formats %s as %s', (date, label) => {
-    expect(formatPostListDate(date, { now: NOW, timezone: TZ })).toBe(label);
-  });
-
-  it('switches at midnight in the publication timezone', () => {
-    const now = new Date('2026-08-04T22:02:00Z');
-    const beforeMidnight = '2026-08-04T21:57:00Z';
-    expect(formatPostListDate(beforeMidnight, { now, timezone: 'Europe/Budapest' })).toBe(
-      'Yesterday',
-    );
-    expect(formatPostListDate(beforeMidnight, { now, timezone: 'UTC' })).toBe('5 minutes ago');
-    expect(
-      formatPostListDate('2026-08-04T00:01:00Z', { now: new Date('2026-08-04T23:30:00Z') }),
-    ).toBe('23 hours ago');
   });
 });

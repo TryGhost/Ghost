@@ -1,10 +1,12 @@
 import moment from 'moment-timezone';
+import { useListNow } from '@/shared/list-clock-context';
+import { formatListDate } from '@/shared/list-date';
 
 import { Avatar, TableCell, TableRow, RowPrimaryAction } from '@tryghost/shade/components';
 import { type Member } from '@tryghost/admin-x-framework/api/members';
 import { buildMemberDetailPath } from '@/members/member-detail-hash';
 import { memberAvatarProps } from '@/members/member-format';
-import { cn, formatPercentage } from '@tryghost/shade/utils';
+import { cn, formatNumber, formatPercentage } from '@tryghost/shade/utils';
 import type { MemberActiveColumn } from '@/members/member-query-params';
 import { forwardRef, type CSSProperties } from 'react';
 import { Link } from '@tryghost/admin-x-framework';
@@ -75,10 +77,12 @@ function openMemberInNewTab(memberId: string, backPath?: string) {
 // --- Sub-components ---
 
 function MembersListItemName({
+  inline,
   item,
   backPath,
   onClick,
 }: {
+  inline: boolean;
   item: Member;
   backPath?: string;
   onClick?: (memberId: string) => void;
@@ -86,10 +90,13 @@ function MembersListItemName({
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Avatar className="size-8 min-w-8" {...memberAvatarProps(item)} src={item.avatar_image} />
-      <div className="min-w-0">
+      <div className={cn('min-w-0', inline && 'flex flex-1 items-baseline gap-2.5')}>
         <RowPrimaryAction asChild>
           <Link
-            className="block min-w-0 cursor-pointer"
+            className={cn(
+              'block min-w-0 cursor-pointer',
+              inline && item.name && item.email && 'max-w-[65%] shrink-0',
+            )}
             to={buildMemberDetailPath(item.id, backPath)}
             onClick={
               onClick
@@ -105,13 +112,17 @@ function MembersListItemName({
                 : undefined
             }
           >
-            <span className="block truncate text-md font-semibold">
+            <span className={cn('block truncate text-md', inline ? 'font-[550]' : 'font-semibold')}>
               {item.name || item.email || 'Anonymous'}
             </span>
           </Link>
         </RowPrimaryAction>
         {item.name && item.email && (
-          <div className="truncate text-muted-foreground" data-testid="member-email">
+          <div
+            className={cn('truncate text-base text-muted-foreground', inline && 'relative z-10')}
+            data-testid="member-email"
+            title={inline ? item.email : undefined}
+          >
             {item.email}
           </div>
         )}
@@ -121,13 +132,39 @@ function MembersListItemName({
 }
 
 function MembersListItemStatus({
+  inline,
+  separateTiers,
   status,
   tiers,
 }: {
+  inline: boolean;
+  separateTiers: boolean;
   status: Member['status'];
   tiers?: Member['tiers'];
 }) {
   const tierNames = tiers?.map((t) => t.name).join(', ');
+  if (inline) {
+    return (
+      <div className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap max-[1440px]:w-[168px]">
+        <span className="shrink-0">{getStatusLabel(status)}</span>
+        {tiers?.length ? (
+          <span
+            className={cn(
+              'flex min-w-0 items-baseline gap-1.5 text-base text-muted-foreground',
+              separateTiers && 'min-[1440px]:hidden',
+            )}
+            title={tierNames}
+          >
+            <span aria-hidden="true">·</span>
+            <span className="truncate">{tiers[0].name}</span>
+            {tiers.length > 1 && (
+              <span className="shrink-0">+{formatNumber(tiers.length - 1)}</span>
+            )}
+          </span>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-0 justify-start">
       <div className="min-w-0">
@@ -141,7 +178,7 @@ function MembersListItemStatus({
 function MembersListItemOpenRate({ emailOpenRate }: { emailOpenRate: number | null | undefined }) {
   const isKnown = emailOpenRate !== null && emailOpenRate !== undefined;
   return (
-    <div className={cn('text-base', isKnown ? 'text-foreground' : 'text-muted-foreground')}>
+    <div className={cn(isKnown ? 'text-foreground' : 'text-muted-foreground')}>
       {isKnown ? formatPercentage(emailOpenRate / 100) : 'N/A'}
     </div>
   );
@@ -151,23 +188,40 @@ function MembersListItemLocation({ geolocation }: { geolocation: Member['geoloca
   const location = formatLocation(geolocation);
 
   return (
-    <div
-      className={cn(
-        'truncate text-base',
-        location.isKnown ? 'text-foreground' : 'text-muted-foreground',
-      )}
-    >
+    <div className={cn('truncate', location.isKnown ? 'text-foreground' : 'text-muted-foreground')}>
       {location.text}
     </div>
   );
 }
 
-function MembersListItemCreated({ createdAt }: { createdAt: string }) {
+function MemberListDate({
+  date,
+  timezone,
+  inline,
+}: {
+  date: string;
+  timezone: string;
+  inline: boolean;
+}) {
+  const now = useListNow();
+  const local = moment.tz(date, timezone);
+  if (!inline) {
+    return (
+      <div>
+        <div>{local.format('D MMM YYYY')}</div>
+        <div className="text-muted-foreground">{moment(date).fromNow()}</div>
+      </div>
+    );
+  }
+
   return (
-    <div>
-      <div className="text-base">{moment.utc(createdAt).format('D MMM YYYY')}</div>
-      <div className="text-base text-muted-foreground">{moment.utc(createdAt).fromNow()}</div>
-    </div>
+    <time
+      className="whitespace-nowrap tabular-nums"
+      dateTime={date}
+      title={local.format('D MMM YYYY, HH:mm z')}
+    >
+      {formatListDate(date, { timezone, now })}
+    </time>
   );
 }
 
@@ -175,31 +229,25 @@ function MembersListItemDynamicColumn({
   column,
   member,
   timezone,
+  inline,
 }: {
   column: MemberActiveColumn;
   member: Member;
   timezone: string;
+  inline: boolean;
 }) {
-  const value = column.getValue(member, timezone);
-
+  const value = column.getValue(member);
   if (!value) {
-    return <span className="text-base text-muted-foreground">-</span>;
+    return <span className="text-muted-foreground">-</span>;
+  }
+  if ('date' in value) {
+    return <MemberListDate date={value.date} inline={inline} timezone={timezone} />;
   }
 
+  // A native title keeps long values readable without a tooltip per virtualized cell.
   return (
-    <div className="min-w-0">
-      {/* A dynamic column holds whatever a publisher collected, so its value has no
-                length a column width can be sized to — an address routinely outruns the
-                cell. The native title is the fallback for reading one in full: no cost per
-                row, which a tooltip component would have across a virtualised list. */}
-      <div className="truncate text-base" title={value.text}>
-        {value.text}
-      </div>
-      {value.subtext && (
-        <div className="truncate text-base text-muted-foreground" title={value.subtext}>
-          {value.subtext}
-        </div>
-      )}
+    <div className="truncate" title={value.text}>
+      {value.text}
     </div>
   );
 }
@@ -207,6 +255,7 @@ function MembersListItemDynamicColumn({
 // --- Main component ---
 
 interface MembersListItemProps {
+  admin7Design: boolean;
   item: Member;
   activeColumns: MemberActiveColumn[];
   backPath?: string;
@@ -223,6 +272,7 @@ const MembersListItem = forwardRef<
 >(function MembersListItem(
   {
     item,
+    admin7Design,
     activeColumns,
     backPath,
     columnStyles,
@@ -256,7 +306,8 @@ const MembersListItem = forwardRef<
       {...props}
       ref={ref}
       className={cn(
-        'group cursor-pointer max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent] max-[1440px]:[&>td]:py-4',
+        'group cursor-pointer max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent]',
+        admin7Design ? 'h-14 text-md [&>td]:py-2' : 'text-base max-[1440px]:[&>td]:py-4',
         props.className,
       )}
       data-testid="members-list-item"
@@ -265,11 +316,17 @@ const MembersListItem = forwardRef<
     >
       <TableCell
         className={cn(
+          admin7Design && 'max-w-0',
           'min-w-0 bg-background px-4 py-3 group-hover:bg-table-row-hover max-[1440px]:group-hover:bg-background max-sm:shade-row-end max-sm:!w-full max-sm:!min-w-0 max-sm:pe-(--list-row-padding-inline) min-[1440px]:sticky min-[1440px]:left-0 min-[1440px]:z-20',
         )}
         data-row-pinned
       >
-        <MembersListItemName backPath={backPath} item={item} onClick={onClick} />
+        <MembersListItemName
+          backPath={backPath}
+          inline={admin7Design}
+          item={item}
+          onClick={onClick}
+        />
         {showPinnedEdge && (
           <>
             <div
@@ -299,11 +356,19 @@ const MembersListItem = forwardRef<
         className="hidden px-4 py-3 max-[1440px]:pe-(--list-row-padding-inline) sm:table-cell sm:max-[1440px]:shade-row-end lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
         style={columnStyles.status}
       >
-        <MembersListItemStatus status={item.status} tiers={item.tiers} />
+        <MembersListItemStatus
+          inline={admin7Design}
+          separateTiers={activeColumns.some((column) => column.key === 'tiers')}
+          status={item.status}
+          tiers={item.tiers}
+        />
       </TableCell>
       {showEmailOpenRate && (
         <TableCell
-          className="hidden px-4 py-3 min-[1024px]:table-cell lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0"
+          className={cn(
+            'hidden px-4 py-3 min-[1024px]:table-cell lg:max-[1440px]:!w-[100px] lg:max-[1440px]:!min-w-0',
+            admin7Design && 'tabular-nums',
+          )}
           style={columnStyles.openRate}
         >
           <MembersListItemOpenRate emailOpenRate={item.email_open_rate} />
@@ -316,7 +381,11 @@ const MembersListItem = forwardRef<
         <MembersListItemLocation geolocation={item.geolocation} />
       </TableCell>
       <TableCell className="hidden px-4 py-3 min-[1440px]:table-cell" style={columnStyles.created}>
-        <MembersListItemCreated createdAt={item.created_at} />
+        <MemberListDate
+          date={item.created_at}
+          inline={admin7Design}
+          timezone={admin7Design ? timezone : 'UTC'}
+        />
       </TableCell>
       {activeColumns.map((col) => (
         <TableCell
@@ -324,7 +393,12 @@ const MembersListItem = forwardRef<
           className="hidden px-4 py-3 min-[1440px]:table-cell"
           style={columnStyles.dynamic}
         >
-          <MembersListItemDynamicColumn column={col} member={item} timezone={timezone} />
+          <MembersListItemDynamicColumn
+            column={col}
+            inline={admin7Design}
+            member={item}
+            timezone={timezone}
+          />
         </TableCell>
       ))}
     </TableRow>
@@ -337,6 +411,6 @@ export {
   MembersListItemStatus,
   MembersListItemOpenRate,
   MembersListItemLocation,
-  MembersListItemCreated,
+  MemberListDate,
   MembersListItemDynamicColumn,
 };

@@ -1,4 +1,4 @@
-import { PostListClock } from './components/post-list-date';
+import { ListClock } from '@/shared/list-clock';
 import { Box, Container, Stack, Text } from '@tryghost/shade/primitives';
 import { LoadingIndicator } from '@tryghost/shade/components';
 import { ListPage, usePageChrome } from '@tryghost/shade/page-templates';
@@ -446,7 +446,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                   data-selection={selection.state.inverted ? 'inverted' : undefined}
                   data-testid="posts-list"
                 >
-                  <PostListClock enabled={editorial}>
+                  <ListClock enabled={editorial}>
                     {items.map((item) => (
                       <PostListRow
                         key={item.id}
@@ -471,7 +471,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
                         onSelectMouseDown={selection.onRowMouseDown}
                       />
                     ))}
-                  </PostListClock>
+                  </ListClock>
                 </ul>
                 {hasNextPage && (
                   <LoadMoreButton isLoading={isFetchingNextPage} onClick={fetchNextPage} />

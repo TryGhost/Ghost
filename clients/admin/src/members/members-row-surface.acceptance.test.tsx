@@ -7,6 +7,7 @@ import {
   member,
   fakeAdminStats,
   renderAdminApp,
+  tier,
 } from '@test-utils/acceptance';
 import { sidebarScreen } from '@/layout/sidebar.screen';
 import { membersScreen } from './members.screen';
@@ -85,6 +86,70 @@ describe('Members row surfaces', () => {
       await expect.poll(currentRoute).toBe(`/members/${ada.id}?back=%2Fmembers`);
     },
   );
+
+  it.each([false, true])(
+    'keeps member identity, tiers and dates readable with admin7Design %s',
+    async (admin7Design) => {
+      await page.viewport(1600, 900);
+      const email = 'ada@example.com';
+      const created = '2020-03-05T12:00:00.000Z';
+      fakeMembers([
+        member({
+          name: 'Ada Lovelace',
+          email,
+          status: 'paid',
+          created_at: created,
+          tiers: [tier({ name: 'Premium' }), tier({ name: 'Founding' })],
+        }),
+        member({ name: null, email: 'guest@example.com' }),
+      ]);
+      await renderAdminApp('/members', { labs: { admin7Design } });
+      const ada = membersScreen.memberRow('Ada Lovelace');
+      await expect.element(ada).toBeVisible();
+      const name = membersScreen.link('Ada Lovelace').element().getBoundingClientRect();
+      const address = ada.getByText(email).element().getBoundingClientRect();
+      const cells = ada.getByRole('cell').elements();
+      const status = cells[1];
+      const date = cells.at(-1)!;
+      if (admin7Design) {
+        expect(address.left).toBeGreaterThan(name.right);
+        expect(address.top).toBeLessThan(name.bottom);
+        expect(status.textContent).toContain('Premium+1');
+        expect(status.querySelector('[title]')?.getAttribute('title')).toBe('Premium, Founding');
+        expect(date.textContent).toBe('05 Mar 2020');
+        expect(date.querySelector('time')?.dateTime).toBe(created);
+      } else {
+        expect(address.top).toBeGreaterThanOrEqual(name.bottom);
+        expect(status.textContent).toContain('Premium, Founding');
+        expect(date.textContent).toContain('ago');
+      }
+      await expect.element(membersScreen.link('guest@example.com')).toBeVisible();
+      expect(
+        membersScreen
+          .memberRow('guest@example.com')
+          .element()
+          .querySelector('[data-testid=member-email]'),
+      ).toBeNull();
+    },
+  );
+
+  it('shows tiers once even when the filtered table collapses', async () => {
+    await page.viewport(1600, 900);
+    const premium = tier({ name: 'Premium' });
+    fakeMembers([member({ name: 'Mia Chen', status: 'paid', tiers: [premium] })], {
+      tiers: [premium, tier({ name: 'Gold' })],
+    });
+    const filter = `tier_id:['${premium.id}']`;
+    await renderAdminApp(`/members?filter=${encodeURIComponent(filter)}`, {
+      labs: { admin7Design: true },
+    });
+    const mia = membersScreen.memberRow('Mia Chen');
+    await expect.element(mia).toBeVisible();
+    await expect.element(mia.getByRole('cell').last()).toHaveTextContent('Premium');
+    await expect.element(mia.getByRole('cell').nth(1).getByText('Premium')).not.toBeVisible();
+    await page.viewport(1280, 800);
+    await expect.element(mia.getByRole('cell').nth(1).getByText('Premium')).toBeVisible();
+  });
 
   it('opens a member from the left row padding', async () => {
     const ada = member({ name: 'Ada Lovelace' });
