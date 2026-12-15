@@ -407,6 +407,8 @@ html.theme-switching *::after {
   table:not([data-table-labels='pinned'] table)
   > thead
   tr {
+  /* Let sticky cells stack above the isolated body rows. */
+  isolation: auto;
   border-bottom-width: 0;
 }
 

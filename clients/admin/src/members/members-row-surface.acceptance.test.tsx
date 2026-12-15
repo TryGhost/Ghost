@@ -114,8 +114,12 @@ describe('Members row surfaces', () => {
       if (admin7Design) {
         expect(address.left).toBeGreaterThan(name.right);
         expect(address.top).toBeLessThan(name.bottom);
-        expect(status.textContent).toContain('Premium+1');
-        expect(status.querySelector('[title]')?.getAttribute('title')).toBe('Premium, Founding');
+        expect(status.textContent).toBe('Paid');
+        expect(getComputedStyle(ada.getByText('Ada Lovelace').element()).fontSize).toBe('14px');
+        expect(getComputedStyle(ada.getByText(email).element()).fontSize).toBe('13px');
+        for (const cell of cells.slice(1)) {
+          expect(getComputedStyle(cell).fontSize).toBe('13px');
+        }
         expect(date.textContent).toBe('05 Mar 2020');
         expect(date.querySelector('time')?.dateTime).toBe(created);
       } else {
@@ -133,7 +137,7 @@ describe('Members row surfaces', () => {
     },
   );
 
-  it('shows tiers once even when the filtered table collapses', async () => {
+  it('keeps tier names in the dedicated column in filtered views', async () => {
     await page.viewport(1600, 900);
     const premium = tier({ name: 'Premium' });
     fakeMembers([member({ name: 'Mia Chen', status: 'paid', tiers: [premium] })], {
@@ -146,9 +150,21 @@ describe('Members row surfaces', () => {
     const mia = membersScreen.memberRow('Mia Chen');
     await expect.element(mia).toBeVisible();
     await expect.element(mia.getByRole('cell').last()).toHaveTextContent('Premium');
-    await expect.element(mia.getByRole('cell').nth(1).getByText('Premium')).not.toBeVisible();
+    const status = mia.getByRole('cell').nth(1);
+    await expect.element(status).toHaveTextContent('Paid');
     await page.viewport(1280, 800);
-    await expect.element(mia.getByRole('cell').nth(1).getByText('Premium')).toBeVisible();
+    await expect.element(status).toHaveTextContent('Paid');
+  });
+
+  it('displays the full Complimentary status without a tier name', async () => {
+    fakeMembers([
+      member({ name: 'Grace Hopper', status: 'comped', tiers: [tier({ name: 'Premium' })] }),
+    ]);
+    await renderAdminApp('/members', { labs: { admin7Design: true } });
+    const status = membersScreen.memberRow('Grace Hopper').getByRole('cell').nth(1);
+    await expect.element(status).toHaveTextContent('Complimentary');
+    const label = status.getByText('Complimentary').element();
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
   });
 
   it('opens a member from the left row padding', async () => {

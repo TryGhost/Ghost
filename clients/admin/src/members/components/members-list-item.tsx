@@ -6,7 +6,7 @@ import { Avatar, TableCell, TableRow, RowPrimaryAction } from '@tryghost/shade/c
 import { type Member } from '@tryghost/admin-x-framework/api/members';
 import { buildMemberDetailPath } from '@/members/member-detail-hash';
 import { memberAvatarProps } from '@/members/member-format';
-import { cn, formatNumber, formatPercentage } from '@tryghost/shade/utils';
+import { cn, formatPercentage } from '@tryghost/shade/utils';
 import type { MemberActiveColumn } from '@/members/member-query-params';
 import { forwardRef, type CSSProperties } from 'react';
 import { Link } from '@tryghost/admin-x-framework';
@@ -131,47 +131,13 @@ function MembersListItemName({
   );
 }
 
-function MembersListItemStatus({
-  inline,
-  separateTiers,
-  status,
-  tiers,
-}: {
-  inline: boolean;
-  separateTiers: boolean;
-  status: Member['status'];
-  tiers?: Member['tiers'];
-}) {
+function MembersListItemStatus({ status, tiers }: Pick<Member, 'status' | 'tiers'>) {
   const tierNames = tiers?.map((t) => t.name).join(', ');
-  if (inline) {
-    return (
-      <div className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap max-[1440px]:w-[168px]">
-        <span className="shrink-0">{getStatusLabel(status)}</span>
-        {tiers?.length ? (
-          <span
-            className={cn(
-              'flex min-w-0 items-baseline gap-1.5 text-base text-muted-foreground',
-              separateTiers && 'min-[1440px]:hidden',
-            )}
-            title={tierNames}
-          >
-            <span aria-hidden="true">·</span>
-            <span className="truncate">{tiers[0].name}</span>
-            {tiers.length > 1 && (
-              <span className="shrink-0">+{formatNumber(tiers.length - 1)}</span>
-            )}
-          </span>
-        ) : null}
-      </div>
-    );
-  }
   return (
-    <div className="flex min-w-0 justify-start">
-      <div className="min-w-0">
-        <div className="truncate">{getStatusLabel(status)}</div>
-        {tierNames && <div className="truncate text-sm text-muted-foreground">{tierNames}</div>}
-      </div>
-    </div>
+    <>
+      <div className="truncate">{getStatusLabel(status)}</div>
+      {tierNames && <div className="truncate text-sm text-muted-foreground">{tierNames}</div>}
+    </>
   );
 }
 
@@ -306,8 +272,8 @@ const MembersListItem = forwardRef<
       {...props}
       ref={ref}
       className={cn(
-        'group cursor-pointer max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent]',
-        admin7Design ? 'h-14 text-md [&>td]:py-2' : 'text-base max-[1440px]:[&>td]:py-4',
+        'group cursor-pointer text-base max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent]',
+        admin7Design ? 'h-14 [&>td]:py-2' : 'max-[1440px]:[&>td]:py-4',
         props.className,
       )}
       data-testid="members-list-item"
@@ -356,12 +322,7 @@ const MembersListItem = forwardRef<
         className="hidden px-4 py-3 max-[1440px]:pe-(--list-row-padding-inline) sm:table-cell sm:max-[1440px]:shade-row-end lg:max-[1440px]:!w-[120px] lg:max-[1440px]:!min-w-0"
         style={columnStyles.status}
       >
-        <MembersListItemStatus
-          inline={admin7Design}
-          separateTiers={activeColumns.some((column) => column.key === 'tiers')}
-          status={item.status}
-          tiers={item.tiers}
-        />
+        <MembersListItemStatus status={item.status} tiers={admin7Design ? undefined : item.tiers} />
       </TableCell>
       {showEmailOpenRate && (
         <TableCell
