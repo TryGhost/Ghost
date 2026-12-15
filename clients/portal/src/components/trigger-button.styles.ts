@@ -33,6 +33,24 @@ const TriggerButtonStyles = `
         box-shadow: rgba(0, 0, 0, 0.24) 0px 8px 16px -2px;
         border-radius: 999px;
         transition: opacity 0.3s ease;
+        border: 0;
+        padding: 0;
+        margin: 0;
+        font: inherit;
+        color: inherit;
+        appearance: none;
+    }
+
+    .gh-portal-triggerbtn-container:focus:not(:focus-visible) {
+        outline: none;
+    }
+
+    /* A white and a dark ring, so the focus stays visible whatever the page and brand colours. */
+    .gh-portal-triggerbtn-container:focus-visible {
+        box-shadow: 0 0 0 2px #fff, 0 0 0 5px #15171a, rgba(0, 0, 0, 0.24) 0px 8px 16px -2px;
+        /* Box shadows are dropped in forced colours mode, where this outline shows instead. */
+        outline: 2px solid transparent;
+        outline-offset: 3px;
     }
 
     .gh-portal-triggerbtn-container:before {

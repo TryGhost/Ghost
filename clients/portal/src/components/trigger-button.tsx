@@ -12,6 +12,7 @@ import ButtonIcon5 from '../images/icons/button-icon-5.svg?react';
 import TriggerButtonStyle from './trigger-button.styles';
 import { hasAvailablePrices, isInviteOnly, isSigninAllowed } from '../utils/helpers';
 import { hasMode } from '../utils/check-mode';
+import { t } from '../utils/i18n';
 
 const ICON_MAPPING = {
   'icon-1': ButtonIcon1,
@@ -150,11 +151,11 @@ class TriggerButtonContent extends React.Component<
     }
 
     if (this.context.member) {
-      return <UserIcon style={Style.userIcon} />;
+      return <UserIcon aria-hidden="true" style={Style.userIcon} />;
     } else {
       if (buttonIcon && isIconName(buttonIcon)) {
         const ButtonIcon = ICON_MAPPING[buttonIcon];
-        return <ButtonIcon style={Style.buttonIcon} />;
+        return <ButtonIcon aria-hidden="true" style={Style.buttonIcon} />;
       } else if (buttonIcon) {
         return <img alt="" src={buttonIcon} style={{ width: '26px', height: '26px' }} />;
       } else {
@@ -162,7 +163,7 @@ class TriggerButtonContent extends React.Component<
           Style.userIcon.width = '26px';
           Style.userIcon.height = '26px';
         }
-        return <UserIcon style={Style.userIcon} />;
+        return <UserIcon aria-hidden="true" style={Style.userIcon} />;
       }
     }
   }
@@ -185,23 +186,40 @@ class TriggerButtonContent extends React.Component<
     return null;
   }
 
-  onToggle() {
-    const { showPopup, member, site } = this.context;
+  // The popup page the button opens, or null when it cannot open one.
+  getTargetPage() {
+    const { member, site } = this.context;
+    if (member) {
+      return 'accountHome';
+    }
+    if (isSigninAllowed({ site })) {
+      return isInviteOnly({ site }) || !hasAvailablePrices({ site }) ? 'signin' : 'signup';
+    }
+    return null;
+  }
 
-    if (showPopup) {
+  // An accessible name for the button when it shows only an icon or the member's avatar.
+  // The visible text names it otherwise.
+  getLabel() {
+    if (this.hasText()) {
+      return undefined;
+    }
+    const page = this.getTargetPage();
+    if (page === 'accountHome') {
+      return t('Your account');
+    }
+    return page === 'signin' ? t('Sign in') : t('Sign up');
+  }
+
+  onToggle() {
+    if (this.context.showPopup) {
       this.context.doAction('closePopup');
       return;
     }
 
-    if (member) {
-      this.context.doAction('openPopup', { page: 'accountHome' });
-      return;
-    }
-
-    if (isSigninAllowed({ site })) {
-      const page = isInviteOnly({ site }) || !hasAvailablePrices({ site }) ? 'signin' : 'signup';
+    const page = this.getTargetPage();
+    if (page) {
       this.context.doAction('openPopup', { page });
-      return;
     }
   }
 
@@ -213,26 +231,31 @@ class TriggerButtonContent extends React.Component<
     if (hasText) {
       return (
         <div ref={this.container} className="gh-portal-triggerbtn-wrapper">
-          <div
+          <button
+            aria-haspopup="dialog"
             className="gh-portal-triggerbtn-container with-label"
             data-testid="portal-trigger-button"
+            type="button"
             onClick={() => this.onToggle()}
           >
             {this.renderTriggerIcon()}
             {hasText ? this.renderText() : ''}
-          </div>
+          </button>
         </div>
       );
     }
     return (
       <div className="gh-portal-triggerbtn-wrapper">
-        <div
+        <button
+          aria-haspopup="dialog"
+          aria-label={this.getLabel()}
           className={'gh-portal-triggerbtn-container ' + triggerBtnClass}
           data-testid="portal-trigger-button"
+          type="button"
           onClick={() => this.onToggle()}
         >
           {this.renderTriggerIcon()}
-        </div>
+        </button>
       </div>
     );
   }
