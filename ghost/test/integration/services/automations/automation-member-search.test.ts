@@ -1,12 +1,10 @@
-import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
+import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
+import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 import { decodeRunCursor } from '../../../../core/server/services/automations/automation-run-cursor';
 import assert from 'node:assert/strict';
 import createKnex, { type Knex } from 'knex';
-import { vi } from 'vitest';
-import {
-  browseMemberSearch,
-  searchCursorScope,
-} from '../../../../core/server/services/automations/automation-member-search';
+import { type MockInstance, vi } from 'vitest';
+import { searchCursorScope } from '../../../../core/server/services/automations/automation-member-search';
 import {
   type AutomationRunRow,
   type TinybirdClient,
@@ -34,15 +32,20 @@ const row = (n: number): AutomationRunRow => ({
 
 describe('Bounded search traversal with SQLite', () => {
   let db: Knex;
-  let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
+  let repository: ReturnType<typeof createDatabaseAutomationsRepository2>;
+  let nowSpy: MockInstance<typeof performance.now>;
   beforeEach(async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(0);
+    nowSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
     db = createKnex({
       client: 'better-sqlite3',
       connection: { filename: ':memory:' },
       useNullAsDefault: true,
     });
-    repository = createDatabaseAutomationsRepository({ knex: db });
+    repository = createDatabaseAutomationsRepository2({ knex: db });
+    await db.schema.createTable('automations', (t) => {
+      t.string('id').primary();
+    });
+    await db('automations').insert({ id: scope.automation_id });
     await db.schema.createTable('members', (t) => {
       t.string('id').primary();
       t.string('name');
@@ -59,6 +62,25 @@ describe('Bounded search traversal with SQLite', () => {
     vi.restoreAllMocks();
     await db.destroy();
   });
+  function searchRuns(
+    tinybird: TinybirdClient,
+    options: { direction?: 'asc' | 'desc'; search?: string; cursor?: string } = {},
+  ) {
+    const api = createAutomationsApi2({
+      domainEvents: { dispatch: () => {} },
+      fakeWaitHoursMultiplier: null,
+      getSiteId: () => 'site-a',
+      getTinybirdClient: () => tinybird,
+      labs: { isSet: () => true },
+      repository,
+      urlUtils: { transformReadyToAbsolute: (url) => url },
+    });
+    return api.browseRuns(scope.automation_id, {
+      search: options.search ?? 'anna',
+      order: `created_at ${options.direction ?? 'asc'}`,
+      cursor: options.cursor,
+    });
+  }
   async function seed(ids: number[], automationId = id(1), memberId: string | null = id(1)) {
     for (let i = 0; i < ids.length; i += 100) {
       await db('automation_runs').insert(
@@ -79,7 +101,9 @@ describe('Bounded search traversal with SQLite', () => {
         const start = options.afterId
           ? ordered.findIndex((candidate) => candidate.id === options.afterId) + 1
           : 0;
-        return ordered.slice(start, start + options.limit!);
+        const { limit } = options;
+        assert.ok(typeof limit === 'number');
+        return ordered.slice(start, start + limit);
       }),
     };
   }
@@ -90,19 +114,20 @@ describe('Bounded search traversal with SQLite', () => {
       await seed([125], id(2));
       await seed([126], id(1), null);
       const tb = client(Array.from({ length: 128 }, (_, i) => row(i + 1)));
-      const s = { ...scope, direction };
-      let after;
+      let cursor: string | undefined;
       const ids: string[] = [];
       for (let i = 0; i < 5; i++) {
-        const r = await browseMemberSearch(repository, tb, s, 'anna', after);
+        const r = await searchRuns(tb, { direction, cursor });
         ids.push(...r.data.map((item) => item.id));
         assert.ok(r.data.length <= 50);
-        if (!r.meta.pagination.next_cursor) {
-          assert.equal(r.meta.pagination.state, 'exhausted');
+        const pagination = r.meta.pagination;
+        assert.ok('state' in pagination);
+        if (!pagination.next_cursor) {
+          assert.equal(pagination.state, 'exhausted');
           break;
         }
-        assert.equal(r.meta.pagination.state, 'more');
-        after = decodeRunCursor(r.meta.pagination.next_cursor, s).position;
+        assert.equal(pagination.state, 'more');
+        cursor = pagination.next_cursor;
       }
       assert.deepEqual(
         ids,
@@ -113,30 +138,26 @@ describe('Bounded search traversal with SQLite', () => {
   it('skips invalid histories for nonmatching members but rejects a matching invalid history', async () => {
     await seed([2]);
     const tb = client([{ ...row(1), status: 'invalid' }, row(2)]);
-    const result = await browseMemberSearch(repository, tb, scope, 'anna');
+    const result = await searchRuns(tb);
     assert.deepEqual(
       result.data.map((run) => run.id),
       [id(2)],
     );
     await seed([1]);
-    await assert.rejects(() => browseMemberSearch(repository, tb, scope, 'anna'), {
+    await assert.rejects(() => searchRuns(tb), {
       code: 'AUTOMATION_MEMBER_SEARCH_UNAVAILABLE',
     });
   });
   it('crosses candidate batches without skipping unreturned matches', async () => {
     await seed(Array.from({ length: 60 }, (_, i) => i + 5001));
     const tb = client(Array.from({ length: 5100 }, (_, i) => row(i + 1)));
-    const r = await browseMemberSearch(repository, tb, scope, 'anna');
+    const r = await searchRuns(tb);
     assert.equal(r.data.length, 50);
     assert.equal(r.data[0].id, id(5001));
     assert.equal(tb.fetch.mock.calls.length, 2);
-    const next = await browseMemberSearch(
-      repository,
-      tb,
-      scope,
-      'anna',
-      decodeRunCursor(r.meta.pagination.next_cursor, scope).position,
-    );
+    const cursor = r.meta.pagination.next_cursor;
+    assert.ok(cursor);
+    const next = await searchRuns(tb, { cursor });
     assert.deepEqual(
       next.data.map((item) => item.id),
       Array.from({ length: 10 }, (_, i) => id(5051 + i)),
@@ -145,18 +166,15 @@ describe('Bounded search traversal with SQLite', () => {
   it('returns empty scanning progress at the call budget, then finds late matches', async () => {
     await seed([20001]);
     const tb = client(Array.from({ length: 20001 }, (_, i) => row(i + 1)));
-    const r = await browseMemberSearch(repository, tb, scope, 'anna');
+    const r = await searchRuns(tb);
     assert.deepEqual(r.data, []);
+    assert.ok('state' in r.meta.pagination);
     assert.equal(r.meta.pagination.state, 'scanning');
     assert.equal(tb.fetch.mock.calls.length, 4);
-    assert.equal(decodeRunCursor(r.meta.pagination.next_cursor, scope).position.id, id(20000));
-    const next = await browseMemberSearch(
-      repository,
-      tb,
-      scope,
-      'anna',
-      decodeRunCursor(r.meta.pagination.next_cursor, scope).position,
-    );
+    const cursor = r.meta.pagination.next_cursor;
+    assert.ok(cursor);
+    assert.equal(decodeRunCursor(cursor, scope).position.id, id(20000));
+    const next = await searchRuns(tb, { cursor });
     assert.deepEqual(
       next.data.map((item) => item.id),
       [id(20001)],
@@ -164,16 +182,22 @@ describe('Bounded search traversal with SQLite', () => {
     assert.equal(next.meta.pagination.next_cursor, null);
   });
   it('stops after validated progress at the soft time budget', async () => {
-    const tb = client(Array.from({ length: 10000 }, (_, i) => row(i + 1)));
-    vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(1501);
-    const r = await browseMemberSearch(repository, tb, scope, 'anna');
+    const firstBatch = Array.from({ length: 5000 }, (_, i) => row(i + 1));
+    const tb = {
+      fetch: vi.fn<TinybirdClient['fetch']>(async () => {
+        nowSpy.mockReturnValue(1501);
+        return firstBatch;
+      }),
+    };
+    const r = await searchRuns(tb);
+    assert.ok('state' in r.meta.pagination);
     assert.equal(r.meta.pagination.state, 'scanning');
     assert.equal(tb.fetch.mock.calls.length, 1);
     assert.equal(decodeRunCursor(r.meta.pagination.next_cursor, scope).position.id, id(5000));
   });
   it('probes beyond an exactly full candidate batch before exhaustion', async () => {
     const tb = client(Array.from({ length: 5000 }, (_, i) => row(i + 1)));
-    const r = await browseMemberSearch(repository, tb, scope, 'anna');
+    const r = await searchRuns(tb);
     assert.equal(r.meta.pagination.next_cursor, null);
     assert.equal(tb.fetch.mock.calls.length, 2);
   });
@@ -186,18 +210,14 @@ describe('Bounded search traversal with SQLite', () => {
     const rows = Array.from({ length: 70 }, (_, i) => row(i + 1));
     rows[68].status = 'in_progress';
     const tb = client(rows);
-    const first = await browseMemberSearch(repository, tb, scope, 'anna');
+    const first = await searchRuns(tb);
     await db('members').where('id', id(2)).update({ name: 'Anna' });
     await db('automation_runs').where('id', id(61)).update({ member_id: null });
     rows[68].status = 'completed';
     rows[69].status = 'in_progress';
-    const next = await browseMemberSearch(
-      repository,
-      tb,
-      scope,
-      'anna',
-      decodeRunCursor(first.meta.pagination.next_cursor, scope).position,
-    );
+    const cursor = first.meta.pagination.next_cursor;
+    assert.ok(cursor);
+    const next = await searchRuns(tb, { cursor });
     const ids = next.data.map((item) => item.id);
     assert.ok(ids.includes(id(60)));
     assert.ok(ids.includes(id(69)));
@@ -209,14 +229,9 @@ describe('Bounded search traversal with SQLite', () => {
     await seed([1]);
     for (const q of ['%', '_', '!', '\\']) {
       await db('members').update({ name: `name${q}here` });
-      assert.equal(
-        (await browseMemberSearch(repository, client([row(1)]), scope, q)).data.length,
-        1,
-      );
-      assert.equal(
-        (await browseMemberSearch(repository, client([row(1)]), scope, 'absent')).data.length,
-        0,
-      );
+      assert.equal((await searchRuns(client([row(1)]), { search: q })).data.length, 1);
+      await db('members').update({ name: 'nameXhere' });
+      assert.equal((await searchRuns(client([row(1)]), { search: q })).data.length, 0);
     }
   });
   it.each([
@@ -224,19 +239,17 @@ describe('Bounded search traversal with SQLite', () => {
     { name: 'out-of-order rows', rows: [row(2), row(1)] },
     { name: 'duplicate runs', rows: [row(1), row(1)] },
   ])('rejects $name', async ({ rows }) => {
-    await assert.rejects(() =>
-      browseMemberSearch(repository, { fetch: async () => rows }, scope, 'anna'),
-    );
+    await assert.rejects(() => searchRuns({ fetch: async () => rows }));
   });
   it('does not publish partial progress when a later batch fails', async () => {
     await seed([1, 5001]);
     const rows = Array.from({ length: 5100 }, (_, i) => row(i + 1));
     const tb = client(rows);
     tb.fetch.mockResolvedValueOnce(rows.slice(0, 5000)).mockResolvedValueOnce(null);
-    await assert.rejects(() => browseMemberSearch(repository, tb, scope, 'anna'), {
+    await assert.rejects(() => searchRuns(tb), {
       code: 'AUTOMATION_MEMBER_SEARCH_UNAVAILABLE',
     });
-    const retried = await browseMemberSearch(repository, client(rows), scope, 'anna');
+    const retried = await searchRuns(client(rows));
     assert.deepEqual(
       retried.data.map((item) => item.id),
       [id(1), id(5001)],

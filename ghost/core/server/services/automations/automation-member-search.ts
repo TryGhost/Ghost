@@ -1,6 +1,7 @@
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
-import type { AutomationRunMember, AutomationsRepository } from './automations-repository';
+import type { Promisable } from 'type-fest';
+import type { AutomationRunMember } from './automations-repository';
 import { z } from 'zod';
 import {
   encodeRunCursor,
@@ -96,7 +97,16 @@ async function fetchCandidates(
   return parsed.data;
 }
 export async function browseMemberSearch(
-  repository: Pick<AutomationsRepository, 'probeMemberSearch' | 'getRunMembers'>,
+  {
+    probeMemberSearch,
+    getRunMembers,
+  }: {
+    probeMemberSearch: () => Promisable<string[] | null>;
+    getRunMembers: (
+      runIds: readonly string[],
+      search?: string,
+    ) => Promisable<Map<string, AutomationRunMember | null>>;
+  },
   client: TinybirdClient,
   scope: SearchScope,
   query: string,
@@ -119,7 +129,7 @@ export async function browseMemberSearch(
       },
     },
   });
-  const probe = await repository.probeMemberSearch(scope.automation_id, query);
+  const probe = await probeMemberSearch();
   if (probe !== null) {
     logging.info(
       {
@@ -138,10 +148,7 @@ export async function browseMemberSearch(
       requireValidRun,
     );
     const page = rows.slice(0, SEARCH_LIMITS.page);
-    const members = await repository.getRunMembers(
-      scope.automation_id,
-      page.map((row) => row.id),
-    );
+    const members = await getRunMembers(page.map((row) => row.id));
     const more = rows.length > SEARCH_LIMITS.page;
     return result(
       page.map((row) => ({ ...row, member: members.get(row.id) ?? null })),
@@ -162,8 +169,7 @@ export async function browseMemberSearch(
   let position = after;
   for (let batch = 0; batch < SEARCH_LIMITS.batches; batch++) {
     const rows = await fetchCandidates(client, scope, SEARCH_LIMITS.candidates, position);
-    const members = await repository.getRunMembers(
-      scope.automation_id,
+    const members = await getRunMembers(
       rows.map((row) => row.id),
       query,
     );

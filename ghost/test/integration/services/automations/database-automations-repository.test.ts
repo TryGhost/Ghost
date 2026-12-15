@@ -22,6 +22,7 @@ describe('database automations repository', function () {
     createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex }),
       fakeWaitHoursMultiplier: null,
+      getSiteId: () => 'site-a',
       getTinybirdClient: () => null,
       labs: { isSet: () => true },
       domainEvents: { dispatch: () => {} },

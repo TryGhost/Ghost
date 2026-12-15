@@ -5,8 +5,15 @@ import ObjectId from 'bson-objectid';
 import { randomUUID } from 'node:crypto';
 import type { ReadonlyDeep } from 'type-fest';
 import type UrlUtils from '@tryghost/url-utils';
+import { z } from 'zod';
 import { AutoFillingMap } from '#support/collections';
 import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
+import {
+  browseMemberSearch,
+  normalizeMemberSearch,
+  searchCursorScope,
+} from './automation-member-search';
+import { decodeRunCursor, encodeRunCursor, type RunCursorScope } from './automation-run-cursor';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationRunHistory, AutomationStepToRun } from './automations-repository';
 import type {
@@ -24,7 +31,11 @@ import type {
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
-import { fetchAutomationPerformanceStats, type TinybirdClient } from './tinybird-automation-stats';
+import {
+  fetchAutomationPerformanceStats,
+  fetchAutomationRuns,
+  type TinybirdClient,
+} from './tinybird-automation-stats';
 import type { AutomationTriggerRule } from './trigger-rules';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
@@ -34,13 +45,18 @@ type Labs = {
 
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
+const RUN_PAGE_SIZE = 50;
+
 const messages = {
   automationActionNotFound: 'Automation action not found.',
   automationNotFound: 'Automation not found.',
   invalidRunHistory: 'Invalid automation run history.',
+  invalidRunOrder: 'Automation run order must be one of: created_at desc, created_at asc.',
+  invalidRunStatus: 'Automation run status must be one of: in_progress, completed, exited_early.',
   runNotFound: 'Automation run not found.',
   tinybirdEntriesOutsideRange: 'Tinybird returned entries outside the requested range.',
   tinybirdPerformanceStatsFailed: 'Could not load Tinybird automation performance stats.',
+  tinybirdRunsFailed: 'Could not load Tinybird automation runs.',
 };
 
 const getRunHistoryStatus = (
@@ -89,6 +105,7 @@ const hashEnrollment = (
 export const createAutomationsApi2 = <RepositoryTransaction>({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getSiteId,
   getTinybirdClient,
   labs,
   repository,
@@ -96,6 +113,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 }: Readonly<{
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
+  getSiteId: () => string;
   getTinybirdClient: () => TinybirdClient | null;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
@@ -152,8 +170,6 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
-    assertAutomationExists,
-
     browseActionLinks: async (automationId: string, actionId: string) => {
       const links = await repository.withConnection(async (connection) => {
         if (!(await repository.automationHasAction(connection, automationId, actionId))) {
@@ -168,6 +184,87 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
         ...link,
         url: urlUtils.transformReadyToAbsolute(link.url),
       }));
+    },
+
+    browseRuns: async (automationId: string, options: Record<string, unknown> = {}) => {
+      const { status, order, cursor } = options;
+      const query = normalizeMemberSearch(options.search);
+      const { window: entryWindow, timezone } = parseEntryStatsOptions(query ? {} : options);
+      const parsedStatus = z
+        .enum(['in_progress', 'completed', 'exited_early'])
+        .optional()
+        .safeParse(query ? undefined : status);
+      if (!parsedStatus.success) {
+        throw new errors.ValidationError({ message: messages.invalidRunStatus });
+      }
+      const parsedOrder = z.enum(['created_at desc', 'created_at asc']).optional().safeParse(order);
+      if (!parsedOrder.success) {
+        throw new errors.ValidationError({ message: messages.invalidRunOrder });
+      }
+      const requestedScope: RunCursorScope = {
+        automation_id: automationId,
+        date_from: entryWindow?.date_from ?? null,
+        date_to: entryWindow?.date_to ?? null,
+        timezone,
+        status: parsedStatus.data ?? null,
+        direction: parsedOrder.data === 'created_at asc' ? 'asc' : 'desc',
+      };
+      const searchScope = query ? searchCursorScope(requestedScope, getSiteId(), query) : undefined;
+      const continuation =
+        cursor === undefined
+          ? undefined
+          : decodeRunCursor(cursor, searchScope ?? requestedScope, {
+              preserveEndDate: !query && options.date_to === undefined,
+            });
+      const scope = continuation?.scope ?? requestedScope;
+      await assertAutomationExists(automationId);
+      const client = getTinybirdClient();
+      if (!client) {
+        throw new errors.InternalServerError({ message: messages.tinybirdRunsFailed });
+      }
+
+      const getRunMembers = (runIds: readonly string[], search?: string) =>
+        repository.withConnection((connection) =>
+          repository.getRunMembers(connection, automationId, runIds, search),
+        );
+
+      if (searchScope) {
+        return await browseMemberSearch(
+          {
+            probeMemberSearch: () =>
+              repository.withConnection((connection) =>
+                repository.probeMemberSearch(connection, automationId, query),
+              ),
+            getRunMembers,
+          },
+          client,
+          searchScope,
+          query,
+          continuation?.position,
+        );
+      }
+
+      const rows = await fetchAutomationRuns(client, automationId, {
+        status: parsedStatus.data,
+        direction: scope.direction,
+        limit: RUN_PAGE_SIZE + 1,
+        timezone,
+        dateFrom: scope.date_from ?? undefined,
+        dateTo: scope.date_to ?? undefined,
+        after: continuation?.position,
+      });
+      if (rows === null) {
+        throw new errors.InternalServerError({ message: messages.tinybirdRunsFailed });
+      }
+      const runs = rows.slice(0, RUN_PAGE_SIZE);
+      const lastRun = runs.at(-1);
+      const nextCursor =
+        rows.length > RUN_PAGE_SIZE && lastRun ? encodeRunCursor(scope, lastRun) : null;
+      const members = await getRunMembers(runs.map((run) => run.id));
+      return {
+        data: runs.map((run) => ({ ...run, member: members.get(run.id) ?? null })),
+        meta: { pagination: { limit: RUN_PAGE_SIZE, next_cursor: nextCursor } },
+      };
     },
 
     deferStep: async (

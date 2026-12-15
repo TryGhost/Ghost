@@ -2152,6 +2152,24 @@ describe('database automations repository', function () {
     });
   });
 
+  alphabeticalDescribe('probeMemberSearch', function () {
+    it('finds literal matches and hydrates current members from the supplied transaction', async function () {
+      const { trx, repository, automation, member, run } = await setupRunSteps();
+      const name = 'Ada_100%';
+      await trx('members').where('id', member.id).update({ name });
+      const nearMatch = { ...createMember(ObjectId().toHexString()), name: 'AdaX100Y' };
+      const otherRun = createRun(automation.id, nearMatch.id);
+      await trx('members').insert(nearMatch);
+      await trx('automation_runs').insert(otherRun);
+
+      expect(await repository.probeMemberSearch(trx, automation.id, '_100%')).toEqual([run.id]);
+      expect(await repository.probeMemberSearch(trx, automation.id, 'no match')).toEqual([]);
+      expect(
+        await repository.getRunMembers(trx, automation.id, [run.id, otherRun.id], '_100%'),
+      ).toEqual(new Map([[run.id, { id: member.id, name, email: member.email }]]));
+    });
+  });
+
   alphabeticalDescribe('setEmailRecipientClickedAt', function () {
     const fixture = useEmailClickFixture();
     const { repository, findEmailRecipientForClick } = fixture;
