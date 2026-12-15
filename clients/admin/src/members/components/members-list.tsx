@@ -2,6 +2,7 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { ListClock } from '@/shared/list-clock';
 import MembersListItem from './members-list-item';
 import {
+  INLINE_ROW_ESTIMATE,
   LoadMoreButton,
   useInfiniteVirtualScroll,
   useScrollRestoration,
@@ -22,27 +23,28 @@ import { getMemberTableLayout, getMemberTableLayoutStyles } from './member-table
 import type { MemberActiveColumn } from '@/members/member-query-params';
 import type { RefObject } from 'react';
 
+const DEFAULT_ROW_HEIGHT = 72;
+
 const SpacerRow = ({ height }: { height: number }) => (
   <tr aria-hidden="true" style={{ height }}>
     <td colSpan={999} />
   </tr>
 );
 
-const PlaceholderRow = forwardRef<HTMLTableRowElement, { height: number }>(function PlaceholderRow(
-  { height, ...props },
-  ref,
-) {
-  return (
-    <TableRow ref={ref} {...props} aria-hidden="true">
-      <TableCell className="px-4 py-3" colSpan={999} style={{ height }}>
-        <div
-          className="h-full animate-pulse rounded-md bg-muted"
-          data-testid="loading-placeholder"
-        />
-      </TableCell>
-    </TableRow>
-  );
-});
+const PlaceholderRow = forwardRef<HTMLTableRowElement, { height: number | string }>(
+  function PlaceholderRow({ height, ...props }, ref) {
+    return (
+      <TableRow ref={ref} {...props} aria-hidden="true">
+        <TableCell className="px-4 py-3" colSpan={999} style={{ height }}>
+          <div
+            className="h-full animate-pulse rounded-md bg-muted"
+            data-testid="loading-placeholder"
+          />
+        </TableCell>
+      </TableRow>
+    );
+  },
+);
 
 interface MembersListProps {
   items: Member[];
@@ -74,7 +76,6 @@ function MembersList({
   onRowClick,
 }: MembersListProps) {
   const admin7Design = useFeatureFlag('admin7Design');
-  const rowHeight = admin7Design ? 56 : 72;
   const { largeTitles } = usePageChrome();
   const parentRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLTableSectionElement>(null);
@@ -216,7 +217,7 @@ function MembersList({
     isFetchingNextPage,
     fetchNextPage,
     parentRef,
-    estimateSize: () => rowHeight,
+    estimateSize: () => (admin7Design ? INLINE_ROW_ESTIMATE : DEFAULT_ROW_HEIGHT),
   });
 
   const navigate = useNavigate();
@@ -304,7 +305,13 @@ function MembersList({
                 const shouldRenderPlaceholder = virtualItem.index > items.length - 1;
 
                 if (shouldRenderPlaceholder) {
-                  return <PlaceholderRow key={key} {...props} height={rowHeight} />;
+                  return (
+                    <PlaceholderRow
+                      key={key}
+                      {...props}
+                      height={admin7Design ? 'var(--list-table-row-height)' : DEFAULT_ROW_HEIGHT}
+                    />
+                  );
                 }
 
                 return (

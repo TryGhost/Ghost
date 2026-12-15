@@ -273,7 +273,7 @@ const MembersListItem = forwardRef<
       ref={ref}
       className={cn(
         'group cursor-pointer text-base max-[1440px]:border-b-border max-[1440px]:[--table-row-hover:transparent]',
-        admin7Design ? 'h-14 [&>td]:py-2' : 'max-[1440px]:[&>td]:py-4',
+        admin7Design ? 'h-(--list-table-row-height) [&>td]:py-2' : 'max-[1440px]:[&>td]:py-4',
         props.className,
       )}
       data-testid="members-list-item"

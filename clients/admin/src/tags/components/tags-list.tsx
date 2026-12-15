@@ -8,6 +8,7 @@ import {
   RowPrimaryAction,
 } from '@tryghost/shade/components';
 import {
+  INLINE_ROW_ESTIMATE,
   LoadMoreButton,
   useInfiniteVirtualScroll,
   useVirtualListWindow,
@@ -17,8 +18,6 @@ import type { Tag } from '@tryghost/admin-x-framework/api/tags';
 import { forwardRef, useRef } from 'react';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { AdminLink } from '@/shared/admin-link';
-
-const INLINE_ROW_HEIGHT = 56;
 
 const SpacerRow = ({ height }: { height: number }) => (
   <tr aria-hidden="true" style={{ height }}>
@@ -38,7 +37,12 @@ const PlaceholderRow = forwardRef<HTMLTableRowElement, { inline: boolean }>(func
       aria-hidden="true"
       className={cn('relative', !inline && 'flex flex-col lg:table-row')}
     >
-      <TableCell className={cn('relative z-10 animate-pulse', inline ? 'h-14' : 'h-24')}>
+      <TableCell
+        className={cn(
+          'relative z-10 animate-pulse',
+          inline ? 'h-(--list-table-row-height)' : 'h-24',
+        )}
+      >
         <div className="h-full rounded-md bg-muted" data-testid="loading-placeholder" />
       </TableCell>
     </TableRow>
@@ -93,7 +97,7 @@ function TagsList({
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-    estimateSize: admin7Design ? () => INLINE_ROW_HEIGHT : undefined,
+    estimateSize: admin7Design ? () => INLINE_ROW_ESTIMATE : undefined,
     parentRef,
   });
 
@@ -133,7 +137,7 @@ function TagsList({
                 {...props}
                 className={
                   admin7Design
-                    ? 'h-14 text-base'
+                    ? 'h-(--list-table-row-height) text-base'
                     : 'group grid w-full grid-cols-1 items-center gap-x-4 py-2 max-lg:border-b-border max-lg:py-4 max-lg:[--table-row-hover:transparent] md:grid-cols-[1fr_auto] lg:table-row lg:p-0'
                 }
                 data-testid="tag-list-row"

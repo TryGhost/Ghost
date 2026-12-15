@@ -95,10 +95,15 @@ export function PostMetricsCells({
     // A missing count (including a request still in flight) is different from zero.
     if (key === 'visitors' || key === 'members') {
       return (
-        !post.email_only && (key === 'visitors' ? visitors !== undefined : members !== undefined)
+        (resource === 'pages' || !post.email_only) &&
+        (key === 'visitors' ? visitors !== undefined : members !== undefined)
       );
     }
-    if (post.email?.status === 'failed' || typeof post.email?.email_count !== 'number') {
+    if (
+      resource === 'pages' ||
+      post.email?.status === 'failed' ||
+      typeof post.email?.email_count !== 'number'
+    ) {
       return false;
     }
     if (key === 'opens') {
@@ -178,7 +183,7 @@ export function PostMetricsCells({
     );
     // The analytics route is admin-only. Web-only tracking can still
     // provide a tab link even when there is no overview action.
-    if (!hasAdminAccess) {
+    if (resource === 'pages' || !hasAdminAccess) {
       return <div className="relative z-10 py-2">{figures}</div>;
     }
     return (

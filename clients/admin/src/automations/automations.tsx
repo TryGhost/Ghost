@@ -60,7 +60,13 @@ const Automations: React.FC = () => {
                   <PageHeader.Title>
                     <span className="inline-flex items-baseline gap-2">
                       Automations
-                      <Badge variant="secondary">Beta</Badge>
+                      {admin7Design ? (
+                        <sup className="static self-start text-2xs leading-normal font-semibold tracking-wide text-muted-foreground uppercase">
+                          Beta
+                        </sup>
+                      ) : (
+                        <Badge variant="secondary">Beta</Badge>
+                      )}
                     </span>
                   </PageHeader.Title>
                 </PageHeader.Left>

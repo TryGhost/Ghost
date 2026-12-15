@@ -74,8 +74,7 @@ const CONFIRMABLE_ACTIONS: PostContextMenuKey[] = ['delete', 'unpublish', 'unsch
 const GiftLinkModal = lazy(() => import('@/posts/analytics/modals/gift-link-modal'));
 
 export function PostsListScreen({ resource }: { resource: PostResource }) {
-  const admin7Design = useFeatureFlag('admin7Design');
-  const editorial = admin7Design && resource === 'posts';
+  const editorial = useFeatureFlag('admin7Design');
   const copy = getPostResourceCopy(resource);
   const listRef = useRef<HTMLDivElement>(null);
   const { params, filters, order, setFilters, setOrder, hasFilters, clearFilters } =

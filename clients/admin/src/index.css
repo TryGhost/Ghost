@@ -8,6 +8,23 @@
 @import './assets/fonts/inter-admin/fonts.css';
 @import './pintura.css';
 
+/* Scale Admin 7 lists together from 1120px to 2560px, even after the
+   page container reaches its maximum width. */
+:root {
+  --list-row-step: clamp(0px, (100vw - 1120px) / 1440, 1px);
+  --list-table-row-height: calc(56px + 16 * var(--list-row-step));
+}
+
+/* Keep selection distinct from a hovered row, even across a long range. */
+@utility editorial-row-selected {
+  --table-row-selected: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  --muted-foreground: color-mix(in oklab, var(--foreground) 66%, var(--background));
+
+  &::before {
+    border-inline-start: 2px solid var(--muted-foreground);
+  }
+}
+
 /* Match the compact Analytics tables while the mobile rollout is enabled. */
 @custom-variant analytics-phone {
   @variant max-sm {

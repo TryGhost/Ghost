@@ -1,3 +1,7 @@
+// Midpoint of --list-table-row-height for unmounted rows. The virtualizer
+// measures each mounted row and observes changes in its actual height.
+export const INLINE_ROW_ESTIMATE = 64;
+
 export { useInfiniteVirtualScroll } from './use-infinite-virtual-scroll';
 export type {
   InfiniteQueryResultLike,

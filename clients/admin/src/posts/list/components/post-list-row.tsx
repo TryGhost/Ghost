@@ -245,17 +245,10 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
         {...rest}
         className={cn(
           'group border-b border-border-default max-lg:border-b-border max-lg:[--table-row-hover:transparent]',
-          // A light blue rather than a grey: selection is a different
-          // kind of state from hover, and two greys a step apart read as
-          // degrees of the same thing.
-          //
-          // `select-none`: a modifier-drag across rows shouldn't leave
-          // text highlighted behind the selection.
-          //
-          // Hover applies only when the row is *not* selected — a hover
-          // rule would otherwise outrank the selected background and make
-          // the row under the cursor look deselected.
+          // Keep the selection visible under the pointer and prevent text
+          // highlighting during a modifier-drag across rows.
           isSelected ? 'bg-table-row-selected select-none' : 'hover:bg-table-row-hover',
+          editorial && isSelected && 'editorial-row-selected',
         )}
         data-presence-id={post.id}
         data-selected={isSelected ? 'true' : undefined}
@@ -279,6 +272,7 @@ const PostListRowComponent = forwardRef<HTMLLIElement, PostListRowComponentProps
             metrics={metrics}
             post={displayedPost}
             presence={presence}
+            resource={resource}
             timezone={timezone}
             title={
               <RowPrimaryAction asChild>

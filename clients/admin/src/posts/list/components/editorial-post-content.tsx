@@ -8,11 +8,13 @@ import {
   getPostStatusLabel,
 } from '@/posts/list/post-row-copy';
 import type { PostListItem } from '@/posts/list/hooks/use-posts-list';
+import type { PostResource } from '@/posts/list/post-resource';
 import type { PostListRowEmailStatusState } from './post-list-row-email-status-state';
 import type { ReactNode } from 'react';
 
 type EditorialPostContentProps = {
   post: PostListItem;
+  resource: PostResource;
   timezone?: string;
   title: ReactNode;
   presence: ReactNode;
@@ -20,7 +22,10 @@ type EditorialPostContentProps = {
   emailSendingState: PostListRowEmailStatusState;
 };
 
-function publicationLabel(post: PostListItem, sending: boolean) {
+function publicationLabel(post: PostListItem, resource: PostResource, sending: boolean) {
+  if (resource === 'pages') {
+    return getPostStatusLabel(post, resource);
+  }
   if (didPostEmailFail(post)) {
     return 'Email failed';
   }
@@ -35,6 +40,7 @@ function publicationLabel(post: PostListItem, sending: boolean) {
 
 export function EditorialPostContent({
   post,
+  resource,
   timezone,
   title,
   presence,
@@ -43,7 +49,7 @@ export function EditorialPostContent({
 }: EditorialPostContentProps) {
   const author = getPostAuthorNames(post);
   const tag = post.primary_tag?.name;
-  const label = publicationLabel(post, emailSendingState.status === 'sending');
+  const label = publicationLabel(post, resource, emailSendingState.status === 'sending');
   const live = post.status === 'published' || post.status === 'sent';
 
   return (
@@ -51,17 +57,14 @@ export function EditorialPostContent({
       <Grid
         align="center"
         className={cn(
-          // The list caps at 1200px. Scale each pixel of growth from 0 to 1
-          // across 1120–2560px viewports, independently of the column breakpoints.
-          '[--post-step:clamp(0px,(100vw_-_1120px)/1440,1px)]',
-          '[--photo-height:calc(48px_+_36*var(--post-step))] [--photo-width:calc(72px_+_12*var(--post-step))]',
+          '[--photo-height:calc(48px_+_36*var(--list-row-step))] [--photo-width:calc(72px_+_12*var(--list-row-step))]',
           // Give wrapped titles the space around the image before growing the row.
-          'min-h-[calc(68px_+_48*var(--post-step))] cursor-pointer gap-x-4 gap-y-3 py-2 @[560px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
+          'min-h-[calc(68px_+_48*var(--list-row-step))] cursor-pointer gap-x-4 gap-y-3 py-2 @[560px]:gap-x-3 @[840px]:gap-x-4 @[1020px]:gap-x-6',
           post.feature_image && '@max-[560px]:grid-cols-[minmax(0,1fr)_var(--photo-width)]',
           '@[560px]:grid-cols-[minmax(0,1fr)_auto_var(--photo-width)]',
-          '@[660px]:[--date:120px] @[660px]:[--stats:248px]',
+          '@[660px]:[--date:128px] @[660px]:[--stats:248px]',
           '@[840px]:[--stats:296px]',
-          '@[1020px]:[--date:128px] @[1020px]:[--stats:348px] @[1140px]:[--date:144px]',
+          '@[1020px]:[--stats:348px] @[1140px]:[--date:144px]',
           '@[660px]:grid-cols-[var(--date)_minmax(0,1fr)_var(--stats)_var(--photo-width)]',
         )}
         gap="none"
@@ -80,8 +83,9 @@ export function EditorialPostContent({
           >
             <span
               className={cn(
-                didPostEmailFail(post) && 'text-state-danger',
-                post.status === 'draft' && 'text-pink',
+                didPostEmailFail(post, resource) && 'text-state-danger',
+                post.status === 'draft' &&
+                  'text-pink group-data-[selected=true]:text-[color:color-mix(in_oklab,var(--color-pink-500)_65%,var(--foreground))]',
                 post.status === 'scheduled' && 'text-state-info',
               )}
             >
@@ -91,20 +95,22 @@ export function EditorialPostContent({
           </Inline>
           <Stack
             className={cn(
-              'min-w-0 gap-[calc(6px_-_var(--post-step))] @max-[660px]:col-start-1',
+              'min-w-0 gap-[calc(6px_-_var(--list-row-step))] @max-[660px]:col-start-1',
               !live && '@[660px]:col-span-2',
             )}
             gap="none"
           >
             <Inline align="baseline" gap="sm">
+              {/* Offset the star and the 8px gap into the date gutter. On narrow
+                  rows the date moves above the title, so the star follows the text. */}
               {post.featured && (
                 <LucideIcon.Star
                   aria-label="Featured"
-                  className="mt-1 size-4 shrink-0 self-start fill-state-warning-fill text-state-warning-fill"
+                  className="mt-1 size-3.5 shrink-0 self-start fill-current text-muted-foreground @max-[660px]:order-last @[660px]:-ms-5.5"
                   data-testid="post-featured"
                 />
               )}
-              <h3 className="min-w-0 text-[length:calc(1.6rem_+_2*var(--post-step))] leading-[1.3] font-medium tracking-[-0.025em] text-pretty [overflow-wrap:anywhere]">
+              <h3 className="min-w-0 text-[length:calc(1.6rem_+_2*var(--list-row-step))] leading-[1.3] font-medium tracking-[-0.025em] text-pretty [overflow-wrap:anywhere]">
                 {title}
               </h3>
               {presence}

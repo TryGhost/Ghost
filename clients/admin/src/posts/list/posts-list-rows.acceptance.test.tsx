@@ -240,20 +240,40 @@ describe('Posts list rows', () => {
     });
   });
 
-  it('links a page row to the page editor', async () => {
+  it.each([false, true])('links to the page editor with admin7Design %s', async (admin7Design) => {
     const target = post({ title: 'A page', status: 'draft' });
     fakePages([target]);
-    await renderAdminApp('/pages');
+    await renderAdminApp('/pages?type=draft', { labs: { admin7Design } });
 
     await expect
       .element(postsListScreen.rowLink().first())
       .toHaveAttribute('href', `#/editor/page/${target.id}`);
   });
 
+  it.each(['posts', 'pages'] as const)(
+    'aligns featured and ordinary titles on Admin 7 %s',
+    async (resource) => {
+      const browse = resource === 'pages' ? fakePages : fakePosts;
+      browse([
+        post({ title: 'Featured', featured: true, status: 'published' }),
+        post({ title: 'Ordinary', featured: false, status: 'published' }),
+      ]);
+      await renderAdminApp(`/${resource}?type=published`, { labs: { admin7Design: true } });
+      await expect(postsListScreen.rowLink()).toHaveCount(2);
+      const [first, second] = postsListScreen.rowLink().elements();
+      const star = postsListScreen.featuredMarkers().element().getBoundingClientRect();
+      expect(first.getBoundingClientRect().left).toBe(second.getBoundingClientRect().left);
+      expect(star.right).toBeLessThan(first.getBoundingClientRect().left);
+    },
+  );
+
   it.each([false, true])(
     'keeps page metrics unlinked with admin7Design %s',
     async (admin7Design) => {
-      fakePages([post({ title: 'A tracked page', status: 'published' })]);
+      fakeAdminEndpoint('POST', '/stats/posts-visitor-counts/', {
+        stats: [{ data: { visitor_counts: { about: 123 } } }],
+      });
+      fakePages([post({ uuid: 'about', title: 'A tracked page', status: 'published' })]);
       await renderAdminApp('/pages?type=published', {
         labs: { admin7Design },
         boot: {
@@ -263,9 +283,17 @@ describe('Posts list rows', () => {
         },
       });
 
-      const visitors = postsListScreen.metricCell('Visitors');
+      const row = postsListScreen.listItems().first();
+      const visitors = admin7Design
+        ? row.getByText('Visitors')
+        : postsListScreen.metricCell('Visitors');
       await expect.element(visitors).toBeVisible();
-      await expect.element(visitors).not.toHaveAttribute('href');
+      await expect.element(row.getByText('123')).toBeVisible();
+      expect(visitors.element().closest('a')).toBeNull();
+      if (admin7Design) {
+        await expect.element(row.getByText('Published')).toBeVisible();
+        await expect(postsListScreen.rowAction()).toHaveCount(0);
+      }
     },
   );
 });

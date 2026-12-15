@@ -235,11 +235,15 @@ corners. Colored banners use a flat fill with darker text and no outline.
 The `admin7Design` milestone also gives cards 8px corners and makes large titles
 and the space above them follow the width of the page area.
 
-With `admin7Design` on, Posts shows the status and date beside the title and
-byline, with available metrics grouped before the square feature image.
-The row keeps its editor or live-post destination. Staff with analytics access
-can open the post's analytics from the figures. Pages and the flag-off Posts
-list keep the existing row layout and separate action button.
+With `admin7Design` on, Posts and Pages show the status and date beside the
+title and byline. Featured stars sit in the gap between columns so titles
+stay aligned. Available metrics sit before the feature image. Staff with
+analytics access can open post analytics from the figures. Page metrics
+remain unlinked. Both lists keep their separate action button with the flag off.
+
+The Admin 7 lists scale with viewport width from 1120px to 2560px. Members,
+Tags and desktop Automations rows grow from 56px to 72px. Posts and Pages
+use the same scale for row height, title size and image proportions.
 
 With `admin7Design` on, Automations shows descriptions inline when space
 allows. Hovering the name or description or focusing the link reveals the

@@ -149,7 +149,7 @@ const AutomationsListSkeleton: React.FC<{ inline: boolean; canManage: boolean }>
             aria-hidden="true"
             className={cn(
               'grid w-full grid-cols-[repeat(3,minmax(0,1fr))_auto] items-center gap-x-4 gap-y-3 py-6 max-lg:shade-row-stacked lg:table-row lg:gap-0 lg:p-0',
-              inline && 'lg:h-14',
+              inline && 'lg:h-(--list-table-row-height)',
             )}
           >
             <TableCell className="col-span-3 row-start-1 min-w-0 p-0 lg:table-cell lg:p-4">
@@ -293,7 +293,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
                   ? 'grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]'
                   : 'grid-cols-[repeat(3,minmax(0,1fr))_auto]',
                 admin7Design &&
-                  'max-lg:grid-cols-12 max-lg:gap-x-0 max-lg:py-4 lg:h-14 lg:[&>*]:py-2',
+                  'max-lg:grid-cols-12 max-lg:gap-x-0 max-lg:py-4 lg:h-(--list-table-row-height) lg:[&>*]:py-2',
               )}
               data-testid="automation-list-row"
             >
