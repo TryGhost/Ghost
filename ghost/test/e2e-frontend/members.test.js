@@ -413,6 +413,14 @@ describe('Front-end members behavior', function () {
         assert.equal(await subscribedNewsletterCount(), 1);
       });
 
+      it('returns 400 for a repeated uuid and keeps the member subscribed', async function () {
+        await request
+          .post(`/unsubscribe/?uuid=${memberUUID}&uuid=${memberUUID}&key=${memberHmac}`)
+          .expect(400);
+
+        assert.equal(await subscribedNewsletterCount(), 1);
+      });
+
       it('returns 500 when the unsubscribe itself fails, so the sender can retry', async function () {
         const update = sinon
           .stub(members.api.members, 'update')

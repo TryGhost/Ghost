@@ -41,6 +41,12 @@ module.exports = async function unsubscribeController(req, res) {
         );
         return res.status(400).end();
       }
+      // A uuid repeated in the URL arrives as an array, which is a bad request, not a failure
+      // to retry
+      if (typeof query.uuid !== 'string') {
+        logging.warn('[List-Unsubscribe] Unsubscribe failed due to an invalid uuid parameter');
+        return res.status(400).end();
+      }
       const membersKey = settingsHelpers.getMembersValidationKey();
       const memberHmac = crypto.createHmac('sha256', membersKey).update(query.uuid).digest('hex');
       if (!timingSafeStringEqual(memberHmac, query.key)) {
