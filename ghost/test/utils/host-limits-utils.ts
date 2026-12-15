@@ -1,4 +1,14 @@
-import * as limits from '../../core/server/services/limits';
+import type { LimitService } from '../../shared/limits';
+
+/**
+ * Loads the host's limits from config again, as each boot does, by restarting
+ * bootstrap's shared phase. Returns the limit service, which is the same
+ * object every time.
+ */
+export async function reloadHostLimits(): Promise<LimitService> {
+  const { composition } = require('../../bootstrap');
+  return (await composition.startShared()).limits;
+}
 
 // Config utils is CommonJS with no types of its own, so state its shape here.
 interface ConfigUtils {
@@ -10,10 +20,8 @@ const configUtils = require('./config-utils') as ConfigUtils;
 
 /** One limit as a host configures it: a value, never a function. */
 export interface HostLimitConfig {
-  // Strings, because that is what a host sends. Ghost(Pro) keeps every limit value in one
-  // string column and hands it over untouched, so a maximum arrives as '5' and a flag as
-  // 'true'. Typing these as the booleans and numbers they read like would let a test pass
-  // against a shape no site is ever configured with.
+  // The limit service also accepts a maximum written as its digits, such as '5', and a flag
+  // written as the word 'true' or 'false'.
   max?: number | string;
   maxPeriodic?: number | string;
   allowlist?: string[];
@@ -49,11 +57,11 @@ export async function setHostLimits(
   rest: HostSettings = {},
 ): Promise<void> {
   configUtils.set({ hostSettings: { ...rest, limits: limitsConfig } });
-  await limits.init();
+  await reloadHostLimits();
 }
 
 /** Put the site back to having no limits, and the limit service back in step with that. */
 export async function restoreHostLimits(): Promise<void> {
   await configUtils.restore();
-  await limits.init();
+  await reloadHostLimits();
 }

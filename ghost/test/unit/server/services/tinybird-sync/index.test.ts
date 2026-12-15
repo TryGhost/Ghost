@@ -3,7 +3,7 @@ import createKnex, { type Knex } from 'knex';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import { createTinybirdSyncService } from '../../../../../core/server/services/tinybird-sync/tinybird-sync-service';
 import TinybirdSyncJob from '../../../../../core/server/services/tinybird-sync/jobs/tinybird-sync-job';
-import { toDatabaseDate } from '../../../../../core/server/lib/db-types/date';
+import { toDatabaseDate } from '#support/database';
 
 describe('createTinybirdSyncService', () => {
   let databases: Knex[];
@@ -114,7 +114,10 @@ describe('createTinybirdSyncService', () => {
     };
     const { service } = createService();
 
-    await assert.rejects(() => service.scheduleJob(jobsService), failure);
+    await assert.rejects(
+      () => service.scheduleJob(jobsService),
+      (thrown) => thrown === failure,
+    );
     await service.scheduleJob(jobsService);
 
     assert.equal(jobsService.scheduleRecurring.mock.calls.length, 2);

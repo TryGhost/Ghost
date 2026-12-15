@@ -45,7 +45,7 @@ const uncapitalise = function uncapitalise(req, res, next) {
     return next(
       new errors.NotFoundError({
         message: tpl(messages.pageNotFound),
-        err: err,
+        err,
       }),
     );
   }

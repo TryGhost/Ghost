@@ -1,6 +1,7 @@
 const models = require('../../models');
 const urlService = require('../../services/url');
 const { requiredUrlColumns } = require('./utils/serializers/input/utils/url');
+const { builder: f } = require('../../lib/filters');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const postsService = getPostServiceInstance();
 
@@ -22,7 +23,10 @@ const controller = {
     },
     query() {
       const options = {
-        filter: 'type:post+status:[draft,published,scheduled,sent]',
+        filter: f.and(
+          f.eq('type', 'post'),
+          f.in('status', ['draft', 'published', 'scheduled', 'sent']),
+        ),
         limit: '10000',
         order: 'updated_at DESC',
         columns: requiredUrlColumns('posts', [
@@ -51,7 +55,7 @@ const controller = {
     },
     query() {
       const options = {
-        filter: 'type:page+status:[draft,published,scheduled]',
+        filter: f.and(f.eq('type', 'page'), f.in('status', ['draft', 'published', 'scheduled'])),
         limit: '10000',
         order: 'updated_at DESC',
         columns: requiredUrlColumns('pages', [

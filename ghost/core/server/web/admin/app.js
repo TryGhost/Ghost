@@ -10,8 +10,8 @@ const bridge = require('../../../bridge');
 
 const serveStatic = express.serveStatic;
 
-// The legacy session cookie, or Better Auth's `__Secure-` prefixed one on HTTPS
-const ADMIN_SESSION_COOKIE = /(?:^|;\s*)(?:__Secure-)?ghost-admin-api-session=/;
+// The legacy session cookie, or Better Auth's `__Secure-` or `__Host-` prefixed one on HTTPS
+const ADMIN_SESSION_COOKIE = /(?:^|;\s*)(?:__Secure-|__Host-)?ghost-admin-api-session=/;
 
 /**
  *

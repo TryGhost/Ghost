@@ -1,5 +1,4 @@
 import { parseArgs } from 'node:util';
-import camelcaseKeys from 'camelcase-keys';
 
 import { findPackagesNeedingChangeset } from '../lib/pnpm.ts';
 import { resolveBaseCommit, rootAtMergeBase } from './pr-base.ts';
@@ -20,7 +19,10 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
 });
 
-const { testPattern = [], changedFilesIgnorePattern = [] } = camelcaseKeys(values);
+const {
+  'test-pattern': testPattern = [],
+  'changed-files-ignore-pattern': changedFilesIgnorePattern = [],
+} = values;
 // Positional args win; otherwise fall back to the PR_* env vars the sibling PR
 // checks use (check-app-version-bump.ts, check-migration-integrity.ts), so CI
 // can invoke this bare. Local runs with neither default to main..HEAD.

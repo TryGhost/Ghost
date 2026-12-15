@@ -56,6 +56,17 @@ describe('fetchMailgunEvents', function () {
 
     sinon.assert.calledOnceWithExactly(mailgunFetchEventsStub, MAILGUN_OPTIONS, batchHandler, {
       maxEvents: undefined,
+      signal: undefined,
+    });
+  });
+
+  it('passes the shutdown signal to the Mailgun client', async function () {
+    const signal = new AbortController().signal;
+    const { mailgunFetchEventsStub } = await fetchEvents({ begin: LATEST_TIMESTAMP, signal });
+
+    sinon.assert.calledWith(mailgunFetchEventsStub, sinon.match.any, sinon.match.any, {
+      maxEvents: undefined,
+      signal,
     });
   });
 
@@ -87,7 +98,7 @@ describe('fetchMailgunEvents', function () {
         end: END_EXAMPLE.getTime() / 1000,
       },
       batchHandler,
-      { maxEvents: 1000 },
+      { maxEvents: 1000, signal: undefined },
     );
   });
 
@@ -102,7 +113,7 @@ describe('fetchMailgunEvents', function () {
         end: END_EXAMPLE.getTime() / 1000,
       },
       batchHandler,
-      { maxEvents: undefined },
+      { maxEvents: undefined, signal: undefined },
     );
   });
 
@@ -119,7 +130,7 @@ describe('fetchMailgunEvents', function () {
         tags: 'bulk-email AND custom-tag',
       },
       batchHandler,
-      { maxEvents: undefined },
+      { maxEvents: undefined, signal: undefined },
     );
   });
 
@@ -136,7 +147,7 @@ describe('fetchMailgunEvents', function () {
         event: 'delivered',
       },
       batchHandler,
-      { maxEvents: undefined },
+      { maxEvents: undefined, signal: undefined },
     );
   });
 });

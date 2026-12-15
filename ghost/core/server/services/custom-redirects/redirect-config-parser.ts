@@ -92,7 +92,9 @@ export const parseYaml = (content: string): RedirectConfig[] => {
     }
   }
 
-  return redirects;
+  // js-yaml returns `to` as a sliced string that pins the whole source text;
+  // clone to detach it so the source can be GC'd.
+  return structuredClone(redirects);
 };
 
 // Round-trips through parseYaml to []. Avoids a "download → save →

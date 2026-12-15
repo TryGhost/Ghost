@@ -41,6 +41,7 @@ function loaded({ manifestUrl = MANIFEST_URL }: { manifestUrl?: string } = {}): 
     accent_color: '#ff5500',
     icon: { name: 'audio-lines' },
     surfaces: [{ type: 'admin_page' as const, url: new URL('/admin', manifestUrl).href }],
+    scopes: [],
     manifest_url: manifestUrl,
     identity_key: keys.identity.publicJwk,
     backend_key: keys.backend.publicJwk,
@@ -88,6 +89,7 @@ function setup({
     getManifestRules: () => ({
       ghostUrls: ['https://site.example.com'],
       allowLocalhost: trust.trustLoopback,
+      ghostVersion: '7.0',
     }),
   });
   /** Challenges the manifest URL's origin, then checks the loaded manifest. */
@@ -284,6 +286,19 @@ describe('createIdentityChecker', function () {
         trustedOrigins: ['http://localhost:8787'],
       });
       assert.equal(trusting.fetchFromApp.mock.calls.length, 0);
+    });
+
+    it('says which origin a manifest URL’s check would skip the challenge for, sending nothing', function () {
+      const { checker, fetchFromApp } = setup({
+        trust: { trustedOrigins: new Set([ORIGIN]), trustLoopback: true },
+      });
+
+      assert.deepEqual(checker.trustedOriginsOf(MANIFEST_URL), [ORIGIN]);
+      assert.deepEqual(checker.trustedOriginsOf('http://localhost:8787/ghost-app.json'), [
+        'http://localhost:8787',
+      ]);
+      assert.deepEqual(checker.trustedOriginsOf('https://other.example.com/ghost-app.json'), []);
+      assert.equal(fetchFromApp.mock.calls.length, 0);
     });
 
     it('skips only the challenge: the pinned key and retired keys still apply', async function () {

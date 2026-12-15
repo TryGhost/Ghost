@@ -29,8 +29,26 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
+}
+`;
+
+exports[`Sessions API Staff 2FA rate-limits verification emails per user across fresh sessions 1: [body] 1`] = `
+Object {
+  "errors": Array [
+    Object {
+      "code": null,
+      "context": "Too many attempts.",
+      "details": null,
+      "ghostErrorCode": null,
+      "help": null,
+      "id": StringMatching /\\[a-f0-9\\]\\{8\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{12\\}/,
+      "message": StringMatching /Too many verification emails requested/,
+      "property": null,
+      "type": "TooManyRequestsError",
+    },
+  ],
 }
 `;
 
@@ -63,7 +81,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -115,7 +133,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -131,7 +149,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin, Accept-Encoding",
+  "vary": "Origin, Accept-Encoding",
   "x-powered-by": "Express",
 }
 `;
@@ -145,7 +163,7 @@ Object {
   "set-cookie": Array [
     StringMatching /\\^ghost-admin-api-session=/,
   ],
-  "vary": "Accept-Version, Origin",
+  "vary": "Origin",
   "x-powered-by": "Express",
 }
 `;

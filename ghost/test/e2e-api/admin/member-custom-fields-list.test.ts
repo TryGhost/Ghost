@@ -67,10 +67,6 @@ describe('List custom fields', function () {
     await agent.loginAsOwner();
   });
 
-  beforeEach(function () {
-    mockManager.mockLabsEnabled('membersCustomFields');
-  });
-
   afterEach(async function () {
     mockManager.restore();
     await models.Base.knex('members_metafield_values').del();
@@ -482,15 +478,6 @@ describe('List custom fields', function () {
       } finally {
         await agent.loginAsOwner();
       }
-    });
-
-    // A site that defined fields with the flag on can still filter by them with it off.
-    it('is read while the flag is off', async function () {
-      const field = await createList(ANIMALS);
-      await setValues(await createMember(), { [field.key]: ['Cat'] });
-      mockManager.mockLabsDisabled('membersCustomFields');
-
-      assert.deepEqual(await heldValues(field.key), ['Cat']);
     });
 
     it('is not found for an archived field, or for any field while the host switches custom fields off', async function () {

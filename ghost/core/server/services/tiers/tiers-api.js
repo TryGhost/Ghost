@@ -1,12 +1,20 @@
 const ObjectID = require('bson-objectid').default;
-const { BadRequestError, IncorrectUsageError } = require('@tryghost/errors');
+const { BadRequestError } = require('@tryghost/errors');
 const Tier = require('./tier');
+const { builder: f } = require('../../lib/filters');
+
+/**
+ * @typedef {object} ReadOptions
+ * @prop {boolean} [withRequirements] - Reads what each tier's members must give
+ * @prop {import('knex').Knex.Transaction} [transacting] - The transaction the caller holds, which
+ * a first read of the tiers goes through
+ */
 
 /**
  * @typedef {object} ITierRepository
- * @prop {(id: ObjectID) => Promise<Tier>} getById
+ * @prop {(id: ObjectID, options?: ReadOptions) => Promise<Tier>} getById
  * @prop {(tier: Tier) => Promise<void>} save
- * @prop {(options?: {filter?: string}) => Promise<Tier[]>} getAll
+ * @prop {(options?: ReadOptions & {filter?: import('../../lib/filters').Condition}) => Promise<Tier[]>} getAll
  */
 
 /**
@@ -41,17 +49,11 @@ module.exports = class TiersAPI {
   }
 
   /**
-   * @param {object} [options]
-   * @param {any} [options.filter] - A mongo query object
+   * @param {ReadOptions & {filter?: import('../../lib/filters').Condition}} [options]
    *
    * @returns {Promise<Page<Tier>>}
    */
   async browse(options = {}) {
-    if (typeof options.filter === 'string') {
-      throw new IncorrectUsageError({
-        message: 'filter must be a mongo query object',
-      });
-    }
     const tiers = await this.#repository.getAll(options);
 
     return {
@@ -70,13 +72,23 @@ module.exports = class TiersAPI {
   }
 
   /**
-   * @param {string} idString
+   * Reads the tier with this id, or null when no tier has it. Callers pass ids straight from
+   * requests, so an id that isn't an ObjectID's 24 hex characters names no tier rather than
+   * being an error. `isValid` alone also accepts any 12-character string, which
+   * `createFromHexString` throws on, so the length is checked too.
    *
-   * @returns {Promise<Tier>}
+   * @param {unknown} idString
+   * @param {ReadOptions} [options]
+   *
+   * @returns {Promise<Tier|null>}
    */
-  async read(idString) {
+  async read(idString, options = {}) {
+    if (typeof idString !== 'string' || idString.length !== 24 || !ObjectID.isValid(idString)) {
+      return null;
+    }
+
     const id = ObjectID.createFromHexString(idString);
-    const tier = await this.#repository.getById(id);
+    const tier = await this.#repository.getById(id, options);
 
     return tier;
   }
@@ -88,9 +100,7 @@ module.exports = class TiersAPI {
    */
   async readDefaultTier(options = {}) {
     const [defaultTier] = await this.#repository.getAll({
-      filter: {
-        $and: [{ type: 'paid' }, { active: true }],
-      },
+      filter: f.and(f.eq('type', 'paid'), f.eq('active', true)),
       limit: 1,
       ...options,
     });
@@ -101,9 +111,10 @@ module.exports = class TiersAPI {
   /**
    * @param {string} idString
    * @param {object} data
-   * @returns {Promise<Tier>}
+   * @param {ReadOptions} [options] - How the edited tier is read back
+   * @returns {Promise<Tier>} The tier as saved
    */
-  async edit(idString, data) {
+  async edit(idString, data, options = {}) {
     const id = ObjectID.createFromHexString(idString);
     const tier = await this.#repository.getById(id);
 
@@ -131,14 +142,15 @@ module.exports = class TiersAPI {
 
     await this.#repository.save(tier);
 
-    return tier;
+    return this.#repository.getById(id, options);
   }
 
   /**
    * @param {object} data
-   * @returns {Promise<Tier>}
+   * @param {ReadOptions} [options] - How the added tier is read back
+   * @returns {Promise<Tier>} The tier as saved
    */
-  async add(data) {
+  async add(data, options = {}) {
     if (data.type === 'free') {
       throw new BadRequestError({
         message: 'Cannot create free Tier',
@@ -163,6 +175,6 @@ module.exports = class TiersAPI {
 
     await this.#repository.save(tier);
 
-    return tier;
+    return this.#repository.getById(tier.id, options);
   }
 };

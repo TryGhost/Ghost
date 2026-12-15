@@ -93,11 +93,10 @@ const controller = {
       method: 'browse',
     },
     async query(frame) {
-      const filter =
-        `email_id:'${frame.data.id}'` + (frame.options.filter ? `+(${frame.options.filter})` : '');
-      return await models.EmailBatch.findPage(
-        restrictAdminApiQueryOptions({ ...frame.options, filter }),
-      );
+      return await models.EmailBatch.findPage({
+        ...restrictAdminApiQueryOptions(frame.options),
+        emailId: frame.data.id,
+      });
     },
   },
 
@@ -118,11 +117,10 @@ const controller = {
       method: 'browse',
     },
     async query(frame) {
-      const filter =
-        `email_id:'${frame.data.id}'` + (frame.options.filter ? `+(${frame.options.filter})` : '');
-      return await models.EmailRecipientFailure.findPage(
-        restrictAdminApiQueryOptions({ ...frame.options, filter }),
-      );
+      return await models.EmailRecipientFailure.findPage({
+        ...restrictAdminApiQueryOptions(frame.options),
+        emailId: frame.data.id,
+      });
     },
   },
 

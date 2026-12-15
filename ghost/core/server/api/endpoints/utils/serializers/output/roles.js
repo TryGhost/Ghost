@@ -1,5 +1,5 @@
 const debug = require('@tryghost/debug')('api:endpoints:utils:serializers:output:roles');
-const canThis = require('../../../../../services/permissions').canThis;
+const canThis = require('../../../../../auth/permissions').canThis;
 
 module.exports = {
   async browse(models, apiConfig, frame) {
@@ -9,7 +9,7 @@ module.exports = {
 
     if (frame.options.permissions !== 'assign') {
       return (frame.response = {
-        roles: roles,
+        roles,
       });
     } else {
       const results = await Promise.all(

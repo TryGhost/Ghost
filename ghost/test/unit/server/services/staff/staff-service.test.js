@@ -360,7 +360,7 @@ describe('StaffService', function () {
             warn: () => {},
             error: () => {},
           },
-          models: models,
+          models,
           mailer: {
             send: mailStub,
           },

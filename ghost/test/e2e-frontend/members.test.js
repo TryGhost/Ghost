@@ -693,6 +693,8 @@ describe('Front-end members behavior', function () {
           .get('/email/d96d663d-c378-4921-a007-47b3158835f9/')
           .expect(200)
           .expect((res) => {
+            assert.match(res.text, /Before paywall/);
+            assert.doesNotMatch(res.text, /After paywall/);
             assert.match(res.text, /This post is for/);
           });
       });

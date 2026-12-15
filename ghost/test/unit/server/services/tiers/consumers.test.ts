@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const DomainEvents = require('@tryghost/domain-events');
 // Load the real model registry before substituting the database connection.
@@ -105,18 +106,22 @@ describe('Tiers consumers', function () {
     });
 
     it('read, add and edit through the API published when each request runs', async function () {
+      const asked = { withRequirements: true };
       await assertReadsApiPerCall(
         'read',
-        () => adminTiers.read.query({ data: { id: 'tier-id' } }),
-        ['tier-id'],
+        () => adminTiers.read.query({ data: { id: 'tier-id' }, options: asked }),
+        ['tier-id', asked],
       );
 
       const data = { name: 'Gold' };
-      await assertReadsApiPerCall('add', () => adminTiers.add.query({ data }), [data]);
+      await assertReadsApiPerCall('add', () => adminTiers.add.query({ data, options: asked }), [
+        data,
+        asked,
+      ]);
       await assertReadsApiPerCall(
         'edit',
-        () => adminTiers.edit.query({ options: { id: 'tier-id' }, data }),
-        ['tier-id', data],
+        () => adminTiers.edit.query({ options: { id: 'tier-id', ...asked }, data }),
+        ['tier-id', data, asked],
       );
     });
   });
@@ -210,7 +215,7 @@ describe('Tiers consumers', function () {
       sandbox.stub(db, 'knex').get(() => sinon.stub());
       forget(checkoutConfigPath);
       const root = require(checkoutConfigPath).default;
-      await root.init();
+      await root.init({ logging: createLoggingFake() });
       const { readTier } = root.service.previews.deps;
 
       await assertReadsApiPerCall('read', () => readTier('tier-id'), ['tier-id']);

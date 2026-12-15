@@ -27,7 +27,7 @@ export class AutomationsPage extends AdminPage {
   }
 
   title(name: string) {
-    return this.pageContent.getByRole('heading', { name: name });
+    return this.pageContent.getByRole('heading', { name });
   }
 
   async waitForPageToFullyLoad() {

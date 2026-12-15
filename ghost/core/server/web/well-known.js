@@ -7,6 +7,7 @@ module.exports = function setupWellKnownApp() {
   const wellKnownApp = express('well-known');
 
   const staffKeys = signingKeys.service.forPurpose('staff');
+  const exploreKeys = signingKeys.service.forPurpose('explore');
 
   const cache = cacheControl('public', { maxAge: config.get('caching:wellKnown:maxAge') });
 
@@ -18,6 +19,19 @@ module.exports = function setupWellKnownApp() {
       next(err);
     }
   });
+
+  // Explore verifies the site's pings against these keys
+  wellKnownApp.get(
+    '/explore/jwks.json',
+    cache,
+    async function exploreJwksMiddleware(req, res, next) {
+      try {
+        res.json(await exploreKeys.getJwks());
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   return wellKnownApp;
 };

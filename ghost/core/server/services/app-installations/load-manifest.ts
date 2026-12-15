@@ -1,25 +1,23 @@
 import { createHash } from 'node:crypto';
+import type { AppFailureCode } from '@tryghost/app-contracts';
 import errors from '@tryghost/errors';
 import type { GhostLogger } from '@tryghost/logging';
 import { z } from 'zod';
 import {
+  MANIFEST_MAX_BYTES,
   readSignedManifest,
   thumbprintOf,
   verifySignedManifest,
 } from '@tryghost/app-contracts/identity';
 import {
+  formatManifestErrors,
   parseManifest,
   parseManifestUrl,
   type AppManifest,
   type ParseManifestOptions,
 } from '@tryghost/app-contracts/manifest';
 import type { FetchFromApp } from './fetch-from-app';
-import {
-  MANIFEST_MAX_BYTES,
-  createManifestFetcher,
-  manifestTooLarge,
-  parseJson,
-} from './fetch-manifest';
+import { createManifestFetcher, manifestTooLarge, parseJson } from './fetch-manifest';
 import { StoredManifest } from './schema';
 
 /** The rules a manifest is checked against: the site's URL and the environment. */
@@ -58,20 +56,20 @@ function digestOf(serialisedManifest: string): string {
 
 /**
  * Checks a manifest URL, fetches the signed manifest through `fetchFromApp`, parses the
- * manifest inside it, and verifies its signature with the identity key it names. The
- * manifest is checked before its signature, so its developer sees every problem with it,
- * but nothing in it is used unless the signature is valid. Redirects are only checked for
- * staying on the same host (or upgrading HTTP to HTTPS); the manifest must name the URL it
- * was asked for, wherever that redirects.
+ * manifest inside it, and verifies its signature with the identity key it names. A manifest
+ * that needs a later Ghost is refused first. Otherwise it's checked before its signature, so
+ * its developer sees every problem, but nothing else in it is used unless the signature is
+ * valid. Redirects are only checked for staying on the same host (or upgrading HTTP to HTTPS);
+ * the manifest must name the URL it was asked for, wherever that redirects.
  *
  * A manifest URL on one of Ghost's own hosts, on any port, is refused before anything is
  * fetched. Every path in the manifest resolves onto that host, where browsers send Ghost's
  * cookies whatever the port. And the outbound request guard lets a request to the site's
  * own address through without checking where it resolves.
  *
- * Every problem is thrown as a Ghost error with an `APP_MANIFEST_*` code, which Admin
- * explains to the publisher. `getManifestRules` is called on every load because it reads
- * config.
+ * Every problem is thrown as a Ghost error with an `APP_MANIFEST_*` code or `APP_GHOST_TOO_OLD`,
+ * which Admin explains to the publisher. `getManifestRules` is called on every load because it
+ * reads config.
  */
 export function createManifestLoader({
   fetchFromApp,
@@ -90,7 +88,7 @@ export function createManifestLoader({
     if (!address.success) {
       throw new errors.ValidationError({
         message: 'The app manifest URL is not valid.',
-        code: 'APP_MANIFEST_URL_INVALID',
+        code: 'APP_MANIFEST_URL_INVALID' satisfies AppFailureCode,
         context: address.error,
       });
     }
@@ -100,25 +98,30 @@ export function createManifestLoader({
     if (!signed.success) {
       throw new errors.ValidationError({
         message: 'The app’s manifest is not signed.',
-        code: 'APP_MANIFEST_UNSIGNED',
+        code: 'APP_MANIFEST_UNSIGNED' satisfies AppFailureCode,
         context: signed.error,
       });
     }
     const parsed = parseManifest(parseJson(signed.payload, manifestUrl), { ...rules, manifestUrl });
     if (!parsed.success) {
-      const context = parsed.errors
-        .map(({ path, message }) => (path ? `${path}: ${message}` : message))
-        .join('; ');
+      if (parsed.reason === 'ghost_too_old') {
+        throw new errors.ValidationError({
+          message: `This app needs Ghost ${parsed.minGhostVersion} or later.`,
+          code: 'APP_GHOST_TOO_OLD' satisfies AppFailureCode,
+          context: `This site runs Ghost ${parsed.ghostVersion}.`,
+        });
+      }
+      const context = formatManifestErrors(parsed.errors, '; ');
       if (parsed.reason === 'manifest_url_mismatch') {
         throw new errors.ValidationError({
           message: 'The app’s manifest is for another address.',
-          code: 'APP_MANIFEST_URL_MISMATCH',
+          code: 'APP_MANIFEST_URL_MISMATCH' satisfies AppFailureCode,
           context,
         });
       }
       throw new errors.ValidationError({
         message: 'The app manifest is not valid.',
-        code: 'APP_MANIFEST_INVALID',
+        code: 'APP_MANIFEST_INVALID' satisfies AppFailureCode,
         context,
         // Each problem separately, so Admin can list them for the app's developer.
         errorDetails: parsed.errors,
@@ -130,7 +133,7 @@ export function createManifestLoader({
     if (!verified.success) {
       throw new errors.ValidationError({
         message: 'The app’s manifest signature is not valid.',
-        code: 'APP_MANIFEST_SIGNATURE_INVALID',
+        code: 'APP_MANIFEST_SIGNATURE_INVALID' satisfies AppFailureCode,
         context: verified.error,
       });
     }

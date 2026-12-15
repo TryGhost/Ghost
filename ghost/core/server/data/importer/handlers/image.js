@@ -3,10 +3,10 @@ const path = require('path');
 const logging = require('@tryghost/logging');
 const config = require('../../../../shared/config');
 const urlUtils = require('../../../../shared/url-utils').default;
-const adapterManager = require('../../../services/adapter-manager').default;
+const adapterManager = require('../../../../legacy-registry/adapter-manager').getAdapterManager();
 const { isAllowedImageContent, isSvgExtension } = require('../../../lib/image/image-content');
 const { sanitizeSvgFile } = require('../../../lib/image/svg-sanitizer');
-const { promisePool } = require('../../../lib/promise-pool');
+const { promisePool } = require('#support/async');
 
 // Imports can hold thousands of images, so bound the number of open files
 const VALIDATION_CONCURRENCY = 10;
@@ -54,16 +54,16 @@ const ImageHandler = {
 
     const baseDirRegex = baseDir ? new RegExp('^' + _.escapeRegExp(baseDir) + '/') : new RegExp('');
 
-    const imageFolderRegexes = _.map(store.staticFileURLPrefix.split('/'), function (dir) {
+    const imageFolderRegexes = store.staticFileURLPrefix.split('/').map(function (dir) {
       return new RegExp('^' + _.escapeRegExp(dir) + '/');
     });
 
     // normalize the directory structure
-    files = _.map(files, function (file) {
+    files = files.map(function (file) {
       const noBaseDir = file.name.replace(baseDirRegex, '');
       let noGhostDirs = noBaseDir;
 
-      _.each(imageFolderRegexes, function (regex) {
+      imageFolderRegexes.forEach(function (regex) {
         noGhostDirs = noGhostDirs.replace(regex, '');
       });
 

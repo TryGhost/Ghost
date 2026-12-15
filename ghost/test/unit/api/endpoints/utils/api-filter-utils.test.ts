@@ -1,32 +1,30 @@
 import assert from 'node:assert/strict';
 import {
-  rejectAdminApiRestrictedFieldsTransformer,
-  rejectAuthorsContentApiRestrictedFieldsTransformer,
   rejectAuthorsRestrictedOrderFields,
-  rejectNewslettersContentApiRestrictedFieldsTransformer,
   rejectNewslettersContentApiRestrictedOrderFields,
-  rejectPagesContentApiRestrictedFieldsTransformer,
   rejectPagesContentApiRestrictedOrderFields,
-  rejectPostsContentApiRestrictedFieldsTransformer,
   rejectPostsContentApiRestrictedOrderFields,
-  rejectTagsContentApiRestrictedFieldsTransformer,
   rejectTagsRestrictedOrderFields,
   restrictAdminApiQueryOptions,
-  validateAdminApiBulkFilterTransformer,
   validateAdminApiRestrictedOrderFields,
+  withoutAuthorsContentApiRestrictedFields,
+  withoutNewslettersContentApiRestrictedFields,
+  withoutPagesContentApiRestrictedFields,
+  withoutPostsContentApiRestrictedFields,
+  withoutTagsContentApiRestrictedFields,
 } from '../../../../../core/server/api/endpoints/utils/api-filter-utils';
+import { type Step, parseCondition, refine } from '../../../../../core/server/lib/filters';
+
+const kept = (without: Step, text: string) => refine(parseCondition(text), without)?.node;
 
 describe('API filter utils', function () {
   describe('author restrictions', function () {
     it('removes role filters through both relation names', function () {
       assert.deepEqual(
-        rejectAuthorsContentApiRestrictedFieldsTransformer({
-          $and: [
-            { 'roles.name': 'Owner' },
-            { 'roles_users.role_id': 'role-id' },
-            { slug: 'ghost' },
-          ],
-        }),
+        kept(
+          withoutAuthorsContentApiRestrictedFields,
+          "roles.name:Owner+roles_users.role_id:'role-id'+slug:ghost",
+        ),
         {
           $and: [{ slug: 'ghost' }],
         },
@@ -52,19 +50,10 @@ describe('API filter utils', function () {
   describe('post restrictions', function () {
     it('removes hidden staff, revision, metadata, and gated-body filters', function () {
       assert.deepEqual(
-        rejectPostsContentApiRestrictedFieldsTransformer({
-          $and: [
-            { published_by: 'user-id' },
-            { 'post_revisions.author_id': 'user-id' },
-            { 'post_revisions.lexical': 'private draft' },
-            { email_only: true },
-            { html: 'gated body' },
-            { locale: 'fr' },
-            { newsletter_id: 'newsletter-id' },
-            { show_title_and_feature_image: false },
-            { status: 'published' },
-          ],
-        }),
+        kept(
+          withoutPostsContentApiRestrictedFields,
+          "published_by:'user-id'+post_revisions.author_id:'user-id'+post_revisions.lexical:'private draft'+email_only:true+html:'gated body'+locale:fr+newsletter_id:'newsletter-id'+show_title_and_feature_image:false+status:published",
+        ),
         {
           $and: [{ status: 'published' }],
         },
@@ -96,14 +85,10 @@ describe('API filter utils', function () {
   describe('page restrictions', function () {
     it('removes fields hidden by the page serializer from filters and order aliases', function () {
       assert.deepEqual(
-        rejectPagesContentApiRestrictedFieldsTransformer({
-          $and: [
-            { 'posts_meta.email_subject': 'private subject' },
-            { newsletter_id: 'newsletter-id' },
-            { html: 'gated body' },
-            { slug: 'public-page' },
-          ],
-        }),
+        kept(
+          withoutPagesContentApiRestrictedFields,
+          "posts_meta.email_subject:'private subject'+newsletter_id:'newsletter-id'+html:'gated body'+slug:'public-page'",
+        ),
         {
           $and: [{ slug: 'public-page' }],
         },
@@ -124,17 +109,10 @@ describe('API filter utils', function () {
   describe('tag restrictions', function () {
     it('removes hidden metadata while preserving public tag filters', function () {
       assert.deepEqual(
-        rejectTagsContentApiRestrictedFieldsTransformer({
-          $and: [
-            { created_at: { $gt: '2020-01-01' } },
-            { 'tags.updated_at': { $lt: '2025-01-01' } },
-            { 'tags.CREATED_AT': '2020-01-01' },
-            { parent_id: 'private-parent-id' },
-            { 'tags.parent': 'private-parent-id' },
-            { $or: [{ updated_at: '2020-01-01' }, { slug: 'news' }] },
-            { visibility: 'public' },
-          ],
-        }),
+        kept(
+          withoutTagsContentApiRestrictedFields,
+          "created_at:>'2020-01-01'+tags.updated_at:<'2025-01-01'+tags.CREATED_AT:'2020-01-01'+parent_id:'private-parent-id'+tags.parent:'private-parent-id'+(updated_at:'2020-01-01',slug:news)+visibility:public",
+        ),
         {
           $and: [{ $or: [{ slug: 'news' }] }, { visibility: 'public' }],
         },
@@ -165,36 +143,24 @@ describe('API filter utils', function () {
   });
 
   describe('tag relation restrictions', function () {
-    for (const { resource, transformer, order } of [
+    for (const { resource, without, order } of [
       {
         resource: 'post',
-        transformer: rejectPostsContentApiRestrictedFieldsTransformer,
+        without: withoutPostsContentApiRestrictedFields,
         order: rejectPostsContentApiRestrictedOrderFields,
       },
       {
         resource: 'page',
-        transformer: rejectPagesContentApiRestrictedFieldsTransformer,
+        without: withoutPagesContentApiRestrictedFields,
         order: rejectPagesContentApiRestrictedOrderFields,
       },
     ]) {
       it(`removes hidden tag paths while preserving public ${resource} filters`, function () {
         assert.deepEqual(
-          transformer({
-            $and: [
-              { 'tags.updated_at': { $gt: '2020-01-01' } },
-              { 'tag.created_at': '2020-01-01' },
-              { 'primary_tag.parent_id': 'private-parent-id' },
-              { 'tags.parent': 'private-parent-id' },
-              { 'tags.UPDATED_AT': '2020-01-01' },
-              { created_at: { $gt: '2020-01-01' } },
-              { updated_at: { $gt: '2020-01-01' } },
-              { tag: 'news' },
-              { tags: 'news' },
-              { primary_tag: 'news' },
-              { 'tags.slug': 'news' },
-              { 'tags.visibility': 'public' },
-            ],
-          }),
+          kept(
+            without,
+            "tags.updated_at:>'2020-01-01'+tag.created_at:'2020-01-01'+primary_tag.parent_id:'private-parent-id'+tags.parent:'private-parent-id'+tags.UPDATED_AT:'2020-01-01'+created_at:>'2020-01-01'+updated_at:>'2020-01-01'+tag:news+tags:news+primary_tag:news+tags.slug:news+tags.visibility:public",
+          ),
           {
             $and: [
               { created_at: { $gt: '2020-01-01' } },
@@ -221,15 +187,10 @@ describe('API filter utils', function () {
   describe('newsletter restrictions', function () {
     it('allows only exact fields exposed by the Content API newsletter serializer', function () {
       assert.deepEqual(
-        rejectNewslettersContentApiRestrictedFieldsTransformer({
-          $and: [
-            { sender_email: 'public@example.com' },
-            { 'newsletters.name': 'public' },
-            { 'private.name': 'not-a-reviewed-path' },
-            { sender_reply_to: 'private@example.com' },
-            { footer_content: 'private footer' },
-          ],
-        }),
+        kept(
+          withoutNewslettersContentApiRestrictedFields,
+          "sender_email:'public@example.com'+newsletters.name:public+private.name:'not-a-reviewed-path'+sender_reply_to:'private@example.com'+footer_content:'private footer'",
+        ),
         {
           $and: [{ sender_email: 'public@example.com' }, { 'newsletters.name': 'public' }],
         },
@@ -243,32 +204,6 @@ describe('API filter utils', function () {
         ]),
         'name asc',
       );
-    });
-  });
-
-  describe('rejectAdminApiRestrictedFieldsTransformer', function () {
-    it('removes restricted fields from read filters', function () {
-      assert.deepEqual(
-        rejectAdminApiRestrictedFieldsTransformer({
-          $and: [{ 'authors.password': 'hash' }, { status: 'published' }],
-        }),
-        {
-          $and: [{ status: 'published' }],
-        },
-      );
-    });
-
-    it('removes every withheld column, not just password', function () {
-      for (const field of ['token', 'invites.token', 'gift_link_token', 'secret']) {
-        assert.deepEqual(
-          rejectAdminApiRestrictedFieldsTransformer({
-            $and: [{ [field]: { $regex: '^guess' } }, { status: 'sent' }],
-          }),
-          {
-            $and: [{ status: 'sent' }],
-          },
-        );
-      }
     });
   });
 
@@ -348,27 +283,50 @@ describe('API filter utils', function () {
   });
 
   describe('restrictAdminApiQueryOptions', function () {
-    it('adds the restricted-fields transformer to the query options', function () {
-      const options = restrictAdminApiQueryOptions({ limit: 5 });
+    it('passes a filter without restricted fields through unchanged', function () {
+      const filter = parseCondition('status:draft+type:post');
+      const options = restrictAdminApiQueryOptions({ filter, limit: 5 });
 
+      assert.equal(options.filter, filter);
       assert.equal(options.limit, 5);
-      assert.deepEqual(
-        options.mongoTransformer({
-          $and: [{ token: 'guess' }, { status: 'sent' }],
-        }),
-        { $and: [{ status: 'sent' }] },
+    });
+
+    it('rejects every withheld column, not just password', function () {
+      for (const field of ['token', 'invites.token', 'gift_link_token', 'secret']) {
+        assert.throws(
+          () =>
+            restrictAdminApiQueryOptions({
+              filter: parseCondition(`${field}:~^'guess'+status:sent`),
+            }),
+          {
+            name: 'BadRequestError',
+            message: 'Error parsing filter',
+            context: `Filtering by ${field} is not allowed.`,
+          },
+        );
+      }
+    });
+
+    it('rejects restricted fields anywhere in a filter path', function () {
+      assert.throws(
+        () =>
+          restrictAdminApiQueryOptions({
+            filter: parseCondition("status:draft,authors.password.hash:'guess'"),
+          }),
+        {
+          name: 'BadRequestError',
+          message: 'Error parsing filter',
+          context: 'Filtering by authors.password.hash is not allowed.',
+        },
       );
     });
 
-    it('chains onto a transformer an input serializer already set', function () {
-      const existing = (input: unknown) => ({ ...(input as object), tagged: true });
-      const options = restrictAdminApiQueryOptions({ mongoTransformer: existing });
-
-      assert.deepEqual(
-        options.mongoTransformer({
-          $and: [{ password: 'guess' }, { status: 'active' }],
-        }),
-        { $and: [{ status: 'active' }], tagged: true },
+    it('matches restricted field names case-insensitively', function () {
+      assert.throws(
+        () => restrictAdminApiQueryOptions({ filter: parseCondition("authors.Password:'guess'") }),
+        {
+          name: 'BadRequestError',
+        },
       );
     });
 
@@ -381,41 +339,6 @@ describe('API filter utils', function () {
 
     it('leaves a public order clause untouched', function () {
       assert.equal(restrictAdminApiQueryOptions({ order: 'name ASC' }).order, 'name ASC');
-    });
-  });
-
-  describe('validateAdminApiBulkFilterTransformer', function () {
-    it('returns bulk filters without restricted fields unchanged', function () {
-      const filter = {
-        $and: [{ status: 'draft' }, { type: 'post' }],
-      };
-
-      assert.equal(validateAdminApiBulkFilterTransformer(filter), filter);
-    });
-
-    it('rejects restricted fields anywhere in a bulk filter path', function () {
-      assert.throws(
-        () =>
-          validateAdminApiBulkFilterTransformer({
-            $or: [{ status: 'draft' }, { 'authors.password.hash': 'guess' }],
-          }),
-        {
-          name: 'BadRequestError',
-          message: 'Restricted fields cannot be used in bulk operation filters.',
-        },
-      );
-    });
-
-    it('matches restricted field names case-insensitively', function () {
-      assert.throws(
-        () =>
-          validateAdminApiBulkFilterTransformer({
-            'authors.Password': 'guess',
-          }),
-        {
-          name: 'BadRequestError',
-        },
-      );
     });
   });
 });

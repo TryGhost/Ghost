@@ -1,4 +1,7 @@
 const mentions = require('../../services/mentions').default;
+const { narrow, parseCondition } = require('../../lib/filters');
+
+const notBridgy = narrow(parseCondition(`source:-~^'https://brid.gy/'`));
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -8,6 +11,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['filter', 'fields', 'limit', 'order', 'page', 'debug', 'unique'],
+    filterTransforms: notBridgy,
     permissions: true,
     query(frame) {
       return mentions.service.controller.browse(frame);

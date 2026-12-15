@@ -1,11 +1,30 @@
 import EarthIcon from '../assets/icons/kg-earth.svg?react';
 import React from 'react';
 import debounce from 'lodash/debounce';
+import type {LinkSearchGroup} from '../context/KoenigComposerContext';
 
 const DEBOUNCE_MS = 100;
 const URL_QUERY_REGEX = /^http|^#|^\/|^mailto:|^tel:/;
 
-function urlQueryOptions(query) {
+type ListItemType = 'url' | 'no-results' | 'internal' | 'default';
+
+interface ListItem {
+    label: string;
+    value: string | null;
+    Icon?: React.ComponentType;
+    metaText?: string;
+    MetaIcon?: React.ComponentType;
+    metaIconTitle?: string;
+    highlight?: boolean;
+    type: ListItemType;
+}
+
+interface ListOption {
+    label: string;
+    items?: ListItem[];
+}
+
+function urlQueryOptions(query: string): ListOption[] {
     return [{
         label: 'Link to web page',
         items: [{
@@ -18,7 +37,7 @@ function urlQueryOptions(query) {
     }];
 }
 
-function defaultNoResultOptions(query) {
+function defaultNoResultOptions(): ListOption[] {
     return [{
         label: 'Link to web page',
         items: [{
@@ -31,13 +50,13 @@ function defaultNoResultOptions(query) {
     }];
 }
 
-function convertSearchResultsToListOptions(results, {noResultOptions, type} = {}) {
+function convertSearchResultsToListOptions(results: LinkSearchGroup[] | undefined, {noResultOptions, type}: {noResultOptions?: () => ListOption[]; type?: 'default'} = {}): ListOption[] {
     if (!results || !results.length) {
         return (noResultOptions || defaultNoResultOptions)();
     }
 
     return results.map((result) => {
-        const items = result.items.map((item) => {
+        const items = result.items.map((item): ListItem => {
             return {
                 label: item.title,
                 value: item.url,
@@ -53,13 +72,13 @@ function convertSearchResultsToListOptions(results, {noResultOptions, type} = {}
     });
 }
 
-export const useSearchLinks = (query, searchLinks, {noResultOptions} = {}) => {
-    const [defaultListOptions, setDefaultListOptions] = React.useState([]);
-    const [listOptions, setListOptions] = React.useState([]);
+export const useSearchLinks = (query: string, searchLinks: (term?: string) => Promise<LinkSearchGroup[] | undefined>, {noResultOptions}: {noResultOptions?: () => ListOption[]} = {}) => {
+    const [defaultListOptions, setDefaultListOptions] = React.useState<ListOption[]>([]);
+    const [listOptions, setListOptions] = React.useState<ListOption[]>([]);
     const [isSearching, setIsSearching] = React.useState(false);
 
     const search = React.useMemo(() => {
-        return async function _search(term) {
+        return async function _search(term: string) {
             if (URL_QUERY_REGEX.test(term)) {
                 setListOptions(urlQueryOptions(term));
                 return;
@@ -91,10 +110,14 @@ export const useSearchLinks = (query, searchLinks, {noResultOptions} = {}) => {
             // if we have a query we don't want to show the searching state but
             // we still want to load the default options in the background so
             // they're available when the query is cleared
-            !query && setIsSearching(true);
+            if (!query) {
+                setIsSearching(true);
+            }
             const results = await searchLinks();
             setDefaultListOptions(convertSearchResultsToListOptions(results, {type: 'default'}));
-            !query && setIsSearching(false);
+            if (!query) {
+                setIsSearching(false);
+            }
         };
 
         fetchDefaultOptions().catch(console.error);

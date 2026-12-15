@@ -61,7 +61,7 @@ export class StaffSection extends BasePage {
   }
 
   private async waitForSwitch(checked: boolean): Promise<void> {
-    const switchState = this.page.getByTestId(users).getByRole('switch', { checked: checked });
+    const switchState = this.page.getByTestId(users).getByRole('switch', { checked });
     await switchState.waitFor({ state: 'visible' });
   }
 }

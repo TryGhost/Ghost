@@ -30,9 +30,14 @@ describe('email analytics service', function () {
   beforeEach(async function () {
     config.get.reset();
     config.get.withArgs('bulkEmail:mailgun:tag').returns('custom-mailgun-tag');
-    newslettersInit = sinon.stub().returns({ startFetch: sinon.stub().resolves() });
-    automationsInit = sinon.stub().returns({ startFetch: sinon.stub().resolves() });
-    giftsInit = sinon.stub().returns({ startFetch: sinon.stub().resolves() });
+    const createWrapper = () => ({
+      startFetch: sinon.stub().resolves(),
+      onPreStop: sinon.stub(),
+      onStart: sinon.stub(),
+    });
+    newslettersInit = sinon.stub().returns(createWrapper());
+    automationsInit = sinon.stub().returns(createWrapper());
+    giftsInit = sinon.stub().returns(createWrapper());
     const constructors = {
       newsletters: newslettersInit,
       automations: automationsInit,
@@ -106,6 +111,35 @@ describe('email analytics service', function () {
     sinon.assert.calledOnce(newslettersInit);
     sinon.assert.calledOnce(automationsInit);
     sinon.assert.calledOnce(giftsInit);
+  });
+
+  it('signals every pipeline before the HTTP drain and re-arms them on restart', function () {
+    const registerPreStopTask = sinon.stub();
+    init({ ...dependencies, ghostServer: { registerPreStopTask } });
+    const wrappers = [analytics.getNewsletters(), analytics.getAutomations(), analytics.getGifts()];
+
+    sinon.assert.calledThrice(registerPreStopTask);
+    assert.deepEqual(
+      registerPreStopTask.getCalls().map((call) => call.args[1]),
+      [
+        'Email analytics: newsletters (stop fetching)',
+        'Email analytics: automations (stop fetching)',
+        'Email analytics: gifts (stop fetching)',
+      ],
+    );
+    for (const call of registerPreStopTask.getCalls()) {
+      call.args[0]();
+    }
+    for (const wrapper of wrappers) {
+      sinon.assert.calledOnce(wrapper.onPreStop as sinon.SinonStub);
+    }
+
+    const restarted = { registerPreStopTask: sinon.stub() };
+    init({ ...dependencies, ghostServer: restarted });
+    sinon.assert.calledThrice(restarted.registerPreStopTask);
+    for (const wrapper of wrappers) {
+      sinon.assert.calledOnce(wrapper.onStart as sinon.SinonStub);
+    }
   });
 
   it('initializes newsletter, automation, and gift analytics with configured Mailgun tags', function () {

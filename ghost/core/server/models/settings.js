@@ -62,6 +62,16 @@ const getGhostKey = doBlock(() => {
   };
 });
 
+const getExploreKey = doBlock(() => {
+  let UNO_KEYPAIRINO;
+  return function getKey(type) {
+    if (!UNO_KEYPAIRINO) {
+      UNO_KEYPAIRINO = generateKeypair();
+    }
+    return UNO_KEYPAIRINO[type];
+  };
+});
+
 // For neatness, the defaults file is split into categories.
 // It's much easier for us to work with it as a single level
 // instead of iterating those categories every time
@@ -81,12 +91,14 @@ function parseDefaultSettings() {
     machine_payments_secret: () => crypto.randomBytes(64).toString('hex'),
     ghost_public_key: () => getGhostKey('public'),
     ghost_private_key: () => getGhostKey('private'),
+    explore_public_key: () => getExploreKey('public'),
+    explore_private_key: () => getExploreKey('private'),
     site_uuid: () => getOrGenerateSiteUuid(),
     indexnow_api_key: () => crypto.randomBytes(16).toString('hex'),
   };
 
-  _.each(defaultSettingsInCategories, function each(settings, categoryName) {
-    _.each(settings, function eachSetting(setting, settingName) {
+  for (const [categoryName, settings] of Object.entries(defaultSettingsInCategories)) {
+    for (const [settingName, setting] of Object.entries(settings)) {
       setting.group = categoryName;
       setting.key = settingName;
 
@@ -100,8 +112,8 @@ function parseDefaultSettings() {
       };
 
       defaultSettingsFlattened[settingName] = setting;
-    });
-  });
+    }
+  }
 
   return defaultSettingsFlattened;
 }
@@ -121,7 +133,7 @@ function transformNavigationIconUrls(value, transformUrl) {
 
   let navigationItems;
   try {
-    navigationItems = _.isString(value) ? JSON.parse(value) : value;
+    navigationItems = typeof value === 'string' ? JSON.parse(value) : value;
   } catch (e) {
     return value;
   }
@@ -131,7 +143,7 @@ function transformNavigationIconUrls(value, transformUrl) {
   }
 
   const transformed = navigationItems.map((item) => {
-    if (!_.isObject(item) || _.isFunction(item) || !item.icon) {
+    if (!_.isObject(item) || typeof item === 'function' || !item.icon) {
       return item;
     }
 
@@ -141,7 +153,21 @@ function transformNavigationIconUrls(value, transformUrl) {
     };
   });
 
-  return _.isString(value) ? JSON.stringify(transformed) : transformed;
+  return typeof value === 'string' ? JSON.stringify(transformed) : transformed;
+}
+
+/** Whether two JSON lists hold the same entries, in whichever order. */
+function isSameListReordered(previous, next) {
+  try {
+    const [before, after] = [previous, next].map((value) =>
+      JSON.parse(value)
+        .map((entry) => JSON.stringify(entry))
+        .sort(),
+    );
+    return _.isEqual(before, after);
+  } catch {
+    return false;
+  }
 }
 
 // Each setting is saved as a separate row in the database,
@@ -153,6 +179,19 @@ const Settings = ghostBookshelf.Model.extend(
     actionsCollectCRUD: true,
     actionsResourceType: 'setting',
     actionsExtraContext: ['key', 'group'],
+
+    getAction(event) {
+      // The order of the saved views is a visual preference, and dragging them would fill History
+      if (
+        event === 'edited' &&
+        this.get('key') === 'shared_views' &&
+        isSameListReordered(this.previous('value'), this.get('value'))
+      ) {
+        return;
+      }
+
+      return ghostBookshelf.Model.prototype.getAction.apply(this, arguments);
+    },
 
     emitChange: function emitChange(event, options) {
       const eventToTrigger = 'settings' + '.' + event;
@@ -211,7 +250,7 @@ const Settings = ghostBookshelf.Model.extend(
           attrs.value = JSON.parse(attrs.value);
         }
 
-        if (_.isBoolean(attrs.value)) {
+        if (typeof attrs.value === 'boolean') {
           attrs.value = attrs.value.toString();
         }
       }
@@ -290,7 +329,7 @@ const Settings = ghostBookshelf.Model.extend(
         if (item.toJSON) {
           item = item.toJSON();
         }
-        if (!(_.isString(item.key) && item.key.length > 0)) {
+        if (!(typeof item.key === 'string' && item.key.length > 0)) {
           return Promise.reject(
             new errors.ValidationError({ message: tpl(messages.valueCannotBeBlank) }),
           );
@@ -359,13 +398,13 @@ const Settings = ghostBookshelf.Model.extend(
 
       const settingsToInsert = [];
 
-      _.each(getDefaultSettings(), function forEachDefault(defaultSetting, defaultSettingKey) {
+      for (const [defaultSettingKey, defaultSetting] of Object.entries(getDefaultSettings())) {
         const isMissingFromDB = usedKeys.indexOf(defaultSettingKey) === -1;
         if (isMissingFromDB) {
           defaultSetting.value = defaultSetting.getDefaultValue();
           settingsToInsert.push(defaultSetting);
         }
-      });
+      }
 
       if (settingsToInsert.length > 0) {
         // fetch available columns to avoid populating columns not yet created by migrations

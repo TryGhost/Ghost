@@ -29,6 +29,8 @@ type EmailAnalyticsEvent = 'delivered' | 'opened' | 'failed' | 'unsubscribed' | 
 type FetchEventsResult = {
   /** Earliest processed timestamp for a sending domain that stopped at its event limit. */
   safeCursor?: Date;
+  /** Set when the signal stopped fetching early. */
+  interrupted?: boolean;
 };
 
 /**
@@ -67,6 +69,8 @@ export type EmailAnalyticsFetchResult = {
   memberAggregationTimeMs: number;
   /** The processing result with event breakdown */
   result: EventProcessingResult;
+  /** Set when the signal stopped the run early */
+  interrupted?: boolean;
 };
 
 type FetchEvents = (options: {
@@ -75,6 +79,7 @@ type FetchEvents = (options: {
   end: Date;
   maxEvents: number;
   events?: EmailAnalyticsEvent[];
+  signal?: AbortSignal;
 }) => Promise<FetchEventsResult | void>;
 
 const TRUST_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes
@@ -218,7 +223,8 @@ export class EmailAnalyticsService {
    */
   async fetchLatestOpenedEvents({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<EmailAnalyticsFetchResult> {
+    signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<EmailAnalyticsFetchResult> {
     const begin = await this.getLastOpenedEventTimestamp();
     const end = new Date(Date.now() - FETCH_LATEST_END_MARGIN_MS); // Always stop at x minutes ago to give Mailgun a bit more time to stabilize storage
 
@@ -239,6 +245,7 @@ export class EmailAnalyticsService {
       end,
       maxEvents,
       eventTypes: ['opened'],
+      signal,
     });
   }
 
@@ -247,7 +254,8 @@ export class EmailAnalyticsService {
    */
   async fetchLatestNonOpenedEvents({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<EmailAnalyticsFetchResult> {
+    signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<EmailAnalyticsFetchResult> {
     const begin = await this.getLastNonOpenedEventTimestamp();
     const end = new Date(Date.now() - FETCH_LATEST_END_MARGIN_MS); // Always stop at x minutes ago to give Mailgun a bit more time to stabilize storage
 
@@ -268,6 +276,7 @@ export class EmailAnalyticsService {
       end,
       maxEvents,
       eventTypes: ['delivered', 'failed', 'unsubscribed', 'complained'],
+      signal,
     });
   }
 
@@ -277,7 +286,8 @@ export class EmailAnalyticsService {
    */
   async fetchMissing({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<EmailAnalyticsFetchResult> {
+    signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<EmailAnalyticsFetchResult> {
     const begin = await this.getLastMissingEventTimestamp();
 
     // Always stop at the earlier of the time the fetchLatest started fetching on or 30 minutes ago
@@ -305,6 +315,7 @@ export class EmailAnalyticsService {
       end,
       maxEvents,
       skipUnchanged: true,
+      signal,
     });
   }
 
@@ -400,7 +411,8 @@ export class EmailAnalyticsService {
    */
   async fetchScheduled({
     maxEvents = Infinity,
-  }: { maxEvents?: number } = {}): Promise<EmailAnalyticsFetchResult> {
+    signal,
+  }: { maxEvents?: number; signal?: AbortSignal } = {}): Promise<EmailAnalyticsFetchResult> {
     if (!this.#fetchScheduledData || !this.#fetchScheduledData.schedule) {
       // Nothing scheduled
       return createEmptyResult();
@@ -432,8 +444,12 @@ export class EmailAnalyticsService {
       begin,
       end,
       maxEvents,
+      signal,
     });
-    if (fetchResult.eventCount === 0 || this.#fetchScheduledData.canceled) {
+    if (
+      (fetchResult.eventCount === 0 && !fetchResult.interrupted) ||
+      this.#fetchScheduledData.canceled
+    ) {
       this.#clearScheduledData();
     }
 
@@ -449,6 +465,7 @@ export class EmailAnalyticsService {
    * @param [options.maxEvents=Infinity] - Maximum number of events to fetch. Not a strict maximum. We stop fetching after we reached the maximum AND received at least one event after begin (not equal) to prevent deadlocks.
    * @param [options.eventTypes] - Array of event types to fetch. If not provided, Mailgun will return all event types.
    * @param [options.skipUnchanged] - Skip aggregation when the run only replays events that are already stored.
+   * @param [options.signal] - Stops fetching and aggregation at the next batch boundary.
    */
   async #fetchEventsForJob(
     fetchData: FetchData,
@@ -458,12 +475,14 @@ export class EmailAnalyticsService {
       maxEvents = Infinity,
       eventTypes,
       skipUnchanged = false,
+      signal,
     }: {
       begin: Date;
       end: Date;
       maxEvents?: number;
       eventTypes?: EmailAnalyticsEvent[];
       skipUnchanged?: boolean;
+      signal?: AbortSignal;
     },
   ): Promise<EmailAnalyticsFetchResult> {
     // Start where we left of, or the last stored event in the database, or start 30 minutes ago if we have nothing available
@@ -491,9 +510,12 @@ export class EmailAnalyticsService {
     // Track cumulative event counts separately since processingResult gets reset during intermediate aggregations
     const cumulativeResult = new EventProcessingResult();
     let error: unknown = null;
+    let interrupted = false;
+    // Some processed events have not been aggregated, so the cursor must not pass them
+    let aggregationInterrupted = false;
 
     const aggregate = async (isFinal: boolean): Promise<void> => {
-      if (!eventProcessor.aggregate) {
+      if (!eventProcessor.aggregate || aggregationInterrupted) {
         return;
       }
       const start = Date.now();
@@ -503,9 +525,14 @@ export class EmailAnalyticsService {
         skipUnchanged: skipUnchanged && !error,
         processingResult,
         isFinal,
+        // A replay skips aggregation when nothing new is stored, so this pass must finish it
+        signal: skipUnchanged ? undefined : signal,
       });
       if (!timings) {
         return;
+      }
+      if (timings.interrupted) {
+        aggregationInterrupted = true;
       }
       aggregationTimeMs += Date.now() - start;
       emailAggregationTimeMs += timings.emailAggregationTimeMs;
@@ -574,7 +601,9 @@ export class EmailAnalyticsService {
         end,
         maxEvents,
         events: eventTypes,
+        signal,
       });
+      interrupted = Boolean(fetchResult?.interrupted);
 
       // A void result means fetching was skipped (for example, Mailgun is not configured).
       // Empty successful windows still establish progress through their requested end.
@@ -617,7 +646,13 @@ export class EmailAnalyticsService {
     // When we've consumed all available events (eventCount < maxEvents), advance the cursor by 1 second
     // to avoid re-fetching the same batch on the next cycle. When we hit the maxEvents budget mid-second,
     // do NOT advance — the next pass needs to re-cover that second to pick up any remaining events.
-    if (
+    if (aggregationInterrupted) {
+      // Replay this run after restart so its unaggregated members are counted
+      interrupted = true;
+      fetchData.lastEventTimestamp = begin;
+      fetchedThrough = undefined;
+      await this.queries.setJobStatus(fetchData.jobName, 'finished');
+    } else if (
       !error &&
       eventCount > 0 &&
       fetchData.lastEventTimestamp &&
@@ -629,7 +664,7 @@ export class EmailAnalyticsService {
         'finished',
         new Date(fetchData.lastEventTimestamp.getTime()),
       );
-      if (eventCount < maxEvents) {
+      if (eventCount < maxEvents && !interrupted) {
         // Consumed everything in the window — advance to avoid re-fetching same batch
         fetchData.lastEventTimestamp = new Date(fetchData.lastEventTimestamp.getTime() + 1000);
       }
@@ -660,6 +695,7 @@ export class EmailAnalyticsService {
       emailAggregationTimeMs,
       memberAggregationTimeMs,
       result: cumulativeResult,
+      ...(interrupted ? { interrupted } : {}),
     };
   }
 }

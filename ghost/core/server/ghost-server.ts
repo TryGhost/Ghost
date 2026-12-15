@@ -7,7 +7,7 @@ import logging from '@tryghost/logging';
 import metrics from '@tryghost/metrics';
 // @ts-expect-error This module lacks type definitions.
 import notify from './notify';
-import { errify } from '../shared/errify';
+import { errify } from '#support/errors';
 import { flushLogsAndMetrics } from '../shared/flush';
 import moment from 'moment';
 import stoppable from 'stoppable';
@@ -28,7 +28,6 @@ type StoppableHttpServer = http.Server & stoppable.WithStop;
 const debug = createDebug('server');
 
 const messages = {
-  cantTouchThis: "Can't touch this",
   ghostIsRunning: 'Ghost is running...',
   yourBlogIsAvailableOn: 'Your site is now available on {url}',
   ctrlCToShutDown: 'Ctrl+C to shut down',
@@ -206,14 +205,6 @@ export class GhostServer {
       this.httpServer = null;
       this._logStopMessages();
     }
-  }
-
-  /**
-   * ### Hammertime
-   * To be called after `stop`
-   */
-  async hammertime() {
-    logging.info(tpl(messages.cantTouchThis));
   }
 
   /**

@@ -4,7 +4,7 @@ import sinon from 'sinon';
 import urlService from '../../../../../../../../../core/server/services/url';
 // @ts-expect-error This module lacks type definitions.
 import usersMapper from '../../../../../../../../../core/server/api/endpoints/utils/serializers/output/mappers/users';
-import * as rolePermissions from '../../../../../../../../../core/server/services/permissions/role-permissions';
+import * as rolePermissions from '../../../../../../../../../core/server/auth/permissions/role-permissions';
 
 describe('Unit: endpoints/utils/serializers/output/mappers/users', function () {
   beforeEach(function () {
@@ -65,5 +65,29 @@ describe('Unit: endpoints/utils/serializers/output/mappers/users', function () {
 
     assert.equal(user.permissions, undefined);
     assert.equal(user.roles[0].permissions, undefined);
+  });
+
+  describe('empty fields', function () {
+    const empty = { twitter: '', bio: '', website: '', facebook: '', location: '' };
+    const emptyMeta = { meta_title: '', meta_description: '' };
+    const makeEmptyUser = () => ({ ...makeUser([]), ...empty, ...emptyMeta, threads: '' });
+
+    it('returns them as null on the Content API', function () {
+      const user = usersMapper(makeEmptyUser(), { apiType: 'content', options: {} });
+
+      for (const field of Object.keys({ ...empty, ...emptyMeta })) {
+        assert.equal(user[field], null, field);
+      }
+      assert.equal(user.threads, '');
+    });
+
+    it('returns them as they are stored on the Admin API', function () {
+      const user = usersMapper(makeEmptyUser(), makeFrame());
+
+      const { url, ...stored } = user;
+
+      assert.deepEqual(stored, makeEmptyUser());
+      assert.equal(typeof url, 'string');
+    });
   });
 });

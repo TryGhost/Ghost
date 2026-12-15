@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { camelKeys } from '../../lib/case-keys';
+import { camelKeys } from '#support/objects';
 import { DbBatchSendingRow, DbEmailSendingRow, StoredSendingStatus } from './sending-status-schema';
 import {
   buildSendingStatus,

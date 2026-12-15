@@ -46,7 +46,7 @@ describe('getCanonicalUrl', function () {
     assert.equal(
       getCanonicalUrl({
         context: ['post'],
-        post: post,
+        post,
       }),
       'https://example.com/canonical',
     );

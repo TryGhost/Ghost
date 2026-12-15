@@ -9,10 +9,12 @@ import {
   getPublicKeyInfoFromPublicKey,
   type PublicKeyInfo,
 } from '../../lib/public-jwk';
-import { DbDate } from '../../lib/db-types/date';
+import { DbDate } from '#support/database';
 import type { Settings as SettingsModel } from '../../models/settings';
+import type { JobsService } from '../jobs-service/jobs-service';
+import CheckSigningKeysJob from './check-signing-keys-job';
 
-export type SigningKeyPurpose = 'members' | 'staff';
+export type SigningKeyPurpose = 'members' | 'staff' | 'explore';
 
 export interface SigningKey {
   privateKey: string;
@@ -92,9 +94,10 @@ export const GRACE_PERIOD_MS = 2 * HOUR;
 const SETTING_PREFIX: Record<SigningKeyPurpose, string> = {
   members: 'members',
   staff: 'ghost',
+  explore: 'explore',
 };
 
-const PURPOSES: SigningKeyPurpose[] = ['members', 'staff'];
+const PURPOSES: SigningKeyPurpose[] = ['members', 'staff', 'explore'];
 
 function settingKeys(purpose: SigningKeyPurpose) {
   const prefix = SETTING_PREFIX[purpose];
@@ -141,7 +144,9 @@ export class SigningKeyService {
   private transaction: Transaction;
   private logging: Pick<GhostLogger, 'info' | 'warn'>;
   private generateKeypair: () => Promise<Keypair>;
-  private onRotationStarted?: () => Promise<void>;
+  // Set by scheduleCheckJob, which schedules the check for a rotation started before then
+  private jobs?: Pick<JobsService, 'scheduleRecurring'>;
+  private checkScheduled = false;
 
   constructor({
     settingsCache,
@@ -149,22 +154,18 @@ export class SigningKeyService {
     transaction,
     logging,
     generateKeypair: generate = generateKeypair,
-    onRotationStarted,
   }: {
     settingsCache: SettingsCache;
     Settings: Pick<typeof SettingsModel, 'findOne' | 'edit'>;
     transaction: Transaction;
     logging: Pick<GhostLogger, 'info' | 'warn'>;
     generateKeypair?: () => Promise<Keypair>;
-    /** Called after rotate() publishes a new key, so something advances it. */
-    onRotationStarted?: () => Promise<void>;
   }) {
     this.settingsCache = settingsCache;
     this.Settings = Settings;
     this.transaction = transaction;
     this.logging = logging;
     this.generateKeypair = generate;
-    this.onRotationStarted = onRotationStarted;
   }
 
   /** Advances any rotation that's due, and starts one for keys under 2048 bits. */
@@ -194,9 +195,22 @@ export class SigningKeyService {
         : `Signing keys: a new ${purpose} key is already published`,
     );
     if (started) {
-      await this.onRotationStarted?.();
+      await this.scheduleCheck();
     }
     return started;
+  }
+
+  /**
+   * Hands over the jobs service, and schedules the hourly check if a rotation is
+   * under way. A rotation that starts later schedules the check itself.
+   */
+  async scheduleCheckJob(jobs: Pick<JobsService, 'scheduleRecurring'>): Promise<void> {
+    this.jobs = jobs;
+
+    // Nothing to advance until a key is rotated
+    if (this.isRotating()) {
+      await this.scheduleCheck();
+    }
   }
 
   /** Whether any key still has a rotation step ahead of it. */
@@ -347,5 +361,19 @@ export class SigningKeyService {
         ? `Signing keys: now signing with the new ${purpose} key`
         : `Signing keys: new ${purpose} key already promoted or not due`,
     );
+  }
+
+  // Once a registration succeeds, never again for this instance, which the root
+  // keeps for the life of the process
+  private async scheduleCheck(): Promise<void> {
+    if (this.checkScheduled || !this.jobs) {
+      return;
+    }
+
+    // Random minute so a fleet of sites doesn't check at once
+    const cron = `${Math.floor(Math.random() * 60)} ${Math.floor(Math.random() * 60)} * * * *`;
+    this.logging.info(`[Background Job] check-signing-keys scheduled at ${cron}`);
+    await this.jobs.scheduleRecurring(new CheckSigningKeysJob(), { cron });
+    this.checkScheduled = true;
   }
 }

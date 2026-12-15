@@ -1,6 +1,8 @@
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 
-export default defineService('Mentions', () => {
+// Boot initializes oEmbed before this root, which reads its ready instance.
+export default defineService('Mentions', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const MentionController = require('./mention-controller');
   const WebmentionMetadata = require('./webmention-metadata');
   const MentionsAPI = require('./mentions-api');
@@ -11,7 +13,6 @@ export default defineService('Mentions', () => {
   const RoutingService = require('./routing-service');
   const { createPostUrlHelpers } = require('./post-urls');
   const DomainEvents = require('@tryghost/domain-events');
-  const logging = require('@tryghost/logging');
   const models = require('../../models');
   const events = require('../../lib/common/events');
   const externalRequest = require('../../lib/request-external.js');
@@ -19,7 +20,7 @@ export default defineService('Mentions', () => {
   const urlUtils = require('../../../shared/url-utils').default;
   const settingsCache = require('../../../shared/settings-cache');
   const urlService = require('../url');
-  const oembedService = require('../oembed');
+  const oembedService = require('../oembed').default.service;
   const jobsService = require('../jobs-service').getInstance();
 
   const repository = new BookshelfMentionRepository({

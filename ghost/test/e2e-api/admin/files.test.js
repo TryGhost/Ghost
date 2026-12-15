@@ -6,7 +6,7 @@ const supertest = require('supertest');
 const sinon = require('sinon');
 const localUtils = require('./utils');
 const config = require('../../../core/shared/config');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 
 describe('Files API', function () {
   const files = [];

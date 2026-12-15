@@ -2,7 +2,7 @@
 
 Ghost Core is one Node.js application which serves the public site, Admin, and
 the APIs. It also runs the services and background work needed by those
-interfaces. The browser applications in `apps/` are built separately and talk
+interfaces. The browser applications in `clients/` are built separately and talk
 to Ghost Core over HTTP.
 
 This guide describes the main runtime boundaries. For a directory-by-directory
@@ -50,21 +50,10 @@ response.
 
 Endpoint code delegates domain and integration logic to the services under
 `ghost/core/server/services/`. Models and data access remain under
-`ghost/core/server/`. The codebase is evolving incrementally, so existing
-services do not all use the same construction, dependency injection, or export
-pattern. Follow the nearby service when extending an established area. For a
-new standalone service, follow the [services guide](../../ghost/core/server/services/README.md).
-
-A service root represents an application-owned instance, not every class or
-helper involved in a feature. Supporting libraries can be constructed by their
-callers, and service-private implementation stays with its owner. Some legacy
-support directories still live under `services/`; use the
-[service placement rules](../../ghost/core/server/services/README.md#what-belongs-here)
-rather than copying their location.
-
-Ghost's boot sequence owns service initialization. Services which listen for
-events, schedule work, or hold resources must be initialized during the
-appropriate boot phase rather than on their first request.
+`ghost/core/server/`. Boot initializes each standard service and waits for it
+before its consumers run. Legacy services still vary in how they are built
+and when they are ready. Use the [services guide](../../ghost/core/server/services/README.md)
+to decide what belongs in a service and how to create and initialize one.
 
 ## Public site and themes
 
@@ -77,6 +66,14 @@ settings, URL generation, and other shared capabilities. This preserves a
 boundary in the source tree, but it is an in-process boundary rather than an
 HTTP request to the Content API.
 
+Theme templates can read whatever Express passes to a view, and Express passes
+every app setting (as `settings`) and everything in `app.locals`. Themes are
+uploaded by site staff, so treat both as public: set only Express's own
+settings with `app.set()` and never put a service or other server state in
+either. A frontend service is required directly, as the RSS controller requires
+the RSS service, and a server service is reached through the proxy. Lint
+enforces this for `ghost/core`.
+
 `routes.yaml`, the active theme, and site settings affect how public URLs are
 resolved and rendered. Routing can be reloaded while Ghost is running. The
 bridge in `ghost/core/bridge.js` contains the remaining explicit
@@ -85,9 +82,9 @@ updates.
 
 ## Browser applications
 
-Admin is the React application in `apps/admin/`, served at `/ghost/` and
+Admin is the React application in `clients/admin/`, served at `/ghost/` and
 built on the Admin API. Admin features are built using `admin-x-framework` and
-Shade; see the [Admin README](../../apps/admin/README.md).
+Shade; see the [Admin README](../../clients/admin/README.md).
 
 Portal, Comments, Search, Signup Form, Announcement Bar, and Admin Toolbar are
 separate browser applications. Ghost adds their script configuration to public

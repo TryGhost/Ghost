@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import sinon from 'sinon';
+import { parseCondition } from '../../../../../core/server/lib/filters';
 import { GiftService } from '../../../../../core/server/services/gifts/gift-service';
 import { buildGift } from './utils';
 
@@ -20,7 +21,7 @@ describe('GiftService interface', function () {
     sinon.restore();
   });
 
-  function createService({ portalPlans = ['monthly', 'yearly'], timezone = 'Etc/UTC' } = {}) {
+  function createService({ timezone = 'Etc/UTC' } = {}) {
     const tier = {
       id: {
         toHexString: () => 'tier_1',
@@ -66,7 +67,6 @@ describe('GiftService interface', function () {
       cancelPendingForGift: sinon.stub().resolves(false),
     };
     const settingsGet = sinon.stub();
-    settingsGet.withArgs('portal_plans').returns(portalPlans);
     settingsGet.withArgs('timezone').returns(timezone);
     const service = new GiftService({
       giftRepository,
@@ -427,30 +427,6 @@ describe('GiftService interface', function () {
     assert.equal(successUrl.searchParams.get('gift_duration'), '12');
   });
 
-  it('enforces the Portal plan gate for explicit customized durations', async function () {
-    const { service, checkoutAdapter } = createService({
-      portalPlans: ['yearly'],
-    });
-
-    await assert.rejects(
-      () =>
-        service.startCheckout({
-          tierId: 'tier_1',
-          duration: 3,
-          successUrl: 'https://example.com/',
-          buyer: {
-            memberId: null,
-            email: 'buyer@example.com',
-            name: null,
-            isAuthenticated: false,
-          },
-        }),
-      { context: 'The monthly Portal plan is not available' },
-    );
-
-    sinon.assert.notCalled(checkoutAdapter.createSession);
-  });
-
   it('rejects unsupported or conflicting customized durations', async function () {
     const { service, checkoutAdapter } = createService();
     const buyer = {
@@ -635,18 +611,19 @@ describe('GiftService interface', function () {
     };
     giftRepository.browsePurchaseEvents.resolves(page);
 
+    const filter = parseCondition("data.member_id:'member_1'");
     const result = await service.browsePurchaseEvents(
       {
         order: 'created_at desc',
       },
-      { type: 'unused' },
+      filter,
     );
 
     assert.deepEqual(result, page);
     sinon.assert.calledOnceWithExactly(
       giftRepository.browsePurchaseEvents,
       { order: 'created_at desc' },
-      { type: 'unused' },
+      filter,
     );
   });
 });

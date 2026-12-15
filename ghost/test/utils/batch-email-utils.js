@@ -7,6 +7,7 @@ const escapeRegExp = require('lodash/escapeRegExp');
 const assert = require('node:assert/strict');
 const _ = require('lodash');
 const { assertMatchSnapshot } = require('./assertions');
+const { parseCondition } = require('../../core/server/lib/filters');
 
 const getDefaultNewsletter = async function () {
   const newsletterSlug = fixtureManager.get('newsletters', 0).slug;
@@ -80,7 +81,7 @@ async function waitForNoActiveSends() {
     await vi.waitUntil(
       async () => {
         const result = await models.Email.findAll({
-          filter: `status:[${NON_TERMINAL_EMAIL_STATUSES.join(',')}]`,
+          filter: parseCondition(`status:[${NON_TERMINAL_EMAIL_STATUSES.join(',')}]`),
         });
         active = result.models;
         return active.length === 0;
@@ -127,9 +128,13 @@ async function assertSendInvariant(emailId, mailgun) {
     assert.equal(count, 1, `${recipient} was sent the email ${count} times`);
   }
 
-  const batches = await models.EmailBatch.findAll({ filter: `email_id:'${emailId}'` });
+  const batches = await models.EmailBatch.findAll({
+    filter: parseCondition(`email_id:'${emailId}'`),
+  });
   for (const batch of batches.models) {
-    const recipients = await models.EmailRecipient.findAll({ filter: `batch_id:'${batch.id}'` });
+    const recipients = await models.EmailRecipient.findAll({
+      filter: parseCondition(`batch_id:'${batch.id}'`),
+    });
     const addresses = recipients.models.map((recipient) => recipient.get('member_email')).sort();
     const outcomes = mailgun.calls
       .filter((call) => _.isEqual([...call.recipients].sort(), addresses))

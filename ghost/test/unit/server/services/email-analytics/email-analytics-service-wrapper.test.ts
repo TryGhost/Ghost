@@ -6,6 +6,10 @@ import { EmailAnalyticsServiceWrapper } from '../../../../../core/server/service
 import type { EmailAnalyticsFetchResult } from '../../../../../core/server/services/email-analytics/email-analytics-service';
 import { EventProcessingResult } from '../../../../../core/server/services/email-analytics/event-processing-result';
 import { Queries } from '../../../../../core/server/services/email-analytics/lib/queries';
+import EmailAnalyticsFetchLatestJob from '../../../../../core/server/services/email-analytics/jobs/email-analytics-fetch-latest-job';
+import { JobsService } from '../../../../../core/server/services/jobs-service/jobs-service';
+import InMemoryJobsBackend from '../../../../../core/server/adapters/jobs/InMemoryJobsBackend';
+import { createLoggingFake } from '../../../../utils/logging-utils';
 
 const jobTypes = {
   newsletters: 'email-analytics-fetch-latest',
@@ -125,9 +129,10 @@ describe('EmailAnalyticsServiceWrapper', function () {
     fetch.latest.resolves(20);
     await wrapper.startFetch();
     sinon.assert.callOrder(fetch.opened, fetch.latest, fetch.missing, fetch.scheduled);
-    sinon.assert.calledWithExactly(fetch.latest, { maxEvents: 9990 });
-    sinon.assert.calledWithExactly(fetch.missing, { maxEvents: 9970 });
-    sinon.assert.calledWithExactly(fetch.scheduled, { maxEvents: 10000 });
+    const signal = sinon.match.instanceOf(AbortSignal);
+    sinon.assert.calledWithExactly(fetch.latest, sinon.match({ maxEvents: 9990, signal }));
+    sinon.assert.calledWithExactly(fetch.missing, sinon.match({ maxEvents: 9970, signal }));
+    sinon.assert.calledWithExactly(fetch.scheduled, sinon.match({ maxEvents: 10000, signal }));
   });
 
   it('swallows ordinary fetch failures and permits the next tick', async function () {
@@ -409,5 +414,111 @@ describe('EmailAnalyticsServiceWrapper', function () {
     await wrapper.startFetch();
 
     sinon.assert.notCalled(fetchLatestOpenedEvents);
+  });
+
+  describe('shutdown', function () {
+    let cleanup: (() => Promise<void>) | undefined;
+
+    afterEach(async function () {
+      await cleanup?.();
+      cleanup = undefined;
+    });
+
+    // A capped run that only stops when the shutdown signal aborts
+    function stubBlockingFetch(wrapper: EmailAnalyticsServiceWrapper) {
+      sinon.stub(wrapper.service, 'restoreScheduled').resolves();
+      const opened = sinon
+        .stub(wrapper.service, 'fetchLatestOpenedEvents')
+        .callsFake(async ({ signal } = {}) => {
+          if (!signal?.aborted) {
+            await new Promise((resolve) => {
+              signal?.addEventListener('abort', resolve);
+            });
+          }
+          return createFetchResult({ eventCount: 10000, interrupted: true });
+        });
+      const latest = sinon
+        .stub(wrapper.service, 'fetchLatestNonOpenedEvents')
+        .resolves(createFetchResult({ eventCount: 0 }));
+      return { opened, latest };
+    }
+
+    it('lets the jobs drain finish promptly once a mid-run fetch stops', async function () {
+      const wrapper = initWrapper('newsletters');
+      const fetch = stubBlockingFetch(wrapper);
+      const jobsService = new JobsService({
+        backend: new InMemoryJobsBackend(),
+        logging: createLoggingFake(),
+      });
+      jobsService.handle(EmailAnalyticsFetchLatestJob, () => wrapper.startFetch(), {
+        queue: EmailAnalyticsFetchLatestJob.type,
+        concurrency: 2,
+      });
+      await jobsService.start();
+      // Unblocks the fetch and stops the backend if an assertion fails first
+      cleanup = async () => {
+        wrapper.onPreStop();
+        await jobsService.shutdown({ timeoutMs: 1_000 });
+      };
+      await jobsService.dispatch(new EmailAnalyticsFetchLatestJob());
+      await vi.waitFor(() => sinon.assert.calledOnce(fetch.opened));
+
+      wrapper.onPreStop();
+      const startedAt = Date.now();
+      await jobsService.shutdown({ timeoutMs: 60_000 });
+
+      assert.ok(Date.now() - startedAt < 5_000);
+      // The capped count would otherwise start another round
+      sinon.assert.calledOnce(fetch.opened);
+      sinon.assert.notCalled(fetch.latest);
+    });
+
+    for (const pass of ['opened', 'latest', 'missing', 'scheduled'] as const) {
+      it(`starts no later pass once shutdown begins during the ${pass} pass`, async function () {
+        const wrapper = initWrapper('newsletters');
+        const fetch = stubFetch(wrapper);
+        const order = ['opened', 'latest', 'missing', 'scheduled'] as const;
+        // A count that would otherwise start another round
+        fetch[pass].callsFake(async () => {
+          wrapper.onPreStop();
+          return pass === 'scheduled' ? 1 : 0;
+        });
+
+        await wrapper.startFetch();
+
+        for (const other of order.slice(order.indexOf(pass) + 1)) {
+          sinon.assert.notCalled(fetch[other]);
+        }
+        sinon.assert.calledOnce(fetch[pass]);
+      });
+    }
+
+    it('keeps a stopping run stopped when the wrapper is re-armed before it unwinds', async function () {
+      const wrapper = initWrapper('newsletters');
+      const fetch = stubFetch(wrapper);
+      fetch.opened.callsFake(async () => {
+        wrapper.onPreStop();
+        wrapper.onStart();
+        return 0;
+      });
+
+      await wrapper.startFetch();
+
+      sinon.assert.notCalled(fetch.latest);
+    });
+
+    it('starts no fetch after shutdown and fetches again once re-armed', async function () {
+      const wrapper = initWrapper('newsletters');
+      const fetch = stubFetch(wrapper);
+
+      wrapper.onPreStop();
+      await wrapper.startFetch();
+      sinon.assert.notCalled(fetch.opened);
+
+      wrapper.onStart();
+      await wrapper.startFetch();
+      sinon.assert.calledOnce(fetch.opened);
+      sinon.assert.calledOnce(fetch.scheduled);
+    });
   });
 });

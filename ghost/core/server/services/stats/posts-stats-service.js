@@ -1,5 +1,5 @@
 const errors = require('@tryghost/errors');
-const { moment } = require('../../../kernel/clock');
+const moment = require('moment-timezone');
 
 // Import source normalization from ReferrersStatsService
 const { normalizeSource } = require('./referrers-stats-service');
@@ -83,7 +83,7 @@ class PostsStatsService {
    * @param {object} [deps.tinybirdClient] - Tinybird client for analytics
    * @param {object} [deps.urlService] - URL service for checking URL existence
    * @param {object} deps.urlUtils - URL helpers for absolute image URLs
-   * @param {object} deps.logging
+   * @param {import('@tryghost/logging').GhostLogger} deps.logging
    */
   constructor(deps) {
     this.knex = deps.knex;
@@ -1280,7 +1280,7 @@ class PostsStatsService {
           const dateFrom = new Date(postData.published_at).toISOString().split('T')[0];
           const visitorData = await this.tinybirdClient.fetch('api_top_pages', {
             post_uuid: postData.uuid,
-            dateFrom: dateFrom,
+            dateFrom,
           });
 
           visitors = visitorData?.[0]?.visits || 0;
@@ -1299,7 +1299,7 @@ class PostsStatsService {
             member_delta: totalMembers,
             free_members: freeMembers,
             paid_members: paidMembers,
-            visitors: visitors,
+            visitors,
           },
         ],
       };
@@ -1328,9 +1328,9 @@ class PostsStatsService {
         const tinybirdOptions = {
           dateFrom: options.date_from,
           dateTo: options.date_to,
-          timezone: timezone,
+          timezone,
           post_type: 'post',
-          limit: limit,
+          limit,
         };
 
         viewsData = (await this.tinybirdClient.fetch('api_top_pages', tinybirdOptions)) || [];

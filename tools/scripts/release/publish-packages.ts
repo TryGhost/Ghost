@@ -1,6 +1,5 @@
 import { parseArgs } from 'node:util';
 import { $ } from 'execa';
-import camelcaseKeys from 'camelcase-keys';
 
 import { ROOT_DIR } from '../lib/constants.ts';
 import { getWorkspace, getPublishablePackages } from '../lib/pnpm.ts';
@@ -44,7 +43,7 @@ const { values } = parseArgs({
   },
 });
 
-const { dryRun, package: packageFilter } = camelcaseKeys(values);
+const { 'dry-run': dryRun, package: packageFilter } = values;
 
 const PUBLISH_BRANCH = 'main';
 
@@ -107,9 +106,6 @@ async function assertCommitOnPublishBranch() {
 await assertCommitOnPublishBranch();
 
 const workspace = await getWorkspace();
-if (!workspace) {
-  throw new Error('Could not load workspace manifest');
-}
 let packages = await getPublishablePackages(workspace);
 
 if (packageFilter.length > 0) {

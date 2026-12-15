@@ -1,18 +1,21 @@
 import { isLocalhost } from '@tryghost/app-contracts/manifest';
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { ExplorePingService } from './explore-ping-service';
 
-export default defineService('Explore ping', () => {
+// Runs after Stats, whose aggregate it reads, and after signing keys, whose explore key
+// signs each ping; reading the signing-keys service before boot starts it throws.
+export default defineService('Explore ping', ({ logging }: Pick<SiteDependencies, 'logging'>) => {
   const config = require('../../../shared/config');
   const service = new ExplorePingService({
     settingsCache: require('../../../shared/settings-cache'),
     config,
-    logging: require('@tryghost/logging'),
-    ghostVersion: require('@tryghost/version'),
+    logging,
     request: require('@tryghost/request'),
     posts: require('../posts/posts-service-instance')(),
     members: require('../members'),
     statsService: require('../stats').default.service,
+    signingKeys: require('../signing-keys').default.service.forPurpose('explore'),
   });
 
   // The explore ping is a background "phone home" request. It should not run

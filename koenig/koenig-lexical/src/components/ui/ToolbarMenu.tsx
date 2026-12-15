@@ -17,6 +17,8 @@ import SnippetIcon from '../../assets/icons/kg-snippet.svg?react';
 import TrashIcon from '../../assets/icons/kg-trash.svg?react';
 import WandIcon from '../../assets/icons/kg-wand.svg?react';
 import {Tooltip} from './Tooltip';
+import type React from 'react';
+import type {SvgIcon} from '../../types/SvgIcon';
 
 export const TOOLBAR_ICONS = {
     bold: BoldIcon,
@@ -37,9 +39,16 @@ export const TOOLBAR_ICONS = {
     visibility: EyeIcon,
     snippet: SnippetIcon,
     remove: TrashIcon
-};
+} satisfies Record<string, SvgIcon>;
 
-export function ToolbarMenu({children, hide, ...props}) {
+export type ToolbarIcon = keyof typeof TOOLBAR_ICONS;
+
+export interface ToolbarMenuProps {
+    children?: React.ReactNode;
+    hide?: boolean;
+}
+
+export function ToolbarMenu({children, hide, ...props}: ToolbarMenuProps) {
     if (hide) {
         return null;
     }
@@ -51,7 +60,18 @@ export function ToolbarMenu({children, hide, ...props}) {
     );
 }
 
-export function ToolbarMenuItem({label, isActive, onClick, icon, shortcutKeys, secondary, dataTestId, hide, ...props}) {
+export interface ToolbarMenuItemProps {
+    label: string;
+    isActive?: boolean;
+    onClick?: React.MouseEventHandler<HTMLButtonElement>;
+    icon: ToolbarIcon;
+    shortcutKeys?: string[];
+    secondary?: boolean;
+    dataTestId?: string;
+    hide?: boolean;
+}
+
+export function ToolbarMenuItem({label, isActive, onClick, icon, shortcutKeys, secondary, dataTestId, hide, ...props}: ToolbarMenuItemProps) {
     if (hide) {
         return null;
     }
@@ -75,7 +95,11 @@ export function ToolbarMenuItem({label, isActive, onClick, icon, shortcutKeys, s
     );
 }
 
-export function ToolbarMenuSeparator({hide}) {
+interface ToolbarMenuSeparatorProps {
+    hide?: boolean;
+}
+
+export function ToolbarMenuSeparator({hide}: ToolbarMenuSeparatorProps) {
     if (hide) {
         return null;
     }

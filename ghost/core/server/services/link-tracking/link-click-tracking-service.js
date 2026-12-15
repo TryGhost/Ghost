@@ -3,9 +3,8 @@ const LinkClick = require('./click-event');
 const PostLink = require('./post-link');
 const ObjectID = require('bson-objectid').default;
 const errors = require('@tryghost/errors');
-const nql = require('@tryghost/nql');
-const { escapeNqlString } = require('@tryghost/nql-string');
-const _ = require('lodash');
+const { builder: f, filterError } = require('../../lib/filters');
+const pick = require('lodash/pick');
 const tpl = require('@tryghost/tpl');
 const moment = require('moment');
 
@@ -31,7 +30,7 @@ const moment = require('moment');
  * @prop {(to: URL, slug: string) => Promise<ILinkRedirect>} addRedirect
  * @prop {() => Promise<string>} getSlug
  * @prop {({filter: string}) => Promise<ILinkRedirect[]>} getAll
- * @prop {({filter: string}) => Promise<string[]>} getFilteredIds
+ * @prop {({filter: import('../../lib/filters').Condition}) => Promise<string[]>} getFilteredIds
  */
 
 /**
@@ -95,29 +94,30 @@ class LinkClickTrackingService {
 
   /**
    * @param {object} options
-   * @param {string} [options.filter]
+   * @param {import('../../lib/filters').Condition} [options.filter]
    * @return {Promise<FullPostLink[]>}
    */
   async getLinks(options = {}) {
     return await this.#postLinkRepository.getAll({
-      filter: options.filter || '',
+      filter: options.filter,
     });
   }
 
   /**
    * validate and manage the new redirect url in filter
    * `to` url needs decoding and transformation to relative url for comparision
-   * @param {string} filter
+   * @param {import('../../lib/filters').Condition} [filter]
    * @returns {Object} parsed filter
    * @throws {errors.BadRequestError}
    */
   #parseLinkFilter(filter) {
     try {
-      const filterJson = nql(filter).parse();
+      const filterJson = filter?.node;
       const postId = filterJson?.$and?.[0]?.post_id;
       const redirectUrl = new URL(filterJson?.$and?.[1]?.to);
       if (!postId || !redirectUrl) {
-        throw new errors.BadRequestError({
+        throw filterError(errors.BadRequestError, {
+          code: 'FILTER_LINK_INVALID',
           message: tpl(messages.invalidFilter),
         });
       }
@@ -126,7 +126,8 @@ class LinkClickTrackingService {
         redirectUrl,
       };
     } catch (e) {
-      throw new errors.BadRequestError({
+      throw filterError(errors.BadRequestError, {
+        code: 'FILTER_LINK_INVALID',
         message: tpl(messages.invalidFilter),
         context: e.message,
       });
@@ -166,22 +167,16 @@ class LinkClickTrackingService {
   }
 
   async #updateLinks(data, options) {
-    const filterOptions = _.pick(options, ['transacting', 'context', 'filter']);
+    const filterOptions = pick(options, ['transacting', 'context', 'filter']);
 
     // decode and parse filter to manage new redirect url
     const { postId, redirectUrl } = this.#parseLinkFilter(filterOptions.filter);
 
     // manages transformation of current url to relative for comparision
     const transformedOldUrl = this.#urlUtils.absoluteToTransformReady(redirectUrl.href);
-    // the url is re-serialised into NQL here, so it needs escaping again -
-    // quotes are legal in a URL and would otherwise break the filter.
-    // postId is String()d because nql parses an unquoted `post_id:123` to a
-    // number, and escapeNqlString operates on strings
-    const filterQuery = `post_id:${escapeNqlString(String(postId))}+to:${escapeNqlString(transformedOldUrl)}`;
-
     const updatedFilterOptions = {
       ...filterOptions,
-      filter: filterQuery,
+      filter: f.and(f.eq('post_id', String(postId)), f.eq('to', transformedOldUrl)),
     };
 
     // get new redirect link with proper attribution
@@ -192,7 +187,7 @@ class LinkClickTrackingService {
     });
     const linkIds = await this.#linkRedirectService.getFilteredIds(updatedFilterOptions);
 
-    const bulkUpdateOptions = _.pick(options, ['transacting']);
+    const bulkUpdateOptions = pick(options, ['transacting']);
     const updateData = {
       to: this.#urlUtils.absoluteToTransformReady(newRedirectUrl.href),
       updated_at: moment().format('YYYY-MM-DD HH:mm:ss'),

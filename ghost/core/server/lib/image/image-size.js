@@ -252,7 +252,7 @@ class ImageSize {
               code: 'IMAGE_SIZE_URL',
               statusCode: err.statusCode,
               context: err.url || imagePath,
-              err: err,
+              err,
             }),
           );
         }
@@ -301,7 +301,7 @@ class ImageSize {
             new errors.NotFoundError({
               message: err.message,
               code: 'IMAGE_SIZE_STORAGE',
-              err: err,
+              err,
               context: filePath,
               errorDetails: {
                 originalPath: imagePath,
@@ -318,7 +318,7 @@ class ImageSize {
             new errors.InternalServerError({
               message: err.message,
               code: 'IMAGE_SIZE_STORAGE',
-              err: err,
+              err,
               context: filePath,
               errorDetails: {
                 originalPath: imagePath,

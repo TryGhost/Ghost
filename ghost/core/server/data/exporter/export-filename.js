@@ -30,7 +30,7 @@ const exportFileName = async function exportFileName(options) {
 
     return title + 'ghost.' + datetime + '.json';
   } catch (err) {
-    logging.error(new errors.InternalServerError({ err: err }));
+    logging.error(new errors.InternalServerError({ err }));
     return 'ghost.' + datetime + '.json';
   }
 };

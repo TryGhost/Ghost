@@ -7,7 +7,7 @@ describe('{{tiers}} helper', function () {
   it('can return string with tiers', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call({ tiers: tiers }, { hash: {} });
+    const rendered = tiersHelper.call({ tiers }, { hash: {} });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'tier 1, tier 2 and tier 3 tiers');
@@ -16,7 +16,7 @@ describe('{{tiers}} helper', function () {
   it('can use a different separator', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call({ tiers: tiers }, { hash: { separator: '|' } });
+    const rendered = tiersHelper.call({ tiers }, { hash: { separator: '|' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'tier 1|tier 2 and tier 3 tiers');
@@ -25,10 +25,7 @@ describe('{{tiers}} helper', function () {
   it('can use a different final separator', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call(
-      { tiers: tiers },
-      { hash: { lastSeparator: ' as well as ' } },
-    );
+    const rendered = tiersHelper.call({ tiers }, { hash: { lastSeparator: ' as well as ' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'tier 1, tier 2 as well as tier 3 tiers');
@@ -37,7 +34,7 @@ describe('{{tiers}} helper', function () {
   it('can add a single prefix to multiple tiers', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call({ tiers: tiers }, { hash: { prefix: 'on ' } });
+    const rendered = tiersHelper.call({ tiers }, { hash: { prefix: 'on ' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'on tier 1, tier 2 and tier 3 tiers');
@@ -46,7 +43,7 @@ describe('{{tiers}} helper', function () {
   it('can add a single suffix to multiple tiers', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call({ tiers: tiers }, { hash: { suffix: ' products' } });
+    const rendered = tiersHelper.call({ tiers }, { hash: { suffix: ' products' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'tier 1, tier 2 and tier 3 products');
@@ -55,7 +52,7 @@ describe('{{tiers}} helper', function () {
   it('can override empty suffix to multiple tiers', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call({ tiers: tiers }, { hash: { suffix: '' } });
+    const rendered = tiersHelper.call({ tiers }, { hash: { suffix: '' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'tier 1, tier 2 and tier 3');
@@ -64,10 +61,7 @@ describe('{{tiers}} helper', function () {
   it('can add a prefix and suffix to multiple tiers', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
-    const rendered = tiersHelper.call(
-      { tiers: tiers },
-      { hash: { prefix: 'on ', suffix: ' products' } },
-    );
+    const rendered = tiersHelper.call({ tiers }, { hash: { prefix: 'on ', suffix: ' products' } });
     assertExists(rendered);
 
     assert.equal(String(rendered), 'on tier 1, tier 2 and tier 3 products');
@@ -77,7 +71,7 @@ describe('{{tiers}} helper', function () {
     const tiers = [{ name: 'tier 1' }, { name: 'tier 2' }, { name: 'tier 3' }];
 
     const rendered = tiersHelper.call(
-      { tiers: tiers },
+      { tiers },
       { hash: { suffix: ' &bull;', prefix: '&hellip; ' } },
     );
     assertExists(rendered);

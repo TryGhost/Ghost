@@ -1,6 +1,5 @@
 const debug = require('@tryghost/debug')('services:routing:controllers:emailpost');
 const config = require('../../../../shared/config');
-const { routerManager } = require('../');
 const urlUtils = require('../../../../shared/url-utils').default;
 const renderer = require('../../rendering');
 
@@ -45,17 +44,6 @@ module.exports = function emailPostController(req, res, next) {
       } else if (req.params.options) {
         // CASE: unknown options param detected, ignore
         return next();
-      }
-
-      if (post.status === 'published') {
-        // Email-only mode is post-resources only (per the comment
-        // above), so the router-level type is always 'posts'. The
-        // post object on the public API has its DB `type` column
-        // stripped, so we tag the resource explicitly.
-        return urlUtils.redirect301(
-          res,
-          routerManager.getUrlForResource({ ...post, type: 'posts' }, { withSubdirectory: true }),
-        );
       }
 
       return renderer.renderEntry(req, res)(post);

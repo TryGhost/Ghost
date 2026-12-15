@@ -91,7 +91,7 @@ function formatResponse(post, context, locals = {}) {
   prepareContextResource(post);
 
   const entry = {
-    post: post,
+    post,
   };
 
   // NOTE: preview context is a special case where the internal preview api returns the post model's type field

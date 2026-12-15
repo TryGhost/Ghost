@@ -18,7 +18,6 @@ const {
   ASYNC_EXPORT_COMPONENTS,
 } = require('../../data/exporter/export-components');
 const { getExportFileName } = require('./utils/csv-export-filename');
-const { rejectAdminApiRestrictedFieldsTransformer } = require('./utils/api-filter-utils');
 const {
   createCSVTransform: createMembersCSVTransform,
 } = require('./utils/serializers/output/members-csv-transform');
@@ -84,23 +83,13 @@ function createSiteExporter() {
   return new SiteExporter({
     // Same shape the `/db/` download produces, so the file stays importable
     exportContent: async () => ({ db: [await exporter.doExport()] }),
-    // `limit: 'all'` keeps both CSV exporters on their unfiltered
-    // streaming path — without it the members exporter materialises every
-    // id into a WHERE IN and the posts exporter caps at its default page
     exportMembersCSV: async () =>
-      toCSVStream(
-        'members',
-        await membersService.export({ limit: 'all' }),
-        createMembersCSVTransform(),
-      ),
-    // Same restricted-fields guard the `/posts/export/` endpoint applies
+      toCSVStream('members', await membersService.export(), createMembersCSVTransform()),
+    // Pass limit: 'all' to keep the post export from stopping at its default page size.
     exportPostAnalyticsCSV: async () =>
       toCSVStream(
         'post analytics',
-        await postsService.export({
-          limit: 'all',
-          mongoTransformer: rejectAdminApiRestrictedFieldsTransformer,
-        }),
+        await postsService.export({ limit: 'all' }),
         createPostsCSVTransform(),
       ),
     listThemes: () => Object.keys(themeList.getAll()),
@@ -128,7 +117,7 @@ const controller = {
     },
     permissions: {
       docName: 'db',
-      method: 'exportContent',
+      method: 'export_content',
     },
     query(frame) {
       // Absent means everything; explicitly empty means nothing selected
@@ -184,7 +173,7 @@ const controller = {
     },
     permissions: {
       docName: 'db',
-      method: 'exportContent',
+      method: 'export_content',
     },
     async query(frame) {
       const components = {};

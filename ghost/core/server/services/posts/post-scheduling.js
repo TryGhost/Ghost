@@ -1,4 +1,4 @@
-const _ = require('lodash');
+const pick = require('lodash/pick');
 const errors = require('@tryghost/errors');
 const moment = require('moment');
 const config = require('../../../shared/config');
@@ -97,7 +97,7 @@ const publishNow = async (resourceType, id, force, options) => {
 
   const editResult = await api[resourceType].edit(
     editedResource,
-    _.pick(options, ['context', 'id', 'transacting', 'forUpdate']),
+    pick(options, ['context', 'id', 'transacting', 'forUpdate']),
   );
   const scheduledResource = editResult[resourceType][0];
 

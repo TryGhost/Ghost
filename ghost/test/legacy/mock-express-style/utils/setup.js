@@ -6,7 +6,7 @@ const routingService = require('../../../../core/frontend/services/routing');
 const settingsCache = require('../../../../core/shared/settings-cache');
 const imageLib = require('../../../../core/server/lib/image');
 
-const boot = require('../../../../core/boot');
+const { boot } = require('../../../../bootstrap');
 
 // Other Test Utilities
 const configUtils = require('../../../utils/config-utils');

@@ -11,6 +11,7 @@ const config = require('../../../../core/shared/config');
 const testUtils = require('../../../utils');
 const { mockManager } = require('../../../utils/e2e-framework');
 const localUtils = require('./utils');
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 describe('Schedules API', function () {
   const resources = [];
@@ -256,7 +257,7 @@ describe('Schedules API', function () {
       assert.equal(post.get('status'), 'published');
 
       const emails = await models.Email.findAll({
-        filter: `post_id:'${resources[5].id}'`,
+        filter: parseCondition(`post_id:'${resources[5].id}'`),
         context: { internal: true },
       });
       assert.equal(emails.length, 1, 'the newsletter email is created once');

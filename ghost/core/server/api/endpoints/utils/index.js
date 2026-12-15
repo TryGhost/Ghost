@@ -1,6 +1,10 @@
 /** @import { ReadonlyDeep } from 'type-fest' */
 
 module.exports = {
+  get prepareFilter() {
+    return require('./prepare-filter').prepareFilter;
+  },
+
   get permissions() {
     return require('./permissions');
   },

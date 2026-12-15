@@ -4,7 +4,7 @@ const { faker: americanFaker } = require('@faker-js/faker/locale/en_US');
 const { blogStartDate: startTime } = require('../utils/blog-info');
 const { generateEvents } = require('../utils/event-generator');
 const { luck } = require('../utils/random');
-const { toDatabaseDate } = require('../../../lib/db-types/date');
+const { toDatabaseDate } = require('#support/database');
 const debug = require('@tryghost/debug')('MembersImporter');
 
 class MembersImporter extends TableImporter {
@@ -86,7 +86,7 @@ class MembersImporter extends TableImporter {
         .replace(/[^a-zA-Z0-9]/g, '')
         .toLowerCase()}${faker.number.int({ min: 0, max: 999999 })}@example.com`,
       status: luck(5) ? 'comped' : luck(15) ? 'paid' : 'free',
-      name: name,
+      name,
       expertise: luck(30) ? faker.person.jobTitle() : undefined,
       geolocation: JSON.stringify({
         country: faker.location.country(),

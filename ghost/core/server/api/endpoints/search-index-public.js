@@ -1,6 +1,7 @@
 const models = require('../../models');
 const urlService = require('../../services/url');
 const { requiredUrlColumns } = require('./utils/serializers/input/utils/url');
+const { builder: f } = require('../../lib/filters');
 const getPostServiceInstance = require('../../services/posts/posts-service-instance');
 const postsService = getPostServiceInstance();
 
@@ -19,7 +20,7 @@ const controller = {
     permissions: true,
     query() {
       const options = {
-        filter: 'type:post',
+        filter: f.eq('type', 'post'),
         limit: '10000',
         order: 'updated_at DESC',
         columns: requiredUrlColumns('posts', [
@@ -62,7 +63,7 @@ const controller = {
         limit: '10000',
         order: 'updated_at DESC',
         columns: requiredUrlColumns('tags', ['id', 'slug', 'name', 'url']),
-        filter: 'visibility:public',
+        filter: f.eq('visibility', 'public'),
       };
 
       return models.Tag.findPage(options);

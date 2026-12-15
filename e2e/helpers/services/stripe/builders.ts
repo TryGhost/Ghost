@@ -423,6 +423,7 @@ export function buildSubscription(opts: {
 
 export function buildCheckoutSessionCompletedEvent(opts: {
   customerId: string;
+  subscriptionId: string | null;
   metadata?: Record<string, string>;
 }): StripeEvent {
   return {
@@ -431,8 +432,12 @@ export function buildCheckoutSessionCompletedEvent(opts: {
     type: 'checkout.session.completed',
     data: {
       object: {
+        id: generateId('cs'),
+        object: 'checkout.session',
+        created: Math.floor(Date.now() / 1000),
         mode: 'subscription',
         customer: opts.customerId,
+        subscription: opts.subscriptionId,
         metadata: {
           checkoutType: 'signup',
           ...(opts.metadata ?? {}),
@@ -450,6 +455,7 @@ export function buildDonationCheckoutCompletedEvent(opts: {
   donationMessage?: string | null;
   metadata?: Record<string, string>;
   name: string;
+  sessionId: string;
 }): StripeEvent {
   return {
     id: generateId('evt'),
@@ -457,8 +463,10 @@ export function buildDonationCheckoutCompletedEvent(opts: {
     type: 'checkout.session.completed',
     data: {
       object: {
+        id: opts.sessionId,
         object: 'checkout.session',
         mode: 'payment',
+        payment_status: 'paid',
         amount_total: opts.amount,
         currency: opts.currency,
         customer: opts.customerId ?? null,
@@ -579,6 +587,8 @@ export function buildInvoicePaymentSucceededEvent(opts: {
         subscription: opts.subscription.id,
         customer: opts.subscription.customer,
         paid: true,
+        // As Stripe bills a subscription's first invoice, which follows its checkout.
+        billing_reason: 'subscription_create',
         amount_paid: opts.amount ?? price?.unit_amount ?? 0,
         currency: price?.currency ?? 'usd',
         lines: {

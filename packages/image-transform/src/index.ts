@@ -111,6 +111,16 @@ const doesFormatSupportAnimation = (format: TransformFormat): boolean =>
   format === 'webp' || format === 'gif';
 
 /**
+ * libvips only decodes the first frame of an animated PNG (APNG), so resizing
+ * one would drop the animation. file-type reports APNGs as `apng`.
+ */
+const isAnimatedPng = async (buffer: Buffer): Promise<boolean> => {
+  // file-type is ESM-only and only needed here, so it's loaded on demand
+  const { fileTypeFromBuffer } = await import('file-type');
+  return (await fileTypeFromBuffer(buffer))?.ext === 'apng';
+};
+
+/**
  * Check if this tool can convert to a particular format (used in the format option of resizeFromBuffer)
  * @param format the format to check, EXCLUDING the leading dot
  */
@@ -167,7 +177,14 @@ const unsafeResizeFromBuffer = async (
     s.jpeg({ mozjpeg: true }); // .jpeg sets format
   }
 
+  // Always run the pipeline, so files sharp can't decode are still rejected
   const resizedBuffer = await s.toBuffer();
+
+  // CASE: keep animated PNGs as they are, unless a format conversion or a still image was requested
+  if (!options.format && animated && (await isAnimatedPng(originalBuffer))) {
+    return originalBuffer;
+  }
+
   return options.format || resizedBuffer.length < originalBuffer.length
     ? resizedBuffer
     : originalBuffer;

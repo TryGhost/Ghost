@@ -1,4 +1,6 @@
+const assert = require('node:assert/strict');
 const sinon = require('sinon');
+const { parseFilter } = require('../../../../../core/server/lib/filters');
 const FeedbackRepository = require('../../../../../core/server/services/audience-feedback/feedback-repository');
 
 describe('FeedbackRepository', function () {
@@ -19,11 +21,12 @@ describe('FeedbackRepository', function () {
 
     await repository.getForPost(postId, { withMember: true });
 
-    sinon.assert.calledOnceWithExactly(findPage, {
+    const { filter, ...findOptions } = findPage.firstCall.args[0];
+    assert.deepEqual(filter.node, parseFilter(`post_id:'${postId}'`));
+    assert.deepEqual(findOptions, {
       limit: 10,
       page: 1,
       order: 'created_at DESC',
-      filter: `post_id:'${postId}'`,
       withRelated: ['member'],
     });
   });
@@ -34,11 +37,12 @@ describe('FeedbackRepository', function () {
 
     await repository.getForPost(postId);
 
-    sinon.assert.calledOnceWithExactly(findPage, {
+    const { filter, ...findOptions } = findPage.firstCall.args[0];
+    assert.deepEqual(filter.node, parseFilter(`post_id:'${postId}'`));
+    assert.deepEqual(findOptions, {
       limit: 10,
       page: 1,
       order: 'created_at DESC',
-      filter: `post_id:'${postId}'`,
     });
   });
 });

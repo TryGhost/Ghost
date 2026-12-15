@@ -129,6 +129,63 @@ describe('Unit: endpoints/utils/serializers/output/utils/url', function () {
       assert.equal(attrs.url, 'getUrlForResource');
     });
 
+    describe('a post the URL service answers with /404/', function () {
+      beforeEach(function () {
+        getUrlForResourceStub.returns('http://my-site.com/404/');
+        urlUtils.urlFor.callsFake((options) => `http://my-site.com${options.relativeUrl}`);
+      });
+
+      it('points an unpublished post at its preview page', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'draft', uuid: 'post-uuid' },
+          { options: {} },
+        );
+
+        assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
+      });
+
+      it('points a sent email-only post at its email page', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'sent', uuid: 'post-uuid', posts_meta: { email_only: true } },
+          { options: {} },
+        );
+
+        assert.equal(attrs.url, 'http://my-site.com/email/post-uuid/');
+      });
+
+      it('points an unsent email-only post at its preview page', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'scheduled', uuid: 'post-uuid', posts_meta: { email_only: true } },
+          { options: {} },
+        );
+
+        assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
+      });
+
+      it('keeps /404/ for a published post', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'published', uuid: 'post-uuid' },
+          { options: {} },
+        );
+
+        assert.equal(attrs.url, 'http://my-site.com/404/');
+      });
+
+      it('gives Content API output the same URL', function () {
+        const attrs = urlUtil.forPost(
+          'post-id',
+          { status: 'draft', uuid: 'post-uuid' },
+          { options: {}, apiType: 'content' },
+        );
+
+        assert.equal(attrs.url, 'http://my-site.com/p/post-uuid/');
+      });
+    });
+
     it('defaults to posts when no type is passed', function () {
       // Other callers of forPost (comments mapper, activity-feed-events)
       // pass post records and rely on the default.

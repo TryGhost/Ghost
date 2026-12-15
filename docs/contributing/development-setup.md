@@ -9,11 +9,11 @@ Mailpit run in Docker.
 Install:
 
 - [Git](https://git-scm.com/)
-- Node.js `22.23.4` (the version in [`.nvmrc`](../../.nvmrc) and
+- Node.js `26.15.0` (the version in [`.nvmrc`](../../.nvmrc) and
   [`.node-version`](../../.node-version))
 - [Docker](https://docs.docker.com/get-docker/) with Docker Compose v2
-- [Corepack](https://nodejs.org/api/corepack.html), included with supported
-  Node.js distributions
+- [Corepack](https://github.com/nodejs/corepack). Node.js 25 and later no
+  longer bundle it, so install it with `npm install -g corepack`
 
 For Node.js support in older Ghost releases, see the
 [Node.js compatibility reference](../reference/node-compatibility.md).
@@ -85,7 +85,7 @@ The command starts:
 Admin and its shared libraries hot-reload. Portal and the other public apps are
 built when the command starts; `pnpm dev:public` rebuilds them as you edit.
 These commands preserve the site's existing feature flags; see
-[Admin development](../../apps/admin/README.md#development) to preview flagged
+[Admin development](../../clients/admin/README.md#development) to preview flagged
 features with session overrides.
 
 Admin's dev server only accepts connections from this machine. Set
@@ -106,7 +106,7 @@ credentials.
 As a quick health check, confirm that the site and Admin load.
 
 Admin's development server proxies `/.ghost/activitypub/*` and
-`/.well-known/webfinger|nodeinfo` to the
+`/.well-known/webfinger|nodeinfo|atproto-did` to the
 [ActivityPub](https://github.com/TryGhost/ActivityPub) project's local service
 at `127.0.0.1:8080` by default. Override the target with
 `ACTIVITYPUB_PROXY_TARGET` if needed. When nothing is listening, those routes
@@ -150,6 +150,15 @@ A worktree's database starts as a copy of `ghost_dev` with a new `site_uuid` and
 no sessions, so it skips setup and onboarding, and Ghost applies the branch's
 migrations when it boots. Run `pnpm reset:db` in the worktree to replace the
 copy with a fresh database.
+
+A database can have run migrations the checked-out code does not have, for
+example after switching away from a branch that added one. Ghost still boots.
+It warns early in its boot output that the database is ahead of the code, but
+only when the database has run more migrations for a version than the
+checkout's folder for that version holds, so no warning does not mean the
+database matches. The check compares counts, not names, so the same state can
+also leave one of the checkout's own migrations unapplied. Run `pnpm reset:db`
+if the schema gets in the way.
 
 To run a checkout's Ghost in the background, for example from an agent, use:
 
@@ -232,7 +241,6 @@ done
 | Mailpit (E2E)              | [http://localhost:8026](http://localhost:8026)                           |
 | MySQL                      | `localhost:3306` using the `ghost_dev` database                          |
 | Redis                      | `localhost:6379`                                                         |
-| Redis (jobs)               | `localhost:6380` with `pnpm dev:jobs-redis`                              |
 | Tinybird                   | [http://localhost:7181](http://localhost:7181) with `pnpm dev:analytics` |
 | VersityGW WebUI            | [http://localhost:9001](http://localhost:9001) with `pnpm dev:storage`   |
 | VersityGW S3 API           | [http://localhost:9000](http://localhost:9000) with `pnpm dev:storage`   |
@@ -256,19 +264,10 @@ Redis, and Mailpit, keep running after `Ctrl+C` until `pnpm dev:down --all`:
 | `pnpm dev:analytics`       | Tinybird-backed analytics with the latest published version of the Traffic Analytics service                    |
 | `pnpm dev:analytics:local` | Tinybird-backed analytics with your locally running instance of the Traffic Analytics service                   |
 | `pnpm dev:storage`         | S3-compatible storage through VersityGW, with its WebUI on port `9001`                                          |
-| `pnpm dev:jobs-redis`      | Durable background jobs on Redis (BullMQ) instead of in memory                                                  |
 | `pnpm dev:stripe`          | Stripe webhooks exactly as production receives them; see [Stripe testing](testing-stripe.md)                    |
-| `pnpm dev:mailgun`         | Mailgun API delivery; see [email testing](testing-email.md)                                                     |
 | `pnpm dev:fake-mailgun`    | Capture newsletters and bulk email in Mailpit through a fake Mailgun API; see [email testing](testing-email.md) |
 | `pnpm dev:fake-upgrades`   | Ghost updates in Settings → About against a fake host; see [testing Ghost updates](testing-ghost-updates.md)    |
 | `pnpm dev:full`            | Public app watchers plus analytics, storage, and Stripe                                                         |
-
-`pnpm dev:jobs-redis` sets the jobs backend's required key `prefix` to `ghost-dev`
-in `compose.dev.jobs-redis.yaml`.
-
-To combine variants, list their compose files in `DEV_COMPOSE_FILES`, for example
-`DEV_COMPOSE_FILES='-f compose.dev.jobs-redis.yaml -f compose.dev.storage.yaml' pnpm dev`.
-With plain Docker Compose, add one `-f` per override after `-f compose.dev.yaml`.
 
 Copy [`.env.example`](../../.env.example) to `.env` only when you need an
 optional integration. Never commit credentials or the local `.env` file.
@@ -299,8 +298,10 @@ pnpm migrate:db
 ```
 
 Development email is captured by Mailpit rather than delivered. Open
-[http://localhost:8025](http://localhost:8025) to inspect messages. For Mailgun
-delivery and automated-test workflows, see [Email testing](testing-email.md).
+[http://localhost:8025](http://localhost:8025) to inspect messages. When
+`MAILGUN_API_KEY` and `MAILGUN_DOMAIN` are set, Ghost sends all email through
+Mailgun instead. For Mailgun delivery and automated-test workflows, see
+[Email testing](testing-email.md).
 
 ## Updating and recovering
 

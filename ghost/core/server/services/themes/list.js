@@ -1,7 +1,8 @@
 /**
  * Store themes after loading them from the file system
  */
-const _ = require('lodash');
+const cloneDeep = require('lodash/cloneDeep');
+const each = require('lodash/each');
 
 let themeListCache = {};
 
@@ -15,7 +16,7 @@ module.exports = {
   },
 
   set: function set(key, theme) {
-    themeListCache[key] = _.cloneDeep(theme);
+    themeListCache[key] = cloneDeep(theme);
     return themeListCache[key];
   },
 
@@ -28,7 +29,7 @@ module.exports = {
     // First, reset the cache
     themeListCache = {};
     // For each theme, call set. Allows us to do processing on set later.
-    _.each(themes, function (theme, key) {
+    each(themes, function (theme, key) {
       self.set(key, theme);
     });
 

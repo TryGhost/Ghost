@@ -1,3 +1,4 @@
+import type { Condition } from '../../../lib/filters';
 import { AllOptions } from './bookshelf-repository';
 import { Recommendation } from './recommendation';
 
@@ -10,5 +11,5 @@ export interface RecommendationRepository {
     options: AllOptions<Recommendation> &
       Required<Pick<AllOptions<Recommendation>, 'page' | 'limit'>>,
   ): Promise<Recommendation[]>;
-  getCount(options: { filter?: string }): Promise<number>;
+  getCount(options: { filter?: Condition }): Promise<number>;
 }

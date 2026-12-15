@@ -15,7 +15,7 @@ const { anyErrorId } = matchers;
 const { imageSize } = require('../../../core/server/lib/image');
 const configUtils = require('../../utils/config-utils');
 const logging = require('@tryghost/logging');
-const adapterManager = require('../../../core/server/services/adapter-manager').default;
+const adapterManager = require('../../../core/legacy-registry/adapter-manager').getAdapterManager();
 
 const images = [];
 let agent, frontendAgent, ghostServer;
@@ -464,7 +464,9 @@ describe('Images API', function () {
     await uploadImageCheck({
       path: originalFilePath2,
       filename: 'a.png',
-      contentType: 'image/png',
+      // The second upload is a JPEG stored under a .png name, and the content
+      // type is read from the contents rather than the name
+      contentType: 'image/jpeg',
       expectedFileName: 'a-1.png',
       expectedOriginalFileName: 'a-1_o.png',
     });
@@ -532,7 +534,7 @@ describe('Images API', function () {
     await agent
       .post('/images/upload/')
       .body(JSON.stringify({}))
-      .expectStatus(422)
+      .expectStatus(415)
       .matchBodySnapshot({
         errors: [
           {

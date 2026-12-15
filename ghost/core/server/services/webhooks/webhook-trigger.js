@@ -10,7 +10,7 @@ class WebhookTrigger {
    * @param {Object} options
    * @param {Object} options.models - Ghost models
    * @param {Function} options.payload - Function to generate payload
-   * @param {typeof import('../../services/limits').limitService} options.limitService - Limit service
+   * @param {import('@tryghost/limit-service').LimitService} options.limitService - Limit service
    * @param {Object} [options.request] - HTTP request handling library
    */
   constructor({ models, payload, request, limitService }) {
@@ -158,9 +158,6 @@ class WebhookTrigger {
         headers,
         timeout: {
           request: 2 * 1000,
-        },
-        retry: {
-          limit: process.env.NODE_ENV?.startsWith('test') ? 0 : 5,
         },
       };
 

@@ -13,12 +13,17 @@ const {
 type FactoryName =
   | 'upgradeBlock'
   | 'upgradeApiBlock'
+  | 'presenceBlock'
+  | 'presenceLeaveBlock'
   | 'staffInviteBlock'
+  | 'memberEmailUpdateBlock'
   | 'globalBlock'
   | 'globalReset'
   | 'userLogin'
+  | 'verificationEmail'
   | 'sendVerificationCode'
   | 'userVerification'
+  | 'userVerificationChallenge'
   | 'membersAuth'
   | 'membersAuthEnumeration'
   | 'checkoutSessionGlobal'
@@ -39,12 +44,22 @@ const factories: Array<{
 }> = [
   { name: 'upgradeBlock', configKey: 'upgrade_block', ignoreIP: true },
   { name: 'upgradeApiBlock', configKey: 'upgrade_api_block' },
+  { name: 'presenceBlock', configKey: 'presence_block', ignoreIP: true, isMemoryBacked: true },
+  {
+    name: 'presenceLeaveBlock',
+    configKey: 'presence_leave_block',
+    ignoreIP: true,
+    isMemoryBacked: true,
+  },
   { name: 'staffInviteBlock', configKey: 'staff_invite_block', ignoreIP: true },
+  { name: 'memberEmailUpdateBlock', configKey: 'member_email_update', ignoreIP: true },
   { name: 'globalBlock', configKey: 'global_block' },
   { name: 'globalReset', configKey: 'global_reset' },
   { name: 'userLogin', configKey: 'user_login' },
+  { name: 'verificationEmail', configKey: 'send_verification_code_user', ignoreIP: true },
   { name: 'sendVerificationCode', configKey: 'send_verification_code' },
   { name: 'userVerification', configKey: 'user_verification' },
+  { name: 'userVerificationChallenge', configKey: 'user_verification_challenge', ignoreIP: true },
   { name: 'membersAuth', configKey: 'user_login' },
   { name: 'membersAuthEnumeration', configKey: 'member_login' },
   { name: 'checkoutSessionGlobal', configKey: 'checkout_session_global' },
@@ -172,10 +187,13 @@ describe('Spam Prevention', function () {
     assert.equal(second.options.lifetime, 23);
   });
 
-  it('keys member sign-ins and staff resets on a normalized email', function () {
+  it('keys staff resets on IP alone', function () {
+    assert.equal(build('userReset').options.key, undefined);
+  });
+
+  it('keys member sign-ins and checkouts on a normalized email', function () {
     const fields = [
       ['membersAuth', 'email'],
-      ['userReset', 'username'],
       ['checkoutSessionEmail', 'customerEmail'],
     ] as const;
 
@@ -187,5 +205,15 @@ describe('Spam Prevention', function () {
     }
     assert.equal(spamPrevention.emailKey(' Foo@Example.com '), 'foo@example.com');
     assert.equal(spamPrevention.emailKey(undefined), undefined);
+  });
+
+  it('keys member email changes only on a verified member id', function () {
+    const key = (req: object) => build('memberEmailUpdateBlock').options.key?.(req as never);
+    const forged = { body: { identity: 'header.eyJzdWIiOiJtZW1iZXJAZXhhbXBsZS5jb20ifQ.sig' } };
+
+    assert.equal(key({ identityTokenMemberId: 'member-id' }), 'member-id');
+    assert.equal(key({ identityTokenMemberId: null }), undefined);
+    assert.equal(key(forged), undefined);
+    assert.equal(spamPrevention.memberIdentityKey(forged as never), undefined);
   });
 });

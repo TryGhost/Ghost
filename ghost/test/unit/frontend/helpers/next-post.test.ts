@@ -49,7 +49,7 @@ describe('{{next_post}} helper', function () {
     it("shows 'if' template with next post data", async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
 
       await next_post.call(
         {
@@ -100,7 +100,7 @@ describe('{{next_post}} helper', function () {
     it("shows 'else' template", async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
 
       await next_post.call(
         {
@@ -140,7 +140,7 @@ describe('{{next_post}} helper', function () {
     it("shows 'else' template", async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
 
       await next_post.call({}, optionsData);
 
@@ -169,7 +169,7 @@ describe('{{next_post}} helper', function () {
     it("shows 'else' template", async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
 
       await next_post.call(
         {
@@ -208,7 +208,7 @@ describe('{{next_post}} helper', function () {
     it("shows 'else' template", async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
 
       await next_post.call(
         {
@@ -245,8 +245,8 @@ describe('{{next_post}} helper', function () {
       const optionsData = {
         name: 'next_post',
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
         hash: { in: 'primary_tag' },
       };
 
@@ -291,8 +291,8 @@ describe('{{next_post}} helper', function () {
       const optionsData = {
         name: 'next_post',
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
         hash: { in: 'primary_author' },
       };
 
@@ -337,8 +337,8 @@ describe('{{next_post}} helper', function () {
       const optionsData = {
         name: 'next_post',
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
         hash: { in: 'author' },
       };
 
@@ -383,8 +383,8 @@ describe('{{next_post}} helper', function () {
       const optionsData = {
         name: 'next_post',
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
         hash: { in: 'author' },
       };
 
@@ -428,8 +428,8 @@ describe('{{next_post}} helper', function () {
       const optionsData = {
         name: 'next_post',
         data: locals,
-        fn: fn,
-        inverse: inverse,
+        fn,
+        inverse,
         hash: { in: 'magic' },
       };
 
@@ -479,7 +479,7 @@ describe('{{next_post}} helper', function () {
     it('should handle error from the API', async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
       const loggingStub = sinon.stub(logging, 'error');
 
       await next_post.call(
@@ -544,7 +544,7 @@ describe('{{next_post}} helper', function () {
     it('should pass the member context', async function () {
       const fn = sinon.spy();
       const inverse = sinon.spy();
-      const optionsData = { name: 'next_post', data: locals, fn: fn, inverse: inverse };
+      const optionsData = { name: 'next_post', data: locals, fn, inverse };
 
       await next_post.call(
         {

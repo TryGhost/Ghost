@@ -1,5 +1,24 @@
 import KoenigComposerContext from '../context/KoenigComposerContext';
 import React from 'react';
+import type {DragDropContainerHandle} from '../utils/draggable/DragDropHandler';
+import type {DraggableInfo, DraggableInfoSeed} from '../utils/draggable/ScrollHandler';
+import type {IndicatorPosition} from '../utils/draggable/DragDropContainer';
+
+export interface DragAndDropHandle {
+    setRef: (element: HTMLElement | null) => void;
+    isDraggedOver: boolean;
+}
+
+interface UseCardDragAndDropOptions {
+    enabled?: boolean;
+    canDrop: (draggableInfo: DraggableInfo) => boolean;
+    onDrop?: (draggableInfo: DraggableInfo) => boolean | void;
+    onDropEnd?: (draggableInfo: DraggableInfo, success: boolean) => void;
+    getDraggableInfo?: (draggableElement: HTMLElement) => DraggableInfoSeed;
+    getIndicatorPosition?: (draggableInfo: DraggableInfo) => IndicatorPosition | false;
+    draggableSelector?: string;
+    droppableSelector?: string;
+}
 
 export default function useCardDragAndDrop({
     enabled = true,
@@ -10,18 +29,18 @@ export default function useCardDragAndDrop({
     getIndicatorPosition,
     draggableSelector,
     droppableSelector
-}) {
+}: UseCardDragAndDropOptions): DragAndDropHandle {
     const koenig = React.useContext(KoenigComposerContext);
 
-    const [containerRef, setContainerRef] = React.useState(null);
+    const [containerRef, setContainerRef] = React.useState<HTMLElement | null>(null);
     const [isDraggedOver, setIsDraggedOver] = React.useState(false);
-    const dragDropContainer = React.useRef(null);
+    const dragDropContainer = React.useRef<DragDropContainerHandle | null>(null);
 
-    const onDragStart = React.useCallback((draggableInfo) => {
+    const onDragStart = React.useCallback((draggableInfo: DraggableInfo) => {
         if (canDrop(draggableInfo)) {
-            dragDropContainer.current.enableDrag();
+            dragDropContainer.current?.enableDrag();
         } else {
-            dragDropContainer.current.disableDrag();
+            dragDropContainer.current?.disableDrag();
         }
     }, [canDrop]);
 
@@ -29,7 +48,7 @@ export default function useCardDragAndDrop({
         setIsDraggedOver(false);
     }, [setIsDraggedOver]);
 
-    const onDragEnterContainer = React.useCallback((draggableInfo) => {
+    const onDragEnterContainer = React.useCallback((draggableInfo: DraggableInfo) => {
         setIsDraggedOver(canDrop(draggableInfo));
     }, [setIsDraggedOver, canDrop]);
 
@@ -37,26 +56,19 @@ export default function useCardDragAndDrop({
         setIsDraggedOver(false);
     }, [setIsDraggedOver]);
 
-    const _onDrop = React.useCallback((draggableInfo) => {
+    const _onDrop = React.useCallback((draggableInfo: DraggableInfo) => {
         return onDrop?.(draggableInfo) || false;
     }, [onDrop]);
 
-    const _onDropEnd = React.useCallback((draggableInfo, success) => {
+    const _onDropEnd = React.useCallback((draggableInfo: DraggableInfo, success: boolean) => {
         onDropEnd?.(draggableInfo, success);
     }, [onDropEnd]);
 
-    // returns {
-    //   direction: 'horizontal' TODO: use a constant?
-    //   position: 'left'/'right' TODO: use constants?
-    //   beforeElems: array of elems to left of indicator
-    //   afterElems: array of elems to right of indicator
-    //   droppableIndex:
-    // }
-    const _getIndicatorPosition = React.useCallback((draggableInfo) => {
+    const _getIndicatorPosition = React.useCallback((draggableInfo: DraggableInfo) => {
         return getIndicatorPosition?.(draggableInfo) || false;
     }, [getIndicatorPosition]);
 
-    const _getDraggableInfo = React.useCallback((draggableElement) => {
+    const _getDraggableInfo = React.useCallback((draggableElement: HTMLElement) => {
         return getDraggableInfo?.(draggableElement) || {};
     }, [getDraggableInfo]);
 

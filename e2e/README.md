@@ -67,10 +67,13 @@ E2E test scripts automatically sync Tinybird tokens when Tinybird is running.
 
 Use build mode when you don’t want to run dev servers. It uses a prebuilt Ghost image and serves public assets from `/ghost/assets`.
 
+`build:docker` builds the `e2e` target of `Dockerfile.production`, public apps
+included. On its own it builds the server and Admin from source; set
+`GHOST_E2E_BASE_IMAGE` to layer the current public apps onto an existing Ghost
+image instead.
+
 ```bash
 # From repository root
-pnpm build
-pnpm --filter @tryghost/e2e build:apps
 GHOST_E2E_BASE_IMAGE=<ghost-image> pnpm --filter @tryghost/e2e build:docker
 GHOST_E2E_MODE=build pnpm --filter @tryghost/e2e infra:up
 
@@ -85,7 +88,7 @@ their names and lets Docker pick its gateway ports, so worktrees and the main
 checkout can run E2E at the same time. Run one suite at a time per checkout.
 
 CI sets `GHOST_E2E_MYSQL_TMPFS=true` to put build-mode MySQL on tmpfs, which
-keeps snapshot restores fast (`GHOST_E2E_MYSQL_TMPFS_SIZE=4g` adjusts the size).
+keeps migrations and snapshot restores fast (`GHOST_E2E_MYSQL_TMPFS_SIZE=4g` adjusts the size).
 Don't set it locally while any checkout uses that MySQL: it recreates the
 container without their databases.
 
@@ -170,7 +173,7 @@ The fixtures a test usually reaches for:
 - `page` - browser page against this test's Ghost instance
 - `pageWithAuthenticatedUser` - the same, already signed in to Ghost Admin
 - `ghostAccountOwner` - the owner account's credentials
-- `ghostInstance` - the running instance: `baseUrl`, `database`, `port`, `siteUuid`, `containerId`, `instanceId`
+- `ghostInstance` - the running instance: `baseUrl`, `database` (the worker's, reused by every environment it runs), `port`, `siteUuid`, `containerId`, `instanceId`
 - `resolvedIsolation` - `'per-file' | 'per-test'` for the current test
 - `resetEnvironment()` - force an environment recycle (see the escape hatch below)
 - `fixtureApp` - a small app on a local server for the Apps tests, with a manifest the test can change and an Admin page that connects with the app SDK as built from the checkout, which `pnpm test` builds (`helpers/services/apps`)
@@ -191,17 +194,23 @@ Global setup (`tests/global.setup.ts`) does:
 
 - Cleans up e2e containers and test databases
 - Creates a base database, starts Ghost, waits for health, snapshots the DB
+- Restores the snapshot into a template database that no Ghost uses
+
+Each worker has one database. A new environment removes the worker's Ghost,
+resets that database to the template, gives it a new site UUID and owner email,
+then starts Ghost against it and waits for readiness. The reset replaces every
+table's rows in one transaction. The worker's first reset, and any reset that
+finds the tables, columns or indexes differ from the template, restores the
+snapshot instead.
 
 Per-file mode (`helpers/playwright/fixture.ts`) does:
 
-- Clones a new database from snapshot at file boundary
-- Restarts Ghost with the new database and waits for readiness
+- Creates a new environment at file boundary
 - Reuses that environment for tests in the file
 
 Per-test mode (`helpers/playwright/fixture.ts`) does:
 
-- Clones a new database from snapshot for each test
-- Restarts Ghost with the new database and waits for readiness
+- Creates a new environment for each test
 
 Environment identity for per-file reuse:
 
@@ -234,6 +243,7 @@ Opting into per-test isolation:
 Global teardown (`tests/global.teardown.ts`) does:
 
 - Cleans up e2e containers and test databases (infra services stay running)
+- With `PRESERVE_ENV=true`, leaves them in place, so each worker's last Ghost and database can be inspected
 
 Modes:
 
@@ -251,20 +261,34 @@ Modes:
 
 ## CI Integration
 
-Tests run automatically in GitHub Actions on every PR and commit to `main`.
+The suite runs in GitHub Actions once a day against `main`, on every release
+tag, and on a pull request only when its changes call for it or it carries the
+`e2e-tests` label. The
+[workflows README](../.github/workflows/README.md#e2e-tests) lists the rules.
+
+Most pull requests therefore merge without CI running these tests. The suite is
+still the check that a journey works against the production build, so keep it
+current:
+
+- Add or update a test when a change adds or alters a journey the suite covers.
+- Run the tests your change touches locally before opening the pull request.
+- Add the `e2e-tests` label when a change could break a journey and you want
+  the whole suite on the pull request.
+
+A failed daily run posts the failing specs to Slack. Pull request runs don't
+post there; they comment on the pull request instead.
 
 ### CI Process
 
 1. **Setup**: Ubuntu runner with Node.js and Docker
-2. **Build Assets**: Build server/admin assets and public app UMD bundles
-3. **Build E2E Image**: `pnpm --filter @tryghost/e2e build:docker` (layers public apps into Ghost's built admin assets, served from `/ghost/assets`)
-4. **Prepare E2E Runtime**: Pull Playwright/gateway images in parallel, start infra, and sync Tinybird state (`pnpm --filter @tryghost/e2e preflight:build`)
-5. **Shard Planning**: Split the `main` project's files across shards by recorded duration (`tools/scripts/ci/e2e-shards.ts`)
-6. **Test Execution**: Run Playwright E2E tests inside the official Playwright container
-7. **Artifacts**: Upload Playwright traces and reports on failure
+2. **Build E2E Image**: the `e2e` target of `Dockerfile.production` builds the server, Admin and the public app UMD bundles, which Ghost serves from `/ghost/assets`
+3. **Prepare E2E Runtime**: Pull Playwright/gateway images in parallel, start infra, and sync Tinybird state (`pnpm --filter @tryghost/e2e preflight:build`)
+4. **Shard Planning**: Split the `main` project's files across shards by recorded duration (`tools/scripts/ci/e2e-shards.ts`)
+5. **Test Execution**: Run Playwright E2E tests inside the official Playwright container
+6. **Artifacts**: Upload Playwright traces and reports on failure
 
-`main` shards balance on per-file durations that each `main` branch run records
-into the Actions cache. A file without a recorded time is estimated from its test
+`main` shards balance on per-file durations that each daily run records into
+the Actions cache. A file without a recorded time is estimated from its test
 count, so new tests need no setup. The `analytics` project still uses
 Playwright's `--shard`.
 

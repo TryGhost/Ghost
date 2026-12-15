@@ -1,6 +1,7 @@
 import { IncomingRecommendationEmailRenderer } from './incoming-recommendation-email-renderer';
 import { RecommendationService } from './recommendation-service';
 import type { GhostLogger } from '@tryghost/logging';
+import { type Condition, builder as f, parseCondition } from '../../../lib/filters';
 
 export type IncomingRecommendation = {
   id: string;
@@ -41,9 +42,9 @@ type MentionMeta = {
 };
 
 type MentionsAPI = {
-  refreshMentions(options: { filter: string; limit: number | 'all' }): Promise<void>;
+  refreshMentions(options: { filter: Condition; limit: number | 'all' }): Promise<void>;
   listMentions(options: {
-    filter: string;
+    filter: Condition;
     page: number;
     limit: number | 'all';
   }): Promise<{ data: Mention[]; meta?: MentionMeta }>;
@@ -101,14 +102,14 @@ export class IncomingRecommendationService {
   }
 
   #getMentionFilter() {
-    return `source:~$'/.well-known/recommendations.json'`;
+    return parseCondition(`source:~$'/.well-known/recommendations.json'`);
   }
 
   async #updateIncomingRecommendations() {
     // We refresh all incoming recommendations, including:
     // - recommendations that were not verified, as the verification could have failed
     // - recommendations that were deleted previously. Implementation note: given that we have `deleted:false` as default filter in the Mention model, we need to override it here
-    const filter = this.#getMentionFilter() + '+deleted:[true,false]';
+    const filter = f.and(this.#getMentionFilter(), f.in('deleted', [true, false]));
     await this.#mentionsApi.refreshMentions({ filter, limit: 100 });
   }
 

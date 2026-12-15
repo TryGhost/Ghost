@@ -26,10 +26,10 @@ describe('Unit: sitemap/manager', function () {
     // The index is built from the url service on first read, so even the
     // legacy render tests need one injected.
     return new SiteMapManager({
-      posts: posts,
-      pages: pages,
-      tags: tags,
-      authors: authors,
+      posts,
+      pages,
+      tags,
+      authors,
       urlService: {
         getRoutableResources: async () => [],
         getUrlForResource: () => '/x/',

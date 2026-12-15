@@ -33,12 +33,13 @@ export interface Span {
  * messages can hold personal data such as a buyer's email address, and spans are kept as
  * metrics, far longer than logs.
  *
- * Ghost's tracer also lacks two things OpenTelemetry has:
+ * Every error that leaves a span fails the span, and the error is logged as an exception. An
+ * operation that expects to turn some requests down, such as a Stripe subscription with more
+ * prices than Ghost supports, reports how it ended as an outcome instead of throwing (see
+ * `trackOutcome`), and its span succeeds.
  *
- * - An operation can't mark an error as expected, such as a buyer mistyping their email address.
- *   Every error that leaves a span fails the span, and the error is logged as an exception.
- * - A span started while another span is running isn't linked to the running span as its child,
- *   so each span is a trace of its own.
+ * Ghost's tracer also lacks something OpenTelemetry has: a span started while another span is
+ * running isn't linked to the running span as its child, so each span is a trace of its own.
  */
 export interface Tracer {
   /**

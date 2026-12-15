@@ -61,13 +61,13 @@ const themeErrorRenderer = function themeErrorRenderer(err, req, res, next) {
           property: err.path,
         });
       } else if (err.statusCode === 400) {
-        err = new errors.BadRequestError({ err: err });
+        err = new errors.BadRequestError({ err });
       } else if (err.statusCode === 403) {
-        err = new errors.NoPermissionError({ err: err });
+        err = new errors.NoPermissionError({ err });
       } else if (err.name === 'RangeNotSatisfiableError') {
         err = new errors.RangeNotSatisfiableError({ err });
       } else if (err.statusCode) {
-        err = new errors.InternalServerError({ err: err });
+        err = new errors.InternalServerError({ err });
       }
     } else if (err.statusCode === 404 && err.code !== 'STATIC_FILE_NOT_FOUND') {
       // Override the message for 404s that were already converted to NotFoundError

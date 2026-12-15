@@ -55,7 +55,7 @@ module.exports.activate = async (themeName) => {
 
   if (!loadedTheme) {
     throw new errors.ValidationError({
-      message: tpl(messages.themeCannotBeActivated, { themeName: themeName }),
+      message: tpl(messages.themeCannotBeActivated, { themeName }),
       errorDetails: themeName,
     });
   }

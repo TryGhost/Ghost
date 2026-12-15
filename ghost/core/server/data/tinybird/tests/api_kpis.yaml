@@ -10,9 +10,11 @@
     {"date":"2100-01-06","visits":2,"pageviews":2,"bounce_rate":1,"avg_session_sec":0}
     {"date":"2100-01-07","visits":3,"pageviews":3,"bounce_rate":1,"avg_session_sec":0}
 
+# Admin sends member_status even for Everyone. Include it so these tests catch
+# the one-pass query accidentally ignoring an extra filter.
 - name: Filtered by location - UK
   description: Filtered by location - UK
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&location=GB
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&location=GB&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":2,"pageviews":3,"bounce_rate":0.5,"avg_session_sec":315}
     {"date":"2100-01-02","visits":1,"pageviews":3,"bounce_rate":0,"avg_session_sec":1027}
@@ -24,7 +26,7 @@
 
 - name: Filtered by pathname - /about/
   description: Filtered by pathname - /about/
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&pathname=%2Fabout%2F
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&pathname=%2Fabout%2F&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":1,"bounce_rate":0,"avg_session_sec":630}
     {"date":"2100-01-02","visits":1,"pageviews":1,"bounce_rate":0,"avg_session_sec":1027}
@@ -36,7 +38,7 @@
 
 - name: Filtered by post_uuid - 06b1b0c9-fb53-4a15-a060-3db3fde7b1fc (/about/)
   description: Filtered by post_uuid - 06b1b0c9-fb53-4a15-a060-3db3fde7b1fc (/about/)
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&post_uuid=06b1b0c9-fb53-4a15-a060-3db3fde7b1fc
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&post_uuid=06b1b0c9-fb53-4a15-a060-3db3fde7b1fc&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":1,"bounce_rate":0,"avg_session_sec":630}
     {"date":"2100-01-02","visits":1,"pageviews":1,"bounce_rate":0,"avg_session_sec":1027}
@@ -48,7 +50,7 @@
 
 - name: Filtered by source - bing.com
   description: Filtered by source - bing.com
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&source=bing.com
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&source=bing.com&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":2,"bounce_rate":0,"avg_session_sec":630}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -69,6 +71,20 @@
     {"date":"2100-01-05","visits":1,"pageviews":2,"bounce_rate":0,"avg_session_sec":123}
     {"date":"2100-01-06","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
     {"date":"2100-01-07","visits":1,"pageviews":1,"bounce_rate":1,"avg_session_sec":0}
+
+- name: Filtered by member status and location
+  description: A location filter still restricts the audience's sessions
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-02&date_to=2100-01-03&member_status=paid&location=ZZ
+  expected_result: |
+    {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
+    {"date":"2100-01-03","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
+
+- name: Paid audience includes earlier hits in a qualifying session
+  description: A paid hit after midnight qualifies the session, and both hits contribute to the first day's KPIs
+  parameters: site_uuid=mock_mixed_status_site_uuid&date_from=2100-01-08&date_to=2100-01-09&timezone=Etc/UTC&member_status=paid
+  expected_result: |
+    {"date":"2100-01-08","visits":1,"pageviews":2,"bounce_rate":0,"avg_session_sec":120}
+    {"date":"2100-01-09","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
 
 - name: Filtered by member status - undefined
   description: Filtered by member status - undefined
@@ -165,7 +181,7 @@
 
 - name: Single day - Filtered by pathname - /about/
   description: Filtered by pathname - /about/
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-03&date_to=2100-01-03&pathname=%2Fabout%2F
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-03&date_to=2100-01-03&pathname=%2Fabout%2F&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-03 00:00:00","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
     {"date":"2100-01-03 01:00:00","visits":1,"pageviews":1,"bounce_rate":0,"avg_session_sec":1115}
@@ -223,7 +239,7 @@
 
 - name: Filtered by utm_source - google
   description: Filtered by utm_source - google
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_source=google
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_source=google&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":1,"bounce_rate":1,"avg_session_sec":0}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -235,7 +251,7 @@
 
 - name: Filtered by utm_medium - social
   description: Filtered by utm_medium - social
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_medium=social
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_medium=social&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":2,"bounce_rate":0,"avg_session_sec":1111}
     {"date":"2100-01-02","visits":1,"pageviews":3,"bounce_rate":0,"avg_session_sec":1027}
@@ -247,7 +263,7 @@
 
 - name: Filtered by utm_campaign - brand_awareness
   description: Filtered by utm_campaign - brand_awareness
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_campaign=brand_awareness
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_campaign=brand_awareness&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":2,"bounce_rate":0,"avg_session_sec":1111}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -259,7 +275,7 @@
 
 - name: Filtered by utm_term - discount
   description: Filtered by utm_term - discount
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_term=discount
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_term=discount&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -271,7 +287,7 @@
 
 - name: Filtered by utm_content - post_123
   description: Filtered by utm_content - post_123
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_content=post_123
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_content=post_123&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":2,"bounce_rate":0,"avg_session_sec":1111}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -283,7 +299,7 @@
 
 - name: Test with multiple UTM filters combined
   description: Test with multiple UTM filters combined
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_source=google&utm_medium=cpc
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&timezone=Etc/UTC&utm_source=google&utm_medium=cpc&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":1,"pageviews":1,"bounce_rate":1,"avg_session_sec":0}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -295,7 +311,7 @@
 
 - name: Filtered by device - desktop
   description: Filtered by device - desktop (excludes bot session on 2100-01-01)
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&device=desktop
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&device=desktop&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":2,"pageviews":4,"bounce_rate":0,"avg_session_sec":870.5}
     {"date":"2100-01-02","visits":1,"pageviews":3,"bounce_rate":0,"avg_session_sec":1027}
@@ -307,12 +323,12 @@
 
 - name: Missing date_to
   description: Missing date_to defaults to today (no rows as fixtures are future-dated)
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&timezone=Etc/UTC
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&timezone=Etc/UTC&member_status=undefined,free,paid
   expected_result: ''
 
 - name: Filtered by gift_link
   description: Gift-link-only KPIs - pageviews count gift-link hits, not every pageview in a session that used a gift link
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&gift_link=1
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&gift_link=1&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
     {"date":"2100-01-02","visits":0,"pageviews":0,"bounce_rate":0,"avg_session_sec":0}
@@ -324,7 +340,7 @@
 
 - name: Exclude gift_link
   description: KPIs with gift-link traffic excluded
-  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&gift_link=false
+  parameters: site_uuid=mock_site_uuid&date_from=2100-01-01&date_to=2100-01-07&gift_link=false&member_status=undefined,free,paid
   expected_result: |
     {"date":"2100-01-01","visits":3,"pageviews":5,"bounce_rate":0.33,"avg_session_sec":580.33}
     {"date":"2100-01-02","visits":1,"pageviews":3,"bounce_rate":0,"avg_session_sec":1027}

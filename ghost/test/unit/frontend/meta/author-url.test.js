@@ -35,7 +35,7 @@ describe('getAuthorUrl', function () {
     assertExists(
       getAuthorUrl({
         context: ['post'],
-        post: post,
+        post,
       }),
     );
   });
@@ -59,7 +59,7 @@ describe('getAuthorUrl', function () {
       getAuthorUrl(
         {
           context: ['post'],
-          post: post,
+          post,
         },
         true,
       ),
@@ -81,7 +81,7 @@ describe('getAuthorUrl', function () {
 
     assertExists(
       getAuthorUrl({
-        author: author,
+        author,
       }),
     );
   });

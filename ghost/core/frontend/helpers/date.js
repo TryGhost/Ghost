@@ -6,7 +6,7 @@
 const { SafeString } = require('../services/handlebars');
 const moment = require('moment-timezone');
 const _ = require('lodash');
-const { memoize } = require('../../shared/memoize');
+const { memoize } = require('#support/memo');
 
 // Locales are a small, fixed set per site - memoize the maximized candidate
 // list per locale string instead of recomputing it on every helper call.

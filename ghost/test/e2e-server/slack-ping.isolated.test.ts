@@ -121,7 +121,7 @@ taxonomies:
     const root: typeof import('../../core/server/services/slack-ping').default =
       require('../../core/server/services/slack-ping').default;
     const service = root.service;
-    await Promise.all([root.init(), root.init()]);
+    await Promise.all([root.init({ logging }), root.init({ logging })]);
     assert.equal(root.service, service);
     const received = Promise.withResolvers<unknown>();
     const release = Promise.withResolvers<void>();

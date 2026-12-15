@@ -8,6 +8,17 @@ const messages = {
   memberNotFound: 'Member not found.',
 };
 
+const scores = [0, 1];
+
+function validScore(score) {
+  if (!scores.includes(score)) {
+    throw new errors.ValidationError({
+      message: tpl(messages.invalidScore),
+    });
+  }
+  return score;
+}
+
 /**
  * @typedef {object} IFeedbackRepository
  * @prop {(feedback: Feedback) => Promise<void>} add
@@ -22,14 +33,14 @@ class AudienceFeedbackController {
   #repository;
   /** @type {import('./audience-feedback-service')} */
   #audienceFeedbackService;
-  /** @type {typeof import('../permissions')} */
+  /** @type {typeof import('../../auth/permissions')} */
   #permissions;
 
   /**
    * @param {object} deps
    * @param {IFeedbackRepository} deps.repository
    * @param {import('./audience-feedback-service')} deps.audienceFeedbackService
-   * @param {typeof import('../permissions')} deps.permissions
+   * @param {typeof import('../../auth/permissions')} deps.permissions
    */
   constructor(deps) {
     this.#repository = deps.repository;
@@ -81,13 +92,7 @@ class AudienceFeedbackController {
   async add(frame) {
     const data = frame.data.feedback[0];
     const postId = data.post_id;
-    const score = data.score;
-
-    if (![0, 1].includes(score)) {
-      throw new errors.ValidationError({
-        message: tpl(messages.invalidScore),
-      });
-    }
+    const score = validScore(data.score);
 
     const member = this.#getMember(frame);
 
@@ -126,9 +131,8 @@ class AudienceFeedbackController {
       withMember: false,
     };
 
-    // Add score filter if specified
     if (frame.options.score !== undefined) {
-      options.score = parseInt(frame.options.score);
+      options.score = validScore(scores.find((score) => String(score) === frame.options.score));
     }
 
     try {

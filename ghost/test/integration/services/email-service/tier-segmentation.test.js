@@ -1,6 +1,7 @@
 const { agentProvider, fixtureManager } = require('../../../utils/e2e-framework');
 const assert = require('node:assert/strict');
 const ObjectID = require('bson-objectid').default;
+const { parseCondition } = require('../../../../core/server/lib/filters');
 
 /**
  * Risk 1 coverage for tier-based email visibility.
@@ -14,7 +15,7 @@ const ObjectID = require('bson-objectid').default;
  * is dropped and no member appears in both — including a member holding multiple
  * tiers.
  *
- * The segments are resolved through the same Member.getFilteredCollectionQuery
+ * The segments are resolved through the same Member.resolveFilter and query()
  * path that batch-sending-service uses to select recipients, so this exercises
  * the real query engine (not the in-memory NQL queryJSON the web path uses).
  */
@@ -100,9 +101,10 @@ describe('Email tier segmentation (recipient partition)', function () {
    * fixtures never leak in.
    */
   async function membersForSegment(segment) {
-    const rows = await models.Member.getFilteredCollectionQuery({
-      filter: `label:${LABEL}+(${segment})`,
-    }).select('members.email');
+    const filter = await models.Member.resolveFilter({
+      filter: parseCondition(`label:${LABEL}+(${segment})`),
+    });
+    const rows = await filter.query().select('members.email');
     return new Set(rows.map((row) => row.email));
   }
 

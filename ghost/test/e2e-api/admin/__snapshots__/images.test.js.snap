@@ -100,9 +100,9 @@ Object {
       "ghostErrorCode": null,
       "help": null,
       "id": StringMatching /\\[a-f0-9\\]\\{8\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{4\\}-\\[a-f0-9\\]\\{12\\}/,
-      "message": "Please select an image.",
+      "message": "Request body must be sent with a Content-Type of multipart/form-data.",
       "property": null,
-      "type": "ValidationError",
+      "type": "UnsupportedMediaTypeError",
     },
   ],
 }

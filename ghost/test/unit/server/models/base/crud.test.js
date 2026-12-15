@@ -154,6 +154,19 @@ describe('Models: crud', function () {
       });
     });
 
+    it('saves to the row identified by options.id, not by an id in the data', async function () {
+      const model = Base.Model.forge({});
+      const forgeStub = sinon.stub(Base.Model, 'forge').returns(model);
+      sinon.stub(Base.Model, 'filterData').returns({ id: 'other id', life: 'suffering' });
+      sinon.stub(model, 'fetch').resolves(model);
+      const saveStub = sinon.stub(model, 'save').resolves(model);
+
+      await Base.Model.edit({ id: 'other id', life: 'suffering' }, { id: 'edited id' });
+
+      assert.deepEqual(forgeStub.args[0][0], { id: 'edited id' });
+      assert.deepEqual(saveStub.args[0][0], { life: 'suffering' });
+    });
+
     it('locks only the edited row if options.transacting is present', async function () {
       const model = Base.Model.forge({});
       sinon.stub(Base.Model, 'forge').returns(model);

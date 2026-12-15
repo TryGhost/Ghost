@@ -8,7 +8,7 @@ describe('Sending service', function () {
   describe('send', function () {
     let emailProvider;
     let emailRenderer;
-    let emailAddressService;
+    let senderPolicy;
     let sendStub;
     let replyTo;
 
@@ -44,7 +44,7 @@ describe('Sending service', function () {
         send: sendStub,
       };
 
-      emailAddressService = {
+      senderPolicy = {
         fallbackDomain: undefined,
       };
     });
@@ -59,7 +59,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
         sentry,
       });
       const message = await sendingService.buildMessage(
@@ -96,7 +96,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
       const response = await sendingService.send(
         {
@@ -116,7 +116,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
       sinon.stub(sendingService, 'buildRecipients').returns({ recipients: [], excludedCount: 0 });
       await assert.rejects(
@@ -143,7 +143,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
 
       const deliveryTime = new Date();
@@ -212,7 +212,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
 
       const deliveryTime = undefined;
@@ -278,7 +278,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
 
       const response = await sendingService.send(
@@ -342,7 +342,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
 
       const response = await sendingService.send(
@@ -467,7 +467,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
 
       const response = await sendingService.send(
@@ -534,7 +534,7 @@ describe('Sending service', function () {
       const sendingService = new SendingService({
         emailRenderer,
         emailProvider,
-        emailAddressService,
+        senderPolicy,
       });
 
       replyTo = null;
@@ -583,12 +583,12 @@ describe('Sending service', function () {
       };
 
       it('uses fallback domain when useFallbackAddress is true and fallback is configured', async function () {
-        emailAddressService.fallbackDomain = 'fallback.example.com';
+        senderPolicy.fallbackDomain = 'fallback.example.com';
 
         const sendingService = new SendingService({
           emailRenderer,
           emailProvider,
-          emailAddressService,
+          senderPolicy,
         });
 
         const response = await sendingService.send(baseEmailData, {
@@ -622,12 +622,12 @@ describe('Sending service', function () {
       });
 
       it('does not include domain when useFallbackAddress is false', async function () {
-        emailAddressService.fallbackDomain = 'fallback.example.com';
+        senderPolicy.fallbackDomain = 'fallback.example.com';
 
         const sendingService = new SendingService({
           emailRenderer,
           emailProvider,
-          emailAddressService,
+          senderPolicy,
         });
 
         const response = await sendingService.send(baseEmailData, {
@@ -651,12 +651,12 @@ describe('Sending service', function () {
       });
 
       it('does not include domain when useFallbackAddress is true but fallback domain is not configured', async function () {
-        emailAddressService.fallbackDomain = null;
+        senderPolicy.fallbackDomain = null;
 
         const sendingService = new SendingService({
           emailRenderer,
           emailProvider,
-          emailAddressService,
+          senderPolicy,
         });
 
         const response = await sendingService.send(baseEmailData, {
@@ -680,12 +680,12 @@ describe('Sending service', function () {
       });
 
       it('defaults useFallbackAddress to false when not specified', async function () {
-        emailAddressService.fallbackDomain = 'fallback.example.com';
+        senderPolicy.fallbackDomain = 'fallback.example.com';
 
         const sendingService = new SendingService({
           emailRenderer,
           emailProvider,
-          emailAddressService,
+          senderPolicy,
         });
 
         const response = await sendingService.send(

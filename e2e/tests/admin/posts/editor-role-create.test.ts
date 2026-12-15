@@ -1,4 +1,4 @@
-import { LoginPage, PostEditorPage, PostsPage, SitePage } from '@/admin-pages';
+import { LoginPage, PostEditorPage, PostsPage } from '@/admin-pages';
 import { expect, test, withIsolatedPage } from '@/helpers/playwright';
 import type { Browser, Page } from '@playwright/test';
 
@@ -45,7 +45,7 @@ async function expectWriterCanCreateAndSave({
       await login.signIn(writer.email, writer.password);
       // Wait out the post-signin redirect so it can't override the navigation below.
       if (role === 'Author') {
-        await new SitePage(page).waitForPageToFullyLoad();
+        await login.waitForStaffHome();
       } else {
         await new PostsPage(page).waitForPageToFullyLoad();
       }

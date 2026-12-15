@@ -400,7 +400,7 @@ describe('post.* events', function () {
           {
             title: 'Testing post.unscheduled webhook',
             status: 'scheduled',
-            published_at: published_at,
+            published_at,
           },
         ],
       })
@@ -680,7 +680,7 @@ describe('post.* events', function () {
           {
             title: 'testing post rescheduled webhook',
             status: 'scheduled',
-            published_at: published_at,
+            published_at,
           },
         ],
       })

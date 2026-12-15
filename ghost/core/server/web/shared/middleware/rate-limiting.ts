@@ -1,6 +1,6 @@
 import logging from '@tryghost/logging';
 import type { NextFunction, Request, Response } from 'express';
-import { limitService } from '../../../services/limits';
+import { getLimitService } from '../../../../legacy-registry/limits';
 import type { BackoffLimiter } from './api/backoff-limiter';
 import type { SpamPrevention } from './api/spam-prevention';
 
@@ -17,13 +17,15 @@ const use = (name: LimiterName) => (req: Request, res: Response, next: NextFunct
 
 const rateLimiting = {
   staffInviteLimiter(req: Request, res: Response, next: NextFunction) {
-    if (!limitService.isLimited('inviteEmails')) {
+    if (!getLimitService().isLimited('inviteEmails')) {
       return next();
     }
     return use('staffInviteBlock')(req, res, next);
   },
   upgradeApiLimiter: use('upgradeApiBlock'),
   upgradeLimiter: use('upgradeBlock'),
+  presenceLimiter: use('presenceBlock'),
+  presenceLeaveLimiter: use('presenceLeaveBlock'),
   globalBlock: use('globalBlock'),
   globalReset: use('globalReset'),
   userLogin: use('userLogin'),
@@ -57,6 +59,15 @@ const rateLimiting = {
       return next();
     }
     return use('checkoutSessionEmail')(req, res, next);
+  },
+
+  // Runs after loadIdentityTokenMember. A request without a verified identity
+  // token skips the limiter; the controller rejects it without sending anything
+  memberEmailUpdateLimiter(req: Request, res: Response, next: NextFunction) {
+    if (!spamPrevention.memberIdentityKey(req)) {
+      return next();
+    }
+    return use('memberEmailUpdateBlock')(req, res, next);
   },
 
   otcVerificationEnumeration: use('otcVerificationEnumeration'),

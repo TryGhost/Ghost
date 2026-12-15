@@ -19,13 +19,17 @@
 import { beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 
 const crypto = require('crypto');
-const chalk = require('chalk');
+const { styleText } = require('node:util');
 
 // Register tsx's CommonJS hook so test files (and the Ghost server code they
 // pull in) can require() .ts sources. Scoped here rather than a global
 // NODE_OPTIONS='--import tsx' — see ./vitest-setup.ts for the rationale. Must
 // run before any Ghost source is required below.
 require('tsx/cjs');
+
+// Register tsx's ESM hook too, so a lazy import('./file') of a .ts source
+// resolves in files reached by require() — see ./vitest-setup.ts.
+require('tsx/esm');
 
 // Compile Ghost's own source as strict mode — see ./vitest-setup.ts.
 require('./strict-mode').enableStrictMode();
@@ -101,6 +105,37 @@ const sessionPort = parseInt(process.env.server__port, 10);
 // vars set above.
 require('../../core/server/overrides');
 
+// Provide config, then the logger and metrics, through bootstrap, as boot
+// does, before anything loads @tryghost/logging or @tryghost/metrics: test
+// files and helpers still load them directly, and they must share boot's
+// instances. Config is the instance a direct import returns.
+// provideLogger() and provideMetrics() throw if they got there first; each
+// later boot in this process gets the same instances back.
+const { composition } = require('../../bootstrap');
+composition.provideConfig();
+composition.provideLogger();
+composition.provideMetrics();
+
+// Register the adapter manager in the legacy registry, as boot does, so tests that
+// load Core files directly get the manager boot would register. Each later boot
+// in this process registers the same manager again, which the registry allows.
+// Transitional: exists until every recorded reader receives the instance as an argument.
+// Delete when no reader needs this registration.
+require('../../core/legacy-registry').registerAdapterManager(composition.provideAdapterManager());
+
+// Start the shared modules and register their interfaces in the legacy registry, as
+// boot's shared phase does, before each test file's own hooks, so code that
+// checks a limit or sends an email gets the instances boot would register.
+// Starting is asynchronous, so it runs in a hook; Core reads the registry when it
+// uses an instance, not when it loads. Each later start, and each boot, loads
+// the host's limits again into the same limit service and returns the same
+// sender policy.
+beforeAll(async () => {
+  // Transitional: exists until every recorded reader receives the instance as an argument.
+  // Delete when no reader needs this registration.
+  require('../../core/legacy-registry').registerShared(await composition.startShared());
+});
+
 // Tests swap url config at runtime, so url-utils must read it live.
 require('../../core/shared/url-utils').default.unfreeze();
 
@@ -168,24 +203,26 @@ beforeAll(async () => {
 // testPath/testTitle from the vitest task. testTitle must exactly match mocha's
 // `fullTitle()` (describe names + test name joined by spaces) or committed .snap
 // keys won't resolve. Mirrors ./vitest-setup.ts.
-beforeEach((context: { task: { name: string; suite?: unknown; file?: { filepath?: string } } }) => {
-  if (!snapshotManager) {
-    return;
-  }
-  const titleParts: string[] = [];
-  let node: { name?: string; suite?: unknown; filepath?: string } | undefined = context.task;
-  // Walk task -> describe(s); stop at the file node (it has `filepath`).
-  while (node && !node.filepath) {
-    if (node.name) {
-      titleParts.unshift(node.name);
+beforeEach(
+  async (context: { task: { name: string; suite?: unknown; file?: { filepath?: string } } }) => {
+    if (!snapshotManager) {
+      return;
     }
-    node = node.suite as typeof node;
-  }
-  snapshotManager.setCurrentTest({
-    testPath: context.task.file?.filepath,
-    testTitle: titleParts.join(' '),
-  });
-});
+    const titleParts: string[] = [];
+    let node: { name?: string; suite?: unknown; filepath?: string } | undefined = context.task;
+    // Walk task -> describe(s); stop at the file node (it has `filepath`).
+    while (node && !node.filepath) {
+      if (node.name) {
+        titleParts.unshift(node.name);
+      }
+      node = node.suite as typeof node;
+    }
+    await snapshotManager.setCurrentTest({
+      testPath: context.task.file?.filepath,
+      testTitle: titleParts.join(' '),
+    });
+  },
+);
 
 afterEach(async () => {
   const domainEvents = require('@tryghost/domain-events');
@@ -193,7 +230,8 @@ afterEach(async () => {
   const timeout = setTimeout(() => {
     // eslint-disable-next-line no-console
     console.error(
-      chalk.yellow(
+      styleText(
+        'yellow',
         '\n[SLOW TEST] It takes longer than 2s to wait for all events ' +
           'to settle in the afterEach hook\n',
       ),

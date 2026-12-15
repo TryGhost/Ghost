@@ -23,7 +23,7 @@ module.exports = function url(options) {
     // Send the error not to be blind to these
     const error = new errors.IncorrectUsageError({
       message: `The url "${outputUrl}" couldn't be escaped correctly`,
-      err: err,
+      err,
     });
     logging.error(error);
 

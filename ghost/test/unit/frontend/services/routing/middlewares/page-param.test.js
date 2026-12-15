@@ -26,6 +26,17 @@ describe('services/routing/middleware/page-param', function () {
     await request(app).get('/blog/page/1/').expect(301).expect('Location', '/blog/');
   });
 
+  it('redirect for /page/1/ keeps the query string', async function () {
+    await request(app).get('/blog/page/1/?ref=x').expect(301).expect('Location', '/blog/?ref=x');
+  });
+
+  it('redirect for /page/1/ only rewrites the path when the query string contains slashes', async function () {
+    await request(app)
+      .get('/blog/page/1/?ref=/a/b')
+      .expect(301)
+      .expect('Location', '/blog/?ref=/a/b');
+  });
+
   it('404 for /page/0/', async function () {
     await request(app).get('/blog/page/0/').expect(404).expect({ errorType: 'NotFoundError' });
   });

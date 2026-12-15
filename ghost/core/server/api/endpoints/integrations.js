@@ -2,10 +2,13 @@ const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const models = require('../../models');
 const integrations = require('../../services/integrations').default;
+const { builder: f, narrow } = require('../../lib/filters');
 
 const messages = {
   resourceNotFound: '{resource} not found.',
 };
+
+const visibleIntegrations = narrow(f.in('type', ['custom', 'builtin', 'core']));
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -16,6 +19,7 @@ const controller = {
     },
     permissions: true,
     options: ['include', 'limit'],
+    filterTransforms: visibleIntegrations,
     validation: {
       options: {
         include: {
@@ -34,6 +38,7 @@ const controller = {
     permissions: true,
     data: ['id'],
     options: ['include'],
+    filterTransforms: visibleIntegrations,
     validation: {
       data: {
         id: {

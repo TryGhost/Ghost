@@ -5,7 +5,7 @@ const { settingsHelpers } = proxy;
 const urlUtils = require('../../../../shared/url-utils').default;
 const logging = require('@tryghost/logging');
 const crypto = require('crypto');
-const { timingSafeStringEqual } = require('../../../../shared/timing-safe-string-equal');
+const { timingSafeStringEqual } = require('#support/crypto');
 
 module.exports = async function unsubscribeController(req, res) {
   debug('unsubscribeController');

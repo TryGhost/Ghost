@@ -1,4 +1,4 @@
-import { LoginPage, PostEditorPage, PostsPage, SitePage, TagsPage } from '@/admin-pages';
+import { LoginPage, PostEditorPage, PostsPage, TagsPage } from '@/admin-pages';
 import { Page } from '@playwright/test';
 import { expect, test } from '@/helpers/playwright';
 import { usePerTestIsolation } from '@/helpers/playwright/isolation';
@@ -117,7 +117,7 @@ test.describe('Ghost Admin - Signin Redirect', () => {
     expect(navigationWarnings).toEqual([]);
   });
 
-  test('Author lands on the site page immediately after signin', async ({
+  test('Author lands on their home screen immediately after signin', async ({
     page,
     ghostAccountAuthor,
   }) => {
@@ -136,8 +136,7 @@ test.describe('Ghost Admin - Signin Redirect', () => {
     const loginPage = new LoginPage(page);
     await loginPage.signIn(ghostAccountAuthor.email, ghostAccountAuthor.password);
 
-    const sitePage = new SitePage(page);
-    await sitePage.waitForPageToFullyLoad();
+    await loginPage.waitForStaffHome();
     expect(navigationWarnings).toEqual([]);
   });
 });

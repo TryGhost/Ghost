@@ -5,6 +5,7 @@ import { RateLimiterMemory } from 'rate-limiter-flexible';
 import {
   BackoffLimiter,
   backoffDelays,
+  normalizeIP,
 } from '../../../../../../../core/server/web/shared/middleware/api/backoff-limiter';
 import type {
   BackoffOptions,
@@ -77,11 +78,27 @@ describe('BackoffLimiter', function () {
     assert.deepEqual(backoffDelays(5, 5), [5]);
   });
 
-  it('defaults lifetime to long enough to reach maxWait', function () {
+  it('defaults lifetime to the sum of every wait', function () {
     const limiter = build({ lifetime: undefined });
 
-    // 7 delays plus 2 free retries, each up to 10 seconds
-    assert.equal(limiter.options.lifetime, 90);
+    // 1 + 1 + 2 + 3 + 5 + 8 + 10 seconds
+    assert.equal(limiter.options.lifetime, 30);
+  });
+
+  it('keeps the default count window open long enough to reach maxWait', async function () {
+    vi.useFakeTimers({ now: 0 });
+    const limiter = build({ freeRetries: 0, lifetime: undefined });
+
+    // climb each wait as soon as the last ends; the last one opened should be maxWait
+    let lastWait = 0;
+    for (let i = 0; i < 7; i++) {
+      assert.equal((await request(limiter)).allowed, true);
+      const blocked = await request(limiter);
+      assert.ok(blocked.allowed === false);
+      lastWait = blocked.waitMs;
+      vi.advanceTimersByTime(lastWait);
+    }
+    assert.equal(lastWait, 10000);
   });
 
   it('allows freeRetries + 1 requests, then blocks for minWait', async function () {
@@ -235,6 +252,75 @@ describe('BackoffLimiter', function () {
     assert.equal((await request(limiter)).allowed, true);
   });
 
+  it('consume({ip, key}) allows freeRetries + 1 requests, then reports the wait', async function () {
+    vi.useFakeTimers({ now: 0 });
+    const limiter = build();
+    const outcomes = [];
+
+    for (let i = 0; i < 4; i++) {
+      outcomes.push(await limiter.consume({ ip: '127.0.0.1', key: 'key' }));
+    }
+
+    assert.deepEqual(outcomes, [
+      { allowed: true },
+      { allowed: true },
+      { allowed: true },
+      { allowed: false, retryAfterMs: 1000 },
+    ]);
+  });
+
+  it('consume shares counters with middleware for the same IP and key', async function () {
+    const limiter = build({ freeRetries: 1 });
+
+    assert.deepEqual(await run(limiter, 2), [true, true]);
+    assert.equal((await limiter.consume({ ip: '127.0.0.1', key: 'key' })).allowed, false);
+
+    const other = build({ freeRetries: 1 });
+    await other.consume({ ip: '127.0.0.1', key: 'key' });
+    await other.consume({ ip: '127.0.0.1', key: 'key' });
+    assert.equal((await request(other)).allowed, false);
+  });
+
+  it('consume ignores ip on a limiter that ignores IP', async function () {
+    const limiter = build({ freeRetries: 0, ignoreIP: true });
+
+    assert.equal((await limiter.consume({ ip: '10.0.0.1', key: 'key' })).allowed, true);
+    assert.equal((await limiter.consume({ ip: '10.0.0.2', key: 'key' })).allowed, false);
+  });
+
+  it('counts every spelling of an IP against one key', async function () {
+    const limiter = build({ freeRetries: 1 });
+
+    await request(limiter, { ip: '2001:DB8::1' });
+    await limiter.consume({ ip: '2001:0db8:0000:0000:0000:0000:0000:0001', key: 'key' });
+    assert.equal((await request(limiter, { ip: '2001:db8:0:0:0:0:0:1' })).allowed, false);
+
+    await request(limiter, { ip: '::ffff:10.0.0.1' });
+    await limiter.consume({ ip: '10.0.0.1', key: 'key' });
+    assert.equal((await request(limiter, { ip: '::ffff:a00:1' })).allowed, false);
+  });
+
+  it('counts an IPv6 /64 as one client', async function () {
+    const limiter = build({ freeRetries: 0 });
+
+    assert.equal((await request(limiter, { ip: '2001:db8:1:2::1' })).allowed, true);
+    assert.equal((await request(limiter, { ip: '2001:db8:1:2:ffff::9' })).allowed, false);
+    assert.equal((await request(limiter, { ip: '2001:db8:1:3::1' })).allowed, true);
+  });
+
+  it('normalizes IPs the way Better Auth does with a /64 IPv6 subnet', function () {
+    assert.equal(normalizeIP('203.0.113.7'), '203.0.113.7');
+    assert.equal(normalizeIP('2001:DB8::1'), '2001:0db8:0000:0000:0000:0000:0000:0000');
+    assert.equal(normalizeIP('::1'), '0000:0000:0000:0000:0000:0000:0000:0000');
+    assert.equal(normalizeIP('::'), '0000:0000:0000:0000:0000:0000:0000:0000');
+    assert.equal(normalizeIP('2001:db8:1:2:3:4:5:6'), '2001:0db8:0001:0002:0000:0000:0000:0000');
+    assert.equal(normalizeIP('::ffff:203.0.113.7'), '203.0.113.7');
+    assert.equal(normalizeIP('0:0:0:0:0:ffff:203.0.113.7'), '203.0.113.7');
+    assert.equal(normalizeIP('::ffff:cb00:7107'), '203.0.113.7');
+    assert.equal(normalizeIP('64:ff9b::203.0.113.7'), '0064:ff9b:0000:0000:0000:0000:0000:0000');
+    assert.equal(normalizeIP('not an ip'), 'not an ip');
+  });
+
   it('fails the request with an InternalServerError when the store fails', async function () {
     const failure = new Error('database gone');
     const broken: LimiterFactory = (options) => {
@@ -256,6 +342,54 @@ describe('BackoffLimiter', function () {
     assert.match(err.stack ?? '', /database gone/);
   });
 
+  it('retries a store call once when MySQL picks it as a deadlock victim', async function () {
+    let deadlocks = 0;
+    const deadlocking: LimiterFactory = (options) => {
+      const limiter = new RateLimiterMemory(options);
+      const consume = limiter.consume.bind(limiter);
+      limiter.consume = (...args) => {
+        if (deadlocks < 1) {
+          deadlocks += 1;
+          return Promise.reject(
+            Object.assign(new Error('Deadlock found'), { code: 'ER_LOCK_DEADLOCK' }),
+          );
+        }
+        return consume(...args);
+      };
+      return limiter;
+    };
+    const limiter = build({ freeRetries: 0 }, deadlocking);
+
+    assert.deepEqual(await request(limiter), { allowed: true });
+    assert.equal(deadlocks, 1);
+    // the retried consume counted, so the next request opens a wait
+    assert.equal((await request(limiter)).allowed, false);
+  });
+
+  it('fails the request when the retry deadlocks too', async function () {
+    const deadlock = Object.assign(new Error('Deadlock found'), { code: 'ER_LOCK_DEADLOCK' });
+    let calls = 0;
+    const deadlocking: LimiterFactory = (options) => {
+      const limiter = new RateLimiterMemory(options);
+      limiter.consume = () => {
+        calls += 1;
+        return Promise.reject(deadlock);
+      };
+      return limiter;
+    };
+
+    const err = await new Promise<{ errorType?: string }>((resolve) => {
+      build({}, deadlocking).middleware(
+        { ip: '127.0.0.1' } as Request,
+        {} as Response,
+        resolve as NextFunction,
+      );
+    });
+
+    assert.equal(err.errorType, 'InternalServerError');
+    assert.equal(calls, 2);
+  });
+
   it('passes an error thrown by onBlocked to next', async function () {
     const failure = new Error('onBlocked failed');
     const limiter = build({
@@ -266,7 +400,7 @@ describe('BackoffLimiter', function () {
     });
 
     await request(limiter);
-    await assert.rejects(request(limiter), failure);
+    await assert.rejects(request(limiter), (thrown) => thrown === failure);
   });
 
   it('treats a lifetime of 0 as 1 second rather than never expiring', function () {

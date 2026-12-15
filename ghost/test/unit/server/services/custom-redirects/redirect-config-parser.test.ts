@@ -60,6 +60,33 @@ describe('redirect-config-parser', function () {
       ]);
     });
 
+    it('parses a representative redirects.yaml', function () {
+      const content = `# comments are ignored
+301:
+  /old-post/: /new-post/
+  ^\\/blog\\/(.*)$: /articles/$1
+  /external/: https://example.com/landing/?utm_source=ghost#top
+  "/quoted key/": '/quoted value/'
+
+302:
+  /sale/: /shop/winter-sale/
+  /a/b/c/: /x/
+`;
+
+      assert.deepEqual(parseYaml(content), [
+        { from: '/sale/', to: '/shop/winter-sale/', permanent: false },
+        { from: '/a/b/c/', to: '/x/', permanent: false },
+        { from: '/old-post/', to: '/new-post/', permanent: true },
+        { from: '^\\/blog\\/(.*)$', to: '/articles/$1', permanent: true },
+        {
+          from: '/external/',
+          to: 'https://example.com/landing/?utm_source=ghost#top',
+          permanent: true,
+        },
+        { from: '/quoted key/', to: '/quoted value/', permanent: true },
+      ]);
+    });
+
     it('handles a YAML file with only a 301 section', function () {
       const content = '301:\n  /a: /b';
 

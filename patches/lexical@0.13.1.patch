@@ -1,0 +1,81 @@
+diff --git a/Lexical.dev.js b/Lexical.dev.js
+index a21fdea722a3b77d94be5850e9effe5f1745348c..9f23ed3fd35e6ceae14faeaddde0b9ca2cde5c64 100644
+--- a/Lexical.dev.js
++++ b/Lexical.dev.js
+@@ -2456,10 +2456,63 @@ function onPointerDown(event, editor) {
+       // selected content is lost.
+       if (!$isSelectionCapturedInDecorator(target)) {
+         isSelectionChangeFromMouseDown = true;
++        followMouseDownPress(event, editor, target.ownerDocument || document);
++      } else {
++        // A press on a decorator takes over from an earlier one whose release never came.
++        isSelectionChangeFromMouseDown = false;
++        forgetMouseDownPress();
+       }
+     });
+   }
+ }
++
++// The press that set isSelectionChangeFromMouseDown, until it is released or cancelled.
++let mouseDownPress = null;
++function followMouseDownPress(event, editor, doc) {
++  forgetMouseDownPress();
++  mouseDownPress = {
++    doc,
++    editor,
++    pointerId: event.pointerId
++  };
++  doc.addEventListener('pointerup', settleMouseDownPress, true);
++  doc.addEventListener('pointercancel', settleMouseDownPress, true);
++}
++function forgetMouseDownPress() {
++  if (mouseDownPress !== null) {
++    mouseDownPress.doc.removeEventListener('pointerup', settleMouseDownPress, true);
++    mouseDownPress.doc.removeEventListener('pointercancel', settleMouseDownPress, true);
++    mouseDownPress = null;
++  }
++}
++
++// A press that leaves the caret where it was fires no selectionchange, so the
++// flag is cleared when the press ends. Left set, it would hand the selection to
++// a caret that no press made: Chromium puts one at the start of a focused editor
++// that has no DOM selection, as while a node is selected.
++function settleMouseDownPress(event) {
++  const press = mouseDownPress;
++  if (press === null || event.pointerId !== press.pointerId) {
++    return;
++  }
++  forgetMouseDownPress();
++  if (!isSelectionChangeFromMouseDown) {
++    return;
++  }
++  const editor = press.editor;
++  const selection = (editor._pendingEditorState || editor._editorState)._selection;
++  const domSelection = getDOMSelection(editor._window);
++  // A selectionchange replaces a range selection without the flag. A node
++  // selection needs it, and the press's selectionchange can come after the
++  // release, so the release is handled as that selectionchange.
++  if (event.type === 'pointerup' && selection !== null && !$isRangeSelection(selection) && domSelection !== null && getNearestEditorFromDOMNode(domSelection.anchorNode) === editor) {
++    onDocumentSelectionChange({
++      target: event.target,
++      type: 'selectionchange'
++    });
++  }
++  isSelectionChangeFromMouseDown = false;
++}
+ function getTargetRange(event) {
+   if (!event.getTargetRanges) {
+     return null;
+diff --git a/Lexical.prod.js b/Lexical.prod.js
+index 387fa75af19a8d926e3c1b2d38848387de041ec3..7b7ab1018cdc90b8b86cb1ed5a783a9e1bef9553 100644
+--- a/Lexical.prod.js
++++ b/Lexical.prod.js
+@@ -51,7 +51,7 @@ nc(a,h)}function Md(a,b){return null!==a&&null!==a.nodeValue&&3===a.nodeType&&0!
+ function Nd(a,b,c){let {anchorNode:d,anchorOffset:e,focusNode:f,focusOffset:g}=a;if(Gd&&(Gd=!1,Md(d,e)&&Md(f,g)))return;v(b,()=>{if(!c)zb(null);else if(Sb(b,d,f)){var h=u();if(C(h)){var k=h.anchor,m=k.getNode();if(h.isCollapsed()){"Range"===a.type&&a.anchorNode===a.focusNode&&(h.dirty=!0);var q=Db(b).event;q=q?q.timeStamp:performance.now();let [A,x,z,aa,W]=Kd;var p=J();p=!1===b.isComposing()&&""===p.getTextContent();q<W+200&&k.offset===z&&k.key===aa?(h.format=A,h.style=x):"text"===k.type?(B(m)||n(141),
+ h.format=m.getFormat(),h.style=m.getStyle()):"element"!==k.type||p||(h.format=0,h.style="")}else{var l=k.key,r=h.focus.key;k=h.getNodes();m=k.length;var w=h.isBackward();q=w?g:e;p=w?e:g;let A=w?r:l;l=w?l:r;r=255;w=!1;for(let x=0;x<m;x++){let z=k[x],aa=z.getTextContentSize();if(B(z)&&0!==aa&&!(0===x&&z.__key===A&&q===aa||x===m-1&&z.__key===l&&0===p)&&(w=!0,r&=z.getFormat(),0===r))break}h.format=w?r:0}}R(b,ba,void 0)}})}
+ function yd(a,b){v(b,()=>{let c=u();var d=wb(b._window);let e=mc();if(d)if(C(c)){let g=c.anchor;var f=g.getNode();"element"===g.type&&0===g.offset&&c.isCollapsed()&&!L(f)&&1===J().getChildrenSize()&&f.getTopLevelElementOrThrow().isEmpty()&&null!==e&&c.is(e)?(d.removeAllRanges(),c.dirty=!0):3!==a.detail||c.isCollapsed()||(d=c.focus.getNode(),f!==d&&(E(f)?f.select(0):f.getParentOrThrow().select(0)))}else"touch"===a.pointerType&&(f=d.anchorNode,null!==f&&(f=f.nodeType,1===f||3===f))&&(d=Od(e,d,b,a),
+-zb(d));R(b,ca,a)})}function ud(a,b){let c=a.target;a=a.pointerType;c instanceof Node&&"touch"!==a&&v(b,()=>{y(vb(c))||(Hd=!0)})}function Pd(a){if(!a.getTargetRanges)return null;a=a.getTargetRanges();return 0===a.length?null:a[0]}function Qd(a,b){return a!==b||E(a)||E(b)||!a.isToken()||!b.isToken()}
++zb(d));R(b,ca,a)})}function ud(a,b){let c=a.target,d=a.pointerType;c instanceof Node&&"touch"!==d&&v(b,()=>{y(vb(c))?(Hd=!1,forgetMouseDownPress()):(Hd=!0,followMouseDownPress(a,b,c.ownerDocument||document))})}let mouseDownPress=null;function followMouseDownPress(a,b,c){forgetMouseDownPress();mouseDownPress={doc:c,editor:b,pointerId:a.pointerId};c.addEventListener("pointerup",settleMouseDownPress,!0);c.addEventListener("pointercancel",settleMouseDownPress,!0)}function forgetMouseDownPress(){null!==mouseDownPress&&(mouseDownPress.doc.removeEventListener("pointerup",settleMouseDownPress,!0),mouseDownPress.doc.removeEventListener("pointercancel",settleMouseDownPress,!0),mouseDownPress=null)}function settleMouseDownPress(a){let b=mouseDownPress;if(null!==b&&a.pointerId===b.pointerId&&(forgetMouseDownPress(),Hd)){let c=b.editor,d=(c._pendingEditorState||c._editorState)._selection,e=wb(c._window);"pointerup"===a.type&&null!==d&&!C(d)&&null!==e&&Tb(e.anchorNode)===c&&Vd({target:a.target,type:"selectionchange"});Hd=!1}}function Pd(a){if(!a.getTargetRanges)return null;a=a.getTargetRanges();return 0===a.length?null:a[0]}function Qd(a,b){return a!==b||E(a)||E(b)||!a.isToken()||!b.isToken()}
+ function Ad(a,b){let c=a.inputType,d=Pd(a);"deleteCompositionText"===c||Wa&&Ab(b)||"insertCompositionText"!==c&&v(b,()=>{let e=u();if("deleteContentBackward"===c){if(null===e){var f=mc();if(!C(f))return;zb(f.clone())}if(C(e)){$a&&H(e.anchor.key);229===Cd&&a.timeStamp<Bd+30&&b.isComposing()&&e.anchor.key===e.focus.key?(H(null),Bd=0,setTimeout(()=>{v(b,()=>{H(null)})},30),C(e)&&(f=e.anchor.getNode(),f.markDirty(),e.format=f.getFormat(),B(f)||n(142),e.style=f.getStyle()),1>=e.anchor.getNode().getTextContent().length&&
+ (a.preventDefault(),R(b,da,!0))):(H(null),a.preventDefault(),R(b,da,!0));return}}if(C(e)){f=a.data;null!==Ed&&lc(!1,b,Ed);e.dirty&&null===Ed||!e.isCollapsed()||L(e.anchor.getNode())||null===d||e.applyDOMRange(d);Ed=null;var g=e.focus,h=e.anchor.getNode();g=g.getNode();if("insertText"===c||"insertTranspose"===c)"\n"===f?(a.preventDefault(),R(b,ea,!1)):"\n\n"===f?(a.preventDefault(),R(b,fa,void 0)):null==f&&a.dataTransfer?(f=a.dataTransfer.getData("text/plain"),a.preventDefault(),e.insertRawText(f)):
+ null!=f&&Ld(e,d,f,a.timeStamp,!0)?(a.preventDefault(),R(b,ka,f)):Ed=f,Dd=a.timeStamp;else switch(a.preventDefault(),c){case "insertFromYank":case "insertFromDrop":case "insertReplacementText":R(b,ka,a);break;case "insertFromComposition":H(null);R(b,ka,a);break;case "insertLineBreak":H(null);R(b,ea,!1);break;case "insertParagraph":H(null);Id&&!Za?(Id=!1,R(b,ea,!1)):R(b,fa,void 0);break;case "insertFromPaste":case "insertFromPasteAsQuotation":R(b,la,a);break;case "deleteByComposition":Qd(h,g)&&R(b,

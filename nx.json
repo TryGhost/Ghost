@@ -5,7 +5,8 @@
     "sharedGlobals": [
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml",
-      "{workspaceRoot}/pnpm-lock.yaml"
+      "{workspaceRoot}/pnpm-lock.yaml",
+      "{workspaceRoot}/.nx-cache-version"
     ]
   },
   "parallel": 4,
@@ -32,7 +33,13 @@
     "test:unit": {
       "cache": true,
       "dependsOn": ["build"],
-      "inputs": ["default", "^default", { "runtime": "node -v" }]
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "runtime": "node -v"
+        }
+      ]
     },
     "test:types": {
       "cache": true,
@@ -42,11 +49,24 @@
       "cache": true,
       "inputs": ["default", "^default"]
     },
+    "test:acceptance": {
+      "cache": true,
+      "parallelism": false,
+      "inputs": ["default", "^default", { "env": "CI" }],
+      "outputs": [
+        "{projectRoot}/playwright-report",
+        "{projectRoot}/test-results",
+        "{projectRoot}/test/**/__screenshots__/**"
+      ]
+    },
     "dev": {
       "dependsOn": ["^dev"],
       "continuous": true
     }
   },
   "analytics": true,
-  "nxCloudId": "6a146249a88a39d9ffa5046c"
+  "nxCloudId": "6a146249a88a39d9ffa5046c",
+  "affected": {
+    "legacy": true
+  }
 }

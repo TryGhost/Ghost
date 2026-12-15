@@ -1,4 +1,5 @@
 const ghostBookshelf = require('./base');
+const { countsPublishedPostsOnly } = require('../auth/policy/post-counts');
 const tpl = require('@tryghost/tpl');
 const errors = require('@tryghost/errors');
 const urlUtils = require('../../shared/url-utils').default;
@@ -124,7 +125,7 @@ const Tag = ghostBookshelf.Model.extend(
         return ghostBookshelf.Model.generateSlug(Tag, this.get('slug') || this.get('name'), {
           transacting: options.transacting,
         }).then(function then(slug) {
-          self.set({ slug: slug });
+          self.set({ slug });
         });
       }
     },
@@ -180,7 +181,8 @@ const Tag = ghostBookshelf.Model.extend(
               .whereRaw('posts_tags.tag_id = tags.id')
               .as('count__posts');
 
-            if (options.context && options.context.public) {
+            const { context } = options;
+            if (context && (context.public || countsPublishedPostsOnly(context.principal))) {
               // @TODO use the filter behavior for posts
               qb.andWhere('posts.type', '=', 'post');
               qb.andWhere('posts.status', '=', 'published');

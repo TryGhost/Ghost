@@ -83,7 +83,7 @@ class ProductsImporter extends TableImporter {
       {},
       {
         id: this.fastFakeObjectId(),
-        name: name,
+        name,
         slug: `${slugify(name)}-${faker.string.numeric(3)}`,
         visibility: 'public',
         created_at: faker.date.between({ from: blogStartDate, to: sixMonthsLater }),

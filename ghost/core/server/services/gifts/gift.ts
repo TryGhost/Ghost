@@ -28,23 +28,6 @@ export type ReassignableCheckResult =
   | { reassignable: true }
   | { reassignable: false; reason: ReassignableCheckFailureReason };
 
-export type GiftFromPurchaseData = Pick<
-  GiftDataInput,
-  | 'token'
-  | 'buyerEmail'
-  | 'buyerMemberId'
-  | 'tierId'
-  | 'cadence'
-  | 'duration'
-  | 'currency'
-  | 'amount'
-  | 'stripeCheckoutSessionId'
-  | 'stripePaymentIntentId'
-> & {
-  purchasedAt: Date;
-  expiryTimeZone: string;
-};
-
 export type GiftFromCheckoutData = Pick<
   GiftDataInput,
   | 'token'
@@ -132,25 +115,6 @@ export class Gift implements GiftData {
     this.consumesSoonReminderSentAt = data.consumesSoonReminderSentAt ?? null;
   }
 
-  static fromPurchase(data: GiftFromPurchaseData) {
-    const { expiryTimeZone, ...giftData } = data;
-
-    return new Gift({
-      ...giftData,
-      redeemerMemberId: null,
-      consumesAt: null,
-      checkoutStartedAt: data.purchasedAt,
-      expiresAt: calculateGiftExpiration(data.purchasedAt, expiryTimeZone),
-      status: 'purchased',
-      purchasedAt: data.purchasedAt,
-      redeemedAt: null,
-      consumedAt: null,
-      expiredAt: null,
-      refundedAt: null,
-      consumesSoonReminderSentAt: null,
-    });
-  }
-
   static fromCheckout(data: GiftFromCheckoutData) {
     const { expiryAnchor, expiryTimeZone, ...giftData } = data;
 
@@ -184,6 +148,22 @@ export class Gift implements GiftData {
       ...purchaseData,
       expiresAt: this.expiresAt ?? calculateGiftExpiration(data.purchasedAt, expiryTimeZone),
       status: 'purchased',
+    });
+  }
+
+  /**
+   * Restarts the claim window from a new send time, by the rule checkout uses:
+   * the window runs from the day the gift's email is sent. Only while the gift
+   * is waiting to be redeemed.
+   */
+  reanchorExpiry(anchor: Date, timeZone: string): Gift | null {
+    if (this.status !== 'purchased') {
+      return null;
+    }
+
+    return new Gift({
+      ...this,
+      expiresAt: calculateGiftExpiration(anchor, timeZone),
     });
   }
 

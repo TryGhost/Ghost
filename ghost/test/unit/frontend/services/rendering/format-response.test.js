@@ -79,7 +79,7 @@ describe('Unit - services/routing/helpers/format-response', function () {
   describe('entries', function () {
     it('should return posts and posts pagination as top level keys', function () {
       const data = {
-        posts: posts,
+        posts,
         meta: { pagination: {} },
       };
 
@@ -91,7 +91,7 @@ describe('Unit - services/routing/helpers/format-response', function () {
 
     it('should flatten api read responses which have no pagination data', function () {
       const data = {
-        posts: posts,
+        posts,
         meta: { pagination: {} },
         data: { tag: tags },
       };
@@ -105,11 +105,11 @@ describe('Unit - services/routing/helpers/format-response', function () {
 
     it('should remove the meta key from api browse responses', function () {
       const data = {
-        posts: posts,
+        posts,
         meta: { pagination: {} },
         data: {
           featured: {
-            posts: posts,
+            posts,
             meta: { pagination: {} },
           },
         },

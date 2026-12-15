@@ -1,6 +1,5 @@
 import errors from '@tryghost/errors';
 import camelCase from 'lodash/camelCase.js';
-import has from 'lodash/has.js';
 
 import config from './config.ts';
 import { AllowlistLimit, FlagLimit, type Limit, MaxLimit, MaxPeriodicLimit } from './limits.ts';
@@ -36,22 +35,23 @@ export class LimitService {
       const name = camelCase(rawName);
 
       // NOTE: config module acts as an allowlist of supported config names, where each key
-      // is a name of supported config
-      if (config[name]) {
+      // is a name of supported config. A limit set to `undefined` is one left out, as
+      // `parseHostLimits` and `hostLimitsSchema` read it.
+      if (config[name] && limits[rawName] !== undefined) {
         // The camelCased name, as the original did, not the key the host actually wrote.
         // A name spelled another way therefore finds no settings and the limit is built
         // empty, which is why such a limit ends up not limiting anything. Preserved: it is
         // behaviour, and the pins record it.
         const limitConfig: LimitConfig = Object.assign({}, config[name], limits[name]);
 
-        if (has(limitConfig, 'allowlist')) {
+        if (limitConfig.allowlist !== undefined) {
           this.limits[name] = new AllowlistLimit({
             name,
             config: limitConfig,
             helpLink,
             errors: errorsModule,
           });
-        } else if (has(limitConfig, 'max')) {
+        } else if (limitConfig.max !== undefined) {
           this.limits[name] = new MaxLimit({
             name,
             config: limitConfig,
@@ -59,7 +59,7 @@ export class LimitService {
             db,
             errors: errorsModule,
           });
-        } else if (has(limitConfig, 'maxPeriodic')) {
+        } else if (limitConfig.maxPeriodic !== undefined) {
           if (subscription === undefined) {
             throw new errors.IncorrectUsageError({
               message: messages.noSubscriptionParameter,

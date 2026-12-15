@@ -56,7 +56,23 @@ module.exports = {
         !(resource.feature_image_caption instanceof SafeString)
       ) {
         const sanitizedCaption = sanitizeHtml(resource.feature_image_caption, {
-          allowedTags: ['a', 'b', 'i', 'span'],
+          // Links and inline formatting. Admin's post history preview keeps the
+          // same list (clients/admin/src/editor/settings/sanitize-caption.ts).
+          allowedTags: [
+            'a',
+            'b',
+            'i',
+            'span',
+            'strong',
+            'em',
+            'u',
+            's',
+            'code',
+            'mark',
+            'sub',
+            'sup',
+            'br',
+          ],
           allowedAttributes: { '*': ['href', 'style'] },
         });
         resource.feature_image_caption = new SafeString(sanitizedCaption);
@@ -80,7 +96,7 @@ module.exports = {
   },
 
   // TODO: Only expose "get"
-  settingsCache: settingsCache,
+  settingsCache,
 
   // Settings helpers for calculated settings
   settingsHelpers: {
@@ -95,6 +111,16 @@ module.exports = {
   // loading the proxy does not pull the members service in ahead of boot.
   get members() {
     return require('../../server/services/members');
+  },
+
+  // Paid markdown for the entry controller. Lazy and delegating at call time,
+  // like `members`, so loading the proxy does not pull the service in ahead of
+  // boot and tests that stub the service are still seen through here.
+  machinePayments: {
+    isPurchasable: (entry) =>
+      require('../../server/services/machine-payments').isPurchasable(entry),
+    challengeOrFulfill: (request, options) =>
+      require('../../server/services/machine-payments').challengeOrFulfill(request, options),
   },
 
   // TODO: Expose less of the API to make this safe

@@ -1,3 +1,5 @@
+import {JSDOM} from 'jsdom';
+import {LexicalHTMLRenderer} from '../src/index.js';
 import {shouldRender} from './utils/index.js';
 
 describe('Links', function () {
@@ -5,6 +7,20 @@ describe('Links', function () {
         input: `{"root":{"children":[{"children":[{"children":[{"detail":0,"format":0,"mode":"normal","style":"","text":"test","type":"text","version":1}],"direction":"ltr","format":"","indent":0,"type":"link","version":1,"rel":null,"target":null,"url":"https://example.com"}],"direction":"ltr","format":"","indent":0,"type":"paragraph","version":1}],"direction":"ltr","format":"","indent":0,"type":"root","version":1}}`,
         output: `<p><a href="https://example.com">test</a></p>`
     }));
+
+    it('preserves comment-like text in a link URL on the web and in email', async function () {
+        const url = 'https://example.org/#<!--edition-note-->';
+        const input = {root: {type: 'root', version: 1, children: [{
+            type: 'paragraph', version: 1, children: [{
+                type: 'link', version: 1, url,
+                children: [{type: 'text', version: 1, text: 'Read'}]
+            }]
+        }]}};
+        for (const target of ['html', 'email'] as const) {
+            const output = await new LexicalHTMLRenderer().render(JSON.stringify(input), {target});
+            expect(JSDOM.fragment(output).querySelector('a')?.getAttribute('href')).toBe(url);
+        }
+    });
 
     it('a without an href', shouldRender({
         input: `{"root":{"children":[{"children":[{"children":[{"detail":0,"format":0,"mode":"normal","style":"","text":"test","type":"text","version":1}],"direction":"ltr","format":"","indent":0,"type":"link","version":1,"rel":null,"target":null,"url":null}],"direction":"ltr","format":"","indent":0,"type":"paragraph","version":1}],"direction":"ltr","format":"","indent":0,"type":"root","version":1}}`,

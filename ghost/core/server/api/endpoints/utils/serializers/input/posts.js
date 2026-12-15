@@ -4,11 +4,13 @@ const { ValidationError } = require('@tryghost/errors');
 const tpl = require('@tryghost/tpl');
 const url = require('./utils/url');
 const slugFilterOrder = require('./utils/slug-filter-order');
+const { forceGatingHtmlColumn } = require('./utils/gating');
 const localUtils = require('../../index');
 const postsMetaSchema = require('../../../../../data/schema').tables.posts_meta;
 const postsSchema = require('../../../../../data/schema').tables.posts;
 const clean = require('./utils/clean');
 const lexical = require('../../../../../lib/lexical');
+const { posts } = require('../output/schemas/api-contracts/admin');
 const { rejectPostsContentApiRestrictedOrderFields } = require('../../api-filter-utils');
 
 const messages = {
@@ -79,6 +81,11 @@ function mapWithRelated(frame) {
   }
 }
 
+function contentApiRelations(frame) {
+  mapWithRelated(frame);
+  url.forceUrlRelations(frame, 'posts');
+}
+
 function defaultRelations(frame) {
   // Apply same mapping as content API
   mapWithRelated(frame);
@@ -86,15 +93,7 @@ function defaultRelations(frame) {
   // Additional defaults for admin API. Applied before the URL force-load so
   // a forced relation can never preempt the full admin default list.
   if (!frame.options.withRelated && !frame.options.columns) {
-    frame.options.withRelated = [
-      'tags',
-      'authors',
-      'authors.roles',
-      'email',
-      'tiers',
-      'newsletter',
-      'count.clicks',
-    ];
+    frame.options.withRelated = [...posts.DEFAULT_INCLUDES];
   }
 
   url.forceUrlRelations(frame, 'posts');
@@ -127,40 +126,14 @@ function defaultFormat(frame) {
 }
 
 function handlePostsMeta(frame) {
-  const metaAttrs = _.keys(_.omit(postsMetaSchema, ['id', 'post_id']));
+  const metaAttrs = Object.keys(_.omit(postsMetaSchema, ['id', 'post_id']));
   const meta = _.pick(frame.data.posts[0], metaAttrs);
   frame.data.posts[0].posts_meta = meta;
 }
 
-/**
- * CASE:
- *
- * - posts endpoint only returns posts, not pages
- * - we have to enforce the filter
- *
- * @TODO: https://github.com/TryGhost/Ghost/issues/10268
- */
-const forcePageFilter = (frame) => {
-  if (frame.options.filter) {
-    frame.options.filter = `(${frame.options.filter})+type:post`;
-  } else {
-    frame.options.filter = 'type:post';
-  }
-};
-
-const forceStatusFilter = (frame) => {
-  if (!frame.options.filter) {
-    frame.options.filter = 'status:[draft,published,scheduled,sent]';
-  } else if (!frame.options.filter.match(/status:/)) {
-    frame.options.filter = `(${frame.options.filter})+status:[draft,published,scheduled,sent]`;
-  }
-};
-
 module.exports = {
   browse(apiConfig, frame) {
     debug('browse');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -176,12 +149,11 @@ module.exports = {
       frame.options.order = rejectPostsContentApiRestrictedOrderFields(frame.options.order);
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
-      mapWithRelated(frame);
-      url.forceUrlRelations(frame, 'posts');
+      forceGatingHtmlColumn(frame);
+      contentApiRelations(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -189,8 +161,6 @@ module.exports = {
 
   read(apiConfig, frame) {
     debug('read');
-
-    forcePageFilter(frame);
 
     /**
      * ## current cases:
@@ -204,11 +174,11 @@ module.exports = {
 
       setDefaultOrder(frame);
       forceVisibilityColumn(frame);
-      url.forceUrlRelations(frame, 'posts');
+      forceGatingHtmlColumn(frame);
+      contentApiRelations(frame);
     }
 
     if (!localUtils.isContentAPI(frame)) {
-      forceStatusFilter(frame);
       defaultFormat(frame);
       defaultRelations(frame);
     }
@@ -217,7 +187,7 @@ module.exports = {
   add(apiConfig, frame, options = { add: true }) {
     debug('add');
 
-    if (_.get(frame, 'options.source')) {
+    if (frame.options?.source) {
       const html = frame.data.posts[0].html;
 
       if (frame.options.source === 'html' && !_.isEmpty(html)) {
@@ -240,7 +210,7 @@ module.exports = {
       }
     }
 
-    frame.data.posts[0] = url.forPost(Object.assign({}, frame.data.posts[0]), frame.options);
+    frame.data.posts[0] = url.forPost({ ...frame.data.posts[0] }, frame.options);
 
     // @NOTE: force adding post
     if (options.add) {
@@ -250,7 +220,7 @@ module.exports = {
     // CASE: Transform short to long format
     if (frame.data.posts[0].authors) {
       frame.data.posts[0].authors.forEach((author, index) => {
-        if (_.isString(author)) {
+        if (typeof author === 'string') {
           frame.data.posts[0].authors[index] = {
             email: author,
           };
@@ -260,7 +230,7 @@ module.exports = {
 
     if (frame.data.posts[0].tags) {
       frame.data.posts[0].tags.forEach((tag, index) => {
-        if (_.isString(tag)) {
+        if (typeof tag === 'string') {
           frame.data.posts[0].tags[index] = {
             name: tag,
           };
@@ -278,9 +248,6 @@ module.exports = {
   edit(apiConfig, frame) {
     debug('edit');
     this.add(apiConfig, frame, { add: false });
-
-    forceStatusFilter(frame);
-    forcePageFilter(frame);
   },
 
   destroy(apiConfig, frame) {

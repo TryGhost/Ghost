@@ -198,22 +198,5 @@ describe('OfferBookshelfRepository', function () {
       assert.match(failure.message, /Signup offers must be associated with a tier/);
       sinon.assert.calledWithExactly(captureException, failure);
     });
-
-    it('lists through a query transform that keeps status and redemption type, mapping status to active', async function () {
-      const OfferModel = fakeOfferModel();
-      const repository = new OfferBookshelfRepository(OfferModel, fakeOfferRedemptionModel());
-
-      await repository.getAll({ filter: 'status:active' });
-
-      const [{ mongoTransformer }] = OfferModel.findAll.firstCall.args;
-      assert.deepEqual(
-        mongoTransformer({
-          $and: [{ status: 'active' }, { redemption_type: 'retention' }, { name: 'Spring' }],
-        }),
-        { $and: [{ active: true }, { redemption_type: 'retention' }] },
-      );
-      assert.deepEqual(mongoTransformer({ status: 'archived' }), { active: false });
-      assert.deepEqual(mongoTransformer({ active: true }), {});
-    });
   });
 });

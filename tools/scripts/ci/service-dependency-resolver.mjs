@@ -33,9 +33,20 @@ export default {
 const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function sourceExclusions(root) {
-  const exclusions = ['\\.d\\.[cm]?ts$'];
-  const core = path.join(root, 'ghost/core');
-  for (const entry of readdirSync(core, { recursive: true, withFileTypes: true })) {
+  // Declarations are skipped, except the authored ones where a boundary rule
+  // looks at them: clients, shared modules and bootstrap. Ghost emits none.
+  const exclusions = ['^(?!clients/|ghost/shared/|ghost/bootstrap/).*\\.d\\.[cm]?ts$'];
+  // Ghost's tsconfig compiles these scanned roots in place, so JavaScript
+  // emitted beside their TypeScript is skipped. MigratorConfig.mts also
+  // compiles in place, but ghost/ itself is not scanned. A checkout without
+  // one of these roots, such as a test fixture, has nothing there to skip.
+  const roots = ['ghost/core', 'ghost/bootstrap', 'ghost/shared', 'ghost/bin']
+    .map((directory) => path.join(root, directory))
+    .filter((directory) => existsSync(directory));
+  const entries = roots.flatMap((directory) =>
+    readdirSync(directory, { recursive: true, withFileTypes: true }),
+  );
+  for (const entry of entries) {
     if (
       !entry.isFile() ||
       !/\.(?:[cm]?ts|tsx)$/.test(entry.name) ||

@@ -11,14 +11,22 @@
   ],
   // Keep Renovate's own concurrency guardrails in place. The shared preset
   // extends :disableRateLimiting (prConcurrentLimit: 0, prHourlyLimit: 0),
-  // so these override that unlimited default. The true "no more than 10
-  // open Renovate PRs" cap is enforced in .github/workflows/renovate.yml
+  // so these override that unlimited default. The real open Renovate PR cap
+  // (RENOVATE_OPEN_PR_CAP) is enforced in .github/workflows/renovate.yml
   // because Renovate's vulnerability-alert path can bypass these limits and
   // because we need the cap to be based on the live GitHub PR count.
-  prConcurrentLimit: 10,
-  branchConcurrentLimit: 10,
+  // These count every open Renovate PR or branch, including the parked,
+  // edited and red PRs the workflow leaves out of its cap, so they sit
+  // above it as a backstop rather than becoming the limit that binds.
+  prConcurrentLimit: 20,
+  branchConcurrentLimit: 20,
   // Keep manually-closed immortal/grouped PRs closed unless explicitly
   // reopened from the Dependency Dashboard.
+  // Side effect: with 'never', Renovate also turns automerge off for any PR
+  // whose branch and title match an earlier merged PR ("Disabled because a
+  // matching PR was automerged previously"). Recurring automerge groups have
+  // the same title every time, so their package rules set 'auto' to keep
+  // automerging.
   recreateWhen: 'never',
   // pnpm lockfile generation (`pnpm install --lockfile-only` across all 20
   // workspace projects — a ~47k-line, ~4300-entry lockfile) needs well over
@@ -35,6 +43,10 @@
   // the runner's memory.
   toolSettings: {
     nodeMaxMemory: 8192,
+    // Renovate 45 stopped adding security updates to pnpm-workspace.yaml's
+    // minimumReleaseAgeExclude by default. Keep the pre-45 behaviour so a
+    // security PR's frozen install isn't held back by pnpm's release-age gate.
+    pnpmMinimumReleaseAgeExcludeSecurityUpdates: true,
   },
   // `pnpmDedupe` intentionally NOT in postUpdateOptions — Renovate dedupes
   // on its Linux runner, but `pnpm install` on macOS produces a different
@@ -82,6 +94,19 @@
   // 72h soak clears (see vulnerabilityAlerts below — the soak already applied,
   // strict only changes when the PR becomes visible).
   internalChecksFilter: 'strict',
+  // Lock file maintenance has no release timestamp, so with minimumReleaseAge
+  // set its `renovate/stability-days` status stays pending forever and the
+  // weekly PR never automerges (#34039, #34163). The shared preset's
+  // lockFileMaintenance exemption doesn't match: it requires the npm
+  // datasource, which a lock file maintenance update doesn't carry. With this
+  // flag Renovate passes the check only when the package manager enforces the
+  // age itself while regenerating the lock file: pnpm via the 3-day
+  // minimumReleaseAge in pnpm-workspace.yaml, npm via the `--before` date
+  // Renovate passes. The 3-day gate still applies to every package in the
+  // refreshed lock file. Experimental upstream (renovatebot/renovate#41652).
+  npm: {
+    minimumReleaseAgePackageManagerSync: true,
+  },
   timezone: 'Etc/UTC',
   // Restrict Renovate runs to the automerge windows so branch updates
   // (rebasing, force-pushes) happen around the same times automerge
@@ -97,24 +122,12 @@
   // open Renovate PRs during the workday. Setting `updateNotScheduled:
   // false` keeps existing branch maintenance inside the same windows.
   updateNotScheduled: false,
-  schedule: [
-    // Run all weekend
-    '* * * * 0,6',
-    // Run on weekday evenings
-    '* 23 * * 1-5',
-    // Run on early weekday mornings (previous day 23:00 is already
-    // covered by the evening/weekend blocks above). Extends to 05:59 to
-    // absorb GitHub Actions scheduler drift — delayed ticks were landing
-    // outside the window and doing nothing.
-    '* 0-5 * * 1-6',
-  ],
-  automergeSchedule: [
-    // Allow automerge all weekend
-    '* * * * 0,6',
-    // Allow automerge overnight on weekday evenings (11pm-5:59am UTC)
-    '* 23 * * 1-5',
-    '* 0-5 * * 1-6',
-  ],
+  // `schedule` and `automergeSchedule` (weekends, and 23:00-05:59 UTC on
+  // weekdays) live in the global config that .github/workflows/renovate.yml
+  // passes as RENOVATE_CONFIG, not here. A manual run with ignoreSchedule
+  // drops them from the global config, so package rules' own schedules,
+  // such as the weekly groups, still apply. Forcing `schedule: null`
+  // instead would override every rule's schedule as well.
   // Vulnerability alerts normally bypass Renovate's PR concurrency, hourly
   // PR, and schedule limits. Let them keep doing that so security fixes can
   // still create PRs even when normal dependency updates are capped, but keep
@@ -153,7 +166,7 @@
   packageRules: [
     // Auto-generate a changeset when an npm/package.json update (or a pnpm
     // catalog bump — the npm manager handles both) touches a publishable
-    // package (koenig/*, packages/*), directly or via a catalog entry it
+    // package (koenig/*, packages/*, contracts/*), directly or via a catalog entry it
     // references, so the PR clears the "Check app version bump" gate without
     // a human authoring one. Scoped to `npm` so Docker/GitHub-Actions updates
     // never run it. Runs once per branch after the update is applied (working
@@ -165,9 +178,14 @@
     // isn't guaranteed present. Both commands must be allowlisted in the
     // runner via RENOVATE_ALLOWED_COMMANDS (see
     // .github/workflows/renovate.yml).
+    // The npm projects under .github/scripts (such as i18n-review) are not in
+    // the pnpm workspace and never need a changeset, and the task cannot run
+    // there (`spawn pnpm ENOENT`), which failed renovate/artifacts on every
+    // update to them.
     {
       description: 'Auto-generate changesets for publishable package updates',
       matchManagers: ['npm'],
+      matchFileNames: ['!.github/scripts/**'],
       postUpgradeTasks: {
         commands: [
           'pnpm install --no-frozen-lockfile --filter @internal/scripts --prod --ignore-scripts',
@@ -175,6 +193,25 @@
         ],
         fileFilters: ['.changeset/**'],
         executionMode: 'branch',
+      },
+    },
+
+    // A new oxfmt often formats a few files differently, so its PR failed
+    // `format:check` until someone pushed a reformat, which made the PR
+    // "edited" and stopped Renovate merging it. Reformat the repo with the
+    // new version before Renovate commits. Two passes, because oxfmt is not
+    // always idempotent (see tools/scripts/format.ts). This replaces the
+    // changeset task for the oxfmt update only: the root and tools/gx that
+    // use it are not publishable, and the other updates in its group keep
+    // the changeset task. Allowlisted in RENOVATE_ALLOWED_COMMANDS.
+    {
+      description: 'Reformat the repo with the new oxfmt on oxfmt updates',
+      matchManagers: ['npm'],
+      matchPackageNames: ['oxfmt'],
+      postUpgradeTasks: {
+        commands: ['pnpm dlx oxfmt@{{{newVersion}}}', 'pnpm dlx oxfmt@{{{newVersion}}}'],
+        fileFilters: ['**/*'],
+        executionMode: 'update',
       },
     },
 
@@ -197,6 +234,23 @@
       matchUpdateTypes: ['major'],
       automerge: false,
       addLabels: ['needs:review'],
+    },
+
+    // We publish these ourselves, so the release-age soak's guard against
+    // compromised or hotfixed third-party releases doesn't apply. Keep this
+    // list in step with minimumReleaseAgeExclude in pnpm-workspace.yaml.
+    {
+      description: 'Skip the release-age soak for TryGhost-published packages',
+      matchPackageNames: [
+        '@tryghost/**',
+        'bookshelf-relations',
+        'eslint-plugin-ghost',
+        'express-hbs',
+        'ghost-storage-base',
+        'gscan',
+        'knex-migrator',
+      ],
+      minimumReleaseAge: null,
     },
 
     // Pin the Node.js runtime — Renovate must not bump it. Node is upgraded
@@ -269,7 +323,7 @@
     //    Node.js runtime declared in `engines`, not a dependency — so a hard
     //    version cap is the only lever. Raise it when we bump the Node engine.
     {
-      description: 'Cap @types/node at the default Node major (devEngines: 22.23.4)',
+      description: 'Cap @types/node at the oldest supported Node major (engines: ^22.24.0)',
       matchPackageNames: ['@types/node'],
       allowedVersions: '<23',
     },
@@ -300,19 +354,49 @@
       matchPackageNames: ['react', 'react-dom', '@types/react', '@types/react-dom'],
     },
     {
-      description: 'Express runtime + its type defs bump together',
+      description: 'Express runtime, its type defs and its body-parser bump together',
       groupName: 'Express',
-      matchPackageNames: ['express', '@types/express'],
+      matchPackageNames: ['express', '@types/express', 'body-parser'],
     },
+    // Express 5 is measurably slower for Ghost's routing, so we stay on 4.
+    // body-parser 2 is the Express 5 line (Express 4 depends on 1.x, and the
+    // pnpm override forces one copy), so it stays on 1 with it.
+    // Disabled rather than capped so the dashboard stops offering it; 4.x
+    // patches and minors still flow through the group above.
+    {
+      description: 'Stay on Express 4: no Express, @types/express or body-parser majors',
+      matchPackageNames: ['express', '@types/express', 'body-parser'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+    // nock 15.0.0 was published by accident; its release notes say to stay
+    // on v14 until v15 leaves beta. Lift this when a real v15 ships.
+    {
+      description: 'Stay on nock 14: 15.0.0 was an accidental release',
+      matchPackageNames: ['nock'],
+      allowedVersions: '<15',
+    },
+    // rolldown-plugin-dts 0.29 dropped support for the TypeScript Go (tsgo)
+    // build Ghost uses. Lift this once Ghost is on TypeScript 7.1.
+    {
+      description: 'Hold rolldown-plugin-dts below 0.29 until TypeScript 7.1',
+      matchPackageNames: ['rolldown-plugin-dts'],
+      allowedVersions: '<0.29',
+    },
+    // jest, supertest and sinon are test tooling, so their non-major updates
+    // go to the shared preset's weekly "Test and lint tooling" group. Only
+    // their majors pair with the type defs here.
     {
       description: 'jest runtime + its type defs bump together',
       groupName: 'jest',
       matchPackageNames: ['jest', '@types/jest'],
+      matchUpdateTypes: ['major'],
     },
     {
       description: 'supertest runtime + its type defs bump together',
       groupName: 'supertest',
       matchPackageNames: ['supertest', '@types/supertest'],
+      matchUpdateTypes: ['major'],
     },
     {
       description: 'dockerode runtime + its type defs bump together',
@@ -328,6 +412,7 @@
       description: 'sinon runtime + its type defs bump together',
       groupName: 'sinon',
       matchPackageNames: ['sinon', '@types/sinon'],
+      matchUpdateTypes: ['major'],
     },
 
     // Group NQL packages separately from other TryGhost packages
@@ -336,16 +421,60 @@
       matchPackageNames: ['@tryghost/nql', '@tryghost/nql-lang'],
     },
 
+    // Only the machine payments service uses these, and they move together:
+    // the x402 packages share a release line, @x402/hono needs our hono, and
+    // the `mppx>ox` override keeps mppx on viem's copy of ox, so bumping any
+    // one alone can split the copies apart. Matched by depName so the
+    // override (depName `mppx>ox`) joins the group.
+    {
+      description: 'Machine payments dependencies bump together',
+      groupName: 'Machine payments',
+      matchDepNames: ['mppx', 'mppx>ox', 'hono', '@x402/**'],
+    },
+
+    // Lexical publishes every package at one version and they must match, so
+    // one PR instead of one per package.
+    {
+      description: 'Lexical packages bump together',
+      groupName: 'Lexical',
+      matchPackageNames: ['lexical', '@lexical/**'],
+    },
+
+    // ESLint, its parsers and plugins are tightly coupled (plugins declare
+    // peer ranges on eslint and typescript-eslint), and they only affect
+    // linting, so their majors move as one PR. Non-major updates go to the
+    // shared preset's weekly "Test and lint tooling" group instead.
+    // eslint-plugin-storybook stays with the storybook monorepo it is
+    // versioned with. This comes before the tailwind3 catalog rule below, so
+    // the tailwind3 lane's eslint-plugin-tailwindcss stays in that catalog's
+    // PR.
+    {
+      description: 'Lint stack majors bump together',
+      groupName: 'Lint stack',
+      matchUpdateTypes: ['major'],
+      matchPackageNames: [
+        'eslint',
+        '@eslint/**',
+        'eslint-plugin-*',
+        '!eslint-plugin-storybook',
+        'typescript-eslint',
+        '@typescript-eslint/**',
+        'globals',
+      ],
+    },
+
     // Split the broad shared TryGhost group into smaller logical lanes so
     // failures in one area (e.g. email rendering) don't block unrelated
-    // internal package updates from merging.
+    // internal package updates from merging. Each lane recurs under the
+    // same title, so it sets recreateWhen: 'auto' to keep automerging (see
+    // the global recreateWhen).
     {
       groupName: 'TryGhost runtime packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/bookshelf-plugins',
         '@tryghost/database-info',
         '@tryghost/debug',
-        '@tryghost/domain-events',
         '@tryghost/errors',
         '@tryghost/http-cache-utils',
         '@tryghost/logging',
@@ -366,6 +495,7 @@
     },
     {
       groupName: 'TryGhost admin support packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/color-utils',
         '@tryghost/custom-fonts',
@@ -375,6 +505,7 @@
 
     {
       groupName: 'TryGhost content and email packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/config-url-helpers',
         '@tryghost/content-api',
@@ -389,6 +520,7 @@
     },
     {
       groupName: 'TryGhost test support packages',
+      recreateWhen: 'auto',
       matchPackageNames: [
         '@tryghost/email-mock-receiver',
         '@tryghost/express-test',
@@ -478,12 +610,52 @@
     // Docker tag changes can alter runtime/service behavior even without a
     // manifest change. Keep those updates manual and visibly labelled; the
     // controlled digest rule immediately below remains automergeable.
+    // ghost/traffic-analytics is excluded: see its own rule below.
     {
       description: 'Require human review for Docker tag updates',
       matchDatasources: ['docker'],
+      matchPackageNames: ['!ghost/traffic-analytics'],
       matchUpdateTypes: ['major', 'minor', 'patch'],
       automerge: false,
       addLabels: ['needs:review'],
+    },
+
+    // We publish ghost/traffic-analytics, and Ghost's production image does
+    // not include it. Here it only backs `pnpm dev:analytics`
+    // and the CI analytics E2E lane, which runs on every PR that changes
+    // compose.dev.analytics.yaml, so that lane is the review. It releases
+    // several times a week, so take the newest soaked release once a week,
+    // on the same weekend schedule as the digest group below. Its majors
+    // stay manual and labelled, like every other Docker tag.
+    {
+      description: 'Weekly automerge for ghost/traffic-analytics minor and patch tag updates',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['ghost/traffic-analytics'],
+      matchUpdateTypes: ['minor', 'patch'],
+      schedule: ['* * * * 0,6'],
+      automerge: true,
+      automergeType: 'pr',
+    },
+    {
+      description: 'Require human review for ghost/traffic-analytics major tag updates',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['ghost/traffic-analytics'],
+      matchUpdateTypes: ['major'],
+      automerge: false,
+      addLabels: ['needs:review'],
+    },
+
+    // The shared preset groups every github-actions manager update into the
+    // weekly "GitHub Actions" PR, including the job container and service
+    // images in workflows (MySQL, Redis). One reviewed image then held the
+    // whole group back from automerge, as the MySQL 8.0 -> 8.3 move did in
+    // #34036. Give each image its own PR. This comes before the "Docker
+    // image digests" group below, so the images listed there stay grouped.
+    {
+      description: 'Workflow container and service images get their own PR, not the GitHub Actions group',
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['container', 'service'],
+      groupName: null,
     },
 
     // Batch internal Docker digest pins into a single weekly PR and
@@ -492,9 +664,11 @@
     // change runtime behavior. Frequently-rotating upstream tags
     // (notably `tinybird-local:latest`) were opening ~5 individual PRs
     // per week, each running the full E2E lane (~70-150 job-min) for a
-    // tweak with no runtime impact. Saturday-only `schedule` batches the
+    // tweak with no runtime impact. A weekend-only `schedule` batches the
     // week's churn into one PR + one CI run; the global automergeSchedule
-    // (all weekend, weekday evenings) lands it without human review.
+    // (all weekend, weekday evenings) lands it without human review. Sunday
+    // stays in the window because updateNotScheduled: false skips
+    // off-schedule branches before the automerge check.
     // Digests for images not in this list (e.g. the pinned `redis` in
     // ci.yml services) still open individually — they're rare and
     // intentionally human-reviewed.
@@ -512,9 +686,22 @@
       ],
       matchUpdateTypes: ['digest'],
       groupName: 'Docker image digests',
-      schedule: ['* * * * 6'],
+      schedule: ['* * * * 0,6'],
       automerge: true,
       automergeType: 'pr',
+      // The group recurs under the same title; see the global recreateWhen.
+      recreateWhen: 'auto',
+    },
+
+    // better-auth publishes several releases a week, so every soak-cleared
+    // version was opening its own PR + full CI run. Weekend-only takes the
+    // newest soaked release once a week. Sunday stays in the window because
+    // updateNotScheduled: false skips off-schedule branches before the
+    // automerge check, so a PR going green late Saturday would wait a week.
+    {
+      description: 'Weekly schedule for better-auth monorepo updates',
+      matchPackageNames: ['better-auth', '@better-auth/**'],
+      schedule: ['* * * * 0,6'],
     },
 
     // Digest and pin updates (Docker image digests, action SHAs) usually

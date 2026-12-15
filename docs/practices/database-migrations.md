@@ -34,25 +34,29 @@ pnpm gx generate migration <slug>
 
 The slug must be kebab-case, for example `add-column-to-posts`. The script:
 
-- Places the file in the next minor-version folder under
-  `core/server/data/migrations/versions/`.
-- Bumps the Ghost Core and Admin packages to the target minor release candidate when
-  needed so `knex-migrator` will run the new version folder.
+- Places the file in `core/server/data/migrations/versions/next/`, the folder
+  for migrations that are not released yet.
+- Leaves the package versions as they are. `knex-migrator` runs `versions/next`
+  at any version.
 
-Always use this command rather than creating or naming the file manually. It
-compares the current package version with the latest published Ghost tag to
-avoid placing a migration in a version that has already shipped. CI repeats
-these version and placement checks with
+The next release moves the migrations in `versions/next` into a numbered version
+folder, and is a minor release because of them. Do not move them by hand, and
+do not create a numbered folder.
+
+Always use this command rather than creating or naming the file manually. CI
+checks the placement of new migrations with
 [`tools/scripts/ci/check-migration-integrity.ts`](../../tools/scripts/ci/check-migration-integrity.ts).
 
 ### Writing the migration
 
-1. Open the generated migration file in
-   `core/server/data/migrations/versions/`.
+1. Open the generated TypeScript migration file in
+   `core/server/data/migrations/versions/next/`.
 2. Add the database changes, using similar existing migrations as examples.
+   Older migrations are JavaScript; leave them unchanged and write new ones in
+   TypeScript so the migration helpers' types check them.
 3. Run the migration with `pnpm knex-migrator migrate` from the repository
    root while following the iteration guidance below.
-4. For schema changes, update `core/server/data/schema/schema.js` to match.
+4. For schema changes, update `core/server/data/schema/schema.ts` to match.
 
 #### Types of migration
 
@@ -60,7 +64,7 @@ Migration pull requests generally contain one of two types of change:
 
 - **DDL (data definition language)** migrations change the database schema.
   They require a migration for existing databases and a matching update to
-  `schema.js`. New tables must also be added to the export list.
+  `schema.ts`. New tables must also be added to the export list.
 - **DML (data manipulation language)** migrations change data already stored in
   the tables. They generally require only the migration itself and focused
   tests.
@@ -71,9 +75,18 @@ During development, run migrations with Ghost's custom
 [`knex-migrator`](https://github.com/TryGhost/knex-migrator):
 
 ```bash
-pnpm knex-migrator migrate --v <version-directory> --force
-pnpm knex-migrator rollback --v <previous-version> --force
+pnpm knex-migrator migrate
+pnpm knex-migrator rollback --v <current-version> --force
 ```
+
+`<current-version>` is the major and minor of the version in
+`ghost/package.json`, such as `6.82` for `6.82.1-rc.0`. Rolling back to it
+undoes the migrations in `versions/next`, which are recorded under the minor
+after it.
+
+A release candidate whose patch is `0`, such as `6.83.0-rc.0`, is the exception:
+the migrations are recorded under its own minor, `6.83`. Roll back to the last
+released minor instead, here `6.82`.
 
 Run these from the repository root. They run against the checkout's dev
 database (`ghost_dev`, or `dev_<worktree>` in a worktree), the same one
@@ -89,7 +102,7 @@ A new table's shape often changes several times before its feature is ready.
 Rather than writing a migration for each change, list the table in
 `IN_DEVELOPMENT_TABLES` in
 [`core/server/data/schema/in-development.ts`](../../ghost/core/server/data/schema/in-development.ts)
-and define its schema in `schema.js` without adding a versioned migration. It
+and define its schema in `schema.ts` without adding a versioned migration. It
 is only created in development and testing databases.
 
 To apply a changed definition to your local database, rebuild the listed
@@ -118,8 +131,8 @@ The database-backed migration suites run against MySQL, Ghost's supported
 production database. Changes to retained SQLite compatibility paths should add
 focused unit coverage for that dialect.
 
-Run the schema-sync test after changing `schema.js` or schema migrations. It
-compares the migrated MySQL database structure with `schema.js`:
+Run the schema-sync test after changing `schema.ts` or schema migrations. It
+compares the migrated MySQL database structure with `schema.ts`:
 
 ```bash
 cd ghost
@@ -182,6 +195,12 @@ Avoid unbounded loops and mass updates. Batch large data changes, and do not mix
 DDL and DML operations in the same migration. Performance measured against a
 small local database is not evidence that a migration is safe for large sites;
 flag uncertain changes explicitly for reviewer attention.
+
+A raw `ALTER TABLE` may name `ALGORITHM=INPLACE`, but must leave out the `LOCK`
+clause. MySQL then takes the weakest lock the operation allows, so adding or
+dropping an index still lets writes continue. Percona XtraDB Cluster and other
+Galera-based servers reject `LOCK=NONE` on every in-place change, and
+`LOCK=SHARED` blocks writes on standard MySQL for the whole change.
 
 ### Idempotency
 

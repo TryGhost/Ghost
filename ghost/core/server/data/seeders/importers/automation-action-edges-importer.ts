@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { AutoFillingMap } from '../../../lib/auto-filling-map';
+import { AutoFillingMap } from '#support/collections';
 import { TableImporter } from './table-importer';
 
 type AutomationAction = {

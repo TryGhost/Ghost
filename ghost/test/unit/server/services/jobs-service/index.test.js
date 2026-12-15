@@ -22,7 +22,8 @@ describe('jobs-service wrapper', function () {
     previousModule = require.cache[require.resolve(JOBS_SERVICE_PATH)];
     delete require.cache[require.resolve(JOBS_SERVICE_PATH)];
     jobsService = require(JOBS_SERVICE_PATH);
-    adapterManager = require('../../../../../core/server/services/adapter-manager').default;
+    adapterManager =
+      require('../../../../../core/legacy-registry/adapter-manager').getAdapterManager();
   });
 
   afterEach(async function () {

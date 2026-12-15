@@ -13,6 +13,7 @@ if [[ ! -x "$node_dir/bin/node" ]]; then
 fi
 
 export PATH="$node_dir/bin:$PATH"
+npm install -g corepack@0.36.0
 corepack enable --install-directory "$node_dir/bin"
 pnpm bootstrap
 

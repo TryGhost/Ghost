@@ -1,4 +1,3 @@
-// @ts-expect-error This module lacks type definitions.
 import domainEvents from '@tryghost/domain-events';
 import type { Knex } from 'knex';
 import errors from '@tryghost/errors';
@@ -68,7 +67,6 @@ const fakeWaitHoursMultiplier = parseFakeWaitHoursMultiplier(
 
 const repository = createDatabaseAutomationsRepository({
   knex,
-  fakeWaitHoursMultiplier,
 });
 
 // NOTE: We are transitioning to this new API. This will be removed soon. See NY-1704.
@@ -122,7 +120,11 @@ export async function browse() {
   };
 }
 
+export const getMemberEnrollments = automationsApi2.getMemberEnrollments.bind(automationsApi2);
+
 export const getNumberOfAutomations = automationsApi2.getNumberOfAutomations.bind(automationsApi2);
+
+export const hasActiveLabelAddedTrigger = automationsApi2.hasActiveLabelAddedTrigger;
 
 export async function read(automationId: string) {
   const automation = await repository.getById(automationId);
@@ -499,27 +501,15 @@ export async function fetchAndLockSteps(
   return await repository.fetchAndLockSteps(...args);
 }
 
-export async function finishStepAndEnqueueNext(
-  ...args: Parameters<AutomationsRepository['finishStepAndEnqueueNext']>
-) {
-  return await repository.finishStepAndEnqueueNext(...args);
-}
+export const finishStepAndEnqueueNext =
+  automationsApi2.finishStepAndEnqueueNext.bind(automationsApi2);
+export const markStepTerminal = automationsApi2.markStepTerminal.bind(automationsApi2);
 
-export async function markStepTerminal(
-  ...args: Parameters<AutomationsRepository['markStepTerminal']>
-) {
-  return await repository.markStepTerminal(...args);
-}
+export const deferStep = automationsApi2.deferStep.bind(automationsApi2);
 
-export async function retryStep(...args: Parameters<AutomationsRepository['retryStep']>) {
-  return await repository.retryStep(...args);
-}
+export const retryStep = automationsApi2.retryStep.bind(automationsApi2);
 
-export async function recordEmailSent(
-  ...args: Parameters<AutomationsRepository['recordEmailSent']>
-) {
-  return await repository.recordEmailSent(...args);
-}
+export const recordEmailSent = automationsApi2.recordEmailSent.bind(automationsApi2);
 
 export async function getAutomatedEmailRecipientsByMailgunIds(
   ...args: Parameters<AutomationsRepository['getAutomatedEmailRecipientsByMailgunIds']>
@@ -527,11 +517,8 @@ export async function getAutomatedEmailRecipientsByMailgunIds(
   return await repository.getAutomatedEmailRecipientsByMailgunIds(...args);
 }
 
-export async function trackEmailDeliveredAndOpened(
-  ...args: Parameters<AutomationsRepository['trackEmailDeliveredAndOpened']>
-) {
-  return await repository.trackEmailDeliveredAndOpened(...args);
-}
+export const trackEmailDeliveredAndOpened =
+  automationsApi2.trackEmailDeliveredAndOpened.bind(automationsApi2);
 
 export const trackEmailClicked = async (
   options: TrackEmailClickedOptions,

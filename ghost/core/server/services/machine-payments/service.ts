@@ -10,6 +10,7 @@ import { Pricing } from './pricing';
 import { isPurchasableEntry, isMachinePaymentsEnabled } from './eligibility';
 import { ContentLoader } from './content-loader';
 import type { Fulfillment, PaymentAdapter, PaymentTerms } from './types';
+import { builder as f } from '../../lib/filters';
 
 export type { Fulfillment, PaymentAdapter, PaymentTerms } from './types';
 
@@ -25,6 +26,7 @@ type LabsService = {
 
 const settingsCache = require('../../../shared/settings-cache') as SettingsCache;
 const labs = require('../../../shared/labs') as LabsService;
+const products = f.on('products');
 
 type EventRepository = {
   save: (data: {
@@ -398,7 +400,7 @@ export async function getDefaultTiersCurrency(): Promise<string | null> {
     };
   };
   const page = await models.Product.findPage({
-    filter: 'type:paid+active:true',
+    filter: products.and(products.eq('type', 'paid'), products.eq('active', true)),
     limit: 1,
     order: 'monthly_price asc',
   });

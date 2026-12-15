@@ -28,12 +28,12 @@ module.exports = function logRequest(req, res, next) {
       // would otherwise log a redundant line.
       const isClientError = req.err.statusCode >= 400 && req.err.statusCode < 500;
       if (isClientError && config.get('logging:logClientErrorsAsError') === false) {
-        logging.warn({ req: req, res: res, err: req.err });
+        logging.warn({ req, res, err: req.err });
       } else {
-        logging.error({ req: req, res: res, err: req.err });
+        logging.error({ req, res, err: req.err });
       }
     } else {
-      logging.info({ req: req, res: res });
+      logging.info({ req, res });
     }
 
     res.removeListener('finish', logResponse);

@@ -17,10 +17,7 @@ ghostBookshelf.plugin(plugins.transactionEvents);
 // Load the Ghost custom-query plugin, which applying a custom query to findPage requests
 ghostBookshelf.plugin(plugins.customQuery);
 
-// Load the Ghost filter plugin, which handles applying a 'filter' to findPage requests
-ghostBookshelf.plugin(plugins.filter);
-
-// Load the Ghost filter plugin, which handles applying a 'order' to findPage requests
+// Load the Ghost order plugin, which handles applying an 'order' to findPage requests
 ghostBookshelf.plugin(plugins.order);
 
 // Load the Ghost search plugin, which handles applying a search query to findPage requests
@@ -52,7 +49,7 @@ ghostBookshelf.plugin(require('./plugins/generate-slug'));
 
 ghostBookshelf.plugin(require('./plugins/bulk-operations'));
 
-ghostBookshelf.plugin(require('./plugins/filtered-collection'));
+ghostBookshelf.plugin(require('./plugins/filtered-collection').default);
 
 ghostBookshelf.plugin(require('./plugins/user-type'), {
   resolveIntegrationUserId: function resolveIntegrationUserId(options) {

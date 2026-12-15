@@ -10,7 +10,7 @@ const TEMPLATE_FILES = {
   cardStyles: 'lib/email-rendering/partials/card-styles.hbs',
   emailWrapper: 'lib/email-rendering/partials/email-wrapper.hbs',
   styles: 'services/email-service/email-templates/partials/styles.hbs',
-  wrapper: 'services/member-welcome-emails/email-templates/wrapper.hbs',
+  wrapper: 'lib/email-rendering/partials/automated-email-wrapper.hbs',
 } as const;
 
 export function readTemplate(name: keyof typeof TEMPLATE_FILES): string {

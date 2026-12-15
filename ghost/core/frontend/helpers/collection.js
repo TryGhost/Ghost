@@ -146,13 +146,13 @@ module.exports = async function collection(slug, options) {
 
     // Call the main template function
     return options.fn(response, {
-      data: data,
-      blockParams: blockParams,
+      data,
+      blockParams,
     });
   } catch (error) {
     logging.error(error);
     data.error = error.message;
-    return options.inverse(self, { data: data });
+    return options.inverse(self, { data });
   }
 };
 

@@ -1,4 +1,6 @@
 const commentsService = require('../../services/comments').default;
+const { withoutContentApiRestrictedFields } = require('./utils/api-filter-utils');
+
 const ALLOWED_INCLUDES = [
   'member',
   'replies',
@@ -24,6 +26,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['post_id', 'include', 'page', 'limit', 'fields', 'filter', 'order', 'debug'],
+    filterTransforms: withoutContentApiRestrictedFields,
     validation: {
       options: {
         include: ALLOWED_INCLUDES,
@@ -40,6 +43,7 @@ const controller = {
       cacheInvalidate: false,
     },
     options: ['include', 'page', 'limit', 'fields', 'filter', 'order', 'debug', 'id'],
+    filterTransforms: withoutContentApiRestrictedFields,
     validation: {
       options: {
         include: ALLOWED_INCLUDES,

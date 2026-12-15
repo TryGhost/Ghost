@@ -297,7 +297,7 @@ const validation = function ({ type }) {
     if (!checkFileIsValid(req.file, contentTypes, extensions)) {
       return next(
         new errors.UnsupportedMediaTypeError({
-          message: tpl(messages[type].invalidFile, { extensions: extensions }),
+          message: tpl(messages[type].invalidFile, { extensions }),
         }),
       );
     }
@@ -321,7 +321,7 @@ const validation = function ({ type }) {
     ) {
       return next(
         new errors.UnsupportedMediaTypeError({
-          message: tpl(messages[type].invalidFile, { extensions: extensions }),
+          message: tpl(messages[type].invalidFile, { extensions }),
         }),
       );
     }
@@ -367,7 +367,7 @@ const mediaValidation = function ({ type }) {
     if (!checkFileIsValid(req.file, contentTypes, extensions)) {
       return next(
         new errors.UnsupportedMediaTypeError({
-          message: tpl(messages[type].invalidFile, { extensions: extensions }),
+          message: tpl(messages[type].invalidFile, { extensions }),
         }),
       );
     }
@@ -452,7 +452,7 @@ const fileValidation = function ({ type }) {
     if (!extensions.includes(req.file.ext)) {
       return next(
         new errors.UnsupportedMediaTypeError({
-          message: tpl(messages[type].invalidFile, { extensions: extensions }),
+          message: tpl(messages[type].invalidFile, { extensions }),
         }),
       );
     }

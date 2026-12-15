@@ -1,5 +1,6 @@
 import { createModelClass } from './utils';
 import { DomainWarmingService } from '../../../../../core/server/services/email-service/domain-warming-service';
+import { parseFilter } from '../../../../../core/server/lib/filters';
 import sinon from 'sinon';
 import assert from 'assert/strict';
 
@@ -224,8 +225,7 @@ describe('Domain Warming Service', function () {
 
       sinon.assert.calledOnce(findPageStub);
       const callArgs = findPageStub.firstCall.args[0];
-      assert.ok(callArgs.filter);
-      assert.ok(callArgs.filter.includes('csd_email_count:-null'));
+      assert.deepEqual(callArgs.filter.node, parseFilter('csd_email_count:-null'));
       assert.equal(callArgs.order, 'created_at ASC');
       assert.equal(callArgs.limit, 1);
     });

@@ -47,6 +47,25 @@ describe('MailgunEmailSuppressionList', function () {
     assert.equal(membersService.api.memberBREADService.emailSuppressionList, emailSuppressionList);
   });
 
+  it('Reports a suppressed address in a list that also holds a missing address', async function () {
+    const emailSuppressionList = require('../../../core/server/services/email-suppression-list');
+    const email = `suppressed-${randomUUID()}@example.com`;
+    await models.Suppression.add({
+      email,
+      email_id: fixtureManager.get('email_batches', 0).email_id,
+      reason: 'bounce',
+      created_at: new Date(),
+    });
+
+    const [missing, suppressed] = await emailSuppressionList.getBulkSuppressionData([
+      undefined,
+      email,
+    ]);
+
+    assert.equal(missing.suppressed, false);
+    assert.equal(suppressed.suppressed, true);
+  });
+
   it('Can handle permanent failure events with an error code of 605', async function () {
     const emailBatch = fixtureManager.get('email_batches', 0);
 
@@ -539,7 +558,7 @@ function createPermanentFailedEvent({
       url: 'https://se.api.mailgun.net/v3/domains/example.org/messages/eyJwI...',
       key: 'eyJwI...',
     },
-    recipient: recipient,
+    recipient,
     'recipient-domain': 'mailgun.com',
     campaigns: [],
     tags: [],

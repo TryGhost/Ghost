@@ -7,6 +7,7 @@ import {
   getMarkdownUrl,
   getResourcePathFromMarkdownPath,
   getGatedNotice,
+  getTagNames,
   markdownFromHtml,
   renderEntryMarkdown,
   renderEntryMarkdownBody,
@@ -122,6 +123,42 @@ describe('Unit: frontend/services/llms/markdown', function () {
     });
   });
 
+  describe('getTagNames', function () {
+    it('returns the names of public tags', function () {
+      const names = getTagNames({
+        tags: [
+          { name: 'Tech', visibility: 'public' },
+          { name: 'JavaScript', visibility: 'public' },
+        ],
+      });
+      assert.deepEqual(names, ['Tech', 'JavaScript']);
+    });
+
+    it('excludes internal tags', function () {
+      const names = getTagNames({
+        tags: [
+          { name: 'Tech', visibility: 'public' },
+          { name: '#hidden', visibility: 'internal' },
+        ],
+      });
+      assert.deepEqual(names, ['Tech']);
+    });
+
+    it('excludes an internal primary tag when tags are not loaded', function () {
+      const names = getTagNames({
+        primary_tag: { name: '#hidden', visibility: 'internal' },
+      });
+      assert.deepEqual(names, []);
+    });
+
+    it('falls back to a public primary tag when tags are not loaded', function () {
+      const names = getTagNames({
+        primary_tag: { name: 'Tech', visibility: 'public' },
+      });
+      assert.deepEqual(names, ['Tech']);
+    });
+  });
+
   describe('renderEntryMarkdown', function () {
     it('renders full markdown with metadata', function () {
       const entry = {
@@ -146,6 +183,21 @@ describe('Unit: frontend/services/llms/markdown', function () {
       assert.match(result, /- Author: Alice/);
       assert.match(result, /- Tags: Tech, JavaScript/);
       assert.match(result, /Hello world/);
+    });
+
+    it('omits the tags line when all tags are internal', function () {
+      const entry = {
+        title: 'My Post',
+        url: 'https://example.com/my-post/',
+        type: 'post',
+        html: '<p>Hello world</p>',
+        tags: [{ name: '#hidden', visibility: 'internal' }],
+      };
+
+      const result = renderEntryMarkdown(entry, { llmsIndexUrl: 'https://example.com/llms.txt' });
+
+      assert.doesNotMatch(result, /- Tags:/);
+      assert.doesNotMatch(result, /#hidden/);
     });
 
     it('renders page type correctly', function () {

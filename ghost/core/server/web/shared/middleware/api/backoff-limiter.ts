@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import errors from '@tryghost/errors';
+import ipaddr from 'ipaddr.js';
 import type { NextFunction, Request, Response } from 'express';
 import { RateLimiterRes } from 'rate-limiter-flexible';
 import type { RateLimiterAbstract } from 'rate-limiter-flexible';
@@ -8,7 +10,7 @@ export interface BackoffOptions {
   freeRetries: number;
   minWait: number;
   maxWait: number;
-  /** Seconds. Defaults to long enough to reach maxWait. */
+  /** Seconds. Defaults to the sum of every wait, so the backoff can reach and serve maxWait. */
   lifetime?: number;
   /** What a request counts against, alongside its IP unless ignoreIP is set. */
   key?: (req: Request) => string | undefined;
@@ -16,6 +18,15 @@ export interface BackoffOptions {
   /** The error a blocked request fails with. */
   onBlocked: (retryAfterMs: number, res: Response) => Error;
 }
+
+/** What a request counts against: its IP and the limiter's key. */
+export interface LimiterKey {
+  ip?: string;
+  key?: string;
+}
+
+/** Whether a counted request may continue, and if not, for how long it is blocked. */
+export type ConsumeResult = { allowed: true } | { allowed: false; retryAfterMs: number };
 
 /** Builds one rate-limiter-flexible limiter over the shared store. */
 export type LimiterFactory = (options: {
@@ -34,6 +45,35 @@ export function backoffDelays(minWait: number, maxWait: number): number[] {
   delays[delays.length - 1] = maxWait;
 
   return delays;
+}
+
+/** Formats an IP as Better Auth does with `ipv6Subnet: 64`: IPv4-mapped IPv6 as IPv4, other IPv6 as its expanded /64. */
+export function normalizeIP(ip: string): string {
+  if (!isIPv6(ip)) {
+    return ip;
+  }
+
+  const address = ipaddr.process(ip);
+  if (!(address instanceof ipaddr.IPv6)) {
+    return address.toString();
+  }
+
+  return new ipaddr.IPv6([...address.parts.slice(0, 4), 0, 0, 0, 0]).toFixedLengthString();
+}
+
+/**
+ * Runs a store call again once if MySQL picked it as a deadlock victim. Each
+ * call is its own transaction, which InnoDB has already rolled back.
+ */
+async function retryDeadlock<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code !== 'ER_LOCK_DEADLOCK') {
+      throw err;
+    }
+    return call();
+  }
 }
 
 const hashKey = (parts: (string | undefined)[]) =>
@@ -71,8 +111,9 @@ export class BackoffLimiter {
     const minWait = Math.max(options.minWait, 1);
     const maxWait = Math.max(options.maxWait, 1);
     const delays = backoffDelays(minWait, maxWait);
+    // by default, just long enough to climb every wait back to back
     const lifetime = Math.max(
-      options.lifetime ?? Math.ceil((maxWait / 1000) * (delays.length + options.freeRetries)),
+      options.lifetime ?? Math.ceil(delays.reduce((sum, delay) => sum + delay, 0) / 1000),
       1,
     );
 
@@ -98,9 +139,9 @@ export class BackoffLimiter {
   }
 
   readonly middleware = (req: Request, res: Response, next: NextFunction) => {
-    this.attempt(this.keyFor(req))
+    this.consume(this.keyFor(req))
       .then(
-        (blockedFor) => (blockedFor === null ? undefined : this.options.onBlocked(blockedFor, res)),
+        (result) => (result.allowed ? undefined : this.options.onBlocked(result.retryAfterMs, res)),
         (err: unknown) =>
           new errors.InternalServerError({
             message: 'Unknown error',
@@ -110,24 +151,38 @@ export class BackoffLimiter {
       .then(next, next);
   };
 
+  /**
+   * Counts one request outside Express, against the same counters `middleware`
+   * uses for that IP and key. `ip` is ignored when the limiter ignores IP.
+   */
+  async consume(limiterKey: LimiterKey): Promise<ConsumeResult> {
+    const retryAfterMs = await this.attempt(this.hash(limiterKey));
+
+    return retryAfterMs === null ? { allowed: true } : { allowed: false, retryAfterMs };
+  }
+
   /** Clears the count and wait this request's key has built up. */
   resetRequest(req: Request) {
-    return this.clear(this.keyFor(req));
+    return this.reset(this.keyFor(req));
   }
 
   /** Clears a key's count and wait. `ip` is ignored when the limiter ignores IP. */
-  reset({ ip, key }: { ip?: string; key?: string }) {
-    return this.clear(hashKey([this.options.ignoreIP ? undefined : ip, key]));
+  reset(limiterKey: LimiterKey) {
+    return this.clear(this.hash(limiterKey));
   }
 
-  private keyFor(req: Request) {
-    return hashKey([this.options.ignoreIP ? undefined : req.ip, this.options.key?.(req)]);
+  private keyFor(req: Request): LimiterKey {
+    return { ip: req.ip, key: this.options.key?.(req) };
+  }
+
+  private hash({ ip, key }: LimiterKey) {
+    return hashKey([this.options.ignoreIP || !ip ? undefined : normalizeIP(ip), key]);
   }
 
   /** Milliseconds the request is blocked for, or null when it may continue. */
   private async attempt(key: string): Promise<number | null> {
     // a wait outlives the count window that opened it, so check it first
-    const waiting = await this.wait.get(key);
+    const waiting = await retryDeadlock(() => this.wait.get(key));
     if (waiting && waiting.msBeforeNext > 0) {
       return waiting.msBeforeNext;
     }
@@ -135,7 +190,7 @@ export class BackoffLimiter {
     let windowLeft: number;
 
     try {
-      await this.count.consume(key);
+      await retryDeadlock(() => this.count.consume(key));
       return null;
     } catch (result) {
       if (!(result instanceof RateLimiterRes)) {
@@ -144,11 +199,11 @@ export class BackoffLimiter {
       windowLeft = result.msBeforeNext;
     }
 
-    const step = (await this.step.get(key))?.consumedPoints ?? 0;
+    const step = (await retryDeadlock(() => this.step.get(key)))?.consumedPoints ?? 0;
     const delay = this.delays[Math.min(step, this.delays.length - 1)]!;
 
     try {
-      await this.wait.consume(key, 1, { customDuration: delay / 1000 });
+      await retryDeadlock(() => this.wait.consume(key, 1, { customDuration: delay / 1000 }));
     } catch (result) {
       if (!(result instanceof RateLimiterRes)) {
         throw result;
@@ -158,11 +213,15 @@ export class BackoffLimiter {
 
     // only the request that opened the wait advances the backoff, and the
     // steps end with the count window, so a fresh window starts at minWait
-    await this.step.penalty(key, 1, { customDuration: Math.max(windowLeft, 1) / 1000 });
+    await retryDeadlock(() =>
+      this.step.penalty(key, 1, { customDuration: Math.max(windowLeft, 1) / 1000 }),
+    );
     return null;
   }
 
   private async clear(key: string) {
-    await Promise.all([this.count.delete(key), this.wait.delete(key), this.step.delete(key)]);
+    await Promise.all(
+      [this.count, this.wait, this.step].map((store) => retryDeadlock(() => store.delete(key))),
+    );
   }
 }

@@ -3,7 +3,6 @@ import sinon from 'sinon';
 
 // Use the CommonJS instances reached by the real service roots and controllers.
 const config = require('../../../../core/shared/config');
-const adapterManager = require('../../../../core/server/services/adapter-manager').default;
 const events = require('../../../../core/server/lib/common/events');
 const MemoryCache = require('../../../../core/server/adapters/cache/MemoryCache');
 
@@ -34,6 +33,7 @@ describe('Public response caches', function () {
   let previousListeners: Array<(...args: unknown[]) => void>;
   let caches: Record<Resource, InstanceType<typeof MemoryCache>>;
   let getAdapter: sinon.SinonStub;
+  let site: { adapterManager: { getAdapter: sinon.SinonStub } };
 
   beforeEach(function () {
     const paths = [
@@ -49,9 +49,10 @@ describe('Public response caches', function () {
     previousListeners = events.rawListeners('site.changed');
 
     caches = { tags: new MemoryCache(), posts: new MemoryCache() };
-    getAdapter = sandbox.stub(adapterManager, 'getAdapter');
+    getAdapter = sandbox.stub();
     getAdapter.withArgs('cache:tagsPublic').returns(caches.tags);
     getAdapter.withArgs('cache:postsPublic').returns(caches.posts);
+    site = { adapterManager: { getAdapter } };
   });
 
   afterEach(function () {
@@ -88,7 +89,7 @@ describe('Public response caches', function () {
       it('uses its own adapter when its flag is enabled', async function () {
         setFlags({ [resource]: true, [other]: false } as Record<Resource, boolean>);
 
-        await services[resource].init();
+        await services[resource].init(site);
 
         assert.equal(cacheFor(resource), caches[resource]);
         sinon.assert.calledOnceWithExactly(getAdapter, `cache:${resource}Public`);
@@ -97,7 +98,7 @@ describe('Public response caches', function () {
       it('has no cache when its flag is disabled', async function () {
         setFlags({ [resource]: false, [other]: true } as Record<Resource, boolean>);
 
-        await services[resource].init();
+        await services[resource].init(site);
 
         assert.equal(cacheFor(resource), undefined);
         sinon.assert.notCalled(getAdapter);
@@ -106,7 +107,7 @@ describe('Public response caches', function () {
 
       it('resets its cache on site.changed', async function () {
         setFlags({ tags: true, posts: true });
-        await services[resource].init();
+        await services[resource].init(site);
         caches[resource].set('key', 'value');
 
         // Exercise only the listener registered by this init. Broadcasting on
@@ -126,11 +127,11 @@ describe('Public response caches', function () {
       it('initializes only once', async function () {
         setFlags({ tags: true, posts: true });
 
-        await services[resource].init();
+        await services[resource].init(site);
         const cache = cacheFor(resource);
         cache.set('key', 'value');
 
-        await services[resource].init();
+        await services[resource].init(site);
 
         assert.equal(cacheFor(resource), cache);
         assert.equal(cache.get('key'), 'value');
@@ -144,8 +145,8 @@ describe('Public response caches', function () {
     for (const enabled of [true, false]) {
       it(`binds only enabled caches to their endpoints (enabled: ${enabled})`, async function () {
         setFlags({ tags: enabled, posts: enabled });
-        await services.tags.init();
-        await services.posts.init();
+        await services.tags.init(site);
+        await services.posts.init(site);
 
         // Endpoints capture their cache when they load, as they do after
         // boot has initialized the roots.

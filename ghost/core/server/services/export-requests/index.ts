@@ -1,10 +1,13 @@
-import { defineService } from '../../../kernel/define-service';
+import { defineService } from '#support/service';
+import type { SiteDependencies } from '../../../site-dependencies';
 import { ExportRequestsService } from './export-requests-service';
 
-export default defineService('Export Requests', () => {
-  const config = require('../../../shared/config');
-  const logging = require('@tryghost/logging');
-  const request = require('@tryghost/request');
+export default defineService(
+  'Export Requests',
+  ({ logging }: Pick<SiteDependencies, 'logging'>) => {
+    const config = require('../../../shared/config');
+    const request = require('@tryghost/request');
 
-  return new ExportRequestsService({ config, logging, request });
-});
+    return new ExportRequestsService({ config, logging, request });
+  },
+);

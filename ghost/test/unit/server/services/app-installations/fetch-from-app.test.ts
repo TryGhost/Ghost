@@ -323,8 +323,23 @@ describe('createAppFetcher', function () {
       });
     });
 
+    // got doesn't follow a 304, so its Location is never a redirect.
+    it('reports a 304 with a Location on another host as unreachable, without contacting it', async function () {
+      nock('https://podcast.example.com')
+        .get('/ghost-app.json')
+        .reply(304, '', { location: 'https://elsewhere.example.net/ghost-app.json' });
+      const elsewhere = nock('https://elsewhere.example.net')
+        .get('/ghost-app.json')
+        .reply(200, 'Hello');
+
+      const failure = unreachable(await fetcher()(APP_URL, OPTIONS));
+
+      assert.equal(failure.status, 304);
+      assert.equal(elsewhere.isDone(), false);
+    });
+
     // Whichever statuses got follows, a Location to another host is never followed.
-    it.each([300, 301, 302, 303, 304, 305, 306, 307, 308, 399])(
+    it.each([300, 301, 302, 303, 305, 306, 307, 308, 399])(
       'refuses a redirect to another host on HTTP %i, without contacting it',
       async function (status) {
         nock('https://podcast.example.com')

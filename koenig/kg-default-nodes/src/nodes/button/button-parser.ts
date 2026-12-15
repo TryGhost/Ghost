@@ -19,9 +19,9 @@ export function parseButtonNode(ButtonNode: new (data: Record<string, unknown>) 
                         const buttonText = buttonNode?.textContent ?? '';
 
                         const payload: Record<string, unknown> = {
-                            buttonText: buttonText,
-                            alignment: alignment,
-                            buttonUrl: buttonUrl
+                            buttonText,
+                            alignment,
+                            buttonUrl
                         };
 
                         const node = new ButtonNode(payload);

@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const supertest = require('supertest');
 const testUtils = require('../utils');
@@ -74,6 +75,15 @@ describe('Advanced URL Configurations', function () {
       await request.get('/welcome/amp/').expect(404);
     });
 
+    it('/blog/ghost/.well-known/explore/jwks.json should 200 with the explore key', async function () {
+      const res = await request
+        .get('/blog/ghost/.well-known/explore/jwks.json')
+        .expect(200)
+        .expect('Cache-Control', 'public, max-age=86400');
+      assert.equal(res.body.keys.length, 1);
+      assert.equal(res.body.keys[0].kty, 'RSA');
+    });
+
     describe('Preview routes', function () {
       beforeAll(async function () {
         // NOTE: ideally we'd only insert the single draft post we want to test here
@@ -84,8 +94,16 @@ describe('Advanced URL Configurations', function () {
 
       it('should not cache preview routes', async function () {
         await request
-          .get('/blog/p/d52c42ae-2755-455c-80ec-70b2ec55c903/')
+          .get('/blog/p/d52c42ae-2755-455c-80ec-70b2ec55c903/?member_status=free')
           .expect(200)
+          .expect('Cache-Control', testUtils.cacheRules.noCache);
+      });
+
+      it('should redirect a preview without member_status within the subdirectory', async function () {
+        await request
+          .get('/blog/p/d52c42ae-2755-455c-80ec-70b2ec55c903/')
+          .expect(302)
+          .expect('Location', /^\/blog\/p\/d52c42ae-2755-455c-80ec-70b2ec55c903\/\?member_status=/)
           .expect('Cache-Control', testUtils.cacheRules.noCache);
       });
     });

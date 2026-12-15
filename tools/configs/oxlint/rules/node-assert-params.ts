@@ -1,5 +1,16 @@
 import type { CreateRule } from '@oxlint/plugins';
 
+const ASSERT_METHODS = new Set([
+  'deepEqual',
+  'deepStrictEqual',
+  'equal',
+  'strictEqual',
+  'notDeepEqual',
+  'notDeepStrictEqual',
+  'notEqual',
+  'notStrictEqual',
+]);
+
 // Migrated from eslint-plugin-ghost. Preserve its matching behavior.
 export const nodeAssertParams: CreateRule = {
   meta: {
@@ -13,29 +24,16 @@ export const nodeAssertParams: CreateRule = {
     },
   },
   create(context) {
-    const assertFns = [
-      'deepEqual',
-      'deepStrictEqual',
-      'equal',
-      'strictEqual',
-      'notDeepEqual',
-      'notDeepStrictEqual',
-      'notEqual',
-      'notStrictEqual',
-    ];
-
     return {
       'CallExpression[callee.object.name=assert]': function (node) {
-        if (
-          !(
-            node &&
-            node.type === 'CallExpression' &&
-            !node.optional &&
-            node.arguments.length >= 2 &&
-            node.callee.type === 'MemberExpression' &&
-            !node.callee.optional
-          )
-        ) {
+        if (!(
+          node &&
+          node.type === 'CallExpression' &&
+          !node.optional &&
+          node.arguments.length >= 2 &&
+          node.callee.type === 'MemberExpression' &&
+          !node.callee.optional
+        )) {
           return;
         }
 
@@ -44,7 +42,7 @@ export const nodeAssertParams: CreateRule = {
         // ref: https://github.com/sindresorhus/eslint-plugin-unicorn/blob/main/rules/prefer-json-parse-buffer.js#L127
         if (
           node.callee.property.type !== 'Identifier' ||
-          !assertFns.includes(node.callee.property.name)
+          !ASSERT_METHODS.has(node.callee.property.name)
         ) {
           return;
         }

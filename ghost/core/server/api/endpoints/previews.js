@@ -29,11 +29,6 @@ const _addMemberContextToFrame = async (frame) => {
     });
   }
 
-  // only set apiType when given a member_status to preserve backwards compatibility
-  // where we used to serve "Admin API" content with no gating for all previews
-  frame.apiType = 'content';
-  frame.isPreview = true;
-
   frame.original ??= {};
   frame.original.context ??= {};
 
@@ -78,6 +73,7 @@ const controller = {
       },
     },
     async query(frame) {
+      frame.isPreview = true;
       await _addMemberContextToFrame(frame);
 
       // previews has no input serializer, so the URL force-load happens here

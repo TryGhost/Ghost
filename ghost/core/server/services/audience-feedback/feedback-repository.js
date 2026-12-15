@@ -1,3 +1,5 @@
+const { builder: f } = require('../../lib/filters');
+
 module.exports = class FeedbackRepository {
   /** @type {object} */
   #Member;
@@ -72,17 +74,14 @@ module.exports = class FeedbackRepository {
   }
 
   async getForPost(postId, options = {}) {
-    // Build filter string
-    let filter = `post_id:'${postId}'`;
-    if (options.score !== undefined) {
-      filter += `+score:${options.score}`;
-    }
-
     const findOptions = {
       limit: options.limit || 10,
       page: options.page || 1,
       order: 'created_at DESC',
-      filter: filter,
+      filter:
+        options.score === undefined
+          ? f.eq('post_id', postId)
+          : f.and(f.eq('post_id', postId), f.eq('score', options.score)),
     };
 
     if (options.withMember) {

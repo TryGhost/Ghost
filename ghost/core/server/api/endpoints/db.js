@@ -3,16 +3,11 @@ const path = require('path');
 const dbBackup = require('../../data/db/backup');
 const exporter = require('../../data/exporter');
 const importer = require('../../data/importer');
-const jobsService = require('../../services/jobs-service');
-const ExternalMediaInlinerJob =
-  require('../../services/media-inliner/external-media-inliner-job').default;
+const mediaInliner = require('../../services/media-inliner').default;
 const errors = require('@tryghost/errors');
-const logging = require('@tryghost/logging');
-const { promisePool } = require('../../lib/promise-pool');
+const { promisePool } = require('#support/async');
 const models = require('../../models');
 const settingsCache = require('../../../shared/settings-cache');
-
-const DEFAULT_MEDIA_INLINER_DOMAINS = ['https://s3.amazonaws.com/revue', 'https://substackcdn.com'];
 
 /** @type {import('@tryghost/api-framework').Controller} */
 const controller = {
@@ -27,7 +22,8 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: exporter.BACKUP_TABLES,
+          // A table an export holds anyway is accepted too, as it once had to be asked for.
+          values: [...exporter.BACKUP_TABLES, ...exporter.TABLES_ALLOWLIST],
         },
       },
     },
@@ -51,7 +47,8 @@ const controller = {
     validation: {
       options: {
         include: {
-          values: exporter.BACKUP_TABLES,
+          // A table an export holds anyway is accepted too, as it once had to be asked for.
+          values: [...exporter.BACKUP_TABLES, ...exporter.TABLES_ALLOWLIST],
         },
       },
     },
@@ -78,7 +75,7 @@ const controller = {
       try {
         return exporter.doExport({ include: frame.options.withRelated });
       } catch (err) {
-        throw new errors.InternalServerError({ err: err });
+        throw new errors.InternalServerError({ err });
       }
     },
   },
@@ -108,7 +105,7 @@ const controller = {
 
       return importer.getInstance().importFromFile(frame.file, {
         user: {
-          email: email,
+          email,
         },
         importTag,
       });
@@ -120,7 +117,7 @@ const controller = {
       cacheInvalidate: false,
     },
     permissions: {
-      method: 'importContent',
+      method: 'import_content',
     },
     validation: {
       options: {
@@ -130,12 +127,7 @@ const controller = {
       },
     },
     async query(frame) {
-      const domains = frame.data.domains?.length
-        ? frame.data.domains
-        : DEFAULT_MEDIA_INLINER_DOMAINS;
-
-      logging.info('[Background Job] external-media-inliner queued');
-      await jobsService.getInstance().dispatch(new ExternalMediaInlinerJob({ domains }));
+      await mediaInliner.service.startInlining(frame.data.domains);
 
       return {
         status: 'success',
