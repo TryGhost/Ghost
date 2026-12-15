@@ -6,7 +6,7 @@ import * as db from '../../../core/server/data/db';
 const labs: { isSet(name: string): boolean } = require('../../../core/shared/labs');
 import type { AutomationStatus } from '../../../core/server/services/automations/automations-repository';
 import type { AddAutomationData } from '../../../core/server/services/automations/automations-repository-2';
-import { read } from '../../../core/server/services/automations/automations-api';
+import { browse, read } from '../../../core/server/services/automations/automations-api';
 
 const {
   createDatabaseAutomationsRepository,
@@ -111,8 +111,7 @@ describe('Automation host limits', () => {
       .body({ automated_emails: [{ name: paid.name, status: 'active' }] })
       .expectStatus(200);
     assert.equal(await countActiveAutomations(), 1);
-    const repository = createDatabaseAutomationsRepository({ knex: db.knex });
-    await repository.browse();
+    await browse();
     for (const { id } of [free, paid]) {
       assert.equal((await db.knex('automations').where('id', id).first()).status, 'inactive');
     }
@@ -130,8 +129,7 @@ describe('Automation host limits', () => {
       .post('automations')
       .body({ automations: [payload()] })
       .expectStatus(201);
-    const repository = createDatabaseAutomationsRepository({ knex: db.knex });
-    await repository.browse();
+    await browse();
     assert.equal(await countActiveAutomations(), 1);
     for (const { id } of [free, paid]) {
       assert.equal((await db.knex('automations').where('id', id).first()).status, 'inactive');
@@ -197,8 +195,7 @@ describe('Automation host limits', () => {
   it('rejects legacy status changes once welcome emails are converted', async () => {
     const free = await createWelcome('member-welcome-email-free', 'active');
     await hostLimits.setHostLimits({ limitAutomations: { max: '0' } });
-    const repository = createDatabaseAutomationsRepository({ knex: db.knex });
-    await repository.browse();
+    await browse();
     const blocked = await agent
       .put(`automated_emails/${free.id}`)
       .body({ automated_emails: [{ name: free.name, status: 'active' }] })
@@ -215,12 +212,11 @@ describe('Automation host limits', () => {
   it('serializes legacy status changes with capped conversion', async () => {
     const free = await createWelcome('member-welcome-email-free', 'active');
     await hostLimits.setHostLimits({ limitAutomations: { max: '0' } });
-    const repository = createDatabaseAutomationsRepository({ knex: db.knex });
     const [legacy] = await Promise.all([
       agent
         .put(`automated_emails/${free.id}`)
         .body({ automated_emails: [{ name: free.name, status: 'active' }] }),
-      repository.browse(),
+      browse(),
     ]);
     assert.ok([200, 422].includes(legacy.statusCode));
     assert.equal((await db.knex('automations').where('id', free.id).first()).status, 'inactive');
@@ -239,7 +235,7 @@ describe('Automation host limits', () => {
       .put(`automated_emails/${free.id}`)
       .body({ automated_emails: [{ name: free.name, status: 'active' }] })
       .expectStatus(200);
-    await Promise.all([repository.add(payload()), repository.browse()]);
+    await Promise.all([repository.add(payload()), browse()]);
     const automation = await read(free.id);
     assert.equal(automation.status, 'active');
     await repository.edit(free.id, {
@@ -259,8 +255,7 @@ describe('Automation host limits', () => {
       const free = await createWelcome('member-welcome-email-free', 'active');
       const paid = await createWelcome('member-welcome-email-paid', 'active');
       await capAtCurrentCount(slots);
-      const repository = createDatabaseAutomationsRepository({ knex: db.knex });
-      await Promise.all([repository.browse(), repository.browse()]);
+      await Promise.all([browse(), browse()]);
       assert.equal(
         (await db.knex('automations').where('id', existing.body.automations[0].id).first()).status,
         'active',
@@ -280,7 +275,7 @@ describe('Automation host limits', () => {
         2,
       );
       await capAtCurrentCount(2);
-      await repository.browse();
+      await browse();
       assert.deepEqual(await statuses(), [
         slots > 0 ? 'active' : 'inactive',
         slots > 1 ? 'active' : 'inactive',
@@ -295,7 +290,7 @@ describe('Automation host limits', () => {
     const repository = createDatabaseAutomationsRepository({ knex: db.knex });
     const [activation, conversion] = await Promise.allSettled([
       repository.add(payload()),
-      repository.browse(),
+      browse(),
     ]);
     assert.equal(conversion.status, 'fulfilled');
     assert.equal(await countActiveAutomations(), 1);

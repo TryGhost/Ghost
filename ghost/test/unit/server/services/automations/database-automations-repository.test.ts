@@ -481,7 +481,7 @@ describe('automations repository', function () {
       .first();
 
   const getAutomationBySlug = async (slug: string) => {
-    const automationSummaries = await repo.browse();
+    const automationSummaries = await api.browse();
     const automationSummary = automationSummaries.data.find(
       (automation) => automation.slug === slug,
     );
@@ -715,6 +715,7 @@ describe('automations repository', function () {
       domainEvents: { dispatch: () => {} },
       labs: { isSet: () => true },
       fakeWaitHoursMultiplier: null,
+      getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => null,
       urlUtils,
@@ -860,7 +861,7 @@ describe('automations repository', function () {
         assert.deepEqual(await api.read(saved.id), saved);
         assert.deepEqual(saved.actions, []);
         assert.deepEqual(saved.edges, []);
-        const browse = await repo.browse();
+        const browse = await api.browse();
         assert(browse.data.some((automation) => automation.id === saved.id));
       },
     );
@@ -1030,7 +1031,7 @@ describe('automations repository', function () {
         assert(automation.slug);
         await createWelcomeEmailsForAutomations([{ id: automation.id, slug: automation.slug }]);
 
-        await repo.browse();
+        await api.browse();
 
         const converted = await api.read(automation.id);
         assert.equal(converted.actions.length, 1);
@@ -1041,7 +1042,7 @@ describe('automations repository', function () {
 
         await repo.edit(automation.id, { status, actions: [], edges: [] });
 
-        await repo.browse();
+        await api.browse();
         const cleared = await api.read(automation.id);
         assert.equal(cleared.status, status);
         assert.deepEqual(cleared.actions, []);
@@ -1085,7 +1086,7 @@ describe('automations repository', function () {
         },
       ]);
 
-      const result = await repo.browse();
+      const result = await api.browse();
 
       assert.deepEqual(
         result.data.map((automation) => automation.name),
@@ -1098,7 +1099,7 @@ describe('automations repository', function () {
       const captureQuery = (query: { sql: string }) => queries.push(query.sql);
       knex.on('query', captureQuery);
       try {
-        const result = await repo.browse();
+        const result = await api.browse();
         assert(result.data.every((automation) => !Object.hasOwn(automation, 'stats')));
         assert(!queries.some((sql) => /\bautomation_runs\b|\bautomation_run_steps\b/.test(sql)));
       } finally {
@@ -1114,7 +1115,7 @@ describe('automations repository', function () {
       await deleteActionsForAutomationIds(automationIds);
       await knex('automations').whereIn('id', automationIds).del();
 
-      await repo.browse();
+      await api.browse();
 
       const automations = await knex('automations')
         .select('id', 'name', 'slug', 'status')
@@ -1155,7 +1156,7 @@ describe('automations repository', function () {
 
       const emailDesignSettingId = await createWelcomeEmailsForAutomations(automations);
 
-      await repo.browse();
+      await api.browse();
 
       await assertWelcomeEmailActionsWereCreated(automations, emailDesignSettingId);
     });
@@ -1169,11 +1170,11 @@ describe('automations repository', function () {
       await deleteActionsForAutomationIds(automationIds);
       const emailDesignSettingId = await createWelcomeEmailsForAutomations(automations);
 
-      await repo.browse();
+      await api.browse();
 
       await assertWelcomeEmailActionsWereCreated(automations, emailDesignSettingId);
 
-      await repo.browse();
+      await api.browse();
 
       const totalActions = await knex('automation_actions')
         .whereIn('automation_id', automationIds)
@@ -1189,7 +1190,7 @@ describe('automations repository', function () {
     it('includes archived automations in browse results', async function () {
       const initial = await getAutomationBySlug('member-welcome-email-free');
       await repo.edit(initial.id, { status: 'archived' });
-      const result = await repo.browse();
+      const result = await api.browse();
       assert.equal(
         result.data.find((automation) => automation.id === initial.id)?.status,
         'archived',

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import ObjectId from 'bson-objectid';
 import type { Knex } from 'knex';
+import { onTestFinished } from 'vitest';
 // @ts-expect-error Test utilities currently lack type definitions.
 import testUtils from '../../../utils';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
+import { browse } from '../../../../core/server/services/automations/automations-api';
 import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
@@ -14,7 +16,6 @@ const dbUtils = require('../../../utils/db-utils');
 
 describe('database automations repository', function () {
   const knex: Knex = testUtils.knex;
-  const automationId = ObjectId().toHexString();
 
   const selectedTierIds = [ObjectId().toHexString(), ObjectId().toHexString()];
 
@@ -22,6 +23,7 @@ describe('database automations repository', function () {
     createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex }),
       fakeWaitHoursMultiplier: null,
+      getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => null,
       labs: { isSet: () => true },
@@ -100,11 +102,6 @@ describe('database automations repository', function () {
     // Files share a database within a worker; start from the default fixtures.
     await dbUtils.reset({ truncate: true });
     await testUtils.setup('default')();
-    await insertAutomation({
-      id: automationId,
-      slug: MEMBER_WELCOME_EMAIL_SLUGS.free,
-      triggerTierScope: 'free',
-    });
     await knex('products').insert(
       selectedTierIds.map((id, index) => ({
         id,
@@ -130,6 +127,82 @@ describe('database automations repository', function () {
     });
     return memberEmail;
   }
+
+  describe('browse', function () {
+    it('commits welcome conversion even when the subsequent list read fails', async function () {
+      const welcomeId = ObjectId().toHexString();
+      const invalidId = ObjectId().toHexString();
+      const now = toDatabaseDate(new Date());
+      const design = await knex<{ id: string }>('email_design_settings').first('id');
+      assert(design);
+      const freeDefault = () =>
+        knex<{ id: string }>('automations')
+          .where('slug', MEMBER_WELCOME_EMAIL_SLUGS.free)
+          .first('id');
+      const existingFree = await freeDefault();
+      onTestFinished(async () => {
+        const automationIds = [welcomeId, invalidId];
+        if (!existingFree) {
+          const createdFree = await freeDefault();
+          if (createdFree) {
+            automationIds.push(createdFree.id);
+          }
+        }
+        await knex('automation_action_revisions')
+          .whereIn(
+            'action_id',
+            knex('automation_actions').select('id').whereIn('automation_id', automationIds),
+          )
+          .delete();
+        await knex('automation_actions').whereIn('automation_id', automationIds).delete();
+        await knex('automations').whereIn('id', automationIds).delete();
+      });
+      await knex('automations').insert([
+        {
+          id: welcomeId,
+          slug: MEMBER_WELCOME_EMAIL_SLUGS.paid,
+          name: 'Legacy paid welcome flow',
+          status: 'inactive',
+          created_at: now,
+          updated_at: now,
+        },
+        {
+          id: invalidId,
+          slug: null,
+          name: 'Invalid automation timestamp',
+          status: 'inactive',
+          created_at: now,
+          updated_at: null,
+        },
+      ]);
+      await knex('automation_trigger_rules').insert({
+        id: ObjectId().toHexString(),
+        automation_id: welcomeId,
+        trigger_type: 'paid_subscription_started',
+        scope: 'any_paid_tier',
+        created_at: now,
+      });
+      await knex('welcome_email_automated_emails').insert({
+        id: ObjectId().toHexString(),
+        welcome_email_automation_id: welcomeId,
+        delay_days: 0,
+        subject: 'Welcome, paid member',
+        lexical: null,
+        email_design_setting_id: design.id,
+        created_at: now,
+      });
+
+      await assert.rejects(browse(), { message: 'Invalid automation rows.' });
+
+      const converted = await createApi().read(welcomeId);
+      assert.equal(converted.actions.length, 1);
+      const action = converted.actions[0];
+      assert(action?.type === 'send_email');
+      assert.equal(action.data.email_subject, 'Welcome, paid member');
+      assert.equal(action.data.email_lexical, '');
+      assert.equal(action.data.email_design_setting_id, design.id);
+    });
+  });
 
   describe('add', function () {
     it('saves a new active automation with actions and edges', async function () {
@@ -176,6 +249,16 @@ describe('database automations repository', function () {
   });
 
   describe('notify', function () {
+    const automationId = ObjectId().toHexString();
+
+    beforeAll(async function () {
+      await insertAutomation({
+        id: automationId,
+        slug: MEMBER_WELCOME_EMAIL_SLUGS.free,
+        triggerTierScope: 'free',
+      });
+    });
+
     it('excludes paid members whose tier is not selected', async function () {
       const selectedAutomationId = await insertAutomation({ triggerTierIds: selectedTierIds });
       const api = createApi();

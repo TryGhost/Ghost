@@ -7,51 +7,26 @@ import { type Knex } from 'knex';
 // @ts-expect-error This module currently lacks type definitions.
 import lexicalLib from '../../lib/lexical';
 import urlUtils from '../../../shared/url-utils';
-import {
-  DEFAULT_EMAIL_DESIGN_SETTING_SLUG,
-  MEMBER_WELCOME_EMAIL_SLUGS,
-} from '../member-welcome-emails/constants';
+import { DEFAULT_EMAIL_DESIGN_SETTING_SLUG } from '../member-welcome-emails/constants';
 import type {
   Automation,
   AutomationAction,
   AutomationEdge,
-  AutomationSummary,
   AutomationsRepository,
-  Page,
 } from './automations-repository';
 import type {
+  ActionRevisionToInsert,
   ActionToInsert,
   AutomationRow,
   AutomationsRepository2,
 } from './automations-repository-2';
-import { buildAutomation, buildAutomationSummary } from './automation-detail';
+import { buildAutomation } from './automation-detail';
 import type { EditAutomationData } from './automations-schemas';
 import { fromDatabaseDate, toDatabaseDate, type DatabaseDate } from '#support/database';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
 import { getLimitService } from '../../../legacy-registry/limits';
-import { lockAutomationLimit } from './automation-limit';
 import type { ExclusifyUnion } from 'type-fest';
 import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';
-
-const DEFAULT_WELCOME_EMAIL_AUTOMATIONS = [
-  {
-    name: 'Free member welcome flow',
-    description: 'Welcome new free members after they sign up.',
-    slug: MEMBER_WELCOME_EMAIL_SLUGS.free,
-    triggerRule: { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
-  },
-  {
-    name: 'Paid member welcome flow',
-    description: 'Welcome new paid members after they start their subscription.',
-    slug: MEMBER_WELCOME_EMAIL_SLUGS.paid,
-    triggerRule: {
-      trigger_type: 'paid_subscription_started',
-      scope: 'any_paid_tier',
-      product_id: null,
-      direction: null,
-    },
-  },
-] as const;
 
 const messages = {
   conflictingAutomationActionId:
@@ -78,12 +53,6 @@ type RevisionDataFor<ActionDataT> = {
 type WaitRevisionData = RevisionDataFor<WaitActionData>;
 type SendEmailRevisionData = RevisionDataFor<SendEmailActionData>;
 
-type ActionRevisionToInsert = {
-  actionId: string;
-  action: AutomationAction;
-  createdAt: string;
-};
-
 export function createDatabaseAutomationsRepository({
   knex,
 }: {
@@ -95,22 +64,6 @@ export function createDatabaseAutomationsRepository({
   });
 
   return {
-    async browse(): Promise<Page<AutomationSummary>> {
-      await knex.transaction(async (trx) => {
-        await ensureDefaultAutomations(repository2, trx);
-      });
-
-      return await knex.transaction(async (trx) => {
-        const data = (await loadAutomations(trx)).map((row) => buildAutomationSummary(row));
-        return {
-          data,
-          meta: {
-            pagination: buildPagination(data.length),
-          },
-        };
-      });
-    },
-
     async add(data) {
       return await knex.transaction(async (trx) => {
         await repository2.lockAutomationChanges(trx);
@@ -287,151 +240,6 @@ export function createDatabaseAutomationsRepository({
   };
 }
 
-async function ensureDefaultAutomations(
-  repository2: AutomationsRepository2<Knex | Knex.Transaction>,
-  trx: Knex.Transaction,
-): Promise<void> {
-  // Conversion may activate flows; acquire the lock before reading legacy statuses.
-  await lockAutomationLimit(trx, 'legacy');
-
-  // Existing welcome emails already have automation rows, but no action graph.
-  // Keep them inactive while building graphs, then allocate available activation slots.
-  const candidates = getLimitService().isLimited('limitAutomations')
-    ? await trx('automations')
-        .whereIn(
-          'slug',
-          DEFAULT_WELCOME_EMAIL_AUTOMATIONS.map(({ slug }) => slug),
-        )
-        .where('status', 'active')
-        .whereNotExists(
-          trx('automation_actions').select('id').whereRaw('automation_id = automations.id'),
-        )
-        .whereExists(
-          trx('welcome_email_automated_emails')
-            .select('id')
-            .whereRaw('welcome_email_automation_id = automations.id'),
-        )
-        .pluck<string[]>('id')
-    : [];
-  await trx('automations').whereIn('id', candidates).update({ status: 'inactive' });
-
-  // Fixed free-then-paid order makes the subset deterministic.
-  for (const defaults of DEFAULT_WELCOME_EMAIL_AUTOMATIONS) {
-    const automation = await ensureAutomation(repository2, trx, defaults);
-    await ensureWelcomeEmailAction(repository2, trx, automation.id);
-    if (
-      candidates.includes(automation.id) &&
-      !(await getLimitService().checkWouldGoOverLimit('limitAutomations', { transacting: trx }))
-    ) {
-      await trx('automations').where('id', automation.id).update({ status: 'active' });
-    }
-  }
-}
-
-async function ensureAutomation(
-  repository2: AutomationsRepository2<Knex | Knex.Transaction>,
-  trx: Knex.Transaction,
-  defaults: Readonly<{
-    name: string;
-    description: string;
-    slug: string;
-    triggerRule: AutomationTriggerRuleDefinition;
-  }>,
-): Promise<Pick<AutomationRow, 'id'>> {
-  const now = new Date();
-
-  const id = ObjectId().toHexString();
-  // Insert the automation if it doesn't exist.
-  await trx('automations')
-    .insert({
-      id,
-      status: 'inactive',
-      name: defaults.name,
-      description: defaults.description,
-      slug: defaults.slug,
-      created_at: toDatabaseDate(now),
-      updated_at: toDatabaseDate(now),
-    })
-    .onConflict('slug')
-    .ignore();
-
-  const row = await trx('automations').select('id').where('slug', defaults.slug).first();
-  if (!row) {
-    throw new errors.InternalServerError({
-      message: `Default automation ${defaults.slug} was missing`,
-    });
-  }
-
-  const didJustAddAutomation = row.id === id;
-  if (didJustAddAutomation) {
-    await repository2.insertTriggerRules(trx, [
-      {
-        ...defaults.triggerRule,
-        id: ObjectId().toHexString(),
-        automation_id: id,
-        created_at: now,
-      },
-    ]);
-  }
-
-  return row;
-}
-
-async function ensureWelcomeEmailAction(
-  repository2: AutomationsRepository2<Knex | Knex.Transaction>,
-  trx: Knex.Transaction,
-  automationId: string,
-): Promise<void> {
-  // We deliberately include soft-deleted actions here, to cover welcome email
-  // automations that were converted and later edited.
-  const hasActions = await trx('automation_actions')
-    .where('automation_id', automationId)
-    .first('id');
-  if (hasActions) {
-    return;
-  }
-
-  await trx('automations').select('id').where('id', automationId).forUpdate().first();
-
-  const email = await trx('welcome_email_automated_emails')
-    .select('subject', 'lexical', 'email_design_setting_id')
-    .where('welcome_email_automation_id', automationId)
-    .orderBy(['created_at', 'id'])
-    .first();
-
-  if (!email) {
-    return;
-  }
-
-  const now = new Date();
-  const actionId = ObjectId().toHexString();
-
-  await repository2.insertActions(trx, [
-    {
-      id: actionId,
-      created_at: now,
-      updated_at: now,
-      automation_id: automationId,
-      type: 'send_email',
-    },
-  ]);
-  await insertActionRevisions(trx, [
-    {
-      actionId,
-      action: {
-        id: actionId,
-        type: 'send_email',
-        data: {
-          email_subject: email.subject,
-          email_lexical: email.lexical ?? '',
-          email_design_setting_id: email.email_design_setting_id,
-        },
-      },
-      createdAt: getNextRevisionCreatedAt(null, toDatabaseDate(now)),
-    },
-  ]);
-}
-
 async function cancelCancelablePendingStepsForAutomation(
   trx: Knex.Transaction,
   automationId: string,
@@ -455,13 +263,6 @@ async function cancelCancelablePendingStepsForAutomation(
     .where((builder) => {
       builder.whereNull('locked_by').orWhere('locked_at', '<', staleLockCutoff);
     });
-}
-
-async function loadAutomations(trx: Knex.Transaction): Promise<AutomationRow[]> {
-  return await trx('automations')
-    .select('id', 'slug', 'name', 'description', 'status', 'created_at', 'updated_at')
-    .orderBy('created_at', 'desc')
-    .orderBy('id', 'desc');
 }
 
 async function updateAutomation(
@@ -538,16 +339,17 @@ async function replaceAutomationGraph(
 
     const latestRevision = latestRevisionByActionId.get(action.id);
     if (shouldInsertActionRevision(action, latestRevision)) {
-      revisionsToInsert.push({
-        actionId: action.id,
-        action,
-        createdAt: getNextRevisionCreatedAt(latestRevision?.created_at ?? null, now),
-      });
+      revisionsToInsert.push(
+        buildActionRevision(
+          action,
+          getNextRevisionCreatedAt(latestRevision?.created_at ?? null, now),
+        ),
+      );
     }
   }
 
   await repository2.insertActions(trx, actionsToInsert);
-  await insertActionRevisions(trx, revisionsToInsert);
+  await repository2.insertActionRevisions(trx, revisionsToInsert);
 
   const actionIdsToSoftDelete = existingActions
     .filter((existingAction) => !submittedActionIds.has(existingAction.id))
@@ -731,20 +533,6 @@ async function softDeleteActions(
     .whereIn('id', actionIds);
 }
 
-async function insertActionRevisions(
-  trx: Knex.Transaction,
-  revisions: ReadonlyArray<ActionRevisionToInsert>,
-): Promise<void> {
-  if (revisions.length === 0) {
-    return;
-  }
-  await trx('automation_action_revisions').insert(
-    revisions.map(({ actionId, action, createdAt }) =>
-      buildActionRevision(actionId, action, createdAt),
-    ),
-  );
-}
-
 function getNextRevisionCreatedAt(
   latestCreatedAt: DatabaseDate | null,
   requestedCreatedAt: string,
@@ -763,13 +551,13 @@ function getNextRevisionCreatedAt(
   return toDatabaseDate(new Date(latestTime + 1000));
 }
 
-function buildActionRevision(actionId: string, action: AutomationAction, createdAt: string) {
+function buildActionRevision(action: AutomationAction, createdAt: string): ActionRevisionToInsert {
   switch (action.type) {
     case 'wait':
       return {
         id: ObjectId().toString(),
         created_at: createdAt,
-        action_id: actionId,
+        action_id: action.id,
         wait_hours: action.data.wait_hours,
         email_subject: null,
         email_lexical: null,
@@ -779,7 +567,7 @@ function buildActionRevision(actionId: string, action: AutomationAction, created
       return {
         id: ObjectId().toString(),
         created_at: createdAt,
-        action_id: actionId,
+        action_id: action.id,
         wait_hours: null,
         email_subject: action.data.email_subject,
         email_lexical: action.data.email_lexical,
@@ -828,17 +616,6 @@ function requireAutomation(automation: AutomationRow | null, id: string): Automa
   }
 
   return automation;
-}
-
-function buildPagination(total: number) {
-  return {
-    page: 1,
-    pages: 1,
-    limit: 'all' as const,
-    total,
-    prev: null,
-    next: null,
-  };
 }
 
 async function validateTriggerReferences(

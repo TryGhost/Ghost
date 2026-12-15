@@ -128,6 +128,14 @@ export const automationRowSchema = z.object({
   updated_at: DbDate,
 });
 
+export const automationIdRowSchema = automationRowSchema.pick({ id: true });
+
+export const welcomeEmailRowSchema = z.object({
+  subject: z.string(),
+  lexical: z.string().nullable(),
+  email_design_setting_id: z.string(),
+});
+
 export const currentActionRowSchema = z.discriminatedUnion('type', [
   z.object({ id: z.string(), type: z.literal('wait'), wait_hours: z.number() }),
   z.object({

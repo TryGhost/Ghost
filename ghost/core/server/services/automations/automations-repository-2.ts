@@ -9,6 +9,7 @@ import type {
   automationRowSchema,
   currentActionRowSchema,
   recordedRunStepSchema,
+  welcomeEmailRowSchema,
 } from './automations-schemas';
 
 export type AddAutomationData = z.infer<typeof addAutomationDataSchema>;
@@ -21,6 +22,18 @@ export type ActionLink = {
 export type AutomationRow = z.input<typeof automationRowSchema>;
 
 export type ActionEmailCounts = Omit<z.infer<typeof actionEmailCountsRowSchema>, 'action_id'>;
+
+export type ActionRevisionToInsert = {
+  id: string;
+  action_id: string;
+  created_at: string;
+  wait_hours: number | null;
+  email_subject: string | null;
+  email_lexical: string | null;
+  email_design_setting_id: string | null;
+};
+
+type WelcomeEmailRow = z.infer<typeof welcomeEmailRowSchema>;
 
 export type CurrentActionRow = z.infer<typeof currentActionRowSchema>;
 
@@ -161,6 +174,8 @@ export type AutomationsRepository2<Connection> = {
     actionId: string,
   ) => Promisable<boolean>;
 
+  automationHasAnyActions: (connection: Connection, automationId: string) => Promisable<boolean>;
+
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 
@@ -185,6 +200,13 @@ export type AutomationsRepository2<Connection> = {
     automationIds: ReadonlyArray<string>,
     memberIds: ReadonlyArray<string>,
   ) => Promisable<Array<{ automation_id: string; member_id: string }>>;
+
+  findAutomationIdBySlug: (connection: Connection, slug: string) => Promisable<string | null>;
+
+  findConvertibleActiveWelcomeAutomationIds: (
+    connection: Connection,
+    slugs: readonly string[],
+  ) => Promisable<string[]>;
 
   /** Find (and lock) a recipient with click tracking enabled. */
   findEmailRecipientForClick: (
@@ -213,6 +235,11 @@ export type AutomationsRepository2<Connection> = {
         }
     >,
   ) => Promisable<Array<NextActionRevisionRow & { automation_id: string }>>;
+
+  findFirstWelcomeEmail: (
+    connection: Connection,
+    automationId: string,
+  ) => Promisable<WelcomeEmailRow | null>;
 
   /**
    * Find the next action's latest revision.
@@ -281,11 +308,18 @@ export type AutomationsRepository2<Connection> = {
   /** Increment the number of emails sent for this revision. */
   incrementEmailSentCount: (connection: Connection, revisionId: string) => Promisable<void>;
 
+  insertActionRevisions: (
+    connection: Connection,
+    toInsert: readonly ActionRevisionToInsert[],
+  ) => Promisable<void>;
+
   /** Insert automation actions. */
   insertActions: (
     connection: Connection,
     toInsert: ReadonlyArray<ActionToInsert>,
   ) => Promisable<void>;
+
+  insertAutomationIfSlugMissing: (connection: Connection, row: AutomationRow) => Promisable<void>;
 
   /** Insert an automated email recipient. */
   insertEmailRecipient: (
@@ -320,6 +354,8 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     automationId: string,
   ) => Promisable<AutomationRow | null>;
+
+  loadAutomations: (connection: Connection) => Promisable<AutomationRow[]>;
 
   loadCurrentActions: (
     connection: Connection,
@@ -359,6 +395,8 @@ export type AutomationsRepository2<Connection> = {
    */
   lockActionRevisions: (connection: Connection, revisionIds: Iterable<string>) => Promisable<void>;
 
+  lockAutomation: (connection: Connection, automationId: string) => Promisable<void>;
+
   /** Prevent concurrent publication and deletion of an automation's trigger label. */
   lockAutomationChanges: (connection: Connection) => Promisable<void>;
 
@@ -384,6 +422,12 @@ export type AutomationsRepository2<Connection> = {
     automationId: string,
     query: string,
   ) => Promisable<string[] | null>;
+
+  setAutomationStatuses: (
+    connection: Connection,
+    automationIds: readonly string[],
+    status: AutomationRow['status'],
+  ) => Promisable<void>;
 
   /**
    * Set the email's "clicked" timestamp. Returns whether a recipient was
