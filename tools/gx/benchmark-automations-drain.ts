@@ -110,6 +110,9 @@ async function loadRuntime() {
   const automationsApi2 = createAutomationsApi2({
     domainEvents: { dispatch: () => {} },
     fakeWaitHoursMultiplier: 1,
+    getSiteId: () => {
+      throw new Error('The drain benchmark does not search automation runs.');
+    },
     getTinybirdClient: () => null,
     labs: { isSet: () => true },
     repository: createDatabaseAutomationsRepository2({ knex }),

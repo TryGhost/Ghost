@@ -1890,6 +1890,7 @@ describe('automations repository', function () {
         domainEvents: { dispatch: () => {} },
         labs: { isSet: () => true },
         fakeWaitHoursMultiplier: null,
+        getSiteId: () => 'site-a',
         getTinybirdClient: () => null,
         urlUtils,
       });

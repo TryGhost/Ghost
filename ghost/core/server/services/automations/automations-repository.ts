@@ -150,13 +150,6 @@ export type AutomationRunMember = {
 export type AutomationsRepository = {
   browse(): Promise<Page<AutomationSummary>>;
   getById(id: string): Promise<Automation | null>;
-  getRunMembers(
-    automationId: string,
-    runIds: string[],
-    search?: string,
-  ): Promise<Map<string, AutomationRunMember | null>>;
-  // Null requests candidate scanning; an empty array means no matches.
-  probeMemberSearch(automationId: string, query: string): Promise<string[] | null>;
   add(data: AddAutomationData): Promise<Automation>;
   edit(id: string, data: EditAutomationData): Promise<Automation | null>;
 };
