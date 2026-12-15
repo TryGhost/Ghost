@@ -11,17 +11,74 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@tryghost/shade/components';
-import { LucideIcon } from '@tryghost/shade/utils';
+import type { TableRowSelection } from '@/shared/use-table-selection';
+import { ListBatchDialog } from '@/shared/list-batch-dialog';
+import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
 import AutomationStatusDialog from './automation-status-dialog';
 
 type ListStatus = 'inactive' | 'archived';
 
+export type AutomationBatch = {
+  rows: AutomationBrowseItem[];
+  action: 'Archive' | 'Turn off' | 'Unarchive';
+};
+
+export function AutomationBatchDialog({
+  batch,
+  onClose,
+  onComplete,
+  onCloseAutoFocus,
+}: {
+  batch: AutomationBatch;
+  onClose: () => void;
+  onComplete: (failed: Set<string>) => void;
+  onCloseAutoFocus: () => void;
+}) {
+  const { rows, action } = batch;
+  const mutation = useSetAutomationStatus();
+  const live = rows.filter((row) => row.status === 'active');
+  const runs = live.reduce((count, row) => count + (row.stats?.in_progress_run_count ?? 0), 0);
+  const description =
+    action === 'Unarchive'
+      ? 'These automations will return to the list switched off.'
+      : !live.length
+        ? 'You can unarchive these automations later.'
+        : runs && live.every((row) => row.stats)
+          ? `Live automations will stop. Members will be removed from ${formatNumber(runs)} ${runs === 1 ? 'run' : 'runs'} in progress.`
+          : 'Live automations will stop and any members currently in progress will be removed.';
+  return (
+    <ListBatchDialog
+      confirm={action}
+      description={description}
+      rows={rows}
+      run={({ id }) =>
+        mutation.mutateAsync({ id, status: action === 'Archive' ? 'archived' : 'inactive' })
+      }
+      success={
+        action === 'Archive'
+          ? 'Automations archived'
+          : action === 'Unarchive'
+            ? 'Automations unarchived'
+            : 'Automations turned off'
+      }
+      title={`${action} ${formatNumber(rows.length)} automations?`}
+      onClose={onClose}
+      onCloseAutoFocus={onCloseAutoFocus}
+      onComplete={onComplete}
+    />
+  );
+}
+
 type AutomationListActionsProps = {
   automation: AutomationBrowseItem;
   admin7Design: boolean;
-  onDuplicate?: (id: string) => void;
+  selection: TableRowSelection;
+  targets: AutomationBrowseItem[];
+  onBatch: (batch: AutomationBatch) => void;
+  onBatchTrigger: (element: HTMLElement) => void;
+  onDuplicate?: () => void;
   children: (button: ReactElement | null) => ReactElement;
 };
 
@@ -29,6 +86,10 @@ const AutomationListActions = ({
   automation,
   admin7Design,
   onDuplicate,
+  targets,
+  selection,
+  onBatch,
+  onBatchTrigger,
   children,
 }: AutomationListActionsProps) => {
   const mutation = useSetAutomationStatus();
@@ -54,6 +115,7 @@ const AutomationListActions = ({
     setPendingStatus(status);
   };
 
+  const multiple = targets.length > 1;
   const label = `Actions for ${automation.name}`;
   const actions: ListRowAction[] = [];
   if (admin7Design) {
@@ -61,40 +123,48 @@ const AutomationListActions = ({
       label: 'Duplicate',
       icon: <LucideIcon.Copy />,
       disabled: mutation.isPending || !onDuplicate,
-      onSelect: () => onDuplicate?.(automation.id),
+      onSelect: () => onDuplicate?.(),
     });
   }
-  if (automation.status === 'active') {
+  if (targets.every((row) => row.status === 'active')) {
     actions.push({
       label: 'Turn off',
       icon: <LucideIcon.Power />,
       disabled: mutation.isPending,
-      onSelect: () => confirmStatus('inactive'),
+      onSelect: () =>
+        multiple ? onBatch({ action: 'Turn off', rows: targets }) : confirmStatus('inactive'),
     });
   }
-  if (automation.status === 'archived') {
+  if (targets.every((row) => row.status === 'archived')) {
     actions.push({
       label: 'Unarchive',
       icon: <LucideIcon.ArchiveRestore />,
       disabled: mutation.isPending,
-      onSelect: () => changeStatus('inactive'),
+      onSelect: () =>
+        multiple ? onBatch({ action: 'Unarchive', rows: targets }) : changeStatus('inactive'),
     });
-  } else {
+  } else if (targets.every((row) => row.status !== 'archived')) {
     actions.push({
       label: 'Archive',
       icon: <LucideIcon.Archive />,
       disabled: mutation.isPending,
       onSelect: () =>
-        admin7Design && automation.status === 'active'
-          ? confirmStatus('archived')
-          : changeStatus('archived'),
+        multiple
+          ? onBatch({ action: 'Archive', rows: targets })
+          : admin7Design && automation.status === 'active'
+            ? confirmStatus('archived')
+            : changeStatus('archived'),
     });
   }
 
   return (
     <>
       {admin7Design ? (
-        <ListRowMenu actions={actions} onAction={rememberTrigger}>
+        <ListRowMenu
+          actions={actions}
+          selection={selection}
+          onAction={multiple ? onBatchTrigger : rememberTrigger}
+        >
           {children(null)}
         </ListRowMenu>
       ) : (

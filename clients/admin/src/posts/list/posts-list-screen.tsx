@@ -39,10 +39,10 @@ import type { BulkConfirmKey } from './post-bulk-modal-copy';
 import type { PostContextMenuKey } from './post-context-menu-items';
 import { getPostContextMenuItems } from './post-context-menu-items';
 import {
-  getPostSelectionCount,
-  isPostSelected,
-  isSinglePostSelected,
-} from './post-selection-state';
+  getListSelectionCount,
+  isRowSelected,
+  isSingleRowSelected,
+} from '@/shared/list-selection-state';
 import { type PostResource, getPostResourceCopy } from './post-resource';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { usePostsFilterState } from './hooks/use-posts-filter-state';
@@ -218,7 +218,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
 
   const selectionState = selection.state;
   const menuPosts = useMemo(
-    () => items.filter((item) => isPostSelected(selectionState, item.id)),
+    () => items.filter((item) => isRowSelected(selectionState, item.id)),
     [items, selectionState],
   );
   const membersEnabled = getSettingValue<string>(settings, 'members_signup_access') !== 'none';
@@ -242,7 +242,7 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
   // Gated on one *selected* post, not on "one loaded post". After Cmd+A on a
   // view with a single loaded row, everything is selected, and offering to
   // gift-link it would be wrong.
-  const giftLinkPost = isSinglePostSelected(selectionState) ? menuPosts[0] : undefined;
+  const giftLinkPost = isSingleRowSelected(selectionState) ? menuPosts[0] : undefined;
   const menuGiftLinkPostId =
     giftLinkPost && canCopyGiftLink({ user: currentUser, post: giftLinkPost })
       ? giftLinkPost.id
@@ -295,11 +295,11 @@ export function PostsListScreen({ resource }: { resource: PostResource }) {
     },
     selectionFilter: selection.filter,
     bucketFilters,
-    isSingle: isSinglePostSelected(selectionState),
+    isSingle: isSingleRowSelected(selectionState),
     inverted: selectionState.inverted,
     // The selection count, not the loaded-row count: after Cmd+A on a
     // 2,000-post site the toast has to say 2,000, not the 30 in memory.
-    count: getPostSelectionCount(selectionState, totalItems),
+    count: getListSelectionCount(selectionState, totalItems),
   });
 
   runPostActionRef.current = runPostAction;

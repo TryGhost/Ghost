@@ -1,5 +1,10 @@
 import AutomationStatusBadge from './automation-status-badge';
-import AutomationListActions from './automation-list-actions';
+import { useTableSelection } from '@/shared/use-table-selection';
+import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
+import AutomationListActions, {
+  AutomationBatchDialog,
+  type AutomationBatch,
+} from './automation-list-actions';
 import React from 'react';
 import { useListNow } from '@/shared/list-clock-context';
 import { formatListDate } from '@/shared/list-date';
@@ -72,7 +77,8 @@ interface AutomationsListProps {
   automationsToShow: AutomationsToShow;
   isLoading?: boolean;
   canManage: boolean;
-  onDuplicate?: (id: string) => void;
+  availableSlots?: number;
+  onDuplicate?: (rows: AutomationBrowseItem[]) => Promise<Set<string>>;
 }
 
 function LastStarted({ date, timezone }: { date: string; timezone?: string }) {
@@ -188,11 +194,8 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
   isLoading = false,
   canManage,
   onDuplicate,
+  availableSlots = 0,
 }) => {
-  if (isLoading) {
-    return <AutomationsListSkeleton inline={admin7Design} />;
-  }
-
   const filteredAutomations = automations.filter((automation) => {
     if (automationsToShow === 'all') {
       return true;
@@ -202,7 +205,19 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
       : automation.status !== 'archived';
   });
 
-  if (filteredAutomations.length === 0) {
+  const [batch, setBatch] = React.useState<AutomationBatch | null>(null);
+  const { rememberTrigger, restoreFocus } = useListRowMenuFocus();
+  const selection = useTableSelection(filteredAutomations, {
+    enabled: admin7Design && canManage && !isLoading,
+    scope: automationsToShow,
+    suspended: !!batch,
+  });
+
+  if (isLoading) {
+    return <AutomationsListSkeleton inline={admin7Design} />;
+  }
+
+  if (filteredAutomations.length === 0 && !batch) {
     const { title, description } = EMPTY_COPY[automations.length === 0 ? 'all' : automationsToShow];
 
     return (
@@ -221,7 +236,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
     (automation) => automation.stats !== undefined,
   );
 
-  return (
+  const table = (
     <Table
       aria-label="Automations"
       className={cn(
@@ -363,12 +378,22 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             </TableRow>
           );
 
+          const row = selection.forRow(automation.id);
+          const targets = row.selected ? selection.selected : [automation];
           return canManage ? (
             <AutomationListActions
               key={automation.id}
               admin7Design={admin7Design}
               automation={automation}
-              onDuplicate={onDuplicate}
+              selection={row}
+              targets={targets}
+              onBatch={setBatch}
+              onBatchTrigger={rememberTrigger}
+              onDuplicate={
+                onDuplicate && targets.length <= availableSlots
+                  ? () => void onDuplicate(targets).then(selection.finishBackgroundAction)
+                  : undefined
+              }
             >
               {renderRow}
             </AutomationListActions>
@@ -378,6 +403,20 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
         })}
       </TableBody>
     </Table>
+  );
+
+  return (
+    <>
+      {table}
+      {batch && (
+        <AutomationBatchDialog
+          batch={batch}
+          onClose={() => setBatch(null)}
+          onCloseAutoFocus={restoreFocus}
+          onComplete={selection.keepOnly}
+        />
+      )}
+    </>
   );
 };
 

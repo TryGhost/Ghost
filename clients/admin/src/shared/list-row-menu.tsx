@@ -1,3 +1,5 @@
+import type { TableRowSelection } from './use-table-selection';
+import { cn } from '@tryghost/shade/utils';
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import {
   ContextMenu,
@@ -20,25 +22,34 @@ export type ListRowAction = {
 export function ListRowMenu({
   actions,
   children,
+  selection,
   onAction,
 }: {
   actions: ListRowAction[];
   children: ReactElement;
+  selection?: TableRowSelection;
   onAction?: (trigger: HTMLElement) => void;
 }) {
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLTableRowElement>(null);
+  const selected = selection?.selected ?? open;
   if (!actions.length) {
     return children;
   }
 
   return (
-    <ContextMenu onOpenChange={setOpen}>
+    <ContextMenu onOpenChange={selection?.onOpenChange ?? setOpen}>
       <ContextMenuTrigger
         ref={row}
-        className={open ? 'editorial-row-selected' : undefined}
-        data-selected={open || undefined}
+        aria-selected={selection?.selected}
+        className={cn(
+          selected && 'editorial-row-selected select-none',
+          selection?.modifierHeld &&
+            'cursor-default! select-none [&_a:not([data-ignore-select])]:cursor-default!',
+        )}
+        data-selected={selected || undefined}
         asChild
+        onClickCapture={selection?.onClickCapture}
         onKeyDown={(event) => {
           // Some platforms don't fire contextmenu for the keyboard shortcut.
           if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
@@ -55,6 +66,7 @@ export function ListRowMenu({
             );
           }
         }}
+        onMouseDownCapture={selection?.onMouseDownCapture}
       >
         {children}
       </ContextMenuTrigger>

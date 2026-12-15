@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { useBrowseMembersInfinite } from '@tryghost/admin-x-framework/api/members';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useLocation } from '@tryghost/admin-x-framework';
 import { Button, EmptyIndicator, LoadingIndicator } from '@tryghost/shade/components';
 import { FilterBar, PageHeader, useMobileFilters } from '@tryghost/shade/patterns';
@@ -33,6 +34,7 @@ interface MembersScreenProps {
 
 export function MembersScreen({ settings, filterState, children }: MembersScreenProps) {
   const { largeTitles } = usePageChrome();
+  const admin7Design = useFeatureFlag('admin7Design');
   const { filters, nql, listFilter, search, setSearch, setFilters, clearAll, hasFilterOrSearch } =
     filterState;
   const [mobileFilterBar, setMobileFilterBar] = useState<HTMLDivElement | null>(null);
@@ -77,10 +79,14 @@ export function MembersScreen({ settings, filterState, children }: MembersScreen
       query,
       members: query.data?.members,
       total: query.data?.meta?.pagination?.total ?? 0,
-      isLoading: shouldShowMembersLoading({
-        isFetching: query.isFetching,
-        isFetchingNextPage: query.isFetchingNextPage,
-      }),
+      // Keep selection and open action dialogs mounted during background refreshes.
+      // Placeholder rows belong to the previous filter and must stay hidden.
+      isLoading: admin7Design
+        ? query.isLoading || query.isPlaceholderData
+        : shouldShowMembersLoading({
+            isFetching: query.isFetching,
+            isFetchingNextPage: query.isFetchingNextPage,
+          }),
       isError: query.isError,
       refetch: () => void refetch(),
     },

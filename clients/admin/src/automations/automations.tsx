@@ -8,6 +8,7 @@ import {
   buildAutomationCopy,
   useAddAutomation,
   type AutomationDetailResponseType,
+  type AutomationBrowseItem,
 } from '@tryghost/admin-x-framework/api/automations';
 import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { Badge, Select, SelectContent, SelectItem, SelectValue } from '@tryghost/shade/components';
@@ -18,6 +19,7 @@ import { LucideIcon } from '@tryghost/shade/utils';
 import { canManageAutomations } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useFeatureFlag, useFetchApi } from '@tryghost/admin-x-framework/hooks';
+import { runListBatch } from '@/shared/run-list-batch';
 import { ListClock } from '@/shared/list-clock';
 import { useVisibleAutomations } from './hooks/use-visible-automations';
 import { useIdlePreload } from '@/shared/use-idle-preload';
@@ -55,20 +57,29 @@ const Automations: React.FC = () => {
     automationCount !== undefined &&
     automationCount < MAX_AUTOMATIONS;
 
-  const duplicateAutomation = async (id: string) => {
+  const createCopy = async ({ id }: AutomationBrowseItem) => {
+    const {
+      automations: [source],
+    } = await fetchApi<AutomationDetailResponseType>(apiUrl(`/automations/${id}/`));
+    return addAutomation.mutateAsync(buildAutomationCopy(source));
+  };
+
+  const duplicateAutomations = async (rows: AutomationBrowseItem[]) => {
     setIsDuplicating(true);
     try {
-      const {
-        automations: [source],
-      } = await fetchApi<AutomationDetailResponseType>(apiUrl(`/automations/${id}/`));
+      if (rows.length > 1) {
+        return await runListBatch(rows, createCopy, 'Automations duplicated');
+      }
       const {
         automations: [copy],
-      } = await addAutomation.mutateAsync(buildAutomationCopy(source));
+      } = await createCopy(rows[0]);
       toast.success('Automation duplicated', {
         action: { label: 'Edit copy', onClick: () => navigate(`/automations/${copy.id}`) },
       });
+      return new Set<string>();
     } catch {
       toast.error('Automation couldn’t be duplicated');
+      return new Set([rows[0].id]);
     } finally {
       setIsDuplicating(false);
     }
@@ -144,13 +155,12 @@ const Automations: React.FC = () => {
                 admin7Design={admin7Design}
                 automations={automations ?? []}
                 automationsToShow={automationsToShow}
+                availableSlots={MAX_AUTOMATIONS - (automationCount ?? MAX_AUTOMATIONS)}
                 canManage={!!currentUser && canManageAutomations(currentUser)}
                 isLoading={isLoading}
                 timezone={timezone}
                 onDuplicate={
-                  canCreateNewAutomations && !isDuplicating
-                    ? (id) => void duplicateAutomation(id)
-                    : undefined
+                  canCreateNewAutomations && !isDuplicating ? duplicateAutomations : undefined
                 }
               />
             </ListClock>

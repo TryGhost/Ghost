@@ -77,7 +77,7 @@ function MembersList({
   onRowClick,
 }: MembersListProps) {
   const admin7Design = useFeatureFlag('admin7Design');
-  const menu = useMemberListActions(admin7Design);
+  const menu = useMemberListActions(admin7Design, items, backPath ?? '');
   const { largeTitles } = usePageChrome();
   const parentRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLTableSectionElement>(null);
@@ -326,6 +326,7 @@ function MembersList({
                     backPath={backPath}
                     columnStyles={columnStyles}
                     item={item}
+                    selection={menu.forRow(item.id)}
                     showEmailOpenRate={showEmailOpenRate}
                     showPinnedEdge={showPinnedEdge}
                     timezone={timezone}

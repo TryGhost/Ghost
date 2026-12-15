@@ -15,7 +15,7 @@ import {
 } from '@/shared/virtual-list';
 import { cn, formatNumber, LucideIcon } from '@tryghost/shade/utils';
 import { getHomepageUrl, useBrowseSite } from '@tryghost/admin-x-framework/api/site';
-import type { Tag } from '@tryghost/admin-x-framework/api/tags';
+import { useDeleteTag, type Tag } from '@tryghost/admin-x-framework/api/tags';
 import { forwardRef, useRef, useState } from 'react';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useNavigate } from '@tryghost/admin-x-framework';
@@ -23,6 +23,8 @@ import TagDeleteModal from '@/tags/detail/tag-delete-modal';
 import { copyListValue } from '@/shared/copy-list-value';
 import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
+import { useTableSelection } from '@/shared/use-table-selection';
+import { ListBatchDialog } from '@/shared/list-batch-dialog';
 import { AdminLink } from '@/shared/admin-link';
 
 const SpacerRow = ({ height }: { height: number }) => (
@@ -58,13 +60,23 @@ const PlaceholderRow = forwardRef<HTMLTableRowElement, { inline: boolean }>(func
 const postsPath = (tag: Tag) => `/posts?tag=${tag.slug}`;
 
 function getTagActions(
-  tag: Tag,
+  tags: Tag[],
   notFoundUrl: string | null,
   navigate: ReturnType<typeof useNavigate>,
-  onDelete: (tag: Tag) => void,
+  onDelete: (tags: Tag[]) => void,
 ): ListRowAction[] {
-  const actions: ListRowAction[] = [];
+  const deleteAction: ListRowAction = {
+    label: tags.length > 1 ? 'Delete tags' : 'Delete tag',
+    icon: <LucideIcon.Trash />,
+    destructive: true,
+    onSelect: () => onDelete(tags),
+  };
+  if (tags.length > 1) {
+    return [deleteAction];
+  }
 
+  const [tag] = tags;
+  const actions: ListRowAction[] = [];
   if (tag.count?.posts) {
     actions.push({
       label: 'View posts in Admin',
@@ -100,13 +112,7 @@ function getTagActions(
       icon: <LucideIcon.Copy />,
       onSelect: () => void copyListValue(tag.slug, 'Slug copied'),
     },
-    {
-      label: 'Delete tag',
-      icon: <LucideIcon.Trash />,
-      separated: true,
-      destructive: true,
-      onSelect: () => onDelete(tag),
-    },
+    { ...deleteAction, separated: true },
   );
 
   return actions;
@@ -130,6 +136,7 @@ function TagPostCount({ tag, inline }: { tag: Tag; inline: boolean }) {
           : '-my-4 inline-block py-4',
       )}
       href={`#${postsPath(tag)}`}
+      data-ignore-select
     >
       {label}
     </a>
@@ -156,7 +163,17 @@ function TagsList({
   const { data: siteData } = useBrowseSite({ enabled: admin7Design });
   const notFoundUrl = siteData ? `${getHomepageUrl(siteData.site)}404/` : null;
   const { rememberTrigger, restoreFocus } = useListRowMenuFocus();
-  const [deletingTag, setDeletingTag] = useState<Tag | null>(null);
+  const [deleting, setDeleting] = useState<Tag[] | null>(null);
+  const selection = useTableSelection(items, {
+    enabled: admin7Design,
+    scope: items[0]?.visibility ?? '',
+    suspended: !!deleting,
+  });
+  const deleteTag = useDeleteTag();
+  const bulkActions =
+    selection.selected.length > 1
+      ? getTagActions(selection.selected, notFoundUrl, navigate, setDeleting)
+      : null;
   const parentRef = useRef<HTMLDivElement>(null);
   const { visibleItemCount, canLoadMore, loadMore } = useVirtualListWindow(totalItems);
   const { visibleItems, spaceBefore, spaceAfter } = useInfiniteVirtualScroll({
@@ -264,10 +281,16 @@ function TagsList({
               </TableRow>
             );
 
+            const rowSelection = selection.forRow(item.id);
             return admin7Design ? (
               <ListRowMenu
                 key={item.id}
-                actions={getTagActions(item, notFoundUrl, navigate, setDeletingTag)}
+                actions={
+                  rowSelection.selected && bulkActions
+                    ? bulkActions
+                    : getTagActions([item], notFoundUrl, navigate, setDeleting)
+                }
+                selection={rowSelection}
                 onAction={rememberTrigger}
               >
                 {row}
@@ -280,13 +303,27 @@ function TagsList({
         </TableBody>
       </Table>
 
-      {deletingTag && (
+      {deleting && deleting.length > 1 && (
+        <ListBatchDialog
+          confirm="Delete"
+          description="These tags will be removed from all posts. This action cannot be undone."
+          rows={deleting}
+          run={(tag) => deleteTag.mutateAsync(tag.id)}
+          success="Tags deleted"
+          title={`Delete ${formatNumber(deleting.length)} tags?`}
+          destructive
+          onClose={() => setDeleting(null)}
+          onCloseAutoFocus={restoreFocus}
+          onComplete={selection.keepOnly}
+        />
+      )}
+      {deleting?.length === 1 && (
         <TagDeleteModal
-          displayName={deletingTag.name}
-          tag={deletingTag}
+          displayName={deleting[0].name}
+          tag={deleting[0]}
           open
           onCloseAutoFocus={restoreFocus}
-          onOpenChange={() => setDeletingTag(null)}
+          onOpenChange={() => setDeleting(null)}
         />
       )}
       {canLoadMore && <LoadMoreButton isLoading={isFetchingNextPage} onClick={loadMore} />}

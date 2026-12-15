@@ -44,6 +44,115 @@ async function choose(action: string) {
 }
 
 describe('Member row actions', () => {
+  it('offers only shared actions for a range and keeps it when the menu closes', async () => {
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    const first = member({ name: 'Ada Lovelace', subscribed: true });
+    const second = { ...member({ name: 'Grace Hopper', subscribed: false }), can_comment: false };
+    fakeMembers([first, second, member({ name: 'Third' })]);
+    await renderAdminApp('/members', { labs });
+    const grace = membersScreen.memberRow('Grace Hopper');
+    await ada().click({ modifiers: ['ControlOrMeta'] });
+    await grace.click({ modifiers: ['Shift'] });
+    await ada().click({ button: 'right' });
+    await expect.element(menu('Add label')).toBeVisible();
+    await expect.element(menu(/Copy email/i)).not.toBeInTheDocument();
+    await expect.element(menu('View activity')).not.toBeInTheDocument();
+    await expect.element(menu(/commenting|Unsubscribe|Impersonate/i)).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(grace).toHaveAttribute('data-selected', 'true');
+    await membersScreen.memberRow('Third').click({ button: 'right' });
+    await expect.element(menu('View activity')).toBeVisible();
+    await expect.element(ada()).not.toHaveAttribute('data-selected');
+    await expect.element(grace).not.toHaveAttribute('data-selected');
+  });
+
+  it('scopes a bulk unsubscribe to the chosen IDs only', async () => {
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    const first = member({ name: 'Ada Lovelace', subscribed: true });
+    const last = member({ name: 'Grace Hopper', subscribed: true });
+    fakeMembers([first, member({ name: 'Unselected' }), last]);
+    const edit = fakeAdminEndpoint('PUT', /^\/members\/bulk\/\?/, {
+      bulk: { meta: { stats: { successful: 2, unsuccessful: 0 } } },
+    });
+    await renderAdminApp('/members', { labs });
+    await ada().click({ modifiers: ['ControlOrMeta'] });
+    await membersScreen.memberRow('Grace Hopper').click({ modifiers: ['ControlOrMeta'] });
+    await choose('Unsubscribe');
+    expect(edit.requests).toHaveLength(0);
+    await membersScreen.dialog().getByRole('button', { name: 'Unsubscribe' }).click();
+    await expect
+      .poll(() => edit.lastRequest?.body)
+      .toEqual({ bulk: { action: 'unsubscribe', meta: {} } });
+    const params = new URL(edit.lastRequest!.url, location.origin).searchParams;
+    expect(params.get('filter')).toBe(`id:['${first.id}','${last.id}']`);
+    expect(params.has('all')).toBe(false);
+    await expect.element(ada()).not.toHaveAttribute('data-selected');
+  });
+
+  it('backs up and deletes exactly the selected members and retains any failures', async () => {
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    const first = member({ name: 'Ada Lovelace' });
+    const second = member({ name: 'Grace Hopper' });
+    const other = member({ name: 'Unselected' });
+    const backup = fakeAdminEndpoint('GET', /^\/members\/upload\//, () => 'email\n', {
+      contentType: 'text/csv',
+    });
+    const remove = fakeAdminEndpoint('DELETE', /^\/members\/\?/, {
+      meta: { stats: { successful: 1, unsuccessful: 1 }, unsuccessfulIds: [second.id] },
+    });
+    fakeMembers(() => (remove.requests.length ? [second, other] : [first, second, other]));
+    await renderAdminApp('/members', { labs });
+    const grace = membersScreen.memberRow('Grace Hopper');
+    await ada().click({ modifiers: ['ControlOrMeta'] });
+    await grace.click({ modifiers: ['Shift'] });
+    await choose('Delete members');
+    const confirm = membersScreen
+      .dialog()
+      .getByRole('button', { name: 'Download backup & delete members' });
+    await expect.element(confirm).toBeVisible();
+    expect(remove.requests).toHaveLength(0);
+    await confirm.click();
+    await expect.poll(() => remove.requests.length).toBe(1);
+    for (const api of [backup, remove]) {
+      const params = new URL(api.lastRequest!.url).searchParams;
+      expect(params.get('filter')).toBe(`id:['${first.id}','${second.id}']`);
+      expect(params.has('all')).toBe(false);
+    }
+    await expect.element(ada()).not.toBeInTheDocument();
+    await expect.element(grace).toHaveAttribute('data-selected', 'true');
+    await expect
+      .element(membersScreen.memberRow('Unselected'))
+      .not.toHaveAttribute('data-selected');
+  });
+
+  it('keeps the selection for retry when an edit partially succeeds', async () => {
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    fakeMembers([
+      member({ name: 'Ada Lovelace', subscribed: true }),
+      member({ name: 'Grace Hopper', subscribed: true }),
+    ]);
+    fakeAdminEndpoint('PUT', /^\/members\/bulk\/\?/, {
+      bulk: { meta: { stats: { successful: 1, unsuccessful: 1 } } },
+    });
+    await renderAdminApp('/members', { labs });
+    await expect.element(ada()).toBeVisible();
+    await userEvent.keyboard('{Meta>}a{/Meta}');
+    await choose('Unsubscribe');
+    await membersScreen.dialog().getByRole('button', { name: 'Unsubscribe' }).click();
+    await expect.element(page.getByText('Failed to unsubscribe members')).toBeVisible();
+    await expect.element(ada()).toHaveAttribute('data-selected', 'true');
+    await expect.element(membersScreen.dialog()).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(ada()).toHaveAttribute('data-selected', 'true');
+    await expect
+      .element(membersScreen.memberRow('Grace Hopper'))
+      .toHaveAttribute('data-selected', 'true');
+  });
+
   it('leaves the previous list design alone', async () => {
     setup();
     await renderAdminApp('/members', { labs: { admin7Design: false } });

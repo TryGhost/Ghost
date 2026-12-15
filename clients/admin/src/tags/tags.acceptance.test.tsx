@@ -222,6 +222,57 @@ describe('Tags list', () => {
     expect(currentRoute()).toBe('/tags');
   });
 
+  it('only offers deletion for multiple tags and restores copy actions for a single tag', async () => {
+    fakeTags([
+      tag({ name: 'One', slug: 'one', url: 'https://example.com/tag/one/' }),
+      tag({ name: 'Two', slug: 'two', url: 'https://example.com/tag/two/' }),
+    ]);
+    await renderAdminApp('/tags', { labs: { admin7Design: true } });
+    const rows = tagsScreen.tagRows();
+    await rows.first().click({ modifiers: ['ControlOrMeta'] });
+    await rows.last().click({ modifiers: ['Shift'] });
+    await rows.first().click({ button: 'right' });
+    await expect.element(tagsScreen.menuItem('Delete tags')).toBeVisible();
+    await expect(page.getByRole('menuitem')).toHaveCount(1);
+    await userEvent.keyboard('{Escape}');
+    await rows.last().click({ modifiers: ['ControlOrMeta'] });
+    await rows.first().click({ button: 'right' });
+    await expect.element(tagsScreen.menuItem('Copy slug')).toBeVisible();
+    await expect.element(tagsScreen.menuItem('Copy tag link')).toBeVisible();
+    await userEvent.keyboard('{Escape}{Escape}');
+    await expect.element(rows.first()).not.toHaveAttribute('data-selected');
+  });
+
+  it('confirms tag deletion once and keeps only failed tags selected', async () => {
+    const first = tag({ name: 'One' });
+    const second = tag({ name: 'Two' });
+    const third = tag({ name: 'Keep' });
+    const remove = fakeAdminEndpoint('DELETE', '/tags/' + first.id + '/', null, { status: 204 });
+    const failed = fakeAdminEndpoint(
+      'DELETE',
+      '/tags/' + second.id + '/',
+      { errors: [{ message: 'Failed' }] },
+      { status: 422 },
+    );
+    fakeTags(() => (remove.requests.length ? [second, third] : [first, second, third]));
+    await renderAdminApp('/tags', { labs: { admin7Design: true } });
+    const rows = tagsScreen.tagRows();
+    await rows.first().click({ modifiers: ['ControlOrMeta'] });
+    await rows.nth(1).click({ modifiers: ['Shift'] });
+    await rows.first().click({ button: 'right' });
+    await tagsScreen.menuItem('Delete tags').click();
+    const modal = page.getByRole('alertdialog', { name: 'Delete 2 tags?' });
+    await expect.element(modal).toBeVisible();
+    expect(remove.requests).toHaveLength(0);
+    await modal.getByRole('button', { name: 'Delete' }).click();
+    await expect.element(modal).not.toBeInTheDocument();
+    expect(remove.requests).toHaveLength(1);
+    expect(failed.requests).toHaveLength(1);
+    await expect(rows).toHaveCount(2);
+    await expect.element(rows.first()).toHaveAttribute('data-selected', 'true');
+    await expect.element(rows.last()).not.toHaveAttribute('data-selected');
+  });
+
   it('omits archive actions for unroutable tags and skips empty post lists', async () => {
     fakeTags([
       tag({

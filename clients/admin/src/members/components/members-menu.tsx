@@ -17,21 +17,25 @@ import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
 import { buildMemberOperationParams } from '@/members/member-query-params';
 import { toast } from 'sonner';
 import { useBrowseNewsletters } from '@tryghost/admin-x-framework/api/newsletters';
-import { useBulkDeleteMembers, useBulkEditMembers } from '@tryghost/admin-x-framework/api/members';
+import {
+  type BulkEditAction,
+  type BulkOperationResponseType,
+  useBulkDeleteMembers,
+  useBulkEditMembers,
+} from '@tryghost/admin-x-framework/api/members';
 import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import { useMembersScreen } from '@/members/members-screen-context';
 import { canBulkDeleteMembers } from '@/members/members-view-state';
 import { exportMembers } from './members-actions-helpers';
 
-type BulkDialog = 'addLabel' | 'removeLabel' | 'unsubscribe' | 'delete';
+export type BulkDialog = 'addLabel' | 'removeLabel' | 'unsubscribe' | 'delete';
 
 const BulkDialogContext = createContext<(dialog: BulkDialog) => void>(() => {});
 
-function useExport() {
-  const { filters } = useMembersScreen();
+function useExport(nql?: string, search?: string) {
   return useCallback(async () => {
     try {
-      await exportMembers(filters.listFilter, filters.search);
+      await exportMembers(nql, search);
     } catch (e) {
       toast.error('Export failed', {
         description:
@@ -39,21 +43,41 @@ function useExport() {
       });
       throw e;
     }
-  }, [filters.listFilter, filters.search]);
+  }, [nql, search]);
 }
 
-function BulkDialogs({
+// The edit endpoint wraps its result in `bulk`. Some Admin clients return
+// the unwrapped result, as the delete endpoint does.
+function checkBulkEdit(result: BulkOperationResponseType | { bulk: BulkOperationResponseType }) {
+  const { meta } = 'bulk' in result ? result.bulk : result;
+  if (meta.stats.unsuccessful) {
+    // Failed records can be label or newsletter relations, not member IDs.
+    // Keep the original selection available for retry.
+    throw new Error('Some members could not be updated');
+  }
+}
+
+export function BulkDialogs({
+  memberCount,
+  nql,
+  search = '',
+  onComplete,
   open,
   onOpenChange,
 }: {
+  memberCount: number;
+  nql?: string;
+  search?: string;
+  onComplete?: (failed: Set<string>) => void;
   open: BulkDialog | null;
   onOpenChange: (dialog: BulkDialog | null) => void;
 }) {
-  const { filters, list } = useMembersScreen();
-  const memberCount = list.total;
-  const close = () => onOpenChange(null);
+  const close = (failed = new Set<string>()) => {
+    onComplete?.(failed);
+    onOpenChange(null);
+  };
   const setOpen = (dialog: BulkDialog) => (next: boolean) => onOpenChange(next ? dialog : null);
-  const handleExport = useExport();
+  const handleExport = useExport(nql, search);
 
   const { data: newslettersData } = useBrowseNewsletters({
     searchParams: { filter: 'status:-archived', limit: '50' },
@@ -63,18 +87,16 @@ function BulkDialogs({
   const { mutateAsync: bulkEditAsync, isPending: isBulkEditing } = useBulkEditMembers();
   const { mutate: bulkDelete, isPending: isBulkDeleting } = useBulkDeleteMembers();
   const [isUnsubscribing, setIsUnsubscribing] = useState(false);
-  const memberOperationParams = buildMemberOperationParams({
-    nql: filters.listFilter,
-    search: filters.search,
-  });
+  const memberOperationParams = buildMemberOperationParams({ nql, search });
+
+  const edit = async (action: BulkEditAction) => {
+    checkBulkEdit(await bulkEditAsync({ ...memberOperationParams, action }));
+  };
 
   const handleAddLabel = async (labelIds: string[]) => {
     try {
       for (const labelId of labelIds) {
-        await bulkEditAsync({
-          ...memberOperationParams,
-          action: { type: 'addLabel', meta: { label: { id: labelId } } },
-        });
+        await edit({ type: 'addLabel', meta: { label: { id: labelId } } });
       }
       close();
       toast.success(labelIds.length > 1 ? 'Labels added successfully' : 'Label added successfully');
@@ -88,10 +110,7 @@ function BulkDialogs({
   const handleRemoveLabel = async (labelIds: string[]) => {
     try {
       for (const labelId of labelIds) {
-        await bulkEditAsync({
-          ...memberOperationParams,
-          action: { type: 'removeLabel', meta: { label: { id: labelId } } },
-        });
+        await edit({ type: 'removeLabel', meta: { label: { id: labelId } } });
       }
       close();
       toast.success(
@@ -107,7 +126,7 @@ function BulkDialogs({
   const handleUnsubscribe = async (newsletterIds: string[] | null) => {
     if (newsletterIds === null) {
       try {
-        await bulkEditAsync({ ...memberOperationParams, action: { type: 'unsubscribe' } });
+        await edit({ type: 'unsubscribe' });
         close();
         toast.success('Members unsubscribed successfully');
       } catch {
@@ -121,18 +140,13 @@ function BulkDialogs({
     setIsUnsubscribing(true);
     try {
       const results = await Promise.allSettled(
-        newsletterIds.map((id) =>
-          bulkEditAsync({
-            ...memberOperationParams,
-            action: { type: 'unsubscribe', newsletter: id },
-          }),
-        ),
+        newsletterIds.map((id) => edit({ type: 'unsubscribe', newsletter: id })),
       );
       const succeeded = results.filter((r) => r.status === 'fulfilled').length;
       const total = results.length;
 
-      close();
       if (succeeded === total) {
+        close();
         toast.success(`Unsubscribed from ${total} ${total === 1 ? 'newsletter' : 'newsletters'}`);
       } else if (succeeded > 0) {
         toast.warning(`Unsubscribed from ${succeeded} of ${total} newsletters`, {
@@ -154,7 +168,16 @@ function BulkDialogs({
 
   const handleDelete = () => {
     bulkDelete(memberOperationParams, {
-      onSuccess: () => {
+      onSuccess: ({ meta }) => {
+        if (meta.stats.unsuccessful) {
+          if (meta.unsuccessfulIds?.length) {
+            close(new Set(meta.unsuccessfulIds));
+          }
+          toast.error('Some members could not be deleted', {
+            description: 'Check the remaining members before trying again.',
+          });
+          return;
+        }
         close();
         toast.success('Members deleted successfully');
       },
@@ -177,9 +200,9 @@ function BulkDialogs({
       <RemoveLabelModal
         isLoading={isBulkEditing}
         memberCount={memberCount}
-        nql={filters.listFilter}
+        nql={nql}
         open={open === 'removeLabel'}
-        search={filters.search}
+        search={search}
         onConfirm={(labelIds) => void handleRemoveLabel(labelIds)}
         onOpenChange={setOpen('removeLabel')}
       />
@@ -204,6 +227,7 @@ function BulkDialogs({
 }
 
 export function MembersMenu({ children }: { children: React.ReactNode }) {
+  const { filters, list } = useMembersScreen();
   const [openDialog, setOpenDialog] = useState<BulkDialog | null>(null);
 
   return (
@@ -216,7 +240,13 @@ export function MembersMenu({ children }: { children: React.ReactNode }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">{children}</DropdownMenuContent>
       </DropdownMenu>
-      <BulkDialogs open={openDialog} onOpenChange={setOpenDialog} />
+      <BulkDialogs
+        memberCount={list.total}
+        nql={filters.listFilter}
+        open={openDialog}
+        search={filters.search}
+        onOpenChange={setOpenDialog}
+      />
     </BulkDialogContext.Provider>
   );
 }
@@ -235,7 +265,7 @@ export function ImportMembersItem() {
 
 export function ExportMembersItem() {
   const { filters, list } = useMembersScreen();
-  const handleExport = useExport();
+  const handleExport = useExport(filters.listFilter, filters.search);
 
   if (list.total === 0) {
     return null;

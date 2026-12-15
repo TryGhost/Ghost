@@ -1,3 +1,4 @@
+import type { TableRowSelection } from '@/shared/use-table-selection';
 import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import moment from 'moment-timezone';
 import { useListNow } from '@/shared/list-clock-context';
@@ -223,6 +224,7 @@ function MembersListItemDynamicColumn({
 
 interface MembersListItemProps {
   actions: ListRowAction[];
+  selection: TableRowSelection;
   onAction: (trigger: HTMLElement) => void;
   admin7Design: boolean;
   item: Member;
@@ -242,6 +244,7 @@ const MembersListItem = forwardRef<
   {
     item,
     actions,
+    selection,
     onAction,
     admin7Design,
     activeColumns,
@@ -273,7 +276,7 @@ const MembersListItem = forwardRef<
   };
 
   return (
-    <ListRowMenu key={item.id} actions={actions} onAction={onAction}>
+    <ListRowMenu key={item.id} actions={actions} selection={selection} onAction={onAction}>
       <TableRow
         {...props}
         ref={ref}
