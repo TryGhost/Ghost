@@ -1,15 +1,19 @@
 import { render, fireEvent, within } from '../../../utils/test-utils';
+import type { ContextOverrides } from '../../../utils/test-utils';
 import MagicLinkPage from '../../../../src/components/pages/magic-link-page';
+import { getGiftRedemptionData } from '../../../utils/gift-fixtures';
 
 const OTC_LABEL_REGEX = /Code/i;
 const OTC_ERROR_REGEX = /Enter code/i;
 
-const setupTest = (options = {}) => {
+type SetupOptions = ContextOverrides;
+
+const setupTest = (options: SetupOptions = {}) => {
   const { otcRef = null, action = 'init:success', ...contextOverrides } = options;
 
   const { mockDoActionFn, ...utils } = render(<MagicLinkPage />, {
     overrideContext: {
-      otcRef,
+      otcRef: otcRef ?? undefined,
       action,
       ...contextOverrides,
     },
@@ -22,14 +26,18 @@ const setupTest = (options = {}) => {
 };
 
 // Helper for OTC-enabled tests
-const setupOTCTest = (options = {}) => {
+const setupOTCTest = (options: SetupOptions = {}) => {
   return setupTest({
     otcRef: 'test-otc-ref',
     ...options,
   });
 };
 
-const fillAndSubmitOTC = (utils, code = '123456', method = 'button') => {
+const fillAndSubmitOTC = (
+  utils: Pick<ReturnType<typeof render>, 'getByLabelText' | 'getByRole'>,
+  code = '123456',
+  method = 'button',
+) => {
   const otcInput = utils.getByLabelText(OTC_LABEL_REGEX);
   fireEvent.change(otcInput, { target: { value: code } });
 
@@ -38,7 +46,7 @@ const fillAndSubmitOTC = (utils, code = '123456', method = 'button') => {
     fireEvent.click(submitButton);
   } else {
     const form = otcInput.closest('form');
-    fireEvent.submit(form);
+    fireEvent.submit(form!);
   }
 
   return otcInput;
@@ -70,17 +78,14 @@ describe('MagicLinkPage', () => {
     const giftPageData = {
       email: 'taylor@example.com',
       name: 'Taylor',
-      gift: {
+      gift: getGiftRedemptionData({
         amount: 5000,
         buyer_name: 'Jamie',
         cadence: 'year',
         currency: 'usd',
         duration: 1,
-        tier: {
-          name: 'Premium',
-          benefits: [],
-        },
-      },
+        tier: { id: 'tier-premium', name: 'Premium', description: null, benefits: [] },
+      }),
     };
 
     test("carries the redemption page's card details through to the magic link screen", () => {
@@ -175,7 +180,7 @@ describe('MagicLinkPage', () => {
       const otcInput = utils.getByLabelText(OTC_LABEL_REGEX);
 
       const form = otcInput.closest('form');
-      fireEvent.submit(form);
+      fireEvent.submit(form!);
 
       expect(utils.getByText(OTC_ERROR_REGEX)).toBeInTheDocument();
     });
@@ -305,7 +310,7 @@ describe('MagicLinkPage', () => {
     test('shows loading state and disables interaction', () => {
       const utils = setupOTCTest({ action: 'verifyOTC:running' });
       const otcInput = utils.getByLabelText(OTC_LABEL_REGEX);
-      const loadingButton = within(otcInput.closest('form')).getByRole('button');
+      const loadingButton = within(otcInput.closest('form')!).getByRole('button');
 
       expect(loadingButton).toBeDisabled();
       expect(loadingButton.querySelector('.gh-portal-loadingicon')).toBeInTheDocument();
@@ -322,7 +327,7 @@ describe('MagicLinkPage', () => {
     test('button click is blocked during loading state', () => {
       const { mockDoActionFn, ...testUtils } = setupOTCTest({ action: 'verifyOTC:running' });
       const otcInput = testUtils.getByLabelText(OTC_LABEL_REGEX);
-      const loadingButton = within(otcInput.closest('form')).getByRole('button');
+      const loadingButton = within(otcInput.closest('form')!).getByRole('button');
 
       // Enter less than 6 digits to avoid auto-submit
       fireEvent.change(otcInput, { target: { value: '12345' } });
@@ -338,7 +343,7 @@ describe('MagicLinkPage', () => {
       // Enter less than 6 digits to avoid auto-submit
       fireEvent.change(otcInput, { target: { value: '12345' } });
       const form = otcInput.closest('form');
-      fireEvent.submit(form);
+      fireEvent.submit(form!);
 
       expect(mockDoActionFn).not.toHaveBeenCalledWith('verifyOTC', expect.anything());
     });

@@ -5,7 +5,7 @@ import type { MemberCustomField } from './utils/custom-fields';
 import type { Notification, PopupNotification } from './types/notification';
 import type { PageData } from './types/navigation';
 import type { Offer } from './types/offer';
-import type { GhostApi } from './utils/api';
+import type { GhostApi, InboxLinks } from './utils/api';
 import type { DoAction } from './types/portal-action';
 
 export type PortalContext = {
@@ -26,6 +26,8 @@ export type PortalContext = {
   notification?: Partial<Notification> | null;
   popupNotification?: PopupNotification | null;
   scrollbarWidth?: number;
+  otcRef?: string | null | undefined;
+  inboxLinks?: InboxLinks | undefined;
 };
 
 const defaults: PortalContext = {

@@ -9,10 +9,20 @@ import { hasAvailablePrices, isSigninAllowed, isSignupAllowed } from '../../util
 import InvitationIcon from '../../images/icons/invitation.svg?react';
 import { t } from '../../utils/i18n';
 
-export default class SigninPage extends React.Component {
-  static contextType = AppContext;
+type SigninPageState = {
+  email: string;
+  token: string | undefined;
+  phonenumber?: string | undefined;
+  errors?: { email?: string | null | undefined } | undefined;
+};
 
-  constructor(props) {
+type SigninInputField = React.ComponentProps<typeof InputForm>['fields'][number];
+
+export default class SigninPage extends React.Component<object, SigninPageState> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+
+  constructor(props: Record<string, never>) {
     super(props);
     this.state = {
       email: '',
@@ -20,7 +30,7 @@ export default class SigninPage extends React.Component {
     };
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const { member } = this.context;
     if (member) {
       this.context.doAction('switchPage', {
@@ -29,7 +39,7 @@ export default class SigninPage extends React.Component {
     }
   }
 
-  handleSignin(e) {
+  handleSignin(e: React.SyntheticEvent | KeyboardEvent) {
     e.preventDefault();
     this.doSignin();
   }
@@ -52,21 +62,29 @@ export default class SigninPage extends React.Component {
     );
   }
 
-  handleInputChange(e, field) {
-    const fieldName = field.name;
-    this.setState({
-      [fieldName]: e.target.value,
-    });
+  handleInputChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+    field: SigninInputField,
+  ) {
+    const value = e.target.value;
+    switch (field.name) {
+      case 'email':
+        this.setState({ email: value });
+        break;
+      case 'phonenumber':
+        this.setState({ phonenumber: value });
+        break;
+    }
   }
 
-  onKeyDown(e) {
+  onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     // Handles submit on Enter press
     if (e.keyCode === 13) {
       this.handleSignin(e);
     }
   }
 
-  getInputFields({ state }) {
+  getInputFields({ state }: { state: SigninPageState }) {
     const errors = state.errors || {};
     const fields = [
       {
@@ -105,13 +123,13 @@ export default class SigninPage extends React.Component {
     }
     return (
       <ActionButton
+        brandColor={this.context.brandColor}
         dataTestId="signin"
+        disabled={disabled}
+        isRunning={isRunning}
+        label={label}
         style={{ width: '100%' }}
         onClick={(e) => this.handleSignin(e)}
-        disabled={disabled}
-        brandColor={this.context.brandColor}
-        label={label}
-        isRunning={isRunning}
       />
     );
   }
@@ -122,9 +140,10 @@ export default class SigninPage extends React.Component {
       <div className="gh-portal-signup-message">
         <div>{t("Don't have an account?")}</div>
         <button
-          data-test-button="signup-switch"
           className="gh-portal-btn gh-portal-btn-link"
+          data-test-button="signup-switch"
           style={{ color: brandColor }}
+          type="button"
           onClick={() => this.context.doAction('switchPage', { page: 'signup' })}
         >
           <span>{t('Sign up')}</span>
@@ -158,7 +177,7 @@ export default class SigninPage extends React.Component {
           <InputForm
             fields={this.getInputFields({ state: this.state })}
             onChange={(e, field) => this.handleInputChange(e, field)}
-            onKeyDown={(e, field) => this.onKeyDown(e, field)}
+            onKeyDown={(e) => this.onKeyDown(e)}
           />
         </div>
         <footer className="gh-portal-signin-footer">
@@ -170,13 +189,13 @@ export default class SigninPage extends React.Component {
   }
 
   renderSiteIcon() {
-    const iconStyle = {};
+    const iconStyle: { backgroundImage?: string } = {};
     const { site } = this.context;
     const siteIcon = site.icon;
 
     if (siteIcon) {
       iconStyle.backgroundImage = `url(${siteIcon})`;
-      return <img className="gh-portal-signup-logo" src={siteIcon} alt={this.context.site.title} />;
+      return <img alt={this.context.site.title} className="gh-portal-signup-logo" src={siteIcon} />;
     } else if (!isSigninAllowed({ site })) {
       return <InvitationIcon className="gh-portal-icon gh-portal-icon-invitation" />;
     }
@@ -203,7 +222,7 @@ export default class SigninPage extends React.Component {
     );
   }
 
-  render() {
+  override render() {
     return (
       <>
         <CloseButton />

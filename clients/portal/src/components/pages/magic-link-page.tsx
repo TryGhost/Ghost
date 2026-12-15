@@ -9,6 +9,7 @@ import EnvelopeIcon from '../../images/icons/envelope.svg?react';
 import { isIos } from '../../utils/is-ios';
 import { t } from '../../utils/i18n';
 import { getGiftDurationLabel } from '../../utils/gift-redemption-notification';
+import type { GiftRedemption } from '../../utils/api';
 
 export const MagicLinkStyles = `
     .gh-portal-icon-envelope {
@@ -80,10 +81,27 @@ export const MagicLinkStyles = `
 
 const OTC_FIELD_NAME = 'otc';
 
-export default class MagicLinkPage extends React.Component {
-  static contextType = AppContext;
+type MagicLinkPageState = {
+  otc: string;
+  errors: { otc?: string };
+  isFocused: boolean;
+  showDetails: boolean;
+};
 
-  constructor(props) {
+type DescriptionParams = {
+  lastPage: string | null | undefined;
+  otcRef: string | null | undefined;
+  submittedEmailOrInbox: string;
+};
+
+export default class MagicLinkPage extends React.Component<
+  Record<string, never>,
+  MagicLinkPageState
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+
+  constructor(props: Record<string, never>) {
     super(props);
     this.state = {
       [OTC_FIELD_NAME]: '',
@@ -98,7 +116,7 @@ export default class MagicLinkPage extends React.Component {
    * @param {string} submittedEmailOrInbox - The email address or fallback text ('your inbox')
    * @returns {Object} Configuration object with message templates for signin/signup scenarios
    */
-  getDescriptionConfig(submittedEmailOrInbox) {
+  getDescriptionConfig(submittedEmailOrInbox: string) {
     return {
       signin: {
         withOTC: t(
@@ -126,9 +144,9 @@ export default class MagicLinkPage extends React.Component {
    * @param {string} params.submittedEmailOrInbox - The email address or 'your inbox' fallback
    * @returns {string} The translated description
    */
-  getTranslatedDescription({ lastPage, otcRef, submittedEmailOrInbox }) {
+  getTranslatedDescription({ lastPage, otcRef, submittedEmailOrInbox }: DescriptionParams) {
     const descriptionConfig = this.getDescriptionConfig(submittedEmailOrInbox);
-    const allowedPages = ['signup', 'signin', 'gift'];
+    const allowedPages: (string | null | undefined)[] = ['signup', 'signin', 'gift'];
     const normalizedPage = allowedPages.includes(lastPage) ? lastPage : 'signin';
 
     if (normalizedPage === 'signup') {
@@ -188,16 +206,16 @@ export default class MagicLinkPage extends React.Component {
     } else {
       return (
         <ActionButton
-          style={{ width: '100%' }}
-          onClick={(e) => this.handleClose(e)}
           brandColor={this.context.brandColor}
           label={t('Close')}
+          style={{ width: '100%' }}
+          onClick={() => this.handleClose()}
         />
       );
     }
   }
 
-  handleSubmit(e) {
+  handleSubmit(e: React.SyntheticEvent) {
     e.preventDefault();
     const { action } = this.context;
     const isRunning = action === 'verifyOTC:running';
@@ -231,7 +249,7 @@ export default class MagicLinkPage extends React.Component {
     );
   }
 
-  handleInputChange(e, field) {
+  handleInputChange(e: React.ChangeEvent<HTMLInputElement>, field: { name: string }) {
     const fieldName = field.name;
     const value = e.target.value;
 
@@ -249,10 +267,6 @@ export default class MagicLinkPage extends React.Component {
           }
         },
       );
-    } else {
-      this.setState({
-        [fieldName]: value,
-      });
     }
   }
 
@@ -276,23 +290,23 @@ export default class MagicLinkPage extends React.Component {
             className={`gh-portal-otp-container ${this.state.isFocused && 'focused'} ${error && 'error'}`}
           >
             <input
-              id={`input-${OTC_FIELD_NAME}`}
-              className={`gh-portal-input ${this.state.otc && 'entry'} ${error && 'error'}`}
-              placeholder="––––––"
-              name={OTC_FIELD_NAME}
-              type="text"
-              value={this.state.otc}
-              inputMode="numeric"
-              maxLength={6}
-              pattern="[0-9]*"
+              aria-label={t('Code')}
+              autoCapitalize="off"
               autoComplete="one-time-code"
               autoCorrect="off"
-              autoCapitalize="off"
               autoFocus={true}
-              aria-label={t('Code')}
+              className={`gh-portal-input ${this.state.otc && 'entry'} ${error && 'error'}`}
+              id={`input-${OTC_FIELD_NAME}`}
+              inputMode="numeric"
+              maxLength={6}
+              name={OTC_FIELD_NAME}
+              pattern="[0-9]*"
+              placeholder="––––––"
+              type="text"
+              value={this.state.otc}
+              onBlur={() => this.setState({ isFocused: false })}
               onChange={(e) => this.handleInputChange(e, { name: OTC_FIELD_NAME })}
               onFocus={() => this.setState({ isFocused: true })}
-              onBlur={() => this.setState({ isFocused: false })}
             />
           </div>
           {error && <div className="gh-portal-otp-error">{error}</div>}
@@ -303,12 +317,12 @@ export default class MagicLinkPage extends React.Component {
             <InboxLinkButton inboxLinks={inboxLinks} />
           ) : (
             <ActionButton
+              brandColor={this.context.brandColor}
+              disabled={isRunning}
+              isRunning={isRunning}
+              label={isRunning ? t('Verifying...') : t('Continue')}
               style={{ width: '100%' }}
               onClick={(e) => this.handleSubmit(e)}
-              brandColor={this.context.brandColor}
-              label={isRunning ? t('Verifying...') : t('Continue')}
-              isRunning={isRunning}
-              disabled={isRunning}
             />
           )}
         </footer>
@@ -316,9 +330,8 @@ export default class MagicLinkPage extends React.Component {
     );
   }
 
-  renderGiftLayout(showOTCForm) {
+  renderGiftLayout(showOTCForm: boolean, gift: GiftRedemption) {
     const { site, pageData, otcRef } = this.context;
-    const gift = pageData?.gift;
     const siteIcon = site?.icon;
     const siteTitle = site?.title || '';
     const submittedEmailOrInbox = pageData?.email ? pageData.email : t('your inbox');
@@ -338,7 +351,7 @@ export default class MagicLinkPage extends React.Component {
         <div className="gh-portal-content giftRedemption">
           <div className="gh-portal-gift-checkout">
             <div className="gh-portal-gift-checkout-left">
-              <div className="gh-portal-gift-checkout-bg" aria-hidden="true" />
+              <div aria-hidden="true" className="gh-portal-gift-checkout-bg" />
               <div className="gh-portal-gift-checkout-inner">
                 <header className="gh-portal-gift-checkout-header">
                   <h1 className="gh-portal-main-title">{popupTitle}</h1>
@@ -357,16 +370,16 @@ export default class MagicLinkPage extends React.Component {
                 >
                   <GiftCard
                     duration={getGiftDurationLabel(gift)}
-                    tierName={gift.tier?.name}
-                    toName={submittedName || null}
                     fromName={gift.buyer_name || null}
                     siteIcon={siteIcon}
                     siteTitle={siteTitle}
+                    tierName={gift.tier?.name}
+                    toName={submittedName || null}
                   />
 
                   <GiftDetailsToggle
-                    description={tierDescription}
                     benefits={benefits}
+                    description={tierDescription}
                     showDetails={this.state.showDetails}
                     onToggle={() => this.setState((s) => ({ showDetails: !s.showDetails }))}
                   />
@@ -379,13 +392,13 @@ export default class MagicLinkPage extends React.Component {
     );
   }
 
-  render() {
+  override render() {
     const { otcRef, lastPage, pageData } = this.context;
     const showOTCForm = !!otcRef;
-    const isGiftMode = lastPage === 'gift' && !!pageData?.gift;
+    const gift = lastPage === 'gift' ? pageData?.gift : null;
 
-    if (isGiftMode) {
-      return this.renderGiftLayout(showOTCForm);
+    if (gift && 'tier' in gift) {
+      return this.renderGiftLayout(showOTCForm, gift);
     }
 
     return (
