@@ -20,7 +20,11 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
-import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
+import {
+  AUTOMATION_RUN_STEP_PRIORITY_HIGH,
+  AUTOMATION_RUN_STEP_PRIORITY_LOW,
+  SEGMENT_ENTERED_BATCH_SIZE,
+} from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
 import { fetchAutomationPerformanceStats, type TinybirdClient } from './tinybird-automation-stats';
@@ -87,6 +91,195 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     return result;
   };
 
+  const notify = async (
+    event: ReadonlyDeep<
+      | {
+          eventName: 'membership_started';
+          source: 'member' | 'admin' | 'api' | 'import' | 'system';
+          memberId: string;
+          memberStatus: MemberStatus;
+          previousMemberStatus: MemberStatus | null;
+          memberTierIds: string[];
+        }
+      | {
+          eventName: 'paid_subscription_changed';
+          source: 'member' | 'admin' | 'api' | 'import' | 'system';
+          memberId: string;
+          memberStatus: MemberStatus;
+          previousMemberStatus: MemberStatus;
+          memberTierIds: string[];
+          previousMemberTierIds: string[];
+        }
+      | {
+          eventName: 'label_added';
+          labelId: string;
+          memberIds: string[];
+          isBulk: boolean;
+        }
+      | {
+          eventName: 'segment_entered';
+          segmentId: string;
+          memberIds: string[];
+        }
+    >,
+  ): Promise<void> => {
+    const { eventName } = event;
+
+    if (!labs.isSet('automations')) {
+      return;
+    }
+
+    let priority = AUTOMATION_RUN_STEP_PRIORITY_HIGH;
+    let memberIds: readonly string[];
+    let findFirstActionOptions: Parameters<typeof repository.findFirstActionRevisions>[1];
+    switch (eventName) {
+      case 'membership_started': {
+        const { source, memberId, memberStatus, memberTierIds, previousMemberStatus } = event;
+        if (
+          source !== 'member' ||
+          memberStatus === 'comped' ||
+          (memberStatus === 'paid' && previousMemberStatus === 'gift')
+        ) {
+          return;
+        }
+        memberIds = [memberId];
+        findFirstActionOptions = {
+          eventName,
+          memberStatus: memberStatus === 'gift' ? 'paid' : memberStatus,
+          memberTierIds,
+        };
+        break;
+      }
+      case 'paid_subscription_changed': {
+        const { source, memberId, memberStatus, memberTierIds, previousMemberStatus } = event;
+        if (source !== 'member') {
+          return;
+        }
+        if (memberStatus === 'comped') {
+          return;
+        }
+        const hadPaidAccess = previousMemberStatus === 'paid' || previousMemberStatus === 'gift';
+        if (!hadPaidAccess) {
+          return;
+        }
+        const lostTierAccess = event.previousMemberTierIds.some(
+          (id) => !memberTierIds.includes(id),
+        );
+        if (!lostTierAccess) {
+          return;
+        }
+        memberIds = [memberId];
+        findFirstActionOptions = {
+          eventName,
+          memberStatus: memberStatus === 'gift' ? 'paid' : memberStatus,
+          memberTierIds,
+          previousMemberTierIds: event.previousMemberTierIds,
+        };
+        break;
+      }
+      case 'label_added':
+        if (!labs.isSet('automationsLeadMagnets')) {
+          return;
+        }
+        if (event.isBulk) {
+          priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
+        }
+        ({ memberIds } = event);
+        findFirstActionOptions = { eventName, labelId: event.labelId };
+        break;
+      case 'segment_entered':
+        if (!labs.isSet('automationsSegments')) {
+          return;
+        }
+        priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
+        ({ memberIds } = event);
+        findFirstActionOptions = { eventName, segmentId: event.segmentId };
+        break;
+      default: {
+        const _exhaustive: never = eventName;
+        throw new errors.IncorrectUsageError({
+          message: `Unexpected automation event: ${_exhaustive}`,
+        });
+      }
+    }
+
+    if (memberIds.length === 0) {
+      return;
+    }
+
+    const didEnroll = await repository.withTransaction(async (trx) => {
+      const members = await repository.fetchAndLockMembers(trx, memberIds);
+      const firstActions = await repository.findFirstActionRevisions(trx, findFirstActionOptions);
+      const priorEnrollments = await repository.findAutomationMemberEnrollments(
+        trx,
+        firstActions.map((action) => action.automation_id),
+        members.map((member) => member.id),
+      );
+      const hashedEnrollments = new Set(priorEnrollments.map(hashEnrollment));
+
+      const runsToInsert: RunToInsert[] = [];
+      const stepsToInsert: RunStepToInsert[] = [];
+      let skippedCount = 0;
+
+      for (const member of members) {
+        for (const firstAction of firstActions) {
+          const memberId = member.id;
+          const memberEmail = member.email;
+          const automationId = firstAction.automation_id;
+
+          if (
+            hashedEnrollments.has(
+              hashEnrollment({ automation_id: automationId, member_id: memberId }),
+            )
+          ) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const now = new Date();
+
+          const readyAt = getReadyAtForAction(firstAction, now, fakeWaitHoursMultiplier);
+
+          const run = {
+            id: ObjectId().toHexString(),
+            created_at: now,
+            updated_at: now,
+            automation_id: automationId,
+            member_id: memberId,
+            member_email: memberEmail,
+          };
+          runsToInsert.push(run);
+
+          const step = {
+            id: ObjectId().toHexString(),
+            automation_run_id: run.id,
+            automation_action_revision_id: firstAction.automation_action_revision_id,
+            created_at: now,
+            updated_at: now,
+            ready_at: readyAt,
+            priority,
+          };
+          stepsToInsert.push(step);
+        }
+      }
+
+      await repository.insertRuns(trx, runsToInsert);
+      await repository.insertRunSteps(trx, stepsToInsert);
+
+      if (skippedCount > 0) {
+        logging.info(
+          `Skipping ${skippedCount} automation enrollments because the members have already run those automations`,
+        );
+      }
+
+      return runsToInsert.length > 0;
+    });
+
+    if (didEnroll) {
+      requestPoll();
+    }
+  };
+
   const requestPoll = (): void => {
     domainEvents.dispatch(StartAutomationsPollEvent.create());
   };
@@ -140,6 +333,42 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       readyAt: Readonly<Date>,
     ): Promise<void> => {
       await rescheduleStep(step, readyAt, step.step_attempts - 1);
+    },
+
+    enterMembersIntoSegmentAutomations: async (
+      getMemberIdsInSegment: (segmentId: string) => Promise<readonly string[]>,
+    ): Promise<void> => {
+      if (!labs.isSet('automations') || !labs.isSet('automationsSegments')) {
+        return;
+      }
+
+      const segmentIds = await repository.withConnection((connection) =>
+        repository.findActiveTriggerSegmentIds(connection),
+      );
+
+      for (const segmentId of segmentIds) {
+        try {
+          const memberIds = await getMemberIdsInSegment(segmentId);
+          for (let offset = 0; offset < memberIds.length; offset += SEGMENT_ENTERED_BATCH_SIZE) {
+            await notify({
+              eventName: 'segment_entered',
+              segmentId,
+              memberIds: memberIds.slice(offset, offset + SEGMENT_ENTERED_BATCH_SIZE),
+            });
+          }
+        } catch (err) {
+          logging.error(
+            {
+              err,
+              system: {
+                event: 'automations.segment_entered.segment_failed',
+                segment_id: segmentId,
+              },
+            },
+            `[AUTOMATIONS] Failed to enter members of segment ${segmentId} into automations`,
+          );
+        }
+      }
     },
 
     fetchAndLockSteps: async (
@@ -267,194 +496,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       );
     },
 
-    notify: async (
-      event: ReadonlyDeep<
-        | {
-            eventName: 'membership_started';
-            source: 'member' | 'admin' | 'api' | 'import' | 'system';
-            memberId: string;
-            memberStatus: MemberStatus;
-            previousMemberStatus: MemberStatus | null;
-            memberTierIds: string[];
-          }
-        | {
-            eventName: 'paid_subscription_changed';
-            source: 'member' | 'admin' | 'api' | 'import' | 'system';
-            memberId: string;
-            memberStatus: MemberStatus;
-            previousMemberStatus: MemberStatus;
-            memberTierIds: string[];
-            previousMemberTierIds: string[];
-          }
-        | {
-            eventName: 'label_added';
-            labelId: string;
-            memberIds: string[];
-            isBulk: boolean;
-          }
-        | {
-            eventName: 'segment_entered';
-            segmentId: string;
-            memberIds: string[];
-          }
-      >,
-    ): Promise<void> => {
-      const { eventName } = event;
-
-      if (!labs.isSet('automations')) {
-        return;
-      }
-
-      let priority = AUTOMATION_RUN_STEP_PRIORITY_HIGH;
-      let memberIds: readonly string[];
-      let findFirstActionOptions: Parameters<typeof repository.findFirstActionRevisions>[1];
-      switch (eventName) {
-        case 'membership_started': {
-          const { source, memberId, memberStatus, memberTierIds, previousMemberStatus } = event;
-          if (
-            source !== 'member' ||
-            memberStatus === 'comped' ||
-            (memberStatus === 'paid' && previousMemberStatus === 'gift')
-          ) {
-            return;
-          }
-          memberIds = [memberId];
-          findFirstActionOptions = {
-            eventName,
-            memberStatus: memberStatus === 'gift' ? 'paid' : memberStatus,
-            memberTierIds,
-          };
-          break;
-        }
-        case 'paid_subscription_changed': {
-          const { source, memberId, memberStatus, memberTierIds, previousMemberStatus } = event;
-          if (source !== 'member') {
-            return;
-          }
-          if (memberStatus === 'comped') {
-            return;
-          }
-          const hadPaidAccess = previousMemberStatus === 'paid' || previousMemberStatus === 'gift';
-          if (!hadPaidAccess) {
-            return;
-          }
-          const lostTierAccess = event.previousMemberTierIds.some(
-            (id) => !memberTierIds.includes(id),
-          );
-          if (!lostTierAccess) {
-            return;
-          }
-          memberIds = [memberId];
-          findFirstActionOptions = {
-            eventName,
-            memberStatus: memberStatus === 'gift' ? 'paid' : memberStatus,
-            memberTierIds,
-            previousMemberTierIds: event.previousMemberTierIds,
-          };
-          break;
-        }
-        case 'label_added':
-          if (!labs.isSet('automationsLeadMagnets')) {
-            return;
-          }
-          if (event.isBulk) {
-            priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
-          }
-          ({ memberIds } = event);
-          findFirstActionOptions = { eventName, labelId: event.labelId };
-          break;
-        case 'segment_entered':
-          if (!labs.isSet('automationsSegments')) {
-            return;
-          }
-          priority = AUTOMATION_RUN_STEP_PRIORITY_LOW;
-          ({ memberIds } = event);
-          findFirstActionOptions = { eventName, segmentId: event.segmentId };
-          break;
-        default: {
-          const _exhaustive: never = eventName;
-          throw new errors.IncorrectUsageError({
-            message: `Unexpected automation event: ${_exhaustive}`,
-          });
-        }
-      }
-
-      if (memberIds.length === 0) {
-        return;
-      }
-
-      const didEnroll = await repository.withTransaction(async (trx) => {
-        const members = await repository.fetchAndLockMembers(trx, memberIds);
-        const firstActions = await repository.findFirstActionRevisions(trx, findFirstActionOptions);
-        const priorEnrollments = await repository.findAutomationMemberEnrollments(
-          trx,
-          firstActions.map((action) => action.automation_id),
-          members.map((member) => member.id),
-        );
-        const hashedEnrollments = new Set(priorEnrollments.map(hashEnrollment));
-
-        const runsToInsert: RunToInsert[] = [];
-        const stepsToInsert: RunStepToInsert[] = [];
-        let skippedCount = 0;
-
-        for (const member of members) {
-          for (const firstAction of firstActions) {
-            const memberId = member.id;
-            const memberEmail = member.email;
-            const automationId = firstAction.automation_id;
-
-            if (
-              hashedEnrollments.has(
-                hashEnrollment({ automation_id: automationId, member_id: memberId }),
-              )
-            ) {
-              skippedCount += 1;
-              continue;
-            }
-
-            const now = new Date();
-
-            const readyAt = getReadyAtForAction(firstAction, now, fakeWaitHoursMultiplier);
-
-            const run = {
-              id: ObjectId().toHexString(),
-              created_at: now,
-              updated_at: now,
-              automation_id: automationId,
-              member_id: memberId,
-              member_email: memberEmail,
-            };
-            runsToInsert.push(run);
-
-            const step = {
-              id: ObjectId().toHexString(),
-              automation_run_id: run.id,
-              automation_action_revision_id: firstAction.automation_action_revision_id,
-              created_at: now,
-              updated_at: now,
-              ready_at: readyAt,
-              priority,
-            };
-            stepsToInsert.push(step);
-          }
-        }
-
-        await repository.insertRuns(trx, runsToInsert);
-        await repository.insertRunSteps(trx, stepsToInsert);
-
-        if (skippedCount > 0) {
-          logging.info(
-            `Skipping ${skippedCount} automation enrollments because the members have already run those automations`,
-          );
-        }
-
-        return runsToInsert.length > 0;
-      });
-
-      if (didEnroll) {
-        requestPoll();
-      }
-    },
+    notify,
 
     readPerformanceStats: async (automationId: string, options: unknown = {}) => {
       await assertAutomationExists(automationId);

@@ -21,6 +21,7 @@ const { Job } = require('../../../../../core/server/services/jobs-service/job');
 describe('register-job-handlers', function () {
   let jobsService: sinon.SinonStubbedInstance<JobsService>;
   let mediaInliner: sinon.SinonStubbedInstance<ExternalMediaInliner>;
+  let automationService: { enterMembersIntoSegmentAutomations: sinon.SinonStub };
   let memberJobs: { cleanTokens: sinon.SinonStub; cleanExpiredComped: sinon.SinonStub };
   let giftService: { cleanup: sinon.SinonStub; processReminders: sinon.SinonStub };
   let pendingCheckouts: { cleanUp: sinon.SinonStub };
@@ -52,6 +53,7 @@ describe('register-job-handlers', function () {
   beforeEach(function () {
     jobsService = sinon.createStubInstance(JobsService);
     mediaInliner = sinon.createStubInstance(ExternalMediaInliner);
+    automationService = { enterMembersIntoSegmentAutomations: sinon.stub().resolves() };
     memberJobs = {
       cleanTokens: sinon.stub().resolves(0),
       cleanExpiredComped: sinon.stub().resolves(),
@@ -71,6 +73,7 @@ describe('register-job-handlers', function () {
 
     registerJobHandlers({
       gifts: { startFetch: sinon.stub().resolves() },
+      automations: automationService,
       automationAnalytics: { startFetch: sinon.stub().resolves() },
       newsletters: { startFetch: sinon.stub().resolves() },
       jobsService,
@@ -176,6 +179,12 @@ describe('register-job-handlers', function () {
     await cleanExpiredCompedHandler({});
 
     assert.ok(memberJobs.cleanExpiredComped.calledOnce);
+  });
+
+  it('routes the segment entry check to automations', async function () {
+    await handlerFor('automations-segment-entered-check')({});
+
+    sinon.assert.calledOnce(automationService.enterMembersIntoSegmentAutomations);
   });
 
   it('runs external-media-inliner with the injected media inliner', async function () {

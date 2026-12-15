@@ -35,6 +35,9 @@ function createBackgroundHarness(
     {
       '@tryghost/logging': logging,
       './server/services/email-analytics/jobs': emailAnalyticsJobs,
+      './server/services/automations': {
+        automationsService: { scheduleSegmentEnteredChecks: sinon.stub().resolves() },
+      },
       './server/services/themes': themes,
       './server/services/email-service': { service: { resumeInterruptedSends: recovery } },
       './server/services/gifts': { recoverPendingDeliveries: giftRecovery },

@@ -26,6 +26,8 @@ import type EmailService from '../email-service/email-service';
 import SendEmailJob from '../email-service/jobs/send-email-job';
 import CheckSigningKeysJob from '../signing-keys/check-signing-keys-job';
 import type { SigningKeyService } from '../signing-keys/signing-key-service';
+import { AutomationsSegmentEnteredCheckJob } from '../automations/jobs/automations-segment-entered-check-job';
+import type { AutomationsService } from '../automations/service';
 import ClearExpiredAuthRowsJob from '../../auth/better-auth/clear-expired-auth-rows-job';
 
 // Webmention processing fetches external pages and is triggered by
@@ -44,6 +46,7 @@ const EMAIL_QUEUE: JobHandlingOptions = { queue: 'email', concurrency: 2 };
 interface RegisterJobHandlersDependencies {
   jobsService: JobsService;
   gifts: Pick<EmailAnalyticsServiceWrapper, 'startFetch'>;
+  automations: Pick<AutomationsService, 'enterMembersIntoSegmentAutomations'>;
   automationAnalytics: Pick<EmailAnalyticsServiceWrapper, 'startFetch'>;
   newsletters: Pick<EmailAnalyticsServiceWrapper, 'startFetch'>;
   memberJobs: {
@@ -78,6 +81,7 @@ interface RegisterJobHandlersDependencies {
 export default function registerJobHandlers({
   jobsService,
   gifts,
+  automations,
   automationAnalytics,
   newsletters,
   memberJobs,
@@ -178,6 +182,12 @@ export default function registerJobHandlers({
     SendEmailJob,
     async (job) => emailService.handleSendEmailJob(job),
     EMAIL_QUEUE,
+  );
+
+  jobsService.handle(
+    AutomationsSegmentEnteredCheckJob,
+    () => automations.enterMembersIntoSegmentAutomations(),
+    { queue: AutomationsSegmentEnteredCheckJob.type, concurrency: 1 },
   );
 
   jobsService.handle(

@@ -152,6 +152,9 @@ export type AutomationsRepository2<Connection> = {
     memberIds: Iterable<string>,
   ) => Promisable<Array<{ id: string; email: string }>>;
 
+  /** Find segments for active segment-entered automations. */
+  findActiveTriggerSegmentIds: (connection: Connection) => Promisable<string[]>;
+
   /** Find sent automation email recipients by their Mailgun message IDs. */
   findAutomatedEmailRecipientsByMailgunIds: (
     connection: Connection,

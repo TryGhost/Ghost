@@ -2,6 +2,7 @@ import type { SchedulerAdapter } from '@tryghost/adapter-base-scheduling';
 import assert from 'node:assert/strict';
 import { LRUCache } from 'lru-cache';
 import type { InternalKeys } from '../internal-keys';
+import type { JobsService } from '../jobs-service/jobs-service';
 import type { SegmentsService } from '../segments/service';
 import type DomainEvents from '@tryghost/domain-events';
 import { setImmediate as flushEventLoop } from 'node:timers/promises';
@@ -9,7 +10,12 @@ import { oneAtATime, SoonestTimer } from '#support/async';
 import { buildSignedJob } from '../../adapters/scheduling/build-signed-job';
 import { getSchedulerIdempotencyKey } from '../../adapters/scheduling/get-scheduler-idempotency-key';
 import * as automationsApi from './automations-api';
-import { MAX_AUTOMATIONS } from './constants';
+import {
+  MAX_AUTOMATIONS,
+  MAX_CACHED_SCHEDULER_POLL_TIMES,
+  SEGMENT_ENTERED_CHECK_INTERVAL_HOURS,
+} from './constants';
+import { AutomationsSegmentEnteredCheckJob } from './jobs/automations-segment-entered-check-job';
 import { poll } from './poll';
 import { getSchedulerPollTime } from './scheduler-poll-time';
 import logging from '@tryghost/logging';
@@ -19,7 +25,6 @@ import emailAnalyticsJobs from '../email-analytics/jobs';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { welcomeEmailAutomationPoll } from './welcome-email-automation-poll';
 import memberWelcomeEmails from '../member-welcome-emails';
-import { MAX_CACHED_SCHEDULER_POLL_TIMES } from './constants';
 
 type AutomationsServiceOptions = {
   apiUrl: string;
@@ -59,12 +64,14 @@ const recordSuccessfulPoll = (cache: Set<number>, time: number): void => {
 export class AutomationsService {
   #enqueuePollAt: undefined | ((date: Readonly<Date>) => Promise<void>);
   #pollsScheduledAtCache = new Set<number>();
+  #segments?: AutomationsServiceOptions['segments'];
 
   init({
     domainEvents,
     apiUrl,
     schedulerAdapter,
     internalKeys,
+    segments,
     siteUuid,
     isEmailVerificationRequired,
   }: AutomationsServiceOptions): void {
@@ -185,6 +192,23 @@ export class AutomationsService {
     enqueuePollNow();
 
     this.#enqueuePollAt = enqueuePollAt;
+    this.#segments = segments;
+  }
+
+  async scheduleSegmentEnteredChecks(
+    jobsService: Pick<JobsService, 'scheduleRecurring'>,
+  ): Promise<void> {
+    await jobsService.scheduleRecurring(new AutomationsSegmentEnteredCheckJob(), {
+      cron: `0 0 */${SEGMENT_ENTERED_CHECK_INTERVAL_HOURS} * * *`,
+    });
+  }
+
+  async enterMembersIntoSegmentAutomations(): Promise<void> {
+    const segments = this.#segments;
+    assert(segments, 'Automations service must be initialized before checking segments');
+    await automationsApi.enterMembersIntoSegmentAutomations(
+      async (segmentId) => (await segments.members(segmentId)).memberIds,
+    );
   }
 
   /**

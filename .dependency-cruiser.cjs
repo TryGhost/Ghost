@@ -76,6 +76,7 @@ const serviceDependencyAllowlist = [
   '^ghost/core/server/lib/image/image-content\\.ts$', // Image extension and content predicates; no application instances.
   '^ghost/core/server/lib/image/svg-sanitizer\\.ts$', // SVG buffer sanitization; no application instances.
   '^ghost/core/server/services/jobs-service/job\\.ts$', // Job base class, not the running service.
+  '^ghost/core/server/services/automations/jobs/automations-segment-entered-check-job\\.ts$', // Stateless job definition shared by its scheduler and handler registration.
   '^ghost/core/server/lib/after-commit\\.ts$', // Runs a callback after the caller's transaction commits.
   '^ghost/core/server/data/schema/schema\\.ts$', // The table definitions, as static data; no database access or application instances.
   '^ghost/core/server/lib/sortable\\.ts$', // Ordered reads, inserts and reorders for a schema-declared collection, on the caller's connection; no application instances.

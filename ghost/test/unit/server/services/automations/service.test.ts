@@ -11,6 +11,7 @@ import type {
 import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
 import * as automationsApi from '../../../../../core/server/services/automations/automations-api';
 import { LabelAddedToMembersEvent } from '../../../../../core/shared/events/label-added-to-members-event';
+import { AutomationsSegmentEnteredCheckJob } from '../../../../../core/server/services/automations/jobs/automations-segment-entered-check-job';
 import { AutomationsService } from '../../../../../core/server/services/automations/service';
 import { MAX_CACHED_SCHEDULER_POLL_TIMES } from '../../../../../core/server/services/automations/constants';
 import { getSchedulerPollTime } from '../../../../../core/server/services/automations/scheduler-poll-time';
@@ -19,6 +20,7 @@ vi.mock(
   '../../../../../core/server/services/automations/automations-api',
   async (importOriginal) => ({
     ...(await importOriginal<typeof automationsApi>()),
+    enterMembersIntoSegmentAutomations: vi.fn(),
     hasActiveLabelAddedTrigger: vi.fn(),
     notify: vi.fn(),
   }),
@@ -433,6 +435,40 @@ describe('automations service', function () {
         schedulerAdapter.schedule.firstCall.args[0].extra.idempotencyKey,
         schedulerAdapter.schedule.secondCall.args[0].extra.idempotencyKey,
       );
+    });
+  });
+
+  describe('scheduleSegmentEnteredChecks', function () {
+    it('schedules segment entry checks every six hours', async function () {
+      const scheduleRecurring = sinon.stub().resolves();
+
+      await automations.scheduleSegmentEnteredChecks({ scheduleRecurring });
+
+      sinon.assert.calledOnceWithExactly(
+        scheduleRecurring,
+        sinon.match.instanceOf(AutomationsSegmentEnteredCheckJob),
+        {
+          cron: '0 0 */6 * * *',
+        },
+      );
+    });
+  });
+
+  describe('enterMembersIntoSegmentAutomations', function () {
+    it('enrolls members into segment automations', async function () {
+      const segmentId = 'segment-1';
+      const memberIds = ['member-1', 'member-2'];
+      const members = sinon.stub().resolves({ memberIds });
+      automations.init({ ...initOptions, segments: { ...initOptions.segments, members } });
+      const enroll = vi.mocked(automationsApi.enterMembersIntoSegmentAutomations);
+      enroll.mockImplementation(async (getMemberIdsInSegment) => {
+        assert.deepEqual(await getMemberIdsInSegment(segmentId), memberIds);
+      });
+
+      await automations.enterMembersIntoSegmentAutomations();
+
+      expect(enroll).toHaveBeenCalledOnce();
+      sinon.assert.calledOnceWithExactly(members, segmentId);
     });
   });
 

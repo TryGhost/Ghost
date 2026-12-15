@@ -435,6 +435,9 @@ function throwValidationError(message: string, property?: string): never {
 
 export const requestPoll = automationsApi2.requestPoll.bind(automationsApi2);
 
+export const enterMembersIntoSegmentAutomations =
+  automationsApi2.enterMembersIntoSegmentAutomations.bind(automationsApi2);
+
 export const notify = automationsApi2.notify.bind(automationsApi2);
 
 export const fetchAndLockSteps = automationsApi2.fetchAndLockSteps.bind(automationsApi2);

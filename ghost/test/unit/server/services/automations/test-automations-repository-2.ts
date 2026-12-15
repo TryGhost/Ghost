@@ -25,6 +25,7 @@ export const createTestAutomationsRepository2 = (
       'clearLabelReferences',
       'deleteTriggerRules',
       'fetchAndLockMembers',
+      'findActiveTriggerSegmentIds',
       'findAutomatedEmailRecipientsByMailgunIds',
       'findAutomationMemberEnrollments',
       'findEmailRecipientForClick',
