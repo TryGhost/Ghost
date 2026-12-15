@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isValidAppId } from '../manifest/id.ts';
+import { URL_MAX_LENGTH } from '../manifest/limits.ts';
 import { ARGUMENT_MESSAGES } from './rules.ts';
 
 // Ghost's IDs are ObjectIds in lowercase hex, so no other value can match anything.
@@ -25,6 +27,12 @@ export const PlaceSchema = z.union(
     z.strictObject({ page: z.strictObject({ id: objectId }) }),
     z.strictObject({ member: z.strictObject({ id: objectId }) }),
     z.strictObject({ apps: z.literal(true) }),
+    z.strictObject({ app: z.strictObject({ id: z.custom<string>(isValidAppId) }) }),
+    z.strictObject({
+      install: z.strictObject({
+        manifest_url: z.url({ protocol: /^https?$/ }).max(URL_MAX_LENGTH),
+      }),
+    }),
   ],
   ARGUMENT_MESSAGES.place,
 );

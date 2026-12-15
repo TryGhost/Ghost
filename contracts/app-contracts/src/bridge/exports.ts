@@ -1,6 +1,14 @@
 import type { FetchRequest } from './fetch.ts';
 import type { OverlayOptions } from './overlay.ts';
-import type { FetchResponse, Layout, PathMove, Place, StartContext, Theme } from './rules.ts';
+import type {
+  FetchResponse,
+  InstalledApp,
+  Layout,
+  PathMove,
+  Place,
+  StartContext,
+  Theme,
+} from './rules.ts';
 
 /**
  * The calls each side of the channel exposes to the other. Every call returns a promise,
@@ -39,6 +47,8 @@ export interface HostExports {
   pathChanged(path: string, move: PathMove): Promise<string>;
   /** Sends the publisher to a named place in Admin. */
   open(place: Place): Promise<void>;
+  /** Reads the installed app IDs and statuses with app:list_installed. */
+  listInstalledApps(): Promise<readonly InstalledApp[]>;
   /**
    * Shows the overlay frame over Admin with this tint, or changes the tint of the one shown.
    * Refused as `rejected` unless the app is started.

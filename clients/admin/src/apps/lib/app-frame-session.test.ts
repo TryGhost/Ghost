@@ -136,6 +136,7 @@ describe('createAppFrameSession', () => {
       surfaceOrigin: ORIGIN,
       context: () => admin.context,
       fetchAdminApi,
+      listInstalledApps: () => Promise.resolve([]),
       navigate,
       open,
     });

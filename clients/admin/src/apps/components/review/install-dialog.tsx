@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { isOutdatedReviewCode } from '@tryghost/app-contracts';
-import { useNavigate } from '@tryghost/admin-x-framework';
+import { useLocation, useNavigate } from '@tryghost/admin-x-framework';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import { AlreadyInstalled } from './already-installed';
 import { Failed } from './failed';
@@ -36,7 +36,8 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
   // Kept while shown, so Try again confirms the same review.
   const [confirmFailure, setConfirmFailure] = useState<InstallFailure>();
 
-  const close = () => navigate('/apps', { replace: true });
+  const state = useLocation().state as { fromApp?: boolean } | null;
+  const close = () => (state?.fromApp ? navigate(-1) : navigate('/apps', { replace: true }));
   const open = (installationId: string) => navigate(appRoute(installationId), { replace: true });
 
   const confirmReviewed = async (reviewed: AppInstallationPreview) => {

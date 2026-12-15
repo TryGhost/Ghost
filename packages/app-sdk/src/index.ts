@@ -18,6 +18,7 @@ export type {
   GhostFetchInit,
   GhostOverlay,
   GhostPath,
+  InstalledApp,
   JsonBody,
   OverlayHold,
   OverlayTint,

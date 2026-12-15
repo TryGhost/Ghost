@@ -1,4 +1,5 @@
 import {
+  type HostExports,
   type Layout,
   type OverlayTint,
   type Place,
@@ -53,6 +54,7 @@ export interface AppFrameSessionOptions {
    */
   context: () => StartContext;
   fetchAdminApi: AdminApiFetch;
+  listInstalledApps: HostExports['listInstalledApps'];
   /**
    * Called when the app moves to one of its routes that Admin isn't on yet. Admin navigates there,
    * adding a history entry or replacing its current one, and returns whether it did. It doesn't
@@ -270,6 +272,7 @@ export function createAppFrameSession(options: AppFrameSessionOptions): AppFrame
       },
       fetchAdminApi: options.fetchAdminApi,
       handlers: {
+        listInstalledApps: options.listInstalledApps,
         titleChanged: (title) => update({ title }),
         pathChanged: (next, move) => {
           if (behind) {

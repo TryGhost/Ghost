@@ -204,6 +204,7 @@ describe('the package', () => {
         'GhostFetchInit',
         'GhostOverlay',
         'GhostPath',
+        'InstalledApp',
         'JsonBody',
         'OverlayHold',
         'OverlayTint',

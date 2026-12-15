@@ -32,6 +32,17 @@ describe('a place', () => {
     }
   });
 
+  it('requires an app ID or a web manifest URL with no extra options', () => {
+    for (const place of [
+      { app: { id: '../settings' } },
+      { app: { id: 'com.example.test', url: '/apps' } },
+      { install: { manifest_url: 'javascript:alert(1)' } },
+      { install: { manifest_url: 'https://example.com/app', approve: true } },
+    ]) {
+      expect(PlaceSchema.safeParse(place).success).toBe(false);
+    }
+  });
+
   it('refuses an object naming more than one place', () => {
     expect(PlaceSchema.safeParse({ post: { id: ID }, apps: true }).success).toBe(false);
     expect(PlaceSchema.safeParse({ post: { id: ID }, page: { id: ID } }).success).toBe(false);

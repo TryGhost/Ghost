@@ -636,6 +636,36 @@ describe('path', () => {
 });
 
 describe('open', () => {
+  it('refuses newer places and discovery on an older Admin without sending them', async () => {
+    const { ghost, host } = await started({ open: vi.fn() });
+    await expect(ghost.open({ app: { id: 'org.ghost.logbook' } })).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    await expect(
+      ghost.open({ install: { manifest_url: 'https://example.org/app' } }),
+    ).rejects.toMatchObject({
+      code: 'unsupported',
+    });
+    await expect(ghost.listInstalledApps()).rejects.toMatchObject({ code: 'unsupported' });
+    expect(host.open).not.toHaveBeenCalled();
+  });
+
+  it('reads installed apps and asks Admin to open one by its manifest ID', async () => {
+    const host = hostExports();
+    const apps = [{ app_id: 'org.ghost.logbook', status: 'active' }] as const;
+    host.listInstalledApps.mockResolvedValue(apps);
+    frame();
+    admin = new FakeAdmin(host, ['open.app']);
+    const connecting = sdk.connect();
+    admin.connect();
+    await admin.start(startContext());
+    const ghost = await connecting;
+    const installed = await ghost.listInstalledApps();
+    expect(installed).toEqual(apps);
+    await ghost.open({ app: { id: installed[0]!.app_id } });
+    expect(host.open).toHaveBeenCalledWith({ app: { id: 'org.ghost.logbook' } });
+  });
+
   it('asks Admin to open a place', async () => {
     const { ghost, host } = await started();
     await ghost.open({ post: { id: POST_ID } });
@@ -661,6 +691,7 @@ describe('the Ghost object an app gets', () => {
     expect(Object.keys(ghost).sort()).toEqual([
       'connected',
       'fetch',
+      'listInstalledApps',
       'onPathChange',
       'onSessionEnd',
       'onThemeChange',

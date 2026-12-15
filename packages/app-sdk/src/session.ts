@@ -1,6 +1,7 @@
 import { ThreadMessagePort } from '@quilted/threads';
 import {
   ARGUMENT_MESSAGES,
+  PLACE_FEATURE_NAMES,
   encodeBridgeError,
   type AppErrorCode,
   isContainedPath,
@@ -353,6 +354,7 @@ export class Channel {
         this.#onSessionEnd(callback),
       fetch: (path: string, init?: GhostFetchInit): Promise<Response> => this.#fetch(path, init),
       open: (place: Place): Promise<void> => this.#open(place),
+      listInstalledApps: () => this.#call('listInstalledApps'),
       // Only the members `GhostOverlay` declares reach the app.
       overlay: Object.freeze<GhostOverlay>({
         container: () => this.#overlay.container(),
@@ -397,6 +399,15 @@ export class Channel {
     if (!isRecord(place)) {
       throw invalidArgument(ARGUMENT_MESSAGES.place);
     }
-    await this.#call('open', cloneArgument(place, ARGUMENT_MESSAGES.place));
+    if (this.#ended) {
+      throw this.#ended;
+    }
+    const argument = cloneArgument(place, ARGUMENT_MESSAGES.place);
+    for (const [name, feature] of Object.entries(PLACE_FEATURE_NAMES)) {
+      if (Object.hasOwn(argument, name) && !this.#hostExports.has(feature)) {
+        throw unsupported(`open({ ${name} })`);
+      }
+    }
+    await this.#call('open', argument);
   }
 }

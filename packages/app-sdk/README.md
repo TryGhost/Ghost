@@ -67,6 +67,29 @@ Including a post's tags, authors, tiers or newsletter needs no scope. Each is
 returned with its `id`, `name` and `slug`. The rest of its fields are returned
 only when your app has the `read` scope for that resource, such as `tag:read`.
 
+## Opening another app
+
+```ts
+await ghost.open({ app: { id: 'org.ghost.logbook' } });
+```
+
+You can link to an app by its manifest ID without asking for permissions.
+Admin opens it or tells the publisher it isn't installed. The call doesn't
+tell you which happened.
+
+Ask for `app:list_installed` to call `await ghost.listInstalledApps()`.
+It returns the site's installed apps as `{ app_id, status }` entries. Status
+is `active` or `suspended`. Opening a suspended app lets Admin check for changes.
+
+With `app:request_install`, you can open Admin's install review in the same tab.
+Only the publisher can approve an installation.
+
+```ts
+await ghost.open({ install: { manifest_url: 'https://logbook.ghostapps.io/ghost-app.json' } });
+```
+
+These calls reject with `unsupported` on older versions of Admin.
+
 ## Signing the manifest
 
 Use the Vite plugin (`@tryghost/app-sdk/vite`) to sign your app's manifest

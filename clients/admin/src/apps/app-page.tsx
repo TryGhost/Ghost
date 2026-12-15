@@ -58,6 +58,7 @@ import {
 } from './lib/app-path';
 import { createAdminApiFetch } from './lib/bridge-fetch';
 import { useAppTokenRenewal } from './lib/use-app-token-renewal';
+import { BridgeError, sessionEnded } from './lib/bridge-error';
 import { placeRoute } from './lib/bridge-places';
 import { supportLink } from './lib/developer';
 import { APP_FRAME_ALLOW, APP_FRAME_SANDBOX, isGhostHost } from './lib/frame';
@@ -276,6 +277,10 @@ const AppFrame: React.FC<{
   const { installation } = session;
   // What the page shows around the app. The frame stays pinned to the session's installation.
   const shown = useSessionEnd(session, onEnded);
+  const { refetch: readInstallations } = useBrowseAppInstallations({
+    enabled: false,
+    defaultErrorHandler: false,
+  });
   // Owned by this session, like the frame's session below, and renewed in place, so a new token
   // never reloads the frame.
   const [tokenHolder] = useState(() =>
@@ -351,12 +356,34 @@ const AppFrame: React.FC<{
         ghostVersion,
         token: tokenHolder,
       }),
+      listInstalledApps: async () => {
+        const result = await readInstallations({ cancelRefetch: false });
+        if (!result.isSuccess) {
+          throw new BridgeError('network_error', 'Couldn’t load installed apps');
+        }
+        const installations = result.data.app_installations;
+        // A grant can change in another tab. Check the caller in the same fresh read before
+        // returning any data, even if this session hasn't heard about the change yet.
+        const caller = installations.find((item) => item.id === id);
+        if (
+          caller?.status !== 'active' ||
+          caller.session_revision !== installation.session_revision
+        ) {
+          throw sessionEnded();
+        }
+        return installations.flatMap(({ app_id: appId, status }) =>
+          status === 'uninstalled' ? [] : [{ app_id: appId, status }],
+        );
+      },
       navigate: (next, { replace, move: appMove }) =>
         navigateForApp(appPathRoute(id, next, entryPath), { replace, state: { appMove } }),
       // Wherever the app opens, Admin records the way back to it. The app can't set this.
       open: (place, appPath) =>
         navigateForApp(placeRoute(place), {
-          state: editorReturnState(appPathRoute(id, appPath, entryPath)),
+          state:
+            'app' in place || 'install' in place
+              ? { fromApp: true }
+              : editorReturnState(appPathRoute(id, appPath, entryPath)),
         }),
     }),
   );

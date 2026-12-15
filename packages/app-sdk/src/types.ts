@@ -1,5 +1,6 @@
 import type {
   AppPermissionKey,
+  InstalledApp,
   OverlayTint,
   Place,
   StartContext,
@@ -8,7 +9,7 @@ import type {
 
 import type { GhostAppError } from './errors.ts';
 
-export type { AppPermissionKey, OverlayTint, Place, StartContext, Theme };
+export type { AppPermissionKey, InstalledApp, OverlayTint, Place, StartContext, Theme };
 
 // The context is read-only: the SDK hands out frozen copies, so no part of a page can change
 // what every other part reads.
@@ -148,6 +149,8 @@ export interface Ghost {
   fetch(path: string, init?: GhostFetchInit): Promise<Response>;
   /** Sends the person using the app to a place in Admin, such as `{ post: { id } }`. */
   open(place: Place): Promise<void>;
+  /** Lists installed apps by manifest ID and status. Requires `app:list_installed`. */
+  listInstalledApps(): Promise<readonly InstalledApp[]>;
   /** Where dialogs and sheets render to cover all of Admin. Pass it to `ShadeApp`. */
   readonly overlay: GhostOverlay;
 }

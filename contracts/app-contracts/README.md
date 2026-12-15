@@ -325,7 +325,7 @@ is the surface's, and answers with a `ghost-app:connect` carrying the port and
 the names of the calls it exports. The ID lets Admin tell whether a hello comes
 from a document it already connected or from a new document. Over the port,
 each side exposes named calls: `HostExports` are what an app may call on Admin
-(`fetch`, `titleChanged`, `pathChanged`, `open`, `overlayShown`,
+(`fetch`, `titleChanged`, `pathChanged`, `open`, `listInstalledApps`, `overlayShown`,
 `overlayHidden`), and `AppExports` what Admin calls on the app (`start`,
 `themeChanged`, `pathChanged`, `layoutChanged`, `overlayDismissed`).
 
@@ -333,6 +333,11 @@ The frame is untrusted, so Admin parses every argument with the schemas here
 (`FetchRequestSchema`, `AppPathSchema`, `TitleSchema`, `PlaceSchema`, …) before
 acting. Nothing is versioned: Admin only adds calls and optional fields, and the
 SDK rejects a call the connect doesn't list as `unsupported`, without sending it.
+
+Admin advertises `open.app` and `open.install` separately. An app can link to another
+by its manifest ID. Admin looks it up after leaving the calling page. Opening a
+publisher's install review needs `app:request_install`. Reading the installed app IDs
+and statuses needs `app:list_installed`. Neither scope grants Admin API routes.
 
 The bridge's rules that have no dependencies live in `src/bridge/rules.ts`, and
 the root entry point exports them as well:

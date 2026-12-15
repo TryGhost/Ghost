@@ -1770,6 +1770,101 @@ describe('Managing apps', () => {
       await expect(appsScreen.rows()).toHaveCount(1);
     });
 
+    it('requires separate approval for an install review and for discovery, even without the SDK', async () => {
+      await fakeAppPage(installation(), { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      expect(
+        refusal(await callHostRaw(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
+      ).toMatch(/blocked: .*app:request_install/);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(
+        /blocked: .*app:list_installed/,
+      );
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
+    it('opens the native review with the whole URL and leaves approval to the publisher', async () => {
+      const url = 'https://other.example.com/ghost-app.json?channel=test&version=2';
+      await fakeAppPage(installation({ manifest: manifest({ scopes: ['app:request_install'] }) }));
+      const preview = fakeAdminEndpoint('POST', '/apps/installations/preview/', () => ({
+        app_installation_previews: [
+          {
+            manifest_url: url,
+            manifest: manifest({ id: 'com.example.other', name: 'Another app', manifest_url: url }),
+            digest: 'digest',
+            icon_data_url: null,
+            trusted_origins: [],
+            installation: null,
+          },
+        ],
+      }));
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      void callAppFrame(APP_ORIGIN, 'open', { install: { manifest_url: url } }).catch(() => {});
+
+      await expect.element(appsScreen.installDialog()).toMatchTextContent('Another app');
+      expect(preview.requests[0].body).toEqual({
+        app_installation_previews: [{ manifest_url: url }],
+      });
+      await appsScreen.installDialog().getByRole('button', { name: 'Cancel' }).click();
+      await expect.poll(currentRoute).toBe(APP_ROUTE);
+      await expect.element(appsScreen.frame()).toBeVisible();
+    });
+
+    it('lists only current IDs and statuses and checks the caller’s grant on every read', async () => {
+      const caller = installation({ manifest: manifest({ scopes: ['app:list_installed'] }) });
+      const installed = fakeInstallations([caller]);
+      await fakeAppPage(caller, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
+        { app_id: caller.app_id, status: 'active' },
+      ]);
+      installed.set([
+        caller,
+        installation({ id: 'another', app_id: 'org.ghost.logbook', status: 'suspended' }),
+      ]);
+      expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([
+        { app_id: caller.app_id, status: 'active' },
+        { app_id: 'org.ghost.logbook', status: 'suspended' },
+      ]);
+      installed.set([{ ...caller, session_revision: 1 }]);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(
+        /^session_ended:/,
+      );
+    });
+
+    it('opens a suspended app by ID without discovery permission and rechecks its session', async () => {
+      const target = installation({
+        id: 'installation-2',
+        app_id: 'org.ghost.logbook',
+        status: 'suspended',
+      });
+      fakeInstallations([installation(), target]);
+      await fakeAppPage(installation());
+      const session = fakeSessionStart(target.id, target);
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      void callAppFrame(APP_ORIGIN, 'open', { app: { id: target.app_id } }).catch(() => {});
+
+      await expect.poll(currentRoute).toBe('/apps/installation-2');
+      await expect.poll(() => session.requests.length).toBe(1);
+    });
+
+    it('lets the publisher ignore a missing app and return to the calling page', async () => {
+      await fakeAppPage(installation());
+      const route = APP_ROUTE + '/episodes/12';
+      await renderAdminApp(route, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+      void callAppFrame(APP_ORIGIN, 'open', { app: { id: 'org.ghost.missing' } }).catch(() => {});
+
+      await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+      await page.getByRole('button', { name: 'Ignore' }).click();
+      await expect.poll(currentRoute).toBe(route);
+      await expect.element(appsScreen.frame()).toBeVisible();
+    });
+
     it('opens nothing that isn’t a place Admin offers', async () => {
       await fakeAppPage(installation(), { kind: 'raw' });
       await renderAdminApp(APP_ROUTE, { labs });

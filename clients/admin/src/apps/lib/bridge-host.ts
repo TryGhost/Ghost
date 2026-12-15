@@ -9,6 +9,7 @@ import {
   type Layout,
   type OverlayOptions,
   OverlayOptionsSchema,
+  PLACE_FEATURE_NAMES,
   type PathMove,
   PathMoveSchema,
   type Place,
@@ -32,6 +33,7 @@ export interface AppFrameHandlers {
   pathChanged(path: string, move: PathMove): string;
   /** Takes the publisher to `place`, and returns whether Admin navigated there. */
   open(place: Place): boolean;
+  listInstalledApps: HostExports['listInstalledApps'];
   /** Shows the overlay frame and Admin's tint, or changes the tint, and returns whether it did. */
   overlayShown(options: OverlayOptions): boolean;
   /** Hides the overlay frame and Admin's tint. */
@@ -151,7 +153,7 @@ export function bindAppFrame({
   ready.catch(() => {});
 
   /** The calls Admin offers one channel's page. Each call is refused once the channel ends. */
-  const exportsFor = (ended: AbortSignal): HostExports => {
+  const exportsFor = (ended: AbortSignal, scopes: StartContext['scopes']): HostExports => {
     const refused = new Promise<never>((_, reject) => {
       ended.addEventListener('abort', () => reject(sessionEnded()), { once: true });
     });
@@ -190,9 +192,19 @@ export function bindAppFrame({
         ),
       ),
       open: guarded((place: unknown) => {
-        if (!handlers.open(parseFromFrame(PlaceSchema, place))) {
+        const destination = parseFromFrame(PlaceSchema, place);
+        if ('install' in destination && !scopes.includes('app:request_install')) {
+          throw new BridgeError('blocked', 'Install review requires app:request_install');
+        }
+        if (!handlers.open(destination)) {
           throw new BridgeError('rejected', 'The publisher is on their way elsewhere in Admin');
         }
+      }),
+      listInstalledApps: guarded(() => {
+        if (!scopes.includes('app:list_installed')) {
+          throw new BridgeError('blocked', 'Listing apps requires app:list_installed');
+        }
+        return handlers.listInstalledApps();
       }),
       overlayShown: guarded((options: unknown) => {
         if (!handlers.overlayShown(parseFromFrame(OverlayOptionsSchema, options))) {
@@ -262,7 +274,8 @@ export function bindAppFrame({
 
     const channel = new MessageChannel();
     const ended = new AbortController();
-    const exports = exportsFor(ended.signal);
+    const start = context();
+    const exports = exportsFor(ended.signal, start.scopes);
     const connection: Connection = {
       thread: new ThreadMessagePort<AppExports, HostExports>(channel.port1, { exports }),
       port: channel.port1,
@@ -273,10 +286,13 @@ export function bindAppFrame({
     current = connection;
     // A port listened to with addEventListener receives nothing until it is started.
     connection.port.start();
-    const connect: ConnectMessage = { type: CONNECT_MESSAGE_TYPE, exports: Object.keys(exports) };
+    const connect: ConnectMessage = {
+      type: CONNECT_MESSAGE_TYPE,
+      exports: [...Object.keys(exports), ...Object.values(PLACE_FEATURE_NAMES)],
+    };
     frame.contentWindow.postMessage(connect, surfaceOrigin, [channel.port2]);
 
-    connection.thread.imports.start(context()).then(
+    connection.thread.imports.start(start).then(
       () => {
         if (disposed || reloaded || connection !== current) {
           return;
