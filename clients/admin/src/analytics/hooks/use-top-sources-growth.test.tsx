@@ -71,16 +71,24 @@ describe('useTopSourcesGrowth', () => {
     mockSuccess(mockUseTopSourcesGrowthAPI, { stats: [] });
   });
 
-  it.each([false, true])(
-    'keeps previous data only when admin7Mobile is enabled (%s)',
-    (enabled) => {
-      mockUseFeatureFlag.mockReturnValue(enabled);
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ])(
+    'keeps previous data while sorting in the sources sheet (mobile %s, Admin 7 %s)',
+    (mobile, admin7Design) => {
+      mockUseFeatureFlag.mockImplementation((flag) =>
+        flag === 'admin7Mobile' ? mobile : admin7Design,
+      );
 
       renderHook(() => useTopSourcesGrowth(30));
 
-      expect(mockUseFeatureFlag).toHaveBeenCalledWith('admin7Mobile');
       expect(mockUseTopSourcesGrowthAPI).toHaveBeenCalledWith(
-        expect.objectContaining({ placeholderData: enabled ? keepPreviousData : undefined }),
+        expect.objectContaining({
+          placeholderData: mobile || admin7Design ? keepPreviousData : undefined,
+        }),
       );
     },
   );
@@ -219,7 +227,7 @@ describe('useTopSourcesGrowth', () => {
   });
 
   it('handles various limit values', () => {
-    const limitValues = [10, 25, 50, 100];
+    const limitValues = [10, 25, 50, 100, 'all'] as const;
 
     limitValues.forEach((limit) => {
       renderHook(() => useTopSourcesGrowth(30, 'signups desc', limit));

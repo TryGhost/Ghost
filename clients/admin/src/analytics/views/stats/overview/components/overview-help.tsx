@@ -89,7 +89,7 @@ function GuideBanner({ guide, className, children }: GuideBannerProps) {
 
 export function OverviewHelp() {
   return (
-    <Grid className="@[800px]/overview:grid-cols-2 @[800px]/overview:gap-8" gap="lg">
+    <Grid className="@[800px]/stats:grid-cols-2 @[800px]/stats:gap-8" gap="lg">
       <GuideBanner
         className="bg-event-email-surface/65 text-event-email-icon hover:bg-event-email-surface"
         guide={analyticsGuide}

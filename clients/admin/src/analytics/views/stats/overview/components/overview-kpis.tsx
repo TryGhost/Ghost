@@ -263,7 +263,7 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
     cols = 'lg:grid-cols-1';
   }
   const containerClass = admin7Design
-    ? '@[720px]/overview:grid-flow-col @[720px]/overview:auto-cols-fr @[720px]/overview:grid-cols-none'
+    ? '@[720px]/stats:grid-flow-col @[720px]/stats:auto-cols-fr @[720px]/stats:grid-cols-none'
     : `flex flex-col lg:grid ${cols} analytics-phone:gap-4`;
 
   return (

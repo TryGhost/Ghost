@@ -1,18 +1,4 @@
-import {
-  BarChartLoadingIndicator,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Tabs,
-  TabsList,
-} from '@tryghost/shade/components';
-import {
-  GhAreaChart,
-  KpiDropdownButton,
-  KpiTabTrigger,
-  KpiTabValue,
-} from '@tryghost/shade/patterns';
+import { StatsKpiTabs, StatsAreaChart } from '@/analytics/views/stats/components/stats-kpi-tabs';
 import { KPI_METRICS } from '@/analytics/views/stats/web/web-kpi-metrics';
 import { formatDuration, formatNumber, formatPercentage, getYRange } from '@tryghost/shade/utils';
 import { getEffectiveChartRange, sanitizeChartData } from '@/shared/analytics/chart-helpers';
@@ -24,12 +10,13 @@ export interface KpiDataItem {
 }
 
 interface WebKPIsProps {
+  admin7Design: boolean;
   data: KpiDataItem[] | null;
   range: number;
   isLoading: boolean;
 }
 
-const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
+const WebKPIs: React.FC<WebKPIsProps> = ({ admin7Design, data, range, isLoading }) => {
   const [currentTab, setCurrentTab] = useState('visits');
   const currentMetric = KPI_METRICS[currentTab];
 
@@ -93,58 +80,35 @@ const WebKPIs: React.FC<WebKPIsProps> = ({ data, range, isLoading }) => {
 
   const kpiValues = getKpiValues();
 
-  if (isLoading) {
-    return (
-      <div className="-mb-6 flex h-[calc(16vw+132px)] w-full items-start justify-center">
-        <BarChartLoadingIndicator />
-      </div>
-    );
-  }
+  const visitorColor = admin7Design ? 'var(--chart-green)' : KPI_METRICS.visits.color;
 
   return (
-    <Tabs data-testid="web-graph" defaultValue="visits" variant="kpis">
-      <TabsList className="-mx-6 hidden grid-cols-2 md:visible! md:grid!">
-        <KpiTabTrigger value="visits" onClick={() => setCurrentTab('visits')}>
-          <KpiTabValue color="var(--chart-blue)" label="Unique visitors" value={kpiValues.visits} />
-        </KpiTabTrigger>
-        <KpiTabTrigger value="views" onClick={() => setCurrentTab('views')}>
-          <KpiTabValue color="var(--chart-teal)" label="Total views" value={kpiValues.views} />
-        </KpiTabTrigger>
-      </TabsList>
-      <DropdownMenu>
-        <DropdownMenuTrigger className="md:hidden" asChild>
-          <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
-            {currentTab === 'visits' && (
-              <KpiTabValue
-                color="var(--chart-blue)"
-                label="Unique visitors"
-                value={kpiValues.visits}
-              />
-            )}
-            {currentTab === 'views' && (
-              <KpiTabValue color="var(--chart-teal)" label="Total views" value={kpiValues.views} />
-            )}
-          </KpiDropdownButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={() => setCurrentTab('visits')}>
-            Unique visitors
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setCurrentTab('views')}>Total views</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <div className="my-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
-        <GhAreaChart
-          className="-mb-3 h-[16vw] max-h-[320px] min-h-[180px] w-full analytics-phone:compact-chart-gutter"
-          color={currentMetric.color}
-          data={chartData}
-          id="mrr"
-          range={chartRange}
-          showHours={true}
-          yAxisRange={[0, getYRange(chartData).max]}
-        />
-      </div>
-    </Tabs>
+    <StatsKpiTabs
+      activeTab={currentTab}
+      admin7Design={admin7Design}
+      isLoading={isLoading}
+      metrics={[
+        { id: 'visits', label: 'Unique visitors', value: kpiValues.visits, color: visitorColor },
+        {
+          id: 'views',
+          label: 'Total views',
+          value: kpiValues.views,
+          color: KPI_METRICS.views.color,
+        },
+      ]}
+      testId="web-graph"
+      onTabChange={setCurrentTab}
+    >
+      <StatsAreaChart
+        admin7Design={admin7Design}
+        color={currentTab === 'visits' ? visitorColor : currentMetric.color}
+        data={chartData}
+        id={currentTab}
+        range={chartRange}
+        showHours={true}
+        yAxisRange={[0, getYRange(chartData).max]}
+      />
+    </StatsKpiTabs>
   );
 };
 

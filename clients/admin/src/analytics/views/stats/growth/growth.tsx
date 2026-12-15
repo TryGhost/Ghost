@@ -1,18 +1,17 @@
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
 import GrowthKPIs from './components/growth-kpis';
 import GrowthSources from './components/growth-sources';
-import { GrowthSortControl } from './components/growth-table';
 import {
-  GrowthMetricCell,
-  compactGrowthRow,
-  compactGrowthTable,
-} from '@/shared/analytics/growth-table';
-import { Inline, Stack } from '@tryghost/shade/primitives';
+  GrowthRow,
+  GrowthSortControl,
+  GrowthTable,
+  type GrowthSortOrder,
+} from './components/growth-table';
+import { Grid, Inline, Stack } from '@tryghost/shade/primitives';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import NewSubscribersCadence from './components/new-subscribers-cadence';
 import PaidMembersChangeChart from './components/paid-subscription-change-chart';
 import React, { useEffect, useMemo, useState } from 'react';
-import SortButton from '@/analytics/views/stats/components/sort-button';
 import StatsHeader from '@/analytics/views/stats/layout/stats-header';
 import StatsLayout from '@/analytics/views/stats/layout/stats-layout';
 import StatsView from '@/analytics/views/stats/layout/stats-view';
@@ -23,13 +22,15 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
   EmptyIndicator,
   Skeleton,
-  Table,
   TableBody,
   TableCell,
-  TableHead,
-  TableHeader,
   TableRow,
   Tabs,
   TabsList,
@@ -42,9 +43,9 @@ import {
   getContentTitle,
   getGrowthContentDescription,
 } from '@/analytics/utils/content-helpers';
-import { LucideIcon, cn, formatDisplayDate, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn, formatDisplayDate } from '@tryghost/shade/utils';
 import { getClickHandler } from '@/analytics/utils/url-helpers';
-import { centsToDollars, getPeriodText } from '@/shared/analytics/chart-helpers';
+import { getPeriodText } from '@/shared/analytics/chart-helpers';
 import { getSiteTimezone } from '@tryghost/admin-x-framework/utils/get-site-timezone';
 import {
   useMembersTrackSources,
@@ -75,17 +76,22 @@ interface UnifiedGrowthContentData {
 }
 
 type TopPostsOrder = 'free_members desc' | 'paid_members desc' | 'mrr desc';
-type SourcesOrder = 'free_members desc' | 'paid_members desc' | 'mrr desc' | 'source desc';
-type UnifiedSortOrder = TopPostsOrder | SourcesOrder;
+const contentOptions = [
+  { value: CONTENT_TYPES.POSTS_AND_PAGES, label: 'Posts & pages', column: 'Post or page' },
+  { value: CONTENT_TYPES.POSTS, label: 'Posts', column: 'Post' },
+  { value: CONTENT_TYPES.PAGES, label: 'Pages', column: 'Page' },
+  { value: CONTENT_TYPES.SOURCES, label: 'Sources', column: 'Source' },
+];
 
 const Growth: React.FC = () => {
   const { range } = useAnalytics();
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile');
   const { site, settings } = useAnalyticsData();
 
   const siteTimezone = getSiteTimezone(settings);
   const navigate = useNavigate();
-  const [sortBy, setSortBy] = useState<UnifiedSortOrder>('free_members desc');
+  const [sortBy, setSortBy] = useState<GrowthSortOrder>('free_members desc');
   const [selectedContentType, setSelectedContentType] = useState<ContentType>(
     CONTENT_TYPES.POSTS_AND_PAGES,
   );
@@ -141,7 +147,7 @@ const Growth: React.FC = () => {
           return acc;
         }
         if (!acc.has(key)) {
-          acc.set(key, item);
+          acc.set(key, { ...item });
         } else {
           // If duplicate, sum the metrics
           const existing = acc.get(key)!;
@@ -207,12 +213,203 @@ const Growth: React.FC = () => {
       }}
     >
       <TabsList>
-        <TabsTrigger value={CONTENT_TYPES.POSTS_AND_PAGES}>Posts & pages</TabsTrigger>
-        <TabsTrigger value={CONTENT_TYPES.POSTS}>Posts</TabsTrigger>
-        <TabsTrigger value={CONTENT_TYPES.PAGES}>Pages</TabsTrigger>
-        <TabsTrigger value={CONTENT_TYPES.SOURCES}>Sources</TabsTrigger>
+        {contentOptions.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value}>
+            {label}
+          </TabsTrigger>
+        ))}
       </TabsList>
     </Tabs>
+  );
+
+  function renderContentCell(post: UnifiedGrowthContentData) {
+    const openPost =
+      post.post_id && post.attribution_type === 'post'
+        ? getClickHandler(
+            post.attribution_url,
+            post.post_id,
+            site.url || '',
+            navigate,
+            post.attribution_type,
+          )
+        : undefined;
+    const published =
+      post.published_at && new Date(post.published_at).getTime() > 0
+        ? formatDisplayDate(post.published_at, siteTimezone)
+        : null;
+
+    if (admin7Design) {
+      const titleClass =
+        'min-w-0 truncate text-left text-md font-medium @max-[680px]/growth:line-clamp-2 @max-[680px]/growth:wrap-anywhere @max-[680px]/growth:whitespace-normal';
+      return (
+        <TableCell className="static min-w-0">
+          <Inline className="min-w-0" gap="md">
+            {openPost ? (
+              <RowPrimaryAction className={titleClass} onClick={openPost}>
+                {post.title}
+              </RowPrimaryAction>
+            ) : (
+              <span className={titleClass}>{post.title}</span>
+            )}
+            {published && (
+              <span className="shrink-0 text-muted-foreground tabular-nums @max-[680px]/growth:ml-auto @max-[680px]/growth:self-start @max-[680px]/growth:text-sm">
+                {published}
+              </span>
+            )}
+          </Inline>
+        </TableCell>
+      );
+    }
+
+    return (
+      <TableCell
+        className={
+          mobile
+            ? 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:whitespace-normal'
+            : undefined
+        }
+      >
+        <div
+          className={cn(
+            'group/link inline-flex flex-col items-start gap-px',
+            mobile &&
+              'max-lg:@max-[800px]/growth:grid max-lg:@max-[800px]/growth:w-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:grid-cols-[minmax(0,1fr)_auto] max-lg:@max-[800px]/growth:gap-x-3',
+          )}
+        >
+          {openPost ? (
+            <RowPrimaryAction asChild>
+              <Button
+                className={cn(
+                  'h-auto p-0 text-left leading-tight font-medium whitespace-normal hover:underline!',
+                  mobile &&
+                    'max-lg:@max-[800px]/growth:block max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:leading-normal max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:wrap-anywhere max-lg:@max-[800px]/growth:hover:no-underline!',
+                )}
+                title="View post analytics"
+                variant="link"
+                onClick={openPost}
+              >
+                <span className={mobile ? 'max-lg:@max-[800px]/growth:line-clamp-2' : undefined}>
+                  {post.title}
+                </span>
+              </Button>
+            </RowPrimaryAction>
+          ) : (
+            <span
+              className={cn(
+                'font-medium',
+                mobile &&
+                  'max-lg:@max-[800px]/growth:line-clamp-2 max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:wrap-anywhere',
+              )}
+            >
+              {post.title}
+            </span>
+          )}
+          {published && (
+            <span
+              className={cn(
+                'text-muted-foreground',
+                mobile &&
+                  'max-lg:@max-[800px]/growth:text-right max-lg:@max-[800px]/growth:text-sm max-lg:@max-[800px]/growth:font-normal max-lg:@max-[800px]/growth:whitespace-nowrap',
+              )}
+            >
+              <span className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}>
+                Published on{' '}
+              </span>
+              {published}
+            </span>
+          )}
+        </div>
+      </TableCell>
+    );
+  }
+
+  const title = getContentTitle(selectedContentType);
+  const description = getGrowthContentDescription(selectedContentType, range, getPeriodText);
+  const sortControl = (
+    <GrowthSortControl
+      paidMembersEnabled={paidMembersEnabled}
+      setSortBy={setSortBy}
+      sortBy={sortBy}
+    />
+  );
+  const kpis = (
+    <GrowthKPIs
+      admin7Design={admin7Design}
+      chartData={chartData}
+      currencySymbol={currencySymbol}
+      initialTab={initialTab}
+      isLoading={isPageLoading}
+      totals={totals}
+      onTabChange={setCurrentKpiTab}
+    />
+  );
+  const table = (
+    <GrowthTable
+      firstColumn={
+        admin7Design
+          ? contentOptions.find(({ value }) => value === selectedContentType)?.column
+          : contentTabs
+      }
+      paidMembersEnabled={paidMembersEnabled}
+      setSortBy={setSortBy}
+      sortBy={sortBy}
+    >
+      {selectedContentType === CONTENT_TYPES.SOURCES ? (
+        <GrowthSources
+          limit={20}
+          range={range}
+          setSortBy={setSortBy}
+          showViewAll={true}
+          sortBy={sortBy}
+        />
+      ) : (
+        <TableBody>
+          {isTableLoading ? (
+            <TableRow className="last:border-none">
+              <TableCell className="border-none py-2" colSpan={1}>
+                <Skeleton containerClassName="space-y-2" count={5} maxWidth={75} randomize />
+              </TableCell>
+            </TableRow>
+          ) : !membersTrackSources ? (
+            <TableRow className="last:border-none">
+              <TableCell
+                className="border-none py-12 group-hover:bg-transparent!"
+                colSpan={paidMembersEnabled ? 4 : 2}
+              >
+                <DisabledSourcesIndicator />
+              </TableCell>
+            </TableRow>
+          ) : transformedTopPosts.length > 0 ? (
+            transformedTopPosts.map((post, index) => (
+              <GrowthRow
+                key={`${selectedContentType}-${post.post_id || `${post.title}-${index}`}`}
+                admin7Design={admin7Design}
+                currencySymbol={currencySymbol}
+                data={post}
+                mobile={mobile}
+                paidMembersEnabled={paidMembersEnabled}
+              >
+                {renderContentCell(post)}
+              </GrowthRow>
+            ))
+          ) : (
+            <TableRow className="border-none">
+              <TableCell
+                className="py-12 group-hover:bg-transparent!"
+                colSpan={paidMembersEnabled ? 4 : 2}
+              >
+                <EmptyIndicator
+                  description="Try adjusting your date range to see more data."
+                  title={`No conversions ${getPeriodText(range)}`}
+                >
+                  <LucideIcon.ChartColumnIncreasing strokeWidth={1.5} />
+                </EmptyIndicator>
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      )}
+    </GrowthTable>
   );
 
   return (
@@ -223,257 +420,113 @@ const Growth: React.FC = () => {
         isLoading={false}
         loadingComponent={<></>}
       >
-        <Card data-testid="total-members-card">
-          <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
-            <GrowthKPIs
-              chartData={chartData}
-              currencySymbol={currencySymbol}
-              initialTab={initialTab}
-              isLoading={isPageLoading}
-              totals={totals}
-              onTabChange={setCurrentKpiTab}
-            />
-          </CardContent>
-        </Card>
+        {admin7Design ? (
+          <section data-testid="total-members-card">{kpis}</section>
+        ) : (
+          <Card data-testid="total-members-card">
+            <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">{kpis}</CardContent>
+          </Card>
+        )}
         {paidMembersEnabled && currentKpiTab === 'paid-members' && (
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)] analytics-phone:gap-4">
+          <Grid
+            className={
+              admin7Design
+                ? 'gap-[clamp(32px,3vw,48px)] @[840px]/stats:grid-cols-[minmax(0,3fr)_minmax(390px,2fr)]'
+                : 'gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)] analytics-phone:gap-4'
+            }
+          >
             <PaidMembersChangeChart
+              admin7Design={admin7Design}
               dateFrom={dateFrom}
               isLoading={isPageLoading}
               memberData={memberChangeData}
               range={range}
               subscriptionData={subscriptionData}
             />
-            <NewSubscribersCadence isLoading={isPageLoading} range={range} />
-          </div>
+            <NewSubscribersCadence
+              admin7Design={admin7Design}
+              isLoading={isPageLoading}
+              range={range}
+            />
+          </Grid>
         )}
-        <Card
-          className={cn(
-            'w-full overflow-x-auto',
-            mobile && '@container/growth max-lg:overflow-x-visible',
-          )}
-          data-testid="top-content-card"
-        >
-          <CardHeader className={mobile ? 'max-lg:@max-[400px]/growth:p-4' : undefined}>
-            {mobile ? (
-              <Inline align="start" gap="sm" justify="between">
-                <Stack className="min-w-0 space-y-1.5" gap="none">
-                  <CardTitle>{getContentTitle(selectedContentType)}</CardTitle>
-                  <CardDescription className="max-lg:@max-[800px]/growth:text-pretty">
-                    {getGrowthContentDescription(selectedContentType, range, getPeriodText)}
-                  </CardDescription>
-                </Stack>
-                <GrowthSortControl
-                  paidMembersEnabled={paidMembersEnabled}
-                  setSortBy={setSortBy}
-                  sortBy={sortBy}
-                />
-              </Inline>
-            ) : (
-              <>
-                <CardTitle>{getContentTitle(selectedContentType)}</CardTitle>
-                <CardDescription>
-                  {getGrowthContentDescription(selectedContentType, range, getPeriodText)}
-                </CardDescription>
-              </>
+        {admin7Design ? (
+          <Stack className="@container/growth" data-testid="top-content-card" gap="none">
+            <Inline align="start" className="border-b pb-4" justify="between">
+              <Stack gap="xs">
+                <h2>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        className="section-heading inline-flex cursor-pointer items-center gap-1.5 rounded-sm [--text-section-heading:var(--text-section-heading-lg)] focus-visible:ring-1 focus-visible:ring-focus-ring"
+                        type="button"
+                      >
+                        {title}
+                        <LucideIcon.ChevronDown aria-hidden="true" size={18} />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuRadioGroup
+                        value={selectedContentType}
+                        onValueChange={(value) => setSelectedContentType(value as ContentType)}
+                      >
+                        {contentOptions.map(({ value, label }) => (
+                          <DropdownMenuRadioItem key={value} value={value}>
+                            {label}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </h2>
+                <p className="text-base text-pretty text-muted-foreground">{description}</p>
+              </Stack>
+              {sortControl}
+            </Inline>
+            {table}
+          </Stack>
+        ) : (
+          <Card
+            className={cn(
+              'w-full overflow-x-auto',
+              mobile && '@container/growth max-lg:overflow-x-visible',
             )}
-          </CardHeader>
-          <CardContent
-            className={
-              mobile ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4' : undefined
-            }
+            data-testid="top-content-card"
           >
-            {mobile && (
-              <div className="mb-4 overflow-x-auto lg:hidden @[800px]/growth:hidden">
-                {contentTabs}
-              </div>
-            )}
-            <Table className={mobile ? compactGrowthTable : undefined}>
-              <TableHeader className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}>
-                <TableRow className="[&>th]:h-auto [&>th]:pt-0 [&>th]:pb-2">
-                  <TableHead className="min-w-[320px] pl-0">{contentTabs}</TableHead>
-                  <TableHead className="w-[140px] text-right">
-                    {paidMembersEnabled ? (
-                      <SortButton
-                        activeSortBy={sortBy}
-                        setSortBy={setSortBy}
-                        sortBy="free_members desc"
-                      >
-                        Free members
-                      </SortButton>
-                    ) : (
-                      <>Free members</>
-                    )}
-                  </TableHead>
-                  {paidMembersEnabled && (
-                    <>
-                      <TableHead className="w-[140px] text-right">
-                        <SortButton
-                          activeSortBy={sortBy}
-                          setSortBy={setSortBy}
-                          sortBy="paid_members desc"
-                        >
-                          Paid members
-                        </SortButton>
-                      </TableHead>
-                      <TableHead className="w-[140px] text-right">
-                        <SortButton activeSortBy={sortBy} setSortBy={setSortBy} sortBy="mrr desc">
-                          MRR impact
-                        </SortButton>
-                      </TableHead>
-                    </>
-                  )}
-                </TableRow>
-              </TableHeader>
-              {selectedContentType === CONTENT_TYPES.SOURCES ? (
-                <GrowthSources
-                  limit={20}
-                  range={range}
-                  setSortBy={(newSortBy: SourcesOrder) => setSortBy(newSortBy)}
-                  showViewAll={true}
-                  sortBy={sortBy}
-                />
+            <CardHeader className={mobile ? 'max-lg:@max-[400px]/growth:p-4' : undefined}>
+              {mobile ? (
+                <Inline align="start" gap="sm" justify="between">
+                  <Stack className="min-w-0 space-y-1.5" gap="none">
+                    <CardTitle>{title}</CardTitle>
+                    <CardDescription className="max-lg:@max-[800px]/growth:text-pretty">
+                      {description}
+                    </CardDescription>
+                  </Stack>
+                  {sortControl}
+                </Inline>
               ) : (
-                <TableBody>
-                  {isTableLoading ? (
-                    <TableRow className="last:border-none">
-                      <TableCell className="border-none py-2" colSpan={1}>
-                        <Skeleton
-                          containerClassName="space-y-2"
-                          count={5}
-                          maxWidth={75}
-                          randomize
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ) : !membersTrackSources ? (
-                    <TableRow className="last:border-none">
-                      <TableCell
-                        className="border-none py-12 group-hover:bg-transparent!"
-                        colSpan={paidMembersEnabled ? 4 : 2}
-                      >
-                        <DisabledSourcesIndicator />
-                      </TableCell>
-                    </TableRow>
-                  ) : transformedTopPosts.length > 0 ? (
-                    transformedTopPosts.map((post, index) => (
-                      <TableRow
-                        key={`${selectedContentType}-${post.post_id || `${post.title}-${index}`}`}
-                        className={cn('last:border-none', mobile && compactGrowthRow)}
-                      >
-                        <TableCell
-                          className={
-                            mobile
-                              ? 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:whitespace-normal'
-                              : undefined
-                          }
-                        >
-                          <div
-                            className={cn(
-                              'group/link inline-flex flex-col items-start gap-px',
-                              mobile &&
-                                'max-lg:@max-[800px]/growth:grid max-lg:@max-[800px]/growth:w-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:grid-cols-[minmax(0,1fr)_auto] max-lg:@max-[800px]/growth:gap-x-3',
-                            )}
-                          >
-                            {post.post_id && post.attribution_type === 'post' ? (
-                              <RowPrimaryAction asChild>
-                                <Button
-                                  className={cn(
-                                    'h-auto p-0 text-left leading-tight font-medium whitespace-normal hover:underline!',
-                                    mobile &&
-                                      'max-lg:@max-[800px]/growth:block max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:leading-normal max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:wrap-anywhere max-lg:@max-[800px]/growth:hover:no-underline!',
-                                  )}
-                                  title="View post analytics"
-                                  variant="link"
-                                  onClick={getClickHandler(
-                                    post.attribution_url,
-                                    post.post_id,
-                                    site.url || '',
-                                    navigate,
-                                    post.attribution_type,
-                                  )}
-                                >
-                                  <span
-                                    className={
-                                      mobile ? 'max-lg:@max-[800px]/growth:line-clamp-2' : undefined
-                                    }
-                                  >
-                                    {post.title}
-                                  </span>
-                                </Button>
-                              </RowPrimaryAction>
-                            ) : (
-                              <span
-                                className={cn(
-                                  'font-medium',
-                                  mobile &&
-                                    'max-lg:@max-[800px]/growth:line-clamp-2 max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:wrap-anywhere',
-                                )}
-                              >
-                                {post.title}
-                              </span>
-                            )}
-                            {post.published_at &&
-                              formatDisplayDate &&
-                              new Date(post.published_at).getTime() > 0 && (
-                                <span
-                                  className={cn(
-                                    'text-muted-foreground',
-                                    mobile &&
-                                      'max-lg:@max-[800px]/growth:text-right max-lg:@max-[800px]/growth:text-sm max-lg:@max-[800px]/growth:font-normal max-lg:@max-[800px]/growth:whitespace-nowrap',
-                                  )}
-                                >
-                                  <span
-                                    className={
-                                      mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined
-                                    }
-                                  >
-                                    Published on{' '}
-                                  </span>
-                                  {formatDisplayDate(post.published_at, siteTimezone)}
-                                </span>
-                              )}
-                          </div>
-                        </TableCell>
-                        <GrowthMetricCell label="Free members">
-                          {post.free_members > 0 && '+'}
-                          {formatNumber(post.free_members)}
-                        </GrowthMetricCell>
-                        {paidMembersEnabled && (
-                          <>
-                            <GrowthMetricCell label="Paid members">
-                              {post.paid_members > 0 && '+'}
-                              {formatNumber(post.paid_members)}
-                            </GrowthMetricCell>
-                            <GrowthMetricCell label="MRR impact">
-                              {post.mrr > 0 && '+'}
-                              {currencySymbol}
-                              {formatNumber(centsToDollars(post.mrr))}
-                            </GrowthMetricCell>
-                          </>
-                        )}
-                      </TableRow>
-                    ))
-                  ) : (
-                    <TableRow className="border-none">
-                      <TableCell
-                        className="py-12 group-hover:bg-transparent!"
-                        colSpan={paidMembersEnabled ? 4 : 2}
-                      >
-                        <EmptyIndicator
-                          description="Try adjusting your date range to see more data."
-                          title={`No conversions ${getPeriodText(range)}`}
-                        >
-                          <LucideIcon.ChartColumnIncreasing strokeWidth={1.5} />
-                        </EmptyIndicator>
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
+                <>
+                  <CardTitle>{title}</CardTitle>
+                  <CardDescription>{description}</CardDescription>
+                </>
               )}
-            </Table>
-          </CardContent>
-        </Card>
+            </CardHeader>
+            <CardContent
+              className={
+                mobile
+                  ? 'max-lg:@max-[400px]/growth:px-4 max-lg:@max-[400px]/growth:pb-4'
+                  : undefined
+              }
+            >
+              {mobile && (
+                <div className="mb-4 overflow-x-auto lg:hidden @[800px]/growth:hidden">
+                  {contentTabs}
+                </div>
+              )}
+              {table}
+            </CardContent>
+          </Card>
+        )}
       </StatsView>
     </StatsLayout>
   );

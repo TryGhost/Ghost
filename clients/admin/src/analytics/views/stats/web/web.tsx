@@ -8,6 +8,8 @@ import StatsView from '@/analytics/views/stats/layout/stats-view';
 import TopContent from './components/top-content';
 import WebKPIs, { type KpiDataItem } from './components/web-kpis';
 import { Card, CardContent } from '@tryghost/shade/components';
+import { Grid } from '@tryghost/shade/primitives';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Navigate, useTinybirdQuery } from '@tryghost/admin-x-framework';
 import {
   useBrowseSettings,
@@ -23,6 +25,7 @@ import { useAnalytics } from '@/analytics/providers/analytics-context';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 
 const Web: React.FC = () => {
+  const admin7Design = useFeatureFlag('admin7Design');
   const { range } = useAnalytics();
   const { statsConfig, isLoading: isConfigLoading, site } = useAnalyticsData();
   const { startDate, endDate, timezone } = getRangeDates(range);
@@ -175,6 +178,14 @@ const Web: React.FC = () => {
 
   // Check if filters are applied
   const hasFilters = analyticsFilters.length > 0;
+  const kpis = (
+    <WebKPIs
+      admin7Design={admin7Design}
+      data={kpiData as KpiDataItem[] | null}
+      isLoading={kpiLoading}
+      range={range}
+    />
+  );
 
   return (
     <StatsLayout ref={containerRef}>
@@ -187,19 +198,30 @@ const Web: React.FC = () => {
         />
       </StatsHeader>
       <StatsView isLoading={isPageLoading} loadingComponent={<></>}>
-        <Card>
-          <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
-            <WebKPIs data={kpiData as KpiDataItem[] | null} isLoading={kpiLoading} range={range} />
-          </CardContent>
-        </Card>
-        <div className="flex grid-cols-2 flex-col gap-6 lg:grid analytics-phone:gap-4">
+        {admin7Design ? (
+          kpis
+        ) : (
+          <Card>
+            <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">{kpis}</CardContent>
+          </Card>
+        )}
+        <Grid
+          className={
+            admin7Design
+              ? '@[800px]/stats:grid-cols-2'
+              : 'flex grid-cols-2 flex-col lg:grid analytics-phone:gap-4'
+          }
+          gap={admin7Design ? '2xl' : 'xl'}
+        >
           <TopContent
+            admin7Design={admin7Design}
             audience={audience}
             filterParams={filterParams}
             range={range}
             totalVisitors={totalVisitors}
           />
           <SourcesCard
+            admin7Design={admin7Design}
             data={sourcesData}
             defaultSourceIconUrl={STATS_DEFAULT_SOURCE_ICON_URL}
             isLoading={isSourcesLoading}
@@ -209,8 +231,9 @@ const Web: React.FC = () => {
             totalVisitors={totalVisitors}
             onSourceClick={handleSourceClick}
           />
-        </div>
+        </Grid>
         <LocationsCard
+          admin7Design={admin7Design}
           data={locationsData}
           isLoading={isLocationsLoading}
           range={range}

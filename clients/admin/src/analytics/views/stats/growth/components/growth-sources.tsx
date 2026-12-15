@@ -5,15 +5,9 @@ import {
 import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
 import React, { useState } from 'react';
-import SortButton from '@/analytics/views/stats/components/sort-button';
 import SourceIcon from '@/shared/analytics/source-icon';
-import { GrowthSortControl } from './growth-table';
-import {
-  GrowthMetricCell,
-  compactGrowthRow,
-  compactGrowthSource,
-  compactGrowthTable,
-} from '@/shared/analytics/growth-table';
+import { GrowthSortControl, GrowthTable, GrowthRow } from './growth-table';
+import { compactGrowthSource } from '@/shared/analytics/growth-table';
 import { Inline } from '@tryghost/shade/primitives';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import {
@@ -24,21 +18,18 @@ import {
   SheetTitle,
   SheetTrigger,
   Skeleton,
-  Table,
   TableBody,
   TableCell,
   TableFooter,
-  TableHead,
-  TableHeader,
   TableRow,
 } from '@tryghost/shade/components';
-import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
+import { LucideIcon, cn } from '@tryghost/shade/utils';
 import { getFaviconDomain, getSymbol } from '@tryghost/admin-x-framework';
 import {
   useMembersTrackSources,
   usePaidMembersEnabled,
 } from '@tryghost/admin-x-framework/api/settings';
-import { getPeriodText, centsToDollars } from '@/shared/analytics/chart-helpers';
+import { getPeriodText } from '@/shared/analytics/chart-helpers';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 import { useMrrHistory } from '@tryghost/admin-x-framework/api/stats';
 import { useTopSourcesGrowth } from '@/analytics/hooks/use-top-sources-growth';
@@ -71,20 +62,41 @@ const GrowthSourcesTableBody: React.FC<GrowthSourcesTableProps> = ({
   // Data is already sorted by the backend, so we just need to apply limit if specified
   const displayData = limit ? data.slice(0, limit) : data;
   const paidMembersEnabled = usePaidMembersEnabled();
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile');
 
   return (
     <TableBody>
       {displayData.map((row) => (
-        <TableRow key={row.source} className={cn('last:border-none', mobile && compactGrowthRow)}>
+        <GrowthRow
+          key={row.source}
+          admin7Design={admin7Design}
+          currencySymbol={currencySymbol}
+          data={row}
+          mobile={mobile}
+          paidMembersEnabled={paidMembersEnabled}
+          source
+        >
           <TableCell
             className={cn(
               'font-medium',
-              mobile &&
+              admin7Design && 'text-md wrap-anywhere',
+              !admin7Design &&
+                mobile &&
                 'max-lg:@max-[800px]/growth:col-span-full max-lg:@max-[800px]/growth:min-w-0 max-lg:@max-[800px]/growth:p-0 max-lg:@max-[800px]/growth:font-semibold max-lg:@max-[800px]/growth:[overflow-wrap:anywhere] max-lg:@max-[800px]/growth:whitespace-normal',
             )}
           >
-            <Inline align="center" className={mobile ? compactGrowthSource : undefined} gap="sm">
+            <Inline
+              align="center"
+              className={
+                admin7Design
+                  ? '[&>img]:shrink-0 [&>svg]:shrink-0'
+                  : mobile
+                    ? compactGrowthSource
+                    : undefined
+              }
+              gap="sm"
+            >
               <SourceIcon
                 defaultSourceIconUrl={defaultSourceIconUrl}
                 displayName={row.displayName}
@@ -99,21 +111,7 @@ const GrowthSourcesTableBody: React.FC<GrowthSourcesTableProps> = ({
               )}
             </Inline>
           </TableCell>
-          <GrowthMetricCell label="Free members">
-            +{formatNumber(row.free_members)}
-          </GrowthMetricCell>
-          {paidMembersEnabled && (
-            <>
-              <GrowthMetricCell label="Paid members">
-                +{formatNumber(row.paid_members)}
-              </GrowthMetricCell>
-              <GrowthMetricCell label="MRR impact">
-                +{currencySymbol}
-                {formatNumber(centsToDollars(row.mrr))}
-              </GrowthMetricCell>
-            </>
-          )}
-        </TableRow>
+        </GrowthRow>
       ))}
     </TableBody>
   );
@@ -137,6 +135,7 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
   const { site } = useAnalyticsData();
   const { data: mrrHistoryResponse } = useMrrHistory();
   const paidMembersEnabled = usePaidMembersEnabled();
+  const admin7Design = useFeatureFlag('admin7Design');
   const mobile = useFeatureFlag('admin7Mobile');
   const membersTrackSources = useMembersTrackSources();
 
@@ -150,8 +149,14 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
     .replace('free_members', 'signups')
     .replace('paid_members', 'paid_conversions');
 
-  // Use the new endpoint with server-side sorting and limiting
-  const { data: referrersData, isLoading } = useTopSourcesGrowth(range, backendOrderBy, limit);
+  // The endpoint has no total. Request one extra source to know when to offer View all.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const requestLimit = admin7Design && showViewAll ? (sheetOpen ? 'all' : limit + 1) : limit;
+  const { data: referrersData, isLoading } = useTopSourcesGrowth(
+    range,
+    backendOrderBy,
+    requestLimit,
+  );
 
   // Get site URL for favicon processing
   const siteUrl = site.url;
@@ -268,12 +273,16 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
           <TableRow>
             <TableCell
               className="border-none bg-transparent px-0 pb-0 hover:bg-transparent!"
-              colSpan={4}
+              colSpan={paidMembersEnabled ? 4 : 2}
             >
-              <Sheet>
+              <Sheet onOpenChange={admin7Design ? setSheetOpen : undefined}>
                 <SheetTrigger asChild>
-                  <Button className={mobile ? mobileAnalyticsViewAll : undefined} variant="outline">
-                    View all <LucideIcon.TableOfContents />
+                  <Button
+                    className={admin7Design ? 'px-0' : mobile ? mobileAnalyticsViewAll : undefined}
+                    variant={admin7Design ? 'link' : 'outline'}
+                  >
+                    View all{' '}
+                    {admin7Design ? <LucideIcon.ArrowRight /> : <LucideIcon.TableOfContents />}
                   </Button>
                 </SheetTrigger>
                 <SheetContent className="overflow-y-auto pt-0 sm:max-w-[420px]">
@@ -281,9 +290,14 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
                     <SheetTitle>{title}</SheetTitle>
                     <SheetDescription>{description}</SheetDescription>
                   </SheetHeader>
-                  <div className={cn('group/datalist', mobile && '@container/growth')}>
-                    {mobile && (
-                      <Inline className="mb-4 lg:hidden" justify="end">
+                  <div
+                    className={cn(
+                      'group/datalist',
+                      (mobile || admin7Design) && '@container/growth',
+                    )}
+                  >
+                    {(mobile || admin7Design) && paidMembersEnabled && (
+                      <Inline className={admin7Design ? 'mb-4' : 'mb-4 lg:hidden'} justify="end">
                         <GrowthSortControl
                           paidMembersEnabled={paidMembersEnabled}
                           setSortBy={setSortBy}
@@ -291,51 +305,19 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
                         />
                       </Inline>
                     )}
-                    <Table className={mobile ? compactGrowthTable : undefined}>
-                      <TableHeader
-                        className={mobile ? 'max-lg:@max-[800px]/growth:hidden' : undefined}
-                      >
-                        <TableRow>
-                          <TableHead>Source</TableHead>
-                          <TableHead className="w-[110px] text-right">
-                            <SortButton
-                              activeSortBy={sortBy}
-                              setSortBy={setSortBy}
-                              sortBy="free_members desc"
-                            >
-                              Free members
-                            </SortButton>
-                          </TableHead>
-                          {paidMembersEnabled && (
-                            <>
-                              <TableHead className="w-[110px] text-right">
-                                <SortButton
-                                  activeSortBy={sortBy}
-                                  setSortBy={setSortBy}
-                                  sortBy="paid_members desc"
-                                >
-                                  Paid members
-                                </SortButton>
-                              </TableHead>
-                              <TableHead className="w-[110px] text-right">
-                                <SortButton
-                                  activeSortBy={sortBy}
-                                  setSortBy={setSortBy}
-                                  sortBy="mrr desc"
-                                >
-                                  MRR impact
-                                </SortButton>
-                              </TableHead>
-                            </>
-                          )}
-                        </TableRow>
-                      </TableHeader>
+                    <GrowthTable
+                      firstColumn="Source"
+                      paidMembersEnabled={paidMembersEnabled}
+                      setSortBy={setSortBy}
+                      sortBy={sortBy}
+                      sheet
+                    >
                       <GrowthSourcesTableBody
                         currencySymbol={currencySymbol}
                         data={processedData}
                         defaultSourceIconUrl={defaultSourceIconUrl}
                       />
-                    </Table>
+                    </GrowthTable>
                   </div>
                 </SheetContent>
               </Sheet>

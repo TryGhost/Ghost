@@ -1,11 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import moment from 'moment';
+import { GrowthChart } from './growth-chart';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
@@ -22,6 +18,7 @@ import { useBrowseTiers } from '@tryghost/admin-x-framework/api/tiers';
 import { useSubscriptionStats } from '@tryghost/admin-x-framework/api/stats';
 
 type NewSubscribersCadenceProps = {
+  admin7Design?: boolean;
   isLoading: boolean;
   range: number;
 };
@@ -62,7 +59,11 @@ const CustomTooltip = ({
   return null;
 };
 
-const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({ isLoading, range }) => {
+const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({
+  admin7Design = false,
+  isLoading,
+  range,
+}) => {
   const { data: subscriptionStatsResponse } = useSubscriptionStats();
   const { data: { tiers: tierObjects = [] } = {} } = useBrowseTiers();
   const [breakdownType, setBreakdownType] = useState<BreakdownType>('billing-period');
@@ -255,155 +256,155 @@ const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({ isLoading
   const hasData = chartData.length > 0 && totalSignups > 0;
 
   return (
-    <Card>
-      <CardHeader className="analytics-phone:p-4">
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="flex flex-col gap-1.5">
-            <CardTitle>Paid subscription breakdown</CardTitle>
-            <CardDescription>New paid subscriptions {getPeriodText(range)}</CardDescription>
-          </div>
-          {availableTiers.length > 1 && (
-            <div>
-              <Select
-                value={breakdownType}
-                onValueChange={(value) => setBreakdownType(value as BreakdownType)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  <SelectItem value="billing-period">Billing period</SelectItem>
-                  <SelectItem value="tiers">Tiers</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
-        {hasData ? (
-          <>
-            <ChartContainer
-              className="mx-auto aspect-square h-[250px] min-h-[250px] w-full"
-              config={chartConfig}
+    <GrowthChart
+      admin7Design={admin7Design}
+      control={
+        availableTiers.length > 1 && (
+          <div>
+            <Select
+              value={breakdownType}
+              onValueChange={(value) => setBreakdownType(value as BreakdownType)}
             >
-              <Recharts.PieChart>
-                <defs>
-                  <linearGradient id="gradientPurple" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-purple)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-purple)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientTeal" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-teal)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-teal)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientRose" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-rose)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-rose)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientBlue" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-blue)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientOrange" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-orange)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-orange)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientGreen" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-green)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-green)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientAmber" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-amber)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-amber)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientYellow" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-yellow)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-yellow)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientDarkblue" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-darkblue)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-darkblue)" stopOpacity={1} />
-                  </linearGradient>
-                  <linearGradient id="gradientGray" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--chart-darkgray)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--chart-darkgray)" stopOpacity={1} />
-                  </linearGradient>
-                </defs>
-                <ChartTooltip content={<CustomTooltip />} cursor={false} />
-                <Recharts.Pie
-                  animationBegin={0}
-                  animationDuration={1000}
-                  data={chartData}
-                  dataKey="count"
-                  innerRadius={70}
-                  nameKey="name"
-                  stroke="var(--card)"
-                  strokeWidth={5}
-                >
-                  <Recharts.Label
-                    content={({ viewBox }) => {
-                      if (viewBox && 'cx' in viewBox && 'cy' in viewBox) {
-                        return (
-                          <text
-                            dominantBaseline="middle"
-                            textAnchor="middle"
+              <SelectTrigger aria-label="Breakdown by" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="billing-period">Billing period</SelectItem>
+                <SelectItem value="tiers">Tiers</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        )
+      }
+      description={`New paid subscriptions ${getPeriodText(range)}`}
+      title="Paid subscription breakdown"
+    >
+      {hasData ? (
+        <>
+          <ChartContainer
+            className={
+              admin7Design
+                ? 'mx-auto aspect-auto h-[clamp(220px,17vw,280px)] w-full'
+                : 'mx-auto aspect-square h-[250px] min-h-[250px] w-full'
+            }
+            config={chartConfig}
+          >
+            <Recharts.PieChart>
+              <defs>
+                <linearGradient id="gradientPurple" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-purple)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-purple)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientTeal" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-teal)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-teal)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientRose" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-rose)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-rose)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientBlue" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-blue)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-blue)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientOrange" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-orange)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-orange)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientGreen" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-green)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-green)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientAmber" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-amber)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-amber)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientYellow" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-yellow)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-yellow)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientDarkblue" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-darkblue)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-darkblue)" stopOpacity={1} />
+                </linearGradient>
+                <linearGradient id="gradientGray" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="var(--chart-darkgray)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-darkgray)" stopOpacity={1} />
+                </linearGradient>
+              </defs>
+              <ChartTooltip content={<CustomTooltip />} cursor={false} />
+              <Recharts.Pie
+                animationBegin={0}
+                animationDuration={1000}
+                data={chartData}
+                dataKey="count"
+                innerRadius={admin7Design ? '70%' : 70}
+                nameKey="name"
+                stroke={admin7Design ? 'var(--background)' : 'var(--card)'}
+                strokeWidth={5}
+              >
+                <Recharts.Label
+                  content={({ viewBox }) => {
+                    if (viewBox && 'cx' in viewBox && 'cy' in viewBox) {
+                      return (
+                        <text
+                          dominantBaseline="middle"
+                          textAnchor="middle"
+                          x={viewBox.cx}
+                          y={viewBox.cy}
+                        >
+                          <tspan
+                            className="fill-foreground text-2xl font-semibold tracking-tight"
                             x={viewBox.cx}
                             y={viewBox.cy}
                           >
-                            <tspan
-                              className="fill-foreground text-2xl font-semibold tracking-tight"
-                              x={viewBox.cx}
-                              y={viewBox.cy}
-                            >
-                              {formatNumber(totalSignups)}
-                            </tspan>
-                            <tspan
-                              className="fill-muted-foreground"
-                              x={viewBox.cx}
-                              y={(viewBox.cy || 0) + 20}
-                            >
-                              Total
-                            </tspan>
-                          </text>
-                        );
-                      }
-                    }}
+                            {formatNumber(totalSignups)}
+                          </tspan>
+                          <tspan
+                            className="fill-muted-foreground"
+                            x={viewBox.cx}
+                            y={(viewBox.cy || 0) + 20}
+                          >
+                            Total
+                          </tspan>
+                        </text>
+                      );
+                    }
+                  }}
+                />
+              </Recharts.Pie>
+            </Recharts.PieChart>
+          </ChartContainer>
+          {percentages.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-sm text-muted-foreground">
+              {percentages.map((item) => (
+                <div key={item.label} className="flex items-center gap-2">
+                  <span
+                    className="size-2 rounded-full opacity-50"
+                    style={{ backgroundColor: item.color }}
                   />
-                </Recharts.Pie>
-              </Recharts.PieChart>
-            </ChartContainer>
-            {percentages.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-sm text-muted-foreground">
-                {percentages.map((item) => (
-                  <div key={item.label} className="flex items-center gap-2">
-                    <span
-                      className="size-2 rounded-full opacity-50"
-                      style={{ backgroundColor: item.color }}
-                    />
-                    <span className="max-w-[150px] truncate whitespace-nowrap" title={item.label}>
-                      {item.label}
-                    </span>
-                    <span className="font-medium text-foreground">
-                      {Math.round(Number(item.percentage) || 0)}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </>
-        ) : (
-          <div className="py-12">
-            <EmptyIndicator
-              description={`No new paid subscriptions ${getPeriodText(range)}.`}
-              title="No new subscribers"
-            >
-              <LucideIcon.ChartPie strokeWidth={1.5} />
-            </EmptyIndicator>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                  <span className="max-w-[150px] truncate whitespace-nowrap" title={item.label}>
+                    {item.label}
+                  </span>
+                  <span className="font-medium text-foreground">
+                    {Math.round(Number(item.percentage) || 0)}%
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="py-12">
+          <EmptyIndicator
+            description={`No new paid subscriptions ${getPeriodText(range)}.`}
+            title="No new subscribers"
+          >
+            <LucideIcon.ChartPie strokeWidth={1.5} />
+          </EmptyIndicator>
+        </div>
+      )}
+    </GrowthChart>
   );
 };
 

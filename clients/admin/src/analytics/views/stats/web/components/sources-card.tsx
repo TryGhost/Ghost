@@ -1,14 +1,12 @@
-import { cn } from '@tryghost/shade/utils';
+import { TrafficCard } from './traffic-card';
+import { VisitorRow, VisitorTable } from './visitor-table';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
-import { mobileAnalyticsViewAll } from '@/shared/analytics/compact-data-list';
 import {
   AnalyticsDataList as DataList,
   AnalyticsDataListBar as DataListBar,
   AnalyticsDataListRow as DataListRow,
   AnalyticsDataListItemContent as DataListItemContent,
   AnalyticsDataListItemValue as DataListItemValue,
-  AnalyticsSheetContent as SheetContent,
-  AnalyticsSheetHeader as SheetHeader,
 } from '@/shared/analytics/compact-data-list';
 import React from 'react';
 import SourceIcon from '@/shared/analytics/source-icon';
@@ -19,41 +17,30 @@ import {
   processSources,
 } from '@tryghost/admin-x-framework';
 import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
   DataListHead,
   DataListHeader,
   DataListItemValueAbs,
   DataListItemValuePerc,
   EmptyIndicator,
-  Separator,
-  Sheet,
-  SheetDescription,
-  SheetTitle,
-  SheetTrigger,
   SkeletonTable,
   DataListBody,
 } from '@tryghost/shade/components';
-import { LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
+import { cn, LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
 import { getPeriodText } from '@/shared/analytics/chart-helpers';
 
 // Default source icon URL - apps can override this
 const DEFAULT_SOURCE_ICON_URL = 'https://www.google.com/s2/favicons?domain=ghost.org&sz=64';
 
 interface SourcesTableProps {
+  admin7Design: boolean;
   data: ProcessedSourceData[] | null;
-  range?: number;
   defaultSourceIconUrl?: string;
   tableHeader: boolean;
   onSourceClick?: (source: string) => void;
 }
 
 const SourcesTable: React.FC<SourcesTableProps> = ({
+  admin7Design,
   tableHeader,
   data,
   defaultSourceIconUrl = DEFAULT_SOURCE_ICON_URL,
@@ -67,6 +54,31 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
   };
 
   const mobile = useFeatureFlag('admin7Mobile');
+  if (admin7Design) {
+    return (
+      <VisitorTable label="Source">
+        {data?.map((row) => (
+          <VisitorRow
+            key={row.source}
+            href={onSourceClick ? undefined : row.linkUrl}
+            icon={
+              <SourceIcon
+                defaultSourceIconUrl={defaultSourceIconUrl}
+                displayName={row.displayName}
+                iconSrc={row.iconSrc}
+              />
+            }
+            name={row.displayName}
+            percentage={row.percentage ?? 0}
+            testId={`source-row-${row.isDirectTraffic ? 'direct' : row.source}`}
+            visits={row.visits}
+            onClick={onSourceClick ? () => handleRowClick(row) : undefined}
+          />
+        ))}
+      </VisitorTable>
+    );
+  }
+
   return (
     <DataList>
       {tableHeader && (
@@ -149,6 +161,7 @@ const SourcesTable: React.FC<SourcesTableProps> = ({
 };
 
 interface SourcesCardProps {
+  admin7Design: boolean;
   data: BaseSourceData[] | null;
   range?: number;
   totalVisitors?: number;
@@ -160,6 +173,7 @@ interface SourcesCardProps {
 }
 
 export const SourcesCard: React.FC<SourcesCardProps> = ({
+  admin7Design,
   data,
   range = 30,
   totalVisitors = 0,
@@ -169,7 +183,6 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
   isLoading,
   onSourceClick,
 }) => {
-  const mobile = useFeatureFlag('admin7Mobile');
   // Process and group sources data with pre-computed icons and display values
   const processedData = React.useMemo(() => {
     return processSources({
@@ -196,74 +209,27 @@ export const SourcesCard: React.FC<SourcesCardProps> = ({
   const title = 'Top sources';
   const description = `How readers found your ${range ? 'site' : 'post'} ${getPeriodText(range)}`;
 
+  const tableProps = { admin7Design, defaultSourceIconUrl, onSourceClick };
   return (
-    <Card className="group/datalist" data-testid="top-sources-card">
-      <div
-        className={cn(
-          'flex items-center justify-between gap-6 px-6 pt-6 pb-5',
-          mobile && 'max-sm:items-start max-sm:gap-3 max-sm:p-4',
-        )}
-      >
-        <CardHeader className="p-0">
-          <CardTitle>{title}</CardTitle>
-          <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
-            {description}
-          </CardDescription>
-        </CardHeader>
-      </div>
-      <CardContent className={cn('overflow-hidden', mobile && 'max-sm:px-4 max-sm:pb-4')}>
-        <div className="mb-2 flex h-6 items-center justify-between">
-          <div className="column-label text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Source
-          </div>
-          <div className="column-label text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Visitors
-          </div>
-        </div>
-        <Separator />
-        {isLoading && !data ? (
-          <SkeletonTable className="mt-3" />
-        ) : topSources.length > 0 ? (
-          <SourcesTable
-            data={topSources}
-            defaultSourceIconUrl={defaultSourceIconUrl}
-            range={range}
-            tableHeader={false}
-            onSourceClick={onSourceClick}
-          />
-        ) : (
-          <EmptyIndicator className="w-full py-20" title={`No visitors ${getPeriodText(range)}`}>
-            <LucideIcon.Globe strokeWidth={1.5} />
-          </EmptyIndicator>
-        )}
-      </CardContent>
-      {extendedData.length > 6 && (
-        <CardFooter className={mobile ? 'max-sm:px-4 max-sm:pb-4' : undefined}>
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button className={mobile ? mobileAnalyticsViewAll : undefined} variant="subtle">
-                View all <LucideIcon.TableOfContents />
-              </Button>
-            </SheetTrigger>
-            <SheetContent className="overflow-y-auto pt-0 sm:max-w-[420px]">
-              <SheetHeader className="sticky top-0 z-40 -mx-6 bg-surface-elevated/60 p-6 backdrop-blur">
-                <SheetTitle>{title}</SheetTitle>
-                <SheetDescription>{description}</SheetDescription>
-              </SheetHeader>
-              <div className="group/datalist">
-                <SourcesTable
-                  data={extendedData}
-                  defaultSourceIconUrl={defaultSourceIconUrl}
-                  range={range}
-                  tableHeader={true}
-                  onSourceClick={onSourceClick}
-                />
-              </div>
-            </SheetContent>
-          </Sheet>
-        </CardFooter>
+    <TrafficCard
+      admin7Design={admin7Design}
+      description={description}
+      fullTable={
+        extendedData.length > 6 && <SourcesTable {...tableProps} data={extendedData} tableHeader />
+      }
+      testId="top-sources-card"
+      title={title}
+    >
+      {isLoading && !data ? (
+        <SkeletonTable className="mt-3" />
+      ) : topSources.length > 0 ? (
+        <SourcesTable {...tableProps} data={topSources} tableHeader={false} />
+      ) : (
+        <EmptyIndicator className="w-full py-20" title={`No visitors ${getPeriodText(range)}`}>
+          <LucideIcon.Globe strokeWidth={1.5} />
+        </EmptyIndicator>
       )}
-    </Card>
+    </TrafficCard>
   );
 };
 

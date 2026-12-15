@@ -10,7 +10,7 @@ import { analyticsGuide, distributionGuide } from './components/overview-guides'
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { ALL_AUDIENCES } from '@/shared/analytics/constants';
 import { type GhAreaChartDataItem } from '@tryghost/shade/patterns';
-import { Grid, H3, Stack } from '@tryghost/shade/primitives';
+import { Grid, H3 } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import {
   centsToDollars,
@@ -276,14 +276,14 @@ const Overview: React.FC = () => {
       <StatsHeader excludeRanges={['today']} />
       <StatsView isLoading={isConfigLoading} loadingComponent={<></>}>
         {admin7Design ? (
-          <Stack className="@container/overview gap-[clamp(40px,3.8vw,64px)] pt-[clamp(12px,1.8vw,32px)]">
+          <>
             {kpis}
-            <Grid className="@[840px]/overview:grid-cols-3" gap="2xl">
+            <Grid className="@[840px]/stats:grid-cols-3" gap="2xl">
               {latestPost}
-              <div className="min-w-0 @[840px]/overview:col-span-2">{topPosts}</div>
+              <div className="min-w-0 @[840px]/stats:col-span-2">{topPosts}</div>
             </Grid>
             <OverviewHelp />
-          </Stack>
+          </>
         ) : (
           <>
             {kpis}

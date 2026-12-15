@@ -229,7 +229,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ admin7Design, latestPostStats, 
     return (
       <Stack
         className={cn(
-          '@container/latest min-w-0 rounded-sm bg-muted p-5 @[1080px]/overview:p-6',
+          '@container/latest min-w-0 rounded-sm bg-muted p-5 @[1080px]/stats:p-6',
           latestPostStats && !latestPostStats.feature_image && 'self-start',
         )}
         data-testid="latest-post"
@@ -262,7 +262,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ admin7Design, latestPostStats, 
                   Latest post
                 </h2>
                 <button
-                  className="cursor-pointer text-left text-[19px] leading-[1.3] font-medium tracking-[-0.025em] text-pretty wrap-anywhere transition-opacity hover:opacity-75 focus-visible:ring-1 focus-visible:ring-focus-ring @[1080px]/overview:text-[20px]"
+                  className="cursor-pointer text-left text-[19px] leading-[1.3] font-medium tracking-[-0.025em] text-pretty wrap-anywhere transition-opacity hover:opacity-75 focus-visible:ring-1 focus-visible:ring-focus-ring @[1080px]/stats:text-[20px]"
                   type="button"
                   onClick={openPostDestination}
                 >

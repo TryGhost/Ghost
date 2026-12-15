@@ -1,22 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  BarChartLoadingIndicator,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Separator,
-  Tabs,
-  TabsList,
-} from '@tryghost/shade/components';
+import { Separator } from '@tryghost/shade/components';
+import { StatsKpiTabs, StatsAreaChart } from '@/analytics/views/stats/components/stats-kpi-tabs';
+import { type GhAreaChartDataItem } from '@tryghost/shade/patterns';
 import { type DiffDirection } from '@/analytics/hooks/use-growth-stats';
-import {
-  GhAreaChart,
-  type GhAreaChartDataItem,
-  KpiDropdownButton,
-  KpiTabTrigger,
-  KpiTabValue,
-} from '@tryghost/shade/patterns';
 import { STATS_RANGES } from '@/shared/analytics/constants';
 import { formatNumber, formatDisplayDateWithRange } from '@tryghost/shade/utils';
 import {
@@ -149,17 +135,27 @@ const PaidMembersTooltipContent = ({
 };
 
 const GrowthKPIs: React.FC<{
+  admin7Design: boolean;
   chartData: ChartDataItem[];
   totals: Totals;
   initialTab?: string;
   currencySymbol: string;
   isLoading: boolean;
   onTabChange?: (tab: KpiTab) => void;
-}> = ({ chartData: allChartData, totals, initialTab, currencySymbol, isLoading, onTabChange }) => {
+}> = ({
+  admin7Design,
+  chartData: allChartData,
+  totals,
+  initialTab,
+  currencySymbol,
+  isLoading,
+  onTabChange,
+}) => {
   const validatedInitialTab = isValidTab(initialTab) ? initialTab : 'total-members';
-  const [currentTab, setCurrentTab] = useState<KpiTab>(validatedInitialTab);
+  const [selectedTab, setCurrentTab] = useState<KpiTab>(validatedInitialTab);
   const { range } = useAnalytics();
   const paidMembersEnabled = usePaidMembersEnabled();
+  const currentTab = paidMembersEnabled ? selectedTab : 'total-members';
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
@@ -265,183 +261,83 @@ const GrowthKPIs: React.FC<{
     };
   }, [currentTab, allChartData, range, currencySymbol]);
 
-  const tabConfig = {
-    'total-members': {
-      color: 'var(--chart-darkblue)',
-    },
-    'free-members': {
-      color: 'var(--chart-blue)',
-    },
-    'paid-members': {
-      color: 'var(--chart-purple)',
-    },
-    mrr: {
-      color: 'var(--chart-teal)',
-    },
+  const colors = {
+    'total-members': 'var(--chart-darkblue)',
+    'free-members': 'var(--chart-blue)',
+    'paid-members': admin7Design ? 'var(--chart-teal)' : 'var(--chart-purple)',
+    mrr: admin7Design ? 'var(--chart-purple)' : 'var(--chart-teal)',
   };
 
-  if (isLoading) {
-    return (
-      <div className="-mb-6 flex h-[calc(16vw+132px)] w-full items-start justify-center">
-        <BarChartLoadingIndicator />
-      </div>
-    );
-  }
-
-  const areaChartClassname =
-    '-mb-3 h-[16vw] max-h-[320px] w-full analytics-phone:compact-chart-gutter min-h-[180px]';
+  const showDiff = range !== STATS_RANGES.allTime.value;
 
   return (
-    <Tabs defaultValue={validatedInitialTab} variant="kpis">
-      <TabsList
-        className={`-mx-6 analytics-phone:-mx-4 ${paidMembersEnabled ? 'hidden grid-cols-4 lg:visible! lg:grid!' : 'grid grid-cols-4'}`}
-      >
-        <KpiTabTrigger
-          className={!paidMembersEnabled ? 'cursor-auto after:hidden' : ''}
-          value="total-members"
-          onClick={() => {
-            if (paidMembersEnabled) {
-              handleTabChange('total-members');
-            }
-          }}
-        >
-          <KpiTabValue
-            color="var(--chart-darkblue)"
-            diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.total}
-            diffValue={percentChanges.total}
-            label="Total members"
-            value={formatNumber(totalMembers)}
-          />
-        </KpiTabTrigger>
-        {paidMembersEnabled && (
-          <>
-            <KpiTabTrigger
-              value="free-members"
-              onClick={() => {
-                handleTabChange('free-members');
-              }}
-            >
-              <KpiTabValue
-                color="var(--chart-blue)"
-                diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.free}
-                diffValue={percentChanges.free}
-                label="Free members"
-                value={formatNumber(freeMembers)}
-              />
-            </KpiTabTrigger>
-            <KpiTabTrigger
-              value="paid-members"
-              onClick={() => {
-                handleTabChange('paid-members');
-              }}
-            >
-              <KpiTabValue
-                color="var(--chart-purple)"
-                diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.paid}
-                diffValue={percentChanges.paid}
-                label="Paid members"
-                value={formatNumber(paidMembers)}
-              />
-            </KpiTabTrigger>
-            <KpiTabTrigger
-              value="mrr"
-              onClick={() => {
-                handleTabChange('mrr');
-              }}
-            >
-              <KpiTabValue
-                color="var(--chart-teal)"
-                diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.mrr}
-                diffValue={percentChanges.mrr}
-                label="MRR"
-                value={`${currencySymbol}${formatNumber(centsToDollars(mrr))}`}
-              />
-            </KpiTabTrigger>
-          </>
-        )}
-      </TabsList>
-      {paidMembersEnabled && (
-        <DropdownMenu>
-          <DropdownMenuTrigger className="lg:hidden" asChild>
-            <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
-              {currentTab === 'total-members' && (
-                <KpiTabValue
-                  color="var(--chart-darkblue)"
-                  diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.total}
-                  diffValue={percentChanges.total}
-                  label="Total members"
-                  value={formatNumber(totalMembers)}
-                />
-              )}
-              {currentTab === 'free-members' && (
-                <KpiTabValue
-                  color="var(--chart-blue)"
-                  diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.free}
-                  diffValue={percentChanges.free}
-                  label="Free members"
-                  value={formatNumber(freeMembers)}
-                />
-              )}
-              {currentTab === 'paid-members' && (
-                <KpiTabValue
-                  color="var(--chart-purple)"
-                  diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.paid}
-                  diffValue={percentChanges.paid}
-                  label="Paid members"
-                  value={formatNumber(paidMembers)}
-                />
-              )}
-              {currentTab === 'mrr' && (
-                <KpiTabValue
-                  color="var(--chart-teal)"
-                  diffDirection={range === STATS_RANGES.allTime.value ? 'hidden' : directions.mrr}
-                  diffValue={percentChanges.mrr}
-                  label="MRR"
-                  value={`${currencySymbol}${formatNumber(centsToDollars(mrr))}`}
-                />
-              )}
-            </KpiDropdownButton>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => handleTabChange('total-members')}>
-              Total members
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => handleTabChange('free-members')}>
-              Free members
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => handleTabChange('paid-members')}>
-              Paid members
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => handleTabChange('mrr')}>MRR</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      <div className="my-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
-        <GhAreaChart
-          className={areaChartClassname}
-          color={tabConfig[currentTab].color}
-          data={chartData}
-          dataFormatter={
-            currentTab === 'mrr'
-              ? (value: number) => {
-                  return `${currencySymbol}${formatNumber(value)}`;
-                }
-              : formatNumber
-          }
-          id={currentTab}
-          range={chartRange}
-          tooltipContent={
-            currentTab === 'paid-members' ? (
-              <PaidMembersTooltipContent
-                color={tabConfig['paid-members'].color}
-                range={chartRange}
-                showBreakdown={true}
-              />
-            ) : undefined
-          }
-        />
-      </div>
-    </Tabs>
+    <StatsKpiTabs<KpiTab>
+      activeTab={currentTab}
+      admin7Design={admin7Design}
+      isLoading={isLoading}
+      metrics={[
+        {
+          id: 'total-members',
+          label: 'Total members',
+          value: formatNumber(totalMembers),
+          color: colors['total-members'],
+          diffDirection: showDiff ? directions.total : 'hidden',
+          diffValue: percentChanges.total,
+        },
+        {
+          id: 'free-members',
+          label: 'Free members',
+          value: formatNumber(freeMembers),
+          color: colors['free-members'],
+          hidden: !paidMembersEnabled,
+          diffDirection: showDiff ? directions.free : 'hidden',
+          diffValue: percentChanges.free,
+        },
+        {
+          id: 'paid-members',
+          label: 'Paid members',
+          value: formatNumber(paidMembers),
+          color: colors['paid-members'],
+          hidden: !paidMembersEnabled,
+          diffDirection: showDiff ? directions.paid : 'hidden',
+          diffValue: percentChanges.paid,
+        },
+        {
+          id: 'mrr',
+          label: 'MRR',
+          value: `${currencySymbol}${formatNumber(centsToDollars(mrr))}`,
+          color: colors.mrr,
+          hidden: !paidMembersEnabled,
+          diffDirection: showDiff ? directions.mrr : 'hidden',
+          diffValue: percentChanges.mrr,
+        },
+      ]}
+      onTabChange={handleTabChange}
+    >
+      <StatsAreaChart
+        admin7Design={admin7Design}
+        color={colors[currentTab]}
+        data={chartData}
+        dataFormatter={
+          currentTab === 'mrr'
+            ? (value: number) => {
+                return `${currencySymbol}${formatNumber(value)}`;
+              }
+            : formatNumber
+        }
+        id={currentTab}
+        range={chartRange}
+        tooltipContent={
+          currentTab === 'paid-members' ? (
+            <PaidMembersTooltipContent
+              color={colors['paid-members']}
+              range={chartRange}
+              showBreakdown={true}
+            />
+          ) : undefined
+        }
+      />
+    </StatsKpiTabs>
   );
 };
 

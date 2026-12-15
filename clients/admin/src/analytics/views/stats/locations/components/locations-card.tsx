@@ -1,3 +1,8 @@
+import {
+  TrafficSectionHeader,
+  VisitorRow,
+  VisitorTable,
+} from '@/analytics/views/stats/web/components/visitor-table';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import {
   AnalyticsDataList as DataList,
@@ -87,6 +92,7 @@ interface ProcessedLocationData {
 }
 
 interface LocationsCardProps {
+  admin7Design?: boolean;
   data:
     | Array<{ location?: string | number; visits?: number; [key: string]: unknown }>
     | null
@@ -97,6 +103,7 @@ interface LocationsCardProps {
 }
 
 const LocationsCard: React.FC<LocationsCardProps> = ({
+  admin7Design = false,
   data,
   isLoading,
   range,
@@ -198,10 +205,10 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
 
     if (currentData) {
       const opacity = opacityByValue[currentData.relativeValue] || '';
-      return cn('fill-[var(--chart-blue)]', opacity);
+      return cn(admin7Design ? 'fill-chart-green' : 'fill-[var(--chart-blue)]', opacity);
     }
 
-    return 'fill-gray-300 dark:fill-gray-900/75';
+    return admin7Design ? 'fill-border' : 'fill-gray-300 dark:fill-gray-900/75';
   };
 
   const handleLocationMouseOver = (e: React.MouseEvent<SVGPathElement>) => {
@@ -243,17 +250,91 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
     }
   };
 
+  const rows = tableData?.map((row) => {
+    const countryName = getCountryName(`${row.location}`) || 'Unknown';
+    const isClickable = row.location !== 'Unknown' && onLocationClick;
+    const flag = (
+      <Flag
+        countryCode={`${normalizeCountryCode(row.location)}`}
+        data-testid="country-flag"
+        fallback={
+          <span className="flex h-[14px] w-[22px] items-center justify-center rounded-[2px] bg-black text-white">
+            <Icon.SkullAndBones className="size-3" />
+          </span>
+        }
+      />
+    );
+    const testId = `location-row-${row.location || 'unknown'}`;
+    const onClick = isClickable ? () => handleRowClick(row.location) : undefined;
+    if (admin7Design) {
+      return (
+        <VisitorRow
+          key={row.location || 'unknown'}
+          icon={flag}
+          name={<span data-testid="country-name">{countryName}</span>}
+          percentage={row.percentage}
+          testId={testId}
+          visits={row.visits}
+          onClick={onClick}
+        />
+      );
+    }
+    return (
+      <DataListRow
+        key={row.location || 'unknown'}
+        className={isClickable ? 'cursor-pointer transition-colors hover:bg-accent/50' : ''}
+        data-testid={testId}
+        onClick={onClick}
+      >
+        <DataListBar
+          style={{
+            width: `${row.percentage ? Math.round(row.percentage * 100) : 0}%`,
+          }}
+        />
+        <DataListItemContent className="group-hover/data:max-w-[calc(100%-140px)]">
+          <div className="flex items-center space-x-3 overflow-hidden">
+            {flag}
+            <div className="truncate font-medium" data-testid="country-name">
+              {countryName}
+            </div>
+          </div>
+        </DataListItemContent>
+        <DataListItemValue>
+          <DataListItemValueAbs>{formatNumber(Number(row.visits))}</DataListItemValueAbs>
+          <DataListItemValuePerc>{formatPercentage(row.percentage)}</DataListItemValuePerc>
+        </DataListItemValue>
+      </DataListRow>
+    );
+  });
+
   return (
-    <Card className="p-0">
-      <CardHeader className={cn('border-b', mobile && 'max-sm:p-4')}>
-        <CardTitle>Top Locations</CardTitle>
-        <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
-          A geographic breakdown of your readers {getPeriodText(range)}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="flex flex-col lg:grid lg:grid-cols-2 lg:items-stretch">
-          <div className="svg-map-container relative mx-auto w-full max-w-[740px] px-8 py-12 analytics-phone:px-4 analytics-phone:py-6 [&_.svg-map]:stroke-background">
+    <Card className="p-0" variant={admin7Design ? 'plain' : 'outline'}>
+      {admin7Design ? (
+        <TrafficSectionHeader title="Top locations" />
+      ) : (
+        <CardHeader className={cn('border-b', mobile && 'max-sm:p-4')}>
+          <CardTitle>Top Locations</CardTitle>
+          <CardDescription className={mobile ? 'max-sm:text-pretty' : undefined}>
+            A geographic breakdown of your readers {getPeriodText(range)}
+          </CardDescription>
+        </CardHeader>
+      )}
+      <CardContent className={admin7Design ? 'border-b-0' : 'p-0'}>
+        <div
+          className={
+            admin7Design
+              ? 'grid min-w-0 grid-cols-1 gap-4 @[800px]/stats:grid-cols-2 @[800px]/stats:gap-8'
+              : 'flex flex-col lg:grid lg:grid-cols-2 lg:items-stretch'
+          }
+        >
+          <div
+            className={cn(
+              'svg-map-container relative mx-auto w-full max-w-[740px] [&_.svg-map]:stroke-background',
+              admin7Design
+                ? 'self-center py-6'
+                : 'px-8 py-12 analytics-phone:px-4 analytics-phone:py-6',
+            )}
+          >
             <SVGMap
               locationClassName={getLocationClassName}
               map={worldMap}
@@ -280,73 +361,43 @@ const LocationsCard: React.FC<LocationsCardProps> = ({
                 </div>
                 <div className="mt-1 flex grow items-center justify-between gap-3">
                   <div className="text-sm text-muted-foreground">Visitors</div>
-                  <div className="font-mono font-medium">{formatNumber(tooltipData.visits)}</div>
+                  <div
+                    className={admin7Design ? 'font-medium tabular-nums' : 'font-mono font-medium'}
+                  >
+                    {formatNumber(tooltipData.visits)}
+                  </div>
                 </div>
               </div>
             )}
           </div>
           <div
             className={cn(
-              'group/datalist flex flex-col justify-between overflow-hidden px-6',
-              mobile && 'max-sm:px-4',
+              'group/datalist flex min-w-0 flex-col justify-between overflow-hidden',
+              !admin7Design && 'px-6',
+              !admin7Design && mobile && 'max-sm:px-4',
             )}
             data-testid="visitors-card"
           >
-            <DataList className={cn('mb-6 grow lg:ml-4', mobile && 'max-sm:mb-4')}>
-              <DataListHeader className={cn('px-0 pt-8', mobile && 'max-sm:pt-2')}>
-                <DataListHead>Country</DataListHead>
-                <DataListHead>Visitors</DataListHead>
-              </DataListHeader>
+            <DataList
+              className={
+                admin7Design ? undefined : cn('mb-6 grow lg:ml-4', mobile && 'max-sm:mb-4')
+              }
+            >
+              {!admin7Design && (
+                <DataListHeader className={cn('px-0 pt-8', mobile && 'max-sm:pt-2')}>
+                  <DataListHead>Country</DataListHead>
+                  <DataListHead>Visitors</DataListHead>
+                </DataListHeader>
+              )}
               {isLoading ? (
                 <SkeletonTable className="mt-5" />
               ) : tableData && tableData.length > 0 ? (
                 <>
-                  <DataListBody>
-                    {tableData.map((row) => {
-                      const countryName = getCountryName(`${row.location}`) || 'Unknown';
-                      const isClickable = row.location !== 'Unknown' && onLocationClick;
-                      return (
-                        <DataListRow
-                          key={row.location || 'unknown'}
-                          className={
-                            isClickable ? 'cursor-pointer transition-colors hover:bg-accent/50' : ''
-                          }
-                          data-testid={`location-row-${row.location || 'unknown'}`}
-                          onClick={isClickable ? () => handleRowClick(row.location) : undefined}
-                        >
-                          <DataListBar
-                            style={{
-                              width: `${row.percentage ? Math.round(row.percentage * 100) : 0}%`,
-                            }}
-                          />
-                          <DataListItemContent className="group-hover/data:max-w-[calc(100%-140px)]">
-                            <div className="flex items-center space-x-3 overflow-hidden">
-                              <Flag
-                                countryCode={`${normalizeCountryCode(row.location)}`}
-                                data-testid="country-flag"
-                                fallback={
-                                  <span className="flex h-[14px] w-[22px] items-center justify-center rounded-[2px] bg-black text-white">
-                                    <Icon.SkullAndBones className="size-3" />
-                                  </span>
-                                }
-                              />
-                              <div className="truncate font-medium" data-testid="country-name">
-                                {countryName}
-                              </div>
-                            </div>
-                          </DataListItemContent>
-                          <DataListItemValue>
-                            <DataListItemValueAbs>
-                              {formatNumber(Number(row.visits))}
-                            </DataListItemValueAbs>
-                            <DataListItemValuePerc>
-                              {formatPercentage(row.percentage)}
-                            </DataListItemValuePerc>
-                          </DataListItemValue>
-                        </DataListRow>
-                      );
-                    })}
-                  </DataListBody>
+                  {admin7Design ? (
+                    <VisitorTable label="Country">{rows}</VisitorTable>
+                  ) : (
+                    <DataListBody>{rows}</DataListBody>
+                  )}
                   {totalPages > 1 && (
                     <SimplePagination className={cn('mt-5', mobile && 'max-sm:pb-0')}>
                       <SimplePaginationPages

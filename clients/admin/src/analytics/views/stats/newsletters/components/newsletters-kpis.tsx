@@ -6,20 +6,9 @@ import {
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   EmptyIndicator,
-  Tabs,
-  TabsList,
 } from '@tryghost/shade/components';
-import {
-  GhAreaChart,
-  KpiDropdownButton,
-  KpiTabTrigger,
-  KpiTabValue,
-} from '@tryghost/shade/patterns';
+import { StatsKpiTabs, StatsAreaChart } from '@/analytics/views/stats/components/stats-kpi-tabs';
 import {
   LucideIcon,
   Recharts,
@@ -113,6 +102,7 @@ type SubscribersDataItem = {
 };
 
 const NewsletterKPIs: React.FC<{
+  admin7Design: boolean;
   subscribersData: SubscribersDataItem[];
   avgsData: AvgsDataItem[];
   totals: Totals;
@@ -125,6 +115,7 @@ const NewsletterKPIs: React.FC<{
   onRetryClickStats: () => void;
   initialTab?: string;
 }> = ({
+  admin7Design,
   subscribersData: allSubscribersData,
   avgsData,
   totals,
@@ -137,13 +128,18 @@ const NewsletterKPIs: React.FC<{
   onRetryClickStats,
   initialTab = 'total-subscribers',
 }) => {
-  const [currentTab, setCurrentTab] = useState(initialTab);
+  const [selectedTab, setCurrentTab] = useState(initialTab);
   const [isHoveringClickable, setIsHoveringClickable] = useState(false);
   const { range } = useAnalytics();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const emailTrackClicksEnabled = useEmailTrackClicks();
   const emailTrackOpensEnabled = useEmailTrackOpens();
+  const currentTab =
+    (selectedTab === 'avg-open-rate' && emailTrackOpensEnabled) ||
+    (selectedTab === 'avg-click-rate' && emailTrackClicksEnabled)
+      ? selectedTab
+      : 'total-subscribers';
 
   const { totalSubscribers, avgOpenRate, avgClickRate } = totals;
 
@@ -247,11 +243,7 @@ const NewsletterKPIs: React.FC<{
       return { barDomain: [0, 1], barTicks: [0, 1] };
     }
 
-    const dataKey = tabConfig[currentTab as keyof typeof tabConfig]?.datakey;
-    if (!dataKey) {
-      return { barDomain: [0, 1], barTicks: [0, 1] };
-    }
-
+    const dataKey = tabConfig[currentTab].datakey;
     // Extract values for the current data key
     const values = avgsData
       .map((item) => item[dataKey as keyof AvgsDataItem])
@@ -286,22 +278,6 @@ const NewsletterKPIs: React.FC<{
     };
   }, [avgsData, currentTab, tabConfig, avgOpenRate, avgClickRate]);
 
-  if (isLoading) {
-    return (
-      <div className="-mb-6 flex h-[calc(16vw+132px)] w-full items-start justify-center">
-        <BarChartLoadingIndicator />
-      </div>
-    );
-  }
-
-  let gridClass = 'grid-cols-3';
-  if (!emailTrackClicksEnabled || !emailTrackOpensEnabled) {
-    gridClass = 'grid-cols-2';
-  }
-  if (!emailTrackClicksEnabled && !emailTrackOpensEnabled) {
-    gridClass = 'grid-cols-1';
-  }
-
   const showAvgLine =
     (currentTab === 'avg-open-rate' && avgOpenRate > barDomain[0] && avgOpenRate < barDomain[1]) ||
     (currentTab === 'avg-click-rate' && avgClickRate > barDomain[0] && avgClickRate < barDomain[1]);
@@ -310,253 +286,172 @@ const NewsletterKPIs: React.FC<{
   const activeLoading = isAvgsLoading || (currentTab === 'avg-click-rate' && isClicksLoading);
 
   return (
-    <Tabs defaultValue={initialTab} variant="kpis">
-      <TabsList className={`-mx-6 hidden grid-cols-3 md:visible! md:grid! ${gridClass}`}>
-        <KpiTabTrigger
-          className={`${!emailTrackOpensEnabled && !emailTrackClicksEnabled && 'cursor-auto after:hidden'}`}
-          value="total-subscribers"
-          onClick={() => {
-            handleTabChange('total-subscribers');
-          }}
-        >
-          <KpiTabValue
-            color={tabConfig['total-subscribers'].color}
-            data-testid="total-subscribers-value"
-            diffDirection={subscribersDiff.direction}
-            diffValue={subscribersDiff.value}
-            label="Total subscribers"
-            value={formatNumber(totalSubscribers)}
-          />
-        </KpiTabTrigger>
+    <StatsKpiTabs
+      activeTab={currentTab}
+      admin7Design={admin7Design}
+      isLoading={isLoading}
+      metrics={[
+        {
+          id: 'total-subscribers',
+          label: 'Total subscribers',
+          value: formatNumber(totalSubscribers),
+          color: tabConfig['total-subscribers'].color,
+          diffDirection: subscribersDiff.direction,
+          diffValue: subscribersDiff.value,
+          testId: 'total-subscribers-value',
+        },
+        {
+          id: 'avg-open-rate',
+          label: 'Avg. open rate',
+          color: tabConfig['avg-open-rate'].color,
+          hidden: !emailTrackOpensEnabled,
+          loading: isAvgsLoading,
+          value: periodError || isAvgsLoading ? '—' : formatPercentage(avgOpenRate),
+        },
+        {
+          id: 'avg-click-rate',
+          label: 'Avg. click rate',
+          color: tabConfig['avg-click-rate'].color,
+          hidden: !emailTrackClicksEnabled,
+          loading: isAvgsLoading || isClicksLoading,
+          value:
+            periodError || clickError || isAvgsLoading || isClicksLoading
+              ? '—'
+              : formatPercentage(avgClickRate),
+        },
+      ]}
+      onTabChange={handleTabChange}
+    >
+      {currentTab === 'total-subscribers' && (
+        <StatsAreaChart
+          admin7Design={admin7Design}
+          color={tabConfig['total-subscribers'].color}
+          data={subscribersData}
+          id="total-subscribers"
+          range={chartRange}
+        />
+      )}
 
-        {emailTrackOpensEnabled && (
-          <KpiTabTrigger
-            value="avg-open-rate"
-            onClick={() => {
-              handleTabChange('avg-open-rate');
-            }}
-          >
-            <KpiTabValue
-              className={isAvgsLoading ? 'opacity-50' : ''}
-              color={tabConfig['avg-open-rate'].color}
-              label="Avg. open rate"
-              value={periodError || isAvgsLoading ? '—' : formatPercentage(avgOpenRate)}
-            />
-          </KpiTabTrigger>
-        )}
-
-        {emailTrackClicksEnabled && (
-          <KpiTabTrigger
-            value="avg-click-rate"
-            onClick={() => {
-              handleTabChange('avg-click-rate');
-            }}
-          >
-            <KpiTabValue
-              className={isAvgsLoading || isClicksLoading ? 'opacity-50' : ''}
-              color={tabConfig['avg-click-rate'].color}
-              label="Avg. click rate"
-              value={
-                periodError || clickError || isAvgsLoading || isClicksLoading
-                  ? '—'
-                  : formatPercentage(avgClickRate)
-              }
-            />
-          </KpiTabTrigger>
-        )}
-      </TabsList>
-      <DropdownMenu>
-        <DropdownMenuTrigger className="md:hidden" asChild>
-          <KpiDropdownButton className="analytics-phone:compact-kpi-selector">
-            {currentTab === 'total-subscribers' && (
-              <KpiTabValue
-                color={tabConfig['total-subscribers'].color}
-                label="Total subscribers"
-                value={formatNumber(totalSubscribers)}
-              />
-            )}
-            {currentTab === 'avg-open-rate' && emailTrackOpensEnabled && (
-              <KpiTabValue
-                className={isAvgsLoading ? 'opacity-50' : ''}
-                color={tabConfig['avg-open-rate'].color}
-                label="Avg. open rate"
-                value={periodError || isAvgsLoading ? '—' : formatPercentage(avgOpenRate)}
-              />
-            )}
-            {currentTab === 'avg-click-rate' && emailTrackClicksEnabled && (
-              <KpiTabValue
-                className={isAvgsLoading || isClicksLoading ? 'opacity-50' : ''}
-                color={tabConfig['avg-click-rate'].color}
-                label="Avg. click rate"
-                value={
-                  periodError || clickError || isAvgsLoading || isClicksLoading
-                    ? '—'
-                    : formatPercentage(avgClickRate)
+      {currentTab !== 'total-subscribers' && (
+        <>
+          {activeError ? (
+            <div className="flex h-[320px] flex-col items-center justify-center gap-3" role="alert">
+              <p>{activeError}</p>
+              <Button
+                variant="outline"
+                onClick={periodError ? onRetryPeriodStats : onRetryClickStats}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : activeLoading ? (
+            <div className="h-[320px] w-full items-center justify-center">
+              <BarChartLoadingIndicator />
+            </div>
+          ) : avgsData && avgsData.length > 0 ? (
+            <>
+              <ChartContainer
+                className={
+                  admin7Design
+                    ? 'aspect-auto h-(--kpi-chart-height) w-full'
+                    : 'aspect-auto h-[200px] w-full md:h-[220px] xl:h-[320px] analytics-phone:compact-chart-gutter'
                 }
-              />
-            )}
-          </KpiDropdownButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={() => handleTabChange('total-subscribers')}>
-            Total subscribers
-          </DropdownMenuItem>
-
-          {emailTrackOpensEnabled && (
-            <DropdownMenuItem onClick={() => handleTabChange('avg-open-rate')}>
-              Avg. open rate
-            </DropdownMenuItem>
-          )}
-
-          {emailTrackClicksEnabled && (
-            <DropdownMenuItem onClick={() => handleTabChange('avg-click-rate')}>
-              Avg. click rate
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <div className="my-4 [&_.recharts-cartesian-axis-tick-value]:fill-gray-500">
-        {currentTab === 'total-subscribers' && (
-          <GhAreaChart
-            className="-mb-3 h-[16vw] max-h-[320px] min-h-[180px] w-full analytics-phone:compact-chart-gutter"
-            color={tabConfig['total-subscribers'].color}
-            data={subscribersData}
-            id="mrr"
-            range={chartRange}
-          />
-        )}
-
-        {((currentTab === 'avg-open-rate' && emailTrackOpensEnabled) ||
-          (currentTab === 'avg-click-rate' && emailTrackClicksEnabled)) && (
-          <>
-            {activeError ? (
-              <div
-                className="flex h-[320px] flex-col items-center justify-center gap-3"
-                role="alert"
+                config={barChartConfig}
               >
-                <p>{activeError}</p>
-                <Button
-                  variant="outline"
-                  onClick={periodError ? onRetryPeriodStats : onRetryClickStats}
+                <Recharts.BarChart
+                  className={isHoveringClickable ? 'cursor-pointer!' : ''}
+                  data={avgsData}
+                  margin={{
+                    top: 20,
+                  }}
+                  onClick={(e) => {
+                    // Recharts types activePayload as `any`; narrow the row we read.
+                    const activePostId = (
+                      e.activePayload?.[0] as { payload?: { post_id?: string } } | undefined
+                    )?.payload?.post_id;
+                    if (activePostId) {
+                      navigate(`/posts/analytics/${activePostId}`);
+                    }
+                  }}
+                  onMouseLeave={() => setIsHoveringClickable(false)}
+                  onMouseMove={(e) => {
+                    const activePostId = (
+                      e.activePayload?.[0] as { payload?: { post_id?: string } } | undefined
+                    )?.payload?.post_id;
+                    setIsHoveringClickable(!!activePostId);
+                  }}
                 >
-                  Retry
-                </Button>
-              </div>
-            ) : activeLoading ? (
-              <div className="h-[320px] w-full items-center justify-center">
-                <BarChartLoadingIndicator />
-              </div>
-            ) : avgsData && avgsData.length > 0 ? (
-              <>
-                <ChartContainer
-                  className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[320px] analytics-phone:compact-chart-gutter"
-                  config={barChartConfig}
-                >
-                  <Recharts.BarChart
-                    className={isHoveringClickable ? 'cursor-pointer!' : ''}
-                    data={avgsData}
-                    margin={{
-                      top: 20,
-                    }}
-                    onClick={(e) => {
-                      // Recharts types activePayload as `any`; narrow the row we read.
-                      const activePostId = (
-                        e.activePayload?.[0] as { payload?: { post_id?: string } } | undefined
-                      )?.payload?.post_id;
-                      if (activePostId) {
-                        navigate(`/posts/analytics/${activePostId}`);
-                      }
-                    }}
-                    onMouseLeave={() => setIsHoveringClickable(false)}
-                    onMouseMove={(e) => {
-                      const activePostId = (
-                        e.activePayload?.[0] as { payload?: { post_id?: string } } | undefined
-                      )?.payload?.post_id;
-                      setIsHoveringClickable(!!activePostId);
-                    }}
-                  >
-                    <defs>
-                      <linearGradient id="barGradient" x1="0" x2="0" y1="0" y2="1">
-                        <stop offset="0%" stopColor={tabConfig[currentTab].color} stopOpacity={1} />
-                        <stop
-                          offset="100%"
-                          stopColor={tabConfig[currentTab].color}
-                          stopOpacity={1}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <Recharts.CartesianGrid
-                      horizontal={true}
-                      stroke="var(--border)"
-                      vertical={false}
-                    />
-                    <Recharts.XAxis
-                      axisLine={{ stroke: 'var(--border)', strokeWidth: 1 }}
-                      dataKey="post_id"
-                      interval={0}
-                      stroke="var(--border)"
-                      tickFormatter={() => ''}
-                      tickLine={false}
-                      tickMargin={10}
-                    />
-                    <Recharts.YAxis
-                      axisLine={false}
-                      domain={barDomain}
-                      tickFormatter={(value: number) => formatPercentage(value)}
-                      tickLine={false}
-                      ticks={barTicks}
-                      width={calculateYAxisWidth(barTicks, (value: number) =>
-                        formatPercentage(value),
-                      )}
-                    />
-                    <ChartTooltip
-                      content={<BarTooltipContent showClicks={!!emailTrackClicksEnabled} />}
-                      cursor={false}
-                      isAnimationActive={false}
-                      position={{ y: 10 }}
-                    />
-                    {showAvgLine && (
-                      <Recharts.ReferenceLine
-                        label={{
-                          value: `${formatPercentage(avgValue)}`,
-                          position: 'left',
-                          offset: 8,
-                          fill: 'var(--muted-foreground)',
-                        }}
-                        opacity={0.5}
-                        stroke="var(--muted-foreground)"
-                        strokeDasharray="4 4"
-                        y={avgValue}
-                      />
+                  <Recharts.CartesianGrid
+                    horizontal={!admin7Design}
+                    stroke="var(--border)"
+                    vertical={false}
+                  />
+                  <Recharts.XAxis
+                    axisLine={{ stroke: 'var(--border)', strokeWidth: 1 }}
+                    dataKey="post_id"
+                    interval={0}
+                    stroke="var(--border)"
+                    tickFormatter={() => ''}
+                    tickLine={false}
+                    tickMargin={10}
+                  />
+                  <Recharts.YAxis
+                    axisLine={false}
+                    domain={barDomain}
+                    tickFormatter={(value: number) => formatPercentage(value)}
+                    tickLine={false}
+                    ticks={barTicks}
+                    width={calculateYAxisWidth(barTicks, (value: number) =>
+                      formatPercentage(value),
                     )}
-                    <Recharts.Bar
-                      activeBar={{ fillOpacity: 1 }}
-                      dataKey={tabConfig[currentTab].datakey}
-                      fill="url(#barGradient)"
-                      fillOpacity={0.6}
-                      isAnimationActive={false}
-                      maxBarSize={32}
-                      minPointSize={3}
-                      radius={4}
+                  />
+                  <ChartTooltip
+                    content={<BarTooltipContent showClicks={!!emailTrackClicksEnabled} />}
+                    cursor={false}
+                    isAnimationActive={false}
+                    position={{ y: 10 }}
+                  />
+                  {showAvgLine && (
+                    <Recharts.ReferenceLine
+                      label={{
+                        value: `${formatPercentage(avgValue)}`,
+                        position: 'left',
+                        offset: 8,
+                        fill: 'var(--muted-foreground)',
+                      }}
+                      opacity={0.5}
+                      stroke="var(--muted-foreground)"
+                      strokeDasharray="4 4"
+                      y={avgValue}
                     />
-                  </Recharts.BarChart>
-                </ChartContainer>
-                <div className="-mt-4 text-center text-sm text-muted-foreground">
-                  Newsletters {currentTab === 'avg-open-rate' ? 'opens' : 'clicks'} in this period
-                </div>
-              </>
-            ) : (
-              <EmptyIndicator
-                className="size-full py-20"
-                title={`No newsletters ${getPeriodText(range)}`}
-              >
-                <LucideIcon.Mail strokeWidth={1.5} />
-              </EmptyIndicator>
-            )}
-          </>
-        )}
-      </div>
-    </Tabs>
+                  )}
+                  <Recharts.Bar
+                    activeBar={{ fillOpacity: 1 }}
+                    dataKey={tabConfig[currentTab].datakey}
+                    fill={tabConfig[currentTab].color}
+                    fillOpacity={admin7Design ? 0.4 : 0.6}
+                    isAnimationActive={false}
+                    maxBarSize={32}
+                    minPointSize={3}
+                    radius={admin7Design ? 2 : 4}
+                  />
+                </Recharts.BarChart>
+              </ChartContainer>
+              <div className="-mt-4 text-center text-sm text-muted-foreground">
+                Newsletters {currentTab === 'avg-open-rate' ? 'opens' : 'clicks'} in this period
+              </div>
+            </>
+          ) : (
+            <EmptyIndicator
+              className="size-full py-20"
+              title={`No newsletters ${getPeriodText(range)}`}
+            >
+              <LucideIcon.Mail strokeWidth={1.5} />
+            </EmptyIndicator>
+          )}
+        </>
+      )}
+    </StatsKpiTabs>
   );
 };
 

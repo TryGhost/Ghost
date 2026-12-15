@@ -249,7 +249,11 @@ With `admin7Design` on, the site Analytics overview shows borderless charts,
 a latest post beside the top posts for the selected period, and two illustrated
 guides. On narrow screens the sections stack. The date range changes the
 ranking, while the latest post always shows the most recent publication.
-Individual post analytics keep their existing layout.
+Web traffic, Newsletters and Growth use full-width charts with selectable
+metrics. Web traffic shows visitor shares in the breakdowns. Newsletters
+and Growth move sorting into a menu on narrow screens. Use the heading
+menu in Growth to switch between content types and sources. Individual
+post analytics keep their existing layout.
 
 With `admin7Design` on, Automations shows descriptions inline when space
 allows. Hovering the name or description or focusing the link reveals the

@@ -10,6 +10,7 @@ import {
   fakeNewsletters,
   fakePosts,
   fakeSnippets,
+  fakeTiers,
   fakeTinybirdPipe,
   fakeTinybirdToken,
   newsletter,
@@ -511,61 +512,77 @@ describe('Analytics web traffic', () => {
     await expect.element(analyticsScreen.worldMapCountry('United States')).toBeInTheDocument();
   });
 
-  it('draws the world map beside the seeded locations, unknown ones last', async () => {
-    seedEmptyAnalyticsWorld();
-    fakeAdminStats.topContent([]);
-    fakeTinybirdPipe('api_top_sources', []);
-    fakeTinybirdPipe('api_top_locations', [
-      { location: '', visits: 30 },
-      { location: 'US', visits: 200 },
-      { location: 'GB', visits: 50 },
-    ]);
-    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+  it.each([false, true])(
+    'draws the world map beside the seeded locations, unknown ones last (Admin 7: %s)',
+    async (admin7Design) => {
+      seedEmptyAnalyticsWorld();
+      fakeAdminStats.topContent([]);
+      fakeTinybirdPipe('api_top_sources', []);
+      fakeTinybirdPipe('api_top_locations', [
+        { location: '', visits: 30 },
+        { location: 'US', visits: 200 },
+        { location: 'GB', visits: 50 },
+      ]);
+      await renderAdminApp('/analytics/web', {
+        labs: { admin7Design },
+        boot: webAnalyticsBootOverrides(),
+      });
 
-    await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('United States');
-    await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('200');
-    await expect.element(analyticsScreen.locationRow('GB')).toMatchTextContent('United Kingdom');
-    expect(
-      analyticsScreen
-        .locationRows()
-        .elements()
-        .map((row) => row.getAttribute('data-testid')),
-    ).toEqual(['location-row-US', 'location-row-GB', 'location-row-Unknown']);
+      await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('United States');
+      await expect.element(analyticsScreen.locationRow('US')).toMatchTextContent('200');
+      await expect.element(analyticsScreen.locationRow('GB')).toMatchTextContent('United Kingdom');
+      expect(
+        analyticsScreen
+          .locationRows()
+          .elements()
+          .map((row) => row.getAttribute('data-testid')),
+      ).toEqual(['location-row-US', 'location-row-GB', 'location-row-Unknown']);
 
-    // The map's countries come from a bundled data package, not from the API.
-    await expect.element(analyticsScreen.worldMapCountry('United States')).toBeInTheDocument();
-    await expect.element(analyticsScreen.worldMapCountry('United Kingdom')).toBeInTheDocument();
-  });
+      // The map's countries come from a bundled data package, not from the API.
+      await expect.element(analyticsScreen.worldMapCountry('United States')).toBeInTheDocument();
+      await expect.element(analyticsScreen.worldMapCountry('United Kingdom')).toBeInTheDocument();
+    },
+  );
 
-  it('filters by a clicked source until the filter is removed', async () => {
-    const { kpisApi } = seedAnalyticsWorld();
-    fakeAdminStats.topContent([]);
-    const sourcesApi = fakeTinybirdPipe('api_top_sources', [
-      { source: 'google.com', visits: 170 },
-      { source: '', visits: 80 },
-    ]);
-    const locationsApi = fakeTinybirdPipe('api_top_locations', [{ location: 'US', visits: 200 }]);
-    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+  it.each([false, true])(
+    'filters by a clicked source until the filter is removed (Admin 7: %s)',
+    async (admin7Design) => {
+      const { kpisApi } = seedAnalyticsWorld();
+      fakeAdminStats.topContent([]);
+      const sourcesApi = fakeTinybirdPipe('api_top_sources', [
+        { source: 'google.com', visits: 170 },
+        { source: '', visits: 80 },
+      ]);
+      const locationsApi = fakeTinybirdPipe('api_top_locations', [{ location: 'US', visits: 200 }]);
+      await renderAdminApp('/analytics/web', {
+        labs: { admin7Design },
+        boot: webAnalyticsBootOverrides(),
+      });
 
-    await expect.element(analyticsScreen.sourceRow('direct')).toMatchTextContent('Direct');
-    await analyticsScreen.sourceRow('google.com').click();
+      await expect.element(analyticsScreen.sourceRow('direct')).toMatchTextContent('Direct');
+      await analyticsScreen.sourceRow('google.com').click();
 
-    await expect.poll(currentRoute).toBe('/analytics/web?source=google.com');
-    await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('Source');
-    await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('google.com');
-    await expect.poll(() => kpisApi.lastRequest?.params.get('source')).toBe('google.com');
-    await expect.poll(() => locationsApi.lastRequest?.params.get('source')).toBe('google.com');
-    // The applied filter reads its own options from the same pipe, unfiltered.
-    await expect
-      .poll(() => sourcesApi.requests.some(({ params }) => params.get('source') === 'google.com'))
-      .toBe(true);
+      await expect.poll(currentRoute).toBe('/analytics/web?source=google.com');
+      await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('Source');
+      await expect.element(analyticsScreen.filterContainer()).toMatchTextContent('google.com');
+      await expect.poll(() => kpisApi.lastRequest?.params.get('source')).toBe('google.com');
+      await expect.poll(() => locationsApi.lastRequest?.params.get('source')).toBe('google.com');
+      // The applied filter reads its own options from the same pipe, unfiltered.
+      await expect
+        .poll(() => sourcesApi.requests.some(({ params }) => params.get('source') === 'google.com'))
+        .toBe(true);
 
-    await analyticsScreen.removeFilterButton().click();
+      await analyticsScreen.removeFilterButton().click();
 
-    await expect.poll(currentRoute).toBe('/analytics/web');
-    await expect(analyticsScreen.removeFilterButton()).toHaveCount(0);
-    await expect.element(analyticsScreen.sourceRow('direct')).toMatchTextContent('Direct');
-  });
+      await expect.poll(currentRoute).toBe('/analytics/web');
+      await expect(analyticsScreen.removeFilterButton()).toHaveCount(0);
+      await expect.element(analyticsScreen.sourceRow('direct')).toMatchTextContent('Direct');
+      await analyticsScreen.totalViewsTab().click();
+      await expect
+        .element(analyticsScreen.totalViewsTab())
+        .toHaveAttribute('aria-selected', 'true');
+    },
+  );
 
   it('offers the filter fields and lists each source with its visits', async () => {
     const { kpisApi } = seedAnalyticsWorld();
@@ -756,43 +773,94 @@ describe('Analytics growth', () => {
     },
   );
 
-  it('shows only free-member metrics when paid memberships are disabled', async () => {
-    await page.viewport(320, 900);
+  it.each([false, true])(
+    'shows only free-member metrics when paid memberships are disabled (Admin 7: %s)',
+    async (admin7Design) => {
+      await page.viewport(320, 900);
+      onTestFinished(() => page.viewport(1280, 800));
+      seedAnalyticsWorld();
+      fakeAdminStats.topPosts([
+        {
+          post_id: LATEST_POST_ID,
+          attribution_url: '/post/',
+          title: 'Free publication',
+          free_members: 30,
+        },
+      ]);
+      fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, {
+        stats: [{ source: 'Direct', signups: 30, paid_conversions: 0, mrr: 0 }],
+        meta: {},
+      });
+      const boot = webAnalyticsBootOverrides();
+      await renderAdminApp('/analytics/growth', {
+        labs: { admin7Mobile: true, admin7Design },
+        boot: {
+          ...boot,
+          browseSettings: {
+            response: settingsResponse({
+              settings: { web_analytics_enabled: true, paid_members_enabled: false },
+            }),
+          },
+        },
+      });
+      const card = analyticsScreen.topContentCard();
+      await expect.element(card).toMatchTextContent('Free publication');
+      await expect.element(card).toMatchTextContent('+30');
+      await expect.element(card).not.toMatchTextContent('Paid members');
+      expect(card.getByRole('button', { name: 'Sort growth' })).not.toBeInTheDocument();
+      if (admin7Design) {
+        await card.getByRole('button', { name: 'Top content' }).click();
+        await page.getByRole('menuitemradio', { name: 'Sources' }).click();
+      } else {
+        await card.getByRole('tab', { name: 'Sources', exact: true }).click();
+      }
+      await expect.element(card).toMatchTextContent('Direct');
+      await expect.element(card).toMatchTextContent('+30');
+      await expect.element(card).not.toMatchTextContent('MRR impact');
+    },
+  );
+
+  it('switches to paid growth and keeps all sources open while sorting in Admin 7', async () => {
+    await page.viewport(1440, 900);
     onTestFinished(() => page.viewport(1280, 800));
     seedAnalyticsWorld();
-    fakeAdminStats.topPosts([
-      {
-        post_id: LATEST_POST_ID,
-        attribution_url: '/post/',
-        title: 'Free publication',
-        free_members: 30,
-      },
-    ]);
-    fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, {
-      stats: [{ source: 'Direct', signups: 30, paid_conversions: 0, mrr: 0 }],
-      meta: {},
+    fakeAdminStats.topPosts([]);
+    fakeTiers([]);
+    const sources = Array.from({ length: 22 }, (_, i) => ({
+      source: `Source ${i + 1}`,
+      signups: 30 - i,
+      paid_conversions: i,
+      mrr: 500,
+    }));
+    fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, ({ url }) => {
+      const params = new URL(url).searchParams;
+      const limit = params.get('limit');
+      const sorted =
+        params.get('order') === 'paid_conversions desc' ? [...sources].reverse() : sources;
+      return { stats: limit === 'all' ? sorted : sorted.slice(0, Number(limit)), meta: {} };
     });
-    const boot = webAnalyticsBootOverrides();
     await renderAdminApp('/analytics/growth', {
-      labs: { admin7Mobile: true, admin7Design: false },
-      boot: {
-        ...boot,
-        browseSettings: {
-          response: settingsResponse({
-            settings: { web_analytics_enabled: true, paid_members_enabled: false },
-          }),
-        },
-      },
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true, admin7Mobile: false },
     });
+    await analyticsScreen.totalMembersCard().getByRole('tab', { name: 'Paid members' }).click();
+    await expect
+      .element(page.getByRole('heading', { name: 'Paid subscriptions', exact: true }))
+      .toBeVisible();
     const card = analyticsScreen.topContentCard();
-    await expect.element(card).toMatchTextContent('Free publication');
-    await expect.element(card).toMatchTextContent('+30');
-    await expect.element(card).not.toMatchTextContent('Paid members');
-    expect(card.getByRole('button', { name: 'Sort growth' })).not.toBeInTheDocument();
-    await card.getByRole('tab', { name: 'Sources', exact: true }).click();
-    await expect.element(card).toMatchTextContent('Direct');
-    await expect.element(card).toMatchTextContent('+30');
-    await expect.element(card).not.toMatchTextContent('MRR impact');
+    await card.getByRole('button', { name: 'Top content' }).click();
+    await page.getByRole('menuitemradio', { name: 'Sources' }).click();
+    await expect.element(card).toMatchTextContent('Source 20');
+    await expect.element(card).not.toMatchTextContent('Source 21');
+    await card.getByRole('button', { name: 'View all' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Top sources' });
+    await expect.element(sheet).toMatchTextContent('Source 22');
+    await sheet.getByRole('button', { name: 'Sort growth' }).click();
+    await page
+      .getByRole('dialog', { name: 'Sort growth' })
+      .getByRole('button', { name: 'Most paid members' })
+      .click();
+    await expect.element(sheet.getByRole('row').first()).toMatchTextContent('Source 22');
   });
 
   it('renders the seeded member growth and top content', async () => {
@@ -986,7 +1054,14 @@ describe('Analytics newsletters', () => {
     },
   );
 
-  it.each([320, 820, 1440])('sorts top newsletters at %spx with the mobile flag', async (width) => {
+  it.each([
+    [320, false],
+    [820, false],
+    [1440, false],
+    [320, true],
+    [820, true],
+    [1440, true],
+  ] as const)('sorts top newsletters at %spx (Admin 7: %s)', async (width, admin7Design) => {
     await page.viewport(width, 1000);
     seedAnalyticsWorld();
     fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
@@ -1023,7 +1098,7 @@ describe('Analytics newsletters', () => {
       })),
     );
     await renderAdminApp('/analytics/newsletters', {
-      labs: { admin7Mobile: true, admin7Design: false },
+      labs: { admin7Mobile: true, admin7Design },
       boot: webAnalyticsBootOverrides(),
     });
     const card = analyticsScreen.topNewslettersCard();
@@ -1055,6 +1130,35 @@ describe('Analytics newsletters', () => {
       await card.getByRole('button', { name: 'Date', exact: true }).click();
     }
     await expect.element(titles.first()).toMatchTextContent('Newest newsletter');
+  });
+
+  it('sorts newsletters by date when open tracking is disabled in Admin 7', async () => {
+    await page.viewport(560, 900);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedAnalyticsWorld();
+    fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
+    fakeAdminStats.newsletterSubscribers();
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    await renderAdminApp('/analytics/newsletters', {
+      labs: { admin7Design: true, admin7Mobile: true },
+      boot: {
+        browseSettings: {
+          response: settingsResponse({
+            settings: { email_track_opens: false, email_track_clicks: false },
+          }),
+        },
+      },
+    });
+    const sort = analyticsScreen
+      .topNewslettersCard()
+      .getByRole('combobox', { name: 'Sort newsletters' });
+    await expect.element(sort).toMatchTextContent('Newest first');
+    await sort.click();
+    await expect.element(page.getByRole('option', { name: 'Most sent' })).toBeVisible();
+    await expect
+      .element(page.getByRole('option', { name: 'Highest open rate' }))
+      .not.toBeInTheDocument();
   });
 
   it('keeps subscriber and open statistics visible and retries failed click statistics', async () => {
@@ -1142,24 +1246,30 @@ describe('Analytics newsletters', () => {
     expect(basicRequests.requests.length).toBe(basicCount);
   });
 
-  it('shows the subscriber change between the first and last day of the period', async () => {
-    seedAnalyticsWorld();
-    fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
-    fakeAdminStats.newsletterSubscribers({
-      total: 3,
-      values: [
-        { date: daysAgo(20), value: 1 },
-        { date: daysAgo(10), value: 2 },
-        { date: daysAgo(1), value: 3 },
-      ],
-    });
-    fakeAdminStats.newsletterBasic();
-    fakeAdminStats.newsletterClicks();
-    await renderAdminApp('/analytics/newsletters', { boot: webAnalyticsBootOverrides() });
+  it.each([false, true])(
+    'shows the subscriber change between the first and last day of the period (Admin 7: %s)',
+    async (admin7Design) => {
+      seedAnalyticsWorld();
+      fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
+      fakeAdminStats.newsletterSubscribers({
+        total: 3,
+        values: [
+          { date: daysAgo(20), value: 1 },
+          { date: daysAgo(10), value: 2 },
+          { date: daysAgo(1), value: 3 },
+        ],
+      });
+      fakeAdminStats.newsletterBasic();
+      fakeAdminStats.newsletterClicks();
+      await renderAdminApp('/analytics/newsletters', {
+        labs: { admin7Design },
+        boot: webAnalyticsBootOverrides(),
+      });
 
-    await expect.element(analyticsScreen.totalSubscribersValue()).toMatchTextContent('3');
-    await expect.element(analyticsScreen.totalSubscribersDiff()).toMatchTextContent('+200%');
-  });
+      await expect.element(analyticsScreen.totalSubscribersValue()).toMatchTextContent('3');
+      await expect.element(analyticsScreen.totalSubscribersDiff()).toMatchTextContent('+200%');
+    },
+  );
 
   it('uses every send for averages and charts while limiting top newsletters', async () => {
     seedAnalyticsWorld();

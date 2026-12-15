@@ -1,11 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import moment from 'moment';
+import { GrowthChart } from './growth-chart';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   type ChartConfig,
   ChartContainer,
   ChartTooltip,
@@ -41,6 +37,7 @@ type PaidMembersChangeChartProps = {
     paid_canceled?: number;
   }[];
   range: number;
+  admin7Design?: boolean;
   isLoading: boolean;
 };
 
@@ -179,6 +176,7 @@ const getDefaultResolution = (range: number): ResolutionOption => {
 };
 
 const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
+  admin7Design = false,
   dateFrom,
   subscriptionData,
   memberData,
@@ -393,219 +391,216 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
   };
 
   return (
-    <Card data-testid="paid-members-change-card">
-      <CardHeader className="analytics-phone:p-4">
-        <div className="flex items-start justify-between gap-1.5">
-          <div className="flex flex-col gap-1.5">
-            <CardTitle>Paid subscriptions</CardTitle>
-            <CardDescription>
-              New and cancelled paid subscriptions {getPeriodText(range)}
-            </CardDescription>
-          </div>
-          {availableResolutions.length > 1 && (
-            <div>
-              <Select
-                value={selectedResolution}
-                onValueChange={(value) => setSelectedResolution(value as ResolutionOption)}
-              >
-                <SelectTrigger className="w-[110px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {availableResolutions.map((resolution) => (
-                    <SelectItem key={resolution} value={resolution}>
-                      {formatResolution(resolution)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">
-        {hasData ? (
+    <GrowthChart
+      admin7Design={admin7Design}
+      control={
+        availableResolutions.length > 1 && (
           <div>
-            <ChartContainer
-              className="aspect-auto h-[200px] w-full md:h-[220px] xl:h-[260px] analytics-phone:compact-chart-gutter"
-              config={paidChangeChartConfig}
+            <Select
+              value={selectedResolution}
+              onValueChange={(value) => setSelectedResolution(value as ResolutionOption)}
             >
-              <Recharts.BarChart data={paidChangeChartData} stackOffset="sign">
-                <defs>
-                  <linearGradient id="tealGradient" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor={'var(--color-new)'} stopOpacity={1} />
-                    <stop offset="100%" stopColor={'var(--color-new)'} stopOpacity={1} />
-                  </linearGradient>
-                </defs>
-                <defs>
-                  <linearGradient id="roseGradient" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
-                    <stop offset="100%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
-                  </linearGradient>
-                </defs>
-                <Recharts.CartesianGrid stroke="var(--border)" vertical={false} />
-                <Recharts.XAxis
-                  axisLine={false}
-                  dataKey="date"
-                  tickFormatter={() => ''}
-                  tickLine={false}
-                  tickMargin={10}
-                />
-                <Recharts.YAxis
-                  axisLine={false}
-                  tickFormatter={(value: number) => {
-                    return value < 0 ? formatNumber(value * -1) : formatNumber(value);
-                  }}
-                  tickLine={false}
-                />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      className="min-w-[120px]! px-3 py-2"
-                      formatter={(value, name, payload, index) => {
-                        const rawValue = Number(value);
-                        let displayValue = '0';
-                        if (rawValue === 0) {
-                          displayValue = '0';
-                        } else {
-                          displayValue =
-                            rawValue < 0 ? formatNumber(rawValue * -1) : formatNumber(rawValue);
-                        }
+              <SelectTrigger aria-label="Resolution" className="w-[110px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent align="end">
+                {availableResolutions.map((resolution) => (
+                  <SelectItem key={resolution} value={resolution}>
+                    {formatResolution(resolution)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )
+      }
+      description={`New and cancelled paid subscriptions ${getPeriodText(range)}`}
+      testId="paid-members-change-card"
+      title="Paid subscriptions"
+    >
+      {hasData ? (
+        <div>
+          <ChartContainer
+            className={
+              admin7Design
+                ? 'aspect-auto h-[clamp(220px,17vw,280px)] w-full analytics-phone:compact-chart-gutter'
+                : 'aspect-auto h-[200px] w-full md:h-[220px] xl:h-[260px] analytics-phone:compact-chart-gutter'
+            }
+            config={paidChangeChartConfig}
+          >
+            <Recharts.BarChart data={paidChangeChartData} stackOffset="sign">
+              <defs>
+                <linearGradient id="tealGradient" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor={'var(--color-new)'} stopOpacity={1} />
+                  <stop offset="100%" stopColor={'var(--color-new)'} stopOpacity={1} />
+                </linearGradient>
+              </defs>
+              <defs>
+                <linearGradient id="roseGradient" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
+                  <stop offset="100%" stopColor={'var(--color-cancelled)'} stopOpacity={1} />
+                </linearGradient>
+              </defs>
+              <Recharts.CartesianGrid stroke="var(--border)" vertical={false} />
+              <Recharts.XAxis
+                axisLine={false}
+                dataKey="date"
+                tickFormatter={() => ''}
+                tickLine={false}
+                tickMargin={10}
+              />
+              <Recharts.YAxis
+                axisLine={false}
+                tickFormatter={(value: number) => {
+                  return value < 0 ? formatNumber(value * -1) : formatNumber(value);
+                }}
+                tickLine={false}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    className="min-w-[120px]! px-3 py-2"
+                    formatter={(value, name, payload, index) => {
+                      const rawValue = Number(value);
+                      let displayValue = '0';
+                      if (rawValue === 0) {
+                        displayValue = '0';
+                      } else {
+                        displayValue =
+                          rawValue < 0 ? formatNumber(rawValue * -1) : formatNumber(rawValue);
+                      }
 
-                        // Recharts types the tooltip payload as `any`; narrow the row we read.
-                        const row = (
-                          payload as
-                            | {
-                                payload?: {
-                                  new?: number;
-                                  cancelled?: number;
-                                  date?: string;
-                                  rawDate?: string;
-                                };
-                              }
-                            | undefined
-                        )?.payload;
+                      // Recharts types the tooltip payload as `any`; narrow the row we read.
+                      const row = (
+                        payload as
+                          | {
+                              payload?: {
+                                new?: number;
+                                cancelled?: number;
+                                date?: string;
+                                rawDate?: string;
+                              };
+                            }
+                          | undefined
+                      )?.payload;
 
-                        // Calculate net change (new + cancelled, since cancelled is negative)
-                        const newValue = Number(row?.new || 0);
-                        const cancelledValue = Number(row?.cancelled || 0);
-                        const netChange = newValue + cancelledValue;
-                        const netChangeFormatted =
-                          netChange === 0
-                            ? '0'
-                            : netChange > 0
-                              ? `+${formatNumber(netChange)}`
-                              : formatNumber(netChange);
+                      // Calculate net change (new + cancelled, since cancelled is negative)
+                      const newValue = Number(row?.new || 0);
+                      const cancelledValue = Number(row?.cancelled || 0);
+                      const netChange = newValue + cancelledValue;
+                      const netChangeFormatted =
+                        netChange === 0
+                          ? '0'
+                          : netChange > 0
+                            ? `+${formatNumber(netChange)}`
+                            : formatNumber(netChange);
 
-                        // Format tooltip date based ONLY on selectedResolution, not the global range
-                        let tooltipDate = row?.date;
-                        const rawDate = row?.rawDate;
-                        if (rawDate) {
-                          tooltipDate = formatDisplayDateWithRange(rawDate, displayRange);
-                        }
+                      // Format tooltip date based ONLY on selectedResolution, not the global range
+                      let tooltipDate = row?.date;
+                      const rawDate = row?.rawDate;
+                      if (rawDate) {
+                        tooltipDate = formatDisplayDateWithRange(rawDate, displayRange);
+                      }
 
-                        return (
-                          <div className="flex w-full flex-col">
-                            {index === 0 && (
-                              <div className="mb-1 text-sm font-medium text-foreground">
-                                {tooltipDate}
-                              </div>
-                            )}
-                            <div className="flex w-full items-center justify-between gap-4">
-                              <div className="flex items-center gap-1">
-                                <div
-                                  className="size-2 shrink-0 rounded-full bg-[var(--color-bg)] opacity-50"
-                                  style={
-                                    {
-                                      '--color-bg': `var(--color-${name})`,
-                                    } as React.CSSProperties
-                                  }
-                                />
-                                <span className="text-sm text-muted-foreground">
-                                  {paidChangeChartConfig[name as keyof typeof paidChangeChartConfig]
-                                    ?.label || name}
-                                </span>
-                              </div>
+                      return (
+                        <div className="flex w-full flex-col">
+                          {index === 0 && (
+                            <div className="mb-1 text-sm font-medium text-foreground">
+                              {tooltipDate}
+                            </div>
+                          )}
+                          <div className="flex w-full items-center justify-between gap-4">
+                            <div className="flex items-center gap-1">
+                              <div
+                                className="size-2 shrink-0 rounded-full bg-[var(--color-bg)] opacity-50"
+                                style={
+                                  {
+                                    '--color-bg': `var(--color-${name})`,
+                                  } as React.CSSProperties
+                                }
+                              />
+                              <span className="text-sm text-muted-foreground">
+                                {paidChangeChartConfig[name as keyof typeof paidChangeChartConfig]
+                                  ?.label || name}
+                              </span>
+                            </div>
+                            <div className="ml-auto flex items-baseline gap-0.5 font-mono font-medium text-foreground tabular-nums">
+                              {displayValue}
+                            </div>
+                          </div>
+                          {index === 1 && (
+                            <div className="mt-1 flex w-full items-center justify-between gap-4 border-t pt-1">
+                              <span className="text-sm text-muted-foreground">Net change</span>
                               <div className="ml-auto flex items-baseline gap-0.5 font-mono font-medium text-foreground tabular-nums">
-                                {displayValue}
+                                {netChangeFormatted}
                               </div>
                             </div>
-                            {index === 1 && (
-                              <div className="mt-1 flex w-full items-center justify-between gap-4 border-t pt-1">
-                                <span className="text-sm text-muted-foreground">Net change</span>
-                                <div className="ml-auto flex items-baseline gap-0.5 font-mono font-medium text-foreground tabular-nums">
-                                  {netChangeFormatted}
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      }}
-                      hideLabel
-                    />
-                  }
-                  cursor={false}
-                  isAnimationActive={false}
-                  position={{ y: 10 }}
-                />
-                <Recharts.Bar
-                  activeBar={{ fillOpacity: 1 }}
-                  dataKey="new"
-                  fill="url(#tealGradient)"
-                  fillOpacity={0.75}
-                  maxBarSize={32}
-                  minPointSize={3}
-                  radius={[4, 4, 0, 0]}
-                  stackId="a"
-                />
-                <Recharts.Bar
-                  activeBar={{ fillOpacity: 1 }}
-                  dataKey="cancelled"
-                  fill="url(#roseGradient)"
-                  fillOpacity={0.75}
-                  maxBarSize={32}
-                  radius={[4, 4, 0, 0]}
-                  stackId="a"
-                />
-              </Recharts.BarChart>
-            </ChartContainer>
-            <div className="mt-3 flex items-center justify-center gap-6 text-sm text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <span
-                  className="size-2 rounded-full opacity-50"
-                  style={{
-                    backgroundColor: paidChangeChartConfig.new.color,
-                  }}
-                ></span>
-                <span>New</span>
-                <span className="font-medium text-foreground">{formatNumber(totals.new)}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <span
-                  className="size-2 rounded-full opacity-50"
-                  style={{
-                    backgroundColor: paidChangeChartConfig.cancelled.color,
-                  }}
-                ></span>
-                <span>Cancelled</span>
-                <span className="font-medium text-foreground">
-                  {formatNumber(totals.cancelled)}
-                </span>
-              </div>
+                          )}
+                        </div>
+                      );
+                    }}
+                    hideLabel
+                  />
+                }
+                cursor={false}
+                isAnimationActive={false}
+                position={{ y: 10 }}
+              />
+              <Recharts.Bar
+                activeBar={{ fillOpacity: 1 }}
+                dataKey="new"
+                fill="url(#tealGradient)"
+                fillOpacity={0.75}
+                maxBarSize={32}
+                minPointSize={3}
+                radius={[4, 4, 0, 0]}
+                stackId="a"
+              />
+              <Recharts.Bar
+                activeBar={{ fillOpacity: 1 }}
+                dataKey="cancelled"
+                fill="url(#roseGradient)"
+                fillOpacity={0.75}
+                maxBarSize={32}
+                radius={[4, 4, 0, 0]}
+                stackId="a"
+              />
+            </Recharts.BarChart>
+          </ChartContainer>
+          <div className="mt-3 flex items-center justify-center gap-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <span
+                className="size-2 rounded-full opacity-50"
+                style={{
+                  backgroundColor: paidChangeChartConfig.new.color,
+                }}
+              ></span>
+              <span>New</span>
+              <span className="font-medium text-foreground">{formatNumber(totals.new)}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span
+                className="size-2 rounded-full opacity-50"
+                style={{
+                  backgroundColor: paidChangeChartConfig.cancelled.color,
+                }}
+              ></span>
+              <span>Cancelled</span>
+              <span className="font-medium text-foreground">{formatNumber(totals.cancelled)}</span>
             </div>
           </div>
-        ) : (
-          <div className="py-12">
-            <EmptyIndicator
-              description={`No paid subscription changes ${getPeriodText(range)}.`}
-              title="No paid member changes"
-            >
-              <LucideIcon.BarChart3 strokeWidth={1.5} />
-            </EmptyIndicator>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+        </div>
+      ) : (
+        <div className="py-12">
+          <EmptyIndicator
+            description={`No paid subscription changes ${getPeriodText(range)}.`}
+            title="No paid member changes"
+          >
+            <LucideIcon.BarChart3 strokeWidth={1.5} />
+          </EmptyIndicator>
+        </div>
+      )}
+    </GrowthChart>
   );
 };
 
