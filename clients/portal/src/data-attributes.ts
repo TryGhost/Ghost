@@ -3,36 +3,136 @@ import { getCheckoutSessionDataFromPlanAttribute, getUrlHistory } from './utils/
 import { HumanReadableError, chooseBestErrorMessage } from './utils/errors';
 import { t } from './utils/i18n';
 import { fetchWithEdgeChallenge } from './utils/edge-challenge';
+import type { InboxLinks } from './utils/api';
+import type { Member } from './types/member';
+import type { Offer } from './types/offer';
+import type { ActionData, DoAction } from './types/portal-action';
+import type { Site } from './types/site';
 
-function displayErrorIfElementExists(errorEl, message) {
+/** An element that shows an error message, found by `[data-members-error]`. */
+export type ErrorElement = { innerText: string };
+
+/** An input whose value the form handler reads. */
+type ValueField = { value: string };
+
+/** The submit event of a `[data-members-form]` form, as far as the handler reads it. */
+export type FormSubmitEvent = {
+  preventDefault(): void;
+  target: {
+    querySelector(selector: string): ValueField | null | undefined;
+    querySelectorAll(selector: string): ArrayLike<ValueField> | undefined;
+  };
+};
+
+/** A `[data-members-form]` form, as far as the handler reads it. */
+export type MembersForm = Pick<HTMLFormElement, 'addEventListener' | 'removeEventListener'> & {
+  classList: Pick<DOMTokenList, 'add' | 'remove'>;
+  dataset: {
+    membersForm?: string | undefined;
+    membersAutoredirect?: string | undefined;
+    membersOtc?: string | undefined;
+  };
+};
+
+export type FormSubmitHandlerOptions = {
+  event: FormSubmitEvent;
+  form: MembersForm;
+  errorEl?: ErrorElement | null | undefined;
+  siteUrl: string;
+  submitHandler: EventListener;
+  doAction?:
+    | ((
+        action: 'startSigninOTCFromCustomForm',
+        data: ActionData<'startSigninOTCFromCustomForm'>,
+      ) => unknown)
+    | undefined;
+  captureException?: ((error: unknown) => unknown) | undefined;
+};
+
+/** A `[data-members-plan]` element, as far as the handler reads it. */
+export type PlanElement = Pick<HTMLElement, 'addEventListener' | 'removeEventListener'> & {
+  classList: Pick<DOMTokenList, 'add' | 'remove'>;
+  dataset: {
+    membersPlan: string;
+    membersSuccess?: string | undefined;
+    membersCancel?: string | undefined;
+  };
+};
+
+export type PlanClickHandlerOptions = {
+  event: { preventDefault(): void };
+  el: PlanElement;
+  errorEl?: ErrorElement | null | undefined;
+  siteUrl: string;
+  site: Site | null | undefined;
+  member?: Member | null | undefined;
+  clickHandler: EventListener;
+};
+
+export type HandleDataAttributesOptions = {
+  siteUrl?: string | undefined;
+  site?: Site | undefined;
+  member?: Member | null | undefined;
+  offers?: Pick<Offer, 'redemption_type'>[] | null | undefined;
+  doAction?: DoAction | undefined;
+  captureException?: ((error: unknown) => unknown) | undefined;
+};
+
+type MagicLinkRequestBody = {
+  email: string | undefined;
+  emailType: string | undefined;
+  labels: string[];
+  name: string | undefined;
+  autoRedirect: boolean;
+  includeOTC?: boolean;
+  urlHistory?: unknown[];
+  newsletters?: { name: string }[];
+};
+
+function readProperty(value: unknown, key: string): unknown {
+  return (typeof value === 'object' && value !== null) || typeof value === 'function'
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+function readInboxLinks(value: unknown): InboxLinks | undefined {
+  const desktop = readProperty(value, 'desktop');
+  const android = readProperty(value, 'android');
+  const provider = readProperty(value, 'provider');
+  if (typeof desktop !== 'string' || typeof android !== 'string') {
+    return undefined;
+  }
+  switch (provider) {
+    case 'gmail':
+    case 'yahoo':
+    case 'outlook':
+    case 'proton':
+    case 'icloud':
+    case 'hey':
+    case 'aol':
+    case 'mailru':
+      return { desktop, android, provider };
+    default:
+      return undefined;
+  }
+}
+
+function displayErrorIfElementExists(errorEl: ErrorElement | null | undefined, message: string) {
   if (errorEl) {
     errorEl.innerText = message;
   }
 }
 
-function handleError(error, form, errorEl) {
+function handleError(
+  error: Parameters<typeof chooseBestErrorMessage>[0],
+  form: Pick<MembersForm, 'classList'>,
+  errorEl: ErrorElement | null | undefined,
+) {
   form.classList.add('error');
   const defaultMessage = t('There was an error sending the email, please try again');
   displayErrorIfElementExists(errorEl, chooseBestErrorMessage(error, defaultMessage));
 }
 
-/** @param {{
- *   event: {
- *     preventDefault(): void,
- *     target: {
- *       querySelector(selector: string): Element | { value: string } | null | undefined,
- *       querySelectorAll(selector: string): ArrayLike<Element | { value: string }> | undefined
- *     }
- *   },
- *   form: Pick<HTMLFormElement, 'addEventListener' | 'removeEventListener' | 'dataset'> & {
- *     classList: Pick<DOMTokenList, 'add' | 'remove'>
- *   },
- *   errorEl?: { innerText: string } | null,
- *   siteUrl: string,
- *   submitHandler: EventListener,
- *   doAction?: (action: string, data: { email: string, otcRef: string, inboxLinks?: object }) => unknown,
- *   captureException?: (error: unknown) => unknown,
- * }} props */
 export async function formSubmitHandler({
   event,
   form,
@@ -41,7 +141,7 @@ export async function formSubmitHandler({
   submitHandler,
   doAction,
   captureException,
-}) {
+}: FormSubmitHandlerOptions) {
   form.removeEventListener('submit', submitHandler);
   event.preventDefault();
   if (errorEl) {
@@ -53,21 +153,21 @@ export async function formSubmitHandler({
   const autoRedirect = form?.dataset?.membersAutoredirect || 'true';
   const email = emailInput?.value;
   const name = (nameInput?.value || '').trim() || undefined;
-  let emailType = undefined;
-  const labels = [];
-  const newsletters = [];
+  let emailType: string | undefined = undefined;
+  const labels: string[] = [];
+  const newsletters: { name: string }[] = [];
 
   const labelInputs = event.target.querySelectorAll('input[data-members-label]') || [];
-  for (let i = 0; i < labelInputs.length; ++i) {
-    labels.push(labelInputs[i].value);
+  for (const labelInput of Array.from(labelInputs)) {
+    labels.push(labelInput.value);
   }
 
   const newsletterInputs =
     event.target.querySelectorAll(
       'input[type=hidden][data-members-newsletter], input[type=checkbox][data-members-newsletter]:checked, input[type=radio][data-members-newsletter]:checked',
     ) || [];
-  for (let i = 0; i < newsletterInputs.length; ++i) {
-    newsletters.push({ name: newsletterInputs[i].value });
+  for (const newsletterInput of Array.from(newsletterInputs)) {
+    newsletters.push({ name: newsletterInput.value });
   }
 
   if (form.dataset.membersForm) {
@@ -78,7 +178,7 @@ export async function formSubmitHandler({
 
   form.classList.add('loading');
   const urlHistory = getUrlHistory();
-  const reqBody = {
+  const reqBody: MagicLinkRequestBody = {
     email,
     emailType,
     labels,
@@ -122,7 +222,7 @@ export async function formSubmitHandler({
     if (magicLinkRes.ok) {
       form.classList.add('success');
 
-      let responseBody;
+      let responseBody: unknown;
       if (wantsOTC) {
         try {
           responseBody = await magicLinkRes.clone().json();
@@ -131,13 +231,13 @@ export async function formSubmitHandler({
         }
       }
 
-      const otcRef = responseBody?.otc_ref;
-      if (otcRef && typeof doAction === 'function') {
+      const otcRef = readProperty(responseBody, 'otc_ref');
+      if (typeof otcRef === 'string' && otcRef && typeof doAction === 'function') {
         try {
           doAction('startSigninOTCFromCustomForm', {
             email: (email || '').trim(),
             otcRef,
-            inboxLinks: responseBody?.inboxLinks,
+            inboxLinks: readInboxLinks(readProperty(responseBody, 'inboxLinks')),
           });
         } catch (e) {
           console.error(e);
@@ -160,15 +260,23 @@ export async function formSubmitHandler({
   }
 }
 
-export function planClickHandler({ event, el, errorEl, siteUrl, site, member, clickHandler }) {
+export function planClickHandler({
+  event,
+  el,
+  errorEl,
+  siteUrl,
+  site,
+  member,
+  clickHandler,
+}: PlanClickHandlerOptions) {
   el.removeEventListener('click', clickHandler);
   event.preventDefault();
   const plan = el.dataset.membersPlan;
   const requestData = getCheckoutSessionDataFromPlanAttribute(site, plan.toLowerCase());
   const successUrl = el.dataset.membersSuccess;
   const cancelUrl = el.dataset.membersCancel;
-  let checkoutSuccessUrl;
-  let checkoutCancelUrl;
+  let checkoutSuccessUrl: string | undefined;
+  let checkoutCancelUrl: string | undefined;
 
   if (successUrl) {
     checkoutSuccessUrl = new URL(successUrl, window.location.href).href;
@@ -182,7 +290,7 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
     errorEl.innerText = '';
   }
   el.classList.add('loading');
-  const metadata = member
+  const metadata: { checkoutType?: string; urlHistory?: unknown[] } = member
     ? {
         checkoutType: 'upgrade',
       }
@@ -222,14 +330,23 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
         return res.json();
       });
     })
-    .then(function (responseBody) {
-      if (responseBody.url) {
-        return window.location.assign(responseBody.url);
+    .then(function (responseBody: unknown) {
+      const url = readProperty(responseBody, 'url');
+      if (typeof url === 'string' && url) {
+        return window.location.assign(url);
       }
-      const stripe = window.Stripe(responseBody.publicKey);
+      const publicKey = readProperty(responseBody, 'publicKey');
+      const sessionId = readProperty(responseBody, 'sessionId');
+      if (typeof publicKey !== 'string' || typeof sessionId !== 'string') {
+        throw new Error(t('Could not create Stripe checkout session'));
+      }
+      if (!window.Stripe) {
+        throw new TypeError('window.Stripe is not a function');
+      }
+      const stripe = window.Stripe(publicKey);
       return stripe
         .redirectToCheckout({
-          sessionId: responseBody.sessionId,
+          sessionId,
         })
         .then(function (redirectResult) {
           if (redirectResult.error) {
@@ -248,34 +365,26 @@ export function planClickHandler({ event, el, errorEl, siteUrl, site, member, cl
     });
 }
 
-/** @param {{
- *   siteUrl?: string,
- *   site?: object,
- *   member?: object | null,
- *   offers?: object[],
- *   doAction?: Function,
- *   captureException?: Function
- * }} options */
 export function handleDataAttributes({
-  siteUrl,
+  siteUrl: givenSiteUrl,
   site = {},
   member,
   offers = [],
   doAction,
   captureException,
-} = {}) {
-  if (!siteUrl) {
+}: HandleDataAttributesOptions = {}) {
+  if (!givenSiteUrl) {
     return;
   }
 
-  siteUrl = siteUrl.replace(/\/$/, '');
+  const siteUrl = givenSiteUrl.replace(/\/$/, '');
   Array.prototype.forEach.call(
     document.querySelectorAll('form[data-members-form]'),
-    function (form) {
-      const errorEl = form.querySelector('[data-members-error]');
-      function submitHandler(event) {
+    function (form: HTMLFormElement) {
+      const errorEl = form.querySelector<HTMLElement>('[data-members-error]');
+      function submitHandler(event: Event) {
         formSubmitHandler({
-          event,
+          event: { preventDefault: () => event.preventDefault(), target: form },
           errorEl,
           form,
           siteUrl,
@@ -288,22 +397,29 @@ export function handleDataAttributes({
     },
   );
 
-  Array.prototype.forEach.call(document.querySelectorAll('[data-members-plan]'), function (el) {
-    const errorEl = el.querySelector('[data-members-error]');
-    function clickHandler(event) {
-      planClickHandler({ el, event, errorEl, member, site, siteUrl, clickHandler });
-    }
-    el.addEventListener('click', clickHandler);
-  });
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-members-plan]'),
+    function (el: HTMLElement & PlanElement) {
+      const errorEl = el.querySelector<HTMLElement>('[data-members-error]');
+      function clickHandler(event: Event) {
+        planClickHandler({ el, event, errorEl, member, site, siteUrl, clickHandler });
+      }
+      el.addEventListener('click', clickHandler);
+    },
+  );
 
   Array.prototype.forEach.call(
     document.querySelectorAll('[data-members-edit-billing]'),
-    function (el) {
-      const errorEl = el.querySelector('[data-members-error]');
+    function (
+      el: HTMLElement & {
+        dataset: { membersSuccess?: string | undefined; membersCancel?: string | undefined };
+      },
+    ) {
+      const errorEl = el.querySelector<HTMLElement>('[data-members-error]');
       const membersSuccess = el.dataset.membersSuccess;
       const membersCancel = el.dataset.membersCancel;
-      let successUrl;
-      let cancelUrl;
+      let successUrl: string | undefined;
+      let cancelUrl: string | undefined;
 
       if (membersSuccess) {
         successUrl = new URL(membersSuccess, window.location.href).href;
@@ -313,7 +429,7 @@ export function handleDataAttributes({
         cancelUrl = new URL(membersCancel, window.location.href).href;
       }
 
-      function clickHandler(event) {
+      function clickHandler(event: Event) {
         el.removeEventListener('click', clickHandler);
         event.preventDefault();
 
@@ -348,10 +464,18 @@ export function handleDataAttributes({
               return res.json();
             });
           })
-          .then(function (result) {
-            const stripe = window.Stripe(result.publicKey);
+          .then(function (result: unknown) {
+            const publicKey = readProperty(result, 'publicKey');
+            const sessionId = readProperty(result, 'sessionId');
+            if (typeof publicKey !== 'string' || typeof sessionId !== 'string') {
+              throw new Error(t('Could not create Stripe checkout session'));
+            }
+            if (!window.Stripe) {
+              throw new TypeError('window.Stripe is not a function');
+            }
+            const stripe = window.Stripe(publicKey);
             return stripe.redirectToCheckout({
-              sessionId: result.sessionId,
+              sessionId,
             });
           })
           .then(function (result) {
@@ -375,16 +499,16 @@ export function handleDataAttributes({
 
   Array.prototype.forEach.call(
     document.querySelectorAll('[data-members-manage-billing]'),
-    function (el) {
-      const errorEl = el.querySelector('[data-members-error]');
+    function (el: HTMLElement & { dataset: { membersReturn?: string | undefined } }) {
+      const errorEl = el.querySelector<HTMLElement>('[data-members-error]');
       const membersReturn = el.dataset.membersReturn;
-      let returnUrl;
+      let returnUrl: string | undefined;
 
       if (membersReturn) {
         returnUrl = new URL(membersReturn, window.location.href).href;
       }
 
-      function clickHandler(event) {
+      function clickHandler(event: Event) {
         el.removeEventListener('click', clickHandler);
         event.preventDefault();
 
@@ -418,8 +542,12 @@ export function handleDataAttributes({
               return res.json();
             });
           })
-          .then(function (result) {
-            return window.location.assign(result.url);
+          .then(function (result: unknown) {
+            const url = readProperty(result, 'url');
+            if (typeof url !== 'string') {
+              throw new Error(t('Could not create Stripe billing portal session'));
+            }
+            return window.location.assign(url);
           })
           .catch(function (err) {
             console.error(err);
@@ -435,41 +563,44 @@ export function handleDataAttributes({
     },
   );
 
-  Array.prototype.forEach.call(document.querySelectorAll('[data-members-signout]'), function (el) {
-    function clickHandler(event) {
-      el.removeEventListener('click', clickHandler);
-      event.preventDefault();
-      el.classList.remove('error');
-      el.classList.add('loading');
-      fetch(`${siteUrl}/members/api/session`, {
-        method: 'DELETE',
-      }).then(function (res) {
-        if (res.ok) {
-          window.location.replace(siteUrl);
-        } else {
-          el.addEventListener('click', clickHandler);
-          el.classList.remove('loading');
-          el.classList.add('error');
-        }
-      });
-    }
-    el.addEventListener('click', clickHandler);
-  });
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-members-signout]'),
+    function (el: HTMLElement) {
+      function clickHandler(event: Event) {
+        el.removeEventListener('click', clickHandler);
+        event.preventDefault();
+        el.classList.remove('error');
+        el.classList.add('loading');
+        fetch(`${siteUrl}/members/api/session`, {
+          method: 'DELETE',
+        }).then(function (res) {
+          if (res.ok) {
+            window.location.replace(siteUrl);
+          } else {
+            el.addEventListener('click', clickHandler);
+            el.classList.remove('loading');
+            el.classList.add('error');
+          }
+        });
+      }
+      el.addEventListener('click', clickHandler);
+    },
+  );
 
   const hasRetentionOffers = (offers || []).some((offer) => offer.redemption_type === 'retention');
 
   Array.prototype.forEach.call(
     document.querySelectorAll('[data-members-cancel-subscription]'),
-    function (el) {
-      const errorEl = el.parentElement.querySelector('[data-members-error]');
-      function clickHandler(event) {
+    function (el: HTMLElement & { dataset: { membersCancelSubscription: string } }) {
+      const errorEl = el.parentElement?.querySelector<HTMLElement>('[data-members-error]');
+      function clickHandler(event: Event) {
         event.preventDefault();
 
         const subscriptionId = el.dataset.membersCancelSubscription;
 
         // If retention offer is available, open Portal to show the offer
         if (hasRetentionOffers) {
-          doAction('openPopup', {
+          doAction?.('openPopup', {
             page: 'accountPlan',
             pageData: {
               subscriptionId,
@@ -532,9 +663,9 @@ export function handleDataAttributes({
 
   Array.prototype.forEach.call(
     document.querySelectorAll('[data-members-continue-subscription]'),
-    function (el) {
-      const errorEl = el.parentElement.querySelector('[data-members-error]');
-      function clickHandler(event) {
+    function (el: HTMLElement & { dataset: { membersContinueSubscription: string } }) {
+      const errorEl = el.parentElement?.querySelector<HTMLElement>('[data-members-error]');
+      function clickHandler(event: Event) {
         el.removeEventListener('click', clickHandler);
         event.preventDefault();
         el.classList.remove('error');

@@ -24,6 +24,8 @@ import GiftSuccessPage from './components/pages/gift-success-page';
 import GiftManagePage from './components/pages/gift-manage-page';
 import ShareModal from './components/pages/share/share-modal';
 import { signupAccessAllowsGifts } from './utils/gift-subscriptions';
+import type { PageName } from './types/navigation';
+import type { Site } from './types/site';
 
 /** List of all available pages in Portal, mapped to their UI component
  * Any new page added to portal needs to be mapped here
@@ -53,32 +55,36 @@ const Pages = {
   giftSuccess: GiftSuccessPage,
   giftManage: GiftManagePage,
   share: ShareModal,
-};
+} satisfies Record<PageName, unknown>;
 
-export const getPages = function ({ site } = {}) {
+export const getPages = function ({ site }: { site?: Site | null | undefined } = {}) {
   if (!signupAccessAllowsGifts({ site })) {
     return { ...Pages, gift: GiftInviteOnlyPage };
   }
   return Pages;
 };
 
+function isPageName(page: string): page is PageName {
+  return Object.keys(Pages).includes(page);
+}
+
 /** Return page if valid, fallback to signup */
-export const getActivePage = function ({ page }) {
-  if (Object.keys(Pages).includes(page)) {
+export const getActivePage = function ({ page }: { page: string }): PageName {
+  if (isPageName(page)) {
     return page;
   }
   return 'signup';
 };
 
-export const isAccountPage = function ({ page }) {
+export const isAccountPage = function ({ page }: { page: string }) {
   return page.includes('account');
 };
 
-export const isOfferPage = function ({ page }) {
+export const isOfferPage = function ({ page }: { page: string }) {
   return page.includes('offer');
 };
 
-export const isSupportPage = function ({ page }) {
+export const isSupportPage = function ({ page }: { page: string }) {
   return page.includes('support');
 };
 

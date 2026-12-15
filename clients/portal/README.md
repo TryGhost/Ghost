@@ -24,7 +24,7 @@ By default, the script adds a default floating trigger button on the bottom righ
 
 You can add a custom trigger by adding the `data-portal` attribute to any HTML
 element. Set its value to choose a specific
-[Portal page](https://github.com/TryGhost/Ghost/blob/main/clients/portal/src/pages.js),
+[Portal page](https://github.com/TryGhost/Ghost/blob/main/clients/portal/src/pages.ts),
 for example `data-portal="signup"`.
 
 Share modal can be opened with `data-portal="share"` (or `#/share`).
