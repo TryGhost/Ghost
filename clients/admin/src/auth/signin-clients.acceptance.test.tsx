@@ -105,12 +105,11 @@ const clients: Record<'ghost' | 'better-auth', ServerFakes> = {
       );
     },
     signInNeedsEmailCode: () => {
-      // ghostDeviceVerification answers with an error, not twoFactorRedirect
-      fakeAdminEndpoint(
-        'POST',
-        '/auth/sign-in/email',
-        ...betterAuthError(403, '2FA_NEW_DEVICE_DETECTED', 'User must verify session to login.'),
-      );
+      fakeAdminEndpoint('POST', '/auth/sign-in/email', {
+        twoFactorRedirect: true,
+        twoFactorMethods: ['otp'],
+        twoFactorReason: 'new-device',
+      });
     },
     verifyEmailCode: () =>
       fakeAdminEndpoint('POST', '/auth/device-verification/verify', { status: true }),

@@ -22,12 +22,8 @@ const CODES: Record<string, AuthErrorCode> = {
   INVALID_CODE: 'INVALID_CODE',
 };
 
-// ghostDeviceVerification answers sign-in with a 403 where Better Auth's
-// twoFactor answers with data; the client turns it into data
-const EMAIL_CODE_REQUIRED: Record<string, 'required' | 'new-device'> = {
-  '2FA_TOKEN_REQUIRED': 'required',
-  '2FA_NEW_DEVICE_DETECTED': 'new-device',
-};
+/** ghostDeviceVerification's answer when sign-in needs the emailed code: twoFactor's, plus a reason */
+type EmailCodeRequired = Extract<SignInData, { twoFactorRedirect: true }>;
 
 class TransportError extends Error {}
 
@@ -82,19 +78,15 @@ export function createBetterAuthClient(
       async email({ email, password }): Promise<AuthResult<SignInData>> {
         const result = (await (
           await client()
-        ).signIn.email({ email, password })) as BetterAuthResult<unknown>;
-        if (!result.error) {
-          return { data: { redirect: false }, error: null };
-        }
-        const reason = result.error.code && EMAIL_CODE_REQUIRED[result.error.code];
-        if (reason) {
-          // The code is already emailed, and the unverified session's cookie came with the 403
-          return {
-            data: { twoFactorRedirect: true, twoFactorMethods: ['otp'], twoFactorReason: reason },
-            error: null,
-          };
-        }
-        return { data: null, error: toAuthError(result.error) };
+        ).signIn.email({ email, password })) as BetterAuthResult<Partial<EmailCodeRequired>>;
+        // Both a session and a code request succeed, so the body tells them apart
+        return settle<Partial<EmailCodeRequired>, SignInData>(
+          result,
+          ({ twoFactorRedirect, twoFactorReason }) =>
+            twoFactorRedirect
+              ? { twoFactorRedirect, twoFactorMethods: ['otp'], twoFactorReason }
+              : { redirect: false },
+        );
       },
     },
 
