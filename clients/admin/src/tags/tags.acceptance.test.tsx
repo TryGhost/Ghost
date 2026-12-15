@@ -151,6 +151,10 @@ describe('Tags list', () => {
   it.each(['light', 'dark'] as const)(
     'keeps the sticky tag headings above scrolled rows in %s mode',
     async (theme) => {
+      const wasDark = document.documentElement.classList.contains('dark');
+      onTestFinished(() => {
+        document.documentElement.classList.toggle('dark', wasDark);
+      });
       fakeTags(tag.many(40, (i) => ({ name: `Tag ${i + 1}`, count: { posts: 9 } })));
       await renderAdminApp('/tags', { labs: { admin7Design: true } });
       const table = tagsScreen.list();

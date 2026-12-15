@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { focusManager } from '@tanstack/react-query';
 
 import {
@@ -779,7 +780,7 @@ describe('Posts list metric hover panels', () => {
     },
   };
 
-  it('groups the editorial figures in one analytics link with a shared newsletter breakdown', async () => {
+  it('opens each editorial breakdown on focus and groups the newsletter figures on hover', async () => {
     fakeAdminEndpoint('POST', '/stats/posts-visitor-counts/', {
       stats: [{ data: { visitor_counts: { weekly: 12804 } } }],
     });
@@ -799,19 +800,32 @@ describe('Posts list metric hover panels', () => {
     ]);
     await renderAdminApp('/posts?type=published', editorialOptions);
     const row = postsListScreen.listItems().first();
-    const area = row.getByRole('link', { name: 'View analytics for The weekly issue' });
+    const analytics = row.getByRole('link', { name: /View analytics for The weekly issue/ });
     await expect.element(row.getByText('Published & sent')).toBeVisible();
-    await expect.element(area).toHaveAttribute('href', '#/posts/analytics/weekly');
-    await expect.element(area).not.toMatchTextContent(/View analytics/);
-    await expect.element(area.getByText('12,804')).toBeVisible();
-    await expect.element(area.getByText('143')).toBeVisible();
-    await expect(row.getByRole('link')).toHaveCount(2);
+    await expect(analytics).toHaveCount(3);
+    await expect.element(analytics.first().getByText('12,804')).toBeVisible();
+    await expect.element(analytics.last().getByText('143')).toBeVisible();
+    const panel = postsListScreen.metricPanel();
+    postsListScreen.rowLink().first().element().focus();
+    for (const [index, title] of [
+      'Web traffic',
+      'Newsletter performance',
+      'New members',
+    ].entries()) {
+      await userEvent.tab();
+      await expect.element(analytics.nth(index)).toHaveFocus();
+      await expect
+        .element(analytics.nth(index))
+        .toHaveAttribute('href', '#/posts/analytics/weekly');
+      await expect.element(panel).toMatchTextContent(title);
+    }
+    postsListScreen.rowLink().first().element().focus();
+    await expect.element(panel).not.toBeInTheDocument();
     await row.hover();
     await expect.element(row).not.toMatchTextContent(/sent to 100 members/i);
-    const opens = area.getByText('68%');
-    const clicks = area.getByText('12%');
+    const opens = analytics.nth(1).getByText('68%');
+    const clicks = analytics.nth(1).getByText('12%');
     await opens.hover();
-    const panel = postsListScreen.metricPanel();
     await expect.element(panel).toMatchTextContent('Newsletter performance');
     await expect.element(panel).toMatchTextContent(/Sent\s*100/);
     const original = panel.element();

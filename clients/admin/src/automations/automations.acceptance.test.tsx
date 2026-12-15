@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
 import {
@@ -63,6 +63,7 @@ describe('Automations list', () => {
   });
 
   it('previews the full description on the Admin 7 name and dismisses it over the stats', async () => {
+    onTestFinished(() => page.viewport(1280, 800));
     await page.viewport(1440, 900);
     fakeAdminStats.memberCount();
     fakeAdminStats.mrr();

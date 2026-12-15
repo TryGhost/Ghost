@@ -146,26 +146,27 @@ export function PostMetricsCells({
   };
 
   if (editorial) {
-    // Pack the available figures to the right. Opens and Clicks share a
-    // single hover target so the panel stays open across the gap.
-    const figures = (
+    // Each breakdown has one focus target. Opens and Clicks share it so
+    // moving between them keeps the same newsletter panel open.
+    const canLink = resource === 'posts' && hasAdminAccess;
+    return (
       <Grid
         className="ml-auto w-full max-w-[348px] auto-cols-[25%] grid-flow-col grid-cols-none grid-rows-1"
         gap="none"
-        id={`post-metrics-${post.id}`}
         justify="end"
       >
-        {groups.map((group) => (
-          <PostMetricTooltip
-            key={group[0].key}
-            {...getPostMetricTooltip(group[0].key, post, tooltipInputs)}
-            editorial
-          >
-            <Grid
-              className={group.length === 2 ? 'col-span-2' : undefined}
-              columns={group.length === 2 ? 2 : 1}
-              gap="none"
-            >
+        {groups.map((group) => {
+          const first = group[0];
+          const tooltip = getPostMetricTooltip(first.key, post, tooltipInputs);
+          const description = tooltip.rows
+            .map(({ label, value }) => `${label} ${formatNumber(value)}`)
+            .join(', ');
+          const targetClass = cn(
+            'group/stats relative z-10 rounded-sm py-2 focus-visible:ring-1',
+            group.length === 2 && 'col-span-2',
+          );
+          const figures = (
+            <Grid columns={group.length === 2 ? 2 : 1} gap="none">
               {group.map((column) => (
                 <Stack key={column.key} align="end" className="min-w-0 @[660px]:gap-1.5" gap="xs">
                   <span className="max-w-full truncate text-[14px] leading-[22px] font-normal tracking-[-0.015em] text-foreground tabular-nums">
@@ -177,26 +178,36 @@ export function PostMetricsCells({
                 </Stack>
               ))}
             </Grid>
-          </PostMetricTooltip>
-        ))}
+          );
+
+          return (
+            <PostMetricTooltip key={first.key} {...tooltip} editorial>
+              {canLink ? (
+                <AdminLink
+                  aria-description={description}
+                  className={cn(targetClass, 'text-foreground no-underline hover:no-underline')}
+                  data-testid="post-list-item-action"
+                  to={analyticsPath ?? `/posts/analytics/${post.id}/${first.tab}`}
+                  data-ignore-select
+                >
+                  <span className="sr-only">View analytics for {post.title}</span>
+                  {figures}
+                </AdminLink>
+              ) : (
+                <div
+                  aria-description={description}
+                  aria-label={tooltip.title}
+                  className={targetClass}
+                  role="group"
+                  tabIndex={0}
+                >
+                  {figures}
+                </div>
+              )}
+            </PostMetricTooltip>
+          );
+        })}
       </Grid>
-    );
-    // The analytics route is admin-only. Web-only tracking can still
-    // provide a tab link even when there is no overview action.
-    if (resource === 'pages' || !hasAdminAccess) {
-      return <div className="relative z-10 py-2">{figures}</div>;
-    }
-    return (
-      <AdminLink
-        aria-describedby={`post-metrics-${post.id}`}
-        aria-label={`View analytics for ${post.title}`}
-        className="group/stats relative z-10 block rounded-sm py-2 text-foreground no-underline hover:no-underline focus-visible:ring-1"
-        data-testid="post-list-item-action"
-        to={analyticsPath ?? `/posts/analytics/${post.id}/${columns[0].tab}`}
-        data-ignore-select
-      >
-        {figures}
-      </AdminLink>
     );
   }
 
