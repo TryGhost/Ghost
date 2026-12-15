@@ -74,6 +74,14 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
     return response;
   }
 
+  // Sign-in answers 200 both when it signs in and when it asks for a code
+  async function expectSignIn(pending: Promise<request.Response>, outcome: 'code' | 'signed-in') {
+    const response = await expectStatus(pending, 200);
+    const actual = response.body.twoFactorRedirect === true ? 'code' : 'signed-in';
+    assert.equal(actual, outcome, JSON.stringify(response.body));
+    return response;
+  }
+
   // Codes are emailed before the response, so the next email is this request's
   let emailsSeen = 0;
   function nextCode(to: string) {
@@ -132,9 +140,9 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
   it('emails a code for a new device and treats the session as anonymous until verified', async function () {
     const browser = new Browser();
 
-    const signIn = await expectStatus(browser.signIn(owner), 403);
+    const signIn = await expectSignIn(browser.signIn(owner), 'code');
 
-    assert.equal(signIn.body.code, '2FA_NEW_DEVICE_DETECTED');
+    assert.equal(signIn.body.twoFactorReason, 'new-device');
     const code = nextCode(owner.email);
     const [session] = await sessionsOf(owner.id);
     assert.equal(session.verified, 0);
@@ -162,14 +170,14 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it('trusts a verified browser on its next sign-in', async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     await expectStatus(
       browser.auth('/device-verification/verify', { code: nextCode(owner.email) }),
       200,
     );
     await expectStatus(browser.auth('/sign-out'), 200);
 
-    await expectStatus(browser.signIn(owner), 200);
+    await expectSignIn(browser.signIn(owner), 'signed-in');
 
     await expectStatus(browser.me(), 200);
     mockManager.assert.sentEmailCount(emailsSeen);
@@ -177,13 +185,13 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it('asks for a code every time when require_email_mfa is on', async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     await browser.auth('/device-verification/verify', { code: nextCode(owner.email) });
     assert.ok(browser.cookies.has('ghost-admin-device'));
 
     mockManager.mockSetting('require_email_mfa', true);
-    const response = await expectStatus(browser.signIn(owner), 403);
-    assert.equal(response.body.code, '2FA_TOKEN_REQUIRED');
+    const response = await expectSignIn(browser.signIn(owner), 'code');
+    assert.equal(response.body.twoFactorReason, 'required');
     nextCode(owner.email);
 
     await expectStatus(browser.auth('/sign-out'), 200);
@@ -194,7 +202,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
     mockManager.mockSetting('require_email_mfa', true);
     await db.knex('users').where({ id: editor.id }).update({ last_seen: null });
 
-    await expectStatus(new Browser().signIn(editor), 200);
+    await expectSignIn(new Browser().signIn(editor), 'signed-in');
 
     assert.equal((await sessionsOf(editor.id))[0].verified, 1);
     mockManager.assert.sentEmailCount(0);
@@ -202,10 +210,10 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it('verifies a sign-in that carries the code inline', async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     const code = nextCode(owner.email);
 
-    await expectStatus(browser.signIn(owner, { token: code }), 200);
+    await expectSignIn(browser.signIn(owner, { token: code }), 'signed-in');
 
     const sessions = await sessionsOf(owner.id);
     assert.equal(sessions.length, 1);
@@ -215,7 +223,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it('counts concurrent wrong codes atomically and caps the code', async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     const code = nextCode(owner.email);
     const wrong = code === '000000' ? '000001' : '000000';
 
@@ -255,7 +263,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it("counts /device-verification/verify against Ghost's verification limiter", async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     const code = nextCode(owner.email);
     const wrong = code === '000000' ? '000001' : '000000';
 
@@ -277,7 +285,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it('keeps one live code after concurrent sends', async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     nextCode(owner.email);
 
     const headers = new Headers({ cookie: browser.header(), origin: adminOrigin });
@@ -297,7 +305,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
 
   it('sends a new code on request', async function () {
     const browser = new Browser();
-    await expectStatus(browser.signIn(owner), 403);
+    await expectSignIn(browser.signIn(owner), 'code');
     nextCode(owner.email);
 
     await expectStatus(browser.auth('/device-verification/send'), 200);
@@ -309,7 +317,7 @@ describe.skipIf(isSQLite)('ghostDeviceVerification under auth:engine better-auth
   it('verifies every session when device verification is off', async function () {
     configUtils.set('security:staffDeviceVerification', false);
 
-    await expectStatus(new Browser().signIn(owner), 200);
+    await expectSignIn(new Browser().signIn(owner), 'signed-in');
 
     assert.equal((await sessionsOf(owner.id))[0].verified, 1);
     mockManager.assert.sentEmailCount(0);

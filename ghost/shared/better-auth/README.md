@@ -595,10 +595,14 @@ when:
   unverified session as `token` (the legacy inline token);
 - or it replaces a verified session (rotation, above).
 
-Otherwise an after-hook emails a code and answers `403` with
-`2FA_NEW_DEVICE_DETECTED`, or `2FA_TOKEN_REQUIRED` when `require_email_mfa` is
-on. The session cookie is still set, so the browser can verify it. A sign-in
-replaces the browser's unverified session, as legacy regenerates it.
+Otherwise an after-hook emails a code and answers as the `twoFactor` plugin
+does, so Better Auth's client follows it: `200` with `twoFactorRedirect: true`
+and `twoFactorMethods: ['otp']`, plus Ghost's `twoFactorReason`, `required` when
+`require_email_mfa` is on and `new-device` otherwise. The session cookie is
+still set, so the browser can verify it. Ghost's `/session` turns the answer
+back into its legacy `403` with `2FA_TOKEN_REQUIRED` or
+`2FA_NEW_DEVICE_DETECTED`. A sign-in replaces the browser's unverified session,
+as legacy regenerates it.
 
 - Codes are 6 random digits, stored as an HMAC of the session id and code in
   `verifications` under `device-verification:<sessionId>`, for 5 minutes.

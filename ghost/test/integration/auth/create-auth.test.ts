@@ -87,7 +87,7 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
     const origin = urlUtils.getAdminOrigin();
     const url = (path: string) => `${origin}${urlUtils.getSubdir()}/ghost/api/admin/auth${path}`;
 
-    async function signIn(auth: ReturnType<typeof build>, status = 200) {
+    async function signIn(auth: ReturnType<typeof build>) {
       const response = await auth.handler(
         new Request(url('/sign-in/email'), {
           method: 'POST',
@@ -95,7 +95,7 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
           body: JSON.stringify({ email: owner.email, password: owner.password }),
         }),
       );
-      assert.equal(response.status, status);
+      assert.equal(response.status, 200);
       const cookie = response.headers
         .getSetCookie()
         .map((c) => c.split(';')[0])
@@ -157,7 +157,8 @@ describe.skipIf(isSQLite)('Better Auth instance', function () {
     it('keeps the origin and verification of a rotated session', async function () {
       // With device verification on, so only the rotation verifies the new session
       const auth = build({ deviceVerification: true });
-      const { cookie } = await signIn(auth, 403);
+      const { body, cookie } = await signIn(auth);
+      assert.equal(body.twoFactorRedirect, true);
       // Distinct from the request's origin, so the test sees which one the new session took
       await knex('user_sessions')
         .where({ user_id: owner.id })
