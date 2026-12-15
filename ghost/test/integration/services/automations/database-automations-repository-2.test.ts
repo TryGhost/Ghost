@@ -1237,6 +1237,22 @@ describe('database automations repository', function () {
       await rules().update({ trigger_type: 'unsupported' });
       await assert.rejects(load(), { name: 'ZodError' });
     });
+
+    it('loads segment-entered rules with deleted segments', async function () {
+      const { trx, repository, automation } = await setupRunSteps();
+      const id = ObjectId().toHexString();
+      await trx('automation_trigger_rules').insert({
+        id,
+        automation_id: automation.id,
+        created_at: now,
+        trigger_type: 'segment_entered',
+        segment_id: null,
+      });
+
+      expect(await repository.getTriggerRulesForAutomations(trx, [automation.id])).toContainEqual(
+        expect.objectContaining({ id, trigger_type: 'segment_entered', segment_id: null }),
+      );
+    });
   });
 
   alphabeticalDescribe('hasActiveLabelAddedTrigger', function () {

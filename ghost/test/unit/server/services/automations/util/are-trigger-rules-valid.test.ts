@@ -199,6 +199,24 @@ describe('areTriggerRulesValid', () => {
     });
   });
 
+  describe('segment_entered', () => {
+    const rule: AutomationTriggerRuleDefinition = {
+      trigger_type: 'segment_entered',
+      segment_id: '64b6f7b7c8f1a2b3c4d5e6fb',
+      scope: null,
+      product_id: null,
+      direction: null,
+    };
+
+    it('accepts exactly one segment rule', () => {
+      expect(areTriggerRulesValid([rule])).toBe(true);
+    });
+
+    it('rejects multiple segment rules', () => {
+      expect(areTriggerRulesValid([rule, rule])).toBe(false);
+    });
+  });
+
   it.each(validCases)('does not mutate frozen inputs: $name', ({ rules }) => {
     const input = structuredClone(rules);
     const before = structuredClone(input);
