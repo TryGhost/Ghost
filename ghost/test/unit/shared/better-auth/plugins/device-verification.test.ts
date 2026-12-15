@@ -17,6 +17,14 @@ import { staffStatuses } from '../../../../utils/better-auth-deps';
 
 type Row = Record<string, unknown>;
 
+/** What a sign-in did: both a session and a code request answer 200 */
+const outcomeOf = ({ status, body }: { status: number; body: Row | null }) => {
+  if (status !== 200) {
+    return status;
+  }
+  return body?.twoFactorRedirect === true ? 'code' : 'signed-in';
+};
+
 const PASSWORD = 'correct horse battery staple';
 const ORIGIN = 'http://localhost:2368';
 const DEVICE_COOKIE = 'ghost-admin-device';
@@ -267,8 +275,11 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn();
 
-      assert.equal(response.status, 403);
-      assert.equal(response.body.code, '2FA_NEW_DEVICE_DETECTED');
+      // The twoFactor plugin's answer, which Better Auth's client follows
+      assert.deepEqual(response, {
+        status: 200,
+        body: { twoFactorRedirect: true, twoFactorMethods: ['otp'], twoFactorReason: 'new-device' },
+      });
       assert.equal(sent.length, 1);
       assert.equal(sent[0].email, 'staff@example.com');
       assert.match(sent[0].code, /^\d{6}$/);
@@ -289,8 +300,11 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn();
 
-      assert.equal(response.status, 403);
-      assert.equal(response.body.code, '2FA_TOKEN_REQUIRED');
+      // The twoFactor plugin's answer, which Better Auth's client follows
+      assert.deepEqual(response, {
+        status: 200,
+        body: { twoFactorRedirect: true, twoFactorMethods: ['otp'], twoFactorReason: 'required' },
+      });
       assert.equal(sent[0].isEmailMfaRequired, true);
     });
 
@@ -299,7 +313,7 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn();
 
-      assert.equal(response.status, 200);
+      assert.equal(outcomeOf(response), 'signed-in');
       assert.equal(sessionsOf('staff')[0].verified, true);
       assert.equal(sent.length, 0);
     });
@@ -307,7 +321,7 @@ describe('ghostDeviceVerification', function () {
     it('verifies every session when device verification is off', async function () {
       const { signIn, sent, jar } = setup({ enabled: false });
 
-      assert.equal((await signIn()).status, 200);
+      assert.equal(outcomeOf(await signIn()), 'signed-in');
       assert.equal(sent.length, 0);
       assert.equal(jar.has(DEVICE_COOKIE), false);
     });
@@ -328,7 +342,7 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn('staff', { token: lastCode() });
 
-      assert.equal(response.status, 200);
+      assert.equal(outcomeOf(response), 'signed-in');
       const sessions = sessionsOf('staff');
       assert.equal(sessions.length, 1);
       assert.notEqual(sessions[0].id, unverified.id);
@@ -345,7 +359,7 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn('staff', { token: wrong });
 
-      assert.equal(response.status, 403);
+      assert.equal(outcomeOf(response), 'code');
       assert.equal(sent.length, 2);
       assert.equal(sessionsOf('staff').length, 1);
     });
@@ -356,7 +370,7 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn('staff', { token: lastCode() });
 
-      assert.equal(response.status, 403);
+      assert.equal(outcomeOf(response), 'code');
       assert.equal(sessionsOf('staff')[0].verified, false);
     });
   });
@@ -376,7 +390,7 @@ describe('ghostDeviceVerification', function () {
 
       const response = await signIn();
 
-      assert.equal(response.status, 200);
+      assert.equal(outcomeOf(response), 'signed-in');
       assert.equal(sent.length, 1);
     });
 
@@ -385,20 +399,20 @@ describe('ghostDeviceVerification', function () {
       state.emailMfa = true;
       assert.ok(jar.has(DEVICE_COOKIE));
 
-      assert.equal((await signIn()).status, 403);
+      assert.equal(outcomeOf(await signIn()), 'code');
     });
 
     it('is bound to the user', async function () {
       const { signIn } = await trustedBrowser();
 
-      assert.equal((await signIn('other')).status, 403);
+      assert.equal(outcomeOf(await signIn('other')), 'code');
     });
 
     it('is refused when tampered with', async function () {
       const { signIn, jar } = await trustedBrowser();
       jar.set(DEVICE_COOKIE, jar.get(DEVICE_COOKIE)!.replace(/^staff\./, 'other.'));
 
-      assert.equal((await signIn('other')).status, 403);
+      assert.equal(outcomeOf(await signIn('other')), 'code');
     });
 
     for (const order of ['before', 'after'] as const) {
@@ -415,7 +429,7 @@ describe('ghostDeviceVerification', function () {
           order === 'before' ? [tossed, real] : [real, tossed],
         );
 
-        assert.equal(response.status, 200);
+        assert.equal(outcomeOf(response), 'signed-in');
         assert.equal(sent.length, 1);
       });
     }
@@ -427,7 +441,7 @@ describe('ghostDeviceVerification', function () {
 
       try {
         assert.ok(jar.has(DEVICE_COOKIE));
-        assert.equal((await signIn()).status, 403);
+        assert.equal(outcomeOf(await signIn()), 'code');
       } finally {
         clock.restore();
       }
@@ -438,7 +452,7 @@ describe('ghostDeviceVerification', function () {
       const [userId, expiresAt, signature] = jar.get(DEVICE_COOKIE)!.split('.');
       jar.set(DEVICE_COOKIE, `${userId}.${Number(expiresAt) + 60}.${signature}`);
 
-      assert.equal((await signIn()).status, 403);
+      assert.equal(outcomeOf(await signIn()), 'code');
     });
 
     it('is not set when require_email_mfa is on, and sign-out clears it', async function () {
@@ -585,7 +599,7 @@ describe('ghostDeviceVerification', function () {
       db.verification[0].expiresAt = new Date(Date.now() - 1000);
 
       assert.equal((await verify(code)).status, 401);
-      assert.equal((await signIn('staff', { token: code })).status, 403);
+      assert.equal(outcomeOf(await signIn('staff', { token: code })), 'code');
       assert.equal(sent.length, 2);
     });
 

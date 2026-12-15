@@ -25,13 +25,7 @@ const IDENTIFIER_PREFIX = 'device-verification:';
 /** `advanced.cookies` key of the device-trust cookie, named `ghost-admin-device` by createAuth */
 export const DEVICE_TRUST_COOKIE = 'device_trust';
 
-// Ghost's legacy codes, which defineErrorCodes can't hold (they start with a digit)
 export const DEVICE_VERIFICATION_ERROR_CODES = {
-  TOKEN_REQUIRED: { code: '2FA_TOKEN_REQUIRED', message: 'User must verify session to login.' },
-  NEW_DEVICE_DETECTED: {
-    code: '2FA_NEW_DEVICE_DETECTED',
-    message: 'User must verify session to login.',
-  },
   INVALID_CODE: { code: 'INVALID_CODE', message: 'Invalid verification code.' },
   TOO_MANY_ATTEMPTS: {
     code: 'TOO_MANY_ATTEMPTS',
@@ -48,6 +42,18 @@ export const DEVICE_VERIFICATION_ERROR_CODES = {
 } as const;
 
 const ERRORS = DEVICE_VERIFICATION_ERROR_CODES;
+
+/**
+ * What a password sign-in answers when its new session needs a code: the
+ * `twoFactor` plugin's answer, so Better Auth's client handles it, with the
+ * session cookie set and the code already emailed.
+ */
+export type DeviceVerificationChallenge = {
+  twoFactorRedirect: true;
+  twoFactorMethods: ['otp'];
+  /** Ghost's addition: `required` under `require_email_mfa`, else `new-device` */
+  twoFactorReason: 'required' | 'new-device';
+};
 
 /** Paths an unverified session can still use; ghostSessionGate makes it anonymous elsewhere */
 export const allowsUnverifiedSession = (path: string | undefined) =>
@@ -391,10 +397,11 @@ export const ghostDeviceVerification = (options: DeviceVerificationOptions) => {
             }
 
             await issueCode(ctx, session, created.user);
-            throw APIError.from(
-              'FORBIDDEN',
-              options.isEmailMfaRequired() ? ERRORS.TOKEN_REQUIRED : ERRORS.NEW_DEVICE_DETECTED,
-            );
+            return ctx.json<DeviceVerificationChallenge>({
+              twoFactorRedirect: true,
+              twoFactorMethods: ['otp'],
+              twoFactorReason: options.isEmailMfaRequired() ? 'required' : 'new-device',
+            });
           }),
         },
       ],

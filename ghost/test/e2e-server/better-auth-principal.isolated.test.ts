@@ -59,13 +59,14 @@ describe.skipIf(isSQLite)('Admin API session principal under auth:engine better-
     await db.knex('user_sessions').del();
     // Not a first login, which would be verified
     await db.knex('users').where({ id: owner.id }).update({ last_seen: new Date() });
-    // Refused until verified, with the unverified session's cookie
+    // Asks for a code, with the unverified session's cookie
     const response = await request(app)
       .post('/ghost/api/admin/auth/sign-in/email')
       .set('Host', host)
       .set('Origin', adminOrigin)
       .send({ email: owner.email, password: owner.password })
-      .expect(403);
+      .expect(200);
+    assert.equal(response.body.twoFactorRedirect, true);
     cookie = [response.headers['set-cookie']].flat();
   });
 

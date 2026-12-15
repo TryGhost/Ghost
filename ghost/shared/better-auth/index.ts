@@ -4,7 +4,10 @@ import type { DEVICE_VERIFICATION_ERROR_CODES } from './plugins/device-verificat
 import type { STAFF_LIFECYCLE_ERROR_CODES } from './plugins/staff-lifecycle';
 
 export type { CreateAuthDeps, GhostAuth } from './create-auth';
-export type { DeviceVerificationCode } from './plugins/device-verification';
+export type {
+  DeviceVerificationChallenge,
+  DeviceVerificationCode,
+} from './plugins/device-verification';
 export type { StaffStatuses } from './plugins/staff-lifecycle';
 export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
 
