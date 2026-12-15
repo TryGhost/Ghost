@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import type { GhostLogger } from '@tryghost/logging';
+import { getMemberTierExpiryCutoff } from '../../../lib/member-tier-expiry';
 
 const ObjectId = require('bson-objectid').default;
 const { chunk: chunkArray } = require('lodash');
@@ -66,7 +67,11 @@ async function cleanExpiredComped({
         // thing that works across SQLite and MySQL: an ISO cutoff compares
         // lexically against SQLite's 'YYYY-MM-DD HH:mm:ss' text and its 'T'
         // sorts above ' ', wrongly matching same-UTC-day expiries
-        .where('expiry_at', '<', moment.utc().startOf('day').format('YYYY-MM-DD HH:mm:ss'))
+        .where(
+          'expiry_at',
+          '<',
+          getMemberTierExpiryCutoff(new Date()).format('YYYY-MM-DD HH:mm:ss'),
+        )
         .select('*');
 
       if (!expiredCompedRows.length) {

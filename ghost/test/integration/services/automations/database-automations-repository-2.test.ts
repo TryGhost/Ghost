@@ -2,8 +2,8 @@ import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
-import { onTestFinished } from 'vitest';
-import { type DatabaseDate, fromDatabaseDate } from '#support/database';
+import { onTestFinished, vi } from 'vitest';
+import { type DatabaseDate, fromDatabaseDate, toDatabaseDate } from '#support/database';
 import type {
   ActionToInsert,
   EdgeRow,
@@ -520,6 +520,7 @@ describe('database automations repository', function () {
     let actionIds: string[];
     let tierIds: string[];
     let labelIds: string[];
+    let memberId: string;
 
     const insertAction = async (
       automationId: string,
@@ -580,6 +581,12 @@ describe('database automations repository', function () {
         type: 'paid',
         created_at: now,
       });
+      await knex('members_products').insert({
+        id: ObjectId().toHexString(),
+        member_id: memberId,
+        product_id: id,
+        sort_order: 0,
+      });
       return id;
     };
 
@@ -620,6 +627,7 @@ describe('database automations repository', function () {
       repository.withConnection((connection) =>
         repository.findFirstActionRevisions(connection, {
           eventName: 'membership_started',
+          memberId,
           memberStatus,
           memberTierIds,
         }),
@@ -646,6 +654,7 @@ describe('database automations repository', function () {
         repository.withConnection((connection) =>
           repository.findFirstActionRevisions(connection, {
             eventName: 'paid_subscription_changed',
+            memberId,
             memberStatus: status,
             memberTierIds: after,
             previousMemberTierIds: before,
@@ -685,6 +694,7 @@ describe('database automations repository', function () {
         repository.withConnection((connection) =>
           repository.findFirstActionRevisions(connection, {
             eventName: 'paid_subscription_changed',
+            memberId,
             memberStatus: 'paid',
             memberTierIds: after,
             previousMemberTierIds: before,
@@ -698,12 +708,14 @@ describe('database automations repository', function () {
       expect(await find([silver], [platinum])).toEqual([first]);
     });
 
-    beforeEach(function () {
+    beforeEach(async function () {
       repository = createDatabaseAutomationsRepository2({ knex });
       automationIds = [];
       actionIds = [];
       tierIds = [];
       labelIds = [];
+      memberId = ObjectId().toHexString();
+      await knex('members').insert({ ...createMember(memberId), status: 'paid' });
     });
 
     afterEach(async function () {
@@ -711,6 +723,8 @@ describe('database automations repository', function () {
       await knex('automation_action_revisions').whereIn('action_id', actionIds).delete();
       await knex('automation_actions').whereIn('id', actionIds).delete();
       await knex('automations').whereIn('id', automationIds).delete();
+      await knex('members_products').where('member_id', memberId).delete();
+      await knex('members').where('id', memberId).delete();
       await knex('products').whereIn('id', tierIds).delete();
       await knex('labels').whereIn('id', labelIds).delete();
     });
@@ -786,6 +800,73 @@ describe('database automations repository', function () {
         selected,
       ]);
     });
+
+    it.each([
+      { expiryAt: '2000-01-01 00:00:00', matches: false },
+      {
+        expiryAt: toDatabaseDate(new Date(now.getTime() + 24 * 60 * 60 * 1000)),
+        matches: true,
+      },
+      { expiryAt: `${now.toISOString().slice(0, 10)} 00:00:00`, matches: true },
+      { expiryAt: null, matches: true },
+    ])(
+      "checks the enrolling member's selected and destination tier access with expiry $expiryAt",
+      async function ({ expiryAt, matches }) {
+        vi.useFakeTimers({ toFake: ['Date'], now });
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+
+        const previousTierId = await insertTier();
+        const otherTierId = await insertTier();
+        const selectedTierId = await insertTier();
+        const otherMemberId = ObjectId().toHexString();
+        await knex('members').insert({ ...createMember(otherMemberId), status: 'paid' });
+        onTestFinished(async () => {
+          await knex('members').where('id', otherMemberId).delete();
+        });
+        await knex('members_products').insert({
+          id: ObjectId().toHexString(),
+          member_id: otherMemberId,
+          product_id: selectedTierId,
+          sort_order: 0,
+          expiry_at: null,
+        });
+        await knex('members_products')
+          .where({ member_id: memberId, product_id: selectedTierId })
+          .update({ expiry_at: expiryAt });
+
+        const started = await insertAutomation({ rulesToCreate: 'none' });
+        const changed = await insertAutomation({ rulesToCreate: 'none' });
+        await insertAutomationTriggerTiers(started.automation_id, [selectedTierId]);
+        await knex('automation_trigger_rules').insert(
+          [
+            { direction: 'from', product_id: previousTierId },
+            { direction: 'to', product_id: selectedTierId },
+          ].map((rule) => ({
+            ...rule,
+            id: ObjectId().toHexString(),
+            automation_id: changed.automation_id,
+            created_at: now,
+            trigger_type: 'paid_subscription_changed',
+            scope: 'specific_paid_tier',
+          })),
+        );
+        const memberTierIds = [otherTierId, selectedTierId];
+        await expect(findFirstActionRevisions('paid', memberTierIds)).resolves.toEqual(
+          matches ? [started] : [],
+        );
+        await expect(
+          repository.findFirstActionRevisions(knex, {
+            eventName: 'paid_subscription_changed',
+            memberId,
+            memberStatus: 'paid',
+            memberTierIds,
+            previousMemberTierIds: [previousTierId, otherTierId],
+          }),
+        ).resolves.toEqual(matches ? [changed] : []);
+      },
+    );
 
     it.each(['inactive', 'archived'])(
       'excludes %s automations for every tier scope',

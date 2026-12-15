@@ -166,11 +166,13 @@ export type AutomationsRepository2<Connection> = {
     options: ReadonlyDeep<
       | {
           eventName: 'membership_started';
+          memberId: string;
           memberStatus: 'free' | 'paid';
           memberTierIds: string[];
         }
       | {
           eventName: 'paid_subscription_changed';
+          memberId: string;
           memberStatus: 'free' | 'paid';
           memberTierIds: string[];
           previousMemberTierIds: string[];

@@ -3,6 +3,7 @@ import stripe from 'stripe';
 import ObjectId from 'bson-objectid';
 import { vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { toDatabaseDate } from '#support/database';
 import sinon from 'sinon';
 import { mockSystemTime } from '../../utils/clock-utils';
 import DomainEvents from '@tryghost/domain-events';
@@ -615,9 +616,17 @@ describe('automations', function () {
       { from: 'Bronze', to: ['Silver', 'Gold'], before: 'Platinum', after: 'Gold', enrolls: false },
       { from: 'Bronze', to: ['Silver', 'Gold'], before: 'Gold', after: 'Platinum', enrolls: false },
       { from: 'Silver', to: ['Gold'], before: 'Silver', after: 'Gold', enrolls: true },
+      {
+        from: 'Silver',
+        to: ['Gold'],
+        before: 'Silver',
+        after: 'Gold',
+        destinationExpiryDays: 2,
+        enrolls: false,
+      },
     ])(
       'starts paid_subscription_changed automation: $enrolls when member changes from $before to $after (From: $from, To: $to)',
-      async function ({ from, to, before, after, enrolls }) {
+      async function ({ from, to, before, after, enrolls, destinationExpiryDays = -2 }) {
         const tiers = new Map<
           string,
           { id: string; price: (typeof subscription.items.data)[number]['price'] }
@@ -706,6 +715,13 @@ describe('automations', function () {
         await deliver('customer.subscription.created');
         await assertTier(before);
         assert.equal((await getRuns(automationId)).length, 0);
+        await db.knex('members_products').insert({
+          id: ObjectId().toHexString(),
+          member_id: memberId,
+          product_id: tier(after).id,
+          sort_order: 1,
+          expiry_at: toDatabaseDate(new Date(Date.now() + destinationExpiryDays * 24 * HOUR_MS)),
+        });
         subscription.items.data[0].price = tier(after).price;
         await deliver('customer.subscription.updated');
         await assertTier(after);

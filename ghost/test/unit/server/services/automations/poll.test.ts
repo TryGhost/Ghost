@@ -57,15 +57,17 @@ type PollOptionsStubs = PollOptions & {
   isEmailVerificationRequired: sinon.SinonStub<[], Promise<boolean>>;
 };
 
+type RelatedMemberFixture = { id: string } & Record<string, unknown>;
+
 type MemberFixture = {
   email: string;
   name: string;
   status: string;
   uuid: string;
   enable_updates_and_announcements: boolean | null;
-  newsletters: unknown[];
-  products: { id: string }[];
-  labels: { id: string }[];
+  newsletters: RelatedMemberFixture[];
+  products: (RelatedMemberFixture & { expiry_at?: Date | string | null })[];
+  labels: RelatedMemberFixture[];
 };
 
 const fake = <TFunction extends (..._args: never[]) => unknown>(): StubbedFunction<TFunction> =>
@@ -78,7 +80,7 @@ function buildMember(attrs: Partial<MemberFixture> = {}) {
     status: 'free',
     uuid: '00000000-0000-4000-8000-000000000001',
     enable_updates_and_announcements: true,
-    newsletters: [{}],
+    newsletters: [{ id: 'newsletter-id' }],
     products: [],
     labels: [],
     ...attrs,
@@ -90,7 +92,10 @@ function buildMember(attrs: Partial<MemberFixture> = {}) {
     },
     related(key: 'newsletters' | 'products' | 'labels') {
       return {
-        models: values[key],
+        models: values[key].map((record) => ({
+          id: record.id,
+          get: (attr: string) => record[attr] ?? null,
+        })),
       };
     },
   };
@@ -501,6 +506,11 @@ describe('automations poll', function () {
         automationTiers: ['bronze', 'silver'],
       },
       {
+        specName: 'matching tier has expired while another tier remains active',
+        products: [{ id: 'gold' }, { id: 'silver', expiry_at: new Date('2025-12-31T23:59:59Z') }],
+        automationTiers: ['silver'],
+      },
+      {
         specName: 'member has no tiers',
         products: [],
         automationTiers: ['bronze', 'silver'],
@@ -585,8 +595,14 @@ describe('automations poll', function () {
         automationsApi.fetchAndLockSteps.resolves({ steps: [step], nextStepReadyAt: null });
       });
 
-      it('bails out for a tier change when the member only matches the From tier', async function () {
-        Member.findOne.resolves(buildMember({ status: 'paid', products: [{ id: 'bronze' }] }));
+      it.each([
+        { reason: 'missing', products: [{ id: 'bronze' }] },
+        {
+          reason: 'expired',
+          products: [{ id: 'bronze' }, { id: 'silver', expiry_at: '2025-12-31 23:59:59' }],
+        },
+      ])('bails out when the To tier is $reason', async function ({ products }) {
+        Member.findOne.resolves(buildMember({ status: 'paid', products }));
 
         await poll(options);
 
@@ -613,8 +629,17 @@ describe('automations poll', function () {
         sinon.assert.notCalled(memberWelcomeEmailService.sendAutomationEmailBatch);
       });
 
-      it('continues when the member still matches the To tier', async function () {
-        Member.findOne.resolves(buildMember({ status: 'paid', products: [{ id: 'silver' }] }));
+      it.each([
+        { description: 'no expiry date', expiry_at: null },
+        { description: 'a future expiry date', expiry_at: new Date('2026-01-02T00:00:00Z') },
+        { description: "today's expiry date", expiry_at: '2026-01-01 00:00:00' },
+      ])('continues when the To tier has $description', async function ({ expiry_at }) {
+        Member.findOne.resolves(
+          buildMember({
+            status: 'paid',
+            products: [{ id: 'bronze' }, { id: 'silver', expiry_at }],
+          }),
+        );
 
         await poll(options);
 
@@ -838,7 +863,7 @@ describe('automations poll', function () {
     Member.findOne.resolves(
       buildMember({
         enable_updates_and_announcements: null,
-        newsletters: [{}],
+        newsletters: [{ id: 'newsletter-id' }],
       }),
     );
 
