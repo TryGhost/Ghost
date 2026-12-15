@@ -23,7 +23,6 @@ import {
 import {
   type ActiveAppSession,
   type AppInstallation,
-  type AppInstallationsResponseType,
   type AppSession,
   type ApprovalPreview,
   isActiveAppSession,
@@ -75,6 +74,7 @@ import {
 } from './lib/app-failure';
 import { isInstallationNotFound } from './lib/not-found';
 import { reportAppsError } from './lib/report-error';
+import { SessionAppsSchema } from './lib/session-apps';
 import { appPageUrl, servedFrom } from './lib/served-from';
 
 const Centered: React.FC<{ children: React.ReactNode; testId?: string }> = ({
@@ -358,11 +358,10 @@ const AppFrame: React.FC<{
       readSessionApps: async (signal) => {
         // A grant can change in another tab. A cached or already pending sidebar request
         // can predate the change, so start a fresh read for this call.
-        let result: AppInstallationsResponseType;
+        let result;
         try {
-          result = await fetchApi<AppInstallationsResponseType>(apiUrl('/apps/installations/'), {
-            signal,
-          });
+          const data = await fetchApi<unknown>(apiUrl('/apps/installations/'), { signal });
+          result = SessionAppsSchema.parse(data);
         } catch {
           throw new BridgeError('network_error', 'Couldn’t check the app’s current permissions');
         }
@@ -373,7 +372,8 @@ const AppFrame: React.FC<{
         const caller = installations.find((item) => item.id === id);
         if (
           caller?.status !== 'active' ||
-          caller.session_revision !== installation.session_revision
+          caller.session_revision !== installation.session_revision ||
+          caller.manifest.identity_key.x !== manifest.identity_key.x
         ) {
           onEnded();
           throw sessionEnded();
@@ -381,15 +381,12 @@ const AppFrame: React.FC<{
         const canListAll = manifest.scopes.includes('app:list_installed');
         // Ghost pins the verified identity key on install. All such keys are Ed25519
         // with a canonical x, so compare those public bytes across approved manifests.
-        const signer = manifest.identity_key.x;
+        const signer = caller.manifest.identity_key.x;
         return installations.flatMap((item) => {
           if (item.status === 'uninstalled') {
             return [];
           }
-          if (
-            !canListAll &&
-            (item.id === id || !signer || item.manifest.identity_key.x !== signer)
-          ) {
+          if (!canListAll && (item.id === id || item.manifest.identity_key.x !== signer)) {
             return [];
           }
           return [{ app_id: item.app_id, status: item.status }];

@@ -248,21 +248,6 @@ export type StartContext = {
   layout: Layout;
 };
 
-// `Place` is written out rather than inferred from its schema, so the SDK's declarations, which
-// include it, don't depend on zod. A test checks that it matches its schema.
-
-/**
- * A place in Admin an app can send the publisher to: a post, a page or a member by its ID, or
- * the apps list, an app by its manifest ID, or an install review by manifest URL.
- */
-export type Place =
-  | { post: { id: string } }
-  | { page: { id: string } }
-  | { member: { id: string } }
-  | { apps: true }
-  | { app: { id: string } }
-  | { install: { manifest_url: string } };
-
 /** Places introduced after open itself. The SDK only sends them when Admin advertises them. */
 export const PLACE_FEATURE_NAMES = { app: 'open.app', install: 'open.install' } as const;
 

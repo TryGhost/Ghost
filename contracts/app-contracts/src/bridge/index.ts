@@ -10,7 +10,7 @@
  * The root entry point also exports the zod-free rules in `rules.ts`, for the SDK.
  */
 
-export type { AppExports, HostExports } from './exports.ts';
+export type { AppExports, HostExports, Place } from './exports.ts';
 export {
   FETCH_BODY_MAX_BYTES,
   FETCH_PATH_MAX_LENGTH,
@@ -64,7 +64,6 @@ export {
   type Layout,
   type OverlayTint,
   type PathMove,
-  type Place,
   type SafeArea,
   type StartContext,
   type Theme,

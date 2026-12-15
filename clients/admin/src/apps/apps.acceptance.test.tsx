@@ -1865,6 +1865,33 @@ describe('Managing apps', () => {
       expect(answer(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toEqual([]);
     });
 
+    it('refuses discovery and review when the installation response is malformed', async () => {
+      const caller = installation({
+        manifest: manifest({ scopes: ['app:list_installed', 'app:request_install'] }),
+      });
+      const installed = fakeInstallations([caller]);
+      await fakeAppPage(caller, { kind: 'raw' });
+      await renderAdminApp(APP_ROUTE, { labs });
+      await expect.element(appsScreen.frame()).toBeVisible();
+
+      installed.set([caller, installation({ id: 'other', app_id: 'not an app ID' })]);
+      expect(refusal(await callHostRaw(APP_ORIGIN, 'listInstalledApps'))).toMatch(
+        /^network_error:/,
+      );
+      installed.set([
+        {
+          ...caller,
+          manifest: manifest({
+            identity_key: { ...caller.manifest.identity_key, x: '' },
+          }),
+        },
+      ]);
+      expect(
+        refusal(await callHostRaw(APP_ORIGIN, 'open', { install: { manifest_url: MANIFEST_URL } })),
+      ).toMatch(/^network_error:/);
+      expect(currentRoute()).toBe(APP_ROUTE);
+    });
+
     it('restarts the caller instead of opening a review after its grant changed in another tab', async () => {
       const caller = installation({ manifest: manifest({ scopes: ['app:request_install'] }) });
       const installed = fakeInstallations([caller]);

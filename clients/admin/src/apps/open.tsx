@@ -5,6 +5,7 @@ import { Button, EmptyIndicator, LoadingIndicator } from '@tryghost/shade/compon
 import { LucideIcon } from '@tryghost/shade/utils';
 import { AppsGate } from './components/apps-gate';
 import { appRoute } from './lib/routes';
+import { SessionAppsSchema } from './lib/session-apps';
 import { useAppReturn } from './lib/use-app-return';
 
 /**
@@ -18,7 +19,8 @@ const OpenById: React.FC = () => {
     refetchOnMount: 'always',
     defaultErrorHandler: false,
   });
-  const installation = data?.app_installations.find(
+  const parsed = SessionAppsSchema.safeParse(data);
+  const installation = parsed.data?.app_installations.find(
     (item) => item.app_id === appId && item.status !== 'uninstalled',
   );
   if (!isFetching && !isError && installation) {
@@ -32,7 +34,7 @@ const OpenById: React.FC = () => {
       ) : (
         <EmptyIndicator
           actions={<Button onClick={close}>Ignore</Button>}
-          title={isError ? 'Couldn’t load apps' : 'This app isn’t installed'}
+          title={isError || !parsed.success ? 'Couldn’t load apps' : 'This app isn’t installed'}
         >
           <LucideIcon.LayoutGrid />
         </EmptyIndicator>

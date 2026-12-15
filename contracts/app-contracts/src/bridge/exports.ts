@@ -1,14 +1,21 @@
 import type { FetchRequest } from './fetch.ts';
 import type { OverlayOptions } from './overlay.ts';
+import { PlaceSchema } from './places.ts';
 import type {
   FetchResponse,
   InstalledApp,
   Layout,
   PathMove,
-  Place,
   StartContext,
   Theme,
 } from './rules.ts';
+
+// Let TypeScript emit the parsed union in the SDK's standalone declarations.
+// A direct z.infer reference would make every app load Zod's types.
+export const parsePlace = (value: unknown) => PlaceSchema.parse(value);
+
+/** A named destination in Admin. */
+export type Place = ReturnType<typeof parsePlace>;
 
 /**
  * The calls each side of the channel exposes to the other. Every call returns a promise,
