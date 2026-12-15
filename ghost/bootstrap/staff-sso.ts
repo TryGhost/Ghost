@@ -1,15 +1,20 @@
 import type { Knex } from 'knex';
-import type { AuthSso } from '../../../shared/config/schema/auth';
-import { acceptInviteForSso } from './sso-invites';
-import {
-  isStaffSsoAvailable,
-  loadSsoPlugin,
-  STAFF_SSO_PROVIDER_ID,
-  type StaffSsoProvider,
-} from './plugins/staff-sso';
-import type { CreateAuthDeps } from './create-auth';
+import type loggingFactory from '@tryghost/logging/factory';
+import type { AuthSso } from '../core/shared/config/schema/auth';
+import { acceptInviteForSso } from '../core/server/auth/better-auth/sso-invites';
+import { shouldCreateInDevelopmentTables } from '../core/server/data/schema/in-development';
+import type { CreateAuthDeps, StaffSsoProvider } from '../shared/better-auth';
 
-type Logger = { warn(...args: unknown[]): void };
+// The Better Auth module's STAFF_SSO_PROVIDER_ID: the site's one provider
+const STAFF_SSO_PROVIDER_ID = 'ghost';
+
+/**
+ * Whether boot passes `staffSso` to `createAuth`: `auth:sso:enabled` (off until
+ * GA) and only where in-development tables exist until `sso_providers` graduates.
+ */
+export function isStaffSsoAvailable(enabled: boolean): boolean {
+  return enabled === true && shouldCreateInDevelopmentTables();
+}
 
 /**
  * Spike (P-PLA-407, sign-in UI): the boot wiring the backend spike left to its
@@ -24,12 +29,13 @@ export async function buildStaffSso({
 }: {
   sso: AuthSso | undefined;
   db: Knex;
-  logger: Logger;
+  logger: Pick<loggingFactory.GhostLogger, 'warn'>;
 }): Promise<CreateAuthDeps['staffSso']> {
-  if (!sso || !isStaffSsoAvailable({ enabled: sso.enabled })) {
+  if (!sso || !isStaffSsoAvailable(sso.enabled)) {
     return undefined;
   }
-  const { discoverOIDCConfig } = await import('@better-auth/sso');
+  // Loaded only here, so other sites never import its SAML and XML libraries
+  const { discoverOIDCConfig, sso: ssoPlugin } = await import('@better-auth/sso');
   const provider = sso.provider;
   const issuerOrigin = provider ? new URL(provider.issuer).origin : null;
   const privateIssuerOrigins = provider?.allowPrivateIssuer && issuerOrigin ? [issuerOrigin] : [];
@@ -63,7 +69,7 @@ export async function buildStaffSso({
     db('sso_providers').where({ provider_id: STAFF_SSO_PROVIDER_ID }).first();
 
   return {
-    sso: await loadSsoPlugin(),
+    sso: ssoPlugin,
     configProvider,
     privateIssuerOrigins,
     acceptInvite: acceptInviteForSso,

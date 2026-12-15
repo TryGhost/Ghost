@@ -169,8 +169,8 @@ describe.each(Object.keys(clients) as Array<keyof typeof clients>)('the %s clien
 
     await authScreen.signIn('owner@example.com', 'correct horse battery');
     await expect.element(authScreen.heading('Verify it’s really you')).toBeVisible();
+    // A full code submits itself
     await authScreen.codeInput().fill('123456');
-    await authScreen.verifyButton().click();
 
     await expect.poll(() => vi.mocked(reloadAdmin).mock.calls).toEqual([['/']]);
     expect(verify.lastRequest?.body).toEqual(
@@ -188,7 +188,11 @@ describe.each(Object.keys(clients) as Array<keyof typeof clients>)('the %s clien
     await authScreen.forgotButton().click();
 
     await expect
-      .element(authScreen.text('An email with password reset instructions has been sent.'))
+      .element(
+        authScreen.text(
+          "If that email address belongs to a staff user, we've sent password reset instructions.",
+        ),
+      )
       .toBeVisible();
     expect(reset.lastRequest?.body).toEqual({ password_reset: [{ email: 'owner@example.com' }] });
   });

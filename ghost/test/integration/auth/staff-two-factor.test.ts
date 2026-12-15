@@ -4,11 +4,12 @@ import * as security from '@tryghost/security';
 import { knex } from '../../../core/server/data/db';
 import config from '../../../core/shared/config';
 import urlUtils from '../../../core/shared/url-utils';
-import { createAuth } from '../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../shared/better-auth/create-auth';
 import legacySession from '../../../core/server/auth/session';
 
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
+import { coreAuthDeps } from '../../utils/better-auth-deps';
 
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
 const limiters = {
@@ -83,13 +84,15 @@ describe.skipIf(isSQLite)('Staff authenticator apps (spike)', function () {
       },
       getRequestOrigin: (headers) =>
         legacySession.getOriginOfRequest({ headers: Object.fromEntries(headers) } as never),
+      apps: false,
+      ...coreAuthDeps,
       staffTwoFactor: { isEnabled: () => enabled, getIssuer: () => 'Ghost' },
     });
 
   /** A browser's cookie jar for the admin origin */
   class Browser {
     jar = new Map<string, string>();
-    constructor(private readonly instance = auth()) {}
+    private readonly instance = auth();
 
     async post(path: string, body: unknown) {
       const response = await this.instance.handler(

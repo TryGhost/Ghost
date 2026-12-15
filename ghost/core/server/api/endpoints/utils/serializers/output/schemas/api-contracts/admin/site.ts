@@ -16,10 +16,26 @@ export const record = z.strictObject({
   sentry_dsn: z.string().optional(),
   sentry_env: z.string().optional(),
   site_uuid: z.string(),
+  /** How staff sign in; the Admin API only, never the Members API */
+  auth: z
+    .strictObject({
+      engine: z.enum(['legacy', 'better-auth']),
+      client: z.enum(['better-auth', 'ghost']),
+      methods: z.strictObject({
+        sso: z.strictObject({
+          enabled: z.boolean(),
+          required: z.boolean(),
+          recovery: z.boolean(),
+        }),
+        totp: z.boolean(),
+      }),
+    })
+    .optional(),
 });
 
 export const responses = {
   read: z.strictObject({ site: record }),
+  readAdmin: z.strictObject({ site: record }),
 };
 
 export type SiteRecord = z.output<typeof record>;

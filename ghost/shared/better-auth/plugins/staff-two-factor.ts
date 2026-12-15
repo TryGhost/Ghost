@@ -1,4 +1,4 @@
-import { APIError, BASE_ERROR_CODES } from 'better-auth';
+import { APIError, BASE_ERROR_CODES } from '@better-auth/core/error';
 import { createAuthMiddleware } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { ghostTwoFactorSchema } from '../ghost-models';

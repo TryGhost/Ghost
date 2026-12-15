@@ -1,5 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
-import { APIError, BASE_ERROR_CODES, defineErrorCodes, getCurrentAdapter } from 'better-auth';
+import { getCurrentAdapter } from '@better-auth/core/context';
+import { APIError, BASE_ERROR_CODES } from '@better-auth/core/error';
+import { defineErrorCodes } from '@better-auth/core/utils/error-codes';
 import type { BetterAuthPlugin, GenericEndpointContext } from 'better-auth';
 import { createAuthEndpoint, createAuthMiddleware } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';

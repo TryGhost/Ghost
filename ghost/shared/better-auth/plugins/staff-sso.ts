@@ -1,8 +1,8 @@
-// Types only: the package (and the SAML/XML libraries it imports) loads in
-// loadSsoPlugin, which boot calls only where staff SSO is available
+// Types only: bootstrap imports the package (and the SAML/XML libraries it
+// loads) only where staff SSO is available, and passes its factory in
 import type { sso, OIDCConfig, SSOUserResolution, SSOUserResolutionInput } from '@better-auth/sso';
+import errors from '@tryghost/errors';
 import type { Knex } from 'knex';
-import { shouldCreateInDevelopmentTables } from '../../../data/schema/in-development';
 import { ghostSsoSchema } from '../ghost-models';
 import { getKnexTransaction } from '../knex-adapter';
 
@@ -36,13 +36,8 @@ export type StaffSsoProvider = {
 /** `@better-auth/sso`'s plugin factory */
 export type SsoPluginFactory = typeof sso;
 
-/** Imports `@better-auth/sso`; call only when isStaffSsoAvailable. */
-export async function loadSsoPlugin(): Promise<SsoPluginFactory> {
-  return (await import('@better-auth/sso')).sso;
-}
-
 export type StaffSsoOptions = {
-  /** From loadSsoPlugin */
+  /** `@better-auth/sso`'s `sso`, imported by bootstrap */
   sso: SsoPluginFactory;
   /** `auth:sso` from config, which wins over the `sso_providers` row */
   configProvider?: StaffSsoProvider | null;
@@ -149,7 +144,9 @@ export async function resolveStaffUser(
 
   const transacting = getKnexTransaction(database);
   if (!transacting) {
-    throw new Error('SSO user resolution ran outside a Knex transaction');
+    throw new errors.IncorrectUsageError({
+      message: 'SSO user resolution ran outside a Knex transaction',
+    });
   }
   const invitedUserId = await options.acceptInvite({
     email,
@@ -184,13 +181,3 @@ export const ghostStaffSso = (options: StaffSsoOptions) =>
     providersLimit: 0,
     resolveUser: (input, { database }) => resolveStaffUser(input, database, options),
   });
-
-/**
- * Whether boot passes `staffSso` to `createAuth`. Off unless `auth:sso:enabled`
- * (false by default until GA, so a provider row can't turn it on in Ghost(Pro)
- * early), and only where in-development tables exist until `sso_providers`
- * graduates.
- */
-export function isStaffSsoAvailable({ enabled }: { enabled: boolean }): boolean {
-  return enabled === true && shouldCreateInDevelopmentTables();
-}

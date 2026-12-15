@@ -1,6 +1,5 @@
 import type { Knex } from 'knex';
 import { shouldCreateInDevelopmentTables } from '../data/schema/in-development';
-import { isStaffSsoAvailable, STAFF_SSO_PROVIDER_ID } from './better-auth/plugins/staff-sso';
 
 /**
  * What a signed-out Admin needs to know about staff sign-in, published on the
@@ -35,13 +34,17 @@ export type PublicAuthDeps = {
   db: Knex;
 };
 
+// Not imported from shared/better-auth, which the legacy engine never loads
+const STAFF_SSO_PROVIDER_ID = 'ghost';
+
 const OFF: PublicAuth['methods'] = {
   sso: { enabled: false, required: false, recovery: false },
   totp: false,
 };
 
 async function resolveSso(deps: PublicAuthDeps): Promise<PublicAuth['methods']['sso']> {
-  if (!isStaffSsoAvailable({ enabled: deps.getConfig('auth:sso:enabled') === true })) {
+  // isStaffSsoAvailable's rule
+  if (deps.getConfig('auth:sso:enabled') !== true || !shouldCreateInDevelopmentTables()) {
     return OFF.sso;
   }
   // Config wins over the row, as in the sso plugin

@@ -1,5 +1,5 @@
 import type { Knex } from 'knex';
-import { generateGhostId } from './ghost-models';
+import ObjectId from 'bson-objectid';
 
 // Stored in `verifications`, which needs no migration; the cleanup job only deletes expired rows
 export const SSO_REQUIRED_MARKER = 'staff-sso:required-enforced';
@@ -39,7 +39,7 @@ export async function applyConfigRequiredTransition({
   await enforce();
   const now = new Date();
   await db('verifications').insert({
-    id: generateGhostId(),
+    id: new ObjectId().toHexString(),
     identifier: SSO_REQUIRED_MARKER,
     value: now.toISOString(),
     expires_at: NEVER,

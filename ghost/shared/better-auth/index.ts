@@ -6,6 +6,7 @@ import type { STAFF_LIFECYCLE_ERROR_CODES } from './plugins/staff-lifecycle';
 export type { CreateAuthDeps, GhostAuth } from './create-auth';
 export type { DeviceVerificationCode } from './plugins/device-verification';
 export type { StaffStatuses } from './plugins/staff-lifecycle';
+export type { StaffSsoProvider } from './plugins/staff-sso';
 export type { AppTokenRefusal, AppTokenRequest, ValidatedAppToken } from './plugins/apps';
 
 /** The error codes device verification throws, which Ghost's session controller maps */

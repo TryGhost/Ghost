@@ -5,22 +5,22 @@ import { OAuth2Server } from 'oauth2-mock-server';
 import { knex } from '../../../core/server/data/db';
 import config from '../../../core/shared/config';
 import urlUtils from '../../../core/shared/url-utils';
-import { createAuth } from '../../../core/server/auth/better-auth/create-auth';
+import { createAuth } from '../../../shared/better-auth/create-auth';
 import { acceptInviteForSso } from '../../../core/server/auth/better-auth/sso-invites';
 import { applyConfigRequiredTransition } from '../../../core/server/auth/better-auth/sso-required-transition';
+import { isStaffSsoAvailable } from '../../../bootstrap/staff-sso';
 import {
-  isStaffSsoAvailable,
-  loadSsoPlugin,
   type SsoPluginFactory,
   SSO_SESSION_MAX_AGE_MS,
   STAFF_SSO_PROVIDER_ID,
   type StaffSsoProvider,
-} from '../../../core/server/auth/better-auth/plugins/staff-sso';
-import { SSO_RECOVERY_SIGN_IN } from '../../../core/server/auth/better-auth/plugins/sso-enforcement';
+} from '../../../shared/better-auth/plugins/staff-sso';
+import { SSO_RECOVERY_SIGN_IN } from '../../../shared/better-auth/plugins/sso-enforcement';
 import legacySession from '../../../core/server/auth/session';
 
 // @ts-expect-error Test utilities do not have type definitions.
 import testUtils from '../../utils';
+import { coreAuthDeps } from '../../utils/better-auth-deps';
 
 const allow = () => ({ consume: async () => ({ allowed: true as const }), reset: async () => {} });
 const limiters = {
@@ -51,7 +51,7 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
   let revokedTokens = 0;
 
   beforeAll(async function () {
-    ssoPlugin = await loadSsoPlugin();
+    ssoPlugin = (await import('@better-auth/sso')).sso;
     await idp.issuer.keys.generate('RS256');
     await idp.start(0, 'localhost');
     // Applies to the access token too, which Better Auth doesn't read
@@ -139,6 +139,8 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       sendDeviceVerificationCode: async () => {},
       getRequestOrigin: (headers) =>
         legacySession.getOriginOfRequest({ headers: Object.fromEntries(headers) } as never),
+      apps: false,
+      ...coreAuthDeps,
       staffSso: {
         sso: ssoPlugin,
         configProvider: fromConfig ? providerConfig() : null,
@@ -221,8 +223,9 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       // Undefined under legacy, false by default under better-auth
       const enabled = config.get('auth:sso:enabled') === true;
       assert.equal(enabled, false);
-      assert.equal(isStaffSsoAvailable({ enabled }), false);
-      assert.equal(isStaffSsoAvailable({ enabled: true }), true);
+      assert.equal(isStaffSsoAvailable(enabled), false);
+      // The test database has in-development tables
+      assert.equal(isStaffSsoAvailable(true), true);
     });
 
     it('is not served without staffSso deps (off, or no in-development tables)', async function () {
@@ -249,6 +252,8 @@ describe.skipIf(isSQLite)('Staff SSO (spike)', function () {
       const separate = build({
         urlUtils: {
           getAdminOrigin: () => adminOrigin,
+          getSiteUrl: () => 'https://example.net/blog/',
+          getAdminUrl: () => `${adminOrigin}/blog/`,
           getSubdir: () => '/blog',
           isSSL: () => true,
         },

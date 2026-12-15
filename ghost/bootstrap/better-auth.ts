@@ -83,12 +83,13 @@ function betterAuthDependencies(): CreateAuthDeps {
       warn: staffStatus.WARN_STAFF_STATUSES,
     },
     // Spike (P-PLA-407): served where the in-development tables exist, behind the labs flag
-    staffTwoFactor: require('../core/server/data/schema/in-development').shouldCreateInDevelopmentTables()
-      ? {
-          isEnabled: () => labs.isSet('staffAuthenticatorApp'),
-          getIssuer: () => settingsCache.get('title') || 'Ghost',
-        }
-      : undefined,
+    staffTwoFactor:
+      require('../core/server/data/schema/in-development').shouldCreateInDevelopmentTables()
+        ? {
+            isEnabled: () => labs.isSet('staffAuthenticatorApp'),
+            getIssuer: () => settingsCache.get('title') || 'Ghost',
+          }
+        : undefined,
   };
 }
 
@@ -96,9 +97,7 @@ function betterAuthDependencies(): CreateAuthDeps {
 async function staffSsoDependencies(): Promise<CreateAuthDeps['staffSso']> {
   const config = require('../core/shared/config');
   const { knex } = require('../core/server/data/db');
-  const {
-    buildStaffSso,
-  }: typeof import('../core/server/auth/better-auth/staff-sso-boot') = require('../core/server/auth/better-auth/staff-sso-boot');
+  const { buildStaffSso }: typeof import('./staff-sso') = require('./staff-sso');
   return buildStaffSso({ sso: config.get('auth:sso'), db: knex, logger: provideLogger() });
 }
 
