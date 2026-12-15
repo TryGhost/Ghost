@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from '../../../utils/test-utils';
 import GiftManagePage, { type OpenGift } from '../../../../src/components/pages/gift-manage-page';
 import { testSite } from '../../../../src/utils/fixtures';
+import { stubApi } from '../../../utils/action-stubs';
 
 const scheduledGift: OpenGift = {
   id: 'gift_1',
@@ -27,7 +28,7 @@ function setup({ gift, timezone }: { gift: OpenGift; timezone: string }) {
       site: { ...testSite, timezone },
       page: 'giftManage',
       pageData: { id: gift.id, key: 'signed-key', gift },
-      api: { gift: { updateDelivery } },
+      api: stubApi({ gift: { updateDelivery } }),
     },
   });
   const dateLabel = () =>
@@ -225,7 +226,7 @@ describe('GiftManagePage when a save fails', () => {
         site: { ...testSite, timezone: 'Europe/London' },
         page: 'giftManage',
         pageData: { id: scheduledGift.id, key: 'signed-key', hash, gift: scheduledGift },
-        api: { gift: { updateDelivery } },
+        api: stubApi({ gift: { updateDelivery } }),
       },
     });
     fireEvent.change(getByLabelText("Recipient's email"), {

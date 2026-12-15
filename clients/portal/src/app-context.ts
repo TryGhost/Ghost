@@ -5,8 +5,10 @@ import type { MemberCustomField } from './utils/custom-fields';
 import type { Notification, PopupNotification } from './types/notification';
 import type { PageData } from './types/navigation';
 import type { Offer } from './types/offer';
+import type { GhostApi } from './utils/api';
 
 export type PortalContext = {
+  api?: GhostApi;
   site: Site;
   member: Partial<Member> | null;
   customFields?: MemberCustomField[] | null;

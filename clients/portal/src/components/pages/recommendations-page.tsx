@@ -9,6 +9,7 @@ import CheckmarkIcon from '../../images/icons/check-circle.svg?react';
 
 import { getRefDomain } from '../../utils/helpers';
 import { t } from '../../utils/i18n';
+import type { Recommendation } from '../../utils/api';
 
 export const RecommendationsPageStyles = `
     .gh-portal-recommendations-header .gh-portal-main-title {
@@ -147,22 +148,33 @@ export const RecommendationsPageStyles = `
 
 // Fisher-Yates shuffle
 // @see https://stackoverflow.com/a/2450976/3015595
-const shuffleRecommendations = (array) => {
+const shuffleRecommendations = (array: Recommendation[]) => {
   let currentIndex = array.length;
-  let randomIndex;
+  let randomIndex: number;
 
   while (currentIndex > 0) {
     randomIndex = Math.floor(Math.random() * currentIndex);
     currentIndex -= 1;
 
-    [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+    const current = array[currentIndex];
+    const random = array[randomIndex];
+    if (current && random) {
+      array[currentIndex] = random;
+      array[randomIndex] = current;
+    }
   }
 
   return array;
 };
 
-const RecommendationIcon = ({ title, favicon, featuredImage }) => {
-  const [icon, setIcon] = useState(favicon || featuredImage);
+type RecommendationIconProps = {
+  title: string;
+  favicon: string | null;
+  featuredImage: string | null;
+};
+
+const RecommendationIcon = ({ title, favicon, featuredImage }: RecommendationIconProps) => {
+  const [icon, setIcon] = useState<string | null>(favicon || featuredImage);
 
   const hideIcon = () => {
     setIcon(null);
@@ -174,15 +186,15 @@ const RecommendationIcon = ({ title, favicon, featuredImage }) => {
 
   return (
     <img
+      alt={title}
       className="gh-portal-recommendation-item-favicon"
       src={icon}
-      alt={title}
       onError={hideIcon}
     />
   );
 };
 
-const openTab = (url) => {
+const openTab = (url: string) => {
   const tab = window.open(url, '_blank');
   if (tab) {
     tab.focus();
@@ -192,7 +204,7 @@ const openTab = (url) => {
   }
 };
 
-const RecommendationItem = (recommendation) => {
+const RecommendationItem = (recommendation: Recommendation) => {
   const { doAction, member, site } = useContext(AppContext);
   const {
     title,
@@ -254,7 +266,7 @@ const RecommendationItem = (recommendation) => {
       const signupUrl = new URL('#/portal/signup', refUrl);
 
       // Trigger a visit
-      openTab(signupUrl);
+      openTab(signupUrl.toString());
 
       if (!clicked) {
         doAction('trackRecommendationClicked', { recommendationId: recommendation.id });
@@ -264,25 +276,22 @@ const RecommendationItem = (recommendation) => {
     setLoading(false);
   }, [setSubscribed, url, refUrl, recommendation.id, clicked]);
 
-  const clickHandler = useCallback(
-    (e) => {
-      if (loading) {
-        return;
-      }
-      if (allowOneClickSubscribe) {
-        oneClickSubscribeHandler(e);
-      } else {
-        visitHandler(e);
-      }
-    },
-    [loading, allowOneClickSubscribe, oneClickSubscribeHandler, visitHandler],
-  );
+  const clickHandler = useCallback(() => {
+    if (loading) {
+      return;
+    }
+    if (allowOneClickSubscribe) {
+      oneClickSubscribeHandler();
+    } else {
+      visitHandler();
+    }
+  }, [loading, allowOneClickSubscribe, oneClickSubscribeHandler, visitHandler]);
 
   return (
     <section className="gh-portal-recommendation-item">
       <div className="gh-portal-list-detail gh-portal-list-big" onClick={visitHandler}>
         <div className="gh-portal-recommendation-item-header">
-          <RecommendationIcon title={title} favicon={favicon} featuredImage={featuredImage} />
+          <RecommendationIcon favicon={favicon} featuredImage={featuredImage} title={title} />
           <h3>{title}</h3>
           <ArrowIcon className="gh-portal-recommendation-arrow-icon" />
         </div>
@@ -295,7 +304,7 @@ const RecommendationItem = (recommendation) => {
               }
             >
               <span>{t('Verification link sent, check your inbox')}</span>
-              <CheckmarkIcon className="gh-portal-recommendation-checkmark-icon" alt="" />
+              <CheckmarkIcon className="gh-portal-recommendation-checkmark-icon" />
             </div>
           )}
           {description && (
@@ -312,7 +321,7 @@ const RecommendationItem = (recommendation) => {
           </span>
         )}
         {!subscribed && !loading && allowOneClickSubscribe && (
-          <button type="button" className="gh-portal-btn gh-portal-btn-list" onClick={clickHandler}>
+          <button className="gh-portal-btn gh-portal-btn-list" type="button" onClick={clickHandler}>
             {t('Subscribe')}
           </button>
         )}
@@ -325,9 +334,12 @@ const RecommendationsPage = () => {
   const { api, site, pageData, doAction } = useContext(AppContext);
   const { title, icon } = site;
   const { recommendations_enabled: recommendationsEnabled = false } = site;
-  const [recommendations, setRecommendations] = useState(null);
+  const [recommendations, setRecommendations] = useState<Recommendation[] | null>(null);
 
   useEffect(() => {
+    if (!api) {
+      throw new TypeError(`Cannot read properties of ${api} (reading 'site')`);
+    }
     api.site
       .recommendations({ limit: 100 })
       .then((data) => {
@@ -353,11 +365,17 @@ const RecommendationsPage = () => {
   const [numToShow, setNumToShow] = useState(5);
 
   const showAllRecommendations = () => {
+    if (!recommendations) {
+      throw new TypeError(`Cannot read properties of ${recommendations} (reading 'length')`);
+    }
     setNumToShow(recommendations.length);
   };
 
   useEffect(() => {
     return () => {
+      if (!pageData) {
+        throw new TypeError(`Cannot read properties of ${pageData} (reading 'signup')`);
+      }
       if (pageData.signup) {
         const deleteParams = [];
         deleteParams.push('action', 'success');
@@ -398,7 +416,7 @@ const RecommendationsPage = () => {
     <div className="gh-portal-content with-footer">
       <CloseButton />
       <div className="gh-portal-recommendations-header">
-        {icon && <img className="gh-portal-signup-logo" alt={title} src={icon} />}
+        {icon && <img alt={title} className="gh-portal-signup-logo" src={icon} />}
         <h1 className="gh-portal-main-title">{heading}</h1>
       </div>
       <p className="gh-portal-recommendations-description">{subheading}</p>
@@ -416,6 +434,7 @@ const RecommendationsPage = () => {
             <button
               className="gh-portal-btn gh-portal-center"
               style={{ width: '100%' }}
+              type="button"
               onClick={showAllRecommendations}
             >
               <span>{t('Show all')}</span>
@@ -425,6 +444,7 @@ const RecommendationsPage = () => {
             <button
               className="gh-portal-btn gh-portal-center gh-portal-btn-link gh-portal-btn-recommendations-later"
               style={{ width: '100%' }}
+              type="button"
               onClick={showAllRecommendations}
             >
               <span onClick={() => doAction('closePopup')}>{t('Maybe later')}</span>

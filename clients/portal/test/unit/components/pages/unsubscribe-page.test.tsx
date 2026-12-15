@@ -1,6 +1,7 @@
 import { render, fireEvent, waitFor } from '../../../utils/test-utils';
 import UnsubscribePage from '../../../../src/components/pages/unsubscribe-page';
 import { getSiteData, getMemberData } from '../../../../src/utils/fixtures-generator';
+import { stubApi } from '../../../utils/action-stubs';
 
 type PreferenceKey = 'enableCommentNotifications' | 'enableUpdatesAndAnnouncements';
 type ToggleCase = [
@@ -34,7 +35,9 @@ const member = {
   enable_updates_and_announcements: true,
 };
 
-type PreferenceUpdate = Partial<Record<PreferenceKey, boolean>> & { successMessage?: string };
+type PreferenceUpdate = Partial<Record<PreferenceKey, boolean | undefined>> & {
+  successMessage?: string;
+};
 type UpdateNewsletters = (data: PreferenceUpdate) => Promise<typeof member>;
 type DoAction = (
   action: string,
@@ -57,7 +60,12 @@ const setup = ({
       site: getSiteData({ labs: { automations: true } }),
       member: signedIn ? member : null,
       pageData: { uuid: member.uuid, key: 'key', ...linkParams },
-      api: { member: { newsletters: vi.fn().mockResolvedValue(member), updateNewsletters } },
+      api: stubApi({
+        member: {
+          newsletters: vi.fn().mockResolvedValue(member),
+          ...(updateNewsletters ? { updateNewsletters } : {}),
+        },
+      }),
       ...(doAction ? { doAction } : {}),
     },
   });
