@@ -194,7 +194,7 @@ export function renderFeedAttachment(
       <div className="attachment-video relative mt-3 mb-4">
         <AttachmentVideo
           attachment={attachment}
-          className="h-[300px] w-full rounded object-cover"
+          className="max-h-[420px] rounded"
           controls
         />
       </div>
