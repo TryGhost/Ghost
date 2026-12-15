@@ -1,9 +1,15 @@
 import { getMemberTierName, getSubscriptionExpiry } from './helpers';
 import { t } from './i18n';
 
+type GiftDuration = { cadence?: string | undefined; duration?: number | undefined };
+type GiftIntroduction = GiftDuration & {
+  buyerName?: string | undefined;
+  siteTitle?: string | undefined;
+};
+
 // Standalone form, for when the duration stands on its own as a noun phrase:
 // the gift card face, the duration picker ("6 months").
-export function getGiftDurationLabel({ cadence, duration } = {}) {
+export function getGiftDurationLabel({ cadence, duration }: GiftDuration = {}) {
   if (cadence === 'month' && duration === 12) {
     return t('1 year');
   }
@@ -19,7 +25,7 @@ export function getGiftDurationLabel({ cadence, duration } = {}) {
 // takes the singular unit there: "a 6 month Gold membership", not "a 6 months
 // Gold membership". Must match the backend's getCadenceLabel so the delivery
 // email and the redemption page describe the gift identically.
-export function getGiftDurationAttributiveLabel({ cadence, duration } = {}) {
+export function getGiftDurationAttributiveLabel({ cadence, duration }: GiftDuration = {}) {
   if (cadence === 'month' && duration === 12) {
     return t('1 year');
   }
@@ -34,7 +40,12 @@ export function getGiftDurationAttributiveLabel({ cadence, duration } = {}) {
   return duration === 1 ? t('1 month') : t('{months} month', { months: duration });
 }
 
-export function getGiftIntroduction({ buyerName, cadence, duration, siteTitle } = {}) {
+export function getGiftIntroduction({
+  buyerName,
+  cadence,
+  duration,
+  siteTitle,
+}: GiftIntroduction = {}) {
   if (cadence === 'year') {
     if (buyerName && siteTitle) {
       return t(
@@ -66,7 +77,9 @@ export function getGiftIntroduction({ buyerName, cadence, duration, siteTitle } 
   });
 }
 
-export function getGiftRedemptionSuccessMessage({ member } = {}) {
+export function getGiftRedemptionSuccessMessage({
+  member,
+}: Parameters<typeof getMemberTierName>[0] = {}) {
   const tierName = getMemberTierName({ member });
   const expiryDate = getSubscriptionExpiry({ member });
   if (!tierName || !expiryDate) {
@@ -78,7 +91,7 @@ export function getGiftRedemptionSuccessMessage({ member } = {}) {
   });
 }
 
-export function getGiftRedemptionErrorMessage(error) {
+export function getGiftRedemptionErrorMessage(error?: { code?: unknown } | null) {
   let subtitle = t('Something went wrong, please try again later.');
 
   if (error?.code) {

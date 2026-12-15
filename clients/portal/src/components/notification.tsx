@@ -10,8 +10,10 @@ import NotificationParser, { clearURLParams } from '../utils/notifications';
 import { getGiftRedemptionSuccessMessage } from '../utils/gift-redemption-notification';
 import { getPortalLink } from '../utils/helpers';
 import { t } from '../utils/i18n';
+import type { PortalContext } from '../app-context';
+import type { Notification as NotificationType, NotificationMessage } from '../types/notification';
 
-const Styles = () => {
+const Styles = (): { frame: React.CSSProperties } => {
   return {
     frame: {
       zIndex: '4000000',
@@ -28,7 +30,14 @@ const Styles = () => {
   };
 };
 
-const NotificationText = ({ type, status, message, context }) => {
+type NotificationTextProps = {
+  type: string | undefined;
+  status: string | undefined;
+  message: NotificationMessage;
+  context: PortalContext;
+};
+
+const NotificationText = ({ type, status, message, context }: NotificationTextProps) => {
   const signinPortalLink = getPortalLink({ page: 'signin', siteUrl: context.site.url });
   const signupPortalLink = getPortalLink({ page: 'signup', siteUrl: context.site.url });
 
@@ -141,17 +150,35 @@ const NotificationText = ({ type, status, message, context }) => {
   return <p>{status === 'success' ? t('Success') : t('Error')}</p>;
 };
 
-class NotificationContent extends React.Component {
-  static contextType = AppContext;
+type NotificationContentProps = {
+  type: string | undefined;
+  status: string | undefined;
+  message: NotificationMessage;
+  autoHide?: boolean | undefined;
+  duration?: number | undefined;
+  onHideNotification: (e?: React.AnimationEvent<HTMLDivElement>) => void;
+};
 
-  constructor() {
-    super();
+type NotificationContentState = {
+  className: string;
+};
+
+class NotificationContent extends React.Component<
+  NotificationContentProps,
+  NotificationContentState
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(props: NotificationContentProps) {
+    super(props);
     this.state = {
       className: '',
     };
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     clearTimeout(this.timeoutId);
   }
 
@@ -175,17 +202,17 @@ class NotificationContent extends React.Component {
     this.props.onHideNotification();
   }
 
-  componentDidUpdate(prevProps) {
+  override componentDidUpdate(prevProps: NotificationContentProps) {
     if (prevProps.autoHide !== this.props.autoHide || prevProps.duration !== this.props.duration) {
       this.scheduleAutoHide();
     }
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     this.scheduleAutoHide();
   }
 
-  onAnimationEnd(e) {
+  onAnimationEnd(e: React.AnimationEvent<HTMLDivElement>) {
     if (
       e.animationName === 'notification-slideout' ||
       e.animationName === 'notification-slideout-mobile'
@@ -194,7 +221,7 @@ class NotificationContent extends React.Component {
     }
   }
 
-  render() {
+  override render() {
     const { type, status, message } = this.props;
     const { className = '' } = this.state;
     const statusClass = status ? `  ${status}` : ' neutral';
@@ -206,15 +233,14 @@ class NotificationContent extends React.Component {
           onAnimationEnd={(e) => this.onAnimationEnd(e)}
         >
           {status === 'error' ? (
-            <WarningIcon className="gh-portal-notification-icon error" alt="" />
+            <WarningIcon className="gh-portal-notification-icon error" />
           ) : (
-            <CheckmarkIcon className="gh-portal-notification-icon success" alt="" />
+            <CheckmarkIcon className="gh-portal-notification-icon success" />
           )}
-          <NotificationText type={type} status={status} message={message} context={this.context} />
+          <NotificationText context={this.context} message={message} status={status} type={type} />
           <CloseIcon
             className="gh-portal-notification-closeicon"
-            alt="Close"
-            onClick={(e) => this.onNotificationClose(e)}
+            onClick={() => this.onNotificationClose()}
           />
         </div>
       </div>
@@ -222,12 +248,41 @@ class NotificationContent extends React.Component {
   }
 }
 
-export default class Notification extends React.Component {
-  static contextType = AppContext;
+type NotificationState = {
+  active: boolean;
+  type: string | undefined;
+  status: string | undefined;
+  message: NotificationMessage;
+  autoHide: boolean | undefined;
+  duration: number | undefined;
+  className: string;
+  source: 'url' | 'state' | null;
+  notificationCount: number | null;
+};
 
-  constructor() {
-    super();
-    const { type, status, message, autoHide, duration } = NotificationParser() || {};
+export default class Notification extends React.Component<
+  Record<string, never>,
+  NotificationState
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(props: Record<string, never>) {
+    super(props);
+    const {
+      type,
+      status,
+      message,
+      autoHide,
+      duration,
+    }: {
+      type?: string;
+      status?: string;
+      message?: NotificationMessage;
+      autoHide?: boolean;
+      duration?: number;
+    } = NotificationParser() || {};
     this.state = {
       active: true,
       type,
@@ -241,7 +296,7 @@ export default class Notification extends React.Component {
     };
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const { showPopup } = this.context;
     if (this.context.notification) {
       this.showNotification(this.context.notification, 'state');
@@ -253,7 +308,7 @@ export default class Notification extends React.Component {
     }
   }
 
-  componentDidUpdate() {
+  override componentDidUpdate() {
     const { notification } = this.context;
 
     if (notification && notification.count !== this.state.notificationCount) {
@@ -261,7 +316,7 @@ export default class Notification extends React.Component {
     }
   }
 
-  showNotification(notification, source) {
+  showNotification(notification: Partial<NotificationType>, source: 'url' | 'state') {
     clearTimeout(this.timeoutId);
 
     this.setState({
@@ -281,13 +336,13 @@ export default class Notification extends React.Component {
     const { type, source } = this.state;
 
     if (source === 'url') {
-      const deleteParams = [];
-      if (['signin', 'signup', 'giftRedeem'].includes(type)) {
+      const deleteParams: string[] = [];
+      if (type && ['signin', 'signup', 'giftRedeem'].includes(type)) {
         deleteParams.push('action', 'success');
         if (type === 'giftRedeem') {
           deleteParams.push('giftRedemption', 'errorCode');
         }
-      } else if (['stripe:checkout'].includes(type)) {
+      } else if (type && ['stripe:checkout'].includes(type)) {
         deleteParams.push('stripe');
       }
       clearURLParams(deleteParams);
@@ -310,8 +365,8 @@ export default class Notification extends React.Component {
     return <style dangerouslySetInnerHTML={{ __html: styles }} />;
   }
 
-  render() {
-    const Style = Styles({ brandColor: this.context.brandColor });
+  override render() {
+    const Style = Styles();
     const frameStyle = {
       ...Style.frame,
     };
@@ -322,16 +377,16 @@ export default class Notification extends React.Component {
     if (type && status) {
       return (
         <Frame
-          style={frameStyle}
-          title="portal-notification"
-          head={this.renderFrameStyles()}
           className="gh-portal-notification-iframe"
           data-testid="portal-notification-frame"
+          head={this.renderFrameStyles()}
+          style={frameStyle}
+          title="portal-notification"
         >
           <NotificationContent
             key={notificationCount}
             {...{ type, status, message, autoHide, duration }}
-            onHideNotification={(e) => this.onHideNotification(e)}
+            onHideNotification={() => this.onHideNotification()}
           />
         </Frame>
       );

@@ -7,6 +7,8 @@ import { getSupportAddress } from '../../utils/helpers';
 import { clearURLParams } from '../../utils/notifications';
 import Interpolate from '@doist/react-interpolate';
 import { t } from '../../utils/i18n';
+import type { PopupNotification as PopupNotificationData } from '../../types/notification';
+import type { Site } from '../../types/site';
 
 export const PopupNotificationStyles = `
     .gh-portal-popupnotification {
@@ -25,23 +27,33 @@ export const PopupNotificationStyles = `
     }
 `;
 
-const CloseButton = ({ hide = false, onClose }) => {
+type CloseButtonProps = {
+  hide?: boolean;
+  onClose: (e: React.MouseEvent<HTMLButtonElement>) => void;
+};
+
+const CloseButton = ({ hide = false, onClose }: CloseButtonProps) => {
   if (hide) {
     return null;
   }
   return (
     <button
-      type="button"
-      className="gh-portal-notification-closebutton"
       aria-label="Close notification"
+      className="gh-portal-notification-closebutton"
+      type="button"
       onClick={onClose}
     >
-      <CloseIcon className="gh-portal-notification-closeicon" aria-hidden="true" />
+      <CloseIcon aria-hidden="true" className="gh-portal-notification-closeicon" />
     </button>
   );
 };
 
-const NotificationText = ({ message, site }) => {
+type NotificationTextProps = {
+  message: string | undefined;
+  site: Site;
+};
+
+const NotificationText = ({ message, site }: NotificationTextProps) => {
   const supportAddress = getSupportAddress({ site });
   const supportAddressMail = `mailto:${supportAddress}`;
   if (message) {
@@ -50,34 +62,46 @@ const NotificationText = ({ message, site }) => {
   return (
     <p>
       <Interpolate
-        string={t(
-          'An unexpected error occured. Please try again or <a>contact support</a> if the error persists.',
-        )}
         mapping={{
           a: (
             <a
               href={supportAddressMail}
               onClick={() => {
-                supportAddressMail && window.open(supportAddressMail);
+                if (supportAddressMail) {
+                  window.open(supportAddressMail);
+                }
               }}
             />
           ),
         }}
+        string={t(
+          'An unexpected error occured. Please try again or <a>contact support</a> if the error persists.',
+        )}
       />
     </p>
   );
 };
 
-export default class PopupNotification extends React.Component {
-  static contextType = AppContext;
-  constructor() {
-    super();
+type PopupNotificationState = {
+  className: string;
+  notificationCount?: number;
+};
+
+export default class PopupNotification extends React.Component<
+  Record<string, never>,
+  PopupNotificationState
+> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+  declare timeoutId: ReturnType<typeof setTimeout> | undefined;
+  constructor(props: Record<string, never>) {
+    super(props);
     this.state = {
       className: '',
     };
   }
 
-  onAnimationEnd(e) {
+  onAnimationEnd(e: React.AnimationEvent<HTMLDivElement>) {
     const { popupNotification } = this.context;
     const { type } = popupNotification || {};
     if (
@@ -95,15 +119,18 @@ export default class PopupNotification extends React.Component {
     this.context.doAction('clearPopupNotification');
   }
 
-  componentDidUpdate() {
+  override componentDidUpdate() {
     const { popupNotification } = this.context;
+    if (!popupNotification) {
+      return;
+    }
     if (popupNotification.count !== this.state.notificationCount) {
       clearTimeout(this.timeoutId);
       this.handlePopupNotification({ popupNotification });
     }
   }
 
-  handlePopupNotification({ popupNotification }) {
+  handlePopupNotification({ popupNotification }: { popupNotification: PopupNotificationData }) {
     this.setState({
       notificationCount: popupNotification.count,
     });
@@ -117,25 +144,31 @@ export default class PopupNotification extends React.Component {
               notificationCount: popupNotification.count,
             };
           }
-          return {};
+          return null;
         });
       }, duration);
     }
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const { popupNotification } = this.context;
+    if (!popupNotification) {
+      return;
+    }
     this.handlePopupNotification({ popupNotification });
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     clearTimeout(this.timeoutId);
   }
 
-  render() {
+  override render() {
     const { popupNotification, site } = this.context;
     const { className } = this.state;
-    const { type, status, closeable, message } = popupNotification;
+    if (!popupNotification) {
+      return null;
+    }
+    const { status, closeable, message } = popupNotification;
     const statusClass = status ? ` ${status}` : '';
     const slideClass = className ? ` ${className}` : '';
 
@@ -146,12 +179,12 @@ export default class PopupNotification extends React.Component {
         onAnimationEnd={(e) => this.onAnimationEnd(e)}
       >
         {status === 'error' ? (
-          <WarningIcon className="gh-portal-notification-icon error" alt="" />
+          <WarningIcon className="gh-portal-notification-icon error" />
         ) : (
-          <CheckmarkIcon className="gh-portal-notification-icon success" alt="" />
+          <CheckmarkIcon className="gh-portal-notification-icon success" />
         )}
-        <NotificationText type={type} status={status} message={message} site={site} />
-        <CloseButton hide={!closeable} onClose={(e) => this.closeNotification(e)} />
+        <NotificationText message={message} site={site} />
+        <CloseButton hide={!closeable} onClose={() => this.closeNotification()} />
       </div>
     );
   }

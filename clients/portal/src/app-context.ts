@@ -2,6 +2,7 @@ import React from 'react';
 import type { Member } from './types/member';
 import type { Site } from './types/site';
 import type { MemberCustomField } from './utils/custom-fields';
+import type { Notification, PopupNotification } from './types/notification';
 
 export type PortalContext = {
   site: Site;
@@ -17,7 +18,8 @@ export type PortalContext = {
   doAction: (action: string, data?: unknown) => unknown;
   dir?: string;
   showPopup?: boolean;
-  notification?: object | null;
+  notification?: Partial<Notification> | null;
+  popupNotification?: PopupNotification | null;
   scrollbarWidth?: number;
 };
 
