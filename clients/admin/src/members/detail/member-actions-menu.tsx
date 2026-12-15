@@ -1,7 +1,6 @@
 import MemberDeleteModal from './member-delete-modal';
-import MemberDisableCommentingModal from './member-disable-commenting-modal';
-import MemberImpersonateModal from './member-impersonate-modal';
-import MemberLogoutModal from './member-logout-modal';
+import { useMemberAccountActions } from './use-member-account-actions';
+import { useNavigate } from '@tryghost/admin-x-framework';
 import React from 'react';
 import { MemberMapContext } from './member-map-context';
 import {
@@ -14,13 +13,7 @@ import {
 } from '@tryghost/shade/components';
 import { cn, LucideIcon } from '@tryghost/shade/utils';
 import { canManageMembers } from '@tryghost/admin-x-framework/api/users';
-import { getMemberCommentingActionLabel, isMemberCommentingDisabled } from './member-commenting';
-import { toast } from 'sonner';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
-import {
-  useEnableMemberCommenting,
-  useMembersFetching,
-} from '@tryghost/admin-x-framework/api/members';
 import type { Member } from '@tryghost/admin-x-framework/api/members';
 
 interface MemberActionsMenuProps {
@@ -44,40 +37,13 @@ const MemberActionsMenu: React.FC<MemberActionsMenuProps> = ({
 }) => {
   const mapVisible = React.useContext(MemberMapContext);
   const { data: currentUser } = useCurrentUser();
-  const [showImpersonate, setShowImpersonate] = React.useState(false);
-  const [showLogout, setShowLogout] = React.useState(false);
-  const [showDisableCommenting, setShowDisableCommenting] = React.useState(false);
+  const navigate = useNavigate();
   const [showDelete, setShowDelete] = React.useState(false);
-
-  const enableCommenting = useEnableMemberCommenting();
-  // Stays > 0 through the mutation AND the follow-up members refetch, so a
-  // second click can't fire while the label is still showing "Enable
-  // commenting" from a stale `member` prop.
-  const membersRefetching = useMembersFetching();
-  const commentingBusy =
-    enableCommenting.isPending || (enableCommenting.isSuccess && membersRefetching);
-  const commentingDisabled = isMemberCommentingDisabled(member);
-  const commentingLabel = getMemberCommentingActionLabel(member);
-  const displayName = member.name || member.email || 'this member';
+  const account = useMemberAccountActions(() => setShowDelete(true));
 
   if (!currentUser || !canManageMembers(currentUser)) {
     return null;
   }
-
-  const onCommentingSelect = async () => {
-    // Disable → open the confirm modal (needs the hide-comments checkbox);
-    // Enable → fire directly.
-    if (!commentingDisabled) {
-      setShowDisableCommenting(true);
-      return;
-    }
-    try {
-      await enableCommenting.mutateAsync({ id: member.id });
-      toast.success(`Commenting has been enabled for ${displayName}.`);
-    } catch {
-      toast.error('Couldn’t enable commenting. Please try again.');
-    }
-  };
 
   return (
     <>
@@ -94,59 +60,33 @@ const MemberActionsMenu: React.FC<MemberActionsMenuProps> = ({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            data-testid="member-actions-impersonate"
-            onSelect={() => setShowImpersonate(true)}
-          >
-            <LucideIcon.LogIn aria-hidden="true" />
-            Impersonate
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="member-actions-logout"
-            onSelect={() => setShowLogout(true)}
-          >
-            <LucideIcon.LogOut aria-hidden="true" />
-            Sign out of all devices
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            data-testid="member-actions-commenting"
-            disabled={commentingBusy}
-            onSelect={() => void onCommentingSelect()}
-          >
-            {commentingDisabled ? (
-              <LucideIcon.MessageCircle aria-hidden="true" />
-            ) : (
-              <LucideIcon.MessageCircleOff aria-hidden="true" />
-            )}
-            {commentingLabel}
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            className="text-destructive focus:text-destructive"
-            data-testid="member-actions-delete"
-            onSelect={() => setShowDelete(true)}
-          >
-            <LucideIcon.Trash2 aria-hidden="true" />
-            Delete member
-          </DropdownMenuItem>
+          {account.actions(member).map((action, index) => (
+            <React.Fragment key={action.testId}>
+              {index > 0 && action.separated && <DropdownMenuSeparator />}
+              <DropdownMenuItem
+                className={
+                  action.destructive ? 'text-destructive focus:text-destructive' : undefined
+                }
+                data-testid={action.testId}
+                disabled={action.disabled}
+                onSelect={action.onSelect}
+              >
+                {action.icon}
+                {action.label}
+              </DropdownMenuItem>
+            </React.Fragment>
+          ))}
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <MemberImpersonateModal
-        memberId={member.id}
-        open={showImpersonate}
-        onOpenChange={setShowImpersonate}
-      />
-      <MemberLogoutModal member={member} open={showLogout} onOpenChange={setShowLogout} />
-      <MemberDisableCommentingModal
-        member={member}
-        open={showDisableCommenting}
-        onOpenChange={setShowDisableCommenting}
-      />
+      {account.dialog}
       <MemberDeleteModal
-        allowLeaveWithUnsavedChanges={allowLeaveWithUnsavedChanges}
         member={member}
         open={showDelete}
+        onDeleted={() => {
+          allowLeaveWithUnsavedChanges();
+          navigate('/members');
+        }}
         onOpenChange={setShowDelete}
       />
     </>

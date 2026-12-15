@@ -1,9 +1,8 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import { toast } from 'sonner';
 import {
   useSetAutomationStatus,
   type AutomationBrowseItem,
-  type AutomationStatus,
 } from '@tryghost/admin-x-framework/api/automations';
 import {
   Button,
@@ -13,14 +12,30 @@ import {
   DropdownMenuTrigger,
 } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
+import { copyListValue } from '@/shared/copy-list-value';
+import { ListRowMenu, ListRowMenuButton, type ListRowAction } from '@/shared/list-row-menu';
+import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
 import AutomationStatusDialog from './automation-status-dialog';
 
-const AutomationListActions = ({ automation }: { automation: AutomationBrowseItem }) => {
-  const mutation = useSetAutomationStatus();
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [pendingStatus, setPendingStatus] = useState<'inactive' | null>(null);
+type ListStatus = 'inactive' | 'archived';
 
-  const changeStatus = (status: AutomationStatus) => {
+type AutomationListActionsProps = {
+  automation: AutomationBrowseItem;
+  admin7Design: boolean;
+  children: (button: ReactElement) => ReactElement;
+};
+
+const AutomationListActions = ({
+  automation,
+  admin7Design,
+  children,
+}: AutomationListActionsProps) => {
+  const mutation = useSetAutomationStatus();
+  const legacyTrigger = useRef<HTMLButtonElement>(null);
+  const { rememberTrigger, restoreFocus } = useListRowMenuFocus();
+  const [pendingStatus, setPendingStatus] = useState<ListStatus | null>(null);
+
+  const changeStatus = (status: ListStatus) => {
     if (mutation.isPending) {
       return;
     }
@@ -33,63 +48,117 @@ const AutomationListActions = ({ automation }: { automation: AutomationBrowseIte
     );
   };
 
+  const confirmStatus = (status: ListStatus) => {
+    mutation.reset();
+    setPendingStatus(status);
+  };
+
+  const label = `Actions for ${automation.name}`;
+  const actions: ListRowAction[] = [];
+  if (admin7Design) {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = `/automations/${automation.id}`;
+    actions.push(
+      {
+        label: 'Open in new tab',
+        icon: <LucideIcon.ExternalLink />,
+        onSelect: () => window.open(url.href, '_blank', 'noopener'),
+      },
+      {
+        label: 'Copy admin link',
+        icon: <LucideIcon.Link />,
+        onSelect: () => void copyListValue(url.href, 'Admin link copied'),
+      },
+    );
+  }
+
+  if (automation.status === 'active') {
+    actions.push({
+      label: 'Turn off',
+      icon: <LucideIcon.Power />,
+      separated: true,
+      disabled: mutation.isPending,
+      onSelect: () => confirmStatus('inactive'),
+    });
+  }
+  if (automation.status === 'archived') {
+    actions.push({
+      label: 'Unarchive',
+      icon: <LucideIcon.ArchiveRestore />,
+      separated: true,
+      disabled: mutation.isPending,
+      onSelect: () => changeStatus('inactive'),
+    });
+  } else {
+    actions.push({
+      label: 'Archive',
+      icon: <LucideIcon.Archive />,
+      separated: automation.status !== 'active',
+      disabled: mutation.isPending,
+      onSelect: () =>
+        admin7Design && automation.status === 'active'
+          ? confirmStatus('archived')
+          : changeStatus('archived'),
+    });
+  }
+
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            ref={triggerRef}
-            aria-label={`Actions for ${automation.name}`}
-            className="text-muted-foreground group-hover:bg-background group-hover:shadow-control-outline hover:bg-background hover:text-foreground"
-            disabled={mutation.isPending}
-            size="icon"
-            variant="ghost"
-            data-row-secondary
-          >
-            <LucideIcon.MoreHorizontal />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {automation.status === 'active' && (
-            <DropdownMenuItem
+      {admin7Design ? (
+        <ListRowMenu actions={actions} onAction={rememberTrigger}>
+          {children(
+            <ListRowMenuButton
+              className="opacity-100"
               disabled={mutation.isPending}
-              onSelect={() => {
-                mutation.reset();
-                setPendingStatus('inactive');
-              }}
-            >
-              <LucideIcon.Power className="size-4" />
-              Turn off
-            </DropdownMenuItem>
+              label={label}
+            />,
           )}
-          <DropdownMenuItem
-            disabled={mutation.isPending}
-            onSelect={() =>
-              changeStatus(automation.status === 'archived' ? 'inactive' : 'archived')
-            }
-          >
-            {automation.status === 'archived' ? (
-              <>
-                <LucideIcon.ArchiveRestore className="size-4" />
-                Unarchive
-              </>
-            ) : (
-              <>
-                <LucideIcon.Archive className="size-4" />
-                Archive
-              </>
-            )}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </ListRowMenu>
+      ) : (
+        children(
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={legacyTrigger}
+                aria-label={label}
+                className="text-muted-foreground group-hover:bg-background group-hover:shadow-control-outline hover:bg-background hover:text-foreground"
+                disabled={mutation.isPending}
+                size="icon"
+                variant="ghost"
+                data-row-secondary
+              >
+                <LucideIcon.MoreHorizontal />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {actions.map((action) => (
+                <DropdownMenuItem
+                  key={action.label}
+                  disabled={action.disabled}
+                  onSelect={action.onSelect}
+                >
+                  {action.icon}
+                  {action.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>,
+        )
+      )}
       <AutomationStatusDialog
+        inProgressRuns={admin7Design ? automation.stats?.in_progress_run_count : undefined}
         isError={mutation.isError}
         isPending={mutation.isPending}
         open={pendingStatus !== null}
-        status="inactive"
+        status={pendingStatus ?? 'inactive'}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          triggerRef.current?.focus();
+          if (admin7Design) {
+            restoreFocus();
+          } else {
+            legacyTrigger.current?.focus();
+          }
         }}
         onConfirm={() => pendingStatus && changeStatus(pendingStatus)}
         onOpenChange={(open) => {

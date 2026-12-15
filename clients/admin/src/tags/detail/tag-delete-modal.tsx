@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@tryghost/shade/components';
 import { useDeleteTag } from '@tryghost/admin-x-framework/api/tags';
-import { useHandleError, useNavigate } from '@tryghost/admin-x-framework';
+import { useHandleError } from '@tryghost/admin-x-framework';
 import { formatNumber } from '@tryghost/shade/utils';
 import type { Tag } from '@tryghost/admin-x-framework/api/tags';
 
@@ -18,29 +18,20 @@ interface TagDeleteModalProps {
   onOpenChange: (open: boolean) => void;
   tag: Tag;
   displayName: string;
-  onPendingChange: (pending: boolean) => void;
-  /**
-   * Invoked right before we `navigate('/tags')` so the parent's
-   * unsaved-changes blocker doesn't intercept the redirect for a tag that
-   * has just been deleted.
-   */
-  allowLeaveWithUnsavedChanges: () => void;
+  onPendingChange?: (pending: boolean) => void;
+  onDeleted?: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
-/**
- * Confirms permanent tag deletion: the body names the tag, reports how many
- * posts it will be removed from, and a successful delete returns to the tags
- * list.
- */
 const TagDeleteModal: React.FC<TagDeleteModalProps> = ({
   open,
   onOpenChange,
   tag,
   displayName,
   onPendingChange,
-  allowLeaveWithUnsavedChanges,
+  onDeleted,
+  onCloseAutoFocus,
 }) => {
-  const navigate = useNavigate();
   const handleError = useHandleError();
   const deleteTag = useDeleteTag();
   const postsCount = tag.count?.posts ?? 0;
@@ -54,22 +45,21 @@ const TagDeleteModal: React.FC<TagDeleteModalProps> = ({
   }, []);
 
   const onConfirm = async () => {
-    onPendingChange(true);
+    onPendingChange?.(true);
     try {
       await deleteTag.mutateAsync(tag.id);
       if (!mountedRef.current) {
         return;
       }
       onOpenChange(false);
-      allowLeaveWithUnsavedChanges();
-      navigate('/tags');
+      onDeleted?.();
     } catch (error) {
       if (mountedRef.current) {
         handleError(error);
       }
     } finally {
       if (mountedRef.current) {
-        onPendingChange(false);
+        onPendingChange?.(false);
       }
     }
   };
@@ -84,7 +74,7 @@ const TagDeleteModal: React.FC<TagDeleteModalProps> = ({
         onOpenChange(next);
       }}
     >
-      <DialogContent data-testid="delete-tag-modal">
+      <DialogContent data-testid="delete-tag-modal" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Are you sure you want to delete this tag?</DialogTitle>
           <DialogDescription>

@@ -16,6 +16,7 @@ import {
 } from '@tryghost/shade/components';
 
 interface AutomationStatusDialogProps {
+  inProgressRuns?: number;
   triggerLabel?: { id: string; name?: string };
   status: AutomationStatus;
   open: boolean;
@@ -65,6 +66,7 @@ const LabelPublishDescription = ({ id, name }: { id: string; name?: string }) =>
 };
 
 const AutomationStatusDialog = ({
+  inProgressRuns,
   triggerLabel,
   status,
   open,
@@ -74,6 +76,10 @@ const AutomationStatusDialog = ({
   isError,
   onCloseAutoFocus,
 }: AutomationStatusDialogProps) => {
+  const stopDescription = !inProgressRuns
+    ? 'Your automation will no longer run, and any members currently in progress will be removed.'
+    : `Your automation will no longer run. Members will be removed from the ${formatNumber(inProgressRuns)} ${inProgressRuns === 1 ? 'run' : 'runs'} in progress.`;
+
   const { title, description, buttonLabel, pendingLabel } = (() => {
     switch (status) {
       case 'active':
@@ -87,16 +93,14 @@ const AutomationStatusDialog = ({
       case 'inactive':
         return {
           title: 'Turn off automation?',
-          description:
-            'Your automation will no longer run, and any members currently in progress will be removed.',
+          description: stopDescription,
           buttonLabel: 'Turn off',
           pendingLabel: 'Turning off...',
         };
       case 'archived':
         return {
           title: 'Archive automation?',
-          description:
-            'Your automation will no longer run, and any members currently in progress will be removed.',
+          description: stopDescription,
           buttonLabel: 'Archive',
           pendingLabel: 'Archiving...',
         };

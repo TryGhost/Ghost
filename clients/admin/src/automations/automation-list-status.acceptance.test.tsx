@@ -1,14 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   automation,
   fakeAdminEndpoint,
+  fakeAdminStats,
   fakeAutomations,
   renderAdminApp,
 } from '@test-utils/acceptance';
 import type {
   AutomationDetail,
   AutomationStatus,
+  AutomationStats,
 } from '@tryghost/admin-x-framework/api/automations';
 import { detail } from './run-history.test-utils';
 import { automationsScreen } from './automations.screen';
@@ -17,7 +19,7 @@ const flags = { labs: { automations: true } };
 const dialog = () => page.getByRole('alertdialog');
 const actions = () => page.getByRole('button', { name: 'Actions for Welcome series' });
 
-const setup = (status: AutomationStatus = 'inactive') => {
+const setup = (status: AutomationStatus = 'inactive', stats?: AutomationStats | null) => {
   let saved = { ...detail('first'), status };
   fakeAutomations(() => [
     automation({
@@ -26,6 +28,7 @@ const setup = (status: AutomationStatus = 'inactive') => {
       description: saved.description,
       slug: 'member-welcome-email-free',
       status: saved.status,
+      ...(stats !== undefined && { stats: stats ?? undefined }),
     }),
   ]);
   const saveStatus = (nextStatus: AutomationStatus) => {
@@ -313,5 +316,106 @@ describe('Automation list status actions', () => {
     await expect(dialog()).toHaveCount(0);
     await expect.element(page.getByTestId('automation-list-row')).toMatchTextContent('Off');
     expect(edit.requests).toHaveLength(1);
+  });
+});
+
+describe('Admin 7 automation row menu', () => {
+  const renderList = async () => {
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    await renderAdminApp('/automations', { labs: { automations: true, admin7Design: true } });
+  };
+  const command = (name: string) => page.getByRole('menuitem', { name, exact: true });
+
+  it('opens and copies the selected automation’s Admin URL without navigating', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    onTestFinished(() => {
+      open.mockRestore();
+      copy.mockRestore();
+    });
+    fakeAutomations([
+      automation({ id: 'first', name: 'Welcome series' }),
+      automation({ id: 'second', name: 'Renewal' }),
+    ]);
+    await renderList();
+    const url = new URL(window.location.pathname, window.location.origin);
+    url.hash = '/automations/second';
+    await automationsScreen.rows().nth(1).click({ button: 'right' });
+    await command('Copy admin link').click();
+    expect(copy).toHaveBeenCalledExactlyOnceWith(url.href);
+
+    await page.getByRole('button', { name: 'Actions for Renewal' }).click();
+    await command('Open in new tab').click();
+    expect(open).toHaveBeenCalledExactlyOnceWith(url.href, '_blank', 'noopener');
+    await expect.element(automationsScreen.heading()).toBeVisible();
+  });
+
+  it('confirms archiving a live automation from either menu and preserves focus on cancel', async () => {
+    const { edit, read } = setup('active', {
+      last_run_created_at: null,
+      total_run_count: 1500,
+      in_progress_run_count: 1234,
+    });
+    await renderList();
+    await automationsScreen.rows().click({ button: 'right' });
+    await expect(page.getByRole('menuitem')).toHaveCount(4);
+    await command('Archive').click();
+    await expect.element(dialog()).toMatchTextContent('Archive automation?');
+    await expect.element(dialog()).toMatchTextContent('1,234 runs in progress');
+    await dialog().getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(actions()).toHaveFocus();
+    expect(edit.requests).toHaveLength(0);
+
+    await actions().click();
+    await command('Archive').click();
+    await dialog().getByRole('button', { name: 'Archive', exact: true }).click();
+    await expect(automationsScreen.rows()).toHaveCount(0);
+    expect(edit.requests).toHaveLength(1);
+    expect(edit.requests[0].body).toEqual({ automations: [{ status: 'archived' }] });
+    expect(read.requests).toHaveLength(0);
+  });
+
+  it('returns keyboard focus to the automation link after canceling a menu action', async () => {
+    const { edit } = setup('active');
+    await renderList();
+    const link = automationsScreen.link('Welcome series');
+    await expect.element(link).toBeVisible();
+    (link.element() as HTMLElement).focus();
+    await userEvent.keyboard('{Shift>}{F10}{/Shift}');
+    await command('Turn off').click();
+    await expect.element(dialog()).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(link).toHaveFocus();
+    expect(edit.requests).toHaveLength(0);
+  });
+
+  it('confirms turning off without run stats, then archives and restores to Off', async () => {
+    const { edit } = setup('active', null);
+    await renderList();
+    const row = automationsScreen.rows();
+    await row.click({ button: 'right' });
+    await command('Turn off').click();
+    await expect
+      .element(dialog())
+      .toMatchTextContent('any members currently in progress will be removed');
+    await dialog().getByRole('button', { name: 'Turn off', exact: true }).click();
+    await expect.element(row).toMatchTextContent('Off');
+
+    await row.click({ button: 'right' });
+    await expect(page.getByRole('menuitem')).toHaveCount(3);
+    await command('Archive').click();
+    await expect(row).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Automations to show' }).click();
+    await page.getByRole('option', { name: 'Archived automations', exact: true }).click();
+    await row.click({ button: 'right' });
+    await expect(page.getByRole('menuitem')).toHaveCount(3);
+    await command('Unarchive').click();
+    await expect.element(row).toMatchTextContent('Off');
+    expect(edit.requests.map(({ body }) => body)).toEqual([
+      { automations: [{ status: 'inactive' }] },
+      { automations: [{ status: 'archived' }] },
+      { automations: [{ status: 'inactive' }] },
+    ]);
   });
 });

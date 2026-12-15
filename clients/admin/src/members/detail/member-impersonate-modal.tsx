@@ -12,12 +12,12 @@ import {
 } from '@tryghost/shade/components';
 import { useMemberSigninUrl } from '@tryghost/admin-x-framework/api/members';
 import { toast } from 'sonner';
-import { useQueryClient } from '@tanstack/react-query';
 
 interface MemberImpersonateModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   memberId: string;
+  identity: string;
 }
 
 /**
@@ -31,18 +31,14 @@ const MemberImpersonateModal: React.FC<MemberImpersonateModalProps> = ({
   open,
   onOpenChange,
   memberId,
+  identity,
 }) => {
-  const queryClient = useQueryClient();
-  // On every modal open, drop the cached signin URL so we don't serve a stale
-  // (potentially expired 24-hour) link from a previous open.
-  React.useEffect(() => {
-    if (open) {
-      queryClient.removeQueries({ queryKey: ['MemberSigninUrlResponseType'] });
-    }
-  }, [open, queryClient]);
-
+  // Each opening mounts a new dialog. Never reuse a previous single-use link.
   const { data, isFetching, isError } = useMemberSigninUrl(memberId, {
     enabled: open,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
     defaultErrorHandler: false,
   });
   const signinUrl = data?.url ?? '';
@@ -96,7 +92,7 @@ const MemberImpersonateModal: React.FC<MemberImpersonateModalProps> = ({
           <DialogTitle>Impersonate member</DialogTitle>
           <DialogDescription>
             A single-use signin link that works for 24 hours. Anyone with the link can sign in as
-            this member.
+            <strong>{identity}</strong>.
           </DialogDescription>
         </DialogHeader>
 

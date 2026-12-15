@@ -284,7 +284,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             },
           };
 
-          return (
+          const renderRow = (actions: React.ReactElement | null) => (
             <TableRow
               key={automation.id}
               className={cn(
@@ -357,17 +357,29 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
               >
                 <AutomationStatusBadge plain={admin7Design} status={automation.status} />
               </TableCell>
-              {canManage && (
+              {actions && (
                 <TableCell
                   className={cn(
                     'col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4',
                     admin7Design && 'max-lg:col-span-2 max-lg:col-start-11',
                   )}
                 >
-                  <AutomationListActions automation={automation} />
+                  {actions}
                 </TableCell>
               )}
             </TableRow>
+          );
+
+          return canManage ? (
+            <AutomationListActions
+              key={automation.id}
+              admin7Design={admin7Design}
+              automation={automation}
+            >
+              {renderRow}
+            </AutomationListActions>
+          ) : (
+            renderRow(null)
           );
         })}
       </TableBody>

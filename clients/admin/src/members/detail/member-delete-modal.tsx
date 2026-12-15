@@ -12,19 +12,13 @@ import {
 import { getDeleteMemberButtonLabel, hasCancelableStripeSubscription } from './member-delete';
 import { toast } from 'sonner';
 import { useDeleteMember } from '@tryghost/admin-x-framework/api/members';
-import { useNavigate } from '@tryghost/admin-x-framework';
 import type { Member } from '@tryghost/admin-x-framework/api/members';
 
 interface MemberDeleteModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   member: Member;
-  /**
-   * Invoked right before we `navigate('/members')` so the parent's
-   * unsaved-changes blocker doesn't intercept the redirect and pop a
-   * "Discard changes?" dialog for a member that has just been deleted.
-   */
-  allowLeaveWithUnsavedChanges: () => void;
+  onDeleted?: () => void;
 }
 
 /**
@@ -34,7 +28,6 @@ interface MemberDeleteModalProps {
  *     (`hasCancelableStripeSubscription`).
  *   - Confirm button label switches to "Delete member + Cancel subscription"
  *     when the checkbox is on, so the admin sees the two-op flow.
- *   - On success, navigates to /members.
  *
  * Uses Shade Dialog rather than AlertDialog because it needs to host the
  * checkbox and a dynamic confirm label — behaviours AlertDialog's simpler
@@ -44,9 +37,8 @@ const MemberDeleteModal: React.FC<MemberDeleteModalProps> = ({
   open,
   onOpenChange,
   member,
-  allowLeaveWithUnsavedChanges,
+  onDeleted,
 }) => {
-  const navigate = useNavigate();
   const deleteMember = useDeleteMember();
   const [cancelStripe, setCancelStripe] = React.useState(false);
 
@@ -78,10 +70,7 @@ const MemberDeleteModal: React.FC<MemberDeleteModalProps> = ({
           : `${displayIdentity} was deleted.`,
       );
       onOpenChange(false);
-      // Bypass the unsaved-changes blocker: the member no longer exists,
-      // so there's nothing meaningful to keep editing.
-      allowLeaveWithUnsavedChanges();
-      navigate('/members');
+      onDeleted?.();
     } catch {
       toast.error('Couldn’t delete the member. Please try again.');
     }

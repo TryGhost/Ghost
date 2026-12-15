@@ -20,7 +20,8 @@ type UnsubscribeMode = 'all' | 'selected';
 
 interface UnsubscribeModalProps {
   open: boolean;
-  newsletters: Newsletter[];
+  newsletters: Pick<Newsletter, 'id' | 'name'>[];
+  memberIdentity?: string;
   memberCount: number;
   onOpenChange: (open: boolean) => void;
   onConfirm: (newsletterIds: string[] | null) => void;
@@ -31,6 +32,7 @@ export function UnsubscribeModal({
   open,
   newsletters,
   memberCount,
+  memberIdentity,
   onOpenChange,
   onConfirm,
   isLoading = false,
@@ -67,6 +69,9 @@ export function UnsubscribeModal({
   }, [listOpen]);
 
   const handleOpenChange = (isOpen: boolean) => {
+    if (isLoading) {
+      return;
+    }
     if (!isOpen) {
       setMode('all');
       setSelectedIds([]);
@@ -93,13 +98,14 @@ export function UnsubscribeModal({
   };
 
   const isDisabled = isLoading || (showPicker && mode === 'selected' && selectedIds.length === 0);
-  const memberLabel = memberCount === 1 ? 'member' : 'members';
+  const target =
+    memberIdentity || `${formatNumber(memberCount)} ${memberCount === 1 ? 'member' : 'members'}`;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="gap-5">
         <DialogHeader>
-          <DialogTitle>Unsubscribe members</DialogTitle>
+          <DialogTitle>{memberIdentity ? 'Unsubscribe member' : 'Unsubscribe members'}</DialogTitle>
         </DialogHeader>
 
         {showPicker ? (
@@ -117,8 +123,8 @@ export function UnsubscribeModal({
                 <div className="flex flex-col">
                   <span className="text-sm font-semibold">Unsubscribe from all newsletters</span>
                   <span className="text-sm text-muted-foreground">
-                    {formatNumber(memberCount)} {memberLabel} will be unsubscribed from{' '}
-                    {newsletters.length} {newsletters.length === 1 ? 'newsletter' : 'newsletters'}.
+                    {target} will be unsubscribed from {newsletters.length}{' '}
+                    {newsletters.length === 1 ? 'newsletter' : 'newsletters'}.
                   </span>
                 </div>
               </label>
@@ -137,8 +143,7 @@ export function UnsubscribeModal({
                     Unsubscribe from selected newsletters
                   </span>
                   <span className="text-sm text-muted-foreground">
-                    Select which newsletters to unsubscribe {formatNumber(memberCount)}{' '}
-                    {memberLabel} from.
+                    Select which newsletters to unsubscribe {target} from.
                   </span>
                 </div>
               </label>
@@ -226,13 +231,13 @@ export function UnsubscribeModal({
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Are you sure you want to unsubscribe {formatNumber(memberCount)} {memberLabel} from all
-            newsletters? They will no longer receive any email newsletters from you.
+            Are you sure you want to unsubscribe {target} from all newsletters? They will no longer
+            receive any email newsletters from you.
           </p>
         )}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => handleOpenChange(false)}>
+          <Button disabled={isLoading} variant="outline" onClick={() => handleOpenChange(false)}>
             Cancel
           </Button>
           <Button disabled={isDisabled} variant="destructive" onClick={handleConfirm}>
