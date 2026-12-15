@@ -77,7 +77,7 @@ function MembersList({
   onRowClick,
 }: MembersListProps) {
   const admin7Design = useFeatureFlag('admin7Design');
-  const menu = useMemberListActions(admin7Design, backPath);
+  const menu = useMemberListActions(admin7Design);
   const { largeTitles } = usePageChrome();
   const parentRef = useRef<HTMLDivElement>(null);
   const stickyHeaderRef = useRef<HTMLTableSectionElement>(null);

@@ -9,9 +9,8 @@ import { type ListRowAction } from '@/shared/list-row-menu';
 import { copyListValue } from '@/shared/copy-list-value';
 import { useMemberAccountActions } from '@/members/detail/use-member-account-actions';
 import { MemberListDialog, type MemberListDialogProps } from './member-list-dialog';
-import { buildMemberDetailPath } from '@/members/member-detail-hash';
 
-export function useMemberListActions(enabled: boolean, backPath?: string) {
+export function useMemberListActions(enabled: boolean) {
   const { rememberTrigger, restoreFocus } = useListRowMenuFocus();
   const { data: user } = useCurrentUser();
   const navigate = useNavigate();
@@ -40,12 +39,6 @@ export function useMemberListActions(enabled: boolean, backPath?: string) {
         label: 'View activity',
         icon: <LucideIcon.Activity />,
         onSelect: () => navigate(`/members-activity?member=${id}`),
-      },
-      {
-        label: 'Open in new tab',
-        icon: <LucideIcon.ExternalLink />,
-        onSelect: () =>
-          window.open(`#${buildMemberDetailPath(id, backPath)}`, '_blank', 'noopener'),
       },
       {
         label: 'Edit labels',

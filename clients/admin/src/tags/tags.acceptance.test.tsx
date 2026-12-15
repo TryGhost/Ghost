@@ -143,9 +143,8 @@ describe('Tags list', () => {
       expect(cells[0].getBoundingClientRect().width).toBeGreaterThan(row.width / 2);
       expect(cells[cells.length - 1].getBoundingClientRect().right).toBeCloseTo(row.right, 0);
       const count = tagsScreen.link('1,248 posts').element().getBoundingClientRect();
-      const actions = tagsScreen.actionsButton('Travel').element().getBoundingClientRect();
-      expect(actions.left - count.right).toBeCloseTo(8, 0);
-      expect(row.right - actions.right).toBeCloseTo(width < 640 ? 8 : 16, 0);
+      await expect(travel.getByRole('button')).toHaveCount(0);
+      expect(row.right - count.right).toBeCloseTo(width < 640 ? 8 : 16, 0);
       expect(row.right).toBeLessThanOrEqual(width);
       expect(row.height).toBeCloseTo(
         tagsScreen.tagRows().last().element().getBoundingClientRect().height,
@@ -196,7 +195,7 @@ describe('Tags list', () => {
     await renderAdminApp('/tags', { labs: { admin7Design: false } });
     await tagsScreen.tagRows().click({ button: 'right' });
 
-    await expect.element(tagsScreen.actionsButton('News')).not.toBeInTheDocument();
+    await expect(tagsScreen.tagRows().getByRole('button')).toHaveCount(0);
     await expect.element(tagsScreen.menuItem('Copy slug')).not.toBeInTheDocument();
   });
 
@@ -212,16 +211,14 @@ describe('Tags list', () => {
     });
 
     await tagsScreen.tagRows().click({ button: 'right' });
+    await expect(tagsScreen.menuItem('Open in new tab')).toHaveCount(0);
     await tagsScreen.menuItem('Copy tag link').click();
     expect(copy).toHaveBeenCalledWith(url);
 
-    await tagsScreen.actionsButton('News').click();
+    await tagsScreen.tagRows().click({ button: 'right' });
     await tagsScreen.menuItem('View on site').click();
     expect(open).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer');
 
-    await tagsScreen.tagRows().click({ button: 'right' });
-    await tagsScreen.menuItem('Open in new tab').click();
-    expect(open).toHaveBeenCalledWith('#/tags/news', '_blank', 'noopener');
     expect(currentRoute()).toBe('/tags');
   });
 
@@ -244,15 +241,15 @@ describe('Tags list', () => {
   it('opens posts for an internal tag and only copies its slug', async () => {
     fakePostsListScreen();
     fakePosts([]);
-    fakeTags([
-      tag({
-        name: '#News',
-        slug: 'hash-news',
-        visibility: 'internal',
-        url: 'https://publication.example/tag/hash-news/',
-        count: { posts: 1 },
-      }),
-    ]);
+    const news = tag({
+      name: '#News',
+      slug: 'hash-news',
+      visibility: 'internal',
+      url: 'https://publication.example/tag/hash-news/',
+      count: { posts: 1 },
+    });
+    fakeTags([news]);
+    fakeAdminEndpoint('GET', /^\/tags\/\?.*slug/, { tags: [news] });
     await renderAdminApp('/tags?type=internal', { labs: { admin7Design: true } });
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     onTestFinished(() => {
@@ -271,18 +268,17 @@ describe('Tags list', () => {
     await expect.poll(currentRoute).toBe('/posts?tag=hash-news');
   });
 
-  it('returns focus to the row actions on cancelling a deletion', async () => {
+  it('returns focus to the tag link on cancelling a deletion', async () => {
     fakeTags([
       tag({ name: 'News', url: new URL('tag/404/', String(siteResponse().site.url)).href }),
     ]);
     await renderAdminApp('/tags', { labs: { admin7Design: true } });
-    const button = tagsScreen.actionsButton('News');
-    await button.click();
+    await tagsScreen.tagRows().click({ button: 'right' });
     await expect.element(tagsScreen.menuItem('View on site')).toBeVisible();
     await tagsScreen.menuItem('Delete tag').click();
     await expect.element(tagDetailScreen.deleteModal()).toBeVisible();
     await userEvent.keyboard('{Escape}');
-    await expect.element(button).toHaveFocus();
+    await expect.element(tagsScreen.link('News')).toHaveFocus();
   });
 
   it('confirms deletion of just the selected tag and stays on the internal tab', async () => {

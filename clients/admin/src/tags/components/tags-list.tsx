@@ -21,7 +21,7 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useNavigate } from '@tryghost/admin-x-framework';
 import TagDeleteModal from '@/tags/detail/tag-delete-modal';
 import { copyListValue } from '@/shared/copy-list-value';
-import { ListRowMenu, ListRowMenuButton, type ListRowAction } from '@/shared/list-row-menu';
+import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
 import { AdminLink } from '@/shared/admin-link';
 
@@ -99,11 +99,6 @@ function getTagActions(
       label: 'Copy slug',
       icon: <LucideIcon.Copy />,
       onSelect: () => void copyListValue(tag.slug, 'Slug copied'),
-    },
-    {
-      label: 'Open in new tab',
-      icon: <LucideIcon.ExternalLink />,
-      onSelect: () => window.open(`#/tags/${tag.slug}`, '_blank', 'noopener'),
     },
     {
       label: 'Delete tag',
@@ -188,14 +183,10 @@ function TagsList({
             <TableHead className={cn('px-4', admin7Design ? 'w-[27%] max-sm:hidden' : 'w-1/5')}>
               Slug
             </TableHead>
-            <TableHead className={cn('px-4', admin7Design ? 'w-28 text-right sm:w-32' : 'w-1/5')}>
-              {admin7Design ? (
-                <span className="pointer-events-none mr-[calc(var(--control-height)+0.5rem)]">
-                  Posts
-                </span>
-              ) : (
-                'No. of posts'
-              )}
+            <TableHead
+              className={cn('px-4', admin7Design ? 'w-20 text-right sm:w-24 xl:w-[11%]' : 'w-1/5')}
+            >
+              {admin7Design ? 'Posts' : 'No. of posts'}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -268,14 +259,7 @@ function TagsList({
                       : 'col-start-1 col-end-1 row-start-3 row-end-3 flex p-0 md:col-start-2 md:col-end-2 md:row-start-1 md:row-end-3 lg:table-cell lg:p-4'
                   }
                 >
-                  {admin7Design ? (
-                    <div className="flex items-center justify-end gap-2">
-                      <TagPostCount tag={item} inline />
-                      <ListRowMenuButton label={`Actions for ${item.name}`} />
-                    </div>
-                  ) : (
-                    <TagPostCount inline={false} tag={item} />
-                  )}
+                  <TagPostCount inline={admin7Design} tag={item} />
                 </TableCell>
               </TableRow>
             );

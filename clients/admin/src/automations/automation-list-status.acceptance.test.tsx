@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import {
   automation,
@@ -327,31 +327,87 @@ describe('Admin 7 automation row menu', () => {
   };
   const command = (name: string) => page.getByRole('menuitem', { name, exact: true });
 
-  it('opens and copies the selected automation’s Admin URL without navigating', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    onTestFinished(() => {
-      open.mockRestore();
-      copy.mockRestore();
-    });
-    fakeAutomations([
-      automation({ id: 'first', name: 'Welcome series' }),
-      automation({ id: 'second', name: 'Renewal' }),
-    ]);
-    await renderList();
-    const url = new URL(window.location.pathname, window.location.origin);
-    url.hash = '/automations/second';
-    await automationsScreen.rows().nth(1).click({ button: 'right' });
-    await command('Copy admin link').click();
-    expect(copy).toHaveBeenCalledExactlyOnceWith(url.href);
+  it.each(['active', 'inactive', 'archived'] as const)(
+    'duplicates an %s automation as a separate Off flow',
+    async (status) => {
+      const source = { ...detail('first'), status };
+      const copy = { ...detail('copy'), name: 'Copy of Welcome series', slug: null };
+      const read = fakeAdminEndpoint('GET', '/automations/first/', { automations: [source] });
+      const create = fakeAdminEndpoint('POST', '/automations/', { automations: [copy] });
+      const originalRow = automation({ id: source.id, name: source.name, status });
+      const copyRow = automation({ id: copy.id, name: copy.name, status: 'inactive' });
+      fakeAutomations(() => (create.requests.length ? [originalRow, copyRow] : [originalRow]));
+      await renderList();
+      if (status === 'archived') {
+        await page.getByRole('combobox', { name: 'Automations to show' }).click();
+        await page.getByRole('option', { name: 'Archived automations', exact: true }).click();
+      }
 
-    await page.getByRole('button', { name: 'Actions for Renewal' }).click();
-    await command('Open in new tab').click();
-    expect(open).toHaveBeenCalledExactlyOnceWith(url.href, '_blank', 'noopener');
-    await expect.element(automationsScreen.heading()).toBeVisible();
+      await automationsScreen.rows().click({ button: 'right' });
+      expect(read.requests).toHaveLength(0);
+      await command('Duplicate').click();
+      await expect.element(page.getByRole('button', { name: 'Edit copy' })).toBeVisible();
+      expect(read.requests).toHaveLength(1);
+      expect(create.requests).toHaveLength(1);
+      expect(create.requests[0].body).toMatchObject({
+        automations: [
+          {
+            name: copy.name,
+            description: source.description,
+            status: 'inactive',
+            trigger_rules: source.trigger_rules,
+            actions: [
+              {
+                type: 'wait',
+                data: { wait_hours: 24 },
+              },
+            ],
+            edges: [],
+          },
+        ],
+      });
+      if (status === 'archived') {
+        fakeAdminEndpoint('GET', '/automations/copy/', { automations: [copy] });
+        await page.getByRole('button', { name: 'Edit copy' }).click();
+        await expect
+          .element(page.getByRole('textbox', { name: 'Automation name' }))
+          .toHaveValue(copy.name);
+        return;
+      }
+      await expect.element(automationsScreen.link(source.name)).toBeVisible();
+      await expect.element(automationsScreen.link(copy.name)).toBeVisible();
+    },
+  );
+
+  it('keeps the original and allows a retry when creating the copy fails', async () => {
+    setup('active');
+    fakeAdminEndpoint('POST', '/automations/', () =>
+      Response.json(
+        { errors: [{ message: 'Cannot add automation.', type: 'ValidationError' }] },
+        { status: 422 },
+      ),
+    );
+    await renderList();
+    await automationsScreen.rows().click({ button: 'right' });
+    await command('Duplicate').click();
+    await expect.element(page.getByText('Automation couldn’t be duplicated')).toBeVisible();
+    await expect.element(automationsScreen.rows()).toMatchTextContent('Live');
+    await automationsScreen.rows().click({ button: 'right' });
+    await expect.element(command('Duplicate')).not.toHaveAttribute('aria-disabled', 'true');
   });
 
-  it('confirms archiving a live automation from either menu and preserves focus on cancel', async () => {
+  it('disables Duplicate at the automation limit', async () => {
+    // The real browse endpoint returns all automations in a single response.
+    fakeAdminEndpoint('GET', '/automations/', {
+      automations: Array.from({ length: 50 }, (_, index) => automation({ id: String(index) })),
+    });
+    await renderList();
+    await automationsScreen.rows().first().click({ button: 'right' });
+    await expect.element(command('Duplicate')).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(command('Archive')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('confirms archiving a live automation from the row menu and preserves focus on cancel', async () => {
     const { edit, read } = setup('active', {
       last_run_created_at: null,
       total_run_count: 1500,
@@ -359,15 +415,16 @@ describe('Admin 7 automation row menu', () => {
     });
     await renderList();
     await automationsScreen.rows().click({ button: 'right' });
-    await expect(page.getByRole('menuitem')).toHaveCount(4);
+    await expect(page.getByRole('menuitem')).toHaveCount(3);
+    await expect.element(command('Turn off')).toBeVisible();
     await command('Archive').click();
     await expect.element(dialog()).toMatchTextContent('Archive automation?');
     await expect.element(dialog()).toMatchTextContent('1,234 runs in progress');
     await dialog().getByRole('button', { name: 'Cancel' }).click();
-    await expect.element(actions()).toHaveFocus();
+    await expect.element(automationsScreen.link('Welcome series')).toHaveFocus();
     expect(edit.requests).toHaveLength(0);
 
-    await actions().click();
+    await automationsScreen.rows().click({ button: 'right' });
     await command('Archive').click();
     await dialog().getByRole('button', { name: 'Archive', exact: true }).click();
     await expect(automationsScreen.rows()).toHaveCount(0);
@@ -403,13 +460,13 @@ describe('Admin 7 automation row menu', () => {
     await expect.element(row).toMatchTextContent('Off');
 
     await row.click({ button: 'right' });
-    await expect(page.getByRole('menuitem')).toHaveCount(3);
+    await expect(page.getByRole('menuitem')).toHaveCount(2);
     await command('Archive').click();
     await expect(row).toHaveCount(0);
     await page.getByRole('combobox', { name: 'Automations to show' }).click();
     await page.getByRole('option', { name: 'Archived automations', exact: true }).click();
     await row.click({ button: 'right' });
-    await expect(page.getByRole('menuitem')).toHaveCount(3);
+    await expect(page.getByRole('menuitem')).toHaveCount(2);
     await command('Unarchive').click();
     await expect.element(row).toMatchTextContent('Off');
     expect(edit.requests.map(({ body }) => body)).toEqual([

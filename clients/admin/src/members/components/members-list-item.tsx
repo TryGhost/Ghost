@@ -1,4 +1,4 @@
-import { ListRowMenu, ListRowMenuButton, type ListRowAction } from '@/shared/list-row-menu';
+import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import moment from 'moment-timezone';
 import { useListNow } from '@/shared/list-clock-context';
 import { formatListDate } from '@/shared/list-date';
@@ -79,13 +79,11 @@ function openMemberInNewTab(memberId: string, backPath?: string) {
 
 function MembersListItemName({
   inline,
-  showMenu,
   item,
   backPath,
   onClick,
 }: {
   inline: boolean;
-  showMenu: boolean;
   item: Member;
   backPath?: string;
   onClick?: (memberId: string) => void;
@@ -130,9 +128,6 @@ function MembersListItemName({
           </div>
         )}
       </div>
-      {showMenu && (
-        <ListRowMenuButton label={`Actions for ${item.name || item.email || 'Anonymous'}`} />
-      )}
     </div>
   );
 }
@@ -261,9 +256,6 @@ const MembersListItem = forwardRef<
   ref,
 ) {
   const handleRowClick = (event: React.MouseEvent<HTMLTableRowElement>) => {
-    if (event.target instanceof Element && event.target.closest('[data-row-secondary]')) {
-      return;
-    }
     if (isModifiedClick(event)) {
       openMemberInNewTab(item.id, backPath);
       return;
@@ -305,7 +297,6 @@ const MembersListItem = forwardRef<
             backPath={backPath}
             inline={admin7Design}
             item={item}
-            showMenu={actions.length > 0}
             onClick={onClick}
           />
           {showPinnedEdge && (

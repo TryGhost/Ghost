@@ -62,6 +62,9 @@ describe('Posts list context menu', () => {
     await postsListScreen.listItems().first().click({ button: 'right' });
 
     await expect.element(postsListScreen.contextMenu()).toBeVisible();
+    await expect
+      .element(postsListScreen.contextMenuItem('Duplicate'))
+      .toHaveStyle({ fontSize: '13px' });
   });
 
   /**

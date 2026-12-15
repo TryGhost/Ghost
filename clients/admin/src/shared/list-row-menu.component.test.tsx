@@ -10,7 +10,7 @@ import {
   TableRow,
 } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
-import { ListRowMenu, ListRowMenuButton } from './list-row-menu';
+import { ListRowMenu } from './list-row-menu';
 
 async function renderTable(actionCount = 1) {
   const open = vi.fn<(name: string) => void>();
@@ -36,9 +36,6 @@ async function renderTable(actionCount = 1) {
                   </Button>
                 </RowPrimaryAction>
               </TableCell>
-              <TableCell>
-                <ListRowMenuButton label={`Actions for ${name}`} />
-              </TableCell>
             </TableRow>
           </ListRowMenu>
         ))}
@@ -50,19 +47,16 @@ async function renderTable(actionCount = 1) {
 }
 
 describe('List row menu', () => {
-  it.each(['right-click', 'button'])('highlights and acts on one row via %s', async (method) => {
+  it('highlights and acts on the right-clicked row', async () => {
     const { open, edit } = await renderTable();
     const rows = page.getByRole('row');
     const second = rows.nth(1);
     const [firstRow, secondRow] = rows.elements();
-    if (method === 'right-click') {
-      await second.click({ button: 'right' });
-    } else {
-      await second.hover();
-      await page.getByRole('button', { name: 'Actions for Second' }).click();
-    }
+    await second.click({ button: 'right' });
     const item = page.getByRole('menuitem', { name: 'Edit' });
     await expect.element(item).toBeVisible();
+    await expect.element(item).toHaveStyle({ fontSize: '13px' });
+    await expect.element(page.getByRole('menu')).toHaveStyle({ minWidth: '192px' });
     expect(secondRow.getAttribute('data-selected')).toBe('true');
     expect(firstRow.hasAttribute('data-selected')).toBe(false);
     const cell = secondRow.querySelector('td')!;
@@ -76,27 +70,19 @@ describe('List row menu', () => {
     expect(open).toHaveBeenCalledExactlyOnceWith('First');
   });
 
-  it.each(['right-click', 'button'])(
-    'scrolls long menus on short screens via %s',
-    async (method) => {
-      await page.viewport(600, 240);
-      onTestFinished(() => page.viewport(1280, 800));
-      const { edit } = await renderTable(9);
-      const second = page.getByRole('row').nth(1);
-      if (method === 'right-click') {
-        await second.click({ button: 'right' });
-      } else {
-        await second.hover();
-        await page.getByRole('button', { name: 'Actions for Second' }).click();
-      }
-      const menu = page.getByRole('menu');
-      await expect.element(menu).toBeVisible();
-      expect(menu.element().clientHeight).toBeLessThan(menu.element().scrollHeight);
-      expect(getComputedStyle(menu.element()).overflowY).toBe('auto');
-      await page.getByRole('menuitem').last().click();
-      expect(edit).toHaveBeenCalledExactlyOnceWith('Second');
-    },
-  );
+  it('scrolls long menus on short screens', async () => {
+    await page.viewport(600, 240);
+    onTestFinished(() => page.viewport(1280, 800));
+    const { edit } = await renderTable(9);
+    const second = page.getByRole('row').nth(1);
+    await second.click({ button: 'right' });
+    const menu = page.getByRole('menu');
+    await expect.element(menu).toBeVisible();
+    expect(menu.element().clientHeight).toBeLessThan(menu.element().scrollHeight);
+    expect(getComputedStyle(menu.element()).overflowY).toBe('auto');
+    await page.getByRole('menuitem').last().click();
+    expect(edit).toHaveBeenCalledExactlyOnceWith('Second');
+  });
 
   it('opens from the keyboard and restores focus on Escape', async () => {
     const { open, edit } = await renderTable();

@@ -67,30 +67,22 @@ describe('Member row actions', () => {
     await expect(page.getByRole('menu')).toHaveCount(0);
   });
 
-  it('copies the email, opens the profile in a new tab and follows the member’s activity', async () => {
+  it('copies the email and follows the member’s activity', async () => {
     const { target } = setup();
     const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
     onTestFinished(() => {
       copy.mockRestore();
-      open.mockRestore();
     });
     fakeAdminEndpoint('GET', `/members/${target.id}/`, { members: [target] });
     fakeAdminEndpoint('GET', /^\/members\/events\//, { events: [] });
     await renderAdminApp('/members', { labs });
     await choose('Copy email address');
     expect(copy).toHaveBeenCalledWith(target.email);
-    await choose('Open in new tab');
-    expect(open).toHaveBeenCalledWith(
-      `#/members/${target.id}?back=%2Fmembers`,
-      '_blank',
-      'noopener',
-    );
     await choose('View activity');
     await expect.poll(currentRoute).toBe(`/members-activity?member=${target.id}`);
   });
 
-  it('offers the same commands from the row button and opens the clicked member’s impersonation link only on demand', async () => {
+  it('opens the clicked member’s impersonation link only on demand', async () => {
     const { target } = setup();
     const url = 'https://example.com/impersonate';
     const signin = fakeAdminEndpoint('GET', `/members/${target.id}/signin_urls/`, {
@@ -98,11 +90,12 @@ describe('Member row actions', () => {
     });
     await renderAdminApp('/members', { labs });
     await ada().hover();
-    await ada().getByRole('button', { name: 'Actions for Ada Lovelace' }).click();
+    await expect(ada().getByRole('button')).toHaveCount(0);
+    await ada().click({ button: 'right' });
+    await expect(menu('Open in new tab')).toHaveCount(0);
     for (const action of [
       'Copy email address',
       'View activity',
-      'Open in new tab',
       'Edit labels',
       'Unsubscribe',
       'Sign out of all devices',

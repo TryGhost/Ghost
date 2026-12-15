@@ -88,9 +88,9 @@ describe('Automations list', () => {
     await automationsScreen.rows().getByRole('cell').nth(1).hover({ force: true });
     await expect.element(tooltip).not.toBeInTheDocument();
 
-    const actions = page.getByRole('button', { name: 'Actions for Welcome series' });
-    (actions.element() as HTMLButtonElement).focus();
-    await userEvent.tab({ shift: true });
+    await expect(automationsScreen.rows().getByRole('button')).toHaveCount(0);
+    await expect(automationsScreen.columnHeader('Actions')).toHaveCount(0);
+    (link.element() as HTMLElement).focus();
     await expect.element(link).toHaveFocus();
     await expect.element(tooltip).toMatchTextContent(description);
     await userEvent.keyboard('{Escape}');
@@ -206,12 +206,12 @@ it.each([false, true])(
         .nth(1)
         .click({ force: true, modifiers: ['ControlOrMeta'] });
       expect(modified).toHaveBeenCalledExactlyOnceWith(true);
-      const actions = automationsScreen.rows().getByRole('cell').last();
-      const actionsBounds = actions.element().getBoundingClientRect();
-      expect(
-        document.elementFromPoint(actionsBounds.x + 2, actionsBounds.y + 2)?.closest('a'),
-      ).toBe(anchor);
-      await actions.click({ force: true, position: { x: 2, y: 2 }, modifiers: ['ControlOrMeta'] });
+      const lastCell = automationsScreen.rows().getByRole('cell').last();
+      const cellBounds = lastCell.element().getBoundingClientRect();
+      expect(document.elementFromPoint(cellBounds.x + 2, cellBounds.y + 2)?.closest('a')).toBe(
+        anchor,
+      );
+      await lastCell.click({ force: true, position: { x: 2, y: 2 }, modifiers: ['ControlOrMeta'] });
       expect(modified).toHaveBeenCalledTimes(2);
       expect(modified.mock.calls[1][0]).toBe(true);
       const row = automationsScreen.rows();
@@ -227,7 +227,11 @@ it.each([false, true])(
       });
       expect(modified).toHaveBeenCalledTimes(3);
       expect(modified.mock.calls[2][0]).toBe(true);
-      await page.getByRole('button', { name: 'Actions for Native flow' }).click();
+      if (admin7Design) {
+        await row.click({ button: 'right' });
+      } else {
+        await page.getByRole('button', { name: 'Actions for Native flow' }).click();
+      }
       await expect.element(page.getByRole('menu')).toBeVisible();
       expect(modified).toHaveBeenCalledTimes(3);
       await userEvent.keyboard('{Escape}');

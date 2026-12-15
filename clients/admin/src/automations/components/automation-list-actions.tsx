@@ -12,8 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@tryghost/shade/components';
 import { LucideIcon } from '@tryghost/shade/utils';
-import { copyListValue } from '@/shared/copy-list-value';
-import { ListRowMenu, ListRowMenuButton, type ListRowAction } from '@/shared/list-row-menu';
+import { ListRowMenu, type ListRowAction } from '@/shared/list-row-menu';
 import { useListRowMenuFocus } from '@/shared/use-list-row-menu-focus';
 import AutomationStatusDialog from './automation-status-dialog';
 
@@ -22,12 +21,14 @@ type ListStatus = 'inactive' | 'archived';
 type AutomationListActionsProps = {
   automation: AutomationBrowseItem;
   admin7Design: boolean;
-  children: (button: ReactElement) => ReactElement;
+  onDuplicate?: (id: string) => void;
+  children: (button: ReactElement | null) => ReactElement;
 };
 
 const AutomationListActions = ({
   automation,
   admin7Design,
+  onDuplicate,
   children,
 }: AutomationListActionsProps) => {
   const mutation = useSetAutomationStatus();
@@ -56,28 +57,17 @@ const AutomationListActions = ({
   const label = `Actions for ${automation.name}`;
   const actions: ListRowAction[] = [];
   if (admin7Design) {
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.hash = `/automations/${automation.id}`;
-    actions.push(
-      {
-        label: 'Open in new tab',
-        icon: <LucideIcon.ExternalLink />,
-        onSelect: () => window.open(url.href, '_blank', 'noopener'),
-      },
-      {
-        label: 'Copy admin link',
-        icon: <LucideIcon.Link />,
-        onSelect: () => void copyListValue(url.href, 'Admin link copied'),
-      },
-    );
+    actions.push({
+      label: 'Duplicate',
+      icon: <LucideIcon.Copy />,
+      disabled: mutation.isPending || !onDuplicate,
+      onSelect: () => onDuplicate?.(automation.id),
+    });
   }
-
   if (automation.status === 'active') {
     actions.push({
       label: 'Turn off',
       icon: <LucideIcon.Power />,
-      separated: true,
       disabled: mutation.isPending,
       onSelect: () => confirmStatus('inactive'),
     });
@@ -86,7 +76,6 @@ const AutomationListActions = ({
     actions.push({
       label: 'Unarchive',
       icon: <LucideIcon.ArchiveRestore />,
-      separated: true,
       disabled: mutation.isPending,
       onSelect: () => changeStatus('inactive'),
     });
@@ -94,7 +83,6 @@ const AutomationListActions = ({
     actions.push({
       label: 'Archive',
       icon: <LucideIcon.Archive />,
-      separated: automation.status !== 'active',
       disabled: mutation.isPending,
       onSelect: () =>
         admin7Design && automation.status === 'active'
@@ -107,13 +95,7 @@ const AutomationListActions = ({
     <>
       {admin7Design ? (
         <ListRowMenu actions={actions} onAction={rememberTrigger}>
-          {children(
-            <ListRowMenuButton
-              className="opacity-100"
-              disabled={mutation.isPending}
-              label={label}
-            />,
-          )}
+          {children(null)}
         </ListRowMenu>
       ) : (
         children(

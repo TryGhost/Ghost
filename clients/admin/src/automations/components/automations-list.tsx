@@ -72,6 +72,7 @@ interface AutomationsListProps {
   automationsToShow: AutomationsToShow;
   isLoading?: boolean;
   canManage: boolean;
+  onDuplicate?: (id: string) => void;
 }
 
 function LastStarted({ date, timezone }: { date: string; timezone?: string }) {
@@ -131,10 +132,7 @@ function InlineAutomationName({ automation }: { automation: AutomationBrowseItem
   );
 }
 
-const AutomationsListSkeleton: React.FC<{ inline: boolean; canManage: boolean }> = ({
-  inline,
-  canManage,
-}) => {
+const AutomationsListSkeleton: React.FC<{ inline: boolean }> = ({ inline }) => {
   return (
     <Table
       aria-busy="true"
@@ -175,7 +173,6 @@ const AutomationsListSkeleton: React.FC<{ inline: boolean; canManage: boolean }>
             >
               <Skeleton className="ml-auto h-3 w-16 lg:ml-0" />
             </TableCell>
-            {inline && canManage && <TableCell className="hidden w-16 lg:table-cell" />}
           </TableRow>
         ))}
       </TableBody>
@@ -190,9 +187,10 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
   automationsToShow,
   isLoading = false,
   canManage,
+  onDuplicate,
 }) => {
   if (isLoading) {
-    return <AutomationsListSkeleton canManage={canManage} inline={admin7Design} />;
+    return <AutomationsListSkeleton inline={admin7Design} />;
   }
 
   const filteredAutomations = automations.filter((automation) => {
@@ -251,7 +249,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
             <TableHead className={cn('lg:px-4', admin7Design ? inlineColumn : 'w-28')} scope="col">
               Status
             </TableHead>
-            {canManage && (
+            {canManage && !admin7Design && (
               <TableHead className="w-16" scope="col">
                 <span className="sr-only">Actions</span>
               </TableHead>
@@ -289,7 +287,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
               key={automation.id}
               className={cn(
                 'grid w-full cursor-pointer items-center gap-x-4 gap-y-3 py-6 hover:bg-table-row-hover max-lg:shade-row-stacked lg:table-row lg:gap-0 lg:p-0',
-                canManage
+                actions
                   ? 'grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]'
                   : 'grid-cols-[repeat(3,minmax(0,1fr))_auto]',
                 admin7Design &&
@@ -300,7 +298,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
               <TableHead
                 className={cn(
                   'static col-span-3 row-start-1 h-auto min-w-0 p-0 text-left text-base font-normal tracking-normal text-foreground lg:table-cell lg:max-w-0 lg:p-4',
-                  admin7Design && (canManage ? 'max-lg:col-span-7' : 'max-lg:col-span-9'),
+                  admin7Design && 'max-lg:col-span-9',
                 )}
                 scope="row"
               >
@@ -352,18 +350,13 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
                   showRunAnalytics ? 'lg:w-28 lg:text-left' : 'lg:w-32',
                   admin7Design && 'max-lg:col-span-3',
                   admin7Design && showRunAnalytics && inlineColumn,
-                  admin7Design && (canManage ? 'max-lg:col-start-8' : 'max-lg:col-start-10'),
+                  admin7Design && 'max-lg:col-start-10',
                 )}
               >
                 <AutomationStatusBadge plain={admin7Design} status={automation.status} />
               </TableCell>
               {actions && (
-                <TableCell
-                  className={cn(
-                    'col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4',
-                    admin7Design && 'max-lg:col-span-2 max-lg:col-start-11',
-                  )}
-                >
+                <TableCell className="col-start-5 row-start-1 w-auto p-0 text-right lg:table-cell lg:w-16 lg:p-4">
                   {actions}
                 </TableCell>
               )}
@@ -375,6 +368,7 @@ const AutomationsList: React.FC<AutomationsListProps> = ({
               key={automation.id}
               admin7Design={admin7Design}
               automation={automation}
+              onDuplicate={onDuplicate}
             >
               {renderRow}
             </AutomationListActions>

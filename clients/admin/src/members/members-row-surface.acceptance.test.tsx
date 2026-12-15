@@ -215,10 +215,6 @@ describe('Members row surfaces', () => {
       membersScreen.link('Ada Lovelace').element().focus();
       await userEvent.keyboard('{Tab}');
 
-      await expect
-        .element(ada.getByRole('button', { name: 'Actions for Ada Lovelace' }))
-        .toHaveFocus();
-      await userEvent.keyboard('{Tab}');
       await expect.element(membersScreen.link('Grace Hopper')).toHaveFocus();
       expect(scroller.scrollLeft).toBeGreaterThan(0);
       await expect

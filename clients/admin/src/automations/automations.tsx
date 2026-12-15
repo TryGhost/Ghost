@@ -2,7 +2,14 @@ import AutomationsHelpCards from './components/automations-help-cards';
 import AutomationsList, { type AutomationsToShow } from './components/automations-list';
 import EmailVerificationBanner from './components/email-verification-banner';
 import React from 'react';
+import { toast } from 'sonner';
 import { useNavigate } from '@tryghost/admin-x-framework';
+import {
+  buildAutomationCopy,
+  useAddAutomation,
+  type AutomationDetailResponseType,
+} from '@tryghost/admin-x-framework/api/automations';
+import { apiUrl } from '@tryghost/admin-x-framework/helpers';
 import { Badge, Select, SelectContent, SelectItem, SelectValue } from '@tryghost/shade/components';
 import { Box, Container } from '@tryghost/shade/primitives';
 import { ListPage } from '@tryghost/shade/page-templates';
@@ -10,7 +17,7 @@ import { PageHeader } from '@tryghost/shade/patterns';
 import { LucideIcon } from '@tryghost/shade/utils';
 import { canManageAutomations } from '@tryghost/admin-x-framework/api/users';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
-import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
+import { useFeatureFlag, useFetchApi } from '@tryghost/admin-x-framework/hooks';
 import { ListClock } from '@/shared/list-clock';
 import { useVisibleAutomations } from './hooks/use-visible-automations';
 import { useIdlePreload } from '@/shared/use-idle-preload';
@@ -25,6 +32,9 @@ function preloadAutomationEditor(): void {
 
 const Automations: React.FC = () => {
   const navigate = useNavigate();
+  const fetchApi = useFetchApi();
+  const addAutomation = useAddAutomation();
+  const [isDuplicating, setIsDuplicating] = React.useState(false);
   const admin7Design = useFeatureFlag('admin7Design');
   const { automations, automationCount, error, isError, isLoading, timezone } =
     useVisibleAutomations();
@@ -44,6 +54,25 @@ const Automations: React.FC = () => {
     canManageAutomations(currentUser) &&
     automationCount !== undefined &&
     automationCount < MAX_AUTOMATIONS;
+
+  const duplicateAutomation = async (id: string) => {
+    setIsDuplicating(true);
+    try {
+      const {
+        automations: [source],
+      } = await fetchApi<AutomationDetailResponseType>(apiUrl(`/automations/${id}/`));
+      const {
+        automations: [copy],
+      } = await addAutomation.mutateAsync(buildAutomationCopy(source));
+      toast.success('Automation duplicated', {
+        action: { label: 'Edit copy', onClick: () => navigate(`/automations/${copy.id}`) },
+      });
+    } catch {
+      toast.error('Automation couldn’t be duplicated');
+    } finally {
+      setIsDuplicating(false);
+    }
+  };
 
   if (isError) {
     throw error instanceof Error ? error : new Error('Failed to load automations');
@@ -80,7 +109,7 @@ const Automations: React.FC = () => {
                         <PageHeader.SelectTrigger
                           label="Automations to show"
                           tooltip={false}
-                          variant="default"
+                          variant={admin7Design ? 'ghost' : 'default'}
                           showChevron
                         >
                           <SelectValue />
@@ -118,6 +147,11 @@ const Automations: React.FC = () => {
                 canManage={!!currentUser && canManageAutomations(currentUser)}
                 isLoading={isLoading}
                 timezone={timezone}
+                onDuplicate={
+                  canCreateNewAutomations && !isDuplicating
+                    ? (id) => void duplicateAutomation(id)
+                    : undefined
+                }
               />
             </ListClock>
             <AutomationsHelpCards admin7Design={admin7Design} />
