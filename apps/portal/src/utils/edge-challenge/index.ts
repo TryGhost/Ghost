@@ -9,7 +9,8 @@ import { fastly } from './fastly';
 
 const CHALLENGE_TIMEOUT_MS = 60 * 1000;
 // A visitor solving a CAPTCHA gets longer, but the retried request carries an integrity token
-// fetched before the challenge, which Ghost only accepts for 5 minutes
+// fetched before the challenge, which Ghost only accepts for 5 minutes, so every solve for one
+// request shares this deadline
 const INTERACTIVE_CHALLENGE_TIMEOUT_MS = 4 * 60 * 1000;
 
 export const EDGE_CHALLENGE_FAILED_MESSAGE = 'Unable to verify your request, please try again';
@@ -108,12 +109,23 @@ const pendingChallenges = new Map<string, Promise<void>>();
 
 /**
  * Solves an edge challenge in its own same-origin frame, which shares the site's cookies.
- * Rejects with EdgeChallengeError if it fails, times out or the visitor closes it.
+ * Rejects with EdgeChallengeError if it fails, the visitor closes it or it isn't solved by
+ * `deadline` (a timestamp in ms).
  */
-export function solveEdgeChallenge(challenge: EdgeChallenge): Promise<void> {
+export function solveEdgeChallenge(
+  challenge: EdgeChallenge,
+  deadline = Date.now() + INTERACTIVE_CHALLENGE_TIMEOUT_MS,
+): Promise<void> {
   const pending = pendingChallenges.get(challenge.key);
   if (pending) {
-    return pending;
+    // The frame keeps running for the request that started it
+    return new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(
+        () => reject(new EdgeChallengeError()),
+        deadline - Date.now(),
+      );
+      pending.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
   }
 
   const solve = new Promise<void>((resolve, reject) => {
@@ -123,7 +135,6 @@ export function solveEdgeChallenge(challenge: EdgeChallenge): Promise<void> {
     Object.assign(frame.style, HIDDEN_FRAME_STYLE);
     frame.src = new URL(challenge.frameUrl, window.location.origin).href;
 
-    const startedAt = Date.now();
     let timer: number | undefined;
     let interactive = false;
     let finished = false;
@@ -185,10 +196,7 @@ export function solveEdgeChallenge(challenge: EdgeChallenge): Promise<void> {
         frame.removeAttribute('tabindex');
         frame.focus();
         clearTimeout(timer);
-        timer = window.setTimeout(
-          () => finish(new EdgeChallengeError()),
-          INTERACTIVE_CHALLENGE_TIMEOUT_MS - (Date.now() - startedAt),
-        );
+        timer = window.setTimeout(() => finish(new EdgeChallengeError()), deadline - Date.now());
       },
       get interactive() {
         return interactive;
@@ -215,7 +223,10 @@ export function solveEdgeChallenge(challenge: EdgeChallenge): Promise<void> {
     };
 
     // Covers the frame failing to load as well as a challenge that never finishes
-    timer = window.setTimeout(() => finish(new EdgeChallengeError()), CHALLENGE_TIMEOUT_MS);
+    timer = window.setTimeout(
+      () => finish(new EdgeChallengeError()),
+      Math.min(CHALLENGE_TIMEOUT_MS, deadline - Date.now()),
+    );
     frame.addEventListener('load', onFrameLoad);
     document.body.appendChild(frame);
   });
@@ -230,6 +241,7 @@ export function solveEdgeChallenge(challenge: EdgeChallenge): Promise<void> {
  * EdgeChallengeError when the request is blocked or still challenged.
  */
 export async function fetchWithEdgeChallenge(url: string, options?: RequestInit) {
+  const deadline = Date.now() + INTERACTIVE_CHALLENGE_TIMEOUT_MS;
   const res = await fetch(url, options);
   // Check for a challenge first, another edge's challenge page can look like a Cloudflare block
   const challenge = await challengeOf(res, url);
@@ -247,7 +259,7 @@ export async function fetchWithEdgeChallenge(url: string, options?: RequestInit)
   }
 
   const joinedSolve = pendingChallenges.has(challenge.key);
-  await solveEdgeChallenge(challenge);
+  await solveEdgeChallenge(challenge, deadline);
 
   let retry = await fetch(url, options);
   // The shared solve ran for another request's URL, which a different rule may cover, e.g. a
@@ -255,7 +267,7 @@ export async function fetchWithEdgeChallenge(url: string, options?: RequestInit)
   if (joinedSolve && !isEdgeBlockResponse(retry)) {
     const ownChallenge = await challengeOf(retry, url);
     if (ownChallenge) {
-      await solveEdgeChallenge(ownChallenge);
+      await solveEdgeChallenge(ownChallenge, deadline);
       retry = await fetch(url, options);
     }
   }

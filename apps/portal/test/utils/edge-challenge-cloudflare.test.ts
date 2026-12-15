@@ -288,6 +288,39 @@ describe('fetchWithEdgeChallenge with Cloudflare', () => {
     expect(challengeFrame()).toBeNull();
   });
 
+  test("a request's own solve after a shared one gets only what is left of its four minutes", async () => {
+    // The retry still carries the integrity token fetched before the first challenge
+    let magicLinkCleared = false;
+    vi.spyOn(window, 'fetch').mockImplementation(async (input) =>
+      input === magicLinkUrl && magicLinkCleared ? jsonResponse({ ok: true }) : challengePage(),
+    );
+    const signIn = fetchWithEdgeChallenge(magicLinkUrl, { method: 'POST' });
+    const sharedFrame = await waitForChallengeFrame();
+    let settled = false;
+    const token = fetchWithEdgeChallenge(integrityTokenUrl)
+      .catch((e) => e)
+      .finally(() => {
+        settled = true;
+      });
+    await vi.waitFor(() => expect(window.fetch).toHaveBeenCalledTimes(2));
+    await vi.advanceTimersByTimeAsync(0);
+
+    loadChallengePage(sharedFrame);
+    await vi.advanceTimersByTimeAsync(3 * 60 * 1000);
+    magicLinkCleared = true;
+    loadGhostResponse(sharedFrame);
+    await expect(signIn).resolves.toHaveProperty('status', 201);
+
+    loadChallengePage(await waitForChallengeFrame());
+    await vi.advanceTimersByTimeAsync(55 * 1000);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(5 * 1000);
+    expect(settled).toBe(true);
+    expect(await token).toBeInstanceOf(EdgeChallengeError);
+    expect(challengeFrame()).toBeNull();
+  });
+
   test('solves a Fastly challenge that arrives while a Cloudflare one is pending', async () => {
     vi.spyOn(window, 'fetch')
       .mockResolvedValueOnce(challengePage())
