@@ -61,11 +61,19 @@ const HELD_DURATION = 100_000;
 /** The editor's own parts that move with the settings panel. */
 const SETTINGS_MOTION = '[class*="editor-settings-motion-"]';
 
+/**
+ * Real time, but slow enough that a starved runner still paints frames on the way:
+ * at its own 450ms the motion's ease-out leaves about 300ms between its resting
+ * states, and a runner painting a frame every 125ms, as busy CI runners do, paints
+ * only two of them.
+ */
+const PAINTED_DURATION = 1800;
+
 /** Holds the real settings motion long enough to inspect precise points on its timeline. */
-function slowSettingsTransition() {
+function slowSettingsTransition(duration = HELD_DURATION) {
   const style = document.createElement('style');
   style.textContent = `${SETTINGS_MOTION} {
-    transition-duration: ${HELD_DURATION / 1000}s !important;
+    transition-duration: ${duration / 1000}s !important;
   }`;
   document.head.appendChild(style);
   return style;
@@ -923,11 +931,13 @@ describe('Floating editor shell', () => {
   );
 
   // Real time, so the cards and the panel are not held on one seeked timeline.
+  // Each opening and closing plays out in full, on top of the editor's first load.
   it.each([
     [1920, 1000],
     [1512, 900],
   ])(
     'paints wide and full cards fitted to the writing area on every frame of the settings motion at %ipx',
+    { timeout: 30_000 },
     async (width, height) => {
       await page.viewport(width, height);
       const { fullImage, wideImage, revoke } = await renderBreakouts();
@@ -940,22 +950,31 @@ describe('Floating editor shell', () => {
         // The panel and the margin before it.
         const openArea = closedArea - 350 - 12;
 
-        for (const open of [true, false]) {
-          const recording = recordPaintedFrames(
-            fullCard,
-            wideCard,
-            () => panelWidth() === (open ? 350 : 0) && !cardSizedForMotion(),
-          );
-          await editorScreen.settingsToggle().click();
-          const frames = await recording;
-          // Frames on the way, not only the two resting states.
-          const moving = frames.filter(
-            ({ area }) => area.width > openArea + 1 && area.width < closedArea - 1,
-          );
-          expect(moving.length).toBeGreaterThan(2);
-          const drift = frames.map((frame) => breakoutDrift(frame.area, frame.full, frame.wide));
-          expect(Math.max(...drift.map((frameDrift) => frameDrift.full))).toBeLessThanOrEqual(1.5);
-          expect(Math.max(...drift.map((frameDrift) => frameDrift.wide))).toBeLessThanOrEqual(1.5);
+        const animationStyle = slowSettingsTransition(PAINTED_DURATION);
+        try {
+          for (const open of [true, false]) {
+            const recording = recordPaintedFrames(
+              fullCard,
+              wideCard,
+              () => panelWidth() === (open ? 350 : 0) && !cardSizedForMotion(),
+            );
+            await editorScreen.settingsToggle().click();
+            const frames = await recording;
+            // Frames on the way, not only the two resting states.
+            const moving = frames.filter(
+              ({ area }) => area.width > openArea + 1 && area.width < closedArea - 1,
+            );
+            expect(moving.length).toBeGreaterThan(2);
+            const drift = frames.map((frame) => breakoutDrift(frame.area, frame.full, frame.wide));
+            expect(Math.max(...drift.map((frameDrift) => frameDrift.full))).toBeLessThanOrEqual(
+              1.5,
+            );
+            expect(Math.max(...drift.map((frameDrift) => frameDrift.wide))).toBeLessThanOrEqual(
+              1.5,
+            );
+          }
+        } finally {
+          animationStyle.remove();
         }
         expectBreakoutsFitWritingArea(fullImage, wideImage);
       } finally {

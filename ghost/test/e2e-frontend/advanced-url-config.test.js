@@ -1,3 +1,4 @@
+const assert = require('node:assert/strict');
 const sinon = require('sinon');
 const supertest = require('supertest');
 const testUtils = require('../utils');
@@ -72,6 +73,15 @@ describe('Advanced URL Configurations', function () {
 
     it('/welcome/amp/ should 404', async function () {
       await request.get('/welcome/amp/').expect(404);
+    });
+
+    it('/blog/ghost/.well-known/explore/jwks.json should 200 with the explore key', async function () {
+      const res = await request
+        .get('/blog/ghost/.well-known/explore/jwks.json')
+        .expect(200)
+        .expect('Cache-Control', 'public, max-age=86400');
+      assert.equal(res.body.keys.length, 1);
+      assert.equal(res.body.keys[0].kty, 'RSA');
     });
 
     describe('Preview routes', function () {

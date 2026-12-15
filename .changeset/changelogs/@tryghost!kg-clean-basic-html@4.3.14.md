@@ -1,5 +1,7 @@
-## 4.3.13
+## 4.3.14
 
 ### Patch Changes
+
+- Updated dependencies
 
 - Updated dependencies

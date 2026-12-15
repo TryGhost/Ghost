@@ -35,6 +35,9 @@ const GA_FEATURES = [
   'inAppSupport',
   'memberSegments',
   'automationsLeadMagnets',
+  'editorPresencePolling',
+  'editorPresence',
+  'editorLeaseV2',
 ];
 
 // These features are considered publicly available and can be enabled/disabled by users
@@ -63,9 +66,6 @@ const PRIVATE_FEATURES = [
   'paywallImprovements',
   'machinePayments',
   'apps',
-  'editorPresencePolling',
-  'editorPresence',
-  'editorLeaseV2',
   'oauthBridge',
   'settingsGroupedNav',
 ];
