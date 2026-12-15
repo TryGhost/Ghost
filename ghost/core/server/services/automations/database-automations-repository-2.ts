@@ -10,10 +10,12 @@ import type { AutomationRunMember } from './automations-repository';
 import type { AutomationsRepository2 } from './automations-repository-2';
 import {
   actionEmailCountsRowSchema,
+  automationIdRowSchema,
   automationRowSchema,
   currentActionRowSchema,
   recordedRunStepRowSchema,
   recordedRunStepSchema,
+  welcomeEmailRowSchema,
 } from './automations-schemas';
 
 type Connection = Knex | Knex.Transaction;
@@ -269,6 +271,12 @@ export const createDatabaseAutomationsRepository2 = ({
         .first('id'));
     },
 
+    async automationHasAnyActions(connection, automationId) {
+      return !!(await connection('automation_actions')
+        .where('automation_id', automationId)
+        .first('id'));
+    },
+
     async clearLabelReferences(connection, labelId) {
       await connection('automation_trigger_rules')
         .where('label_id', labelId)
@@ -302,6 +310,11 @@ export const createDatabaseAutomationsRepository2 = ({
         .whereIn('mailgun_message_id', mailgunMessageIds);
     },
 
+    async findAutomationIdBySlug(connection, slug) {
+      const row: unknown = await connection('automations').where({ slug }).first('id');
+      return row === undefined ? null : automationIdRowSchema.parse(row).id;
+    },
+
     async findAutomationMemberEnrollments(connection, automationIds, memberIds) {
       if (automationIds.length === 0 || memberIds.length === 0) {
         return [];
@@ -311,6 +324,24 @@ export const createDatabaseAutomationsRepository2 = ({
         .whereIn('automation_id', automationIds)
         .whereIn('member_id', memberIds);
       return z.array(z.object({ automation_id: z.string(), member_id: z.string() })).parse(rows);
+    },
+
+    async findConvertibleActiveWelcomeAutomationIds(connection, slugs) {
+      const rows: unknown[] = await connection('automations')
+        .select('id')
+        .whereIn('slug', slugs)
+        .where('status', 'active')
+        .whereNotExists(
+          connection('automation_actions')
+            .select('id')
+            .where('automation_id', connection.ref('automations.id')),
+        )
+        .whereExists(
+          connection('welcome_email_automated_emails')
+            .select('id')
+            .where('welcome_email_automation_id', connection.ref('automations.id')),
+        );
+      return rows.map((row) => automationIdRowSchema.parse(row).id);
     },
 
     async findEmailRecipientForClick(
@@ -383,6 +414,15 @@ export const createDatabaseAutomationsRepository2 = ({
         )
         .orderBy(['actions.created_at', 'actions.id']);
       return rows.map((row) => firstActionRevisionRowSchema.parse(row));
+    },
+
+    async findFirstWelcomeEmail(connection, automationId) {
+      const row: unknown = await connection('welcome_email_automated_emails')
+        .select('subject', 'lexical', 'email_design_setting_id')
+        .where('welcome_email_automation_id', automationId)
+        .orderBy(['created_at', 'id'])
+        .first();
+      return row === undefined ? null : welcomeEmailRowSchema.parse(row);
     },
 
     async findNextActionRevision(connection, sourceActionId, automationRunId) {
@@ -592,10 +632,20 @@ export const createDatabaseAutomationsRepository2 = ({
         .update({ email_sent_count: connection.raw('COALESCE(email_sent_count, 0) + 1') });
     },
 
+    async insertActionRevisions(connection, toInsert) {
+      if (toInsert.length > 0) {
+        await connection('automation_action_revisions').insert(toInsert);
+      }
+    },
+
     async insertActions(connection, toInsert) {
       if (toInsert.length > 0) {
         await connection('automation_actions').insert(toInsert);
       }
+    },
+
+    async insertAutomationIfSlugMissing(connection, row) {
+      await connection('automations').insert(row).onConflict('slug').ignore();
     },
 
     async insertEmailRecipient(connection, toInsert) {
@@ -686,6 +736,18 @@ export const createDatabaseAutomationsRepository2 = ({
         throw new errors.InternalServerError({ message: `Invalid automation "${automationId}".` });
       }
       return automation.data;
+    },
+
+    async loadAutomations(connection) {
+      const rows: unknown = await connection('automations')
+        .select('id', 'slug', 'name', 'description', 'status', 'created_at', 'updated_at')
+        .orderBy('created_at', 'desc')
+        .orderBy('id', 'desc');
+      const automations = z.array(automationRowSchema).safeParse(rows);
+      if (!automations.success) {
+        throw new errors.InternalServerError({ message: 'Invalid automation rows.' });
+      }
+      return automations.data;
     },
 
     async loadCurrentActions(connection, automationId) {
@@ -862,6 +924,10 @@ export const createDatabaseAutomationsRepository2 = ({
         .forUpdate();
     },
 
+    async lockAutomation(connection, automationId) {
+      await connection('automations').select('id').where('id', automationId).forUpdate().first();
+    },
+
     async lockAutomationChanges(connection) {
       // The existing site_uuid row gives automation edits and label deletion one
       // shared lock, preventing publication while a trigger label is being deleted.
@@ -924,6 +990,12 @@ export const createDatabaseAutomationsRepository2 = ({
           .limit(MEMBER_SEARCH_PROBE_LIMIT + 1),
       );
       return rows.length <= MEMBER_SEARCH_PROBE_LIMIT ? rows.map((row) => row.id) : null;
+    },
+
+    async setAutomationStatuses(connection, automationIds, status) {
+      if (automationIds.length > 0) {
+        await connection('automations').whereIn('id', automationIds).update({ status });
+      }
     },
 
     async setEmailRecipientClickedAt(connection, recipientId, clickedAt) {

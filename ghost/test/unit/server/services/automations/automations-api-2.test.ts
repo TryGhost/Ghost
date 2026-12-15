@@ -42,6 +42,7 @@ describe('automations API', function () {
     createAutomationsApi2({
       domainEvents: createTestDomainEvents(),
       fakeWaitHoursMultiplier: null,
+      getActivationLimit: () => null,
       getSiteId: () => {
         throw new Error('getSiteId should not be called');
       },

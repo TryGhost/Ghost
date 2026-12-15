@@ -16,11 +16,11 @@ import requestExternal from '../../lib/request-external';
 import { create as createTinybirdClient } from '../stats/utils/tinybird';
 // @ts-expect-error This module lacks type definitions.
 import TinybirdServiceWrapper from '../tinybird';
+import { getAutomationActivationLimit } from './automation-limit';
 import type { Automation } from './automations-repository';
 import type { AddAutomationData, EditAutomationData } from './automations-schemas';
 import { createDatabaseAutomationsRepository } from './database-automations-repository';
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
-import { EMPTY_AUTOMATION_STATS, fetchAutomationStats } from './tinybird-automation-stats';
 import type { TrackEmailClickedOptions } from './automations-repository-2';
 import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';
 import { createAutomationsApi2 } from './automations-api-2';
@@ -51,6 +51,7 @@ const repository = createDatabaseAutomationsRepository({
 const automationsApi2 = createAutomationsApi2({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getActivationLimit: getAutomationActivationLimit,
   getSiteId: () => config.get('tinybird:stats:id') || settingsCache.get('site_uuid'),
   getTinybirdClient,
   labs,
@@ -82,24 +83,7 @@ function getTinybirdClient() {
   }
 }
 
-export async function browse() {
-  const tinybirdClient = getTinybirdClient();
-  const [browseResult, stats] = await Promise.all([
-    repository.browse(),
-    tinybirdClient ? fetchAutomationStats(tinybirdClient) : null,
-  ]);
-  if (stats === null) {
-    return browseResult;
-  }
-
-  return {
-    ...browseResult,
-    data: browseResult.data.map((automation) => ({
-      ...automation,
-      stats: stats.get(automation.id) ?? { ...EMPTY_AUTOMATION_STATS },
-    })),
-  };
-}
+export const browse = automationsApi2.browse;
 
 export const getMemberEnrollments = automationsApi2.getMemberEnrollments.bind(automationsApi2);
 

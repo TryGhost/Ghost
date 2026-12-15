@@ -69,6 +69,7 @@ describe('Bounded search traversal with SQLite', () => {
     const api = createAutomationsApi2({
       domainEvents: { dispatch: () => {} },
       fakeWaitHoursMultiplier: null,
+      getActivationLimit: () => null,
       getSiteId: () => 'site-a',
       getTinybirdClient: () => tinybird,
       labs: { isSet: () => true },

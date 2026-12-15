@@ -3,6 +3,14 @@ import type { Knex } from 'knex';
 import type { AutomationStatus } from './automations-repository';
 import { getLimitService } from '../../../legacy-registry/limits';
 
+export function getAutomationActivationLimit() {
+  const limits = getLimitService();
+  return limits.isLimited('limitAutomations')
+    ? (transacting: Knex | Knex.Transaction) =>
+        limits.checkWouldGoOverLimit('limitAutomations', { transacting })
+    : null;
+}
+
 /**
  * There can be a limit to the number of enabled automations.
  *

@@ -110,6 +110,7 @@ async function loadRuntime() {
   const automationsApi2 = createAutomationsApi2({
     domainEvents: { dispatch: () => {} },
     fakeWaitHoursMultiplier: 1,
+    getActivationLimit: () => null,
     getSiteId: () => {
       throw new Error('The drain benchmark does not search automation runs.');
     },

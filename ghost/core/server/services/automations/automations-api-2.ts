@@ -7,7 +7,9 @@ import type { ReadonlyDeep } from 'type-fest';
 import type UrlUtils from '@tryghost/url-utils';
 import { z } from 'zod';
 import { AutoFillingMap } from '#support/collections';
-import { buildAutomation } from './automation-detail';
+import { toDatabaseDate } from '#support/database';
+import { MEMBER_WELCOME_EMAIL_SLUGS } from '../member-welcome-emails/constants';
+import { buildAutomation, buildAutomationSummary } from './automation-detail';
 import { entryDate, getEntryStatsWindow, parseEntryStatsOptions } from './automation-entry-stats';
 import {
   browseMemberSearch,
@@ -16,7 +18,12 @@ import {
 } from './automation-member-search';
 import { decodeRunCursor, encodeRunCursor, type RunCursorScope } from './automation-run-cursor';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
-import type { AutomationRunHistory, AutomationStepToRun } from './automations-repository';
+import type {
+  AutomationRunHistory,
+  AutomationStepToRun,
+  AutomationSummary,
+  Page,
+} from './automations-repository';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
@@ -33,11 +40,13 @@ import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } f
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
 import {
+  EMPTY_AUTOMATION_STATS,
   fetchAutomationPerformanceStats,
   fetchAutomationRuns,
+  fetchAutomationStats,
   type TinybirdClient,
 } from './tinybird-automation-stats';
-import type { AutomationTriggerRule } from './trigger-rules';
+import type { AutomationTriggerRule, AutomationTriggerRuleDefinition } from './trigger-rules';
 import { getReadyAtForAction } from './util/get-ready-at-for-action';
 
 type Labs = {
@@ -47,6 +56,31 @@ type Labs = {
 type MemberStatus = 'free' | 'paid' | 'gift' | 'comped';
 
 const RUN_PAGE_SIZE = 50;
+
+const DEFAULT_WELCOME_EMAIL_AUTOMATIONS = [
+  {
+    name: 'Free member welcome flow',
+    description: 'Welcome new free members after they sign up.',
+    slug: MEMBER_WELCOME_EMAIL_SLUGS.free,
+    triggerRule: { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
+  },
+  {
+    name: 'Paid member welcome flow',
+    description: 'Welcome new paid members after they start their subscription.',
+    slug: MEMBER_WELCOME_EMAIL_SLUGS.paid,
+    triggerRule: {
+      trigger_type: 'paid_subscription_started',
+      scope: 'any_paid_tier',
+      product_id: null,
+      direction: null,
+    },
+  },
+] satisfies ReadonlyArray<{
+  name: string;
+  description: string;
+  slug: string;
+  triggerRule: AutomationTriggerRuleDefinition;
+}>;
 
 const messages = {
   automationActionNotFound: 'Automation action not found.',
@@ -106,6 +140,7 @@ const hashEnrollment = (
 export const createAutomationsApi2 = <RepositoryTransaction>({
   domainEvents,
   fakeWaitHoursMultiplier,
+  getActivationLimit,
   getSiteId,
   getTinybirdClient,
   labs,
@@ -114,12 +149,116 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
 }: Readonly<{
   domainEvents: Pick<typeof DomainEvents, 'dispatch'>;
   fakeWaitHoursMultiplier: null | number;
+  getActivationLimit: () => ((trx: RepositoryTransaction) => Promise<boolean | undefined>) | null;
   getSiteId: () => string;
   getTinybirdClient: () => TinybirdClient | null;
   labs: Labs;
   repository: AutomationsRepository2<RepositoryTransaction>;
   urlUtils: Pick<UrlUtils, 'transformReadyToAbsolute'>;
 }>) => {
+  const ensureDefaultAutomation = async (
+    trx: RepositoryTransaction,
+    { triggerRule, ...defaults }: (typeof DEFAULT_WELCOME_EMAIL_AUTOMATIONS)[number],
+  ): Promise<string> => {
+    const id = ObjectId().toHexString();
+    const now = new Date();
+    const timestamp = toDatabaseDate(now);
+    await repository.insertAutomationIfSlugMissing(trx, {
+      ...defaults,
+      id,
+      status: 'inactive',
+      created_at: timestamp,
+      updated_at: timestamp,
+    });
+    const automationId = await repository.findAutomationIdBySlug(trx, defaults.slug);
+    if (automationId === null) {
+      throw new errors.InternalServerError({
+        message: `Default automation ${defaults.slug} was missing`,
+      });
+    }
+    if (automationId === id) {
+      await repository.insertTriggerRules(trx, [
+        { ...triggerRule, id: ObjectId().toHexString(), automation_id: id, created_at: now },
+      ]);
+    }
+    return automationId;
+  };
+
+  const ensureWelcomeEmailAction = async (trx: RepositoryTransaction, automationId: string) => {
+    if (await repository.automationHasAnyActions(trx, automationId)) {
+      return;
+    }
+    await repository.lockAutomation(trx, automationId);
+    const email = await repository.findFirstWelcomeEmail(trx, automationId);
+    if (email === null) {
+      return;
+    }
+
+    const now = new Date();
+    const actionId = ObjectId().toHexString();
+    await repository.insertActions(trx, [
+      {
+        id: actionId,
+        created_at: now,
+        updated_at: now,
+        automation_id: automationId,
+        type: 'send_email',
+      },
+    ]);
+    await repository.insertActionRevisions(trx, [
+      {
+        id: ObjectId().toHexString(),
+        action_id: actionId,
+        created_at: toDatabaseDate(now),
+        wait_hours: null,
+        email_subject: email.subject,
+        email_lexical: email.lexical ?? '',
+        email_design_setting_id: email.email_design_setting_id,
+      },
+    ]);
+  };
+
+  const ensureDefaultAutomations = async (trx: RepositoryTransaction) => {
+    const wouldExceedLimit = getActivationLimit();
+    let candidates: string[] = [];
+    if (wouldExceedLimit) {
+      await repository.lockAutomationChanges(trx);
+      candidates = await repository.findConvertibleActiveWelcomeAutomationIds(
+        trx,
+        DEFAULT_WELCOME_EMAIL_AUTOMATIONS.map(({ slug }) => slug),
+      );
+      await repository.setAutomationStatuses(trx, candidates, 'inactive');
+    }
+
+    for (const defaults of DEFAULT_WELCOME_EMAIL_AUTOMATIONS) {
+      const automationId = await ensureDefaultAutomation(trx, defaults);
+      await ensureWelcomeEmailAction(trx, automationId);
+      if (wouldExceedLimit && candidates.includes(automationId) && !(await wouldExceedLimit(trx))) {
+        await repository.setAutomationStatuses(trx, [automationId], 'active');
+      }
+    }
+  };
+
+  const loadBrowsePage = async (): Promise<Page<AutomationSummary>> => {
+    await repository.withTransaction(ensureDefaultAutomations);
+    return await repository.withTransaction(async (trx) => {
+      const data = (await repository.loadAutomations(trx)).map(buildAutomationSummary);
+      return {
+        data,
+        meta: {
+          pagination: {
+            page: 1,
+            pages: 1,
+            limit: 'all',
+            total: data.length,
+            prev: null,
+            next: null,
+          },
+        },
+      };
+    });
+  };
+
   const assertAutomationExists = async (automationId: string): Promise<void> => {
     const exists = await repository.withConnection((connection) =>
       repository.automationExists(connection, automationId),
@@ -171,6 +310,24 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
     });
 
   return {
+    browse: async () => {
+      const client = getTinybirdClient();
+      const [page, stats] = await Promise.all([
+        loadBrowsePage(),
+        client ? fetchAutomationStats(client) : null,
+      ]);
+      if (stats === null) {
+        return page;
+      }
+      return {
+        ...page,
+        data: page.data.map((automation) => ({
+          ...automation,
+          stats: stats.get(automation.id) ?? { ...EMPTY_AUTOMATION_STATS },
+        })),
+      };
+    },
+
     browseActionLinks: async (automationId: string, actionId: string) => {
       const links = await repository.withConnection(async (connection) => {
         if (!(await repository.automationHasAction(connection, automationId, actionId))) {
