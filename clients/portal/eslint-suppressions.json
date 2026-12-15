@@ -60,12 +60,17 @@
       "count": 1
     }
   },
+  "src/components/pages/offer-page.tsx": {
+    "react/no-array-index-key": {
+      "count": 1
+    }
+  },
   "src/components/pages/recommendations-page.tsx": {
     "react/no-array-index-key": {
       "count": 1
     }
   },
-  "src/components/pages/support-page.jsx": {
+  "src/components/pages/support-page.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

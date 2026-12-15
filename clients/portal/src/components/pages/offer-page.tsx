@@ -15,8 +15,12 @@ import { validateInputForm } from '../../utils/form';
 import { interceptAnchorClicks } from '../../utils/links';
 import { sanitizeHtml } from '../../utils/sanitize-html';
 import NewsletterSelectionPage from './newsletter-selection-page';
+import type { NewsletterStepData } from './newsletter-selection-page';
 import { t } from '../../utils/i18n';
+import type { InputFieldProps } from '../common/input-field';
 import { translateCadence } from '../../utils/helpers';
+import type { PageData } from '../../types/navigation';
+import type { PricedProduct } from '../../types/site';
 
 export const OfferPageStyles = () => {
   return `
@@ -159,10 +163,41 @@ html[dir="rtl"] .gh-portal-offer-title h4 {
     `;
 };
 
-export default class OfferPage extends React.Component {
-  static contextType = AppContext;
+type FormErrors = {
+  email?: string | null | undefined;
+  name?: string | null | undefined;
+  checkbox?: string | boolean | null | undefined;
+  [field: string]: string | boolean | null | undefined;
+};
 
-  constructor(props, context) {
+type OfferInputField = React.ComponentProps<typeof InputForm>['fields'][number] & {
+  type: string;
+  value: string;
+  required: boolean;
+};
+
+type UpdatedOfferPrice = ReturnType<typeof getUpdatedOfferPrice>;
+
+type OfferPageState = {
+  name: string;
+  email: string;
+  plan: string;
+  termsCheckboxChecked: boolean;
+  errors?: FormErrors;
+  phonenumber?: string | undefined;
+} & (
+  | { showNewsletterSelection: false; pageData?: NewsletterStepData }
+  | { showNewsletterSelection: true; pageData: NewsletterStepData }
+);
+
+type OfferPageContext = React.ContextType<typeof AppContext>;
+type OfferPrice = PricedProduct['monthlyPrice'];
+
+export default class OfferPage extends React.Component<object, OfferPageState> {
+  static override contextType = AppContext;
+  declare context: React.ContextType<typeof AppContext>;
+
+  constructor(props: Record<string, never>, context: OfferPageContext) {
     super(props, context);
     this.state = {
       name: context?.member?.name || '',
@@ -173,7 +208,7 @@ export default class OfferPage extends React.Component {
     };
   }
 
-  getFormErrors(state) {
+  getFormErrors(state: OfferPageState) {
     const checkboxRequired =
       this.context.site.portal_signup_checkbox_required &&
       this.context.site.portal_signup_terms_html;
@@ -185,11 +220,11 @@ export default class OfferPage extends React.Component {
     };
   }
 
-  getInputFields({ state, fieldNames }) {
+  getInputFields({ state, fieldNames }: { state: OfferPageState; fieldNames?: string[] }) {
     const { portal_name: portalName } = this.context.site;
     const { member } = this.context;
     const errors = state.errors || {};
-    const fields = [
+    const fields: OfferInputField[] = [
       {
         type: 'email',
         value: member?.email || state.email,
@@ -224,7 +259,10 @@ export default class OfferPage extends React.Component {
         errorMessage: errors.name || '',
       });
     }
-    fields[0].autoFocus = true;
+    const firstField = fields[0];
+    if (firstField) {
+      firstField.autoFocus = true;
+    }
     if (fieldNames && fieldNames.length > 0) {
       return fields.filter((f) => {
         return fieldNames.includes(f.name);
@@ -239,7 +277,7 @@ export default class OfferPage extends React.Component {
       return null;
     }
 
-    const handleCheckboxChange = (e) => {
+    const handleCheckboxChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       this.setState({
         termsCheckboxChecked: e.target.checked,
       });
@@ -247,17 +285,17 @@ export default class OfferPage extends React.Component {
 
     const termsText = (
       <div
+        dangerouslySetInnerHTML={{ __html: sanitizeHtml(site.portal_signup_terms_html ?? '') }}
         className="gh-portal-signup-terms-content"
-        dangerouslySetInnerHTML={{ __html: sanitizeHtml(site.portal_signup_terms_html) }}
       ></div>
     );
 
     const signupTerms = site.portal_signup_checkbox_required ? (
       <label>
         <input
-          type="checkbox"
           checked={!!this.state.termsCheckboxChecked}
           required={true}
+          type="checkbox"
           onChange={handleCheckboxChange}
         />
         <span className="checkbox"></span>
@@ -278,20 +316,23 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  onKeyDown(e) {
+  onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     // Handles submit on Enter press
     if (e.keyCode === 13) {
       this.handleSignup(e);
     }
   }
 
-  handleSignup(e) {
+  handleSignup(e: React.SyntheticEvent) {
     e.preventDefault();
     const { pageData: offer, site, member } = this.context;
-    if (!offer || !offer.tier) {
+    if (!offer?.tier) {
       return null;
     }
     const product = getProductFromId({ site, productId: offer.tier.id });
+    if (!product) {
+      throw new TypeError('The offer tier needs a matching product');
+    }
     const price = offer.cadence === 'month' ? product.monthlyPrice : product.yearlyPrice;
     this.setState(
       (state) => {
@@ -328,14 +369,22 @@ export default class OfferPage extends React.Component {
         }
       },
     );
+    return null;
   }
 
-  handleInputChange(e, field) {
-    const fieldName = field.name;
+  handleInputChange(
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
+    field: InputFieldProps,
+  ) {
     const value = e.target.value;
-    this.setState({
-      [fieldName]: value,
-    });
+    switch (field.name) {
+      case 'name':
+        this.setState({ name: value });
+        break;
+      case 'email':
+        this.setState({ email: value });
+        break;
+    }
   }
 
   renderSiteLogo() {
@@ -343,11 +392,11 @@ export default class OfferPage extends React.Component {
 
     const siteLogo = site.icon;
 
-    const logoStyle = {};
+    const logoStyle: React.CSSProperties = {};
 
     if (siteLogo) {
       logoStyle.backgroundImage = `url(${siteLogo})`;
-      return <img className="gh-portal-signup-logo" src={siteLogo} alt={site.title} />;
+      return <img alt={site.title} className="gh-portal-signup-logo" src={siteLogo} />;
     }
     return null;
   }
@@ -364,12 +413,13 @@ export default class OfferPage extends React.Component {
   }
 
   renderForm() {
-    const fields = this.getInputFields({ state: this.state });
+    const { state } = this;
+    const fields = this.getInputFields({ state });
 
-    if (this.state.showNewsletterSelection) {
+    if (state.showNewsletterSelection) {
       return (
         <NewsletterSelectionPage
-          pageData={this.state.pageData}
+          pageData={state.pageData}
           onBack={() => {
             this.setState({
               showNewsletterSelection: false,
@@ -392,9 +442,8 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderSubmitButton() {
+  renderSubmitButton({ offer }: { offer: PageData }) {
     const { action, brandColor } = this.context;
-    const { pageData: offer } = this.context;
     let label = t('Continue');
 
     if (offer.type === 'trial') {
@@ -413,24 +462,24 @@ export default class OfferPage extends React.Component {
     const disabled = action === 'signup:running' ? true : false;
     return (
       <ActionButton
-        style={{ width: '100%' }}
-        onClick={(e) => this.handleSignup(e)}
-        disabled={disabled}
         brandColor={brandColor}
-        label={label}
-        isRunning={isRunning}
-        tabIndex={3}
         classes={'sticky bottom'}
+        disabled={disabled}
+        isRunning={isRunning}
+        label={label}
+        style={{ width: '100%' }}
+        tabIndex={3}
+        onClick={(e) => this.handleSignup(e)}
       />
     );
   }
 
-  renderLoginMessage() {
+  renderLoginMessage({ offer }: { offer: PageData }) {
     const { member } = this.context;
     if (member) {
       return null;
     }
-    const { brandColor, doAction, site, pageData: offer } = this.context;
+    const { brandColor, doAction, site } = this.context;
     const redirect = new URL(`#/portal/offers/${offer.id}`, site.url).href;
     return (
       <div className="gh-portal-signup-message">
@@ -438,6 +487,7 @@ export default class OfferPage extends React.Component {
         <button
           className="gh-portal-btn gh-portal-btn-link"
           style={{ color: brandColor }}
+          type="button"
           onClick={() => doAction('switchPage', { page: 'signin', pageData: { redirect } })}
         >
           <span>{t('Sign in')}</span>
@@ -446,10 +496,9 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderOfferTag() {
-    const { pageData: offer } = this.context;
-
-    if (offer.amount <= 0) {
+  renderOfferTag({ offer }: { offer: PageData }) {
+    const { amount, currency } = offer;
+    if (amount !== undefined && amount <= 0) {
       return <></>;
     }
 
@@ -457,7 +506,7 @@ export default class OfferPage extends React.Component {
       return (
         <h5 className="gh-portal-discount-label" data-testid="offer-discount-label">
           {t('{amount} off', {
-            amount: `${getCurrencySymbol(offer.currency)}${formatPrice(offer.amount / 100, this.context.site?.locale)}`,
+            amount: `${getCurrencySymbol(currency)}${formatPrice(Number(amount) / 100, this.context.site?.locale)}`,
           })}
         </h5>
       );
@@ -478,15 +527,15 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderBenefits({ product }) {
+  renderBenefits({ product }: { product: PricedProduct }) {
     const benefits = product.benefits || [];
     if (!benefits?.length) {
       return;
     }
     const benefitsUI = benefits.map((benefit, idx) => {
       return (
-        <div className="gh-portal-product-benefit" key={`${benefit.name}-${idx}`}>
-          <CheckmarkIcon className="gh-portal-benefit-checkmark" aria-hidden="true" />
+        <div key={`${benefit.name}-${idx}`} className="gh-portal-product-benefit">
+          <CheckmarkIcon aria-hidden="true" className="gh-portal-benefit-checkmark" />
           <div className="gh-portal-benefit-title">{benefit.name}</div>
         </div>
       );
@@ -494,15 +543,16 @@ export default class OfferPage extends React.Component {
     return <div className="gh-portal-product-benefits">{benefitsUI}</div>;
   }
 
-  getOriginalPrice({ offer, product }) {
+  getOriginalPrice({ offer, product }: { offer: PageData; product: PricedProduct }) {
     const price = offer.cadence === 'month' ? product.monthlyPrice : product.yearlyPrice;
     const originalAmount = formatPrice(price.amount / 100, this.context.site?.locale);
     return `${getCurrencySymbol(price.currency)}${originalAmount}/${translateCadence(offer.cadence)}`;
   }
 
-  getOffAmount({ offer }) {
+  getOffAmount({ offer }: { offer: PageData }) {
     if (offer.type === 'fixed') {
-      return `${getCurrencySymbol(offer.currency)}${formatPrice(offer.amount / 100, this.context.site?.locale)}`;
+      const { amount, currency } = offer;
+      return `${getCurrencySymbol(currency)}${formatPrice(Number(amount) / 100, this.context.site?.locale)}`;
     } else if (offer.type === 'percent') {
       return `${offer.amount}%`;
     } else if (offer.type === 'trial') {
@@ -511,7 +561,7 @@ export default class OfferPage extends React.Component {
     return '';
   }
 
-  renderOfferMessage({ offer, product }) {
+  renderOfferMessage({ offer, product }: { offer: PageData; product: PricedProduct }) {
     const offerMessages = {
       forever: t(`{amount} off forever.`, {
         amount: this.getOffAmount({ offer }),
@@ -564,7 +614,7 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderProductLabel({ product, offer }) {
+  renderProductLabel({ product, offer }: { product: PricedProduct; offer: PageData }) {
     return (
       <h4 className="gh-portal-plan-name">
         {product.name} - {offer.cadence === 'month' ? t('Monthly') : t('Yearly')}
@@ -572,7 +622,17 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderUpdatedTierPrice({ offer, currencyClass, updatedPrice, price }) {
+  renderUpdatedTierPrice({
+    offer,
+    currencyClass,
+    updatedPrice,
+    price,
+  }: {
+    offer: PageData;
+    currencyClass: string;
+    updatedPrice: UpdatedOfferPrice;
+    price: OfferPrice;
+  }) {
     if (offer.type === 'trial') {
       return (
         <div className="gh-portal-product-card-pricecontainer offer-type-trial">
@@ -597,7 +657,7 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderOldTierPrice({ offer, price }) {
+  renderOldTierPrice({ offer, price }: { offer: PageData; price: OfferPrice }) {
     if (offer.type === 'trial') {
       return null;
     }
@@ -609,7 +669,21 @@ export default class OfferPage extends React.Component {
     );
   }
 
-  renderProductCard({ product, offer, currencyClass, updatedPrice, price, benefits }) {
+  renderProductCard({
+    product,
+    offer,
+    currencyClass,
+    updatedPrice,
+    price,
+    benefits,
+  }: {
+    product: PricedProduct;
+    offer: PageData;
+    currencyClass: string;
+    updatedPrice: UpdatedOfferPrice;
+    price: OfferPrice;
+    benefits: NonNullable<PricedProduct['benefits']>;
+  }) {
     if (this.state.showNewsletterSelection) {
       return null;
     }
@@ -622,7 +696,7 @@ export default class OfferPage extends React.Component {
             </h4>
             {this.renderOldTierPrice({ offer, price })}
             {this.renderUpdatedTierPrice({ offer, currencyClass, updatedPrice, price })}
-            {this.renderOfferMessage({ offer, product, price })}
+            {this.renderOfferMessage({ offer, product })}
           </div>
         </div>
 
@@ -640,15 +714,15 @@ export default class OfferPage extends React.Component {
 
           <div className="gh-portal-btn-container sticky m32">
             <div className="gh-portal-signup-terms-wrapper">{this.renderSignupTerms()}</div>
-            {this.renderSubmitButton()}
+            {this.renderSubmitButton({ offer })}
           </div>
-          {this.renderLoginMessage()}
+          {this.renderLoginMessage({ offer })}
         </div>
       </>
     );
   }
 
-  render() {
+  override render() {
     const { pageData: offer, site } = this.context;
     if (!offer || !offer.tier) {
       return null;
@@ -678,7 +752,7 @@ export default class OfferPage extends React.Component {
                   {t('Black Friday')}
                 </h4>
               )}
-              {this.renderOfferTag()}
+              {this.renderOfferTag({ offer })}
             </div>
             {offer.display_description ? <p>{offer.display_description}</p> : ''}
           </div>

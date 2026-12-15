@@ -7,8 +7,8 @@ import { t } from '../../utils/i18n';
 
 const SupportPage = () => {
   const [isLoading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [disabledFeatureError, setDisabledFeatureError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
+  const [disabledFeatureError, setDisabledFeatureError] = useState<string | null>(null);
   const { member, site } = useContext(AppContext);
 
   useEffect(() => {
@@ -32,7 +32,12 @@ const SupportPage = () => {
           window.location.replace(response.url);
         }
       } catch (err) {
-        if (err.type && err.type === 'DisabledFeatureError') {
+        if (
+          typeof err === 'object' &&
+          err !== null &&
+          'type' in err &&
+          err.type === 'DisabledFeatureError'
+        ) {
           setDisabledFeatureError(t('This site is not accepting payments at the moment.'));
         } else {
           setError(t('Something went wrong, please try again later.'));
