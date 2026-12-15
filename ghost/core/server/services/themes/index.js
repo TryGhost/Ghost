@@ -17,7 +17,15 @@ module.exports = {
     const skipChecks = config.get('optimization:themes:skipBootChecks') || false;
 
     const themeName = settingsCache.get('active_theme');
-    return activate.loadAndActivate(themeName, { skipChecks });
+    return activate.loadAndActivate(themeName, {
+      skipChecks,
+      setActiveTheme: (name) => {
+        const models = require('../../models');
+        return models.Settings.edit([{ key: 'active_theme', value: name }], {
+          context: { internal: true },
+        });
+      },
+    });
   },
   /**
    * Load all inactive themes

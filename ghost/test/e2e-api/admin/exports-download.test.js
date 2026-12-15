@@ -172,8 +172,8 @@ describe('Exports API — download', function () {
     }
     sendMail.restore();
 
-    // themes/{name}.zip → theme upload (test-theme rather than casper:
-    // overriding default themes is blocked by design)
+    // themes/{name}.zip → theme upload (test-theme rather than casper, so the
+    // upload installs a theme instead of replacing one)
     await request
       .post(localUtils.API.getApiQuery('themes/upload/'))
       .set('Origin', config.get('url'))

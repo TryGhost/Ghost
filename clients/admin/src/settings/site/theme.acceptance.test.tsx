@@ -139,11 +139,13 @@ function pressSaveShortcut(): void {
 }
 
 describe('Theme settings', () => {
-  it('activates an installed official theme and updates another', async () => {
-    const installed = fakeThemeWorld();
-    const casper = installed.find((item) => item.name === 'casper')!;
-    const activateApi = fakeAdminEndpoint('PUT', '/themes/casper/activate/', {
-      themes: [{ ...casper, active: true }],
+  it('activates the built-in theme and updates another', async () => {
+    fakeSettingsScreens();
+    // Source is always installed, as the built-in theme.
+    const installed = [...themes(), theme({ name: 'source' })];
+    fakeThemes(installed);
+    const activateApi = fakeAdminEndpoint('PUT', '/themes/source/activate/', {
+      themes: [theme({ name: 'source', active: true })],
     });
     const installApi = fakeAdminEndpoint('POST', /^\/themes\/install\/\?/, {
       themes: [theme({ name: 'edition' })],
@@ -155,12 +157,12 @@ describe('Theme settings', () => {
     });
 
     const modal = settingsScreen.themeModal();
-    await modal.getByRole('button', { name: /Casper/ }).click();
-    await modal.getByRole('button', { name: 'Activate Casper' }).click();
+    await modal.getByRole('button', { name: /Source/ }).click();
+    await modal.getByRole('button', { name: 'Activate Source' }).click();
     await settingsScreen.confirmationModal().getByRole('button', { name: 'Activate' }).click();
     await expect
       .element(settingsScreen.successToast())
-      .toMatchTextContent(/casper is now your active theme/i);
+      .toMatchTextContent(/source is now your active theme/i);
     expect(activateApi.requests).toHaveLength(1);
 
     // The success toast can arrive before the previous picker has closed.
@@ -848,11 +850,11 @@ describe('Theme settings', () => {
 
   it('requires built-in themes to be saved under a valid new name', async () => {
     fakeThemeWorld();
-    await fakeThemeDownload('casper');
-    await renderAdminApp('/settings/theme/edit/casper');
+    await fakeThemeDownload('source');
+    await renderAdminApp('/settings/theme/edit/source');
 
     const editor = await editorTextbox();
-    editor.setContent('{"name":"casper","version":"1.0.0"}\n');
+    editor.setContent('{"name":"source","version":"1.0.0"}\n');
     await settingsScreen.themeCodeEditorModal().getByRole('button', { name: 'Save' }).click();
     const inputModal = settingsScreen.themeEditorInputModal();
     await inputModal.getByLabelText('Theme name').fill('Foo Bar!');
@@ -860,25 +862,25 @@ describe('Theme settings', () => {
     await expect.element(page.getByText(/Invalid theme name/i)).toBeVisible();
 
     await settingsScreen.themeCodeEditorModal().getByRole('button', { name: 'Save' }).click();
-    await inputModal.getByLabelText('Theme name').fill('casper');
+    await inputModal.getByLabelText('Theme name').fill('source');
     await inputModal.getByRole('button', { name: 'Continue' }).click();
     await expect.element(page.getByText(/Built-in themes cannot be overwritten/i)).toBeVisible();
   });
 
   it('saves a built-in theme under a valid new name', async () => {
     fakeThemeWorld();
-    await fakeThemeDownload('casper');
-    await fakeThemeDownload('casper-edited');
+    await fakeThemeDownload('source');
+    await fakeThemeDownload('source-edited');
     // saving under a new name carries over the original theme's settings
-    const uploadApi = fakeAdminEndpoint('POST', '/themes/upload/?copy_settings_from=casper', {
-      themes: [theme({ name: 'casper-edited' })],
+    const uploadApi = fakeAdminEndpoint('POST', '/themes/upload/?copy_settings_from=source', {
+      themes: [theme({ name: 'source-edited' })],
     });
-    await renderAdminApp('/settings/theme/edit/casper');
+    await renderAdminApp('/settings/theme/edit/source');
 
     const editor = await editorTextbox();
-    editor.setContent('{"name":"casper","version":"1.0.0"}\n');
+    editor.setContent('{"name":"source","version":"1.0.0"}\n');
     await settingsScreen.themeCodeEditorModal().getByRole('button', { name: 'Save' }).click();
-    await settingsScreen.themeEditorInputModal().getByLabelText('Theme name').fill('casper-edited');
+    await settingsScreen.themeEditorInputModal().getByLabelText('Theme name').fill('source-edited');
     await settingsScreen.themeEditorInputModal().getByRole('button', { name: 'Continue' }).click();
     await settingsScreen
       .themeEditorConfirmModal()
@@ -886,8 +888,8 @@ describe('Theme settings', () => {
       .click();
 
     await expect.poll(() => uploadApi.requests.length).toBe(1);
-    await expect.poll(currentRoute).toBe('/settings/theme/edit/casper-edited');
-    await expect.element(settingsScreen.themeCodeEditorModal()).toMatchTextContent('casper-edited');
+    await expect.poll(currentRoute).toBe('/settings/theme/edit/source-edited');
+    await expect.element(settingsScreen.themeCodeEditorModal()).toMatchTextContent('source-edited');
   });
 
   it.each([
@@ -1024,34 +1026,19 @@ describe('Theme settings', () => {
     replaceState.mockRestore();
   });
 
-  it('keeps a built-in theme activatable after its marketplace installation fails', async () => {
+  it('installs Casper over its installed copy, as Ghost no longer bundles it', async () => {
     fakeThemeWorld();
-    const installApi = fakeAdminEndpoint(
-      'POST',
-      /^\/themes\/install\/\?/,
-      {
-        errors: [
-          { message: "Please rename your zip, it's not allowed to override the default theme." },
-        ],
-      },
-      { status: 422 },
-    );
-    await renderAdminApp('/settings/theme/install?source=github&ref=TryGhost/Casper');
-
-    const confirmModal = settingsScreen.confirmationModal();
-    await expect.element(confirmModal).toMatchTextContent(/overwrite your existing version/i);
-    await confirmModal.getByRole('button', { name: 'Install' }).click();
-    await expect.element(settingsScreen.errorToast()).toMatchTextContent(/override the default/i);
-    expect(installApi.requests).toHaveLength(1);
-    await confirmModal.getByRole('button', { name: 'Cancel' }).click();
-    await expect(settingsScreen.confirmationModal()).toHaveCount(0);
+    const installApi = fakeAdminEndpoint('POST', /^\/themes\/install\/\?/, {
+      themes: [theme({ name: 'casper' })],
+    });
+    await renderAdminApp('/settings/design/change-theme');
 
     const modal = settingsScreen.themeModal();
     await modal.getByRole('button', { name: /Casper/ }).click();
-    await modal.getByRole('button', { name: 'Activate Casper' }).click();
-    await expect
-      .element(settingsScreen.confirmationModal())
-      .toMatchTextContent(/Do you want to activate Casper/);
+    await modal.getByRole('button', { name: 'Update Casper' }).click();
+    await expect.element(settingsScreen.confirmationModal()).toMatchTextContent(/overwrite/i);
+    await settingsScreen.confirmationModal().getByRole('button', { name: 'Overwrite' }).click();
+    await expect.poll(() => installApi.lastRequest?.url).toContain('ref=TryGhost%2FCasper');
   });
 
   it('confirms before discarding editor changes', async () => {

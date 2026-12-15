@@ -130,8 +130,7 @@ export const normaliseRelativePath = (input: string) => {
   return segments.join('/');
 };
 
-export const isDefaultThemeName = (themeName: string) =>
-  ['casper', 'source'].includes(themeName.toLowerCase());
+export const isDefaultThemeName = (themeName: string) => themeName.toLowerCase() === 'source';
 
 export const detectCommonRoot = (paths: string[]) => {
   if (paths.length === 0) {

@@ -111,7 +111,6 @@ typings/
 /ghost/test/utils/fixtures/public/
 /ghost/content/adapters/storage/**/*
 /ghost/content/adapters/scheduling/**/*
-/ghost/content/themes/casper
 /ghost/content/themes/source
 !/ghost/README.md
 !/ghost/content/**/README.md

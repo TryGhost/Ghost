@@ -21,7 +21,6 @@ import {
   isActiveTheme,
   isDefaultTheme,
   isDeletableTheme,
-  isLegacyTheme,
   useActivateTheme,
   useDeleteTheme,
 } from '@tryghost/admin-x-framework/api/themes';
@@ -48,8 +47,6 @@ function getThemeLabel(theme: Theme): React.ReactNode {
 
   if (isDefaultTheme(theme)) {
     label = `${name} (default)`;
-  } else if (isLegacyTheme(theme)) {
-    label = `${name} (legacy)`;
   } else if (theme.package?.name !== theme.name) {
     label = (
       <span className="md:text-base">

@@ -3,23 +3,22 @@
 These files are used throughout our tests to mock themes in various states.
 
 ## Updating the Casper theme fixture
-The casper fixture is a partial copy of the content/themes/casper folder.
-It should not include any files that aren't needed to run the theme.
+The casper fixture is a partial copy of a [Casper](https://github.com/TryGhost/Casper) release,
+which Ghost no longer bundles. It should not include any files that aren't needed to run the theme.
 
 To update it:
 
-1. Ensure your `content/themes/casper` folder is on the latest released version e.g.
+1. Clone Casper outside this repository and check out its latest release tag, e.g.
 
-- Run `pnpm main`
-- `cd content/themes/casper`
-- `git log -20` - find the latest tag
+- `git clone https://github.com/TryGhost/Casper.git /tmp/casper`
+- `cd /tmp/casper`
 - `git checkout vx.y.z` - checkout the latest tag
 
 2. Ensure you are in side this folder (the fixtures/themes directory), remove casper entirely and then copy it across fresh:
 
-- `cd tests/utils/fixtures/themes`
+- `cd ghost/test/utils/fixtures/themes`
 - `rm -rf casper`
-- `rsync -rv --exclude '.git*' --exclude 'assets/css*' --exclude 'assets/js*' --exclude 'gulpfile.js' --exclude 'pnpm-lock.yaml' --exclude 'README.md' --exclude 'node_modules' ../../../../content/themes/casper .`
+- `rsync -rv --exclude '.git*' --exclude 'assets/css*' --exclude 'assets/js*' --exclude 'gulpfile.js' --exclude 'pnpm-lock.yaml' --exclude 'README.md' --exclude 'node_modules' /tmp/casper .`
 
 ## Updating the Source theme fixture
 The source fixture is a partial copy of the content/themes/source folder.
