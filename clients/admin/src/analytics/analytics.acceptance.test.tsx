@@ -634,10 +634,56 @@ describe('Analytics web traffic', () => {
     await expect.poll(() => kpisApi.lastRequest?.params.get('gift_link')).toBe('true');
   });
 
-  it('keeps the empty state across the top content tabs', async () => {
+  it('filters web traffic from the Admin 7 content heading and names the full list after the selection', async () => {
+    seedAnalyticsWorld();
+    const content = fakeAdminStats.topContent(
+      Array.from({ length: 7 }, (_, i) => ({
+        pathname: `/article-${i + 1}/`,
+        title: `Article ${i + 1}`,
+        visits: 20 - i,
+      })),
+    );
+    fakeTinybirdPipe('api_top_sources', [{ source: 'google.com', visits: 170 }]);
+    fakeTinybirdPipe('api_top_locations', []);
+    await renderAdminApp('/analytics/web?source=google.com', {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+
+    const card = analyticsScreen.topContentCard();
+    const query = () => content.lastRequest && new URL(content.lastRequest.url).searchParams;
+    await expect.poll(() => query()?.get('source')).toBe('google.com');
+    expect(query()?.has('post_type')).toBe(false);
+    await expect
+      .element(card.getByRole('button', { name: 'View all top posts and pages', exact: true }))
+      .toBeVisible();
+    await card.getByRole('button', { name: 'Top posts and pages', exact: true }).click();
+    await expect
+      .element(page.getByRole('menuitemradio', { name: 'Posts & pages', exact: true }))
+      .toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('menuitemradio', { name: 'Sources' })).toHaveCount(0);
+    await page.getByRole('menuitemradio', { name: 'Posts', exact: true }).click();
+    await expect.poll(() => query()?.get('post_type')).toBe('post');
+
+    await card.getByRole('button', { name: 'Top posts', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Pages', exact: true }).click();
+    await expect.poll(() => query()?.get('post_type')).toBe('page');
+    expect(query()?.get('source')).toBe('google.com');
+    await expect
+      .element(card.getByRole('heading', { name: 'Top pages', exact: true }))
+      .toBeVisible();
+    await card.getByRole('button', { name: 'View all top pages', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Top pages', exact: true });
+    await expect.element(sheet).toMatchTextContent('Article 7');
+  });
+
+  it('keeps the empty state across the legacy top content tabs', async () => {
     seedEmptyAnalyticsWorld();
     seedEmptyWebTraffic();
-    await renderAdminApp('/analytics/web', { boot: webAnalyticsBootOverrides() });
+    await renderAdminApp('/analytics/web', {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: false },
+    });
 
     await analyticsScreen.topContentTab('Posts').click();
     await expect.element(analyticsScreen.topContentCard()).toMatchTextContent('No visitors');
@@ -809,7 +855,7 @@ describe('Analytics growth', () => {
       await expect.element(card).not.toMatchTextContent('Paid members');
       expect(card.getByRole('button', { name: 'Sort growth' })).not.toBeInTheDocument();
       if (admin7Design) {
-        await card.getByRole('button', { name: 'Top content' }).click();
+        await card.getByRole('button', { name: 'Top posts and pages', exact: true }).click();
         await page.getByRole('menuitemradio', { name: 'Sources' }).click();
       } else {
         await card.getByRole('tab', { name: 'Sources', exact: true }).click();
@@ -848,8 +894,11 @@ describe('Analytics growth', () => {
       .element(page.getByRole('heading', { name: 'Paid subscriptions', exact: true }))
       .toBeVisible();
     const card = analyticsScreen.topContentCard();
-    await card.getByRole('button', { name: 'Top content' }).click();
+    await card.getByRole('button', { name: 'Top posts and pages', exact: true }).click();
     await page.getByRole('menuitemradio', { name: 'Sources' }).click();
+    await expect
+      .element(card.getByRole('heading', { name: 'Top sources', exact: true }))
+      .toBeVisible();
     await expect.element(card).toMatchTextContent('Source 20');
     await expect.element(card).not.toMatchTextContent('Source 21');
     await card.getByRole('button', { name: 'View all' }).click();

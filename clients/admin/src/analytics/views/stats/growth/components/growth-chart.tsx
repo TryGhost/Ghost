@@ -4,9 +4,38 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  SelectTrigger,
+  SelectValue,
+  buttonVariants,
 } from '@tryghost/shade/components';
-import { Inline, Stack } from '@tryghost/shade/primitives';
+import { Grid, Inline, Stack } from '@tryghost/shade/primitives';
 import type { ReactNode } from 'react';
+
+const growthChartTrigger = buttonVariants({
+  variant: 'outline',
+  shape: 'pill',
+  className: 'w-fit gap-2',
+});
+
+export function GrowthChartTrigger({
+  admin7Design,
+  label,
+  legacyWidth,
+}: {
+  admin7Design: boolean;
+  label: string;
+  legacyWidth: string;
+}) {
+  return (
+    <SelectTrigger
+      aria-label={label}
+      className={admin7Design ? growthChartTrigger : legacyWidth}
+      shape={admin7Design ? 'pill' : 'rounded'}
+    >
+      <SelectValue />
+    </SelectTrigger>
+  );
+}
 
 interface GrowthChartProps {
   admin7Design: boolean;
@@ -27,8 +56,16 @@ export function GrowthChart({
 }: GrowthChartProps) {
   if (admin7Design) {
     return (
-      <Stack className="@container/chart min-w-0" data-testid={testId} gap="xl">
-        <Inline align="start" className="@max-[380px]/chart:flex-col" justify="between">
+      <Grid
+        className="min-w-0 @[840px]/stats:row-span-2 @[840px]/stats:grid-rows-subgrid"
+        data-testid={testId}
+        gap="xl"
+      >
+        <Inline
+          align="start"
+          className="border-b pb-4 @max-[380px]/stats:flex-col"
+          justify="between"
+        >
           <Stack gap="xs">
             <h2 className="section-heading [--text-section-heading:var(--text-section-heading-lg)]">
               {title}
@@ -37,8 +74,8 @@ export function GrowthChart({
           </Stack>
           {control}
         </Inline>
-        {children}
-      </Stack>
+        <Stack gap="none">{children}</Stack>
+      </Grid>
     );
   }
 

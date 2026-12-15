@@ -85,7 +85,10 @@ function NewsletterMetric({
       className={cn(
         'text-right',
         admin7Design ? 'tabular-nums' : 'font-mono text-sm',
-        responsive && '@max-[680px]/newsletters:mt-3 @max-[680px]/newsletters:text-left',
+        responsive && '@max-[680px]/newsletters:text-left',
+        admin7Design
+          ? '@max-[680px]/newsletters:mt-2'
+          : responsive && '@max-[680px]/newsletters:mt-3',
       )}
     >
       {responsive && (
@@ -192,14 +195,13 @@ const NewsletterTableRows: React.FC<{
           <TableRow
             key={post.post_id}
             className={cn(
-              admin7Design
-                ? '@[680px]/newsletters:h-(--list-table-row-height)'
-                : 'last:border-none [&>td]:py-2.5',
+              admin7Design ? '@[680px]/newsletters:h-11' : 'last:border-none [&>td]:py-2.5',
               responsive &&
-                '@max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-3 @max-[680px]/newsletters:gap-x-4 @max-[680px]/newsletters:shade-row-stacked @max-[680px]/newsletters:py-4 @max-[680px]/newsletters:[&>td]:p-0',
+                '@max-[680px]/newsletters:grid @max-[680px]/newsletters:grid-cols-3 @max-[680px]/newsletters:gap-x-4 @max-[680px]/newsletters:shade-row-stacked @max-[680px]/newsletters:[&>td]:p-0',
+              admin7Design && '@max-[680px]/newsletters:py-3',
               responsive &&
                 !admin7Design &&
-                '@max-[680px]/newsletters:first:pt-2 @max-[680px]/newsletters:last:pb-0 @max-[680px]/newsletters:hover:bg-transparent',
+                '@max-[680px]/newsletters:py-4 @max-[680px]/newsletters:first:pt-2 @max-[680px]/newsletters:last:pb-0 @max-[680px]/newsletters:hover:bg-transparent',
             )}
           >
             <TableCell
@@ -347,7 +349,7 @@ const NewsletterTableHeader: React.FC<{
   const metricWidth = admin7Design ? 'w-[clamp(100px,10vw,148px)]' : undefined;
   return (
     <TableHeader className={responsive ? '@max-[680px]/newsletters:hidden' : undefined}>
-      <TableRow className={admin7Design ? '[&>th]:h-11' : undefined}>
+      <TableRow className={admin7Design ? '[&>th]:h-9' : undefined}>
         <TableHead
           className={responsive ? 'pl-0' : 'min-w-[320px]'}
           variant={responsive ? 'default' : 'cardhead'}

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import moment from 'moment';
-import { GrowthChart } from './growth-chart';
+import { GrowthChart, GrowthChartTrigger } from './growth-chart';
 import {
   type ChartConfig,
   ChartContainer,
@@ -9,8 +9,6 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@tryghost/shade/components';
 import { LucideIcon, Recharts, formatNumber } from '@tryghost/shade/utils';
 import { formatQueryDate, getPeriodText, getRangeDates } from '@/shared/analytics/chart-helpers';
@@ -265,9 +263,11 @@ const NewSubscribersCadence: React.FC<NewSubscribersCadenceProps> = ({
               value={breakdownType}
               onValueChange={(value) => setBreakdownType(value as BreakdownType)}
             >
-              <SelectTrigger aria-label="Breakdown by" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
+              <GrowthChartTrigger
+                admin7Design={admin7Design}
+                label="Breakdown by"
+                legacyWidth="w-full"
+              />
               <SelectContent align="end">
                 <SelectItem value="billing-period">Billing period</SelectItem>
                 <SelectItem value="tiers">Tiers</SelectItem>

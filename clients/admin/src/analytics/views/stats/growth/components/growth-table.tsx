@@ -92,7 +92,7 @@ export function GrowthTable({
           interactive={false}
         >
           <TableHead
-            className={admin7Design ? 'h-11' : !sheet ? 'min-w-[320px] pl-0' : undefined}
+            className={admin7Design ? 'h-9' : !sheet ? 'min-w-[320px] pl-0' : undefined}
             scope="col"
           >
             {firstColumn}
@@ -148,7 +148,7 @@ export function GrowthRow({
     <TableRow
       className={
         admin7Design
-          ? 'h-(--list-table-row-height) @max-[680px]/growth:grid @max-[680px]/growth:h-auto @max-[680px]/growth:grid-cols-3 @max-[680px]/growth:gap-x-2 @max-[680px]/growth:gap-y-3 @max-[680px]/growth:shade-row-stacked @max-[680px]/growth:py-4 @max-[680px]/growth:[&>td]:p-0 @max-[680px]/growth:[&>td:first-child]:col-span-full'
+          ? 'h-11 @max-[680px]/growth:grid @max-[680px]/growth:h-auto @max-[680px]/growth:grid-cols-3 @max-[680px]/growth:gap-2 @max-[680px]/growth:shade-row-stacked @max-[680px]/growth:py-3 @max-[680px]/growth:[&>td]:p-0 @max-[680px]/growth:[&>td:first-child]:col-span-full'
           : cn('last:border-none', mobile && compactGrowthRow)
       }
     >

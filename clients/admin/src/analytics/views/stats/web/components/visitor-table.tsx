@@ -11,24 +11,21 @@ import {
 } from '@tryghost/shade/components';
 import { formatNumber, formatPercentage } from '@tryghost/shade/utils';
 
-export function TrafficSectionHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function TrafficSectionHeader({ title }: { title: ReactNode }) {
   return (
-    <Inline className="border-b pb-3" gap="sm" justify="between" wrap>
-      <h2 className="section-heading [--text-section-heading:var(--text-section-heading-lg)]">
-        {title}
-      </h2>
-      {children}
-    </Inline>
+    <h2 className="section-heading border-b pb-3 [--text-section-heading:var(--text-section-heading-lg)]">
+      {title}
+    </h2>
   );
 }
 
 export function VisitorTable({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="@container/visitors">
-      <Table aria-label={label}>
+      <Table aria-label={label} className="[--list-row-padding-inline:8px]">
         <TableHeader>
-          <TableRow interactive={false}>
-            <TableHead className="h-11" scope="col">
+          <TableRow className="border-b-0" interactive={false}>
+            <TableHead className="h-9" scope="col">
               {label}
             </TableHead>
             <TableHead className="text-right @max-[360px]/visitors:shade-row-end" scope="col">
@@ -66,11 +63,11 @@ export function VisitorRow({
 }: VisitorRowProps) {
   const title = <span className="relative block truncate">{name}</span>;
   return (
-    <TableRow className="h-(--list-table-row-height)" data-testid={testId}>
+    <TableRow className="h-10 border-b-0 [&>td]:py-0" data-testid={testId}>
       <TableCell className="static w-full max-w-0 text-md font-medium">
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-2 left-0 rounded-[2px] bg-chart-green/10"
+          className="pointer-events-none absolute inset-y-[3px] left-0 rounded-[2px] bg-chart-gray/50"
           style={{ width: `${Math.min(100, Math.max(0, percentage * 100))}%` }}
         />
         <Inline gap="sm">

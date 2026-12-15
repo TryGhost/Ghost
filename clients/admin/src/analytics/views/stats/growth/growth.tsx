@@ -1,3 +1,4 @@
+import { ContentTypeMenu } from '@/analytics/views/stats/components/content-type-menu';
 import DisabledSourcesIndicator from '@/shared/analytics/disabled-sources-indicator';
 import GrowthKPIs from './components/growth-kpis';
 import GrowthSources from './components/growth-sources';
@@ -22,11 +23,6 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
   EmptyIndicator,
   Skeleton,
   TableBody,
@@ -40,6 +36,7 @@ import {
 import {
   CONTENT_TYPES,
   type ContentType,
+  contentOptions,
   getContentTitle,
   getGrowthContentDescription,
 } from '@/analytics/utils/content-helpers';
@@ -76,12 +73,6 @@ interface UnifiedGrowthContentData {
 }
 
 type TopPostsOrder = 'free_members desc' | 'paid_members desc' | 'mrr desc';
-const contentOptions = [
-  { value: CONTENT_TYPES.POSTS_AND_PAGES, label: 'Posts & pages', column: 'Post or page' },
-  { value: CONTENT_TYPES.POSTS, label: 'Posts', column: 'Post' },
-  { value: CONTENT_TYPES.PAGES, label: 'Pages', column: 'Page' },
-  { value: CONTENT_TYPES.SOURCES, label: 'Sources', column: 'Source' },
-];
 
 const Growth: React.FC = () => {
   const { range } = useAnalytics();
@@ -431,7 +422,7 @@ const Growth: React.FC = () => {
           <Grid
             className={
               admin7Design
-                ? 'gap-[clamp(32px,3vw,48px)] @[840px]/stats:grid-cols-[minmax(0,3fr)_minmax(390px,2fr)]'
+                ? 'gap-[clamp(32px,3vw,48px)] @[840px]/stats:grid-cols-[minmax(0,3fr)_minmax(424px,2fr)]'
                 : 'gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)] analytics-phone:gap-4'
             }
           >
@@ -453,31 +444,13 @@ const Growth: React.FC = () => {
         {admin7Design ? (
           <Stack className="@container/growth" data-testid="top-content-card" gap="none">
             <Inline align="start" className="border-b pb-4" justify="between">
-              <Stack gap="xs">
+              <Stack className="min-w-0" gap="xs">
                 <h2>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        className="section-heading inline-flex cursor-pointer items-center gap-1.5 rounded-sm [--text-section-heading:var(--text-section-heading-lg)] focus-visible:ring-1 focus-visible:ring-focus-ring"
-                        type="button"
-                      >
-                        {title}
-                        <LucideIcon.ChevronDown aria-hidden="true" size={18} />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuRadioGroup
-                        value={selectedContentType}
-                        onValueChange={(value) => setSelectedContentType(value as ContentType)}
-                      >
-                        {contentOptions.map(({ value, label }) => (
-                          <DropdownMenuRadioItem key={value} value={value}>
-                            {label}
-                          </DropdownMenuRadioItem>
-                        ))}
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ContentTypeMenu
+                    value={selectedContentType}
+                    includeSources
+                    onValueChange={setSelectedContentType}
+                  />
                 </h2>
                 <p className="text-base text-pretty text-muted-foreground">{description}</p>
               </Stack>

@@ -27,7 +27,7 @@ interface TrafficCardProps {
   testId: string;
   title: string;
   description: string;
-  tabs?: ReactNode;
+  contentFilter?: ReactNode;
   children: ReactNode;
   sheetTitle?: string;
   fullTable?: ReactNode;
@@ -38,7 +38,7 @@ export function TrafficCard({
   testId,
   title,
   description,
-  tabs,
+  contentFilter,
   children,
   sheetTitle = title,
   fullTable,
@@ -52,7 +52,7 @@ export function TrafficCard({
       variant={admin7Design ? 'plain' : 'outline'}
     >
       {admin7Design ? (
-        <TrafficSectionHeader title={title}>{tabs}</TrafficSectionHeader>
+        <TrafficSectionHeader title={contentFilter ?? title} />
       ) : (
         <div
           className={cn(
@@ -78,10 +78,10 @@ export function TrafficCard({
             <div
               className={cn(
                 'mb-2 flex items-center justify-between',
-                tabs ? mobile && 'max-sm:flex-wrap max-sm:gap-2' : 'h-6',
+                contentFilter ? mobile && 'max-sm:flex-wrap max-sm:gap-2' : 'h-6',
               )}
             >
-              {tabs ?? (
+              {contentFilter ?? (
                 <span className="column-label text-xs font-medium tracking-wide text-muted-foreground uppercase">
                   Source
                 </span>
@@ -109,8 +109,8 @@ export function TrafficCard({
             <SheetTrigger asChild>
               <Button
                 aria-label={admin7Design ? `View all ${sheetTitle.toLowerCase()}` : undefined}
-                className={admin7Design ? 'px-0' : mobile ? mobileAnalyticsViewAll : undefined}
-                variant={admin7Design ? 'link' : 'subtle'}
+                className={!admin7Design && mobile ? mobileAnalyticsViewAll : undefined}
+                variant={admin7Design ? 'ghost' : 'subtle'}
               >
                 View all {admin7Design ? <LucideIcon.ArrowRight /> : <LucideIcon.TableOfContents />}
               </Button>

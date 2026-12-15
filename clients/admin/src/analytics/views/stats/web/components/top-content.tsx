@@ -1,3 +1,4 @@
+import { ContentTypeMenu } from '@/analytics/views/stats/components/content-type-menu';
 import { TrafficCard } from './traffic-card';
 import { VisitorRow, VisitorTable } from './visitor-table';
 import {
@@ -23,6 +24,7 @@ import {
   CONTENT_TYPES,
   type ContentType,
   getContentDescription,
+  getContentMenuTitle,
   getContentTitle,
 } from '@/analytics/utils/content-helpers';
 import { cn, LucideIcon, formatNumber, formatPercentage } from '@tryghost/shade/utils';
@@ -211,7 +213,13 @@ const TopContent: React.FC<TopContentProps> = ({
 
   const topContent = transformedData?.slice(0, 6) || [];
 
-  const tabs = (
+  const contentFilter = admin7Design ? (
+    <ContentTypeMenu
+      includeSources={false}
+      value={selectedContentType}
+      onValueChange={setSelectedContentType}
+    />
+  ) : (
     <Tabs
       defaultValue={selectedContentType}
       variant="button-sm"
@@ -231,6 +239,7 @@ const TopContent: React.FC<TopContentProps> = ({
   return (
     <TrafficCard
       admin7Design={admin7Design}
+      contentFilter={contentFilter}
       description={getContentDescription(selectedContentType, range, getPeriodText)}
       fullTable={
         transformedData &&
@@ -238,8 +247,7 @@ const TopContent: React.FC<TopContentProps> = ({
           <TopContentTable {...tableProps} data={transformedData} tableHeader />
         )
       }
-      sheetTitle="Top content"
-      tabs={tabs}
+      sheetTitle={admin7Design ? getContentMenuTitle(selectedContentType) : 'Top content'}
       testId="top-content-card"
       title={getContentTitle(selectedContentType)}
     >

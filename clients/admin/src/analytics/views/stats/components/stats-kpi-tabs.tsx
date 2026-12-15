@@ -12,7 +12,7 @@ import {
 import { GhAreaChart, KpiDropdownButton, KpiTabValue } from '@tryghost/shade/patterns';
 import { Inline } from '@tryghost/shade/primitives';
 import { cn } from '@tryghost/shade/utils';
-import type { ComponentProps, CSSProperties, ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 type Metric<Id extends string = string> = {
   id: Id;
@@ -38,10 +38,7 @@ function Stat({ metric, mobile = false }: { metric: Metric; mobile?: boolean }) 
     >
       <span className="column-label text-sm">{label}</span>
       <Inline align="baseline" as="span" gap="sm" wrap>
-        <span
-          className="stat-value font-sans text-[clamp(28px,2vw,36px)]! tracking-[-0.015em]! wrap-anywhere slashed-zero"
-          data-testid={testId}
-        >
+        <span className="analytics-kpi-value" data-testid={testId}>
           {value}
         </span>
         {diffDirection && diffDirection !== 'hidden' && diffValue && (
@@ -149,10 +146,9 @@ export function StatsKpiTabs<Id extends string>({
             key={metric.id}
             className={cn(
               admin7Design &&
-                'h-auto min-w-0 items-start justify-start px-0 pt-0 pb-3 text-foreground after:bg-(--metric-color) hover:after:opacity-30',
+                'h-auto min-w-0 items-start justify-start px-0 pt-0 pb-3 text-foreground hover:after:opacity-100 data-[state=inactive]:after:bg-border-strong',
               single && 'cursor-auto after:hidden',
             )}
-            style={admin7Design ? ({ '--metric-color': metric.color } as CSSProperties) : undefined}
             value={metric.id}
           >
             {renderValue(metric)}
@@ -165,10 +161,9 @@ export function StatsKpiTabs<Id extends string>({
             <KpiDropdownButton
               className={
                 admin7Design
-                  ? 'justify-between border-b-2 px-0 pt-0 pb-3 hover:bg-transparent focus-visible:ring-1'
+                  ? 'justify-between border-b-2 border-foreground px-0 pt-0 pb-3 hover:border-border-strong hover:bg-transparent focus-visible:ring-1 data-[state=open]:border-foreground'
                   : 'analytics-phone:compact-kpi-selector'
               }
-              style={admin7Design ? { borderBottomColor: active.color } : undefined}
             >
               {renderValue(active, true)}
             </KpiDropdownButton>

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import moment from 'moment';
-import { GrowthChart } from './growth-chart';
+import { GrowthChart, GrowthChartTrigger } from './growth-chart';
 import {
   type ChartConfig,
   ChartContainer,
@@ -10,8 +10,6 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@tryghost/shade/components';
 import {
   LucideIcon,
@@ -400,9 +398,11 @@ const PaidMembersChangeChart: React.FC<PaidMembersChangeChartProps> = ({
               value={selectedResolution}
               onValueChange={(value) => setSelectedResolution(value as ResolutionOption)}
             >
-              <SelectTrigger aria-label="Resolution" className="w-[110px]">
-                <SelectValue />
-              </SelectTrigger>
+              <GrowthChartTrigger
+                admin7Design={admin7Design}
+                label="Resolution"
+                legacyWidth="w-[110px]"
+              />
               <SelectContent align="end">
                 {availableResolutions.map((resolution) => (
                   <SelectItem key={resolution} value={resolution}>

@@ -122,10 +122,7 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
             </Button>
           </Inline>
           <Inline align="baseline" gap="sm" wrap>
-            <span
-              className="stat-value font-sans text-[clamp(28px,2vw,36px)]! tracking-[-0.015em]! wrap-anywhere slashed-zero"
-              data-testid="kpi-card-header-value"
-            >
+            <span className="analytics-kpi-value" data-testid="kpi-card-header-value">
               {formattedValue}
             </span>
             {diffTooltip && (

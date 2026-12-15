@@ -208,7 +208,7 @@ const Web: React.FC = () => {
         <Grid
           className={
             admin7Design
-              ? '@[800px]/stats:grid-cols-2'
+              ? '@[800px]/stats:grid-cols-2 @[800px]/stats:gap-x-12'
               : 'flex grid-cols-2 flex-col lg:grid analytics-phone:gap-4'
           }
           gap={admin7Design ? '2xl' : 'xl'}

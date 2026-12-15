@@ -278,8 +278,8 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
               <Sheet onOpenChange={admin7Design ? setSheetOpen : undefined}>
                 <SheetTrigger asChild>
                   <Button
-                    className={admin7Design ? 'px-0' : mobile ? mobileAnalyticsViewAll : undefined}
-                    variant={admin7Design ? 'link' : 'outline'}
+                    className={!admin7Design && mobile ? mobileAnalyticsViewAll : undefined}
+                    variant={admin7Design ? 'ghost' : 'outline'}
                   >
                     View all{' '}
                     {admin7Design ? <LucideIcon.ArrowRight /> : <LucideIcon.TableOfContents />}
