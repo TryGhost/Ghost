@@ -89,7 +89,7 @@ const MEMBER_STATUSES = ['free', 'paid', 'comped', 'gift'];
  * @internal
  * @typedef {object} MemberModel
  * @prop {string} id
- * @prop {(get: 'email') => string} get
+ * @prop {((get: 'email') => string) & ((get: 'status') => 'free' | 'paid' | 'gift' | 'comped')} get
  * @prop {(related: 'products') => {fetch: (options: {transacting: unknown}) => Promise<null | {models: {id: string}[]}>}} related
  */
 
