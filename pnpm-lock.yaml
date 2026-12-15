@@ -679,8 +679,8 @@ catalogs:
       specifier: 11.6.0
       version: 11.6.0
     lucide-react:
-      specifier: 1.90.0
-      version: 1.90.0
+      specifier: 1.91.0
+      version: 1.91.0
     luxon:
       specifier: 3.7.2
       version: 3.7.2
@@ -1184,7 +1184,7 @@ importers:
         version: 3.10.2
       lucide-react:
         specifier: 'catalog:'
-        version: 1.90.0(@types/react@18.3.32)(react@18.3.1)
+        version: 1.91.0(@types/react@18.3.32)(react@18.3.1)
       luxon:
         specifier: 'catalog:'
         version: 3.7.2
@@ -1826,7 +1826,7 @@ importers:
         version: 1.6.20(@types/react@18.3.32)(react@18.3.1)
       lucide-react:
         specifier: 'catalog:'
-        version: 1.90.0(@types/react@18.3.32)(react@18.3.1)
+        version: 1.91.0(@types/react@18.3.32)(react@18.3.1)
       react-day-picker:
         specifier: 9.14.0
         version: 9.14.0(@types/react@18.3.32)(react@18.3.1)
@@ -12924,8 +12924,8 @@ packages:
     resolution: {integrity: sha512-5J9ysMYUpYIg9RF2vJpy9SinEmSviFSe0GyPpCQ4L5QSkLAgeLXlTAOu2ZwWUU5m+0SBl6gUU1R1ZQB3aKypfA==}
     engines: {bun: '>=1.0.0', deno: '>=1.30.0', node: '>=8.0.0'}
 
-  lucide-react@1.90.0:
-    resolution: {integrity: sha512-XI8n7p0/a/mayznuOyYTGudRESzIJcjJfQkZw7/leue3gAjr7wQYcSNnrI1ZY05avg9c1mbyOm+JobTKmfq5nw==}
+  lucide-react@1.91.0:
+    resolution: {integrity: sha512-v8ouIvdloBZ/EMVvyCNvQ9wipkMRlo0XKEotm8cQdquuZOwfhUdh8WFSdCJpejPrFGC6Pjv2PbFajRVH8oZ7Ug==}
     peerDependencies:
       '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -24597,7 +24597,7 @@ snapshots:
 
   lru.min@1.1.5: {}
 
-  lucide-react@1.90.0(@types/react@18.3.32)(react@18.3.1):
+  lucide-react@1.91.0(@types/react@18.3.32)(react@18.3.1):
     dependencies:
       react: 18.3.1
     optionalDependencies:
