@@ -18,6 +18,7 @@ import {
   formatPercentage,
 } from '@tryghost/shade/utils';
 
+import { Grid, Inline, Stack } from '@tryghost/shade/primitives';
 import { type Post, getPostMetricsToDisplay } from '@tryghost/admin-x-framework';
 import { getPostDestination } from '@/analytics/utils/url-helpers';
 import { getSiteTimezone } from '@tryghost/admin-x-framework/utils/get-site-timezone';
@@ -31,13 +32,22 @@ import {
 } from '@tryghost/admin-x-framework/api/settings';
 import { useAnalyticsData } from '@/shared/analytics/use-analytics-data';
 
-// Import the interface from the hook
 import { type LatestPostWithStats } from '@/analytics/hooks/use-latest-post-stats';
 
-interface LatestPostProps {
+type LatestPostProps = {
+  admin7Design: boolean;
   latestPostStats: LatestPostWithStats | null;
   isLoading: boolean;
-}
+};
+
+type LatestMetric = {
+  label: string;
+  value: string;
+  Icon: typeof LucideIcon.Globe;
+  tab: 'web' | 'growth' | 'newsletter';
+  testId?: string;
+  className?: string;
+};
 
 const getPostStatusText = (latestPostStats: LatestPostWithStats) => {
   if (latestPostStats.email_only) {
@@ -49,7 +59,7 @@ const getPostStatusText = (latestPostStats: LatestPostWithStats) => {
   }
 };
 
-const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) => {
+const LatestPost: React.FC<LatestPostProps> = ({ admin7Design, latestPostStats, isLoading }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isShareOpen, setIsShareOpen] = useState(false);
@@ -73,15 +83,6 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
 
   const siteTimezone = getSiteTimezone(settings);
 
-  // Calculate metrics to show outside of JSX
-  const metricsToShow = latestPostStats
-    ? getPostMetricsToDisplay(latestPostStats as Post, {
-        membersTrackSources,
-      })
-    : null;
-
-  const metricClassName = 'group mr-2 flex flex-col gap-1.5 hover:cursor-pointer';
-
   const hasEmailData = Boolean(latestPostStats?.email);
   const postDestination = getPostDestination({
     postId: latestPostStats?.id,
@@ -97,6 +98,214 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
         ? editorReturnState(`${location.pathname}${location.search}`)
         : undefined,
     });
+
+  const authors = latestPostStats?.authors?.map((author) => author.name).join(', ') || '';
+  const compactButton = admin7Design
+    ? undefined
+    : 'analytics-phone:size-(--control-height) analytics-phone:p-0';
+  const actions = latestPostStats && (
+    <Inline
+      className={
+        admin7Design
+          ? 'mt-auto @max-[245px]/latest:[&_svg]:hidden'
+          : 'mt-6 analytics-phone:col-start-2 analytics-phone:row-span-2 analytics-phone:row-start-1 analytics-phone:mt-0 analytics-phone:flex-row-reverse analytics-phone:[reading-flow:flex-visual]'
+      }
+      gap="sm"
+      wrap={admin7Design}
+    >
+      {!latestPostStats.email_only && (
+        <PostShareModal
+          author={authors}
+          description=""
+          faviconURL={site.icon || ''}
+          featureImageURL={latestPostStats.feature_image || ''}
+          open={isShareOpen}
+          postExcerpt={latestPostStats.excerpt || ''}
+          postTitle={latestPostStats.title}
+          postURL={latestPostStats.url || ''}
+          siteTitle={siteTitle}
+          onClose={() => setIsShareOpen(false)}
+          onOpenChange={setIsShareOpen}
+        >
+          <Button className={compactButton} onClick={() => setIsShareOpen(true)}>
+            <LucideIcon.Share />{' '}
+            <span className={admin7Design ? undefined : 'analytics-phone:sr-only'}>Share post</span>
+          </Button>
+        </PostShareModal>
+      )}
+      <Button
+        aria-label={destinationLabel}
+        className={cn(!admin7Design && latestPostStats.email_only && 'w-full', compactButton)}
+        variant="outline"
+        onClick={openPostDestination}
+      >
+        {shouldGoToEditor ? <LucideIcon.Pen /> : <LucideIcon.ChartNoAxesColumn />}
+        <span className={admin7Design ? undefined : 'hidden md:visible! md:block!'}>
+          {destinationLabel}
+        </span>
+      </Button>
+    </Inline>
+  );
+  const empty = (
+    <EmptyIndicator
+      actions={
+        <Button
+          variant="secondary"
+          onClick={() => {
+            navigate('/editor/post');
+          }}
+        >
+          New post
+        </Button>
+      }
+      className={
+        admin7Design
+          ? 'grow py-6'
+          : 'w-full pb-10 xl:col-span-3 analytics-phone:px-4 analytics-phone:pb-4'
+      }
+      description={`Once it's live, you can track performance here`}
+      title="Publish your first post"
+    >
+      <LucideIcon.FileText strokeWidth={1.5} />
+    </EmptyIndicator>
+  );
+
+  const metrics: LatestMetric[] = [];
+  if (latestPostStats) {
+    const { showWebMetrics, showMemberGrowth, showEmailMetrics } = getPostMetricsToDisplay(
+      latestPostStats as Post,
+      { membersTrackSources },
+    );
+    const { email, count, visitors, member_delta: memberDelta } = latestPostStats;
+    if (showWebMetrics && webAnalytics) {
+      metrics.push({
+        label: 'Visitors',
+        value: formatNumber(visitors),
+        tab: 'web',
+        Icon: LucideIcon.Globe,
+        testId: 'latest-post-visitors',
+      });
+    }
+    if (showMemberGrowth) {
+      metrics.push({
+        label: 'Members',
+        value: memberDelta ? `+${formatNumber(memberDelta)}` : '0',
+        tab: 'growth',
+        Icon: LucideIcon.UserPlus,
+        testId: 'latest-post-members',
+        // The original grid keeps the member count on row two when only email is tracked.
+        className:
+          showEmailMetrics && (!showWebMetrics || !webAnalytics)
+            ? 'col-[1/2] row-[2/3] analytics-phone:order-last analytics-phone:col-auto analytics-phone:row-auto'
+            : undefined,
+      });
+    }
+    if (showEmailMetrics && email) {
+      if (emailTrackOpensEnabled) {
+        metrics.push({
+          label: 'Opens',
+          tab: 'newsletter',
+          Icon: LucideIcon.MailOpen,
+          value: email.email_count
+            ? formatPercentage((email.opened_count || 0) / email.email_count)
+            : '0%',
+        });
+      }
+      if (emailTrackClicksEnabled) {
+        metrics.push({
+          label: 'Clicks',
+          tab: 'newsletter',
+          Icon: LucideIcon.MousePointerClick,
+          value:
+            email.email_count && count?.clicks
+              ? formatPercentage(count.clicks / email.email_count)
+              : '0%',
+        });
+      }
+    }
+  }
+
+  if (admin7Design) {
+    return (
+      <Stack
+        className={cn(
+          '@container/latest min-w-0 rounded-sm bg-muted p-5 @[1080px]/overview:p-6',
+          latestPostStats && !latestPostStats.feature_image && 'self-start',
+        )}
+        data-testid="latest-post"
+        gap="lg"
+      >
+        {isLoading ? (
+          <Stack gap="lg">
+            <Skeleton className="aspect-video h-auto max-h-52 w-full bg-background" />
+            <Skeleton className="h-6 w-3/4 bg-background" />
+            <Skeleton className="h-4 w-1/2 bg-background" />
+          </Stack>
+        ) : latestPostStats ? (
+          <Grid
+            className={cn(
+              'grow',
+              latestPostStats.feature_image && '@[480px]/latest:grid-cols-[40%_minmax(0,1fr)]',
+            )}
+            gap="lg"
+          >
+            {latestPostStats.feature_image && (
+              <img
+                alt=""
+                className="aspect-video max-h-56 w-full rounded-[2px] object-cover @[480px]/latest:h-full"
+                src={latestPostStats.feature_image}
+              />
+            )}
+            <Stack className="min-w-0" gap="lg">
+              <Stack gap="xs">
+                <h2 className="mb-1 text-[11px] leading-4 font-medium tracking-wide text-muted-foreground uppercase">
+                  Latest post
+                </h2>
+                <button
+                  className="cursor-pointer text-left text-[19px] leading-[1.3] font-medium tracking-[-0.025em] text-pretty wrap-anywhere transition-opacity hover:opacity-75 focus-visible:ring-1 focus-visible:ring-focus-ring @[1080px]/overview:text-[20px]"
+                  type="button"
+                  onClick={openPostDestination}
+                >
+                  {latestPostStats.title}
+                </button>
+                <p className="text-base leading-snug text-pretty wrap-anywhere text-foreground/60 italic">
+                  {authors && (
+                    <>
+                      By <span className="text-foreground/85">{authors}</span> &ndash;{' '}
+                    </>
+                  )}
+                  {formatDisplayDate(latestPostStats.published_at, siteTimezone)}
+                </p>
+              </Stack>
+              {metrics.length > 0 && (
+                <Inline className="border-t border-border pt-4" gap="sm" wrap>
+                  {metrics.map(({ label, value, tab, testId }) => (
+                    <button
+                      key={label}
+                      className="group min-w-0 grow cursor-pointer text-left focus-visible:ring-1 focus-visible:ring-focus-ring"
+                      data-testid={testId}
+                      type="button"
+                      onClick={() => navigate(`/posts/analytics/${latestPostStats.id}/${tab}`)}
+                    >
+                      <span className="block text-[12px] leading-4 text-muted-foreground transition-colors group-hover:text-foreground">
+                        {label}
+                      </span>
+                      <span className="mt-1 block text-[18px] leading-tight font-medium tracking-tight tabular-nums">
+                        {value}
+                      </span>
+                    </button>
+                  ))}
+                </Inline>
+              )}
+              {actions}
+            </Stack>
+          </Grid>
+        ) : (
+          empty
+        )}
+      </Stack>
+    );
+  }
 
   return (
     <Card className="group/card" data-testid="latest-post">
@@ -140,7 +349,7 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
             </div>
           </>
         )}
-        {!isLoading && latestPostStats && metricsToShow ? (
+        {!isLoading && latestPostStats ? (
           <>
             <div className="flex flex-col gap-6 px-6 transition-all md:flex-row md:items-start xl:col-span-2 analytics-phone:gap-4 analytics-phone:px-4">
               {latestPostStats.feature_image && (
@@ -165,181 +374,44 @@ const LatestPost: React.FC<LatestPostProps> = ({ latestPostStats, isLoading }) =
                 <div className="mt-1 text-muted-foreground analytics-phone:col-start-1">
                   {latestPostStats.authors && latestPostStats.authors.length > 0 && (
                     <div>
-                      By {latestPostStats.authors.map((author) => author.name).join(', ')} &ndash;{' '}
+                      By {authors} &ndash;{' '}
                       {formatDisplayDate(latestPostStats.published_at, siteTimezone)}
                     </div>
                   )}
                   <div className="mt-0.5">{getPostStatusText(latestPostStats)}</div>
                 </div>
-                <div className="mt-6 flex items-center gap-2 analytics-phone:col-start-2 analytics-phone:row-span-2 analytics-phone:row-start-1 analytics-phone:mt-0 analytics-phone:flex-row-reverse analytics-phone:[reading-flow:flex-visual]">
-                  {!latestPostStats.email_only && (
-                    <PostShareModal
-                      author={
-                        latestPostStats.authors?.map((author) => author.name).join(', ') || ''
-                      }
-                      description=""
-                      faviconURL={site.icon || ''}
-                      featureImageURL={latestPostStats.feature_image || ''}
-                      open={isShareOpen}
-                      postExcerpt={latestPostStats.excerpt || ''}
-                      postTitle={latestPostStats.title}
-                      postURL={latestPostStats.url || ''}
-                      siteTitle={siteTitle}
-                      onClose={() => setIsShareOpen(false)}
-                      onOpenChange={setIsShareOpen}
-                    >
-                      <Button
-                        className="analytics-phone:size-(--control-height) analytics-phone:p-0"
-                        onClick={() => setIsShareOpen(true)}
-                      >
-                        <LucideIcon.Share />{' '}
-                        <span className="analytics-phone:sr-only">Share post</span>
-                      </Button>
-                    </PostShareModal>
-                  )}
-                  <Button
-                    aria-label={destinationLabel}
-                    className={cn(
-                      latestPostStats.email_only && 'w-full',
-                      'analytics-phone:size-(--control-height) analytics-phone:p-0',
-                    )}
-                    variant="outline"
-                    onClick={() => {
-                      openPostDestination();
-                    }}
-                  >
-                    {shouldGoToEditor ? <LucideIcon.Pen /> : <LucideIcon.ChartNoAxesColumn />}
-                    <span className="hidden md:visible! md:block!">{destinationLabel}</span>
-                  </Button>
-                </div>
+                {actions}
               </div>
             </div>
 
             <div className="flex w-full flex-col items-stretch gap-2 px-6 lg:-ml-4 lg:pr-6 lg:pl-0 xl:h-full xl:max-w-none analytics-phone:px-4">
               <div className="grid grid-cols-2 gap-6 lg:border-l lg:pl-10 xl:h-full analytics-phone:gap-4 analytics-phone:has-[>:nth-child(3):last-child]:grid-cols-3">
-                {/* Web metrics - only for published posts */}
-                {metricsToShow.showWebMetrics && webAnalytics && (
+                {metrics.map(({ label, value, tab, Icon, className, testId }) => (
                   <div
-                    className={metricClassName}
-                    data-testid="latest-post-visitors"
-                    onClick={() => {
-                      navigate(`/posts/analytics/${latestPostStats.id}/web`);
-                    }}
-                  >
-                    <div className="flex items-center gap-1.5 font-medium text-muted-foreground transition-all group-hover:text-foreground">
-                      <LucideIcon.Globe size={16} strokeWidth={1.25} />
-                      <span className="hidden md:visible! md:block!">Visitors</span>
-                    </div>
-                    <span className="text-[2.2rem] leading-none font-semibold tracking-tighter">
-                      {formatNumber(latestPostStats.visitors)}
-                    </span>
-                  </div>
-                )}
-
-                {/* Member growth - show if available and member tracking is enabled */}
-                {metricsToShow.showMemberGrowth && (
-                  <div
+                    key={label}
                     className={cn(
-                      metricClassName,
-
-                      // Member metric is moved to the 2nd row in the grid if the post is email only or if web analytics is turned off, otherwise leave as is
-                      metricsToShow.showEmailMetrics &&
-                        (!metricsToShow.showWebMetrics || !webAnalytics) &&
-                        'col-[1/2] row-[2/3] analytics-phone:order-last analytics-phone:col-auto analytics-phone:row-auto',
+                      'group mr-2 flex flex-col gap-1.5 hover:cursor-pointer',
+                      className,
                     )}
-                    data-testid="latest-post-members"
-                    onClick={() => {
-                      navigate(`/posts/analytics/${latestPostStats.id}/growth`);
-                    }}
+                    data-testid={testId}
+                    onClick={() => navigate(`/posts/analytics/${latestPostStats.id}/${tab}`)}
                   >
                     <div className="flex items-center gap-1.5 font-medium text-muted-foreground transition-all group-hover:text-foreground">
-                      <LucideIcon.UserPlus size={16} strokeWidth={1.25} />
-                      <span className="hidden md:visible! md:block!">Members</span>
+                      <Icon size={16} strokeWidth={1.25} />
+                      <span className="hidden whitespace-nowrap md:visible! md:block!">
+                        {label}
+                      </span>
                     </div>
                     <span className="text-[2.2rem] leading-none font-semibold tracking-tighter">
-                      {latestPostStats.member_delta ? (
-                        <>+{formatNumber(latestPostStats.member_delta)}</>
-                      ) : (
-                        0
-                      )}
+                      {value}
                     </span>
                   </div>
-                )}
-
-                {/* Email metrics - show for email posts */}
-                {metricsToShow.showEmailMetrics && latestPostStats.email && (
-                  <>
-                    {emailTrackOpensEnabled && (
-                      <div
-                        className={metricClassName}
-                        onClick={() => {
-                          navigate(`/posts/analytics/${latestPostStats.id}/newsletter`);
-                        }}
-                      >
-                        <div className="flex items-center gap-1.5 font-medium text-muted-foreground transition-all group-hover:text-foreground">
-                          <LucideIcon.MailOpen size={16} strokeWidth={1.25} />
-                          <span className="hidden whitespace-nowrap md:visible! md:block!">
-                            Opens
-                          </span>
-                        </div>
-                        <span className="text-[2.2rem] leading-none font-semibold tracking-tighter">
-                          {latestPostStats.email.email_count
-                            ? formatPercentage(
-                                (latestPostStats.email.opened_count || 0) /
-                                  latestPostStats.email.email_count,
-                              )
-                            : '0%'}
-                        </span>
-                      </div>
-                    )}
-                    {emailTrackClicksEnabled && (
-                      <div
-                        className={metricClassName}
-                        onClick={() => {
-                          navigate(`/posts/analytics/${latestPostStats.id}/newsletter`);
-                        }}
-                      >
-                        <div className="flex items-center gap-1.5 font-medium text-muted-foreground transition-all group-hover:text-foreground">
-                          <LucideIcon.MousePointerClick size={16} strokeWidth={1.25} />
-                          <span className="hidden whitespace-nowrap md:visible! md:block!">
-                            Clicks
-                          </span>
-                        </div>
-                        <span className="text-[2.2rem] leading-none font-semibold tracking-tighter">
-                          {latestPostStats.email.email_count && latestPostStats.count?.clicks
-                            ? formatPercentage(
-                                (latestPostStats.count.clicks || 0) /
-                                  latestPostStats.email.email_count,
-                              )
-                            : '0%'}
-                        </span>
-                      </div>
-                    )}
-                  </>
-                )}
+                ))}
               </div>
             </div>
           </>
         ) : (
-          !isLoading && (
-            <EmptyIndicator
-              actions={
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    navigate('/editor/post');
-                  }}
-                >
-                  New post
-                </Button>
-              }
-              className="w-full pb-10 xl:col-span-3 analytics-phone:px-4 analytics-phone:pb-4"
-              description={`Once it's live, you can track performance here`}
-              title="Publish your first post"
-            >
-              <LucideIcon.FileText strokeWidth={1.5} />
-            </EmptyIndicator>
-          )
+          !isLoading && empty
         )}
       </CardContent>
     </Card>

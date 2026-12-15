@@ -9,6 +9,10 @@ import {
   CardTitle,
   EmptyCard,
   EmptyIndicator,
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
 } from '@tryghost/shade/components';
 import {
   GhAreaChart,
@@ -17,7 +21,8 @@ import {
   KpiCardHeaderLabel,
   KpiCardHeaderValue,
 } from '@tryghost/shade/patterns';
-import { LucideIcon, formatNumber } from '@tryghost/shade/utils';
+import { Grid, Inline, Stack } from '@tryghost/shade/primitives';
+import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import { STATS_RANGES } from '@/shared/analytics/constants';
 import { getPeriodText, centsToDollars } from '@/shared/analytics/chart-helpers';
 import {
@@ -32,25 +37,23 @@ import { useNavigate } from '@tryghost/admin-x-framework';
 import { navigateTo } from '@/utils/navigation';
 
 interface OverviewKPICardProps {
-  linkto: string;
+  admin7Design: boolean;
   title: string;
   iconName?: keyof typeof LucideIcon;
   description: string;
   diffDirection?: 'up' | 'down' | 'same' | 'empty';
   diffValue?: string;
-  color?: string;
   formattedValue: string;
   trendingFromValue?: string;
   children?: React.ReactNode;
-  onClick?: () => void;
+  onClick: () => void;
 }
 
 const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
-  // linkto,
+  admin7Design,
   title,
   iconName,
   description,
-  color,
   diffDirection,
   diffValue,
   formattedValue,
@@ -58,7 +61,6 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
   children,
   onClick,
 }) => {
-  // const navigate = useNavigate();
   const { range } = useAnalytics();
   const IconComponent = iconName && (LucideIcon[iconName] as LucideIcon.LucideIcon);
 
@@ -103,6 +105,58 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
     );
   }, [diffDirection, diffValue, trendingFromValue, formattedValue, range]);
 
+  if (admin7Design) {
+    return (
+      <Stack className="group min-w-0" data-testid={title} gap="md">
+        <Stack className="grow border-b pb-3" gap="xs">
+          <Inline gap="xs" justify="between">
+            <span className="column-label text-sm">{title}</span>
+            <Button
+              aria-label={`View more — ${title}`}
+              className="-my-1.5 px-0 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+              size="sm"
+              variant="link"
+              onClick={onClick}
+            >
+              View more →
+            </Button>
+          </Inline>
+          <Inline align="baseline" gap="sm" wrap>
+            <span
+              className="stat-value font-sans text-[clamp(28px,2vw,36px)]! tracking-[-0.015em]! wrap-anywhere slashed-zero"
+              data-testid="kpi-card-header-value"
+            >
+              {formattedValue}
+            </span>
+            {diffTooltip && (
+              <TooltipProvider delayDuration={0}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      className={cn(
+                        'cursor-default text-sm font-medium tabular-nums focus-visible:ring-1 focus-visible:ring-focus-ring',
+                        diffDirection === 'up' && 'text-state-success',
+                        diffDirection === 'down' && 'text-state-danger',
+                        diffDirection === 'same' && 'text-muted-foreground',
+                      )}
+                      data-testid="kpi-card-header-diff"
+                      tabIndex={0}
+                    >
+                      {diffDirection === 'up' && '+'}
+                      {diffValue}
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent className="max-w-60">{diffTooltip}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+          </Inline>
+        </Stack>
+        {children}
+      </Stack>
+    );
+  }
+
   return (
     <Card className="group" data-testid={title}>
       <CardHeader className="hidden">
@@ -111,13 +165,7 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
       </CardHeader>
       <KpiCardHeader className="relative flex grow flex-row items-start justify-between gap-5 border-none pb-2 xl:pb-4 analytics-phone:px-4 analytics-phone:pt-4">
         <div className="flex grow flex-col gap-1.5 border-none pb-0">
-          <KpiCardHeaderLabel className={onClick && 'transition-all group-hover:text-foreground'}>
-            {color && (
-              <span
-                className="inline-block size-2 rounded-full opacity-50"
-                style={{ backgroundColor: color }}
-              ></span>
-            )}
+          <KpiCardHeaderLabel className="transition-all group-hover:text-foreground">
             {IconComponent && <IconComponent size={16} strokeWidth={1.5} />}
             {title}
           </KpiCardHeaderLabel>
@@ -128,16 +176,14 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
             value={formattedValue}
           />
         </div>
-        {onClick && (
-          <Button
-            className="absolute right-6 translate-x-10 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
-            size="sm"
-            variant="subtle"
-            onClick={onClick}
-          >
-            View more →
-          </Button>
-        )}
+        <Button
+          className="absolute right-6 translate-x-10 opacity-0 transition-all duration-200 group-hover:translate-x-0 group-hover:opacity-100 focus-visible:translate-x-0 focus-visible:opacity-100 analytics-phone:right-4 analytics-phone:translate-x-0"
+          size="sm"
+          variant="subtle"
+          onClick={onClick}
+        >
+          View more →
+        </Button>
       </KpiCardHeader>
       <CardContent className="analytics-phone:px-4 analytics-phone:pb-4">{children}</CardContent>
     </Card>
@@ -145,6 +191,7 @@ const OverviewKPICard: React.FC<OverviewKPICardProps> = ({
 };
 
 interface OverviewKPIsProps {
+  admin7Design: boolean;
   kpiValues: { visits: string };
   visitorsChartData: GhAreaChartDataItem[];
   visitorsChartRange: number;
@@ -163,6 +210,7 @@ interface OverviewKPIsProps {
 }
 
 const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
+  admin7Design,
   kpiValues,
   visitorsChartData,
   visitorsChartRange,
@@ -181,9 +229,18 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
   const { config } = useAnalyticsData();
   const isWebAnalyticsLimited = hostLimits?.limitAnalytics?.disabled === true;
 
-  const areaChartClassName = '-mb-3 h-[10vw] max-h-[200px] min-h-[100px] hover:cursor-pointer!';
+  const areaChartClassName = admin7Design
+    ? 'aspect-auto h-[clamp(116px,9vw,164px)]'
+    : '-mb-3 h-[10vw] max-h-[200px] min-h-[100px] hover:cursor-pointer!';
 
   if (isLoading) {
+    if (admin7Design) {
+      return (
+        <Inline className="h-[clamp(200px,15vw,260px)]" justify="center">
+          <BarChartLoadingIndicator />
+        </Inline>
+      );
+    }
     return (
       <EmptyCard className="flex h-[calc(10vw+116px)] max-h-[416px] min-h-20 items-center justify-center hover:cursor-pointer!">
         <BarChartLoadingIndicator />
@@ -205,17 +262,19 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
   } else if (cardCount === 1) {
     cols = 'lg:grid-cols-1';
   }
-  const containerClass = `flex flex-col lg:grid ${cols} gap-6 analytics-phone:gap-4`;
+  const containerClass = admin7Design
+    ? '@[720px]/overview:grid-flow-col @[720px]/overview:auto-cols-fr @[720px]/overview:grid-cols-none'
+    : `flex flex-col lg:grid ${cols} analytics-phone:gap-4`;
 
   return (
-    <div className={containerClass}>
+    <Grid className={containerClass} gap={admin7Design ? '2xl' : 'xl'}>
       {showWebAnalytics && !showUpgradeCTA && (
         <OverviewKPICard
+          admin7Design={admin7Design}
           description="Number of individual people who visited your website"
           diffDirection="empty"
           formattedValue={kpiValues.visits}
           iconName="Globe"
-          linkto="/analytics/web/"
           title="Unique visitors"
           onClick={() => {
             navigate('/analytics/web/');
@@ -223,11 +282,11 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
         >
           <GhAreaChart
             className={areaChartClassName}
-            color="var(--chart-blue)"
+            color={admin7Design ? 'var(--chart-green)' : 'var(--chart-blue)'}
             data={visitorsChartData}
             id="visitors"
             range={visitorsChartRange}
-            showHorizontalLines={true}
+            showHorizontalLines={!admin7Design}
             showYAxisValues={false}
             syncId="overview-charts"
             yAxisRange={visitorsYRange}
@@ -236,7 +295,7 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
       )}
 
       {showUpgradeCTA && (
-        <Card>
+        <Card variant={admin7Design ? 'plain' : 'outline'}>
           <CardHeader className="hidden">
             <CardTitle>Unlock web analytics</CardTitle>
             <CardDescription>
@@ -244,7 +303,12 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
               analytics.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex h-full items-center justify-center p-6 analytics-phone:p-4">
+          <CardContent
+            className={cn(
+              'flex h-full items-center justify-center p-6 analytics-phone:p-4',
+              admin7Design && 'border-0 p-0',
+            )}
+          >
             <EmptyIndicator
               actions={
                 <Button variant="outline" onClick={() => navigateTo(upgradeRoute(config))}>
@@ -263,12 +327,12 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
 
       {showMembers && (
         <OverviewKPICard
+          admin7Design={admin7Design}
           description="How number of members of your publication changed over time"
           diffDirection={growthTotals.directions.total}
           diffValue={growthTotals.percentChanges.total}
           formattedValue={formatNumber(growthTotals.totalMembers)}
           iconName="User"
-          linkto="/analytics/growth/"
           title="Members"
           trendingFromValue={`${formatNumber(membersChartData[0]?.value ?? 0)}`}
           onClick={() => {
@@ -281,7 +345,7 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
             data={membersChartData}
             id="members"
             range={growthChartRange}
-            showHorizontalLines={true}
+            showHorizontalLines={!admin7Design}
             showYAxisValues={false}
             syncId="overview-charts"
           />
@@ -290,12 +354,12 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
 
       {showMRR && (
         <OverviewKPICard
+          admin7Design={admin7Design}
           description="Monthly recurring revenue changes over time"
           diffDirection={growthTotals.directions.mrr}
           diffValue={growthTotals.percentChanges.mrr}
           formattedValue={`${currencySymbol}${formatNumber(centsToDollars(growthTotals.mrr))}`}
           iconName="Coins"
-          linkto="/analytics/growth/"
           title="MRR"
           trendingFromValue={`${currencySymbol}${formatNumber(mrrChartData[0]?.value ?? 0)}`}
           onClick={() => {
@@ -304,17 +368,17 @@ const OverviewKPIs: React.FC<OverviewKPIsProps> = ({
         >
           <GhAreaChart
             className={areaChartClassName}
-            color="var(--chart-teal)"
+            color={admin7Design ? 'var(--chart-purple)' : 'var(--chart-teal)'}
             data={mrrChartData}
             id="mrr"
             range={growthChartRange}
-            showHorizontalLines={true}
+            showHorizontalLines={!admin7Design}
             showYAxisValues={false}
             syncId="overview-charts"
           />
         </OverviewKPICard>
       )}
-    </div>
+    </Grid>
   );
 };
 

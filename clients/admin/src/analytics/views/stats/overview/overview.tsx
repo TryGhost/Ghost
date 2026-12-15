@@ -5,9 +5,12 @@ import StatsHeader from '@/analytics/views/stats/layout/stats-header';
 import StatsLayout from '@/analytics/views/stats/layout/stats-layout';
 import StatsView from '@/analytics/views/stats/layout/stats-view';
 import TopPosts from './components/top-posts';
+import { OverviewHelp } from './components/overview-help';
+import { analyticsGuide, distributionGuide } from './components/overview-guides';
+import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { ALL_AUDIENCES } from '@/shared/analytics/constants';
 import { type GhAreaChartDataItem } from '@tryghost/shade/patterns';
-import { H3 } from '@tryghost/shade/primitives';
+import { Grid, H3, Stack } from '@tryghost/shade/primitives';
 import { LucideIcon, cn, formatNumber } from '@tryghost/shade/utils';
 import {
   centsToDollars,
@@ -79,6 +82,7 @@ type GrowthChartDataItem = {
 };
 
 const Overview: React.FC = () => {
+  const admin7Design = useFeatureFlag('admin7Design');
   const paidMembersEnabled = usePaidMembersEnabled();
   const { range } = useAnalytics();
   const { statsConfig, isLoading: isConfigLoading } = useAnalyticsData();
@@ -237,64 +241,88 @@ const Overview: React.FC = () => {
     };
   }, [visitorsData]);
 
-  const isPageLoading = isConfigLoading;
+  const kpis = (
+    <OverviewKPIs
+      admin7Design={admin7Design}
+      currencySymbol={currencySymbol}
+      growthChartRange={growthChartRange}
+      growthTotals={growthTotals}
+      isLoading={isVisitorsLoading || isGrowthStatsLoading}
+      kpiValues={kpiValues}
+      membersChartData={membersChartData}
+      mrrChartData={mrrChartData}
+      visitorsChartData={visitorsChartData}
+      visitorsChartRange={visitorsChartRange}
+      visitorsYRange={visitorsYRange}
+    />
+  );
+  const latestPost = (
+    <LatestPost
+      admin7Design={admin7Design}
+      isLoading={isLatestPostLoading}
+      latestPostStats={latestPostStats}
+    />
+  );
+  const topPosts = (
+    <TopPosts
+      admin7Design={admin7Design}
+      isLoading={isTopPostsLoading}
+      topPostsData={topPostsData}
+    />
+  );
 
   return (
     <StatsLayout>
       <StatsHeader excludeRanges={['today']} />
-      <StatsView isLoading={isPageLoading} loadingComponent={<></>}>
-        <OverviewKPIs
-          currencySymbol={currencySymbol}
-          growthChartRange={growthChartRange}
-          growthTotals={growthTotals}
-          isLoading={isVisitorsLoading || isGrowthStatsLoading}
-          kpiValues={kpiValues}
-          membersChartData={membersChartData}
-          mrrChartData={mrrChartData}
-          visitorsChartData={visitorsChartData}
-          visitorsChartRange={visitorsChartRange}
-          visitorsYRange={visitorsYRange}
-        />
-        <LatestPost isLoading={isLatestPostLoading} latestPostStats={latestPostStats} />
-        <TopPosts isLoading={isTopPostsLoading} topPostsData={topPostsData} />
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 analytics-phone:gap-4">
-          <H3 className="mt-4 -mb-4 lg:col-span-2 analytics-phone:-mb-1">Grow your audience</H3>
-          <HelpCard
-            description="Find out how to review the performance of your content and get the most out of post analytics in Ghost."
-            title="Understanding analytics in Ghost"
-            url="https://ghost.org/help/native-analytics"
-          >
-            <div
-              className={cn(
-                'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100 analytics-phone:size-16 analytics-phone:min-w-16',
-                'bg-blue-500/20',
-              )}
-            >
-              <LucideIcon.ChartColumnIncreasing
-                className="text-blue-600"
-                size={20}
-                strokeWidth={1.5}
-              />
-            </div>
-          </HelpCard>
-          <HelpCard
-            description="Use these content distribution tactics to get more people to discover your work and increase engagement."
-            title="How to get your content seen online"
-            url="https://ghost.org/resources/content-distribution/"
-          >
-            <div
-              className={cn(
-                'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100 analytics-phone:size-16 analytics-phone:min-w-16',
-                'bg-yellow-500/20',
-              )}
-            >
-              <LucideIcon.Globe className="text-yellow-600" size={20} strokeWidth={1.5} />
-            </div>
-          </HelpCard>
-        </div>
+      <StatsView isLoading={isConfigLoading} loadingComponent={<></>}>
+        {admin7Design ? (
+          <Stack className="@container/overview gap-[clamp(40px,3.8vw,64px)] pt-[clamp(12px,1.8vw,32px)]">
+            {kpis}
+            <Grid className="@[840px]/overview:grid-cols-3" gap="2xl">
+              {latestPost}
+              <div className="min-w-0 @[840px]/overview:col-span-2">{topPosts}</div>
+            </Grid>
+            <OverviewHelp />
+          </Stack>
+        ) : (
+          <>
+            {kpis}
+            {latestPost}
+            {topPosts}
+            <LegacyOverviewHelp />
+          </>
+        )}
       </StatsView>
     </StatsLayout>
   );
 };
+
+function LegacyOverviewHelp() {
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 analytics-phone:gap-4">
+      <H3 className="mt-4 -mb-4 lg:col-span-2 analytics-phone:-mb-1">Grow your audience</H3>
+      <HelpCard {...analyticsGuide}>
+        <div
+          className={cn(
+            'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100 analytics-phone:size-16 analytics-phone:min-w-16',
+            'bg-blue-500/20',
+          )}
+        >
+          <LucideIcon.ChartColumnIncreasing className="text-blue-600" size={20} strokeWidth={1.5} />
+        </div>
+      </HelpCard>
+      <HelpCard {...distributionGuide}>
+        <div
+          className={cn(
+            'flex h-18 w-[100px] min-w-[100px] items-center justify-center rounded-md p-4 opacity-80 transition-all group-hover/card:opacity-100 analytics-phone:size-16 analytics-phone:min-w-16',
+            'bg-yellow-500/20',
+          )}
+        >
+          <LucideIcon.Globe className="text-yellow-600" size={20} strokeWidth={1.5} />
+        </div>
+      </HelpCard>
+    </div>
+  );
+}
 
 export default Overview;

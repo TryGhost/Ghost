@@ -88,7 +88,7 @@ function seedAnalyticsWorld() {
 }
 
 function seedTopPostsViews() {
-  fakeAdminStats.topPostViews([
+  return fakeAdminStats.topPostViews([
     {
       post_id: LATEST_POST_ID,
       title: 'A Popular Post',
@@ -96,6 +96,8 @@ function seedTopPostsViews() {
       authors: 'Ann Author',
       views: 240,
       free_members: 12,
+      sent_count: 1000,
+      opened_count: 400,
     },
   ]);
 }
@@ -212,6 +214,15 @@ describe('Analytics overview', () => {
       await expect(
         analyticsScreen.topPostsCard().getByRole('button', { name: /^A Popular Post/ }),
       ).toHaveCount(1);
+      for (const [name, tab] of [
+        ['Web traffic', 'web'],
+        ['Newsletter performance', 'newsletter'],
+        ['New members', 'growth'],
+      ]) {
+        await expect
+          .element(analyticsScreen.topPostsCard().getByRole('link', { name }))
+          .toHaveAttribute('href', `#/posts/analytics/${LATEST_POST_ID}/${tab}`);
+      }
 
       // The header's active-visitors probe (Tinybird) resolved.
       if (!admin7Design) {
@@ -220,21 +231,55 @@ describe('Analytics overview', () => {
     },
   );
 
-  it('re-queries Tinybird when the date range changes', async () => {
-    const { kpisApi } = seedAnalyticsWorld();
-    seedTopPostsViews();
-    await renderAdminApp('/analytics', { boot: webAnalyticsBootOverrides() });
+  it.each([false, true])(
+    'updates visitors and top posts for the selected period with admin7Design %s',
+    async (admin7Design) => {
+      const { kpisApi } = seedAnalyticsWorld();
+      const topPostsApi = seedTopPostsViews();
+      await renderAdminApp('/analytics', {
+        labs: { admin7Design },
+        boot: webAnalyticsBootOverrides(),
+      });
 
-    await expect.element(analyticsScreen.uniqueVisitorsValue()).toMatchTextContent('250');
-    const initialDateFrom = kpisApi.lastRequest?.params.get('date_from');
-    expect(initialDateFrom).toBeTruthy();
-    expect(kpisApi.lastRequest?.params.get('site_uuid')).toBe(TINYBIRD_SITE_UUID);
+      await expect.element(analyticsScreen.uniqueVisitorsValue()).toMatchTextContent('250');
+      const initialDateFrom = kpisApi.lastRequest?.params.get('date_from');
+      expect(initialDateFrom).toBeTruthy();
+      expect(kpisApi.lastRequest?.params.get('site_uuid')).toBe(TINYBIRD_SITE_UUID);
 
-    await analyticsScreen.dateRangeSelect().click();
-    await analyticsScreen.rangeOption('Last 7 days').click();
+      await analyticsScreen.dateRangeSelect().click();
+      await analyticsScreen.rangeOption('Last 7 days').click();
 
-    await expect.element(analyticsScreen.dateRangeSelect()).toMatchTextContent('Last 7 days');
-    await expect.poll(() => kpisApi.lastRequest?.params.get('date_from')).not.toBe(initialDateFrom);
+      await expect.element(analyticsScreen.dateRangeSelect()).toMatchTextContent('Last 7 days');
+      await expect
+        .poll(() => kpisApi.lastRequest?.params.get('date_from'))
+        .not.toBe(initialDateFrom);
+      const newDateFrom = kpisApi.lastRequest?.params.get('date_from');
+      expect(newDateFrom).toBeTruthy();
+      await expect
+        .poll(() => {
+          const request = topPostsApi.lastRequest;
+          return request && new URL(request.url).searchParams.get('date_from');
+        })
+        .toBe(newDateFrom);
+    },
+  );
+
+  it('keeps both guides available on the empty Admin 7 overview', async () => {
+    seedEmptyAnalyticsWorld();
+    await renderAdminApp('/analytics', {
+      labs: { admin7Design: true },
+      boot: webAnalyticsBootOverrides(),
+    });
+
+    await expect
+      .element(analyticsScreen.latestPost().getByRole('button', { name: 'New post' }))
+      .toBeVisible();
+    await expect
+      .element(page.getByRole('link', { name: /Understanding analytics in Ghost/ }))
+      .toHaveAttribute('href', 'https://ghost.org/help/native-analytics');
+    await expect
+      .element(page.getByRole('link', { name: /How to get your content seen online/ }))
+      .toHaveAttribute('href', 'https://ghost.org/resources/content-distribution/');
   });
 
   it('renders the latest and top posts with zeroed stats when nothing is recorded', async () => {
@@ -274,48 +319,58 @@ describe('Analytics overview', () => {
     await expect.element(membersStatistics).toMatchTextContent('0');
   });
 
-  it('opens the latest post in the editor with a way back to the overview', async () => {
-    const latest = post({
-      id: LATEST_POST_ID,
-      title: 'Attack of the Clones',
-      status: 'published',
-      published_at: `${daysAgo(3)}T10:00:00.000Z`,
-      url: 'https://example.com/attack-of-the-clones/',
-    });
-    fakeAdminStats.memberCount();
-    fakeAdminStats.mrr();
-    fakeAdminStats.subscriptions();
-    fakeAdminStats.topPostViews();
-    fakePosts([latest]);
-    fakeAdminStats.post(LATEST_POST_ID);
-    fakeSnippets([]);
-    fakeNewsletters([]);
-    fakeAdminEndpoint('GET', new RegExp(`^/posts/${LATEST_POST_ID}/\\?`), { posts: [latest] });
-    // Without web analytics or member source tracking, the latest post opens the editor.
-    await renderAdminApp('/analytics', {
-      boot: {
-        browseSettings: {
-          response: settingsResponse({ settings: { members_track_sources: false } }),
+  it.each([false, true])(
+    'opens the latest post in the editor with a way back to the overview with admin7Design %s',
+    async (admin7Design) => {
+      const latest = post({
+        id: LATEST_POST_ID,
+        title: 'Attack of the Clones',
+        status: 'published',
+        published_at: `${daysAgo(3)}T10:00:00.000Z`,
+        url: 'https://example.com/attack-of-the-clones/',
+      });
+      fakeAdminStats.memberCount();
+      fakeAdminStats.mrr();
+      fakeAdminStats.subscriptions();
+      fakeAdminStats.topPostViews();
+      fakePosts([latest]);
+      fakeAdminStats.post(LATEST_POST_ID);
+      fakeSnippets([]);
+      fakeNewsletters([]);
+      fakeAdminEndpoint('GET', new RegExp(`^/posts/${LATEST_POST_ID}/\\?`), { posts: [latest] });
+      // Without web analytics or member source tracking, the latest post opens the editor.
+      await renderAdminApp('/analytics', {
+        labs: { admin7Design },
+        boot: {
+          browseSettings: {
+            response: settingsResponse({ settings: { members_track_sources: false } }),
+          },
         },
-      },
-    });
+      });
 
-    await analyticsScreen.latestPost().getByText('Attack of the Clones').click();
+      await analyticsScreen.latestPost().getByText('Attack of the Clones').click();
 
-    await expect.poll(currentRoute).toBe(`/editor/post/${LATEST_POST_ID}`);
-    await expect.element(editorScreen.analyticsBackLink()).toHaveAttribute('href', '#/analytics');
-  });
+      await expect.poll(currentRoute).toBe(`/editor/post/${LATEST_POST_ID}`);
+      await expect.element(editorScreen.analyticsBackLink()).toHaveAttribute('href', '#/analytics');
+    },
+  );
 
-  it('navigates to the web traffic view from the visitors KPI', async () => {
-    seedEmptyAnalyticsWorld();
-    seedEmptyWebTraffic();
-    await renderAdminApp('/analytics', { boot: webAnalyticsBootOverrides() });
+  it.each([false, true])(
+    'navigates to web traffic from the visitors KPI with admin7Design %s',
+    async (admin7Design) => {
+      seedEmptyAnalyticsWorld();
+      seedEmptyWebTraffic();
+      await renderAdminApp('/analytics', {
+        labs: { admin7Design },
+        boot: webAnalyticsBootOverrides(),
+      });
 
-    await analyticsScreen.uniqueVisitorsViewMoreButton().click();
+      await analyticsScreen.uniqueVisitorsViewMoreButton().click();
 
-    await expect.poll(currentRoute).toMatch(/^\/analytics\/web\/?$/);
-    await expect.element(analyticsScreen.uniqueVisitorsTab()).toBeVisible();
-  });
+      await expect.poll(currentRoute).toMatch(/^\/analytics\/web\/?$/);
+      await expect.element(analyticsScreen.uniqueVisitorsTab()).toBeVisible();
+    },
+  );
 
   it('navigates to the growth view from the members KPI', async () => {
     seedEmptyAnalyticsWorld();

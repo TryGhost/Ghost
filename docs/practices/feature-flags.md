@@ -245,6 +245,12 @@ The Admin 7 lists scale with viewport width from 1120px to 2560px. Members,
 Tags and desktop Automations rows grow from 56px to 72px. Posts and Pages
 use the same scale for row height, title size and image proportions.
 
+With `admin7Design` on, the site Analytics overview shows borderless charts,
+a latest post beside the top posts for the selected period, and two illustrated
+guides. On narrow screens the sections stack. The date range changes the
+ranking, while the latest post always shows the most recent publication.
+Individual post analytics keep their existing layout.
+
 With `admin7Design` on, Automations shows descriptions inline when space
 allows. Hovering the name or description or focusing the link reveals the
 full description. Run statistics and status share equal column widths on
