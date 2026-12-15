@@ -128,12 +128,16 @@ export async function fetchAutomationPerformanceStats(
       count: row.in_progress_run_count + row.completed_run_count + row.exited_early_run_count,
     });
     const [firstRow, ...otherRows] = parsed.data;
+    const entries = [
+      toEntry(firstRow),
+      ...otherRows.map(toEntry),
+    ] satisfies EntryStatsData['entries'];
     const stats: AutomationPerformanceStats = {
       total_run_count: 0,
       in_progress_run_count: 0,
       completed_run_count: 0,
       exited_early_run_count: 0,
-      entries: [toEntry(firstRow), ...otherRows.map(toEntry)],
+      entries,
     };
     for (const row of parsed.data) {
       stats.in_progress_run_count += row.in_progress_run_count;
@@ -147,7 +151,7 @@ export async function fetchAutomationPerformanceStats(
       logging.error('Automation entry total exceeds the supported integer range');
       return null;
     }
-    stats.entries.sort((a, b) => a.date.localeCompare(b.date));
+    entries.sort((a, b) => a.date.localeCompare(b.date));
     return stats;
   } catch (error) {
     logging.error('Error fetching Tinybird automation performance stats:', error);

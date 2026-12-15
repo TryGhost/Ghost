@@ -1,5 +1,6 @@
 import errors from '@tryghost/errors';
 import moment from 'moment-timezone';
+import type { NonEmptyTuple } from 'type-fest';
 import { z } from 'zod';
 
 export type EntryStatsWindow = {
@@ -9,11 +10,9 @@ export type EntryStatsWindow = {
   timezone: string;
 };
 
-type EntryStatsEntry = { date: string; count: number };
-
 export type EntryStatsData = {
   total_run_count: number;
-  entries: [EntryStatsEntry, ...EntryStatsEntry[]];
+  entries: NonEmptyTuple<{ date: string; count: number }>;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
