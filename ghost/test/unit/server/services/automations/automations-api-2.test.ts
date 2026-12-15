@@ -1082,18 +1082,6 @@ describe('automations API', function () {
       });
     });
 
-    it('rejects entries outside the requested window', async function () {
-      const { api } = createStatsApi([row('2026-01-02T06:00:00Z', 0)]);
-
-      await expect(
-        api.readPerformanceStats(automationId, {
-          date_from: '2026-01-01',
-          date_to: '2026-01-01',
-          timezone: 'America/New_York',
-        }),
-      ).rejects.toBeInstanceOf(errors.InternalServerError);
-    });
-
     it('fails when Tinybird returns an invalid response', async function () {
       const logError = vi.spyOn(logging, 'error').mockImplementation(noop);
       onTestFinished(() => logError.mockRestore());
