@@ -57,7 +57,8 @@ Content API's, so a field both return is written once:
 | Posts       | Omits a member's `access` and `comments`, and adds the source formats, status and email settings |
 
 Emails and generated slugs are returned only by the Admin API. The Admin API
-and the Members API return the same site record.
+and the Members API return the same site record; only the Admin API's sets its
+optional `auth`, which says how staff sign in.
 
 ### Posts and pages
 

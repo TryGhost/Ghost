@@ -2,7 +2,7 @@ import { createContext, lazy, Suspense, useContext, useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from '@tryghost/admin-x-framework';
 import { isAuthPath } from '@tryghost/admin-x-framework/helpers';
 import { toast } from 'sonner';
-import { useSetupStatus } from './client/auth-client';
+import { useSetupStatus, useSiteAuth } from './client/auth-client';
 import { rememberSigninRedirect } from './signin-redirect';
 
 const screens = {
@@ -39,10 +39,15 @@ function SignedInRedirect({ screen }: { screen: AuthScreen }) {
 
 export function AuthRoute({ screen }: { screen: AuthScreen }) {
   const signedOut = useContext(SignedOutContext);
+  // `/site/` picks the client, so no screen starts a call on the wrong one
+  const { isPending } = useSiteAuth();
   const Screen = screens[screen];
 
   if (!signedOut && screen !== 'signout') {
     return <SignedInRedirect screen={screen} />;
+  }
+  if (isPending) {
+    return null;
   }
   return (
     <Suspense fallback={null}>

@@ -55,7 +55,9 @@ export default function Signin() {
       } else if (data) {
         reloadAdmin(takeSigninRedirect());
       } else {
-        setInvalid({ password: error.code === 'INVALID_PASSWORD' });
+        // The Better Auth client can't say which field is wrong, so both are marked
+        const both = error.code === 'INVALID_EMAIL_OR_PASSWORD';
+        setInvalid({ email: both, password: both || error.code === 'INVALID_PASSWORD' });
         setFlowError(error.message ?? '');
         setResetRequired(error.code === 'PASSWORD_RESET_REQUIRED');
         setSubmitState('failed');

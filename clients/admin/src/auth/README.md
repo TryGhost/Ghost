@@ -30,8 +30,16 @@ and nothing else. The contract follows the BetterAuth client:
 
 `client/ghost-auth-client.ts` implements it over Ghost's session and
 authentication endpoints (through the framework hooks, which never retry these
-single-use writes). Replacing the implementation means exporting a different
-`useAuthClient` from `client/auth-client.ts`. Two server behaviours the screens
+single-use writes). `client/better-auth-client.ts` implements sign in, the
+emailed code and sign out over Better Auth's native routes under `/auth/`, and
+hands reset, invitations and setup to the Ghost client. Better Auth's client
+loads on first use, so a site on the Ghost client downloads nothing more.
+
+`useAuthClient` picks one from `auth.client` on the Admin API's `/site/`, which
+the server sets to `better-auth` under `auth:engine: better-auth`. Anything
+else, including a server too old to send `auth`, keeps the Ghost client. Auth
+screens wait for `/site/` before rendering, so no call starts on the wrong
+client. Two server behaviours the screens
 rely on and a replacement must keep: the first verification code is emailed
 during sign in (`sendOtp` is called only from Resend), and a password reset may
 or may not sign the user in (the screen reloads either way, landing on the admin
