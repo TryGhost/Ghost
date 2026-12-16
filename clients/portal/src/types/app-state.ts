@@ -14,7 +14,7 @@ export type AppState = {
   customFields: MemberCustomField[];
   offers: Offer[] | undefined;
   /** Any string the preview URL names; the context's `page` is always a known page. */
-  page: string | undefined;
+  page: string | null | undefined;
   pageQuery?: string | undefined;
   pageData?: PageData | null | undefined;
   lastPage: PageName | null | undefined;

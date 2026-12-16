@@ -1,10 +1,17 @@
 import App from '../src/app';
 import setupGhostApi from '../src/utils/api';
-import { appRender, within } from './utils/test-utils';
+import { appRender, fireEvent } from './utils/test-utils';
+import { withinFrame } from './utils/frame';
+import { stubLocation } from './utils/location';
 import { getPriceData, getProductData, getSiteData } from '../src/utils/fixtures-generator';
 import { site as FixtureSite, member as FixtureMember } from './utils/test-fixtures';
 import i18n from '../src/utils/i18n';
 import { vi } from 'vitest';
+import type { ListedCustomField } from '../src/utils/custom-fields';
+import type { Member } from '../src/types/member';
+import type { Site } from '../src/types/site';
+import type { GiftRedemption } from '../src/utils/api';
+import type { OpenGift } from '../src/components/pages/gift-manage-page';
 
 vi.mock('../src/utils/i18n', () => ({
   default: {
@@ -15,27 +22,54 @@ vi.mock('../src/utils/i18n', () => ({
   t: vi.fn((str) => str),
 }));
 
-const createDeferred = () => {
-  let resolve;
-  const promise = new Promise((res) => {
+type GiftLinkData = Awaited<ReturnType<App['fetchGiftRedemptionData']>>;
+
+const createDeferred = <T = GiftLinkData,>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((res, rej) => {
     resolve = res;
+    reject = rej;
   });
 
   return {
     promise,
     resolve,
+    reject,
   };
+};
+
+const managedGift: OpenGift = {
+  id: 'gift-id',
+  state: 'scheduled',
+  status: 'purchased',
+  tier_name: 'Bronze',
+  cadence: 'month',
+  duration: 3,
+  buyer_name: null,
+  recipient_name: null,
+  recipient_email: 'recipient@example.com',
+  delivery_date: '2026-12-20',
+  today: '2026-12-16',
+  max_delivery_date: '2027-12-16',
+  sent_at: null,
+  link: null,
+  expires_at: null,
+};
+
+const createPortalLink = (portal: string) => {
+  const link = document.createElement('a');
+  link.setAttribute('data-portal', portal);
+  return link;
 };
 
 describe('App', function () {
   beforeEach(function () {
     // Stub window.location with a URL object so we have an expected origin
-    const location = new URL('http://example.com');
-    delete window.location;
-    window.location = location;
+    stubLocation(new URL('http://example.com'));
   });
 
-  function setupApi({ site = {}, member = {} } = {}) {
+  function setupApi({ site = {}, member = {} }: { site?: Site; member?: Partial<Member> } = {}) {
     const defaultSite = FixtureSite.singleTier.basic;
     const defaultMember = FixtureMember.free;
 
@@ -55,6 +89,7 @@ describe('App', function () {
       return Promise.resolve({
         site: siteFixtures,
         member: memberFixtures,
+        offers: [],
       });
     });
 
@@ -68,7 +103,7 @@ describe('App', function () {
     const ghostApi = setupApi({ site: FixtureSite.singleTier.basic });
     ghostApi.member.customFields = vi.fn(() => Promise.resolve([]));
 
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
     await utils.findByTitle(/portal-popup/i);
 
     expect(ghostApi.member.customFields).toHaveBeenCalledTimes(1);
@@ -76,19 +111,19 @@ describe('App', function () {
 
   // A site newer than this build can list a field of a type the build doesn't know.
   test('leaves out, and warns about, a custom field of a type it does not know', async () => {
-    window.location = new URL('http://example.com/#/portal/account/profile');
+    stubLocation(new URL('http://example.com/#/portal/account/profile'));
     const ghostApi = setupApi({ site: FixtureSite.singleTier.basic });
     ghostApi.member.customFields = vi.fn(() =>
       Promise.resolve([
         { key: 'nickname', name: 'Nickname', type: 'short_text', access: { member: 'write' } },
         { key: 'birthday', name: 'Birthday', type: 'date', access: { member: 'write' } },
-      ]),
+      ] satisfies ListedCustomField[]),
     );
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+      const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
       const popupFrame = await utils.findByTitle(/portal-popup/i);
-      const popup = within(popupFrame.contentDocument);
+      const popup = withinFrame(popupFrame);
 
       expect(await popup.findByLabelText('Nickname')).toBeInTheDocument();
       expect(popup.queryByText('Birthday')).not.toBeInTheDocument();
@@ -107,7 +142,7 @@ describe('App', function () {
     document.body.appendChild(link);
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     await utils.findByTitle(/portal-popup/i);
 
@@ -120,20 +155,41 @@ describe('App', function () {
     document.body.appendChild(link);
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     await utils.findByTitle(/portal-popup/i);
 
     expect(link.getAttribute('href')).toBe('#/share');
   });
 
+  test('opens the requested page from an SVG custom trigger', async () => {
+    const trigger = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    trigger.setAttribute('data-portal', 'share');
+    document.body.appendChild(trigger);
+    try {
+      const utils = appRender(
+        <App api={setupApi()} showPopup={false} siteUrl="http://example.com" />,
+      );
+      await utils.findByTitle(/portal-trigger/i);
+
+      fireEvent.click(trigger);
+
+      const popup = withinFrame(await utils.findByTitle(/portal-popup/i));
+      expect(await popup.findByRole('heading', { name: 'Share', level: 1 })).toBeInTheDocument();
+    } finally {
+      trigger.remove();
+    }
+  });
+
   test('shows gift redemption success notification when popup is open on load', async () => {
-    window.location = new URL(
-      'http://example.com/?action=subscribe&success=true#/portal/account?giftRedemption=true',
+    stubLocation(
+      new URL(
+        'http://example.com/?action=subscribe&success=true#/portal/account?giftRedemption=true',
+      ),
     );
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     const popupFrame = await utils.findByTitle(/portal-popup/i);
     const notificationFrame = await utils.findByTitle(/portal-notification/i);
@@ -141,17 +197,19 @@ describe('App', function () {
     expect(popupFrame).toBeInTheDocument();
     expect(notificationFrame).toBeInTheDocument();
     expect(
-      within(notificationFrame.contentDocument).getByText("Gift redeemed! You're all set."),
+      withinFrame(notificationFrame).getByText("Gift redeemed! You're all set."),
     ).toBeInTheDocument();
   });
 
   test('shows gift redemption error notification when popup is open on load', async () => {
-    window.location = new URL(
-      'http://example.com/?action=subscribe&success=false#/portal/account?giftRedemption=true',
+    stubLocation(
+      new URL(
+        'http://example.com/?action=subscribe&success=false#/portal/account?giftRedemption=true',
+      ),
     );
 
     const ghostApi = setupApi();
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} />);
+    const utils = appRender(<App api={ghostApi} siteUrl="http://example.com" />);
 
     const popupFrame = await utils.findByTitle(/portal-popup/i);
     const notificationFrame = await utils.findByTitle(/portal-notification/i);
@@ -159,12 +217,10 @@ describe('App', function () {
     expect(popupFrame).toBeInTheDocument();
     expect(notificationFrame).toBeInTheDocument();
     expect(
-      within(notificationFrame.contentDocument).getByText('Gift could not be redeemed'),
+      withinFrame(notificationFrame).getByText('Gift could not be redeemed'),
     ).toBeInTheDocument();
     expect(
-      within(notificationFrame.contentDocument).getByText(
-        'Something went wrong, please try again later.',
-      ),
+      withinFrame(notificationFrame).getByText('Something went wrong, please try again later.'),
     ).toBeInTheDocument();
   });
 
@@ -175,11 +231,11 @@ describe('App', function () {
       },
     });
 
-    const utils = appRender(<App siteUrl="http://example.com" api={ghostApi} locale="en" />);
+    const utils = appRender(<App api={ghostApi} locale="en" siteUrl="http://example.com" />);
 
     await utils.findByTitle(/portal-popup/i);
 
-    i18n.changeLanguage.mock.calls.forEach((call) => {
+    vi.mocked(i18n.changeLanguage).mock.calls.forEach((call) => {
       expect(call[0]).toBe('en');
     });
   });
@@ -232,15 +288,12 @@ describe('App', function () {
 
   test('maps customized gift routes to explicit form steps', () => {
     const app = new App({ siteUrl: 'http://example.com' });
-    const site = {
-      ...FixtureSite.singleTier.basic,
-    };
 
-    expect(app.getPageFromLinkPath('gift', site)).toEqual({
+    expect(app.getPageFromLinkPath('gift')).toEqual({
       page: 'gift',
       pageData: { giftStep: 'plan' },
     });
-    expect(app.getPageFromLinkPath('gift/delivery', site)).toEqual({
+    expect(app.getPageFromLinkPath('gift/delivery')).toEqual({
       page: 'gift',
       pageData: { giftStep: 'delivery' },
     });
@@ -258,11 +311,7 @@ describe('App', function () {
 
     await app.clickHandler({
       preventDefault: vi.fn(),
-      currentTarget: {
-        dataset: {
-          portal: 'gift/redeem/%E0%A4%A',
-        },
-      },
+      currentTarget: createPortalLink('gift/redeem/%E0%A4%A'),
     });
 
     expect(app.fetchGiftRedemptionData).not.toHaveBeenCalled();
@@ -275,35 +324,29 @@ describe('App', function () {
     const secondRequest = createDeferred();
 
     app.setState = vi.fn((updatedState) => {
-      app.state = { ...app.state, ...updatedState };
+      const update =
+        typeof updatedState === 'function' ? updatedState(app.state, app.props) : updatedState;
+      app.state = { ...app.state, ...update };
     });
     app.state = {
       ...app.state,
       initStatus: 'success',
       site: FixtureSite.singleTier.basic,
     };
-    app.fetchGiftRedemptionData = vi.fn(({ token }) => {
+    app.fetchGiftRedemptionData = vi.fn(({ token }: { token: string }) => {
       return token === 'first-token' ? firstRequest.promise : secondRequest.promise;
     });
 
     const firstClick = app.clickHandler({
       preventDefault: vi.fn(),
-      currentTarget: {
-        dataset: {
-          portal: 'gift/redeem/first-token',
-        },
-      },
+      currentTarget: createPortalLink('gift/redeem/first-token'),
     });
     const secondClick = app.clickHandler({
       preventDefault: vi.fn(),
-      currentTarget: {
-        dataset: {
-          portal: 'gift/redeem/second-token',
-        },
-      },
+      currentTarget: createPortalLink('gift/redeem/second-token'),
     });
 
-    secondRequest.resolve({
+    secondRequest.resolve!({
       page: 'giftRedemption',
       pageData: {
         token: 'second-token',
@@ -311,7 +354,7 @@ describe('App', function () {
     });
     await secondClick;
 
-    firstRequest.resolve({
+    firstRequest.resolve!({
       page: 'giftRedemption',
       pageData: {
         token: 'first-token',
@@ -320,7 +363,7 @@ describe('App', function () {
     await firstClick;
 
     expect(app.setState).toHaveBeenCalledTimes(1);
-    expect(app.state.pageData.token).toBe('second-token');
+    expect(app.state.pageData!.token).toBe('second-token');
   });
 
   test('drops stale hashchange gift redemption responses', async () => {
@@ -329,14 +372,16 @@ describe('App', function () {
     const secondRequest = createDeferred();
 
     app.setState = vi.fn((updatedState) => {
-      app.state = { ...app.state, ...updatedState };
+      const update =
+        typeof updatedState === 'function' ? updatedState(app.state, app.props) : updatedState;
+      app.state = { ...app.state, ...update };
     });
     app.state = {
       ...app.state,
       site: FixtureSite.singleTier.basic,
       member: FixtureMember.free,
     };
-    app.fetchGiftRedemptionData = vi.fn(({ token }) => {
+    app.fetchGiftRedemptionData = vi.fn(({ token }: { token: string }) => {
       return token === 'first-token' ? firstRequest.promise : secondRequest.promise;
     });
 
@@ -346,7 +391,7 @@ describe('App', function () {
     window.location.hash = '#/portal/gift/redeem/second-token';
     const secondUpdate = app.updateStateForPreviewLinks();
 
-    secondRequest.resolve({
+    secondRequest.resolve!({
       showPopup: true,
       page: 'giftRedemption',
       pageData: {
@@ -355,7 +400,7 @@ describe('App', function () {
     });
     await secondUpdate;
 
-    firstRequest.resolve({
+    firstRequest.resolve!({
       showPopup: true,
       page: 'giftRedemption',
       pageData: {
@@ -364,26 +409,20 @@ describe('App', function () {
     });
     await firstUpdate;
 
-    expect(app.state.pageData.token).toBe('second-token');
+    expect(app.state.pageData!.token).toBe('second-token');
     expect(app.setState).toHaveBeenCalledTimes(1);
   });
 
   test('keeps a delivery details link opened while an earlier gift redemption lookup fails', async () => {
     const app = new App({ siteUrl: 'http://example.com' });
-    const redemption = {};
-    redemption.promise = new Promise((resolve, reject) => {
-      redemption.reject = reject;
-    });
-    app.GhostApi = {
-      gift: {
-        fetchRedemptionData: vi.fn(() => redemption.promise),
-        fetchManageData: vi.fn(() =>
-          Promise.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] }),
-        ),
-      },
-    };
+    const redemption = createDeferred<{ gifts: GiftRedemption[] }>();
+    app.GhostApi = setupApi();
+    app.GhostApi.gift.fetchRedemptionData = vi.fn(() => redemption.promise);
+    app.GhostApi.gift.fetchManageData = vi.fn(() => Promise.resolve({ gifts: [managedGift] }));
     app.setState = vi.fn((updatedState) => {
-      app.state = { ...app.state, ...updatedState };
+      const update =
+        typeof updatedState === 'function' ? updatedState(app.state, app.props) : updatedState;
+      app.state = { ...app.state, ...update };
     });
     app.state = {
       ...app.state,
@@ -410,40 +449,42 @@ describe('App', function () {
 
   test('opens a delivery details link opened while the gift redemption link is loading', async () => {
     const ghostApi = setupApi();
-    const redemption = createDeferred();
+    const redemption = createDeferred<{ gifts: GiftRedemption[] }>();
     ghostApi.gift.fetchRedemptionData = vi.fn(() => redemption.promise);
-    ghostApi.gift.fetchManageData = vi.fn(() =>
-      Promise.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] }),
-    );
+    ghostApi.gift.fetchManageData = vi.fn(() => Promise.resolve({ gifts: [managedGift] }));
     const app = new App({ siteUrl: 'http://example.com', api: ghostApi });
     window.location.hash = '#/portal/gift/redeem/gift-token';
 
     const data = app.fetchData();
     await vi.waitFor(() => expect(ghostApi.gift.fetchRedemptionData).toHaveBeenCalled());
     window.location.hash = '#/portal/gift/manage/gift-id/key';
-    redemption.resolve({ gifts: [{ token: 'gift-token' }] });
+    redemption.resolve({ gifts: [] });
 
     expect(await data).toMatchObject({ showPopup: true, page: 'giftManage' });
   });
 
   test.each([
-    ['succeeds', (request) => request.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] })],
-    ['fails', (request) => request.reject(new Error('Failed to fetch'))],
+    [
+      'succeeds',
+      (request: ReturnType<typeof createDeferred<unknown>>) =>
+        request.resolve({ gifts: [managedGift] }),
+    ],
+    [
+      'fails',
+      (request: ReturnType<typeof createDeferred<unknown>>) =>
+        request.reject(new Error('Failed to fetch')),
+    ],
   ])(
     'keeps a page opened by a custom trigger when an earlier gift management lookup %s',
     async (_, finishLookup) => {
       const app = new App({ siteUrl: 'http://example.com' });
-      const lookup = {};
-      lookup.promise = new Promise((resolve, reject) => {
-        lookup.resolve = resolve;
-        lookup.reject = reject;
-      });
-      app.GhostApi = { gift: { fetchManageData: vi.fn(() => lookup.promise) } };
+      const lookup = createDeferred<unknown>();
+      app.GhostApi = setupApi();
+      app.GhostApi.gift.fetchManageData = vi.fn(() => lookup.promise);
       app.setState = vi.fn((updatedState) => {
-        app.state = { ...app.state, ...updatedState };
-      });
-      app.dispatchAction = vi.fn((action, data) => {
-        app.setState({ showPopup: true, page: data.page });
+        const update =
+          typeof updatedState === 'function' ? updatedState(app.state, app.props) : updatedState;
+        app.state = { ...app.state, ...update };
       });
       app.state = {
         ...app.state,
@@ -458,7 +499,7 @@ describe('App', function () {
         const update = app.updateStateForPreviewLinks();
         await app.clickHandler({
           preventDefault: vi.fn(),
-          currentTarget: { dataset: { portal: 'signin' } },
+          currentTarget: createPortalLink('signin'),
         });
         finishLookup(lookup);
         await update;
@@ -472,20 +513,27 @@ describe('App', function () {
   );
 
   test.each([
-    ['succeeds', (request) => request.resolve({ gifts: [{ id: 'gift-id', state: 'scheduled' }] })],
-    ['fails', (request) => request.reject(new Error('Failed to fetch'))],
+    [
+      'succeeds',
+      (request: ReturnType<typeof createDeferred<unknown>>) =>
+        request.resolve({ gifts: [managedGift] }),
+    ],
+    [
+      'fails',
+      (request: ReturnType<typeof createDeferred<unknown>>) =>
+        request.reject(new Error('Failed to fetch')),
+    ],
   ])(
     'keeps a page opened by the Portal button when an earlier gift management lookup %s',
     async (_, finishLookup) => {
       const app = new App({ siteUrl: 'http://example.com' });
-      const lookup = {};
-      lookup.promise = new Promise((resolve, reject) => {
-        lookup.resolve = resolve;
-        lookup.reject = reject;
-      });
-      app.GhostApi = { gift: { fetchManageData: vi.fn(() => lookup.promise) } };
+      const lookup = createDeferred<unknown>();
+      app.GhostApi = setupApi();
+      app.GhostApi.gift.fetchManageData = vi.fn(() => lookup.promise);
       app.setState = vi.fn((updatedState) => {
-        app.state = { ...app.state, ...updatedState };
+        const update =
+          typeof updatedState === 'function' ? updatedState(app.state, app.props) : updatedState;
+        app.state = { ...app.state, ...update };
       });
       app.state = {
         ...app.state,
@@ -521,7 +569,7 @@ describe('App', function () {
       action: 'cancel',
     });
     expect(previewData.offers).toHaveLength(1);
-    expect(previewData.offers[0]).toMatchObject({
+    expect(previewData.offers![0]).toMatchObject({
       display_title: 'Before you go',
       display_description: 'Please stay',
       redemption_type: 'retention',
@@ -531,7 +579,7 @@ describe('App', function () {
       duration_in_months: 2,
       cadence: 'month',
     });
-    expect(previewData.offers[0].tier).toMatchObject({ id: 'product_123' });
+    expect(previewData.offers![0]!.tier).toMatchObject({ id: 'product_123' });
   });
 
   test('uses the selected tier price for retention offer preview members', () => {
@@ -561,12 +609,12 @@ describe('App', function () {
     };
 
     const context = app.getContextFromState();
-    const subscription = context.member.subscriptions[0];
+    const subscription = context.member!.subscriptions[0];
 
-    expect(subscription.price.amount).toBe(yearlyPrice.amount);
-    expect(subscription.price.interval).toBe('year');
-    expect(subscription.price.price_id).toBe(yearlyPrice.id);
-    expect(subscription.tier).toMatchObject({
+    expect(subscription!.price!.amount).toBe(yearlyPrice.amount);
+    expect(subscription!.price!.interval).toBe('year');
+    expect(subscription!.price!.price_id).toBe(yearlyPrice.id);
+    expect(subscription!.tier).toMatchObject({
       id: paidProduct.id,
       name: paidProduct.name,
     });
@@ -593,14 +641,14 @@ describe('App', function () {
     const data = app.fetchPreviewData();
 
     expect(data.showPopup).toBe(true);
-    expect(data.site.portal_button).toBe(true);
-    expect(data.site.portal_plans).toContain('free');
-    expect(data.site.portal_plans).toContain('monthly');
-    expect(data.site.portal_plans).not.toContain('yearly');
-    expect(data.site.portal_signup_checkbox_required).toBe(false);
-    expect(data.site.portal_signup_gift_promotion).toBe(true);
-    expect(data.site.portal_account_gift_promotion).toBe(false);
-    expect(data.site.preview_theme).toBe('dark');
+    expect(data.site!.portal_button).toBe(true);
+    expect(data.site!.portal_plans).toContain('free');
+    expect(data.site!.portal_plans).toContain('monthly');
+    expect(data.site!.portal_plans).not.toContain('yearly');
+    expect(data.site!.portal_signup_checkbox_required).toBe(false);
+    expect(data.site!.portal_signup_gift_promotion).toBe(true);
+    expect(data.site!.portal_account_gift_promotion).toBe(false);
+    expect(data.site!.preview_theme).toBe('dark');
   });
 
   test('ignores invalid gift promotion preview values without dropping other overrides', () => {
@@ -611,9 +659,9 @@ describe('App', function () {
     const data = app.fetchPreviewData();
 
     expect(data.showPopup).toBe(true);
-    expect(data.site.portal_button).toBe(true);
-    expect(data.site.portal_signup_gift_promotion).toBeUndefined();
-    expect(data.site.portal_account_gift_promotion).toBeUndefined();
-    expect(data.site.preview_theme).toBe('dark');
+    expect(data.site!.portal_button).toBe(true);
+    expect(data.site!.portal_signup_gift_promotion).toBeUndefined();
+    expect(data.site!.portal_account_gift_promotion).toBeUndefined();
+    expect(data.site!.preview_theme).toBe('dark');
   });
 });

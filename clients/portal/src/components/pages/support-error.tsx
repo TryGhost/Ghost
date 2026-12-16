@@ -1,4 +1,5 @@
 import { useContext } from 'react';
+import type { PropsWithChildren } from 'react';
 import AppContext from '../../app-context';
 import CloseButton from '../common/close-button';
 import ActionButton from '../common/action-button';
@@ -29,7 +30,7 @@ type SupportErrorProps = {
   error?: string;
 };
 
-const SupportError = ({ error }: SupportErrorProps) => {
+const SupportError = ({ error }: PropsWithChildren<SupportErrorProps>) => {
   const { doAction } = useContext(AppContext);
   const errorTitle = t('Sorry, that didn’t work.');
   const errorMessage = error || t('There was an error processing your payment. Please try again.');

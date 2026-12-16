@@ -43,8 +43,150 @@ import {
 } from './utils/helpers';
 import { validateHexColor } from './utils/sanitize-html';
 import { handleDataAttributes } from './data-attributes';
+import type { GhostApiClient, InitData } from './utils/api';
+import type { PortalContext } from './app-context';
+import type { OpenGift } from './components/pages/gift-manage-page';
+import type { AppState } from './types/app-state';
+import type { Member } from './types/member';
+import type { PageData, PageRequest } from './types/navigation';
+import type { Offer } from './types/offer';
+import type { ActionArguments, ActionName, ActionResult } from './types/portal-action';
+import type { PortalPlan, Site, TransistorPortalSettings } from './types/site';
 
-const safeDecodeURIComponent = (value) => {
+export type AppProps = {
+  siteUrl?: string | undefined;
+  customSiteUrl?: string | undefined;
+  apiUrl?: string | undefined;
+  apiKey?: string | undefined;
+  siteI18nEnabled?: boolean | undefined;
+  locale?: string | undefined;
+  /** In test mode, whether the popup opens on load. */
+  showPopup?: boolean | undefined;
+  /** A members API client to use instead of building one from the URLs. */
+  api?: GhostApiClient | undefined;
+};
+
+/** What one source of state (dev fixtures, a Portal link, the preview URL, a notification) sets. */
+type StateSource = Partial<Omit<AppState, 'site'>> & { site?: Site | undefined };
+
+/** A Portal link's state, from a link that is not a stale gift redemption. */
+type LinkData = StateSource & {
+  staleGiftRedemptionRequest?: true;
+  staleGiftManageRequest?: true;
+};
+
+/** The answer to a gift redemption request that a later Portal link has replaced. */
+type StaleGiftRedemptionRequest = { staleGiftRedemptionRequest: true };
+
+type GiftRedemptionData = Partial<
+  Pick<AppState, 'page' | 'pageData' | 'notification' | 'showPopup' | 'notificationSequence'>
+> & { staleGiftRedemptionRequest?: true };
+
+/** The page a Portal link path or a `data-portal` attribute asks for. */
+type LinkPathData = {
+  page?: PageRequest;
+  pageQuery?: string | undefined;
+  pageData?: PageData;
+};
+
+/** The parts of a click on a `data-portal` element that its listener reads. */
+type PortalTriggerEvent = Pick<Event, 'preventDefault' | 'currentTarget'>;
+
+/** The offer the offer preview's query string describes; every value is the string it was given. */
+type OfferPreviewData = {
+  name?: string;
+  code?: string;
+  display_title?: string;
+  display_description?: string;
+  type?: string;
+  cadence?: string;
+  duration?: string;
+  duration_in_months?: number;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  tier?: { id: string };
+  redemption_type?: string;
+};
+
+type OfferPreviewState = {
+  page: 'accountPlan' | 'offer';
+  offers?: OfferPreviewData[];
+  pageData: OfferPreviewData | { action: 'cancel'; subscriptionId: string | undefined };
+};
+
+/** What the billing notification parser reads from the URL. */
+type ParsedNotification = {
+  type?: string;
+  status?: string;
+  duration?: number;
+  autoHide?: boolean;
+  closeable?: boolean;
+};
+
+type GiftRedemptionRequest = { requestId: number; token: string; hash: string };
+
+type GhostScriptElement = HTMLScriptElement & { dataset: { accentColor?: string | undefined } };
+
+function isOpenGift(gift: object): gift is OpenGift {
+  return (
+    'id' in gift &&
+    typeof gift.id === 'string' &&
+    'state' in gift &&
+    typeof gift.state === 'string' &&
+    ['scheduled', 'sending', 'sent', 'bounced', 'failed'].includes(gift.state) &&
+    'status' in gift &&
+    gift.status === 'purchased' &&
+    'tier_name' in gift &&
+    typeof gift.tier_name === 'string' &&
+    'cadence' in gift &&
+    (gift.cadence === 'month' || gift.cadence === 'year') &&
+    'duration' in gift &&
+    typeof gift.duration === 'number' &&
+    'buyer_name' in gift &&
+    (gift.buyer_name === null || typeof gift.buyer_name === 'string') &&
+    'recipient_name' in gift &&
+    (gift.recipient_name === null || typeof gift.recipient_name === 'string') &&
+    'recipient_email' in gift &&
+    (gift.recipient_email === null || typeof gift.recipient_email === 'string') &&
+    'delivery_date' in gift &&
+    (gift.delivery_date === null || typeof gift.delivery_date === 'string') &&
+    'today' in gift &&
+    typeof gift.today === 'string' &&
+    'max_delivery_date' in gift &&
+    typeof gift.max_delivery_date === 'string' &&
+    'sent_at' in gift &&
+    (gift.sent_at === null || typeof gift.sent_at === 'string') &&
+    'link' in gift &&
+    (gift.link === null || typeof gift.link === 'string') &&
+    'expires_at' in gift &&
+    (gift.expires_at === null || typeof gift.expires_at === 'string')
+  );
+}
+
+function parsePreviewBoolean(value: string): boolean {
+  const parsed: unknown = JSON.parse(value);
+  if (typeof parsed !== 'boolean') {
+    throw new TypeError('Portal preview requires a boolean setting');
+  }
+  return parsed;
+}
+
+function isTransistorPortalSettings(value: unknown): value is TransistorPortalSettings {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const enabled: unknown = Reflect.get(value, 'enabled');
+  return (
+    (enabled === undefined || typeof enabled === 'boolean') &&
+    ['heading', 'description', 'button_text', 'url_template'].every((key) => {
+      const setting: unknown = Reflect.get(value, key);
+      return setting === null || setting === undefined || typeof setting === 'string';
+    })
+  );
+}
+
+const safeDecodeURIComponent = (value: string) => {
   try {
     return decodeURIComponent(value);
   } catch (error) {
@@ -52,7 +194,7 @@ const safeDecodeURIComponent = (value) => {
   }
 };
 
-const parseBooleanQueryParam = (value) => {
+const parseBooleanQueryParam = (value: string) => {
   if (value === 'true') {
     return true;
   }
@@ -62,16 +204,16 @@ const parseBooleanQueryParam = (value) => {
   return undefined;
 };
 
-const staleGiftRedemptionRequestResult = {
+const staleGiftRedemptionRequestResult: StaleGiftRedemptionRequest = {
   staleGiftRedemptionRequest: true,
 };
 
 const giftManagePath = /^\/portal\/gift\/manage\/([^/?#]+)\/([^/?#]+)\/?$/;
-const isGiftManageHash = (hash) => giftManagePath.test(hash.slice(1).split('?')[0]);
+const isGiftManageHash = (hash: string) => giftManagePath.test(hash.slice(1).split('?')[0] ?? '');
 
-const staleGiftManageRequestResult = { staleGiftManageRequest: true };
+const staleGiftManageRequestResult: LinkData = { staleGiftManageRequest: true };
 
-const DEV_MODE_DATA = {
+const DEV_MODE_DATA: StateSource = {
   showPopup: true,
   site: Fixtures.site,
   member: Fixtures.member.free,
@@ -80,7 +222,12 @@ const DEV_MODE_DATA = {
   pageData: Fixtures.offer,
 };
 
-function SentryErrorBoundary({ site, children }) {
+type SentryErrorBoundaryProps = {
+  site: Pick<Site, 'portal_sentry'> | null;
+  children: React.ReactNode;
+};
+
+function SentryErrorBoundary({ site, children }: SentryErrorBoundaryProps) {
   const { portal_sentry: portalSentry } = site || {};
   if (portalSentry && portalSentry.dsn) {
     return <Sentry.ErrorBoundary>{children}</Sentry.ErrorBoundary>;
@@ -88,32 +235,25 @@ function SentryErrorBoundary({ site, children }) {
   return <>{children}</>;
 }
 
-export default class App extends React.Component {
-  constructor(props) {
+export default class App extends React.Component<AppProps, AppState> {
+  declare _redemptionRequestId: number;
+  declare currentRedemptionToken: string | null;
+  declare giftManageRequest: symbol | null;
+  declare bodyScroll: string | undefined;
+  declare bodyMargin: string | undefined;
+  declare timeoutId: ReturnType<typeof setTimeout> | undefined;
+  declare customTriggerButtons: NodeListOf<Element> | Element[];
+  declare clickHandler: (event: PortalTriggerEvent) => Promise<void>;
+  /** Set once init has the site and member. */
+  declare hashHandler: (() => void) | undefined;
+  /** Set when init starts, before anything reads it. */
+  declare GhostApi: GhostApiClient;
+
+  constructor(props: AppProps) {
     super(props);
 
     this.setupCustomTriggerButton();
 
-    /** @type {{
-     *   site: object | null,
-     *   member: object | null,
-     *   customFields: unknown[],
-     *   offers: unknown[],
-     *   page: string,
-     *   showPopup: boolean,
-     *   action: string,
-     *   actionErrorMessage: string | null,
-     *   fieldErrors: object,
-     *   initStatus: string,
-     *   lastPage: string | null,
-     *   notification: object | null,
-     *   notificationSequence: number,
-     *   customSiteUrl: string | undefined,
-     *   locale: string | undefined,
-     *   scrollbarWidth: number,
-     *   reloadOnPopupClose?: boolean,
-     *   pageData?: object,
-     * }} */
     this.state = {
       site: null,
       member: null,
@@ -141,14 +281,17 @@ export default class App extends React.Component {
     this.currentRedemptionToken = null;
   }
 
-  componentDidMount() {
+  override componentDidMount() {
     const scrollbarWidth = this.getScrollbarWidth();
     this.setState({ scrollbarWidth });
 
     this.initSetup();
   }
 
-  componentDidUpdate(prevProps, prevState) {
+  override componentDidUpdate(
+    _prevProps: AppProps,
+    prevState: Partial<Pick<AppState, 'showPopup' | 'initStatus'>>,
+  ) {
     /**Handle custom trigger class change on popup open state change */
     if (prevState.showPopup !== this.state.showPopup) {
       this.handleCustomTriggerClassUpdate();
@@ -195,14 +338,17 @@ export default class App extends React.Component {
     }
   }
 
-  componentWillUnmount() {
+  override componentWillUnmount() {
     /**Clear timeouts and event listeners on unmount */
     clearTimeout(this.timeoutId);
-    this.customTriggerButtons &&
+    if (this.customTriggerButtons) {
       this.customTriggerButtons.forEach((customTriggerButton) => {
         customTriggerButton.removeEventListener('click', this.clickHandler);
       });
-    window.removeEventListener('hashchange', this.hashHandler, false);
+    }
+    if (this.hashHandler) {
+      window.removeEventListener('hashchange', this.hashHandler, false);
+    }
   }
 
   sendPortalReadyEvent() {
@@ -241,11 +387,14 @@ export default class App extends React.Component {
   /** Setup custom trigger buttons handling on page */
   setupCustomTriggerButton() {
     // Handler for custom buttons
-    this.clickHandler = async (event) => {
+    this.clickHandler = async (event: PortalTriggerEvent) => {
       event.preventDefault();
       const target = event.currentTarget;
-      const pagePath = target && target.dataset.portal;
-      const linkData = this.getPageFromLinkPath(pagePath, this.state.site);
+      let pagePath: string | undefined;
+      if (target instanceof Element) {
+        pagePath = target.getAttribute('data-portal') ?? undefined;
+      }
+      const linkData = this.getPageFromLinkPath(pagePath);
       if (!linkData) {
         return;
       }
@@ -268,7 +417,7 @@ export default class App extends React.Component {
             return;
           }
 
-          this.setState(giftLinkData);
+          this.setState((previous) => ({ ...previous, ...giftLinkData }));
           return;
         }
 
@@ -303,7 +452,7 @@ export default class App extends React.Component {
     });
   }
 
-  startGiftRedemptionRequest(token) {
+  startGiftRedemptionRequest(token: string): GiftRedemptionRequest {
     this._redemptionRequestId += 1;
     this.currentRedemptionToken = token;
 
@@ -319,7 +468,7 @@ export default class App extends React.Component {
     this.currentRedemptionToken = null;
   }
 
-  isCurrentGiftRedemptionRequest({ requestId, token, hash }) {
+  isCurrentGiftRedemptionRequest({ requestId, token, hash }: GiftRedemptionRequest) {
     return (
       this._redemptionRequestId === requestId &&
       this.currentRedemptionToken === token &&
@@ -365,7 +514,7 @@ export default class App extends React.Component {
         notificationSequence,
         dir: i18n.dir() || 'ltr',
         action: 'init:success',
-        initStatus: 'success',
+        initStatus: 'success' as const,
         locale: i18nLanguage,
       };
 
@@ -382,7 +531,7 @@ export default class App extends React.Component {
       // the signup card will ship hidden by default,
       // so we need to show it if the member is not logged in
       if (!member) {
-        const formElements = document.querySelectorAll('[data-lexical-signup-form]');
+        const formElements = document.querySelectorAll<HTMLElement>('[data-lexical-signup-form]');
         if (formElements.length > 0) {
           formElements.forEach((element) => {
             element.style.display = '';
@@ -465,7 +614,7 @@ export default class App extends React.Component {
   }
 
   /** Fetch state for Dev mode */
-  fetchDevData() {
+  fetchDevData(): StateSource {
     // Setup custom dev mode data from fixtures
     if (hasMode(['dev']) && !this.state.customSiteUrl) {
       return DEV_MODE_DATA;
@@ -481,9 +630,9 @@ export default class App extends React.Component {
   }
 
   /**Fetch state from Offer Preview mode query string*/
-  fetchOfferQueryStrData(qs = '') {
+  fetchOfferQueryStrData(qs = ''): OfferPreviewState {
     const qsParams = new URLSearchParams(qs);
-    const data = {};
+    const data: OfferPreviewData = {};
     // Handle the query params key/value pairs
     for (const pair of qsParams.entries()) {
       const key = pair[0];
@@ -541,16 +690,18 @@ export default class App extends React.Component {
   /** Fetch state from Preview mode Query String */
   fetchQueryStrData(qs = '') {
     const qsParams = new URLSearchParams(qs);
-    const data = {
+    const data: { site: Site & { plans: NonNullable<Site['plans']> }; page?: string } = {
       site: {
         plans: {},
       },
     };
 
-    const allowedPlans = [];
-    let portalPrices;
-    let portalProducts = null;
-    let monthlyPrice, yearlyPrice, currency;
+    const allowedPlans: PortalPlan[] = [];
+    let portalPrices: string[] | undefined;
+    let portalProducts: string[] | null = null;
+    let monthlyPrice: number | undefined,
+      yearlyPrice: number | undefined,
+      currency: string | undefined;
     // Handle the query params key/value pairs
     for (const pair of qsParams.entries()) {
       const key = pair[0];
@@ -559,9 +710,9 @@ export default class App extends React.Component {
       const value = decodeURIComponent(pair[1]);
 
       if (key === 'button') {
-        data.site.portal_button = JSON.parse(value);
+        data.site.portal_button = parsePreviewBoolean(value);
       } else if (key === 'name') {
-        data.site.portal_name = JSON.parse(value);
+        data.site.portal_name = parsePreviewBoolean(value);
       } else if (key === 'signupGiftPromotion') {
         const enabled = parseBooleanQueryParam(value);
         if (enabled !== undefined) {
@@ -593,7 +744,7 @@ export default class App extends React.Component {
       } else if (key === 'signupTermsHtml') {
         data.site.portal_signup_terms_html = value || '';
       } else if (key === 'signupCheckboxRequired') {
-        data.site.portal_signup_checkbox_required = JSON.parse(value);
+        data.site.portal_signup_checkbox_required = parsePreviewBoolean(value);
       } else if (key === 'buttonStyle' && value) {
         data.site.portal_button_style = value;
       } else if (key === 'monthlyPrice' && !isNaN(Number(value))) {
@@ -608,7 +759,7 @@ export default class App extends React.Component {
         data.site.plans.currency_symbol = getCurrencySymbol(currencyValue);
         currency = currencyValue;
       } else if (key === 'disableBackground') {
-        data.site.disableBackground = JSON.parse(value);
+        data.site.disableBackground = parsePreviewBoolean(value);
       } else if (key === 'previewTheme') {
         data.site.preview_theme = value;
       } else if (key === 'membersSignupAccess' && value) {
@@ -616,7 +767,11 @@ export default class App extends React.Component {
       } else if (key === 'portalDefaultPlan' && value) {
         data.site.portal_default_plan = value;
       } else if (key === 'transistorPortalSettings' && value) {
-        data.site.transistor_portal_settings = JSON.parse(value);
+        const settings: unknown = JSON.parse(value);
+        if (!isTransistorPortalSettings(settings)) {
+          throw new TypeError('Portal preview requires Transistor settings');
+        }
+        data.site.transistor_portal_settings = settings;
       }
     }
     data.site.portal_plans = allowedPlans;
@@ -654,17 +809,17 @@ export default class App extends React.Component {
   }
 
   /**Fetch state data for billing notification */
-  fetchNotificationData() {
-    const { type, status, duration, autoHide, closeable } =
+  fetchNotificationData(): StateSource {
+    const { type, status, duration, autoHide, closeable }: ParsedNotification =
       NotificationParser({ billingOnly: true }) || {};
-    if (['stripe:billing-update'].includes(type)) {
+    if (type === 'stripe:billing-update') {
       if (status === 'success') {
         const popupNotification = createPopupNotification({
           type,
           status,
           duration,
           closeable,
-          autoHide,
+          autoHide: autoHide ?? false,
           state: this.state,
           message: status === 'success' ? 'Billing info updated successfully' : '',
         });
@@ -681,7 +836,7 @@ export default class App extends React.Component {
   }
 
   /** Fetch state from Portal Links */
-  async fetchGiftRedemptionData(request) {
+  async fetchGiftRedemptionData(request: GiftRedemptionRequest): Promise<GiftRedemptionData> {
     const { token } = request;
     try {
       const response = await this.GhostApi.gift.fetchRedemptionData({ token });
@@ -689,7 +844,7 @@ export default class App extends React.Component {
       return {
         showPopup: true,
         notification: null,
-        page: 'giftRedemption',
+        page: 'giftRedemption' as const,
         pageData: {
           token,
           gift: response?.gifts?.[0] || null,
@@ -702,13 +857,17 @@ export default class App extends React.Component {
       }
       removePortalLinkFromUrl();
 
+      const errorCode: unknown =
+        error && (typeof error === 'object' || typeof error === 'function')
+          ? Reflect.get(error, 'code')
+          : undefined;
       const notification = createNotification({
         type: 'giftRedemption:failed',
         status: 'error',
         autoHide: false,
         closeable: true,
         state: this.state,
-        message: getGiftRedemptionErrorMessage(error),
+        message: getGiftRedemptionErrorMessage({ code: errorCode }),
       });
 
       return {
@@ -721,7 +880,7 @@ export default class App extends React.Component {
   }
 
   /** The buyer's delivery details page, from the private link in their receipt */
-  async fetchGiftManageData({ id, key }) {
+  async fetchGiftManageData({ id, key }: { id: string; key: string }): Promise<LinkData> {
     const request = Symbol();
     const hash = window.location.hash;
     this.giftManageRequest = request;
@@ -731,18 +890,31 @@ export default class App extends React.Component {
       if (!isCurrent()) {
         return staleGiftManageRequestResult;
       }
-      const [gift] = response.gifts;
+      if (
+        !response ||
+        typeof response !== 'object' ||
+        !('gifts' in response) ||
+        !Array.isArray(response.gifts)
+      ) {
+        throw new TypeError('Gift management requires a gifts response');
+      }
+      const gift: unknown = response.gifts[0];
+      if (!gift || typeof gift !== 'object' || !('state' in gift)) {
+        throw new TypeError('Gift management requires a gift');
+      }
 
       // A gift with nothing left to change (redeemed, expired, refunded)
       // opens no page: the site shows the same notice a used gift link does.
       if (gift.state === 'closed' || gift.state === 'with_buyer') {
         removePortalLinkFromUrl();
-        const code = {
+        const codes: Record<string, string | undefined> = {
           redeemed: 'GIFT_REDEEMED',
           consumed: 'GIFT_CONSUMED',
           expired: 'GIFT_EXPIRED',
           refunded: 'GIFT_REFUNDED',
-        }[gift.status];
+        };
+        const code =
+          'status' in gift && typeof gift.status === 'string' ? codes[gift.status] : undefined;
         const notification = createNotification({
           type: 'giftManage:finished',
           status: 'error',
@@ -762,6 +934,9 @@ export default class App extends React.Component {
         };
       }
 
+      if (!isOpenGift(gift)) {
+        throw new TypeError('Gift management requires delivery details');
+      }
       return {
         showPopup: true,
         notification: null,
@@ -788,7 +963,9 @@ export default class App extends React.Component {
         closeable: true,
         state: this.state,
         message:
-          error?.code === 'GIFT_NOT_FOUND'
+          error &&
+          (typeof error === 'object' || typeof error === 'function') &&
+          Reflect.get(error, 'code') === 'GIFT_NOT_FOUND'
             ? t('This link is no longer valid.')
             : t('Something went wrong, please try again later.'),
       });
@@ -802,10 +979,19 @@ export default class App extends React.Component {
     }
   }
 
-  async fetchLinkData(site, member) {
+  async fetchLinkData(
+    site: InitData['site'],
+    member: Member | null | undefined,
+  ): Promise<LinkData> {
     this.invalidateGiftRedemptionRequest();
     this.giftManageRequest = null;
 
+    const siteUrl = () => {
+      if (!site) {
+        throw new TypeError('This Portal link requires site data');
+      }
+      return site.url;
+    };
     const qParams = new URLSearchParams(window.location.search);
 
     if (qParams.get('stripe') === 'gift-purchase-success') {
@@ -842,7 +1028,8 @@ export default class App extends React.Component {
             token,
             tierId,
             cadence,
-            duration: GIFT_DURATION_CATALOGUE.includes(duration) ? duration : null,
+            duration:
+              GIFT_DURATION_CATALOGUE.find((giftDuration) => giftDuration === duration) ?? null,
             deliveryMethod: deliveryMethod === 'email' ? 'email' : 'link',
             deliveryDate,
             scheduledAt,
@@ -873,7 +1060,7 @@ export default class App extends React.Component {
           pageData: {
             newsletterUuid: qParams.get('newsletter'),
             action: 'unsubscribe',
-            redirect: site.url + '#/portal/account/newsletters',
+            redirect: siteUrl() + '#/portal/account/newsletters',
           },
         };
       }
@@ -904,8 +1091,8 @@ export default class App extends React.Component {
     const shareRegex = /^\/share\/?$/;
     const feedbackRegex = /^\/feedback\/(\w+?)\/(\w+?)\/?$/;
 
-    if (path && feedbackRegex.test(path)) {
-      const [, postId, scoreString] = path.match(feedbackRegex);
+    const [, postId, scoreString] = path?.match(feedbackRegex) ?? [];
+    if (postId && scoreString) {
       const score = parseInt(scoreString);
       if (score === 1 || score === 0) {
         // if logged in, submit feedback
@@ -925,25 +1112,25 @@ export default class App extends React.Component {
             showPopup: true,
             page: 'signin',
             pageData: {
-              redirect: site.url + `#/feedback/${postId}/${score}/`,
+              redirect: siteUrl() + `#/feedback/${postId}/${score}/`,
             },
           };
         }
       }
     }
-    if (path && giftManagePath.test(path)) {
-      const [, id, key] = path.match(giftManagePath);
-      preloadGiftCardTextures(site.url);
+    const [, id, key] = path?.match(giftManagePath) ?? [];
+    if (id && key) {
+      preloadGiftCardTextures(siteUrl());
       return this.fetchGiftManageData({ id, key });
     }
-    if (path && giftRedemptionRegex.test(path)) {
-      const [, token] = path.match(giftRedemptionRegex);
-      const decodedToken = safeDecodeURIComponent(token);
+    const [, encodedGiftToken] = path?.match(giftRedemptionRegex) ?? [];
+    if (encodedGiftToken) {
+      const decodedToken = safeDecodeURIComponent(encodedGiftToken);
       if (!decodedToken) {
         return {};
       }
 
-      preloadGiftCardTextures(site.url);
+      preloadGiftCardTextures(siteUrl());
       const redemptionRequest = this.startGiftRedemptionRequest(decodedToken);
       const giftLinkData = await this.fetchGiftRedemptionData(redemptionRequest);
 
@@ -960,10 +1147,11 @@ export default class App extends React.Component {
       };
     }
 
-    if (path && linkRegex.test(path)) {
-      const [, pagePath] = path.match(linkRegex);
+    const linkMatch = path?.match(linkRegex);
+    if (linkMatch) {
+      const [, pagePath] = linkMatch;
 
-      const { page, pageQuery, pageData } = this.getPageFromLinkPath(pagePath, site) || {};
+      const { page, pageQuery, pageData } = this.getPageFromLinkPath(pagePath) || {};
 
       // If user is not logged in and trying to access an account page,
       // redirect to signin with a redirect URL back to the intended page
@@ -972,7 +1160,7 @@ export default class App extends React.Component {
           showPopup: true,
           page: 'signin',
           pageData: {
-            redirect: site.url + `#/portal/${pagePath}/`,
+            redirect: siteUrl() + `#/portal/${pagePath}/`,
           },
         };
       }
@@ -985,15 +1173,16 @@ export default class App extends React.Component {
 
       // sites without gifts show a message instead of the gift card
       if (page === 'gift' && signupAccessAllowsGifts({ site })) {
-        preloadGiftCardTextures(site.url);
+        preloadGiftCardTextures(siteUrl());
       }
 
-      const lastPage = ['accountPlan', 'accountProfile'].includes(page) ? 'accountHome' : null;
+      const lastPage = page === 'accountPlan' || page === 'accountProfile' ? 'accountHome' : null;
       const showPopup =
-        ['monthly', 'yearly'].includes(pageQuery) ||
-        productMonthlyPriceQueryRegex.test(pageQuery) ||
-        productYearlyPriceQueryRegex.test(pageQuery) ||
-        offersRegex.test(pageQuery)
+        pageQuery === 'monthly' ||
+        pageQuery === 'yearly' ||
+        productMonthlyPriceQueryRegex.test(pageQuery ?? '') ||
+        productYearlyPriceQueryRegex.test(pageQuery ?? '') ||
+        offersRegex.test(pageQuery ?? '')
           ? false
           : true;
 
@@ -1018,10 +1207,10 @@ export default class App extends React.Component {
   }
 
   /** Fetch state from Preview mode */
-  fetchPreviewData() {
+  fetchPreviewData(): StateSource {
     const [, qs] = window.location.hash.substr(1).split('?');
     if (hasMode(['preview'])) {
-      let data = {};
+      let data: StateSource = {};
       try {
         if (hasMode(['offerPreview'])) {
           data = this.fetchOfferQueryStrData(qs);
@@ -1042,7 +1231,7 @@ export default class App extends React.Component {
 
   /* Get the accent color from data attributes */
   getColorOverride() {
-    const scriptTag = document.querySelector('script[data-ghost]');
+    const scriptTag = document.querySelector<GhostScriptElement>('script[data-ghost]');
     if (scriptTag && scriptTag.dataset.accentColor) {
       return scriptTag.dataset.accentColor;
     }
@@ -1050,7 +1239,7 @@ export default class App extends React.Component {
   }
 
   /** Fetch site, member session data and member offers with Ghost Apis  */
-  async fetchApiData() {
+  async fetchApiData(): Promise<Partial<InitData>> {
     const { siteUrl, customSiteUrl, apiUrl, apiKey } = this.props;
     try {
       this.GhostApi = this.props.api || setupGhostApi({ siteUrl, apiUrl, apiKey });
@@ -1058,6 +1247,9 @@ export default class App extends React.Component {
 
       const colorOverride = this.getColorOverride();
       if (colorOverride) {
+        if (!site) {
+          throw new TypeError('Site data is required to override its accent color');
+        }
         site.accent_color = colorOverride;
       }
 
@@ -1074,16 +1266,18 @@ export default class App extends React.Component {
   }
 
   /** Setup Sentry */
-  setupSentry({ site }) {
+  setupSentry({ site }: { site: InitData['site'] }) {
     if (hasMode(['test'])) {
-      return null;
+      return;
+    }
+    if (!site) {
+      throw new TypeError('Site data is required to configure Sentry');
     }
     const {
       portal_sentry: portalSentry,
       portal_version: portalVersion,
       version: ghostVersion,
     } = site;
-    // eslint-disable-next-line no-undef
     const appVersion = REACT_APP_VERSION || portalVersion;
     const releaseTag = `portal@${appVersion}|ghost@${ghostVersion}`;
     if (portalSentry && portalSentry.dsn) {
@@ -1103,9 +1297,9 @@ export default class App extends React.Component {
   }
 
   /** Setup Firstpromoter script */
-  setupFirstPromoter({ site, member }) {
+  setupFirstPromoter({ site, member }: { site: InitData['site']; member: Member | null }) {
     if (hasMode(['test'])) {
-      return null;
+      return;
     }
     const firstPromoterId = getFirstpromoterId({ site });
     let siteDomain = getSiteDomain({ site });
@@ -1119,12 +1313,15 @@ export default class App extends React.Component {
       fpScript.type = 'text/javascript';
       fpScript.async = !0;
       fpScript.src = 'https://cdn.firstpromoter.com/fprom.js';
-      fpScript.onload = fpScript.onreadystatechange = function () {
-        const _t = this.readyState;
+      const onLoad = () => {
+        const _t = 'readyState' in fpScript ? fpScript.readyState : undefined;
         if (!_t || 'complete' === _t || 'loaded' === _t) {
           try {
+            if (!window.$FPROM) {
+              return;
+            }
             window.$FPROM.init(firstPromoterId, siteDomain);
-            if (isRecentMember({ member })) {
+            if (member && isRecentMember({ member })) {
               const email = member.email;
               const uid = member.uuid;
               if (window.$FPROM) {
@@ -1142,13 +1339,20 @@ export default class App extends React.Component {
           }
         }
       };
+      fpScript.onload = onLoad;
+      Object.assign(fpScript, { onreadystatechange: onLoad });
       const firstScript = document.getElementsByTagName('script')[0];
-      firstScript.parentNode.insertBefore(fpScript, firstScript);
+      if (firstScript && firstScript.parentNode) {
+        firstScript.parentNode.insertBefore(fpScript, firstScript);
+      }
     }
   }
 
   /** Handle actions from across App and update App state */
-  async dispatchAction(action, data) {
+  async dispatchAction<Name extends ActionName>(
+    action: Name,
+    ...[data]: ActionArguments<Name>
+  ): Promise<ActionResult | undefined> {
     clearTimeout(this.timeoutId);
     // Opening a page leaves the hash alone, so a pending delivery details
     // lookup would otherwise still count as current and replace it.
@@ -1166,7 +1370,7 @@ export default class App extends React.Component {
         state: this.state,
         api: this.GhostApi,
       });
-      this.setState(updatedState);
+      this.setState((previous) => ({ ...previous, ...updatedState }));
 
       /** Reset action state after short timeout if not failed*/
       if (updatedState && updatedState.action && !updatedState.action.includes(':failed')) {
@@ -1205,6 +1409,7 @@ export default class App extends React.Component {
         ),
         popupNotification,
       });
+      return undefined;
     }
   }
 
@@ -1214,6 +1419,9 @@ export default class App extends React.Component {
       this.setState({ showPopup: false, page: null, pageData: null, lastPage: null });
     }
     const { site: previewSite, ...restPreviewData } = this.fetchPreviewData();
+    if (!this.state.site) {
+      return;
+    }
     const linkData = await this.fetchLinkData(this.state.site, this.state.member);
     if (linkData?.staleGiftRedemptionRequest || linkData?.staleGiftManageRequest) {
       return;
@@ -1242,11 +1450,19 @@ export default class App extends React.Component {
       ...(shouldCloseGiftPopup ? { showPopup: false, lastPage: null } : {}),
     };
     this.handleSignupQuery({ site: updatedState.site, pageQuery: updatedState.pageQuery });
-    this.setState(updatedState);
+    this.setState((previous) => ({ ...previous, ...updatedState }));
   }
 
   /** Handle Portal offer urls */
-  async handleOfferQuery({ site, offerId, member = this.state.member }) {
+  async handleOfferQuery({
+    site,
+    offerId,
+    member = this.state.member,
+  }: {
+    site: Site | null | undefined;
+    offerId: string;
+    member?: Member | null | undefined;
+  }) {
     removePortalLinkFromUrl();
 
     const isEligibleMember = !isPaidMember({ member }) || isComplimentaryMember({ member });
@@ -1296,11 +1512,19 @@ export default class App extends React.Component {
   }
 
   /** Handle direct signup link for a price */
-  handleSignupQuery({ site, pageQuery, member }) {
+  handleSignupQuery({
+    site,
+    pageQuery,
+    member,
+  }: {
+    site: Site | null | undefined;
+    pageQuery: string | undefined;
+    member?: Member | null | undefined;
+  }) {
     const offerQueryRegex = /^offers\/(\w+?)\/?$/;
-    let priceId = pageQuery;
-    if (offerQueryRegex.test(pageQuery || '')) {
-      const [, offerId] = pageQuery.match(offerQueryRegex);
+    let priceId: string | null | undefined = pageQuery;
+    const [, offerId] = (pageQuery || '').match(offerQueryRegex) ?? [];
+    if (offerId) {
       this.handleOfferQuery({ site, offerId, member });
       return;
     }
@@ -1310,19 +1534,23 @@ export default class App extends React.Component {
     const queryPrice = getQueryPrice({ site, priceId });
     if (pageQuery && pageQuery !== 'free') {
       removePortalLinkFromUrl();
-      const plan = queryPrice?.id || priceId;
+      const plan = (typeof queryPrice === 'object' && queryPrice?.id) || priceId;
       if (plan !== 'free') {
         this.dispatchAction('openPopup', {
           page: 'loading',
         });
       }
-      const { tierId, cadence } = getProductCadenceFromPrice({ site, priceId: plan });
+      const productCadence = getProductCadenceFromPrice({ site, priceId: plan });
+      if (!productCadence || !plan) {
+        throw new TypeError('A Portal signup link requires a plan and product cadence');
+      }
+      const { tierId, cadence } = productCadence;
       this.dispatchAction('signup', { plan, tierId, cadence });
     }
   }
 
   /**Get Portal page from Link/Data-attribute path*/
-  getPageFromLinkPath(path) {
+  getPageFromLinkPath(path: string | undefined): LinkPathData | null {
     const customPricesSignupRegex = /^signup\/?(?:\/(\w+?))?\/?$/;
     const customMonthlyProductSignup = /^signup\/?(?:\/(\w+?))\/monthly\/?$/;
     const customYearlyProductSignup = /^signup\/?(?:\/(\w+?))\/yearly\/?$/;
@@ -1333,9 +1561,11 @@ export default class App extends React.Component {
       return {
         page: 'default',
       };
-    } else if (giftRedemptionRegex.test(path)) {
-      const [, token] = path.match(giftRedemptionRegex);
-      const decodedToken = safeDecodeURIComponent(token);
+    }
+
+    const [, encodedGiftToken] = path.match(giftRedemptionRegex) ?? [];
+    if (encodedGiftToken) {
+      const decodedToken = safeDecodeURIComponent(encodedGiftToken);
       if (!decodedToken) {
         return null;
       }
@@ -1346,33 +1576,40 @@ export default class App extends React.Component {
           token: decodedToken,
         },
       };
-    } else if (customOfferRegex.test(path)) {
+    }
+    if (customOfferRegex.test(path)) {
       return {
         pageQuery: path,
       };
-    } else if (path === 'signup') {
+    }
+    if (path === 'signup') {
       return {
         page: 'signup',
       };
-    } else if (customMonthlyProductSignup.test(path)) {
-      const [, productId] = path.match(customMonthlyProductSignup);
+    }
+    const [, monthlyProductId] = path.match(customMonthlyProductSignup) ?? [];
+    if (monthlyProductId) {
       return {
         page: 'signup',
-        pageQuery: `${productId}/monthly`,
+        pageQuery: `${monthlyProductId}/monthly`,
       };
-    } else if (customYearlyProductSignup.test(path)) {
-      const [, productId] = path.match(customYearlyProductSignup);
+    }
+    const [, yearlyProductId] = path.match(customYearlyProductSignup) ?? [];
+    if (yearlyProductId) {
       return {
         page: 'signup',
-        pageQuery: `${productId}/yearly`,
+        pageQuery: `${yearlyProductId}/yearly`,
       };
-    } else if (customPricesSignupRegex.test(path)) {
-      const [, pageQuery] = path.match(customPricesSignupRegex);
+    }
+    const customPricesSignupMatch = path.match(customPricesSignupRegex);
+    if (customPricesSignupMatch) {
+      const [, pageQuery] = customPricesSignupMatch;
       return {
         page: 'signup',
         pageQuery,
       };
-    } else if (path === 'signup/free') {
+    }
+    if (path === 'signup/free') {
       return {
         page: 'signup',
         pageQuery: 'free',
@@ -1471,19 +1708,26 @@ export default class App extends React.Component {
     return validateHexColor(accentColor);
   }
 
-  getRetentionPreviewMember({ site, offers }) {
+  getRetentionPreviewMember({
+    site,
+    offers,
+  }: {
+    site: Site | null;
+    offers: Offer[] | undefined;
+  }): Member {
     const retentionOffer = (offers || []).find((offer) => isRetentionOffer({ offer }));
     const productId = retentionOffer?.tier?.id;
     const product = productId ? getProductFromId({ site, productId }) : null;
-    const price = product
-      ? retentionOffer.cadence === 'year'
-        ? product.yearlyPrice
-        : product.monthlyPrice
-      : null;
+    const price =
+      product && retentionOffer
+        ? retentionOffer.cadence === 'year'
+          ? product.yearlyPrice
+          : product.monthlyPrice
+        : null;
     const previewMember = Fixtures.member.preview;
     const previewSubscription = previewMember?.subscriptions?.[0];
 
-    if (!previewSubscription || !product || !price) {
+    if (!previewSubscription?.price || !product || !price) {
       return previewMember;
     }
 
@@ -1516,7 +1760,15 @@ export default class App extends React.Component {
   }
 
   /**Get final page set in App context from state data*/
-  getContextPage({ site, page, member }) {
+  getContextPage({
+    site,
+    page,
+    member,
+  }: {
+    site: Site | null;
+    page: AppState['page'];
+    member: Member | null | undefined;
+  }) {
     /**Set default page based on logged-in status */
     if (!page || page === 'default') {
       const loggedOutPage =
@@ -1528,10 +1780,17 @@ export default class App extends React.Component {
   }
 
   /**Get final member set in App context from state data*/
-  getContextMember({ site, page, member, offers, pageData, customSiteUrl }) {
+  getContextMember({
+    site,
+    page,
+    member,
+    offers,
+    pageData,
+    customSiteUrl,
+  }: Pick<AppState, 'site' | 'page' | 'member' | 'offers' | 'pageData' | 'customSiteUrl'>) {
     if (hasMode(['dev', 'preview'], { customSiteUrl })) {
       /** Use dummy member(free or paid) for account pages in dev/preview mode*/
-      if (isAccountPage({ page }) || isOfferPage({ page })) {
+      if (page && (isAccountPage({ page }) || isOfferPage({ page }))) {
         if (hasMode(['dev'], { customSiteUrl })) {
           return member || Fixtures.member.free;
         } else if (hasMode(['preview'])) {
@@ -1574,6 +1833,9 @@ export default class App extends React.Component {
       customFields,
       fieldErrors,
     } = this.state;
+    if (!site) {
+      throw new Error('Portal context is available after the site loads');
+    }
     const contextPage = this.getContextPage({ site, page, member });
     const contextMember = this.getContextMember({
       site,
@@ -1605,8 +1867,8 @@ export default class App extends React.Component {
       scrollbarWidth,
       otcRef,
       inboxLinks,
-      doAction: (_action, data) => this.dispatchAction(_action, data),
-    };
+      doAction: (_action, ...args) => this.dispatchAction(_action, ...args),
+    } satisfies PortalContext;
   }
 
   getRecommendationButtons() {
@@ -1617,9 +1879,13 @@ export default class App extends React.Component {
   /** Setup click tracking for recommendation buttons */
   setupRecommendationButtons() {
     // Handler for custom buttons
-    const clickHandler = (event) => {
+    const clickHandler = (event: Event) => {
       // Send beacons for recommendation clicks
-      const recommendationId = event.currentTarget.dataset.recommendation;
+      const target = event.currentTarget;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      const recommendationId = target.getAttribute('data-recommendation');
 
       if (recommendationId) {
         this.dispatchAction('trackRecommendationClicked', {
@@ -1646,11 +1912,11 @@ export default class App extends React.Component {
    */
   transformPortalLinksToRelative() {
     document
-      .querySelectorAll('a[href*="#/portal"], a[href*="#/share"]')
+      .querySelectorAll<HTMLAnchorElement>('a[href*="#/portal"], a[href*="#/share"]')
       .forEach(transformPortalAnchorToRelative);
   }
 
-  render() {
+  override render() {
     if (this.state.initStatus === 'success') {
       return (
         <SentryErrorBoundary site={this.state.site}>

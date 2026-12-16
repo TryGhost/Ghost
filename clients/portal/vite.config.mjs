@@ -10,7 +10,7 @@ const require = createRequire(import.meta.url);
 export default publicAppViteConfig({
   packageRoot: import.meta.dirname,
   packageName: pkg.name,
-  entry: 'src/index.jsx',
+  entry: 'src/index.tsx',
   cssCodeSplit: false,
   overrides: {
     plugins: [

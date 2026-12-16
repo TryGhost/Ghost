@@ -1,20 +1,9 @@
 import { fireEvent, render } from '@testing-library/react';
-import { site } from '../src/utils/fixtures';
 import App from '../src/app';
 import Frame from '../src/components/frame';
 
 const setup = async () => {
-  const testState = {
-    site,
-    member: null,
-    action: 'init:success',
-    brandColor: site.accent_color,
-    page: 'signup',
-    initStatus: 'success',
-    showPopup: true,
-    commentsIsLoading: false,
-  };
-  const { ...utils } = render(<App testState={testState} />);
+  const { ...utils } = render(<App />);
 
   const triggerButtonFrame = await utils.findByTitle(/portal-trigger/i);
   const popupFrame = await utils.findByTitle(/portal-popup/i);

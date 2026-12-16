@@ -14,7 +14,16 @@ declare module '*.css?inline' {
   export default styles;
 }
 
+declare module '*.css';
+
+declare const REACT_APP_VERSION: string;
+
 interface Window {
   FPROM?: { data?: { tid?: string } };
-  $FPROM?: { data?: { tid?: string } };
+  $FPROM?: {
+    data?: { tid?: string };
+    init(id: string, domain: string): void;
+    trackSignup(member: { email: string; uid: string }): void;
+  };
+  _fprom?: Array<[string, string]>;
 }

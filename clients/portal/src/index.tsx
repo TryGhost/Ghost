@@ -2,6 +2,17 @@ import React from 'react';
 import ReactDOM from 'react-dom';
 import './index.css';
 import App from './app';
+import type { AppProps } from './app';
+
+type GhostScriptElement = HTMLScriptElement & {
+  dataset: {
+    i18n?: string | undefined;
+    ghost?: string | undefined;
+    key?: string | undefined;
+    api?: string | undefined;
+    locale?: string | undefined;
+  };
+};
 
 const ROOT_DIV_ID = 'ghost-portal-root';
 
@@ -12,11 +23,11 @@ function addRootDiv() {
   document.body.appendChild(elem);
 }
 
-function getSiteData() {
-  /**
-   * @type {HTMLElement}
-   */
-  const scriptTag = document.querySelector('script[data-ghost]');
+function getSiteData(): Pick<
+  AppProps,
+  'siteUrl' | 'apiKey' | 'apiUrl' | 'siteI18nEnabled' | 'locale'
+> {
+  const scriptTag = document.querySelector<GhostScriptElement>('script[data-ghost]');
   if (scriptTag) {
     const siteI18nEnabled = scriptTag.dataset.i18n === 'true';
     const siteUrl = scriptTag.dataset.ghost;
@@ -41,7 +52,7 @@ function setPreviewTheme() {
   const previewTheme = new URLSearchParams(queryString).get('previewTheme');
 
   if (previewTheme === 'dark') {
-    document.documentElement.dataset.portalPreviewTheme = 'dark';
+    document.documentElement.setAttribute('data-portal-preview-theme', 'dark');
   }
 }
 
@@ -57,12 +68,12 @@ function init() {
   ReactDOM.render(
     <React.StrictMode>
       <App
-        siteUrl={siteUrl}
-        customSiteUrl={customSiteUrl}
         apiKey={apiKey}
         apiUrl={apiUrl}
-        siteI18nEnabled={siteI18nEnabled}
+        customSiteUrl={customSiteUrl}
         locale={locale}
+        siteI18nEnabled={siteI18nEnabled}
+        siteUrl={siteUrl}
       />
     </React.StrictMode>,
     document.getElementById(ROOT_DIV_ID),
