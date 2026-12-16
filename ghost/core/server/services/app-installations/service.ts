@@ -42,7 +42,7 @@ import type { AppInstallationStatus } from './schema';
 import type { AppTokens } from '../../auth/better-auth/app-tokens';
 import type { Principal } from '../../auth/principal';
 import type { AppSessionToken } from './serializers';
-import { matchesMarketplace, type MarketplaceConfig } from './marketplace';
+import { matchesMarketplace, ReplacementManifestId, type MarketplaceConfig } from './marketplace';
 import { AppSessionTokens } from './session-tokens';
 
 export type { AppInstallationHistoryEntry } from './codec';
@@ -274,8 +274,15 @@ export class AppInstallationsService {
   async provisionMarketplaceInBackground(replaceManifestId?: string): Promise<void> {
     const marketplace = this.getMarketplace();
     if (marketplace && this.sessionTokens.available) {
-      if (replaceManifestId) {
-        await this.replaceMarketplace(marketplace, replaceManifestId);
+      if (replaceManifestId !== undefined) {
+        const previous = ReplacementManifestId.safeParse(replaceManifestId);
+        if (!previous.success) {
+          throw new errors.ValidationError({
+            message:
+              'GHOST_REPLACE_MARKETPLACE_MANIFEST_ID must be a 24-character hexadecimal manifest ID.',
+          });
+        }
+        await this.replaceMarketplace(marketplace, previous.data);
         return;
       }
       await this.ensureMarketplace(marketplace);

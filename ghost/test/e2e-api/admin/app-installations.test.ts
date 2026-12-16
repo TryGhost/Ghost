@@ -194,10 +194,14 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       .where({ id: manifestId })
       .update({ manifest: JSON.stringify({ id: 'com.example.podcast' }) });
   /**
-   * Whether `work` comes to wait for a lock on an installation row before it settles, giving up
+   * Whether `work` comes to wait for a row lock before it settles, giving up
    * after five seconds.
    */
-  const waitsForLock = async (work: Promise<unknown>): Promise<boolean> => {
+  const waitsForLock = async (
+    work: Promise<unknown>,
+    table = 'app_installations',
+    count = 1,
+  ): Promise<boolean> => {
     let settled = false;
     const done = () => {
       settled = true;
@@ -205,7 +209,7 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
     work.then(done, done);
     const deadline = Date.now() + 5000;
     while (!settled && Date.now() < deadline) {
-      if ((await transactionsWaitingOn(models.Base.knex, 'app_installations')) > 0) {
+      if ((await transactionsWaitingOn(models.Base.knex, table)) >= count) {
         return true;
       }
       await new Promise((resolve) => {
@@ -298,6 +302,33 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
         .expectStatus(403);
     });
 
+    it('serializes first boots even when replicas configure different Marketplace IDs', async function () {
+      // Neither installation exists yet. Hold the placement lock until both
+      // replicas have verified their manifests and are ready to insert.
+      const gate = await models.Base.knex.transaction();
+      const boots: Promise<void>[] = [];
+      let waiting = false;
+      try {
+        await gate('settings').where('key', 'site_uuid').forUpdate().first('id');
+        for (const id of ['com.example.first', 'com.example.second']) {
+          configure({ appId: id });
+          serve(manifest({ id }));
+          const boot = service().provisionMarketplaceInBackground();
+          boots.push(boot);
+          waiting = await waitsForLock(boot, 'settings', boots.length);
+          if (!waiting) {
+            break;
+          }
+        }
+      } finally {
+        await gate.commit();
+      }
+      const results = await Promise.allSettled(boots);
+      assert.ok(waiting);
+      assert.deepEqual(results.map((result) => result.status).sort(), ['fulfilled', 'rejected']);
+      assert.equal((await manifestRows()).length, 1);
+    });
+
     it('applies the operator config only on sites with app tokens enabled', async function () {
       await service().provisionMarketplaceInBackground();
       configure();
@@ -352,6 +383,31 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.deepEqual(await service().browse(), [installed]);
       assert.deepEqual((await service().readAccess(installed.id))?.scopes, ['app:browse']);
       assert.equal((await manifestRows()).length, 1);
+    });
+
+    it('rejects malformed recovery instructions before provisioning', async function () {
+      configure();
+      for (const id of ['', 'not-a-manifest-id', 'z'.repeat(24)]) {
+        await assert.rejects(
+          service().provisionMarketplaceInBackground(id),
+          /GHOST_REPLACE_MARKETPLACE_MANIFEST_ID/,
+        );
+      }
+      assert.deepEqual(await service().browse(), []);
+    });
+
+    it('treats a case change in the manifest path as a new provider URL', async function () {
+      configure();
+      serve(manifest());
+      const installed = (await provision()).body.app_installations[0];
+      const next = MANIFEST_URL.replace('ghost-app', 'Ghost-App');
+      configure({ manifestUrl: next });
+      serve(manifest(), next);
+      const moved = (await provision()).body.app_installations[0];
+      assert.equal(moved.id, installed.id);
+      assert.equal(moved.manifest_url, next);
+      configure();
+      await provision(409);
     });
 
     it('moves a provider once, keeps its history and prevents an old replica moving it back', async function () {
