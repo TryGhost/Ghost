@@ -466,7 +466,7 @@ describe('Helpers - ', () => {
   describe('getFreeProduct - ', () => {
     test('returns free tier for site', () => {
       const product = getFreeProduct({ site: FixturesSite.singleTier.basic });
-      expect(product.type).toBe('free');
+      expect(product?.type).toBe('free');
     });
   });
 
@@ -526,6 +526,9 @@ describe('Helpers - ', () => {
       const member = FixtureMember.paid;
       const subscription = getMemberSubscription({ member });
       const value = getPriceFromSubscription({ subscription });
+      if (!subscription?.price) {
+        throw new Error('Expected a paid subscription with a price');
+      }
       expect(value).toStrictEqual({
         ...subscription.price,
         tierId: undefined,
@@ -616,6 +619,7 @@ describe('Helpers - ', () => {
         newsletters: [
           {
             sender_email: 'sender_email@example.com',
+            sort_order: 0,
           },
         ],
       };
@@ -650,6 +654,9 @@ describe('Helpers - ', () => {
       const siteData = Fixtures.getSiteData();
       const testProduct = siteData.products?.[0];
       const pageQuery = `${testProduct?.id}/yearly`;
+      if (!testProduct?.yearlyPrice) {
+        throw new Error('Expected a yearly fixture price');
+      }
       const expectedPriceId = testProduct.yearlyPrice.id;
       const value = mockPriceIdFn({ site: siteData, pageQuery });
       expect(value).toBe(expectedPriceId);
@@ -660,8 +667,8 @@ describe('Helpers - ', () => {
     test('can correctly transform tiers data ', () => {
       const transformedTiers = transformApiTiersData({ tiers: TransformFixtureTiers });
 
-      expect(transformedTiers[0].benefits).toHaveLength(2);
-      expect(transformedTiers[1].benefits).toHaveLength(3);
+      expect(transformedTiers[0]?.benefits).toHaveLength(2);
+      expect(transformedTiers[1]?.benefits).toHaveLength(3);
     });
   });
 
@@ -756,7 +763,13 @@ describe('Helpers - ', () => {
   });
 
   describe('getSubscriptionExpiry', () => {
-    let member = {};
+    let member: {
+      paid: boolean;
+      subscriptions: [
+        { status: string; price: { amount: number }; tier: { expiry_at?: string } },
+        ...Array<{ status: string; price: { amount: number }; tier: { expiry_at?: string } }>,
+      ];
+    };
 
     beforeEach(() => {
       member = {
@@ -807,9 +820,9 @@ describe('Helpers - ', () => {
 
   describe('isArchivedTier', () => {
     const site = FixturesSite.singleTier.basic;
-    const activeTierId = site.products.find((p) => p.type === 'paid').id;
+    const activeTierId = site.products.find((p) => p.type === 'paid')?.id;
 
-    const buildMemberWithTierId = (tierId) => ({
+    const buildMemberWithTierId = (tierId: string | undefined) => ({
       paid: true,
       status: 'gift',
       subscriptions: [
