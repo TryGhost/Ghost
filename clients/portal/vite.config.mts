@@ -1,9 +1,9 @@
 /* eslint-env node */
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import pkg from './package.json';
+import pkg from './package.json' with { type: 'json' };
 import { publicAppViteConfig } from '@internal/cfg-vite-public-app';
-import { countryFlagsPlugin } from './vite-plugin-country-flags';
+import { countryFlagsPlugin } from './vite-plugin-country-flags.ts';
 
 const require = createRequire(import.meta.url);
 
