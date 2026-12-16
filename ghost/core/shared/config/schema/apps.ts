@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { httpUrl } from './primitives';
+import { httpUrl, knownKeys } from './primitives';
 
-export const marketplace = z.strictObject({
+export const marketplace = knownKeys('apps:providerApps:marketplace', {
   appId: z.string().min(1).meta({ description: 'Expected app ID in the signed manifest.' }),
   manifestUrl: httpUrl().meta({
     description: 'Where Ghost fetches the signed Marketplace manifest.',

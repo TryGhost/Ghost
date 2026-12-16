@@ -506,6 +506,33 @@ describe('Config Schema', function () {
     });
   });
 
+  describe('Marketplace provider', function () {
+    afterEach(function () {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    });
+
+    it('warns about new options without losing a valid pin on older replicas', function () {
+      vi.stubEnv('NODE_ENV', 'production');
+      vi.stubEnv('GHOST_CONFIG_SCHEMA_STRICT', 'true');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const pin = {
+        appId: 'org.ghost.marketplace',
+        publicKey: 'A'.repeat(43),
+        manifestUrl: 'https://marketplace.example.org/ghost-app.json',
+      };
+      const tree = {
+        ...minimal,
+        apps: { providerApps: { marketplace: { ...pin, futureOption: true } } },
+      };
+
+      assert.deepEqual(configSchema.parse(tree).apps?.providerApps?.marketplace, pin);
+      assert.match(String(warn.mock.calls[0]?.[0]), /apps:providerApps:marketplace:futureOption/);
+      tree.apps.providerApps.marketplace.publicKey = 'invalid';
+      assert.equal(configSchema.safeParse(tree).success, false);
+    });
+  });
+
   describe('url', function () {
     it('requires a protocol, matching the long-standing boot check', function () {
       assert.ok(configSchema.safeParse(configSources({ url: 'my-ghost-blog.com' })).error);
