@@ -271,9 +271,13 @@ export class AppInstallationsService {
   }
 
   /** No staff session, token or publisher action is needed to apply the operator's config. */
-  async provisionMarketplaceInBackground(): Promise<void> {
+  async provisionMarketplaceInBackground(replaceManifestId?: string): Promise<void> {
     const marketplace = this.getMarketplace();
     if (marketplace && this.sessionTokens.available) {
+      if (replaceManifestId) {
+        await this.replaceMarketplace(marketplace, replaceManifestId);
+        return;
+      }
       await this.ensureMarketplace(marketplace);
     }
   }
@@ -286,21 +290,18 @@ export class AppInstallationsService {
       throw notFound();
     }
 
-    return this.ensureMarketplace(marketplace);
+    return this.ensureMarketplace(marketplace, true);
   }
 
-  // Insert only. An older replica cannot retire or replace a newer provider on boot.
-  private async ensureMarketplace(marketplace: MarketplaceConfig): Promise<Installation> {
+  // Boot can insert. Only Browse can apply a move to a previously unused URL.
+  private async ensureMarketplace(
+    marketplace: MarketplaceConfig,
+    allowMove = false,
+  ): Promise<Installation> {
     // Existing providers go through the normal live manifest check when the session opens.
     let current = await this.repository.currentInstallationOf(marketplace.appId);
     if (!current) {
-      const { loaded, started } = await this.load(marketplace.manifestUrl);
-      if (!matchesMarketplace(marketplace, loaded.manifest)) {
-        throw new errors.ValidationError({
-          message: 'The manifest does not match the configured Marketplace.',
-          code: 'APP_IDENTITY_MISMATCH' satisfies AppFailureCode,
-        });
-      }
+      const { loaded, started } = await this.loadMarketplace(marketplace);
       await this.review(loaded, started);
       try {
         current = await this.install({ actor: null }, loaded, this.knex, 'provider_install');
@@ -313,10 +314,103 @@ export class AppInstallationsService {
         current = await this.repository.currentInstallationOf(marketplace.appId);
       }
     }
-    if (!current?.provider || !matchesMarketplace(marketplace, current.manifest)) {
+    if (current && !current.provider) {
+      throw new errors.ConflictError({
+        message: 'A publisher installed this app before Marketplace was configured.',
+        code: 'APP_MARKETPLACE_MANUAL_INSTALL',
+      });
+    }
+    if (!current) {
       throw alreadyInstalled(marketplace.appId);
     }
-    return current;
+    if (matchesMarketplace(marketplace, current.manifest)) {
+      return current;
+    }
+    if (
+      allowMove &&
+      current.manifest.identity_key.x === marketplace.publicKey &&
+      !(await this.repository.usedProviderUrl(current.id, marketplace.manifestUrl))
+    ) {
+      return this.moveMarketplace(current, marketplace);
+    }
+    this.logging.info(
+      `[Apps] Marketplace configuration differs from the installed provider. Current manifest ID: ${current.manifest_id}`,
+    );
+    throw alreadyInstalled(marketplace.appId);
+  }
+
+  private async loadMarketplace(marketplace: MarketplaceConfig) {
+    const fetched = await this.load(marketplace.manifestUrl);
+    if (!matchesMarketplace(marketplace, fetched.loaded.manifest)) {
+      throw new errors.ValidationError({
+        message: 'The manifest does not match the configured Marketplace.',
+        code: 'APP_IDENTITY_MISMATCH' satisfies AppFailureCode,
+      });
+    }
+    return fetched;
+  }
+
+  private async moveMarketplace(current: Installation, marketplace: MarketplaceConfig) {
+    const { loaded, started } = await this.loadMarketplace(marketplace);
+    await this.review(loaded, started, current);
+    const write = await this.withIconCopy({
+      kind: 'add_approved',
+      row: {
+        loaded,
+        source: 'provider_update',
+        changes: changesFrom(current, loaded),
+        requiresApproval: false,
+      },
+    });
+    const result = await this.knex.transaction((transacting) =>
+      this.store(current, write, { transacting }),
+    );
+    const installed = await this.read(current.id);
+    if (result.status === 'written') {
+      this.logProviderApproval(loaded.manifest, installed.revision);
+      await this.sessionTokens.keepClientInStep(current.id);
+    }
+    return installed;
+  }
+
+  // Operator-only recovery. No request parameter or staff action can enter this path.
+  // Naming the exact previous manifest makes the instruction single-use across replicas.
+  private async replaceMarketplace(marketplace: MarketplaceConfig, previousId: string) {
+    const current = await this.repository.currentInstallationOf(marketplace.appId);
+    if (
+      !current?.provider ||
+      current.manifest_id !== previousId ||
+      matchesMarketplace(marketplace, current.manifest)
+    ) {
+      throw alreadyInstalled(marketplace.appId);
+    }
+    if (current.manifest.identity_key.x === marketplace.publicKey) {
+      await this.moveMarketplace(current, marketplace);
+      return;
+    }
+    const { loaded, started } = await this.loadMarketplace(marketplace);
+    const pinned = await this.pinnedIdentityOf(marketplace.appId, loaded.identityKeyThumbprint);
+    await this.identity.check(loaded, pinned, started);
+    const icon = await this.fetchIcon(loaded.manifest.icon);
+    const result = await this.knex.transaction((transacting) =>
+      this.repository.whileUnchanged(
+        current,
+        async () => {
+          await this.repository.uninstall(current.id, { transacting });
+          return this.repository.insert(loaded, icon, installChanges(loaded), {
+            transacting,
+            source: 'provider_install',
+          });
+        },
+        { transacting },
+      ),
+    );
+    if (result.status !== 'written') {
+      throw alreadyInstalled(marketplace.appId);
+    }
+    this.logProviderApproval(loaded.manifest, result.value.revision);
+    await this.sessionTokens.keepClientInStep(current.id);
+    await this.sessionTokens.keepClientInStep(result.value.id);
   }
 
   // Only validated identifiers and grants belong here. Keep URLs, keys and tokens

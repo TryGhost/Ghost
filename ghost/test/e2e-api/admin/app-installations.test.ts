@@ -354,6 +354,56 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       assert.equal((await manifestRows()).length, 1);
     });
 
+    it('moves a provider once, keeps its history and prevents an old replica moving it back', async function () {
+      configure();
+      serve(manifest());
+      const { body } = await provision();
+      const installed = body.app_installations[0];
+      const next = 'https://other.example.com/ghost-app.json';
+      configure({ manifestUrl: next });
+      serve(manifest(), next);
+      const moved = (await provision()).body.app_installations[0];
+      assert.equal(moved.id, installed.id);
+      assert.equal(moved.manifest_url, next);
+      assert.equal(moved.session_revision, installed.session_revision + 1);
+      configure();
+      await provision(409);
+      assert.equal(await service().readAccess(installed.id), null);
+      const [old, current] = await manifestRows();
+      assert.equal(current.source, 'provider_update');
+      await assert.rejects(service().provisionMarketplaceInBackground(old.id));
+      serve(manifest());
+      await service().provisionMarketplaceInBackground(current.id);
+      assert.equal((await service().read(installed.id)).manifest_url, MANIFEST_URL);
+    });
+
+    it('only replaces the exact provider requested by the operator after verifying its new signer', async function () {
+      configure();
+      serve(manifest());
+      const { body } = await provision();
+      const installed = body.app_installations[0];
+      const [approved] = await manifestRows();
+      const next = await generateTestAppKeys();
+      configure({ publicKey: next.identity.publicJwk.x });
+      serve(manifest());
+      await assert.rejects(service().provisionMarketplaceInBackground(approved.id), {
+        code: 'APP_IDENTITY_MISMATCH',
+      });
+      assert.equal((await installationRow(installed.id)).status, 'active');
+      serve(
+        manifest({ identity_key: next.identity.publicJwk, backend_key: next.backend.publicJwk }),
+        MANIFEST_URL,
+        next,
+      );
+      await service().provisionMarketplaceInBackground(approved.id);
+      const [replacement] = await service().browse();
+      assert.notEqual(replacement.id, installed.id);
+      assert.equal((await installationRow(installed.id)).status, 'uninstalled');
+      assert.equal((await service().readAccess(installed.id))?.status, 'uninstalled');
+      await assert.rejects(service().provisionMarketplaceInBackground(approved.id));
+      assert.equal((await manifestRows()).length, 2);
+    });
+
     it('isolates a provider with unsupported scopes after a rollback without dropping its grants', async function () {
       const other = await install({ id: 'com.example.other' });
       configure();
@@ -394,7 +444,9 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
 
     it('never promotes or removes a conflicting manual installation', async function () {
       const manual = await install();
+      const [approved] = await manifestRows();
       configure({ publicKey: (await generateTestAppKeys()).identity.publicJwk.x });
+      await assert.rejects(service().provisionMarketplaceInBackground(approved.id));
       await provision(409);
       const { body } = await agent.get('apps/installations/').expectStatus(200);
       assert.equal(body.app_installations[0].id, manual.id);
@@ -466,6 +518,17 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
   });
 
   describe('installing', function () {
+    it('leaves installations approved by an unknown source to newer replicas', async function () {
+      const installed = await install();
+      await models.Base.knex('app_installation_manifests')
+        .where({ installation_id: installed.id })
+        .update({ source: 'future' });
+      assert.deepEqual(await service().browse(), []);
+      assert.equal(await service().readAccess(installed.id), null);
+      await assert.rejects(service().uninstall(owner, installed.id), /App installation not found/);
+      assert.equal((await installationRow(installed.id)).status, 'active');
+    });
+
     it('stores the validated manifest, with its URLs resolved', async function () {
       const installation = await install();
 

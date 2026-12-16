@@ -23,7 +23,7 @@ import {
   DbAppInstallationManifest,
   StoredChanges,
   StoredManifest,
-  type AppInstallationManifestSource,
+  AppInstallationManifestSource,
 } from './schema';
 
 const INSTALLATIONS = 'app_installations';
@@ -350,6 +350,16 @@ export class AppInstallationsRepository {
     return installation;
   }
 
+  /** Only a deliberate operator recovery can return to a previous provider address. */
+  async usedProviderUrl(id: string, url: string): Promise<boolean> {
+    return Boolean(
+      await this.knex(MANIFESTS)
+        .where({ installation_id: id, manifest_url: url })
+        .whereIn('source', ['provider_install', 'provider_update'])
+        .first('id'),
+    );
+  }
+
   /** Whether the app has a current installation. Reads no manifest, so nothing can fail to decode. */
   async isInstalled(appId: string): Promise<boolean> {
     return Boolean(await this.knex(INSTALLATIONS).where('current_app_id', appId).first('id'));
@@ -653,10 +663,12 @@ export class AppInstallationsRepository {
   }
 
   private withApprovedManifest(executor: Knex = this.knex) {
-    return executor(`${INSTALLATIONS} as installation`).join(
-      `${MANIFESTS} as approved`,
-      'approved.id',
-      'installation.manifest_id',
+    return (
+      executor(`${INSTALLATIONS} as installation`)
+        .join(`${MANIFESTS} as approved`, 'approved.id', 'installation.manifest_id')
+        // Older replicas cannot grant access to, list or modify an installation
+        // whose approval source they do not understand. Its ID stays reserved.
+        .whereIn('approved.source', AppInstallationManifestSource.options)
     );
   }
 }

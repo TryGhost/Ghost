@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { isOutdatedReviewCode } from '@tryghost/app-contracts';
-import { useNavigate } from '@tryghost/admin-x-framework';
+import { useNavigate, useRouterDestination } from '@tryghost/admin-x-framework';
 import type { AppInstallationPreview } from '@tryghost/admin-x-framework/api/app-installations';
 import { AlreadyInstalled } from './already-installed';
 import { Failed } from './failed';
@@ -32,6 +32,7 @@ function isPreview(value: unknown): value is AppInstallationPreview {
  */
 export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manifestUrl }) => {
   const navigate = useNavigate();
+  const destination = useRouterDestination();
   const { preview, reload, replace, confirm, isConfirming } = useInstallFlow(manifestUrl);
   const [notice, setNotice] = useState<string>();
   // Kept while shown, so Try again confirms the same review.
@@ -44,6 +45,10 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
     setConfirmFailure(undefined);
     try {
       const installed = await confirm(reviewed);
+      // A late approval must not navigate away from a page reached with Back.
+      if (destination() !== '/apps/install') {
+        return;
+      }
       const { name } = reviewed.manifest;
       toast.success(reviewed.installation ? `Changes to ${name} approved` : `${name} installed`);
       if (installed) {
@@ -76,7 +81,7 @@ export const InstallDialog: React.FC<{ manifestUrl: string | null }> = ({ manife
   const current = reviewed?.installation;
   if (!manifestUrl) {
     content = <Failed attempted="check" failure={{ kind: 'incomplete-link' }} onClose={close} />;
-  } else if (preview.isFetching || !reviewed) {
+  } else if (preview.isFetching || preview.error || !reviewed) {
     content = preview.error ? (
       <Failed
         attempted="check"

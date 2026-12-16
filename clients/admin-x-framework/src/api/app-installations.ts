@@ -125,6 +125,17 @@ const AppInstallationsResponseSchema = z.object({
 
 export type AppInstallationsResponseType = z.infer<typeof AppInstallationsResponseSchema>;
 
+// A newer server may return a manifest this Admin cannot interpret. Keep the
+// rest of the list usable. Provisioning and session checks remain all-or-nothing.
+const BrowseResponseSchema = AppInstallationsResponseSchema.extend({
+  app_installations: z.array(z.unknown()).transform((rows) =>
+    rows.flatMap((row) => {
+      const result = AppInstallationSchema.safeParse(row);
+      return result.success ? [result.data] : [];
+    }),
+  ),
+});
+
 const parseInstallationsResponse = (data: unknown) => AppInstallationsResponseSchema.parse(data);
 
 /**
@@ -216,7 +227,7 @@ const changedDataTypes = { dataType: [dataType, 'ActionsResponseType'] };
 export const useBrowseAppInstallations = createQuery<AppInstallationsResponseType>({
   dataType,
   path: '/apps/installations/',
-  parseResponse: parseInstallationsResponse,
+  parseResponse: (data) => BrowseResponseSchema.parse(data),
 });
 
 export const useProvisionMarketplace = createMutation<AppInstallationsResponseType, 'marketplace'>({
