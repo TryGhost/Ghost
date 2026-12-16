@@ -64,7 +64,7 @@ export function SettingsPanel({children, darkMode, cardWidth, tabs, defaultTab, 
         <div className={`!mt-0 touch-none ${darkMode ? 'dark' : ''}`}>
 
             {panelTabs ? (
-                <div ref={ref as React.RefObject<HTMLDivElement>}
+                <div ref={ref}
                     className="not-kg-prose fixed left-0 top-0 z-[9999999] m-0 flex w-[320px] flex-col rounded-lg bg-white bg-clip-padding font-sans shadow-lg will-change-transform dark:bg-grey-950 dark:shadow-xl"
                     data-testid="settings-panel"
                     data-kg-settings-panel
@@ -72,7 +72,7 @@ export function SettingsPanel({children, darkMode, cardWidth, tabs, defaultTab, 
                     <TabView defaultTab={panelDefaultTab} defaultTabKey={visibilitySettingsRequestId} tabContent={tabContent as Record<string, React.ReactNode>} tabs={panelTabs} />
                 </div>
             ) : (
-                <div ref={ref as React.RefObject<HTMLDivElement>}
+                <div ref={ref}
                     className="not-kg-prose fixed left-0 top-0 z-[9999999] m-0 flex w-[320px] flex-col gap-3 rounded-lg bg-white bg-clip-padding p-6 font-sans shadow-lg will-change-transform dark:bg-grey-950 dark:shadow-xl"
                     data-testid="settings-panel"
                     data-kg-settings-panel
