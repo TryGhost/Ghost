@@ -69,18 +69,28 @@ describe('Authentication API', function () {
       }
     }
 
+    const isBetterAuth = configUtils.config.get('auth:engine') === 'better-auth';
+
+    // The step that decides whether to send an email, on either engine
+    function spyOnResetLookup() {
+      return isBetterAuth
+        ? sinon.spy(auth.betterAuthPasswordReset, 'request')
+        : sinon.spy(auth.passwordreset, 'generateToken');
+    }
+
     // The email is sent after the response: wait for the lookup that decides
     // whether to send one, and check it decided not to
-    async function assertNoResetEmail(generateToken, sendResetNotification, errorType) {
-      await waitUntil(() => generateToken.called);
-      await assert.rejects(
-        generateToken.firstCall.returnValue,
-        (err) => err.errorType === errorType,
-      );
+    async function assertNoResetEmail(lookup, sendMail, errorType) {
+      await waitUntil(() => lookup.called);
+      if (isBetterAuth) {
+        await lookup.firstCall.returnValue;
+      } else {
+        await assert.rejects(lookup.firstCall.returnValue, (err) => err.errorType === errorType);
+      }
       await new Promise((resolve) => {
         setImmediate(resolve);
       });
-      sinon.assert.notCalled(sendResetNotification);
+      sinon.assert.notCalled(sendMail);
     }
 
     async function requestReset(email) {
@@ -122,18 +132,18 @@ describe('Authentication API', function () {
     });
 
     it('Responds the same for an unknown email without sending an email', async function () {
-      const generateToken = sinon.spy(auth.passwordreset, 'generateToken');
-      const sendResetNotification = sinon.spy(auth.passwordreset, 'sendResetNotification');
+      const lookup = spyOnResetLookup();
+      const sendMail = stubSendMail();
 
       const body = await requestReset('nobody-here@example.com');
 
       assert.equal(body.password_reset[0].message, RESET_MESSAGE);
-      await assertNoResetEmail(generateToken, sendResetNotification, 'NotFoundError');
+      await assertNoResetEmail(lookup, sendMail, 'NotFoundError');
     });
 
     it('Responds the same for a suspended user without sending an email', async function () {
-      const generateToken = sinon.spy(auth.passwordreset, 'generateToken');
-      const sendResetNotification = sinon.spy(auth.passwordreset, 'sendResetNotification');
+      const lookup = spyOnResetLookup();
+      const sendMail = stubSendMail();
       const suspendedUser = await fixtureManager.get('users', 1);
 
       await models.User.edit(
@@ -145,7 +155,7 @@ describe('Authentication API', function () {
         const body = await requestReset(suspendedUser.email);
 
         assert.equal(body.password_reset[0].message, RESET_MESSAGE);
-        await assertNoResetEmail(generateToken, sendResetNotification, 'NoPermissionError');
+        await assertNoResetEmail(lookup, sendMail, 'NoPermissionError');
       } finally {
         await models.User.edit(
           { status: 'active' },
@@ -342,6 +352,34 @@ describe('Authentication API', function () {
 
         const { body } = await agent.get('/users/me/').expectStatus(200);
         assert.equal(body.users[0].id, user.id);
+      });
+
+      function resetWith(token, newPassword) {
+        return agent
+          .put('authentication/password_reset')
+          .body({ password_reset: [{ token, newPassword, ne2Password: newPassword }] });
+      }
+
+      it("refuses a new password Ghost's rules refuse, and keeps the link", async function () {
+        const token = await requestResetToken();
+        const originalPassword = await passwordHashOf(user);
+
+        const { body } = await resetWith(token, 'short').expectStatus(422);
+        assert.equal(body.errors[0].type, 'ValidationError');
+        assert.equal(body.errors[0].message, 'Your password must be at least 10 characters long.');
+        assert.equal(await passwordHashOf(user), originalPassword);
+
+        await resetWith(token, 'Correct-Horse-Battery-9').expectStatus(200);
+      });
+
+      it('refuses a link that has already been used', async function () {
+        const token = await requestResetToken();
+        await resetWith(token, 'Correct-Horse-Battery-9').expectStatus(200);
+        agent.clearCookies();
+
+        const { body } = await resetWith(token, 'Quiet-River-Maple-3').expectStatus(400);
+        assert.equal(body.errors[0].message, 'Cannot reset password.');
+        assert.equal(body.errors[0].context, 'Password reset link has already been used.');
       });
 
       it('rejects a reset token issued before the user was suspended', async function () {

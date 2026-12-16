@@ -79,8 +79,8 @@ authenticated ahead of the key check.
   users on every path, so a matching password on a `locked` account is
   `PASSWORD_RESET_REQUIRED` and on an `inactive` one `ACCOUNT_SUSPENDED`;
   magic-link, passkey and SSO sign-in instead set a `locked` user `active`.
-  Any failed password sign-in for a `locked` user emails the legacy reset
-  link, as legacy sign-in does, without awaiting it or changing the response.
+  Any failed password sign-in for a `locked` user emails a reset link through
+  `requestPasswordReset`, as legacy sign-in does, without awaiting it or changing the response.
   The after-hook that does this runs after the endpoint's CSRF check, so a
   cross-origin request sends nothing. Every new session sets `last_seen` and
   moves a `warn-*` status to `active`; a lock or suspension committed after
@@ -223,6 +223,10 @@ whose password hasn't changed since still carry their old hash there, unread.
 - Sign-in, `changePassword`'s current-password check and reset tokens
   (`auth/passwordreset.ts`) read the hash from the row. A reset token is signed
   with the hash, so a password change through either engine invalidates it.
+  Better Auth's reset tokens are not, so every password write deletes the
+  user's `reset-password:*` rows in `verifications`: `writePasswordHash` for
+  the `User` model, and `ghostStaffLifecycle` for native `/change-password`
+  and `/reset-password`.
 - A user without a credential row has no password.
 
 > [!WARNING]
@@ -559,9 +563,37 @@ origin, so a repeated session cookie, which authentication would treat as
 anonymous, still reaches sign-out and is revoked. Server-side calls skip Better
 Auth's origin checks, so the controller keeps the legacy login-CSRF check. It
 answers Better Auth's `INVALID_EMAIL_OR_PASSWORD` with one generic error, a
-`422` `ValidationError` "Your email or password is incorrect." with no `code`,
+`422` `ValidationError` "Your email or password is incorrect. If you were asked to reset your password, check your email for a link." with no `code`,
 for an unknown email, a wrong password and a wrong password on a suspended
-account. Status errors still need a matching password. The legacy `sessions` table is untouched.
+account. Status errors still need a matching password. A locked user's password
+was replaced, so they only ever get this error; it says to check their email
+for a link, which `ghostStaffLifecycle` sends, without saying one was sent.
+Native `/sign-in/email` answers with the same message. The legacy `sessions`
+table is untouched.
+
+`/authentication/password_reset` (`password-reset.ts`) runs on Better Auth's
+reset:
+
+- `POST` calls `requestPasswordReset`, which stores a 24-hour token in
+  `verifications`. `sendResetPassword` emails Ghost's template with the link
+  `<admin>/reset/<token>/`, as before; a suspended user is sent nothing, and a
+  mail failure is logged as Ghost's own error.
+- `PUT` calls `resetPassword` when the token has a `verifications` row.
+  Better Auth's tokens are 24 letters and digits, so one without a row has
+  been used or has expired, with the legacy messages. Any other token is a
+  link from before the switch and resets the legacy way until it expires, at
+  most 24 hours later. Either way the controller then ends the user's sessions
+  and signs this browser in, verified, as before.
+- `ghostStaffLifecycle` applies Ghost's password rules
+  (`lib/validate-password`) before Better Auth's own, so a native reset refuses
+  what the `User` model refuses, with its message (`PASSWORD_NOT_ALLOWED`).
+  Better Auth revokes the user's sessions (`revokeSessionsOnPasswordReset`),
+  and `onPasswordReset` deletes their legacy rows and app tokens and unlocks a
+  `locked` user.
+
+Setup and invitation acceptance keep their Bookshelf code under both engines:
+the `User` model writes the credential row in the user's transaction (see
+[Passwords](#passwords)), so Better Auth sign-in works straight after either.
 
 A `session.create.before` hook in `create-auth.ts` sets what
 `resolvePrincipal` checks on every new session:
@@ -838,10 +870,10 @@ wherever it exists, and the migration that graduates it copies the hashes
 Ghost transactions around several Better Auth writes (`createVerifiedSession`)
 must use `runWithTransaction` from `@better-auth/core/context`, a direct
 dependency, so the hooks see the transaction. Calling the adapter's
-`transaction` alone does not. `acceptInvitation` also writes Ghost tables
-through Bookshelf, which cannot join Better Auth's transaction: the
-transaction adapter does not expose its Knex `trx`. Plan §3.3 needs a bridge
-for it before Phase 6. For the same reason, nothing inside a transaction may call
+`transaction` alone does not. Bookshelf cannot join Better Auth's
+transaction, since the transaction adapter does not expose its Knex `trx`, so
+setup and invitation acceptance stay in Bookshelf, which writes the credential
+row itself (see [Passwords](#passwords)). For the same reason, nothing inside a transaction may call
 something that takes its own pool connection, such as Ghost's limiters: each
 caller would hold one connection while waiting for another, and concurrent
 callers can drain the pool. Inside a hook

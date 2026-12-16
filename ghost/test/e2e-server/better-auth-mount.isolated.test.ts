@@ -6,6 +6,7 @@ const {
   startGhost,
   fixtureManager,
   configUtils,
+  mockManager,
   resetRateLimits,
 } = require('../utils/e2e-framework');
 const db = require('../../core/server/data/db');
@@ -45,7 +46,15 @@ describe.skipIf(isSQLite)('Better Auth native routes', function () {
   });
 
   beforeEach(async function () {
+    // mockManager.restore() resets config
+    configUtils.set('url', `${siteOrigin}/`);
+    configUtils.set('admin:url', `${adminOrigin}/`);
     await resetRateLimits();
+    mockManager.mockMail();
+  });
+
+  afterEach(function () {
+    mockManager.restore();
   });
 
   afterAll(async function () {
@@ -157,9 +166,7 @@ describe.skipIf(isSQLite)('Better Auth native routes', function () {
       const response = await post(`${AUTH}/request-password-reset`)
         .set('Origin', adminOrigin)
         .send({ email: owner.email });
-      // Reaches Better Auth: reset emails aren't wired up yet
-      assert.equal(response.status, 400);
-      assert.equal(response.body.code, 'RESET_PASSWORD_DISABLED');
+      assert.equal(response.status, 200);
     }
 
     await post(`${AUTH}/request-password-reset`)

@@ -26,11 +26,13 @@ const STAFF_LIFECYCLE_ERROR_CODES = {
   [K in keyof StaffLifecycleErrorCodes]?: Pick<StaffLifecycleErrorCodes[K], 'code'>;
 };
 
-// Legacy messages (`models/user.js`, `api/endpoints/session.js`), plus one generic sign-in error
+// Legacy messages (`models/user.js`, `api/endpoints/session.js`), plus the one generic sign-in
+// error native sign-in also gives
 const messages = {
   accessDenied: 'Access Denied.',
   accountSuspended: 'Your account was suspended.',
-  incorrectCredentials: 'Your email or password is incorrect.',
+  incorrectCredentials:
+    'Your email or password is incorrect. If you were asked to reset your password, check your email for a link.',
   noOrigin:
     'Could not determine origin of request. Please ensure an Origin or Referrer header is present.',
   codeSent:

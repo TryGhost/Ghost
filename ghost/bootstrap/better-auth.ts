@@ -47,14 +47,13 @@ function betterAuthDependencies(): CreateAuthDeps {
       userVerification: spamPrevention.userVerification,
       verificationEmail: spamPrevention.verificationEmail,
     },
-    // Transitional: exists until the reset flow moves to Better Auth.
-    // Delete when that flow handles the reset email and token itself.
-    async sendPasswordResetEmail(email) {
+    async sendResetPasswordEmail({ email, token }) {
       const passwordreset = require('../core/server/auth/passwordreset').default;
       const api = require('../core/server/api').endpoints;
-      const token = await passwordreset.generateToken(email, api.settings);
-      await passwordreset.sendResetNotification(token, api.mail);
+      await passwordreset.sendResetEmail({ email, urlToken: token }, api.mail);
     },
+    validatePassword: (password, email) =>
+      require('../core/server/lib/validate-password').validatePassword(password, email),
     // Only `true` turns it on, as in `auth/session`
     isStaffDeviceVerificationEnabled: () => config.get('security:staffDeviceVerification') === true,
     isEmailMfaRequired: () => settingsCache.get('require_email_mfa') === true,

@@ -37,6 +37,12 @@ export async function writePasswordHash(
 ): Promise<void> {
   const now = new Date();
   if (!isNew) {
+    // A reset link from Better Auth isn't signed with the hash, so a new password spends it here,
+    // as it does a legacy link. The prefix and value are Better Auth's (`ghostStaffLifecycle`)
+    await executor('verifications')
+      .where('identifier', 'like', 'reset-password:%')
+      .where({ value: userId })
+      .del();
     const updated = await executor('user_accounts')
       .where({ provider_id: 'credential', account_id: userId })
       .update({ password: hash, updated_at: now });

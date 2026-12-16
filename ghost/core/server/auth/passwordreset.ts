@@ -205,13 +205,17 @@ function doReset(
     });
 }
 
-async function sendResetNotification(
-  data: { email: string; resetToken: string },
-  mailAPI: MailAPI,
-) {
+function sendResetNotification(data: { email: string; resetToken: string }, mailAPI: MailAPI) {
+  return sendResetEmail(
+    { email: data.email, urlToken: security.url.encodeBase64(data.resetToken) },
+    mailAPI,
+  );
+}
+
+/** Emails `<admin>/reset/<urlToken>/`; Better Auth's tokens are URL-safe as they are */
+async function sendResetEmail(data: { email: string; urlToken: string }, mailAPI: MailAPI) {
   const adminUrl = urlUtils.urlFor('admin', true);
-  const resetToken = security.url.encodeBase64(data.resetToken);
-  const resetUrl = urlUtils.urlJoin(adminUrl, 'reset', resetToken, '/');
+  const resetUrl = urlUtils.urlJoin(adminUrl, 'reset', data.urlToken, '/');
   const emailData = {
     resetUrl,
     recipientEmail: data.email,
@@ -244,4 +248,5 @@ export default {
   extractTokenParts,
   doReset,
   sendResetNotification,
+  sendResetEmail,
 };

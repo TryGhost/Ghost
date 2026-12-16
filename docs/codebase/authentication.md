@@ -62,6 +62,19 @@ Creating a session and authenticating later requests are separate steps:
 Cookie-authenticated requests are protected by origin checks. Do not bypass the
 session middleware or reproduce its cookie handling in an endpoint.
 
+### Password reset
+
+A reset email links to `<admin>/reset/<token>/`, and the link works for 24
+hours. Under the legacy engine
+[`auth/passwordreset.ts`](../../ghost/core/server/auth/passwordreset.ts) signs
+the token with the user's password hash, so a password change spends it. Under
+`auth:engine: better-auth` the token is a Better Auth reset token in
+`verifications`, and a link from before the switch still resets the legacy way
+until it expires; see
+[the Better Auth README](../../ghost/shared/better-auth/README.md#compatibility-routes).
+A reset ends the user's other sessions, signs the browser in, and unlocks a
+`locked` user.
+
 ### Sign-in verification
 
 By default, a staff user signing in from an unverified session receives a

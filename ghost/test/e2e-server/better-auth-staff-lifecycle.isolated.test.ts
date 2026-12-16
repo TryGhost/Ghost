@@ -14,6 +14,10 @@ const jobsService = require('../../core/server/services/jobs-service');
 const stripe = require('../../core/server/services/stripe');
 const sentry = require('../../core/shared/sentry');
 const DataGenerator = require('../utils/fixtures/data-generator');
+const models = require('../../core/server/models');
+const security = require('@tryghost/security');
+const settingsCache = require('../../core/shared/settings-cache');
+const { passwordHashOf } = require('../utils/password-hash');
 
 const isSQLite = ['sqlite3', 'better-sqlite3'].includes(db.knex.client.config.client);
 
@@ -57,6 +61,9 @@ describe.skipIf(isSQLite)('ghostStaffLifecycle under auth:engine better-auth', f
   });
 
   beforeEach(async function () {
+    // mockManager.restore() resets config, and the compatibility routes' origin check reads
+    // the URL per request
+    configUtils.set('url', `${adminOrigin}/`);
     await resetRateLimits();
     await db.knex('user_sessions').del();
     await db.knex('users').update({ status: 'active', last_seen: null });
@@ -138,6 +145,171 @@ describe.skipIf(isSQLite)('ghostStaffLifecycle under auth:engine better-auth', f
 
       assert.equal(response.body.code, 'INVALID_ORIGIN');
       mail.assertSentEmailCount(0);
+    });
+  });
+
+  describe('password reset', function () {
+    const NEW_PASSWORD = 'Correct-Horse-Battery-9';
+
+    const adminApi = (method: 'post' | 'put', path: string) =>
+      request(app)[method](`/ghost/api/admin/${path}`).set('Host', host).set('Origin', adminOrigin);
+
+    const resetWith = (token: string, newPassword = NEW_PASSWORD) =>
+      adminApi('put', 'authentication/password_reset/').send({
+        password_reset: [{ token, newPassword, ne2Password: newPassword }],
+      });
+
+    // The token in the emailed `<admin>/reset/<token>/` link
+    async function emailedToken(to: string) {
+      const sent = await mockManager.assert.sentEmailEventually({ to });
+      const link = sent.html.match(/\/ghost\/reset\/([^/]+)\//);
+      assert.ok(link, 'the email should contain a password reset link');
+      return link[1] as string;
+    }
+
+    it('emails a Better Auth token from the native route', async function () {
+      await request(app)
+        .post('/ghost/api/admin/auth/request-password-reset')
+        .set('Host', host)
+        .set('Origin', adminOrigin)
+        .send({ email: owner.email })
+        .expect(200);
+
+      const token = await emailedToken(owner.email);
+      const row = await db
+        .knex('verifications')
+        .where({ identifier: `reset-password:${token}` })
+        .first();
+      assert.equal(row.value, owner.id);
+      // As legacy links
+      const hours = (new Date(row.expires_at).getTime() - Date.now()) / 3_600_000;
+      assert.ok(hours > 23.9 && hours <= 24, `expires in ${hours} hours`);
+    });
+
+    it('resets a locked user through the compatibility route and ends their sessions', async function () {
+      await db.knex('users').where({ id: locked.id }).update({ status: 'active' });
+      await signIn(locked.email, locked.password).expect(200);
+      await db.knex('users').where({ id: locked.id }).update({ status: 'locked' });
+      await db.knex('sessions').insert({
+        id: 'a'.repeat(24),
+        session_id: 'legacy-session',
+        user_id: locked.id,
+        session_data: '{}',
+        created_at: new Date(),
+        updated_at: new Date(),
+      });
+
+      await adminApi('post', 'authentication/password_reset/')
+        .send({ password_reset: [{ email: locked.email }] })
+        .expect(200);
+      const response = await resetWith(await emailedToken(locked.email)).expect(200);
+
+      assert.deepEqual(response.body, { password_reset: [{ message: 'Password updated' }] });
+      assert.equal((await userRow(locked.id)).status, 'active');
+      // Only the session the reset signed this browser in with
+      const sessions = await db.knex('user_sessions').where({ user_id: locked.id });
+      assert.equal(sessions.length, 1);
+      assert.equal(Boolean(sessions[0].verified), true);
+      assert.equal(await db.knex('sessions').where({ user_id: locked.id }).first(), undefined);
+      await signIn(locked.email, NEW_PASSWORD).expect(200);
+    });
+
+    it('answers an expired link with the legacy message', async function () {
+      await adminApi('post', 'authentication/password_reset/')
+        .send({ password_reset: [{ email: owner.email }] })
+        .expect(200);
+      const token = await emailedToken(owner.email);
+      await db
+        .knex('verifications')
+        .where({ identifier: `reset-password:${token}` })
+        .update({ expires_at: new Date(Date.now() - 1000) });
+
+      const response = await resetWith(token).expect(400);
+
+      assert.equal(response.body.errors[0].context, 'Password reset link expired.');
+      await signIn(owner.email, owner.password).expect(200);
+    });
+
+    it('still accepts a link issued before the switch to Better Auth', async function () {
+      const user = await models.User.getByEmail(owner.email, { context: { internal: true } });
+      const legacyToken = security.tokens.resetToken.generateHash({
+        expires: Date.now() + 60_000,
+        email: owner.email,
+        dbHash: settingsCache.get('db_hash'),
+        passwordHash: await passwordHashOf(user),
+      });
+
+      await resetWith(security.url.encodeBase64(legacyToken)).expect(200);
+
+      await signIn(owner.email, NEW_PASSWORD).expect(200);
+      // Puts the fixture password back for the tests after this one
+      await models.User.changePassword(
+        { newPassword: owner.password, user_id: owner.id },
+        { context: { internal: true } },
+      );
+    });
+  });
+
+  describe('new staff', function () {
+    const NEW_STAFF_PASSWORD = 'Staple-Lantern-Orbit-7';
+
+    it('signs the Owner in natively right after setup', async function () {
+      // A site is set up once its Owner is no longer inactive
+      await db.knex('users').where({ id: owner.id }).update({ status: 'inactive' });
+
+      try {
+        await request(app)
+          .post('/ghost/api/admin/authentication/setup/')
+          .set('Host', host)
+          .set('Origin', adminOrigin)
+          .send({
+            setup: [
+              {
+                name: 'Site Owner',
+                email: owner.email,
+                password: NEW_STAFF_PASSWORD,
+                blogTitle: 'A New Site',
+              },
+            ],
+          })
+          .expect(201);
+
+        await signIn(owner.email, NEW_STAFF_PASSWORD).expect(200);
+      } finally {
+        await models.User.changePassword(
+          { newPassword: owner.password, user_id: owner.id },
+          { context: { internal: true } },
+        );
+      }
+    });
+
+    it('signs in natively right after accepting an invitation', async function () {
+      const invite = await models.Invite.add(
+        {
+          email: 'new-editor@example.com',
+          role_id: DataGenerator.Content.roles[1].id,
+          status: 'sent',
+        },
+        { context: { internal: true } },
+      );
+
+      await request(app)
+        .post('/ghost/api/admin/authentication/invitation/')
+        .set('Host', host)
+        .set('Origin', adminOrigin)
+        .send({
+          invitation: [
+            {
+              token: security.url.encodeBase64(invite.get('token')),
+              email: 'new-editor@example.com',
+              name: 'New Editor',
+              password: NEW_STAFF_PASSWORD,
+            },
+          ],
+        })
+        .expect(200);
+
+      await signIn('new-editor@example.com', NEW_STAFF_PASSWORD).expect(200);
     });
   });
 

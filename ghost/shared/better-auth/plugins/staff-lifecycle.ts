@@ -25,6 +25,12 @@ export const STAFF_LIFECYCLE_ERROR_CODES = defineErrorCodes({
   PASSWORD_RESET_REQUIRED:
     'For security, you need to create a new password. An email has been sent to you with instructions!',
   ACCOUNT_SUSPENDED: 'Your account was suspended.',
+  // Thrown with the rule's own message
+  PASSWORD_NOT_ALLOWED: 'Your password does not meet the requirements.',
+  // Better Auth's own code, reworded: a locked user's password never matches, so this is the
+  // only answer they get, and it must not say whether a link was sent (PLA-705)
+  INVALID_EMAIL_OR_PASSWORD:
+    'Your email or password is incorrect. If you were asked to reset your password, check your email for a link.',
 });
 
 const ERRORS = STAFF_LIFECYCLE_ERROR_CODES;
@@ -51,6 +57,10 @@ type Adapter = Awaited<ReturnType<typeof getCurrentAdapter>>;
 export type StaffLifecycleOptions = {
   /** Emails a password reset link, as the legacy session endpoint does for a locked user */
   sendPasswordResetEmail(email: string): Promise<void>;
+  /** Ghost's rules for a new password, which the `User` model applies too */
+  validatePassword(password: string, email: string): { isValid: boolean; message?: string };
+  /** Deletes the user's legacy `sessions` rows, so a rollback to legacy can't revive them */
+  deleteLegacySessions(userId: string): Promise<unknown>;
   staffStatuses: StaffStatuses;
 };
 
@@ -68,6 +78,22 @@ const setStatus = (adapter: Adapter, userId: string, from: readonly string[], to
       { field: 'status', operator: 'in', value: [...from] },
     ],
     update: { status: to },
+  });
+
+/** Better Auth's reset tokens, `reset-password:<token>` with the user's id as the value */
+export const RESET_TOKEN_PREFIX = 'reset-password:';
+
+/**
+ * Spends the user's outstanding reset links. A legacy link is signed with the password hash,
+ * so any new password spends it; Better Auth's are not, so each password write deletes them.
+ */
+export const spendResetTokens = (adapter: Adapter, userId: string) =>
+  adapter.deleteMany({
+    model: 'verification',
+    where: [
+      { field: 'identifier', operator: 'starts_with', value: RESET_TOKEN_PREFIX },
+      { field: 'value', value: userId },
+    ],
   });
 
 /**
@@ -108,14 +134,15 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
           emailAndPassword: {
             // Required by the type; the instance's own options take precedence
             enabled: true,
-            // As legacy doReset; a user suspended since keeps their status
+            // As legacy doReset; a user suspended since keeps their status. Better Auth has
+            // already revoked the user's sessions; their legacy rows and app tokens go too, as
+            // revokeUserSessions does
             async onPasswordReset({ user }) {
-              await setStatus(
-                await getCurrentAdapter(authContext.adapter),
-                user.id,
-                ['locked'],
-                'active',
-              );
+              const adapter = await getCurrentAdapter(authContext.adapter);
+              await setStatus(adapter, user.id, ['locked'], 'active');
+              await spendResetTokens(adapter, user.id);
+              await options.deleteLegacySessions(user.id);
+              await deleteAppTokens(authContext, { userId: user.id });
             },
           },
           databaseHooks: {
@@ -171,7 +198,7 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
               return;
             }
             const verification = await ctx.context.internalAdapter.findVerificationValue(
-              `reset-password:${token}`,
+              `${RESET_TOKEN_PREFIX}${token}`,
             );
             if (!verification || verification.expiresAt < new Date()) {
               return;
@@ -180,11 +207,32 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
             if (staffStatus(user) === 'inactive') {
               throw refusal('inactive');
             }
+            // Then the `User` model's password rules, which Better Auth's length check doesn't cover
+            const newPassword: unknown = ctx.body?.newPassword;
+            if (user && typeof newPassword === 'string') {
+              const result = options.validatePassword(newPassword, user.email);
+              if (!result.isValid) {
+                throw APIError.from('BAD_REQUEST', {
+                  code: ERRORS.PASSWORD_NOT_ALLOWED.code,
+                  message: result.message ?? ERRORS.PASSWORD_NOT_ALLOWED.message,
+                });
+              }
+            }
           }),
         },
       ],
       // After the endpoint, so its CSRF check and validation have run
       after: [
+        {
+          // A new password spends the user's reset links, as it does a legacy link
+          matcher: (ctx) => ctx.path === ROUTES.changePassword,
+          handler: createAuthMiddleware(async (ctx) => {
+            const changed = ctx.context.newSession;
+            if (changed && !isAPIError(ctx.context.returned)) {
+              await spendResetTokens(await getCurrentAdapter(ctx.context.adapter), changed.user.id);
+            }
+          }),
+        },
         {
           matcher: (ctx) => ctx.path === ROUTES.signInEmail,
           handler: createAuthMiddleware(async (ctx) => {
@@ -210,6 +258,11 @@ export const ghostStaffLifecycle = (options: StaffLifecycleOptions) => {
                 .catch((err: unknown) =>
                   ctx.context.logger.error('Password reset email failed', err),
                 );
+            }
+
+            // Every failed sign-in gets this one answer, whatever the account's status
+            if (code === ERRORS.INVALID_EMAIL_OR_PASSWORD.code) {
+              throw APIError.from(returned.status, ERRORS.INVALID_EMAIL_OR_PASSWORD);
             }
           }),
         },
