@@ -89,6 +89,8 @@ const pageChromeClassName = [
  */
 const compactPageChromeClassName = [
   '[--compact-page-padding:max(0px,calc(var(--floating-sidebar-footprint)_-_var(--page-gutter)))]',
+  // The unpinned list title is already full size when the content column widens.
+  'min-[1380px]:[--list-title-space:100px]',
   'px-(--compact-page-padding)',
   '[&_[data-app-footer]]:mr-0',
   '[--page-bleed-start:var(--compact-page-padding)]',

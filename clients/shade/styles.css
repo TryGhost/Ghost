@@ -228,8 +228,7 @@ html.theme-switching *::after {
   line-height: var(--page-title-leading);
 }
 
-.page-title-compact,
-[data-large-title-header][data-condensed] [data-large-title] {
+.page-title-compact {
   font-size: var(--page-title-compact-size);
   font-weight: var(--font-weight-title);
   letter-spacing: var(--tracking-tight);
@@ -241,9 +240,14 @@ html.theme-switching *::after {
    The remaining space above the expanded title scrolls away. */
 [data-large-title-host] {
   --list-page-header-padding: max(24px, calc(var(--floating-sidebar-inset, 0px) + 1px + 20px));
-  --list-page-title-offset: max(
+  --list-page-title-space: var(--list-title-space, var(--large-title-space));
+  --list-page-title-room: calc(var(--list-page-title-space) - var(--page-gutter));
+  /* Let the spacer reach zero when the minimum gutter is a little larger
+     than the sticky row's padding. */
+  --list-page-title-offset: clamp(
     0px,
-    calc(var(--large-title-space) - var(--list-page-header-padding))
+    calc(var(--list-page-title-space) - var(--list-page-header-padding)),
+    calc(2 * var(--list-page-title-room, 60px))
   );
 }
 
@@ -259,19 +263,57 @@ html.theme-switching *::after {
   height: auto;
 }
 
-[data-large-title] [data-page-header='count'] {
-  font-size: var(--text-xl);
+/* Animate the scroll state independently so resizing tracks the gutter
+   immediately. The count inherits the title's progress. */
+@property --list-title-expansion {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
 }
 
-[data-large-title-header][data-condensed] [data-page-header='count'] {
-  font-size: var(--text-md);
+[data-large-title-header][data-condensed] [data-large-title] {
+  --list-title-expansion: 0;
+}
+
+/* The 60px above the minimum gutter adds 18px to the title and 3px to
+   the count. Hosts without a page gutter keep their full sizes. */
+[data-large-title].page-title {
+  --list-title-expansion: 1;
+  --title-growth: clamp(
+    0px,
+    calc(var(--list-page-title-room, 60px) * 0.3),
+    calc(var(--large-title-size) - var(--page-title-compact-size))
+  );
+  font-size: calc(
+    var(--page-title-compact-size) + var(--title-growth) * var(--list-title-expansion)
+  );
+
+  /* At 36px the two tracking values differ by 0.72px and the line heights
+     by 7.2px. Spread those changes over the same 60px as the font size. */
+  --expanded-room: calc(var(--list-page-title-room, 60px) * var(--list-title-expansion));
+  letter-spacing: max(
+    var(--page-title-tracking),
+    calc(var(--tracking-tight) - var(--expanded-room) * 0.72 / 60)
+  );
+  line-height: max(
+    calc(var(--page-title-leading) * 1em),
+    calc(var(--leading-tight) - var(--expanded-room) * 7.2 / 60)
+  );
+}
+
+[data-large-title] [data-page-header='count'] {
+  --count-growth: clamp(
+    0px,
+    calc(var(--list-page-title-room, 60px) * 0.05),
+    calc(var(--text-xl) - var(--text-md))
+  );
+  font-size: calc(var(--text-md) + var(--count-growth) * var(--list-title-expansion));
 }
 
 /* Once triggered, finish the change even if the user stops scrolling. */
 @media (prefers-reduced-motion: no-preference) {
-  [data-title-ready] [data-large-title],
-  [data-title-ready] [data-large-title] [data-page-header='count'] {
-    transition-property: font-size, letter-spacing;
+  [data-title-ready] [data-large-title] {
+    transition-property: --list-title-expansion;
     transition-duration: 120ms;
     transition-timing-function: var(--ease-emphasized);
   }

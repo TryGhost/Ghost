@@ -35,20 +35,19 @@ bindings stay in the feature that renders it.
 ## Page titles
 
 Render one `PageHeader.Title` inside `PageHeader.Left`, with an optional
-`PageHeader.Count` inside the title. In the Admin 7 desktop frame, list and
-detail pages share the same expanded title style. For a title outside
-`PageHeader`, such as a member name beside an avatar, use the
+`PageHeader.Count` inside the title. For a title outside `PageHeader`,
+such as a member name beside an avatar, use the
 [`page-title` style](?path=/docs/tokens-tokens-guide--docs#page-titles).
 
-Let `ListPage.Header` choose the title size. It uses the compact title when
-the list has scrolled **12px** or more, or when the space above the title
-reaches the minimum page gutter. At minimum padding the list starts compact.
-Detail titles stay expanded.
+Let `ListPage.Header` size the title. At the top of an Admin 7 desktop list,
+the title and count scale smoothly with the page gutter. At minimum padding
+they stay compact and the header is already in its sticky position.
+Detail titles keep the expanded style.
 
-The same heading and count stay visible throughout the **120ms** transition,
-which finishes even if the user stops scrolling. The header keeps its height
-so the list scrolls without jumping. With reduced motion, the size changes
-immediately.
+Scrolling **12px** triggers a **120ms** transition to the compact size.
+Scrolling back above that point restores the size for the current gutter.
+The same heading and count stay visible and the header keeps its height
+so the list scrolls without jumping. With reduced motion the change is immediate.
 
 ## Order and hierarchy
 
@@ -207,10 +206,11 @@ including menus rendered through portals. Check the current design on every tab 
 uses the shared header. For ListPage, its header owns stickiness; use
 `sticky={false}` and `blurredBackground={false}` on the nested PageHeader.
 
-In a wide desktop window, scroll 12px and stop. Check that the same heading
-finishes shrinking, the count stays aligned and the first list row scrolls
-without jumping. Narrow the window until the page padding is at its minimum.
-Widening the window should expand the title only near the top of the list.
-Compare the expanded title with the detail page title. Try search at narrow
-widths. Actions can wrap to make room for search, but should stay on that row
-as the title shrinks. Repeat with reduced motion enabled.
+At the top of a list, narrow the desktop window and watch the title and
+count shrink together. At minimum padding, check that the header stays put
+from the first pixel of scrolling. In a wide window, scroll 12px and stop.
+The same heading should finish shrinking without shifting the list and stay
+compact as you resize. Return to the top and compare the fully expanded
+title with the detail page title. Try search at narrow widths. Actions can
+wrap to make room for search, but should stay on that row as the title
+shrinks. Repeat with reduced motion enabled.

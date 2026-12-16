@@ -84,8 +84,8 @@ type ListPageComponent = React.FC<ListPageProps> & {
  *  - `<ListPage.Body>` — grows to fill remaining space. Use `flex-1 flex items-center justify-center`
  *    on the immediate child to vertically center empty/loading states.
  *
- * With large titles on (PageChromeProvider), PageHeader.Title shrinks when
- * the gutter reaches its minimum or the user scrolls 12px. The header keeps
+ * With large titles on (PageChromeProvider), PageHeader.Title scales with
+ * the gutter and goes compact after 12px of scrolling. The header keeps
  * its height so the list scrolls smoothly.
  * A separator sits under its first row unless a FilterBar takes its place.
  * A page without a PageHeader.Title keeps the usual header.
@@ -99,8 +99,7 @@ const ListPage: ListPageComponent = Object.assign(
       return () => setTitles((count) => count - 1);
     }, []);
     const active = largeTitles && titles > 0;
-    const { mode, ready, markerRef } = useListPageTitle();
-    const condensed = mode !== 'expanded';
+    const { condensed, ready, markerRef } = useListPageTitle();
 
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
@@ -141,11 +140,7 @@ const ListPage: ListPageComponent = Object.assign(
               <div
                 ref={markerRef}
                 aria-hidden="true"
-                className={cn(
-                  'h-0 w-[calc(var(--large-title-space)-var(--page-gutter,0px))] shrink-0',
-                  // Only reserve space to scroll away if the title can expand.
-                  mode !== 'minimum-gutter' && 'mb-(--list-page-title-offset)',
-                )}
+                className="mb-(--list-page-title-offset) h-0 shrink-0"
               />
             )}
             {children}

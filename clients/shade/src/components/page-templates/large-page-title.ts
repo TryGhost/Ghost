@@ -29,10 +29,10 @@ function scrollParent(element: HTMLElement): HTMLElement | null {
 // so the first whole pixel outside the observer is 12px of scroll.
 const SCROLL_MARGIN = 11;
 
-/** Use a compact title when the gutter has no room to spare or the list scrolls. */
+/** Condense the title after the first 12px of scrolling. */
 export function useListPageTitle() {
   const [marker, markerRef] = useState<HTMLElement | null>(null);
-  const [mode, setMode] = useState<'expanded' | 'scrolled' | 'minimum-gutter'>('expanded');
+  const [condensed, setCondensed] = useState(false);
   const [ready, setReady] = useState(false);
 
   useLayoutEffect(() => {
@@ -41,17 +41,11 @@ export function useListPageTitle() {
       return;
     }
 
-    // The marker spans the extra gutter at the top of the list. Read both
-    // dimensions before paint, including when restoring a scrolled page.
+    // Measure before paint when restoring a scrolled page.
     const root = scrollParent(marker);
     const measure = () => {
-      const { top, width } = marker.getBoundingClientRect();
-      if (width === 0) {
-        setMode('minimum-gutter');
-        return;
-      }
       const rootTop = root?.getBoundingClientRect().top ?? 0;
-      setMode(rootTop - top > SCROLL_MARGIN ? 'scrolled' : 'expanded');
+      setCondensed(rootTop - marker.getBoundingClientRect().top > SCROLL_MARGIN);
     };
     measure();
 
@@ -64,13 +58,8 @@ export function useListPageTitle() {
       { root, rootMargin: `${SCROLL_MARGIN}px 0px 0px` },
     );
     intersection.observe(marker);
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    resize?.observe(marker);
-    return () => {
-      intersection.disconnect();
-      resize?.disconnect();
-    };
+    return () => intersection.disconnect();
   }, [marker]);
 
-  return { mode, ready, markerRef };
+  return { condensed, ready, markerRef };
 }

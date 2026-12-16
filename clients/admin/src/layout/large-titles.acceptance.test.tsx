@@ -3,8 +3,11 @@ import { page } from 'vitest/browser';
 import { getScrollParent } from '@tryghost/shade/utils';
 
 import {
+  currentUserResponse,
   fakeAdminStats,
+  fakeMembers,
   fakeTags,
+  member,
   renderAdminApp,
   settingsResponse,
   settleTransitions,
@@ -122,19 +125,21 @@ describe('Large list page titles (admin7Design)', () => {
     expect(Math.abs(textTop(title) - textTop(siteTitle))).toBeLessThan(1);
   });
 
-  it('keeps the title compact at minimum padding and expands only near the top', async () => {
+  it('scales the title and count with the gutter only near the top of the list', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(1280, 900);
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
-    fakeTags(tag.many(50));
+    fakeMembers(member.many(48));
     fakeAdminStats.memberCount();
     fakeAdminStats.mrr();
-    await renderAdminApp('/tags', { labs: { admin7Design: true } });
-    await expect.element(page.getByTestId('tags-list')).toBeVisible();
-    const title = page.getByRole('heading', { level: 1, name: 'Tags' }).element();
+    await renderAdminApp('/members', { labs: { admin7Design: true } });
+    const heading = page.getByRole('heading', { level: 1, name: /Members\s*48/ });
+    await expect.element(heading).toBeVisible();
+    const title = heading.element();
+    const count = title.querySelector('[data-page-header="count"]')!;
     const scroller = getScrollParent(title)!;
-    const fontSize = () => getComputedStyle(title).fontSize;
-    await expect.poll(fontSize).toBe('18px');
+    const sizes = () => [getComputedStyle(title).fontSize, getComputedStyle(count).fontSize];
+    await expect.poll(sizes).toEqual(['18px', '14px']);
 
     const siteTitle = sidebarScreen.shellNav().getByText('Test Site', { exact: true }).element();
     const titleTop = textTop(title);
@@ -144,16 +149,52 @@ describe('Large list page titles (admin7Design)', () => {
     expect(Math.abs(titleTop - textTop(siteTitle))).toBeLessThan(1);
 
     scroller.scrollTo({ top: 200 });
-    await page.viewport(1728, 900);
+    // At minimum padding the scroll transition doesn't change the font size.
+    const header = title.closest('[data-large-title-header]')!;
+    await expect.poll(() => header.hasAttribute('data-condensed')).toBe(true);
+    await settleTransitions();
+
+    // The pinned sidebar and frame use 317px beside the 1280px content column.
+    // Each extra 2px adds 1px to the gutter, starting at 40px.
+    await page.viewport(1657, 900);
     await settleTransitions();
     expect(scroller.scrollTop).toBeGreaterThan(12);
-    expect(fontSize()).toBe('18px');
+    expect(sizes()).toEqual(['18px', '14px']);
 
     scroller.scrollTo({ top: 0 });
-    await expect.poll(fontSize).toBe('36px');
+    await expect.poll(sizes).toEqual(['27px', '15.5px']);
+    await page.viewport(1637, 900);
+    await expect.poll(sizes).toEqual(['24px', '15px']);
     await page.viewport(1280, 900);
-    await expect.poll(fontSize).toBe('18px');
+    await expect.poll(sizes).toEqual(['18px', '14px']);
     await page.viewport(1728, 900);
+    await expect.poll(sizes).toEqual(['36px', '17px']);
+  });
+
+  it('keeps the title full size across the content width breakpoint with the sidebar unpinned', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1379, 900);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    fakeTags([]);
+    fakeAdminStats.memberCount();
+    fakeAdminStats.mrr();
+    const me = currentUserResponse();
+    me.users[0].accessibility = JSON.stringify({
+      navigation: {
+        expanded: { posts: true, members: true },
+        menu: { visible: true, mode: 'compact' },
+      },
+    });
+    await renderAdminApp('/tags', {
+      labs: { admin7Design: true },
+      boot: { browseMe: { response: me } },
+    });
+    await expect.poll(sidebarScreen.floatingState).toBe('closed');
+    const title = page.getByRole('heading', { level: 1, name: 'Tags' });
+    const fontSize = () => getComputedStyle(title.element()).fontSize;
     await expect.poll(fontSize).toBe('36px');
+    await page.viewport(1380, 900);
+    await settleTransitions();
+    expect(fontSize()).toBe('36px');
   });
 });
