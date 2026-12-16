@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { Stack } from '@/components/primitives/stack';
 import { PageHeaderLargeTitleContext } from '@/components/patterns/page-header-large-title';
 import { cn } from '@/lib/utils';
-import { LARGE_TITLE_HEADER_OVERLAP, usePageChrome, useScrolledPast } from './large-page-title';
+import { usePageChrome, useScrolledPast } from './large-page-title';
 
 type ListPageProps = React.ComponentPropsWithoutRef<'div'>;
 
@@ -12,43 +12,6 @@ const ListPageLargeTitleState = createContext<{
   condensed: boolean;
   headerRef?: (element: HTMLElement | null) => void;
 }>({ active: false, condensed: false });
-
-// Under a large title, the header is see-through until the title has handed
-// over, then solid (a layer the handover fades in), with its padding set by
-// LARGE_TITLE_HEADER_OVERLAP; overriding Admin's page chrome, hence important
-const LARGE_TITLE_HEADER_CLASS_NAME =
-  'bg-none! pt-4! pb-0! backdrop-blur-none! before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-background';
-
-/**
- * Where a list page's title shows large (PageHeader.Title renders into it),
- * with the space above it and a marker where the header sticks.
- */
-function ListPageLargeTitleSlot({
-  hidden,
-  slotRef,
-  stickMarkerRef,
-}: {
-  hidden: boolean;
-  slotRef: (element: HTMLElement | null) => void;
-  stickMarkerRef: (element: HTMLElement | null) => void;
-}) {
-  return (
-    <div
-      className="relative"
-      data-list-page="large-title"
-      hidden={hidden}
-      style={{ paddingTop: 'var(--large-title-space)' }}
-    >
-      <div ref={slotRef} />
-      <div
-        ref={hidden ? undefined : stickMarkerRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 h-px"
-        style={{ bottom: LARGE_TITLE_HEADER_OVERLAP }}
-      />
-    </div>
-  );
-}
 
 /**
  * Sticky, full-bleed header stack. Place `PageHeader`, `ViewBar`, and/or
@@ -61,7 +24,7 @@ function ListPageLargeTitleSlot({
  * Pass `sticky={false} blurredBackground={false}` to `PageHeader` when using
  * it here — stickiness and blur are handled by `ListPage.Header` instead.
  */
-function ListPageHeader({ className, children, style, ...rest }: ListPageProps) {
+function ListPageHeader({ className, children, ...rest }: ListPageProps) {
   const { active, condensed, headerRef } = useContext(ListPageLargeTitleState);
 
   return (
@@ -73,14 +36,13 @@ function ListPageHeader({ className, children, style, ...rest }: ListPageProps) 
         'bg-gradient-to-b from-background via-background/70 to-background/70 backdrop-blur-md',
         'py-5',
         className,
-        active && LARGE_TITLE_HEADER_CLASS_NAME,
+        // Override Admin's page padding and keep the list covered as it scrolls.
+        active && 'bg-background bg-none! pt-6! pb-0! backdrop-blur-none!',
       )}
       data-condensed={active && condensed ? '' : undefined}
       data-large-title-header={active ? '' : undefined}
       data-list-page="header"
       gap="lg"
-      // Pulled up beside the large title
-      style={active ? { marginTop: `calc(-1 * ${LARGE_TITLE_HEADER_OVERLAP})`, ...style } : style}
       {...rest}
     >
       {children}
@@ -121,18 +83,14 @@ type ListPageComponent = React.FC<ListPageProps> & {
  *  - `<ListPage.Body>` — grows to fill remaining space. Use `flex-1 flex items-center justify-center`
  *    on the immediate child to vertically center empty/loading states.
  *
- * With large titles on (PageChromeProvider), the header's PageHeader.Title
- * also shows large above the header, with generous space above it. The
- * header is pulled up beside it, see-through, and as the page scrolls the
- * large title fades out, the header turns solid and sticks, and its own small
- * title fades in. A separator sits under the header's first row, unless a
- * FilterBar follows it, which takes its place. A page without a
- * PageHeader.Title keeps the usual header.
+ * With large titles on (PageChromeProvider), PageHeader.Title shrinks as
+ * the header sticks. The header keeps its height so the list scrolls smoothly.
+ * A separator sits under its first row unless a FilterBar takes its place.
+ * A page without a PageHeader.Title keeps the usual header.
  */
 const ListPage: ListPageComponent = Object.assign(
   function ListPage({ className, children, style, ...rest }: ListPageProps) {
     const { largeTitles } = usePageChrome();
-    const [slot, setSlot] = useState<HTMLElement | null>(null);
     const [titles, setTitles] = useState(0);
     const registerTitle = useCallback(() => {
       setTitles((count) => count + 1);
@@ -141,10 +99,6 @@ const ListPage: ListPageComponent = Object.assign(
     const active = largeTitles && titles > 0;
     const { scrolledPast, markerRef: stickMarkerRef } = useScrolledPast();
 
-    const largeTitle = useMemo(
-      () => (largeTitles ? { slot, registerTitle } : null),
-      [largeTitles, slot, registerTitle],
-    );
     // The header's height (it doesn't change under a large title), for the
     // body's table labels to stick beneath it (styles.css). Only large titles
     // stick them, so it's left unset otherwise
@@ -171,7 +125,7 @@ const ListPage: ListPageComponent = Object.assign(
     );
 
     return (
-      <PageHeaderLargeTitleContext.Provider value={largeTitle}>
+      <PageHeaderLargeTitleContext.Provider value={largeTitles ? registerTitle : null}>
         <ListPageLargeTitleState.Provider value={state}>
           <Stack
             ref={setHost}
@@ -182,11 +136,11 @@ const ListPage: ListPageComponent = Object.assign(
             style={style}
             {...rest}
           >
-            {largeTitles && (
-              <ListPageLargeTitleSlot
-                hidden={!active}
-                slotRef={setSlot}
-                stickMarkerRef={stickMarkerRef}
+            {active && (
+              <div
+                ref={stickMarkerRef}
+                aria-hidden="true"
+                className="h-(--list-page-title-offset) shrink-0"
               />
             )}
             {children}

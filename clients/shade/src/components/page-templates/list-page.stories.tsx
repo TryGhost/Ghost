@@ -48,7 +48,7 @@ It is intentionally thin: a vertical flex-col stack with horizontal padding that
 - \`<ListPage.Header>\` — sticky, blurred, full-bleed chrome band. Place \`PageHeader\`, \`ViewBar\`, and/or \`FilterBar\` directly inside as siblings. \`FilterBar\` hides itself only when it has no children, so mount it while filters are active.
 - \`<ListPage.Body>\` — grows to fill remaining space. Use \`flex-1 flex items-center justify-center\` on the immediate child to vertically center empty/loading states.
 
-With large titles on (\`PageChromeProvider value={{ largeTitles: true }}\`, which Admin sets inside its desktop frame), the header's \`PageHeader.Title\` also shows large above the header, sized by the window. As the page scrolls, it fades out, the header sticks with a solid background and its own small title fades in. A separator sits under the header's first row unless a \`FilterBar\` takes its place. Pages without a \`PageHeader.Title\` keep the usual header.
+With large titles on (\`PageChromeProvider value={{ largeTitles: true }}\`, which Admin sets inside its desktop frame), the header's \`PageHeader.Title\` starts large and shrinks in place as the page scrolls. A single solid header keeps the same height throughout. A separator sits under the header's first row unless a \`FilterBar\` takes its place. Pages without a \`PageHeader.Title\` keep the usual header.
 
 \`\`\`tsx
 <ListPage>
@@ -405,7 +405,7 @@ export const LargeTitles: Story = {
     docs: {
       description: {
         story:
-          'Scroll slowly or stop as the header sticks. The title and count settle into their compact style, and the two actions stay 8px apart.',
+          'Scroll in either direction. The title and count resize together while the header stays the same height and the two actions stay 8px apart.',
       },
     },
   },

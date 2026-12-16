@@ -10,9 +10,9 @@ share the same appearance, spacing, tooltip behavior and primary-action treatmen
 Use the same action components in analytics headers whose navigation and metadata
 require a different overall layout.
 
-The blurred background in PageHeader and ListPage.Header uses the page background
-token in both themes, so an unscrolled header blends into the canvas. Its translucent
-gradient and backdrop blur soften content scrolling beneath it.
+The default header uses the page background token in both themes. Its translucent
+gradient and backdrop blur soften content scrolling beneath it. List pages with
+large titles use a solid background throughout the scroll.
 
 ## Slots
 
@@ -21,8 +21,7 @@ PageHeader is composed from named slots rather than configured with props:
 - `PageHeader.Left`: the title block.
 - `PageHeader.Breadcrumb`: the trail above the title, level with the actions. Pass it a
   `Breadcrumb` that leads from the section down to the current page. Placed inside
-  `PageHeader.Title` instead, it stays with the title: under a large title it is
-  drawn above the large heading, for a list page that is part of a section.
+  `PageHeader.Title`, it stays with the heading as a list page scrolls.
 - `PageHeader.Title`: the page's `h1`; it can hold an inline `PageHeader.Count`.
 - `PageHeader.Count`: a secondary count beside the title.
 - `PageHeader.Description`: a paragraph below the title.
@@ -32,6 +31,18 @@ PageHeader is composed from named slots rather than configured with props:
 
 PageHeader owns presentation. Permissions, routing, queries and keyboard-shortcut
 bindings stay in the feature that renders it.
+
+## List page titles
+
+Render one `PageHeader.Title` inside `PageHeader.Left`, with an optional
+`PageHeader.Count` inside the title. Let `ListPage.Header` handle scrolling.
+The page needs no second heading, scroll handler or font size overrides.
+
+When the host enables large titles, the heading scales with the available
+width up to **36px**. As the page scrolls, it shrinks to **22px** and the count
+scales with it. Both stay visible and the header keeps its height, so the list
+scrolls without jumping. Browsers without scroll-driven animations resize the
+title when the header sticks. With reduced motion, the change is immediate.
 
 ## Order and hierarchy
 
@@ -189,3 +200,9 @@ exists, compare legacy-mode appearance and interactions against the previous Adm
 including menus rendered through portals. Check the current design on every tab that
 uses the shared header. For ListPage, its header owns stickiness; use
 `sticky={false}` and `blurredBackground={false}` on the nested PageHeader.
+
+For large titles, scroll slowly, pause midway and reverse direction. Check that
+the same heading stays visible, the count stays aligned and the first list row
+scrolls without jumping. Try a narrow desktop window with search open. Actions
+can wrap to make room for search, but should stay on that row as the title
+shrinks. Repeat with reduced motion enabled.

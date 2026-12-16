@@ -18,6 +18,8 @@ Browsing or scanning a collection of items.
 
 **Page template**: [`ListPage`](?path=/docs/page-templates-list-page--docs) (composes [`PageHeader`](?path=/docs/patterns-page-header--design-contract)). Heavy filter UI uses [`Filters`](?path=/docs/patterns-filters--docs).
 
+The host decides whether to enable large titles. Place the title and optional count inside the template header in either case, as shown in the example below.
+
 See [Lists and tables](?path=/docs/components-lists-and-tables--docs) to choose the rows for this page and add their links and buttons.
 
 ## Detail page
@@ -40,7 +42,7 @@ If a screen resists `ListPage`, check whether it is a detail page, settings or a
 ## Composing a page
 
 - **Header controls** follow the [PageHeader design contract](?path=/docs/patterns-page-header--design-contract): action order, the single primary, search, filters and tooltips.
-- **Pass `sticky={false}` and `blurredBackground={false}` to a `PageHeader` nested in a template header.** `ListPage.Header` owns stickiness and blur; a sticky `PageHeader` inside it stacks two sticky containers and breaks scrolling. `DetailPage.Header` is a non-sticky band and takes the same two props.
+- **Pass `sticky={false}` and `blurredBackground={false}` to a `PageHeader` nested in a template header.** `ListPage.Header` owns stickiness and the background. A sticky `PageHeader` inside it stacks two sticky containers and breaks scrolling. `DetailPage.Header` is a non-sticky band and takes the same two props.
 - **Show `FilterBar` only while filters are active.** It hides itself only when it has no children, so a page that always passes its filter controls would show an empty row. Mount it when the page has active filters, as Comments does (`hasFilters && <FilterBar>…</FilterBar>`).
 - **Keep data and state in the page.** Templates and patterns are layout contracts: fetching, routing and permissions belong to the feature. See [Patterns](?path=/docs/patterns-patterns-guide--docs).
 
@@ -54,7 +56,7 @@ import {LucideIcon} from '@tryghost/shade/utils';
 
 <ListPage>
   <ListPage.Header>
-    {/* sticky={false} — ListPage.Header owns stickiness and blur */}
+    {/* ListPage.Header owns stickiness and the background */}
     <PageHeader sticky={false} blurredBackground={false}>
       <PageHeader.Left>
         <PageHeader.Title>Members<PageHeader.Count>{count}</PageHeader.Count></PageHeader.Title>

@@ -14,7 +14,6 @@ import { Inline, Stack, Text } from '@/components/primitives';
 import { cn } from '@/lib/utils';
 
 import React from 'react';
-import { createPortal } from 'react-dom';
 import { ListFilter } from 'lucide-react';
 import { PageHeaderLargeTitleContext } from './page-header-large-title';
 
@@ -223,12 +222,10 @@ function PageHeaderMeta({ className, children }: PropsWithChildrenAndClassName) 
  * `Title` accepts heading text plus optional `Breadcrumb`, `Count`,
  * `Description`, and `Meta` children. `Count` flows inline inside the H1;
  * `Description` and `Meta` stack below the heading. A `Breadcrumb` stacks
- * above it, so under a large title it is drawn above the large heading
- * rather than in the header row beside it.
+ * above the heading.
  */
 function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName) {
-  const largeTitle = React.useContext(PageHeaderLargeTitleContext);
-  const registerLargeTitle = largeTitle?.registerTitle;
+  const registerLargeTitle = React.useContext(PageHeaderLargeTitleContext);
   React.useLayoutEffect(() => registerLargeTitle?.(), [registerLargeTitle]);
 
   const headingChildren: React.ReactNode[] = [];
@@ -259,44 +256,16 @@ function PageHeaderTitle({ className, children }: PropsWithChildrenAndClassName)
     });
   collect(children);
 
-  // Shown large above the page's header, the title is that heading; the one
-  // in the header is a stand-in, fading in as the header takes over
-  if (largeTitle) {
-    return (
-      <>
-        <H1
-          aria-hidden="true"
-          className={cn(
-            'large-title-header-title flex items-center gap-1 text-xl font-semibold tracking-tight whitespace-nowrap',
-            className,
-          )}
-          data-page-header="title"
-        >
-          {headingChildren}
-        </H1>
-        {largeTitle.slot &&
-          createPortal(
-            <Stack data-page-header="large-title" gap="none">
-              {aboveChildren}
-              <H1
-                className="flex items-center gap-2 font-medium tracking-[-0.03em] whitespace-nowrap [&_[data-page-header=count]]:text-xl [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal"
-                data-large-title=""
-                // Inline, over Text's own line height
-                style={{ fontSize: 'var(--list-page-title-size)', lineHeight: 1.15 }}
-              >
-                {headingChildren}
-              </H1>
-              {subTextChildren}
-            </Stack>,
-            largeTitle.slot,
-          )}
-      </>
-    );
-  }
-
   const heading = (
     <H1
-      className={cn('text-lg font-semibold tracking-[0.1px] whitespace-nowrap', className)}
+      className={cn(
+        'whitespace-nowrap',
+        registerLargeTitle
+          ? 'flex h-(--control-height) items-center gap-2 font-title tracking-[-0.03em] [&_[data-page-header=count]]:font-medium [&_[data-page-header=count]]:tracking-normal'
+          : 'text-lg font-semibold tracking-[0.1px]',
+        className,
+      )}
+      data-large-title={registerLargeTitle ? '' : undefined}
       data-page-header="title"
     >
       {headingChildren}

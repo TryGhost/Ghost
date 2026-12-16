@@ -1,6 +1,13 @@
 import { afterEach, expect, it } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { fakeMembers, member, renderAdminApp } from '@test-utils/acceptance';
+import { getScrollParent } from '@tryghost/shade/utils';
+import {
+  fakeAdminStats,
+  fakeMembers,
+  member,
+  renderAdminApp,
+  settleTransitions,
+} from '@test-utils/acceptance';
 import { membersScreen } from './members.screen';
 
 const mobileSearch = () =>
@@ -63,6 +70,29 @@ it.each([375, 768])(
     await expect.element(page.getByRole('textbox', { name: 'Segment name' })).toBeVisible();
   },
 );
+
+it('keeps the title and count in view with search open at the desktop breakpoint', async () => {
+  await page.viewport(1024, 800);
+  fakeMembers(member.many(48));
+  fakeAdminStats.memberCount();
+  fakeAdminStats.mrr();
+  await renderAdminApp('/members', { labs: { admin7Design: true } });
+  await page.getByRole('button', { name: 'Search members', exact: true }).click();
+  await expect.element(membersScreen.searchInput()).toHaveFocus();
+  await settleTransitions();
+
+  const title = page.getByRole('heading', { level: 1, name: /Members\s*48/ }).element();
+  const left = title.closest('[data-page-header="left"]')!;
+  const header = title.closest('[data-list-page="header"]')!;
+  const height = header.getBoundingClientRect().height;
+  expect(left.scrollWidth).toBeLessThanOrEqual(left.clientWidth);
+  await expectPrimaryInViewport();
+
+  getScrollParent(title)!.scrollTo({ top: 150 });
+  await expect.poll(() => getComputedStyle(title).fontSize).toBe('22px');
+  expect(left.scrollWidth).toBeLessThanOrEqual(left.clientWidth);
+  expect(header.getBoundingClientRect().height).toBe(height);
+});
 
 it('preserves desktop expansion, Escape focus and the query when resizing to mobile', async () => {
   await page.viewport(1024, 800);

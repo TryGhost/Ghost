@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { page } from 'vitest/browser';
 import { getScrollParent } from '@tryghost/shade/utils';
 
@@ -30,28 +30,48 @@ describe('Large list page titles (admin7Design)', () => {
     },
   );
 
-  it('settles on one title when scrolling stops on either side of the sticky threshold', async () => {
+  it('shrinks one visible title as the header sticks without shifting the list', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1728, 900);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
     fakeTags(tag.many(50, (i) => ({ name: `Tag ${i + 1}` })));
     fakeAdminStats.memberCount();
     fakeAdminStats.mrr();
     await renderAdminApp('/tags', { labs: { admin7Design: true } });
 
     const pageRoot = page.getByTestId('tags-page');
-    await expect.element(pageRoot.getByRole('link', { name: 'Tag 1', exact: true })).toBeVisible();
-    const large = pageRoot.getByRole('heading', { level: 1, name: 'Tags' }).element();
+    const firstTag = pageRoot.getByRole('link', { name: 'Tag 1', exact: true });
+    await expect.element(firstTag).toBeVisible();
+    const title = pageRoot.getByRole('heading', { level: 1, name: 'Tags' }).element();
     const header = pageRoot.element().querySelector('[data-list-page="header"]')!;
-    const compact = header.querySelector('h1')!;
-    const scroller = getScrollParent(large)!;
-    const threshold = header.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-    const titleOpacities = () => [
-      getComputedStyle(large).opacity,
-      getComputedStyle(compact).opacity,
-    ];
+    const scroller = getScrollParent(title)!;
+    const fontSize = () => parseFloat(getComputedStyle(title).fontSize);
+    await expect.poll(fontSize).toBe(36);
+    const { top, height } = header.getBoundingClientRect();
+    const threshold = top - scroller.getBoundingClientRect().top;
+    const firstTagTop = firstTag.element().getBoundingClientRect().top;
 
-    scroller.scrollTo({ top: threshold + 8 });
-    await expect.poll(titleOpacities).toEqual(['0', '1']);
+    function expectStableLayout() {
+      expect(pageRoot.element().querySelectorAll('h1')).toHaveLength(1);
+      expect(header.querySelector('h1')).toBe(title);
+      expect(getComputedStyle(title).opacity).toBe('1');
+      expect(header.getBoundingClientRect().height).toBe(height);
+      expect(firstTag.element().getBoundingClientRect().top + scroller.scrollTop).toBeCloseTo(
+        firstTagTop,
+      );
+    }
 
-    scroller.scrollTo({ top: threshold - 8 });
-    await expect.poll(titleOpacities).toEqual(['1', '0']);
+    scroller.scrollTo({ top: threshold / 2 });
+    await expect.poll(fontSize).toBeLessThan(36);
+    expect(fontSize()).toBeGreaterThan(22);
+    expectStableLayout();
+
+    scroller.scrollTo({ top: threshold + 20 });
+    await expect.poll(fontSize).toBe(22);
+    expectStableLayout();
+
+    scroller.scrollTo({ top: 0 });
+    await expect.poll(fontSize).toBe(36);
+    expectStableLayout();
   });
 });
