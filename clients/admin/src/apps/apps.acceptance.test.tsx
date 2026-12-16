@@ -196,6 +196,30 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.footer()).not.toBeInTheDocument();
   });
 
+  it('refuses malformed Marketplace availability before provisioning', async () => {
+    fakeAdminEndpoint('GET', '/apps/installations/', {
+      app_installations: [],
+      meta: { marketplace: 'true' },
+    });
+    const provision = fakeAdminEndpoint('POST', '/apps/providers/marketplace/', {
+      app_installations: [marketplace],
+    });
+    await renderAdminApp('/apps/browse', { labs });
+    await expect.element(page.getByText('Couldn’t open Marketplace')).toBeVisible();
+    expect(provision.requests).toHaveLength(0);
+  });
+
+  it('keeps Browse on the retry screen when provisioning returns an invalid route ID', async () => {
+    fakeInstallations([], true);
+    fakeAdminEndpoint('POST', '/apps/providers/marketplace/', {
+      app_installations: [{ ...marketplace, id: 'bad/id' }],
+    });
+    await renderAdminApp('/apps/browse', { labs });
+    await expect.element(page.getByText('Couldn’t open Marketplace')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(currentRoute()).toBe('/apps/browse');
+  });
+
   it('preserves the development warning on a provider page', async () => {
     const dev = { ...marketplace, manifest: manifest({ development: true }) };
     fakeInstallations([dev], true);
