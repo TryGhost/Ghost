@@ -59,9 +59,6 @@ interface PostAnalyticsHeaderProps {
   children?: React.ReactNode;
 }
 
-// Keep the post title the same size when it moves into the sticky breadcrumb.
-const postTitleClassName = 'text-3xl! leading-tighter! font-title! tracking-tighter!';
-
 const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, children }) => {
   const { largeTitles } = usePageChrome();
   const admin7Design = useFeatureFlag('admin7Design');
@@ -314,10 +311,10 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
           ref={titleRef}
           className={cn(
             '-ml-px max-w-[920px] indent-0',
-            largeTitles ? postTitleClassName : '!text-xl md:leading-[1.2em]',
+            sticky ? 'page-title-medium' : '!text-xl md:leading-[1.2em]',
             compact && 'text-xl! leading-tight! text-pretty wrap-anywhere',
           )}
-          data-header="header-title"
+          data-header={sticky ? undefined : 'header-title'}
         >
           {post?.title}
         </H1>
@@ -384,7 +381,7 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
                     </BreadcrumbItem>
                     <BreadcrumbSeparator />
                     <BreadcrumbItem>
-                      <BreadcrumbPage className={condensed ? postTitleClassName : undefined}>
+                      <BreadcrumbPage className={condensed ? 'page-title-medium' : undefined}>
                         {condensed ? post?.title : 'Post analytics'}
                       </BreadcrumbPage>
                     </BreadcrumbItem>

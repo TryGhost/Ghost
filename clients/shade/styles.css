@@ -33,6 +33,14 @@
   }
 }
 
+/* A detail title that can run long, such as a post or tag name. */
+.page-title-medium {
+  font-size: var(--text-3xl);
+  font-weight: var(--font-weight-title);
+  letter-spacing: var(--tracking-tighter);
+  line-height: var(--leading-tighter);
+}
+
 /* admin7Design: a heading for a section inside a page, one step below the page's
    title. Comes after the utilities at their specificity, so it beats text classes. */
 .section-heading:where([data-admin7-design='true'] *) {
