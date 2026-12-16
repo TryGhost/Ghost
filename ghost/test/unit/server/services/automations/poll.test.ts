@@ -4,7 +4,7 @@ import sinon from 'sinon';
 import logging from '@tryghost/logging';
 
 import { poll } from '../../../../../core/server/services/automations/poll';
-import type { AutomationStepToRun } from '../../../../../core/server/services/automations/automations-repository';
+import type { AutomationStepToRun } from '../../../../../core/server/services/automations/automations-types';
 // @ts-expect-error Models currently lack type definitions.
 import { Member } from '../../../../../core/server/models';
 import settingsCache from '../../../../../core/shared/settings-cache';

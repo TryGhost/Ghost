@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 import type { Promisable } from 'type-fest';
-import type { AutomationRunMember } from './automations-repository';
+import type { AutomationRunMember } from './automations-types';
 import { z } from 'zod';
 import {
   encodeRunCursor,

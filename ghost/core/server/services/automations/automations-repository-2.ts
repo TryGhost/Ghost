@@ -1,4 +1,4 @@
-import type { AutomationRunMember, AutomationStepToRun } from './automations-repository';
+import type { AutomationRunMember, AutomationStepToRun } from './automations-types';
 import type { AutomationStepTerminalStatus } from './automation-step-status';
 import type { AutomationTriggerRule, AutomationTriggerRuleDefinition } from './trigger-rules';
 import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';

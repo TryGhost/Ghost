@@ -1,7 +1,7 @@
 import type { AutomationRunSortDirection, AutomationRunPosition } from './automation-run-cursor';
 import logging from '@tryghost/logging';
 import { z } from 'zod';
-import type { AutomationBrowseResult } from './automations-repository';
+import type { AutomationBrowseResult } from './automations-types';
 import type { EntryStatsData } from './automation-entry-stats';
 
 export type TinybirdClient = {

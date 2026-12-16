@@ -26,7 +26,7 @@ import type {
   AutomationStepToRun,
   AutomationSummary,
   Page,
-} from './automations-repository';
+} from './automations-types';
 import type {
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import ObjectId from 'bson-objectid';
 import type { Knex } from 'knex';
-import type { Automation } from '../../../core/server/services/automations/automations-repository';
+import type { Automation } from '../../../core/server/services/automations/automations-types';
 import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';
 import {
   setupAutomationsFixture,

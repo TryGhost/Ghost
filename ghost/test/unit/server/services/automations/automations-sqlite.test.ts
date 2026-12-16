@@ -11,7 +11,7 @@ import {
 import urlUtils from '../../../../../core/shared/url-utils';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
-import type { AutomationStatus } from '../../../../../core/server/services/automations/automations-repository';
+import type { AutomationStatus } from '../../../../../core/server/services/automations/automations-types';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 
 const addHours = (dateCol: unknown, hours: number): Date => {
@@ -427,7 +427,7 @@ type RunRow = {
   [key: string]: unknown;
 };
 
-describe('automations repository', function () {
+describe('automations API with SQLite', function () {
   let knex: Knex;
   let api: ReturnType<typeof createAutomationsApi2<Knex>>;
 

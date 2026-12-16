@@ -1,6 +1,6 @@
 import { describe, it, beforeAll, beforeEach, afterEach } from 'vitest';
 import type { Knex } from 'knex';
-import type { AutomationRunHistory } from '../../../core/server/services/automations/automations-repository';
+import type { AutomationRunHistory } from '../../../core/server/services/automations/automations-types';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import ObjectId from 'bson-objectid';

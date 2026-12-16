@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
 import logging from '@tryghost/logging';
-import type { AutomationRunHistory } from '../../../core/server/services/automations/automations-repository';
+import type { AutomationRunHistory } from '../../../core/server/services/automations/automations-types';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../core/server/services/member-welcome-emails/constants';
 const models = require('../../../core/server/models');
 import { agentProvider, fixtureManager, mockManager } from '../../utils/e2e-framework';

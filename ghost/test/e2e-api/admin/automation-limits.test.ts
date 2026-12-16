@@ -4,7 +4,7 @@ import ObjectId from 'bson-objectid';
 import sinon from 'sinon';
 import * as db from '../../../core/server/data/db';
 const labs: { isSet(name: string): boolean } = require('../../../core/shared/labs');
-import type { AutomationStatus } from '../../../core/server/services/automations/automations-repository';
+import type { AutomationStatus } from '../../../core/server/services/automations/automations-types';
 import type { AddAutomationData } from '../../../core/server/services/automations/automations-repository-2';
 import { add, browse, edit, read } from '../../../core/server/services/automations/automations-api';
 

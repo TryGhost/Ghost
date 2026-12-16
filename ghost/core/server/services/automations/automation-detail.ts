@@ -1,7 +1,7 @@
 import errors from '@tryghost/errors';
 import type UrlUtils from '@tryghost/url-utils';
 import { fromDatabaseDate, type DatabaseDate } from '#support/database';
-import type { Automation, AutomationSummary } from './automations-repository';
+import type { Automation, AutomationSummary } from './automations-types';
 import type { AutomationRow, AutomationsRepository2 } from './automations-repository-2';
 
 const EMPTY_EMAIL_COUNTS = {

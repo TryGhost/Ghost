@@ -17,7 +17,7 @@ import type {
   Automation,
   AutomationAction,
   AutomationSummary,
-} from '../../../core/server/services/automations/automations-repository';
+} from '../../../core/server/services/automations/automations-types';
 import { MEMBER_WELCOME_EMAIL_SLUGS } from '../../../core/server/services/member-welcome-emails/constants';
 import membersService from '../../../core/server/services/members';
 import {

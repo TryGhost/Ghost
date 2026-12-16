@@ -6,7 +6,8 @@ import { noop } from 'lodash';
 import { onTestFinished } from 'vitest';
 import { replaceAutomationGraph } from '../../../../../core/server/services/automations/automation-graph';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
-import type { AutomationRunHistory } from '../../../../../core/server/services/automations/automations-repository';
+import { edit } from '../../../../../core/server/services/automations/automations-api';
+import type { AutomationRunHistory } from '../../../../../core/server/services/automations/automations-types';
 import type {
   ActionRevisionToInsert,
   AutomationRow,
@@ -416,6 +417,95 @@ describe('automations API', function () {
   alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
   alphabeticalDescribe('edit', function () {
+    const automationId = ObjectId().toHexString();
+    const first = {
+      id: ObjectId().toHexString(),
+      type: 'wait',
+      data: { wait_hours: 1 },
+    } satisfies AddAutomationData['actions'][number];
+    const second = { ...first, id: ObjectId().toHexString() };
+    const third = { ...first, id: ObjectId().toHexString() };
+    const fourth = { ...first, id: ObjectId().toHexString() };
+    const edge = (source: typeof first, target: typeof first) => ({
+      source_action_id: source.id,
+      target_action_id: target.id,
+    });
+    const email = (emailLexical: string, emailSubject = 'Welcome') =>
+      ({
+        id: ObjectId().toHexString(),
+        type: 'send_email',
+        data: {
+          email_subject: emailSubject,
+          email_lexical: emailLexical,
+          email_design_setting_id: 'default-automated-email',
+        },
+      }) satisfies AddAutomationData['actions'][number];
+
+    it.each([
+      { actions: [], edges: [edge(first, second)], message: /edges must reference actions/ },
+      {
+        actions: [first, second],
+        edges: [edge(first, second), edge(first, second)],
+        message: /edges must be unique/,
+      },
+      {
+        actions: [first, second, third, fourth],
+        edges: [edge(first, second), edge(third, fourth), edge(fourth, third)],
+        message: /graph must be a single linear path/,
+      },
+    ])('rejects invalid graph edges ($message)', async function ({ actions, edges, message }) {
+      await assert.rejects(createApi().edit(automationId, { status: 'inactive', actions, edges }), {
+        errorType: 'ValidationError',
+        property: 'edges',
+        message,
+      });
+    });
+
+    it.each([
+      { action: email(NON_EMPTY_EMAIL_LEXICAL, ''), message: /subject line/ },
+      { action: email(EMPTY_EMAIL_LEXICAL), message: /body/ },
+    ])(
+      'requires complete email content on activation ($message)',
+      async function ({ action, message }) {
+        await assert.rejects(
+          createApi().edit(automationId, { status: 'active', actions: [action], edges: [] }),
+          { errorType: 'ValidationError', property: 'actions', message },
+        );
+      },
+    );
+
+    it.each(['active', 'inactive', 'archived'] satisfies AddAutomationData['status'][])(
+      'rejects malformed email JSON when %s',
+      async function (status) {
+        await assert.rejects(
+          edit(automationId, { status, actions: [email('{"root":')], edges: [] }),
+          /well-formed Lexical document/,
+        );
+      },
+    );
+
+    it.each([
+      ['a missing root', { children: [] }],
+      ['a null node', { root: { children: [null], type: 'root', version: 1 } }],
+      [
+        'a paragraph without children',
+        { root: { children: [{ type: 'paragraph', version: 1 }], type: 'root', version: 1 } },
+      ],
+      [
+        'an unknown node',
+        { root: { children: [{ type: 'unknown-node', version: 1 }], type: 'root', version: 1 } },
+      ],
+    ])('rejects a draft email with %s', async function (_case, lexical) {
+      await assert.rejects(
+        edit(automationId, {
+          status: 'inactive',
+          actions: [email(JSON.stringify(lexical))],
+          edges: [],
+        }),
+        /well-formed Lexical document/,
+      );
+    });
+
     it('rejects an invalid graph before checking whether the automation exists', async function () {
       const api = createApi({
         repository: createTestAutomationsRepository2({
