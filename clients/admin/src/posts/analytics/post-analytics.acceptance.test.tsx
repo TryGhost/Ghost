@@ -168,8 +168,12 @@ describe('Post analytics overview', () => {
   it('keeps post actions alongside the title when the Admin 7 overview scrolls', async () => {
     await page.viewport(1440, 620);
     onTestFinished(() => page.viewport(1280, 800));
-    const title = 'Attack of the Clones';
-    seedPostAnalyticsWorld({ title });
+    const title =
+      'A field guide to growing a newsletter your readers look forward to and share with friends';
+    seedPostAnalyticsWorld({
+      title,
+      feature_image: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=',
+    });
     fakeAdminStats.memberCount();
     await renderAdminApp(`/posts/analytics/${POST_ID}`, {
       boot: webAnalyticsBootOverrides(),
@@ -181,11 +185,26 @@ describe('Post analytics overview', () => {
       .element(page.getByRole('heading', { name: 'Newsletter performance' }))
       .toBeVisible();
     await expect.element(page.getByRole('link', { name: 'Post analytics' })).toBeVisible();
+    const heading = page.getByRole('heading', { level: 1, name: title });
+    await expect.element(heading).toBeVisible();
+    expect(getComputedStyle(heading.element()).fontSize).toBe('28px');
+
     postAnalyticsScreen.growthCard().element().scrollIntoView();
-    await expect.element(page.getByRole('link', { name: title })).toBeVisible();
-    await expect.element(page.getByText('3 reading now')).toBeVisible();
+    const breadcrumb = page.getByRole('link', { name: title });
+    const readers = page.getByText('3 reading now');
+    await expect.element(breadcrumb).toBeVisible();
+    await expect.element(readers).toBeVisible();
+    const stickyTitle = breadcrumb.element();
+    expect(getComputedStyle(stickyTitle).fontSize).toBe('28px');
+    expect(stickyTitle.scrollWidth).toBeGreaterThan(stickyTitle.clientWidth);
+    expect(stickyTitle.scrollHeight).toBe(stickyTitle.clientHeight);
+    const bounds = stickyTitle.getBoundingClientRect();
+    expect(bounds.right).toBeLessThanOrEqual(readers.element().getBoundingClientRect().left);
+    const menu = postAnalyticsScreen.moreActionsButton();
+    const actions = menu.element().getBoundingClientRect();
+    expect((bounds.top + bounds.bottom) / 2).toBeCloseTo((actions.top + actions.bottom) / 2, 0);
     await expect.element(page.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'More post actions' }).click();
+    await menu.click();
     await expect.element(postAnalyticsScreen.editPostMenuItem()).toBeVisible();
   });
 
