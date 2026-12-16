@@ -80,6 +80,8 @@ interface PostAnalyticsHeaderProps {
 }
 
 const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, children }) => {
+  // Where list pages show their titles large (admin7Design), the post's title
+  // goes large too, a step down as it can run long, under the same space.
   const { largeTitles } = usePageChrome();
   const mobile = useFeatureFlag('admin7Mobile');
   const compact = useIsMobile() && mobile;
@@ -353,7 +355,9 @@ const PostAnalyticsHeader: React.FC<PostAnalyticsHeaderProps> = ({ currentTab, c
                     <H1
                       className={cn(
                         '-ml-px max-w-[920px] indent-0',
-                        largeTitles ? 'page-title' : '!text-xl md:leading-[1.2em]',
+                        largeTitles
+                          ? 'text-[length:var(--large-title-size-sm)]! leading-[1.15]! font-title! tracking-[-0.025em]!'
+                          : '!text-xl md:leading-[1.2em]',
                         compact && 'text-xl! leading-tight! text-pretty wrap-anywhere',
                       )}
                       data-header="header-title"
