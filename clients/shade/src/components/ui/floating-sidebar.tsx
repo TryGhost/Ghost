@@ -352,15 +352,16 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
           hover.current.any = true;
           return;
         }
-        // Keyboard users close it by tabbing out or with Escape.
+        // Keyboard users close it by tabbing out or with Escape. Focus inside
+        // a screen's locked panel goes away with that screen on browser Back.
         const active = document.activeElement;
-        if (active && wrapper?.contains(active) && active.matches(':focus-visible')) {
+        if (!pinLocked && active && wrapper?.contains(active) && active.matches(':focus-visible')) {
           return;
         }
         setOpen(false);
       };
       closeTimer.current = window.setTimeout(tryClose, CLOSE_DELAY);
-    }, [cancel]);
+    }, [cancel, pinLocked]);
 
     React.useEffect(() => cancel, [cancel]);
     React.useEffect(() => {
@@ -510,6 +511,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
     // Pinned, the panel is always open; `open` alone shows the pin button.
     const expanded = open || pinned;
     const headerCollapsed = headerHidden && pinLocked && pinned;
+    const headerShift = headerCollapsed ? COLLAPSED_HEADER_HEIGHT - headerHeight : 0;
 
     // The header, pin button and body are clipped away while closed, so they
     // must not be reachable; the circle itself takes focus. A locked pin
@@ -657,6 +659,9 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
     // after unpinning, so the footer rides its bottom edge rather than jumping
     // up; by the end the capsule hugs the body, so letting go doesn't show.
     const [filled, setFilled] = React.useState(pinned);
+    // While unpinning, the returning header can overlap the outgoing body.
+    // Clip that exit at the shrinking capsule, not below the header.
+    const clipAtCapsule = admin7Design && overflow === 'visible' && !pinned && filled;
     React.useEffect(() => {
       if (pinned || !morph) {
         setFilled(pinned);
@@ -699,7 +704,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
           }}
           onFocus={(event) => {
             onFocus?.(event);
-            if (!restoringFocus.current && event.target.matches(':focus-visible')) {
+            if (!pinLocked && !restoringFocus.current && event.target.matches(':focus-visible')) {
               show();
             }
           }}
@@ -755,7 +760,11 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
               data-slot="floating-sidebar-header"
               style={{
                 width: openWidth - 2,
-                height: headerCollapsed ? COLLAPSED_HEADER_HEIGHT : headerHeight,
+                // Give the body its final space immediately. The header's centre
+                // glides to the same place without dragging the rows below it.
+                height: headerHeight,
+                marginBottom: headerShift,
+                transform: headerCollapsed ? `translateY(${headerShift / 2}px)` : 'none',
                 opacity: headerCollapsed ? 0 : 1,
                 pointerEvents: headerCollapsed ? 'none' : undefined,
                 gap: sizes.gap,
@@ -763,7 +772,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
                 paddingRight: onPinnedChange
                   ? PIN_BUTTON_RIGHT + PIN_BUTTON_SIZE + sizes.gap
                   : PADDING,
-                transitionProperty: morph ? 'height, opacity' : 'none',
+                transitionProperty: morph ? 'transform, opacity' : 'none',
                 transitionDuration: `${morphDuration}ms`,
                 transitionTimingFunction: glideEasing,
               }}
@@ -887,7 +896,7 @@ const FloatingSidebar = React.forwardRef<HTMLDivElement, FloatingSidebarProps>(
               <div
                 className={cn(
                   'min-h-0',
-                  paintOutside
+                  paintOutside || clipAtCapsule
                     ? 'flex min-h-0 flex-1 flex-col overflow-visible'
                     : filled
                       ? 'flex flex-col overflow-hidden'
