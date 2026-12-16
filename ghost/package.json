@@ -265,7 +265,7 @@
     "@types/nconf": "catalog:",
     "@types/node": "catalog:",
     "@types/on-headers": "1.0.4",
-    "@types/papaparse": "5.5.2",
+    "@types/papaparse": "5.5.3",
     "@types/probability-distributions": "catalog:",
     "@types/sanitize-html": "catalog:",
     "@types/semver": "catalog:",
