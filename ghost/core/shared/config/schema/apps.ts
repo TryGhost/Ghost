@@ -21,13 +21,12 @@ export const marketplace = knownKeys('apps:providerApps:marketplace', {
 // Leave existing apps keys, including trustedOrigins and localhostAlias, to their readers.
 export const apps = z
   .looseObject({
-    providerApps: z
-      .object({
-        marketplace: marketplace.or(z.literal(false)).optional().meta({
-          description:
-            'The Marketplace provided by the site operator. Omit or set to false to turn off Browse.',
-        }),
-      })
+    providerApps: knownKeys('apps:providerApps', {
+      marketplace: marketplace.or(z.literal(false)).optional().meta({
+        description:
+          'The Marketplace provided by the site operator. Omit or set to false to turn off Browse.',
+      }),
+    })
       .optional()
       .meta({ description: 'Apps managed by the site operator.' }),
   })

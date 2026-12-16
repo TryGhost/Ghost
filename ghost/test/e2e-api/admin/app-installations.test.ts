@@ -458,6 +458,63 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       await provision(409);
     });
 
+    it('accepts a concurrent move to the same verified address only once', async function () {
+      configure();
+      serve(manifest());
+      const { id } = (await provision()).body.app_installations[0];
+      const next = 'https://other.example.com/ghost-app.json';
+      configure({ manifestUrl: next });
+      const requested = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      nock(new URL(next).origin)
+        .get(new URL(next).pathname)
+        .reply(async () => {
+          requested.resolve();
+          await release.promise;
+          return [200, await signed(manifest(), next)];
+        });
+      serve(manifest(), next);
+      const first = service().provisionMarketplace(await ownerPrincipal());
+      try {
+        await requested.promise;
+        const second = (await provision()).body.app_installations[0];
+        assert.equal(second.id, id);
+      } finally {
+        release.resolve();
+      }
+      const moved = await first;
+      assert.equal(moved.id, id);
+      assert.equal(moved.manifest_url, next);
+      assert.equal(moved.revision, 1);
+      assert.equal((await manifestRows()).length, 2);
+    });
+
+    it('reports a conflict when the original address changes during both move attempts', async function () {
+      configure();
+      serve(manifest());
+      const { id } = (await provision()).body.app_installations[0];
+      const next = 'https://other.example.com/ghost-app.json';
+      configure({ manifestUrl: next });
+      let updates = 0;
+      answerChallenges(new URL(next).origin);
+      nock(new URL(next).origin)
+        .get(new URL(next).pathname)
+        .times(2)
+        .reply(200, async () => {
+          configure();
+          updates += 1;
+          serve(manifest({ description: `Update ${updates} on the original host.` }));
+          await service().startSession(id, await ownerPrincipal());
+          configure({ manifestUrl: next });
+          return signed(manifest(), next);
+        });
+      const { body } = await provision(409);
+      assert.equal(body.errors[0].code, 'APP_INSTALLATION_CHANGED');
+      assert.equal(updates, 2);
+      configure();
+      assert.equal((await service().read(id)).manifest_url, MANIFEST_URL);
+    });
+
     it('only replaces the exact provider requested by the operator after verifying its new signer', async function () {
       configure();
       serve(manifest());

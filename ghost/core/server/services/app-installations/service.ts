@@ -387,11 +387,16 @@ export class AppInstallationsService {
     const result = await this.knex.transaction((transacting) =>
       this.store(current, write, { transacting }),
     );
-    if (result.status === 'changed' && retryUpdate) {
+    if (result.status !== 'written') {
+      const latest = await this.repository.currentMarketplace();
+      // Another replica may have completed the same move.
+      if (latest?.id === current.id && matchesMarketplace(marketplace, latest.manifest)) {
+        return latest;
+      }
       // Browse can race a normal update at the old address. Re-verify once, never
       // following a replacement, reversing a move or retrying operator recovery.
-      const latest = await this.repository.currentMarketplace();
       if (
+        retryUpdate &&
         latest?.id === current.id &&
         latest.manifest_url === current.manifest_url &&
         latest.manifest.identity_key.x === marketplace.publicKey &&
@@ -399,12 +404,14 @@ export class AppInstallationsService {
       ) {
         return this.moveMarketplace(latest, marketplace);
       }
+      throw new errors.ConflictError({
+        message: 'Marketplace changed while Ghost was verifying its new address.',
+        code: 'APP_INSTALLATION_CHANGED' satisfies AppFailureCode,
+      });
     }
     const installed = await this.read(current.id);
-    if (result.status === 'written') {
-      this.logProviderApproval(loaded.manifest, installed.revision);
-      await this.sessionTokens.keepClientInStep(current.id);
-    }
+    this.logProviderApproval(loaded.manifest, installed.revision);
+    await this.sessionTokens.keepClientInStep(current.id);
     return installed;
   }
 
