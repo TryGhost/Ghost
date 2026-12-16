@@ -321,6 +321,30 @@ describe('App installations composition root', function () {
     sinon.assert.calledOnce(logging.error);
   });
 
+  for (const env of ['test', 'production']) {
+    it(`applies the manifest URL rules to a Marketplace pin in ${env}`, async function () {
+      const getConfig = sandbox.stub(config, 'get').callThrough();
+      getConfig.withArgs('env').returns(env);
+      getConfig.withArgs('apps').returns({
+        providerApps: {
+          marketplace: {
+            appId: manifest.id,
+            manifestUrl: MANIFEST_URL + '#listing',
+            publicKey: keys.identity.publicJwk.x,
+          },
+        },
+      });
+      if (env === 'production') {
+        await root.init({ logging });
+        assert.equal(root.service.hasMarketplace, false);
+        sinon.assert.calledOnce(logging.error);
+      } else {
+        await assert.rejects(root.init({ logging }), { code: 'APP_CONFIG_INVALID' });
+      }
+      sinon.assert.notCalled(request);
+    });
+  }
+
   it('rejects an incomplete Marketplace pin in strict mode', async function () {
     const getConfig = sandbox.stub(config, 'get').callThrough();
     getConfig.withArgs('apps').returns({

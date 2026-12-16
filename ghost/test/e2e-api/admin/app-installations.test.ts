@@ -458,6 +458,26 @@ describe.skipIf(!isBetterAuth)('App installations Admin API', function () {
       await provision(409);
     });
 
+    it('accepts a move completed between reading the placement and checking URL history', async function () {
+      configure();
+      serve(manifest());
+      const { id } = (await provision()).body.app_installations[0];
+      const previous = await service().read(id);
+      const next = 'https://other.example.com/ghost-app.json';
+      configure({ manifestUrl: next });
+      serve(manifest(), next);
+      const winner = await provision();
+
+      // The second request read the old placement just before the winner committed.
+      sinon
+        .stub(AppInstallationsRepository.prototype, 'currentMarketplace')
+        .callThrough()
+        .onFirstCall()
+        .resolves(previous);
+      assert.deepEqual((await provision()).body, winner.body);
+      assert.equal((await manifestRows()).length, 2);
+    });
+
     it('accepts a concurrent move to the same verified address only once', async function () {
       configure();
       serve(manifest());
