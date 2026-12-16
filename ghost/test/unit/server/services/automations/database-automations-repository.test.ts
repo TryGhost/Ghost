@@ -5,34 +5,15 @@ import ObjectId from 'bson-objectid';
 import createKnex, { type Knex } from 'knex';
 import moment from 'moment';
 import { NON_EMPTY_EMAIL_LEXICAL } from '../../../../utils/automations-fixtures';
-import ghostConfig from '../../../../../core/shared/config';
 import urlUtils from '../../../../../core/shared/url-utils';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
 import { createDatabaseAutomationsRepository } from '../../../../../core/server/services/automations/database-automations-repository';
 import type {
-  AutomationAction,
   AutomationsRepository,
   AutomationStatus,
 } from '../../../../../core/server/services/automations/automations-repository';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
-
-const linkLexical = (url: string): string =>
-  JSON.stringify({
-    root: {
-      children: [
-        {
-          type: 'paragraph',
-          children: [
-            {
-              type: 'link',
-              url,
-            },
-          ],
-        },
-      ],
-    },
-  });
 
 const addHours = (dateCol: unknown, hours: number): Date => {
   assert(typeof dateCol === 'string', 'Expected date column to be a string');
@@ -497,13 +478,6 @@ describe('automations repository', function () {
     return result?.count;
   };
 
-  const getRevisionCount = async (actionId?: string) => {
-    const builder = knex('automation_action_revisions').count({ count: '*' });
-    const row = await (actionId ? builder.where('action_id', actionId) : builder).first();
-
-    return Number((row as { count: number }).count);
-  };
-
   const getActionByIndex = async (automationId: string, index: number) => {
     const result = await knex('automation_actions')
       .select(
@@ -524,30 +498,6 @@ describe('automations repository', function () {
       .first();
     assert(result, 'Expected action to exist');
     return result as ActionRow;
-  };
-
-  const getLatestActionRevisionByActionId = async (actionId: string) => {
-    const result = await knex('automation_actions')
-      .select(
-        'automation_actions.id as action_id',
-        'automation_actions.type as action_type',
-        'automation_action_revisions.id as revision_id',
-        'automation_action_revisions.wait_hours as wait_hours',
-        'automation_action_revisions.email_lexical as email_lexical',
-        'automation_action_revisions.email_design_setting_id as email_design_setting_id',
-      )
-      .innerJoin(
-        'automation_action_revisions',
-        'automation_action_revisions.action_id',
-        'automation_actions.id',
-      )
-      .where('automation_actions.id', actionId)
-      .whereNull('automation_actions.deleted_at')
-      .orderBy('automation_action_revisions.created_at', 'desc')
-      .orderBy('automation_action_revisions.id', 'desc')
-      .first();
-    assert(result, 'Expected action revision to exist');
-    return result;
   };
 
   const insertAutomation = async ({
@@ -695,16 +645,6 @@ describe('automations repository', function () {
     const result = await knex('automation_run_steps').select('*').where('id', id).first();
     assert(result, 'Expected step to exist');
     return result;
-  };
-
-  const changeWaitHours = (action: AutomationAction, waitHours: number): AutomationAction => {
-    assert.equal(action.type, 'wait');
-    return {
-      ...action,
-      data: {
-        wait_hours: waitHours,
-      },
-    };
   };
 
   beforeEach(async function () {
@@ -1228,51 +1168,6 @@ describe('automations repository', function () {
     });
   });
 
-  describe('URL serialization', function () {
-    it('stores internal URLs as transform-ready without creating a revision on an unchanged save', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const emailAction = automation.actions.find((action) => action.type === 'send_email');
-      assert(emailAction?.type === 'send_email');
-
-      const absoluteLexical = linkLexical(`${ghostConfig.get('url')}/archive/`);
-      const updatedActions = automation.actions.map((action) =>
-        action.id === emailAction.id
-          ? {
-              ...emailAction,
-              data: {
-                ...emailAction.data,
-                email_lexical: absoluteLexical,
-              },
-            }
-          : action,
-      );
-
-      const result = await repo.edit(automation.id, {
-        status: automation.status,
-        actions: updatedActions,
-        edges: automation.edges,
-      });
-
-      assert(result);
-      const returnedEmailAction = result.actions.find((action) => action.id === emailAction.id);
-      assert(returnedEmailAction?.type === 'send_email');
-      assert(returnedEmailAction.data.email_lexical.includes(`${ghostConfig.get('url')}/archive/`));
-      assert(!returnedEmailAction.data.email_lexical.includes('__GHOST_URL__'));
-
-      const storedRevision = await getLatestActionRevisionByActionId(emailAction.id);
-      assert.equal(storedRevision.email_lexical, linkLexical('__GHOST_URL__/archive/'));
-      const initialRevisionCount = await getRevisionCount(emailAction.id);
-
-      await repo.edit(automation.id, {
-        status: result.status,
-        actions: result.actions,
-        edges: result.edges,
-      });
-
-      assert.equal(await getRevisionCount(emailAction.id), initialRevisionCount);
-    });
-  });
-
   describe('email stats', function () {
     it('reports the opened count and rate as 0 when there are sends but no recorded opens', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
@@ -1657,179 +1552,6 @@ describe('automations repository', function () {
         assert.equal(unchangedPaidStep.finished_at, null);
       },
     );
-
-    it('only inserts action revisions when action data changes', async function () {
-      const initialAutomation = await getAutomationBySlug('member-welcome-email-free');
-      const initialRevisionCount = await getRevisionCount();
-      const waitAction = initialAutomation.actions.find((action) => action.type === 'wait');
-      const unchangedEmailAction = initialAutomation.actions.find(
-        (action) => action.type === 'send_email',
-      );
-
-      assert(waitAction);
-      assert(unchangedEmailAction);
-      assert.equal(await getRevisionCount(waitAction.id), 1);
-      assert.equal(await getRevisionCount(unchangedEmailAction.id), 1);
-
-      await repo.edit(initialAutomation.id, {
-        status: 'inactive',
-        actions: initialAutomation.actions,
-        edges: initialAutomation.edges,
-      });
-
-      assert.equal(await getRevisionCount(), initialRevisionCount);
-      assert.equal(await getRevisionCount(waitAction.id), 1);
-      assert.equal(await getRevisionCount(unchangedEmailAction.id), 1);
-
-      const changedWaitAction = changeWaitHours(waitAction, waitAction.data.wait_hours + 24);
-
-      await repo.edit(initialAutomation.id, {
-        status: 'inactive',
-        actions: [changedWaitAction, unchangedEmailAction],
-        edges: [
-          {
-            source_action_id: changedWaitAction.id,
-            target_action_id: unchangedEmailAction.id,
-          },
-        ],
-      });
-
-      assert.equal(await getRevisionCount(), initialRevisionCount + 1);
-      assert.equal(await getRevisionCount(waitAction.id), 2);
-      assert.equal(await getRevisionCount(unchangedEmailAction.id), 1);
-
-      const addedActionId = ObjectId().toString();
-      const addedAction: AutomationAction = {
-        id: addedActionId,
-        type: 'wait',
-        data: {
-          wait_hours: 72,
-        },
-      };
-
-      await repo.edit(initialAutomation.id, {
-        status: 'inactive',
-        actions: [changedWaitAction, unchangedEmailAction, addedAction],
-        edges: [
-          {
-            source_action_id: changedWaitAction.id,
-            target_action_id: unchangedEmailAction.id,
-          },
-          {
-            source_action_id: unchangedEmailAction.id,
-            target_action_id: addedActionId,
-          },
-        ],
-      });
-
-      assert.equal(await getRevisionCount(), initialRevisionCount + 2);
-      assert.equal(await getRevisionCount(waitAction.id), 2);
-      assert.equal(await getRevisionCount(unchangedEmailAction.id), 1);
-      assert.equal(await getRevisionCount(addedActionId), 1);
-    });
-
-    it('resolves default email design setting slugs to the default design setting id', async function () {
-      const initialAutomation = await getAutomationBySlug('member-welcome-email-free');
-      const addedActionId = ObjectId().toString();
-      const addedAction: AutomationAction = {
-        id: addedActionId,
-        type: 'send_email',
-        data: {
-          email_subject: 'Welcome',
-          email_lexical: NON_EMPTY_EMAIL_LEXICAL,
-          email_design_setting_id: 'default-automated-email',
-        },
-      };
-
-      await repo.edit(initialAutomation.id, {
-        status: 'inactive',
-        actions: [addedAction],
-        edges: [],
-      });
-
-      const defaultDesignSetting = await knex('email_design_settings')
-        .select('id')
-        .where('slug', 'default-automated-email')
-        .first();
-      const revision = await getLatestActionRevisionByActionId(addedActionId);
-
-      assert.equal(revision.email_design_setting_id, defaultDesignSetting.id);
-    });
-
-    it('rejects changing an action that is part of another automation', async function () {
-      const freeAutomation = await getAutomationBySlug('member-welcome-email-free');
-      const paidAutomation = await getAutomationBySlug('member-welcome-email-paid');
-      const paidAction = paidAutomation.actions[0];
-
-      await assertValidationError(
-        async () =>
-          repo.edit(freeAutomation.id, {
-            status: 'inactive',
-            actions: [paidAction],
-            edges: [],
-          }),
-        'actions.id',
-        /already exists/,
-      );
-    });
-
-    it('rejects changing a soft-deleted action', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const now = toDatabaseDate(new Date());
-      const softDeletedActionId = ObjectId().toString();
-      await knex('automation_actions').insert({
-        id: softDeletedActionId,
-        created_at: now,
-        updated_at: now,
-        deleted_at: now,
-        automation_id: automation.id,
-        type: 'wait',
-      });
-
-      await assertValidationError(
-        async () =>
-          repo.edit(automation.id, {
-            status: 'inactive',
-            actions: [
-              {
-                id: softDeletedActionId,
-                type: 'wait',
-                data: {
-                  wait_hours: 24,
-                },
-              },
-            ],
-            edges: [],
-          }),
-        'actions.id',
-        /already exists/,
-      );
-    });
-
-    it('rejects changing the type of an action', async function () {
-      const automation = await getAutomationBySlug('member-welcome-email-free');
-      const waitAction = automation.actions.find((action) => action.type === 'wait');
-      const emailAction = automation.actions.find((action) => action.type === 'send_email');
-      assert(waitAction, 'test setup expects wait action');
-      assert.equal(emailAction?.type, 'send_email', 'test setup expects email action');
-
-      await assertValidationError(
-        async () =>
-          repo.edit(automation.id, {
-            status: 'inactive',
-            actions: [
-              {
-                id: waitAction.id,
-                type: 'send_email',
-                data: emailAction.data,
-              },
-            ],
-            edges: [],
-          }),
-        'actions.type',
-        /different type/,
-      );
-    });
   });
 
   describe('trackEmailClicked', function () {

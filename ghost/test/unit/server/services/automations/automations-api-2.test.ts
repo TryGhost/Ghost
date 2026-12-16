@@ -4,9 +4,11 @@ import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
 import { noop } from 'lodash';
 import { onTestFinished } from 'vitest';
+import { replaceAutomationGraph } from '../../../../../core/server/services/automations/automation-graph';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import type { AutomationRunHistory } from '../../../../../core/server/services/automations/automations-repository';
 import type {
+  ActionRevisionToInsert,
   AutomationRow,
   AutomationsRepository2,
   AutomatedEmailRecipientTrackingData,
@@ -15,6 +17,7 @@ import type {
   RunToInsert,
 } from '../../../../../core/server/services/automations/automations-repository-2';
 import { StartAutomationsPollEvent } from '../../../../../core/server/services/automations/events/start-automations-poll-event';
+import type { AddAutomationData } from '../../../../../core/server/services/automations/automations-schemas';
 import {
   createTestAutomationsRepository2,
   fakeConnection,
@@ -25,6 +28,132 @@ import { alphabeticalDescribe } from '../../../../utils/alphabetical-describe';
 type Repository = AutomationsRepository2<TestAutomationsRepositoryConnection>;
 
 describe('automations API', function () {
+  describe('graph replacement', function () {
+    const id = ObjectId().toHexString();
+    const automationId = ObjectId().toHexString();
+    const graphDependencies = {
+      defaultEmailDesignSlug: 'test-default-design',
+      formatEmailLexical: (lexical: string) => lexical,
+    };
+    const wait: AddAutomationData['actions'][number] = {
+      id,
+      type: 'wait',
+      data: { wait_hours: 5 },
+    };
+    const email: AddAutomationData['actions'][number] = {
+      id,
+      type: 'send_email',
+      data: {
+        email_subject: 'Welcome',
+        email_lexical: '[]',
+        email_design_setting_id: graphDependencies.defaultEmailDesignSlug,
+      },
+    };
+
+    it.each([
+      { undeleted: [], property: 'actions.id', message: /already exists and cannot be inserted/ },
+      {
+        undeleted: [{ id, type: email.type }],
+        property: 'actions.type',
+        message: /already exists with a different type/,
+      },
+    ])('rejects a conflict on $property', async function ({ undeleted, property, message }) {
+      const repository = createTestAutomationsRepository2({
+        loadUndeletedActions: () => undeleted,
+        loadExistingActionIds: () => [id],
+        loadLatestActionRevisions: () => [],
+      });
+
+      await assert.rejects(
+        replaceAutomationGraph(repository, graphDependencies, fakeConnection, automationId, {
+          actions: [wait],
+          edges: [],
+        }),
+        { errorType: 'ValidationError', property, message },
+      );
+    });
+
+    it('fails when an email requests the missing default design', async function () {
+      const repository = createTestAutomationsRepository2({
+        loadUndeletedActions: () => [],
+        findEmailDesignSettingIdBySlug: () => null,
+      });
+
+      await assert.rejects(
+        replaceAutomationGraph(repository, graphDependencies, fakeConnection, automationId, {
+          actions: [email],
+          edges: [],
+        }),
+        { message: 'Default automated email design setting not found.' },
+      );
+    });
+
+    it('preserves an explicit email design ID without resolving the default', async function () {
+      const explicitDesignId = ObjectId().toHexString();
+      const inserted: ActionRevisionToInsert[] = [];
+      const repository = createTestAutomationsRepository2({
+        loadUndeletedActions: () => [],
+        loadExistingActionIds: () => [],
+        loadLatestActionRevisions: () => [],
+        insertActions: noop,
+        insertActionRevisions: (_, rows) => {
+          inserted.push(...rows);
+        },
+        softDeleteActions: noop,
+        deleteAutomationEdges: noop,
+        insertActionEdges: noop,
+      });
+
+      await replaceAutomationGraph(repository, graphDependencies, fakeConnection, automationId, {
+        actions: [{ ...email, data: { ...email.data, email_design_setting_id: explicitDesignId } }],
+        edges: [],
+      });
+
+      expect(inserted).toMatchObject([
+        { action_id: id, email_design_setting_id: explicitDesignId },
+      ]);
+    });
+
+    it('places a changed wait revision after one saved in the same database second', async function () {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      vi.setSystemTime(new Date('2026-10-14T03:04:05.987Z'));
+      const inserted: ActionRevisionToInsert[] = [];
+      const repository = createTestAutomationsRepository2({
+        loadUndeletedActions: () => [{ id, type: wait.type }],
+        loadExistingActionIds: () => [id],
+        loadLatestActionRevisions: () => [
+          {
+            action_id: id,
+            created_at: new Date('2026-10-14T03:04:05Z'),
+            wait_hours: 18,
+            email_subject: null,
+            email_lexical: null,
+            email_design_setting_id: null,
+          },
+        ],
+        insertActions: noop,
+        insertActionRevisions: (_, rows) => {
+          inserted.push(...rows);
+        },
+        softDeleteActions: noop,
+        deleteAutomationEdges: noop,
+        insertActionEdges: noop,
+      });
+
+      await replaceAutomationGraph(repository, graphDependencies, fakeConnection, automationId, {
+        actions: [wait],
+        edges: [],
+      });
+
+      expect(inserted).toMatchObject([
+        { action_id: id, wait_hours: 5, created_at: '2026-10-14 03:04:06' },
+      ]);
+    });
+  });
+
   const createTestDomainEvents = () => ({
     dispatch: () => {
       throw new Error('domainEvents.dispatch should not be called');

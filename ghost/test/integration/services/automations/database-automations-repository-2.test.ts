@@ -4,6 +4,8 @@ import type { Knex } from 'knex';
 import { createHash, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { type DatabaseDate, fromDatabaseDate } from '#support/database';
+import ghostConfig from '../../../../core/shared/config';
+import type { AddAutomationData } from '../../../../core/server/services/automations/automations-schemas';
 import type {
   ActionToInsert,
   EdgeRow,
@@ -11,6 +13,7 @@ import type {
   LockedRunStep,
   RunStepToInsert,
 } from '../../../../core/server/services/automations/automations-repository-2';
+import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 // @ts-expect-error This module lacks type definitions.
 import testUtils from '../../../utils';
@@ -222,6 +225,148 @@ describe('database automations repository', function () {
   beforeAll(async function () {
     await dbUtils.reset({ truncate: true });
     await testUtils.setup('default')();
+  });
+
+  describe('graph replacement', function () {
+    const linkLexical = (url: string) =>
+      JSON.stringify({
+        root: { children: [{ type: 'paragraph', children: [{ type: 'link', url }] }] },
+      });
+
+    const setupGraph = async () => {
+      const trx = await knex.transaction();
+      onTestFinished(async () => {
+        await trx.rollback();
+      });
+      const writes = createDatabaseAutomationsRepository({ knex: trx });
+      const repository = createDatabaseAutomationsRepository2({ knex });
+      const wait = {
+        id: ObjectId().toHexString(),
+        type: 'wait',
+        data: { wait_hours: 5 },
+      } satisfies AddAutomationData['actions'][number];
+      const email = {
+        id: ObjectId().toHexString(),
+        type: 'send_email',
+        data: {
+          email_subject: 'Welcome',
+          email_lexical: linkLexical(`${ghostConfig.get('url')}/archive/`),
+          email_design_setting_id: 'default-automated-email',
+        },
+      } satisfies AddAutomationData['actions'][number];
+      const edges = [{ source_action_id: wait.id, target_action_id: email.id }];
+      const automation = await writes.add({
+        name: 'Graph replacement',
+        description: '',
+        status: 'inactive',
+        trigger_rules: [
+          { trigger_type: 'free_signup', scope: null, product_id: null, direction: null },
+        ],
+        actions: [wait, email],
+        edges,
+      });
+      const storedEdges = async () =>
+        await trx('automation_action_edges')
+          .select('source_action_id', 'target_action_id')
+          .whereIn('source_action_id', [wait.id, email.id]);
+      return { trx, writes, repository, automation, wait, email, edges, storedEdges };
+    };
+
+    it('reuses normalized revisions and makes changed content current while replacing edges', async function () {
+      const { trx, writes, repository, automation, wait, email, edges, storedEdges } =
+        await setupGraph();
+      const design = await trx('email_design_settings')
+        .where({ slug: email.data.email_design_setting_id })
+        .first<{ id: string }>('id');
+      assert(design);
+      const latest = '2099-04-05 06:07:08';
+      const revisions = trx('automation_action_revisions').where({ action_id: email.id });
+      await revisions.clone().update({ created_at: latest });
+      await trx('automation_action_revisions').insert({
+        id: 'ffffffffffffffffffffffff',
+        action_id: email.id,
+        created_at: '2000-01-01 00:00:00',
+        email_subject: 'Older subject',
+      });
+      const initialRevisions = await revisions.clone().orderBy('created_at');
+      expect(initialRevisions.at(-1)).toMatchObject({
+        email_design_setting_id: design.id,
+        email_lexical: linkLexical('__GHOST_URL__/archive/'),
+      });
+
+      await writes.edit(automation.id, { status: 'inactive', actions: [wait, email], edges });
+      expect(await revisions.clone().orderBy('created_at')).toEqual(initialRevisions);
+      expect(
+        await trx('automation_action_revisions').where({ action_id: wait.id }).select('id'),
+      ).toHaveLength(1);
+
+      const newWait = { ...wait, id: ObjectId().toHexString(), data: { wait_hours: 11 } };
+      const changedEmail = { ...email, data: { ...email.data, email_subject: 'New subject' } };
+      const replacementEdges = [{ source_action_id: email.id, target_action_id: newWait.id }];
+      const updated = await writes.edit(automation.id, {
+        status: 'inactive',
+        actions: [newWait, changedEmail],
+        edges: replacementEdges,
+      });
+
+      assert(updated);
+      expect(updated.edges).toEqual(replacementEdges);
+      expect(await storedEdges()).toEqual(replacementEdges);
+      expect(updated.actions).toEqual(
+        expect.arrayContaining([
+          newWait,
+          expect.objectContaining({
+            ...changedEmail,
+            data: { ...changedEmail.data, email_design_setting_id: design.id },
+          }),
+        ]),
+      );
+      const [current] = await repository.loadLatestActionRevisions(trx, [email.id]);
+      expect(current).toMatchObject({
+        created_at: new Date('2099-04-05T06:07:09Z'),
+        email_subject: 'New subject',
+      });
+      expect(await trx('automation_actions').where({ id: wait.id }).first()).toMatchObject({
+        deleted_at: expect.any(Date),
+      });
+      expect(await repository.loadLatestActionRevisions(trx, [wait.id])).toMatchObject([
+        { wait_hours: 5 },
+      ]);
+      await assert.rejects(
+        writes.edit(automation.id, { status: 'inactive', actions: [wait], edges: [] }),
+        { errorType: 'ValidationError', property: 'actions.id' },
+      );
+    });
+
+    it('rolls back graph and parent writes when edge insertion fails', async function () {
+      const { trx, writes, repository, automation, wait, email, edges, storedEdges } =
+        await setupGraph();
+      const newWait = { ...wait, id: ObjectId().toHexString() };
+      await assert.rejects(
+        writes.edit(automation.id, {
+          name: 'Not saved',
+          status: 'archived',
+          actions: [newWait, { ...email, data: { ...email.data, email_subject: 'Not saved' } }],
+          edges: [{ source_action_id: newWait.id, target_action_id: ObjectId().toHexString() }],
+        }),
+        { code: 'ER_NO_REFERENCED_ROW_2' },
+      );
+      expect(await repository.loadAutomation(trx, automation.id)).toMatchObject({
+        name: automation.name,
+        status: automation.status,
+      });
+      expect(await repository.loadExistingActionIds(trx, [newWait.id])).toEqual([]);
+      expect(await repository.loadUndeletedActions(trx, automation.id)).toEqual(
+        expect.arrayContaining([
+          { id: wait.id, type: wait.type },
+          { id: email.id, type: email.type },
+        ]),
+      );
+      expect(await repository.loadLatestActionRevisions(trx, [email.id])).toMatchObject([
+        { email_subject: email.data.email_subject },
+      ]);
+      expect(await storedEdges()).toEqual(edges);
+    });
   });
 
   describe('alphabetical key order', function () {

@@ -10,9 +10,11 @@ import type { AutomationRunMember } from './automations-repository';
 import type { AutomationsRepository2 } from './automations-repository-2';
 import {
   actionEmailCountsRowSchema,
-  automationIdRowSchema,
+  actionIdentityRowSchema,
   automationRowSchema,
   currentActionRowSchema,
+  idRowSchema,
+  latestActionRevisionRowSchema,
   recordedRunStepRowSchema,
   recordedRunStepSchema,
   welcomeEmailRowSchema,
@@ -283,6 +285,15 @@ export const createDatabaseAutomationsRepository2 = ({
         .update({ label_id: null });
     },
 
+    async deleteAutomationEdges(connection, automationId) {
+      await connection('automation_action_edges')
+        .delete()
+        .whereIn(
+          'source_action_id',
+          connection('automation_actions').select('id').where('automation_id', automationId),
+        );
+    },
+
     async deleteTriggerRules(connection, automationId) {
       await connection('automation_trigger_rules').where('automation_id', automationId).delete();
     },
@@ -312,7 +323,7 @@ export const createDatabaseAutomationsRepository2 = ({
 
     async findAutomationIdBySlug(connection, slug) {
       const row: unknown = await connection('automations').where({ slug }).first('id');
-      return row === undefined ? null : automationIdRowSchema.parse(row).id;
+      return row === undefined ? null : idRowSchema.parse(row).id;
     },
 
     async findAutomationMemberEnrollments(connection, automationIds, memberIds) {
@@ -341,7 +352,15 @@ export const createDatabaseAutomationsRepository2 = ({
             .select('id')
             .where('welcome_email_automation_id', connection.ref('automations.id')),
         );
-      return rows.map((row) => automationIdRowSchema.parse(row).id);
+      return rows.map((row) => idRowSchema.parse(row).id);
+    },
+
+    async findEmailDesignSettingIdBySlug(connection, slug) {
+      const row: unknown = await connection('email_design_settings')
+        .select('id')
+        .where({ slug })
+        .first();
+      return row === undefined ? null : idRowSchema.parse(row).id;
     },
 
     async findEmailRecipientForClick(
@@ -632,6 +651,17 @@ export const createDatabaseAutomationsRepository2 = ({
         .update({ email_sent_count: connection.raw('COALESCE(email_sent_count, 0) + 1') });
     },
 
+    async insertActionEdges(connection, edges) {
+      if (edges.length > 0) {
+        await connection('automation_action_edges').insert(
+          edges.map((edge) => ({
+            source_action_id: edge.source_action_id,
+            target_action_id: edge.target_action_id,
+          })),
+        );
+      }
+    },
+
     async insertActionRevisions(connection, toInsert) {
       if (toInsert.length > 0) {
         await connection('automation_action_revisions').insert(toInsert);
@@ -809,6 +839,49 @@ export const createDatabaseAutomationsRepository2 = ({
         .orderBy(['e.source_action_id', 'e.target_action_id']);
     },
 
+    async loadExistingActionIds(connection, actionIds) {
+      if (actionIds.length === 0) {
+        return [];
+      }
+      const rows: unknown = await connection('automation_actions')
+        .select('id')
+        .whereIn('id', actionIds);
+      return z
+        .array(idRowSchema)
+        .parse(rows)
+        .map(({ id }) => id);
+    },
+
+    async loadLatestActionRevisions(connection, actionIds) {
+      if (actionIds.length === 0) {
+        return [];
+      }
+
+      const latestRevisionDates = connection('automation_action_revisions')
+        .select('action_id')
+        .max({ created_at: 'created_at' })
+        .whereIn('action_id', actionIds)
+        .groupBy('action_id')
+        .as('latest_revision_dates');
+
+      const rows: unknown = await connection('automation_action_revisions as revision')
+        .select(
+          'revision.action_id',
+          'revision.created_at',
+          'revision.wait_hours',
+          'revision.email_subject',
+          'revision.email_lexical',
+          'revision.email_design_setting_id',
+        )
+        .innerJoin(latestRevisionDates, function () {
+          this.on('revision.action_id', 'latest_revision_dates.action_id').andOn(
+            'revision.created_at',
+            'latest_revision_dates.created_at',
+          );
+        });
+      return z.array(latestActionRevisionRowSchema).parse(rows);
+    },
+
     async loadLockedSteps(trx, candidateIds, lockId) {
       const rows = await trx('automation_run_steps as step')
         .select(
@@ -910,6 +983,14 @@ export const createDatabaseAutomationsRepository2 = ({
         .where('automation_id', automationId)
         .orderBy(['product_id', 'direction']);
       return rules.map((rule) => automationTriggerRuleDefinitionSchema.parse(rule));
+    },
+
+    async loadUndeletedActions(connection, automationId) {
+      const rows: unknown = await connection('automation_actions')
+        .select('id', 'type')
+        .where('automation_id', automationId)
+        .whereNull('deleted_at');
+      return z.array(actionIdentityRowSchema).parse(rows);
     },
 
     async lockActionRevisions(connection, revisionIds) {
@@ -1030,6 +1111,14 @@ export const createDatabaseAutomationsRepository2 = ({
       await connection('automated_email_recipients')
         .where('id', automatedEmailRecipientId)
         .update(updates);
+    },
+
+    async softDeleteActions(connection, actionIds, deletedAt) {
+      if (actionIds.length > 0) {
+        await connection('automation_actions')
+          .update({ deleted_at: deletedAt, updated_at: deletedAt })
+          .whereIn('id', actionIds);
+      }
     },
 
     async updateLockedRunStep(connection, step, changes) {

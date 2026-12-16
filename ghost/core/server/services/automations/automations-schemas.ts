@@ -128,7 +128,20 @@ export const automationRowSchema = z.object({
   updated_at: DbDate,
 });
 
-export const automationIdRowSchema = automationRowSchema.pick({ id: true });
+export const idRowSchema = automationRowSchema.pick({ id: true });
+
+export const actionIdentityRowSchema = idRowSchema.extend({
+  type: z.enum(['wait', 'send_email']),
+});
+
+export const latestActionRevisionRowSchema = z.object({
+  action_id: z.string(),
+  created_at: DbDate,
+  wait_hours: z.number().nullable(),
+  email_subject: z.string().nullable(),
+  email_lexical: z.string().nullable(),
+  email_design_setting_id: z.string().nullable(),
+});
 
 export const welcomeEmailRowSchema = z.object({
   subject: z.string(),

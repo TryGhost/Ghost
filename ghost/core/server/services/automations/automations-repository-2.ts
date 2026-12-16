@@ -5,9 +5,11 @@ import type { DistributedOmit, Promisable, ReadonlyDeep } from 'type-fest';
 import type { z } from 'zod';
 import type {
   actionEmailCountsRowSchema,
+  actionIdentityRowSchema,
   addAutomationDataSchema,
   automationRowSchema,
   currentActionRowSchema,
+  latestActionRevisionRowSchema,
   recordedRunStepSchema,
   welcomeEmailRowSchema,
 } from './automations-schemas';
@@ -36,6 +38,8 @@ export type ActionRevisionToInsert = {
 type WelcomeEmailRow = z.infer<typeof welcomeEmailRowSchema>;
 
 export type CurrentActionRow = z.infer<typeof currentActionRowSchema>;
+
+export type LatestActionRevisionRow = z.infer<typeof latestActionRevisionRowSchema>;
 
 export type ActionToInsert = {
   id: string;
@@ -179,6 +183,8 @@ export type AutomationsRepository2<Connection> = {
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 
+  deleteAutomationEdges: (connection: Connection, automationId: string) => Promisable<void>;
+
   /** Delete all trigger rules for an automation. */
   deleteTriggerRules: (connection: Connection, automationId: string) => Promisable<void>;
 
@@ -207,6 +213,11 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     slugs: readonly string[],
   ) => Promisable<string[]>;
+
+  findEmailDesignSettingIdBySlug: (
+    connection: Connection,
+    slug: string,
+  ) => Promisable<string | null>;
 
   /** Find (and lock) a recipient with click tracking enabled. */
   findEmailRecipientForClick: (
@@ -308,6 +319,8 @@ export type AutomationsRepository2<Connection> = {
   /** Increment the number of emails sent for this revision. */
   incrementEmailSentCount: (connection: Connection, revisionId: string) => Promisable<void>;
 
+  insertActionEdges: (connection: Connection, edges: readonly EdgeRow[]) => Promisable<void>;
+
   insertActionRevisions: (
     connection: Connection,
     toInsert: readonly ActionRevisionToInsert[],
@@ -365,6 +378,16 @@ export type AutomationsRepository2<Connection> = {
   /** Load the edges connecting (non-deleted) actions. */
   loadEdgeRows: (connection: Connection, automationId: string) => Promisable<EdgeRow[]>;
 
+  loadExistingActionIds: (
+    connection: Connection,
+    actionIds: readonly string[],
+  ) => Promisable<string[]>;
+
+  loadLatestActionRevisions: (
+    connection: Connection,
+    actionIds: readonly string[],
+  ) => Promisable<LatestActionRevisionRow[]>;
+
   /** Load steps owned by this lock. */
   loadLockedSteps: (
     connection: Connection,
@@ -382,6 +405,11 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     automationId: string,
   ) => Promisable<AutomationTriggerRuleDefinition[]>;
+
+  loadUndeletedActions: (
+    connection: Connection,
+    automationId: string,
+  ) => Promisable<z.infer<typeof actionIdentityRowSchema>[]>;
 
   /** Load this automation's trigger rules. */
   getTriggerRulesForAutomations: (
@@ -444,6 +472,12 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     automatedEmailRecipientId: string,
     events: ReadonlyDeep<Pick<AutomatedEmailRecipientTrackingData, 'deliveredAt' | 'openedAt'>>,
+  ) => Promisable<void>;
+
+  softDeleteActions: (
+    connection: Connection,
+    actionIds: readonly string[],
+    deletedAt: string,
   ) => Promisable<void>;
 
   /**
