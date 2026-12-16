@@ -398,7 +398,6 @@ export function ColorPickerSetting({label, isExpanded, onSwatchChange, onPickerC
 interface MediaUploadSettingProps {
     className?: string;
     imgClassName?: string;
-    dataTestId?: string;
     label: string;
     hideLabel?: boolean;
     onFileChange: (e: FileInputChange) => void;
