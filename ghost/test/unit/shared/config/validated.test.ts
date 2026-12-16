@@ -512,6 +512,15 @@ describe('Config Schema', function () {
       vi.restoreAllMocks();
     });
 
+    it('warns when the operator misspells the Marketplace entry', function () {
+      vi.stubEnv('NODE_ENV', 'production');
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const tree = { ...minimal, apps: { providerApps: { marketPlace: false } } };
+
+      assert.deepEqual(configSchema.parse(tree).apps?.providerApps, {});
+      assert.match(String(warn.mock.calls[0]?.[0]), /apps:providerApps:marketPlace/);
+    });
+
     it('warns about new options without losing a valid pin on older replicas', function () {
       vi.stubEnv('NODE_ENV', 'production');
       vi.stubEnv('GHOST_CONFIG_SCHEMA_STRICT', 'true');
