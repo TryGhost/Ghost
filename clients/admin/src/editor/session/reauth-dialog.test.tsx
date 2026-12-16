@@ -1,22 +1,17 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import {
-  type ErrorResponse,
-  JSONError,
-  UnauthorizedError,
-  ValidationError,
-} from '@tryghost/admin-x-framework/errors';
+import type { AuthResult, SignInData } from '@/auth/client/auth-client';
 import { deferred } from '@/utils/deferred';
 import { ReauthDialog } from './reauth-dialog';
 
-const { addSession, verifySession } = vi.hoisted(() => ({
-  addSession: vi.fn(),
-  verifySession: vi.fn(),
+const { signIn: signInEmail, verifyOtp } = vi.hoisted(() => ({
+  signIn: vi.fn(),
+  verifyOtp: vi.fn(),
 }));
 
-vi.mock('@tryghost/admin-x-framework/api/session', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@tryghost/admin-x-framework/api/session')>()),
-  useAddSession: () => ({ mutateAsync: addSession }),
-  useVerifySession: () => ({ mutateAsync: verifySession }),
+// Either client; the acceptance specs run the dialog against each one's server.
+vi.mock('@/auth/client/auth-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/auth/client/auth-client')>()),
+  useAuthClient: () => ({ signIn: { email: signInEmail }, twoFactor: { verifyOtp } }),
 }));
 
 // Resend needs the app's providers; the acceptance specs exercise it.
@@ -24,40 +19,32 @@ vi.mock('@/auth/api', () => ({ ResendCodeButton: () => null }));
 
 const EMAIL = 'owner@example.com';
 
-function errorResponse(code: string, type: string, message: string): ErrorResponse {
+const signedIn: AuthResult<SignInData> = { data: { redirect: false }, error: null };
+
+function wrongPassword(): AuthResult<SignInData> {
   return {
-    errors: [
-      {
-        code,
-        type,
-        message,
-        context: null,
-        details: null,
-        ghostErrorCode: null,
-        help: '',
-        id: 'session-error',
-        property: null,
-      },
-    ],
+    data: null,
+    error: {
+      status: 422,
+      statusText: 'Unprocessable Entity',
+      code: 'INVALID_PASSWORD',
+      message: 'Your password is incorrect.',
+    },
   };
 }
 
-function wrongPassword() {
-  return new ValidationError(
-    new Response(null, { status: 422 }),
-    errorResponse('PASSWORD_INCORRECT', 'ValidationError', 'Your password is incorrect.'),
-  );
-}
-
-function twoFactorRequired(code: '2FA_TOKEN_REQUIRED' | '2FA_NEW_DEVICE_DETECTED') {
-  return new JSONError(
-    new Response(null, { status: 403 }),
-    errorResponse(code, 'Needs2FAError', 'User must verify session to login.'),
-  );
+function codeSent(twoFactorReason: 'required' | 'new-device'): AuthResult<SignInData> {
+  return {
+    data: { twoFactorRedirect: true, twoFactorMethods: ['otp'], twoFactorReason },
+    error: null,
+  };
 }
 
 function wrongCode() {
-  return new UnauthorizedError(new Response(null, { status: 401 }), '');
+  return {
+    data: null,
+    error: { status: 401, statusText: 'Unauthorized', code: 'INVALID_CODE' },
+  };
 }
 
 function renderDialog(overrides: { open?: boolean } = {}) {
@@ -91,8 +78,8 @@ async function verify(token: string) {
   await settle();
 }
 
-async function reachCodeStep(code: '2FA_TOKEN_REQUIRED' | '2FA_NEW_DEVICE_DETECTED') {
-  addSession.mockRejectedValueOnce(twoFactorRequired(code));
+async function reachCodeStep(reason: 'required' | 'new-device') {
+  signInEmail.mockResolvedValueOnce(codeSent(reason));
   const handle = renderDialog();
   await signIn('hunter22');
   await screen.findByLabelText('Verification code');
@@ -101,8 +88,8 @@ async function reachCodeStep(code: '2FA_TOKEN_REQUIRED' | '2FA_NEW_DEVICE_DETECT
 
 describe('ReauthDialog', () => {
   beforeEach(() => {
-    addSession.mockReset();
-    verifySession.mockReset();
+    signInEmail.mockReset();
+    verifyOtp.mockReset();
   });
 
   it('renders nothing while closed', () => {
@@ -126,25 +113,25 @@ describe('ReauthDialog', () => {
     await signIn('');
 
     expect(screen.getByRole('alert')).toHaveTextContent('Please enter a password');
-    expect(addSession).not.toHaveBeenCalled();
+    expect(signInEmail).not.toHaveBeenCalled();
     expect(onSucceeded).not.toHaveBeenCalled();
   });
 
-  it('sends only the email and password to the session endpoint and reports success', async () => {
-    addSession.mockResolvedValueOnce('Created');
+  it('signs in with only the email and password and reports success', async () => {
+    signInEmail.mockResolvedValueOnce(signedIn);
     const { onSucceeded, onAbandoned } = renderDialog();
 
     await signIn('hunter22');
 
-    expect(addSession).toHaveBeenCalledTimes(1);
-    expect(addSession).toHaveBeenCalledWith({ username: EMAIL, password: 'hunter22' });
+    expect(signInEmail).toHaveBeenCalledTimes(1);
+    expect(signInEmail).toHaveBeenCalledWith({ email: EMAIL, password: 'hunter22' });
     expect(onSucceeded).toHaveBeenCalledTimes(1);
     expect(onAbandoned).not.toHaveBeenCalled();
   });
 
   it('holds the form while the sign-in is in flight', async () => {
-    const pending = deferred<string>();
-    addSession.mockReturnValueOnce(pending.promise);
+    const pending = deferred<AuthResult<SignInData>>();
+    signInEmail.mockReturnValueOnce(pending.promise);
     const { onSucceeded } = renderDialog();
 
     await signIn('hunter22');
@@ -154,14 +141,14 @@ describe('ReauthDialog', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     expect(onSucceeded).not.toHaveBeenCalled();
 
-    pending.resolve('Created');
+    pending.resolve(signedIn);
     await settle();
 
     expect(onSucceeded).toHaveBeenCalledTimes(1);
   });
 
   it('names a wrong password and keeps asking', async () => {
-    addSession.mockRejectedValueOnce(wrongPassword());
+    signInEmail.mockResolvedValueOnce(wrongPassword());
     const { onSucceeded } = renderDialog();
 
     await signIn('nope');
@@ -173,7 +160,7 @@ describe('ReauthDialog', () => {
   });
 
   it('falls back to a generic message when the failure carries none', async () => {
-    addSession.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    signInEmail.mockRejectedValueOnce(new TypeError('Failed to fetch'));
     renderDialog();
 
     await signIn('hunter22');
@@ -182,7 +169,7 @@ describe('ReauthDialog', () => {
   });
 
   it('clears the error as the writer types again', async () => {
-    addSession.mockRejectedValueOnce(wrongPassword());
+    signInEmail.mockResolvedValueOnce(wrongPassword());
     renderDialog();
     await signIn('nope');
 
@@ -192,7 +179,7 @@ describe('ReauthDialog', () => {
   });
 
   it('asks for the emailed code when the site requires one', async () => {
-    const { onSucceeded } = await reachCodeStep('2FA_TOKEN_REQUIRED');
+    const { onSucceeded } = await reachCodeStep('required');
 
     expect(screen.getByRole('alertdialog')).toHaveTextContent('2FA confirmation');
     expect(screen.getByRole('alertdialog')).toHaveTextContent(
@@ -203,42 +190,42 @@ describe('ReauthDialog', () => {
   });
 
   it('says so when the code is for a new device', async () => {
-    await reachCodeStep('2FA_NEW_DEVICE_DETECTED');
+    await reachCodeStep('new-device');
 
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Verify it’s really you');
     expect(screen.getByRole('alertdialog')).toHaveTextContent('signing in from a new device');
   });
 
   it('refuses a code that is not six digits without a request', async () => {
-    await reachCodeStep('2FA_TOKEN_REQUIRED');
+    await reachCodeStep('required');
 
     await verify('');
     expect(screen.getByRole('alert')).toHaveTextContent('Verification code is required');
 
     await verify('12ab');
     expect(screen.getByRole('alert')).toHaveTextContent('Verification code must be 6 numbers');
-    expect(verifySession).not.toHaveBeenCalled();
+    expect(verifyOtp).not.toHaveBeenCalled();
   });
 
   it('names a wrong code and stays on the code step', async () => {
-    verifySession.mockRejectedValueOnce(wrongCode());
-    const { onSucceeded } = await reachCodeStep('2FA_TOKEN_REQUIRED');
+    verifyOtp.mockResolvedValueOnce(wrongCode());
+    const { onSucceeded } = await reachCodeStep('required');
 
     await verify('000000');
 
-    expect(verifySession).toHaveBeenCalledWith({ token: '000000' });
+    expect(verifyOtp).toHaveBeenCalledWith({ code: '000000' });
     expect(screen.getByRole('alert')).toHaveTextContent('Your verification code is incorrect.');
     expect(screen.getByLabelText('Verification code')).toBeInTheDocument();
     expect(onSucceeded).not.toHaveBeenCalled();
   });
 
   it('reports success once the code is accepted', async () => {
-    verifySession.mockResolvedValueOnce('OK');
-    const { onSucceeded } = await reachCodeStep('2FA_TOKEN_REQUIRED');
+    verifyOtp.mockResolvedValueOnce({ data: { status: true }, error: null });
+    const { onSucceeded } = await reachCodeStep('required');
 
     await verify(' 123456 ');
 
-    expect(verifySession).toHaveBeenCalledWith({ token: '123456' });
+    expect(verifyOtp).toHaveBeenCalledWith({ code: '123456' });
     expect(onSucceeded).toHaveBeenCalledTimes(1);
   });
 
@@ -249,7 +236,7 @@ describe('ReauthDialog', () => {
 
     expect(onAbandoned).toHaveBeenCalledTimes(1);
     expect(onSucceeded).not.toHaveBeenCalled();
-    expect(addSession).not.toHaveBeenCalled();
+    expect(signInEmail).not.toHaveBeenCalled();
   });
 
   it('abandons on Escape and ignores a click outside', () => {

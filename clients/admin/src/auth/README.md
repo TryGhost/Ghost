@@ -15,7 +15,9 @@ warning on reset and signup), except `/signout`.
 ## The client contract
 
 Screens call `useAuthClient()` and the read hooks from `client/auth-client.ts`
-and nothing else. The contract follows the BetterAuth client:
+and nothing else; so does the editor's sign-in dialog
+(`editor/session/reauth-dialog.tsx`). The contract follows the BetterAuth
+client:
 
 - calls resolve to `{data, error}`; a request that reached the server never
   throws, while a transport failure (and the global upgrade/maintenance states)

@@ -18,14 +18,9 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@tryghost/shade/components';
-import {
-  isTwoFactorRequiredError,
-  useAddSession,
-  useVerifySession,
-} from '@tryghost/admin-x-framework/api/session';
-import { JSONError, UnauthorizedError } from '@tryghost/admin-x-framework/errors';
 import { editorReauthDialog } from '@tryghost/test-data/selectors/editor';
 import { ResendCodeButton } from '@/auth/api';
+import { describeUnexpectedError, useAuthClient } from '@/auth/client/auth-client';
 import { EDITOR_CONFIRM_DIALOG_LAYER } from '@/editor/layering';
 
 export interface ReauthDialogProps {
@@ -46,17 +41,6 @@ const CODE_INCORRECT = 'Your verification code is incorrect.';
 const VERIFY_FAILED = 'There was a problem verifying the code. Please try again.';
 const CODE_SENT = 'A new verification code has been sent to your email.';
 
-function apiMessage(error: unknown): string | undefined {
-  return error instanceof JSONError ? error.data?.errors?.[0]?.message : undefined;
-}
-
-function twoFactorStep(error: JSONError): Step {
-  return {
-    kind: 'verify',
-    newDevice: error.data?.errors?.[0]?.code === '2FA_NEW_DEVICE_DETECTED',
-  };
-}
-
 interface ReauthFormProps {
   email: string;
   passwordRef: RefObject<HTMLInputElement>;
@@ -65,8 +49,7 @@ interface ReauthFormProps {
 
 // Mounted only while the dialog is open, so every opening starts from the password step.
 function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
-  const { mutateAsync: addSession } = useAddSession();
-  const { mutateAsync: verifySession } = useVerifySession();
+  const authClient = useAuthClient();
   const [step, setStep] = useState<Step>({ kind: 'password' });
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
@@ -95,19 +78,22 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
     }
     setSubmitting(true);
     try {
-      await addSession({ username: email, password });
-      if (mounted.current) {
-        onSucceeded();
-      }
-    } catch (caught) {
+      const { data, error: signInError } = await authClient.signIn.email({ email, password });
       if (!mounted.current) {
         return;
       }
-      if (isTwoFactorRequiredError(caught)) {
-        setStep(twoFactorStep(caught));
-        return;
+      if (signInError) {
+        setError(signInError.message ?? SIGN_IN_FAILED);
+      } else if ('twoFactorRedirect' in data) {
+        // The code has already been emailed.
+        setStep({ kind: 'verify', newDevice: data.twoFactorReason !== 'required' });
+      } else {
+        onSucceeded();
       }
-      setError(apiMessage(caught) ?? SIGN_IN_FAILED);
+    } catch (caught) {
+      if (mounted.current) {
+        setError(describeUnexpectedError(caught, SIGN_IN_FAILED));
+      }
     } finally {
       if (mounted.current) {
         setSubmitting(false);
@@ -127,19 +113,21 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
     }
     setSubmitting(true);
     try {
-      await verifySession({ token: trimmed });
-      if (mounted.current) {
-        onSucceeded();
-      }
-    } catch (caught) {
+      const { error: verifyError } = await authClient.twoFactor.verifyOtp({ code: trimmed });
       if (!mounted.current) {
         return;
       }
-      if (caught instanceof UnauthorizedError) {
+      if (!verifyError) {
+        onSucceeded();
+      } else if (verifyError.code === 'INVALID_CODE') {
         setError(CODE_INCORRECT);
-        return;
+      } else {
+        setError(verifyError.message ?? VERIFY_FAILED);
       }
-      setError(apiMessage(caught) ?? VERIFY_FAILED);
+    } catch (caught) {
+      if (mounted.current) {
+        setError(describeUnexpectedError(caught, VERIFY_FAILED));
+      }
     } finally {
       if (mounted.current) {
         setSubmitting(false);

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { buildLexicalParagraph } from '@tryghost/test-data';
+import { buildLexicalParagraph, siteResponse } from '@tryghost/test-data';
+import type { SiteAuth } from '@tryghost/admin-x-framework/api/site';
 
 import {
   currentRoute,
@@ -11,6 +12,7 @@ import {
   plainText,
   post,
   renderAdminApp,
+  type RenderAdminAppOptions,
   settingsResponse,
   submittedPost,
   unsavedChangesGuarded,
@@ -64,6 +66,96 @@ const SERVER_NOTICE = {
   location: 'top',
 };
 
+/**
+ * The sign-in the dialog makes, faked the way each client calls it: an older
+ * server that sends no `auth` and the legacy engine both get the Ghost
+ * client's `/session/` routes; the Better Auth engine gets its native routes.
+ */
+interface SignInServer {
+  auth: SiteAuth | undefined;
+  signInSucceeds(): EndpointCapture;
+  signInWrongPassword(): void;
+  signInNeedsCode(): void;
+  verifyRejectsCode(): void;
+  verifySucceeds(): EndpointCapture;
+  resendCode(): EndpointCapture;
+  signInBody: Record<string, string>;
+  verifyBody(code: string): Record<string, string>;
+  wrongPasswordMessage: string;
+}
+
+const ghostSessionServer = (auth: SiteAuth | undefined): SignInServer => ({
+  auth,
+  signInSucceeds: () => fakeAdminEndpoint('POST', '/session/', () => 'Created', { status: 201 }),
+  signInWrongPassword: () => {
+    fakeAdminEndpoint('POST', '/session/', PASSWORD_INCORRECT, { status: 422 });
+  },
+  signInNeedsCode: () => {
+    fakeAdminEndpoint('POST', '/session/', CODE_REQUIRED, { status: 403 });
+  },
+  verifyRejectsCode: () => {
+    fakeAdminEndpoint('PUT', '/session/verify/', SESSION_GONE, { status: 401 });
+  },
+  verifySucceeds: () => fakeAdminEndpoint('PUT', '/session/verify/', () => 'OK'),
+  resendCode: () => fakeAdminEndpoint('POST', '/session/verify/', plainText('OK'), TEXT_REPLY),
+  signInBody: { username: EMAIL, password: PASSWORD },
+  verifyBody: (code) => ({ token: code }),
+  wrongPasswordMessage: 'Your password is incorrect.',
+});
+
+const SIGN_IN_SERVERS: Record<string, SignInServer> = {
+  'an older server without auth': ghostSessionServer(undefined),
+  'the legacy engine': ghostSessionServer({ engine: 'legacy', client: 'ghost' }),
+  'the Better Auth engine': {
+    auth: { engine: 'better-auth', client: 'better-auth' },
+    signInSucceeds: () =>
+      fakeAdminEndpoint('POST', '/auth/sign-in/email', {
+        redirect: false,
+        user: { id: '1', email: EMAIL },
+      }),
+    signInWrongPassword: () => {
+      fakeAdminEndpoint(
+        'POST',
+        '/auth/sign-in/email',
+        { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' },
+        { status: 401 },
+      );
+    },
+    signInNeedsCode: () => {
+      fakeAdminEndpoint('POST', '/auth/sign-in/email', {
+        twoFactorRedirect: true,
+        twoFactorMethods: ['otp'],
+        twoFactorReason: 'required',
+      });
+    },
+    verifyRejectsCode: () => {
+      fakeAdminEndpoint(
+        'POST',
+        '/auth/device-verification/verify',
+        { code: 'INVALID_CODE', message: 'Invalid verification code.' },
+        { status: 401 },
+      );
+    },
+    verifySucceeds: () =>
+      fakeAdminEndpoint('POST', '/auth/device-verification/verify', { status: true }),
+    resendCode: () => fakeAdminEndpoint('POST', '/auth/device-verification/send', { status: true }),
+    signInBody: { email: EMAIL, password: PASSWORD },
+    verifyBody: (code) => ({ code }),
+    wrongPasswordMessage: 'Invalid email or password',
+  },
+};
+
+const OLDER_SERVER = SIGN_IN_SERVERS['an older server without auth'];
+
+function servedBy(server: SignInServer): RenderAdminAppOptions {
+  const site = siteResponse();
+  return {
+    boot: {
+      browseSite: { response: server.auth ? { site: { ...site.site, auth: server.auth } } : site },
+    },
+  };
+}
+
 function loadedPost(): Post {
   return post({
     id: POST_ID,
@@ -104,8 +196,8 @@ async function appendToBody(text: string) {
 }
 
 /** Edits until the save fails and the dialog asks for the password. */
-async function expireDuringEdit() {
-  await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave());
+async function expireDuringEdit(server = OLDER_SERVER) {
+  await renderAdminApp(`/editor/post/${POST_ID}`, withFastAutosave(servedBy(server)));
   await expect.element(editorScreen.body()).toMatchTextContent('Hello from React');
   await appendToBody(' and more');
   await expect.element(editorScreen.reauthDialog()).toMatchTextContent('Are you still here?');
@@ -117,10 +209,10 @@ async function signIn(password: string) {
 }
 
 /** Expires the session on a site that asks for an emailed code, through to the code step. */
-async function reachCodeStep() {
+async function reachCodeStep(server = OLDER_SERVER) {
   fakeExpiredPost();
-  fakeAdminEndpoint('POST', '/session/', CODE_REQUIRED, { status: 403 });
-  await expireDuringEdit();
+  server.signInNeedsCode();
+  await expireDuringEdit(server);
   await signIn(PASSWORD);
   await expect.element(editorScreen.reauthCode()).toBeVisible();
 }
@@ -161,73 +253,71 @@ describe('Post editor session expiry', () => {
     expect(saveApi.requests).toHaveLength(1);
   });
 
-  it('sends the held save once the password is accepted', async () => {
-    fakeExpiredPost();
-    const sessionApi = fakeAdminEndpoint('POST', '/session/', () => 'Created', { status: 201 });
-    await expireDuringEdit();
+  describe.each(Object.entries(SIGN_IN_SERVERS))('on %s', (_name, server) => {
+    it('sends the held save once the password is accepted', async () => {
+      fakeExpiredPost();
+      const signInApi = server.signInSucceeds();
+      await expireDuringEdit(server);
 
-    const restoredApi = restoreSaves();
-    await signIn(PASSWORD);
+      const restoredApi = restoreSaves();
+      await signIn(PASSWORD);
 
-    await expect(editorScreen.reauthDialog()).toHaveCount(0);
-    expect(sessionApi.lastRequest?.body).toEqual({ username: EMAIL, password: PASSWORD });
-    await expect.poll(() => restoredApi.requests.length).toBe(1);
-    expect(submittedBody(restoredApi)).toContain('Hello from React and more');
-    await expect.element(editorScreen.status()).toMatchTextContent('Saved');
-  });
+      await expect(editorScreen.reauthDialog()).toHaveCount(0);
+      expect(signInApi.lastRequest?.body).toEqual(server.signInBody);
+      await expect.poll(() => restoredApi.requests.length).toBe(1);
+      expect(submittedBody(restoredApi)).toContain('Hello from React and more');
+      await expect.element(editorScreen.status()).toMatchTextContent('Saved');
+    });
 
-  it('names a wrong password and keeps asking', async () => {
-    const saveApi = fakeExpiredPost();
-    fakeAdminEndpoint('POST', '/session/', PASSWORD_INCORRECT, { status: 422 });
-    await expireDuringEdit();
+    it('names a wrong password and keeps asking', async () => {
+      const saveApi = fakeExpiredPost();
+      server.signInWrongPassword();
+      await expireDuringEdit(server);
 
-    await signIn('nope');
+      await signIn('nope');
 
-    await expect
-      .element(editorScreen.reauthError())
-      .toMatchTextContent('Your password is incorrect.');
-    await expect.element(editorScreen.reauthDialog()).toBeVisible();
-    await expect
-      .element(editorScreen.bodyBehindDialog())
-      .toMatchTextContent('Hello from React and more');
-    expect(saveApi.requests).toHaveLength(1);
-  });
+      await expect
+        .element(editorScreen.reauthError())
+        .toMatchTextContent(server.wrongPasswordMessage);
+      await expect.element(editorScreen.reauthDialog()).toBeVisible();
+      await expect
+        .element(editorScreen.bodyBehindDialog())
+        .toMatchTextContent('Hello from React and more');
+      expect(saveApi.requests).toHaveLength(1);
+    });
 
-  it('asks for the emailed code when the site requires one, then sends the held save', async () => {
-    fakeExpiredPost();
-    fakeAdminEndpoint('POST', '/session/', CODE_REQUIRED, { status: 403 });
-    fakeAdminEndpoint('PUT', '/session/verify/', SESSION_GONE, { status: 401 });
-    await expireDuringEdit();
+    it('asks for the emailed code when the site requires one, then sends the held save', async () => {
+      server.verifyRejectsCode();
+      await reachCodeStep(server);
+      await expect.element(editorScreen.reauthDialog()).toMatchTextContent('2FA confirmation');
 
-    await signIn(PASSWORD);
-    await expect.element(editorScreen.reauthDialog()).toMatchTextContent('2FA confirmation');
+      await editorScreen.reauthCode().fill('000000');
+      await editorScreen.reauthVerify().click();
+      await expect
+        .element(editorScreen.reauthError())
+        .toMatchTextContent('Your verification code is incorrect.');
 
-    await editorScreen.reauthCode().fill('000000');
-    await editorScreen.reauthVerify().click();
-    await expect
-      .element(editorScreen.reauthError())
-      .toMatchTextContent('Your verification code is incorrect.');
+      const verifyApi = server.verifySucceeds();
+      const restoredApi = restoreSaves();
+      await editorScreen.reauthCode().fill('123456');
+      await editorScreen.reauthVerify().click();
 
-    const verifyApi = fakeAdminEndpoint('PUT', '/session/verify/', () => 'OK');
-    const restoredApi = restoreSaves();
-    await editorScreen.reauthCode().fill('123456');
-    await editorScreen.reauthVerify().click();
+      await expect(editorScreen.reauthDialog()).toHaveCount(0);
+      expect(verifyApi.lastRequest?.body).toEqual(server.verifyBody('123456'));
+      await expect.poll(() => restoredApi.requests.length).toBe(1);
+      expect(submittedBody(restoredApi)).toContain('Hello from React and more');
+    });
 
-    await expect(editorScreen.reauthDialog()).toHaveCount(0);
-    expect(verifyApi.lastRequest?.body).toEqual({ token: '123456' });
-    await expect.poll(() => restoredApi.requests.length).toBe(1);
-    expect(submittedBody(restoredApi)).toContain('Hello from React and more');
-  });
+    it('emails a fresh code from the code step and confirms it', async () => {
+      const resendApi = server.resendCode();
+      await reachCodeStep(server);
 
-  it('emails a fresh code from the code step and confirms it', async () => {
-    const resendApi = fakeAdminEndpoint('POST', '/session/verify/', plainText('OK'), TEXT_REPLY);
-    await reachCodeStep();
+      await editorScreen.reauthResend().click();
 
-    await editorScreen.reauthResend().click();
-
-    await expect.element(editorScreen.codeSentToast()).toBeVisible();
-    await expect.element(editorScreen.reauthResend('Sent')).toBeDisabled();
-    expect(resendApi.requests).toHaveLength(1);
+      await expect.element(editorScreen.codeSentToast()).toBeVisible();
+      await expect.element(editorScreen.reauthResend('Sent')).toBeDisabled();
+      expect(resendApi.requests).toHaveLength(1);
+    });
   });
 
   it('holds Resend for fifteen seconds once a code is sent', async () => {
