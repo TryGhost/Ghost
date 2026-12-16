@@ -10,6 +10,7 @@ import {
   currentUserResponse,
   fakeAdminEndpoint,
   renderAdminApp,
+  siteResponse,
   staffRole,
 } from '@test-utils/acceptance';
 import { appsScreen } from './apps.screen';
@@ -110,10 +111,13 @@ describe('Installing an app', () => {
     await renderAdminApp(INSTALL_ROUTE);
 
     await expect.element(page.getByText('Page not found')).toBeVisible();
+    await expect.element(page.getByTestId('admin-sidebar')).toBeInTheDocument();
     await expect.element(appsScreen.installDialog()).not.toBeInTheDocument();
   });
 
   it('shows who the app is and where it runs, and installs the version reviewed', async () => {
+    const { site } = siteResponse();
+    fakeAdminEndpoint('GET', '/site/', { site: { ...site, url: 'https://example.com/news/' } });
     const installations = fakeInstallations();
     const previewApi = fakePreview(
       previewResponse(preview({ manifest: manifest({ scopes: SCOPES }) })),
@@ -130,6 +134,7 @@ describe('Installing an app', () => {
     await expect.element(dialog).toMatchTextContent('Podcast');
     await expect.element(dialog).toMatchTextContent('Install for this publication');
     await expect.element(dialog).toMatchTextContent('Signed in as');
+    await expect.element(dialog).toMatchTextContent('example.com/news');
     await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
     await expect.element(page.getByTestId('admin-sidebar')).not.toBeInTheDocument();
     await expect.element(page.getByTestId('apps-page')).not.toBeInTheDocument();
@@ -854,6 +859,8 @@ describe('Installing an app', () => {
     await expect
       .element(appsScreen.installDialog())
       .toMatchTextContent('Couldn’t install this app');
+    await expect.element(appsScreen.installDialog()).toHaveFocus();
+    await expect.element(appsScreen.installDialog().getByRole('alert')).toBeVisible();
     window.location.hash = `#/apps/install?manifest=${encodeURIComponent(otherUrl)}`;
 
     await expect.element(appsScreen.installDialog()).toMatchTextContent('Notes');

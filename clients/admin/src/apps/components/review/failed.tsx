@@ -58,7 +58,7 @@ export const Failed: React.FC<FailedProps> = ({ failure, attempted, onClose, onR
   const retryable = onRetry && (failure.kind === 'unreachable' || failure.kind === 'error');
   return (
     <ConsentMessage>
-      <Stack gap="md">
+      <Stack gap="md" role="alert">
         <Stack gap="sm">
           <Text as="h1" size="xl" weight="semibold">
             {titleOf(failure, attempted)}

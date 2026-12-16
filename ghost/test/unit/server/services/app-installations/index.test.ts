@@ -94,6 +94,7 @@ describe('App installations composition root', function () {
     }
     const builder = {
       join: sandbox.stub().returnsThis(),
+      whereIn: sandbox.stub().returnsThis(),
       where: sandbox.stub().returnsThis(),
       whereRaw: sandbox.stub().returnsThis(),
       orderBy: sandbox.stub().returnsThis(),

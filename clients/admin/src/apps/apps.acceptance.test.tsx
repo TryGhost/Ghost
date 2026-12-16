@@ -196,6 +196,29 @@ describe('Managing apps', () => {
     await expect.element(appsScreen.footer()).not.toBeInTheDocument();
   });
 
+  it('keeps compatible installations visible when one manifest requires a newer Admin', async () => {
+    fakeAdminEndpoint('GET', '/apps/installations/', {
+      app_installations: [
+        installation(),
+        { ...marketplace, manifest: { ...marketplace.manifest, scopes: ['future:read'] } },
+      ],
+    });
+    await renderAdminApp('/apps', { labs });
+    await expect.element(appsScreen.row('Podcast')).toBeVisible();
+    expect(appsScreen.rows().elements()).toHaveLength(1);
+  });
+
+  it('explains how to resolve a publisher-installed Marketplace conflict', async () => {
+    fakeInstallations([], true);
+    fakeAdminEndpoint(
+      'POST',
+      '/apps/providers/marketplace/',
+      apiError(409, 'Already installed', 'APP_MARKETPLACE_MANUAL_INSTALL'),
+    );
+    await renderAdminApp('/apps/browse', { labs });
+    await expect.element(page.getByText(/Marketplace was installed manually/)).toBeVisible();
+  });
+
   it('refuses malformed Marketplace availability before provisioning', async () => {
     fakeAdminEndpoint('GET', '/apps/installations/', {
       app_installations: [],

@@ -3,7 +3,7 @@ import { Outlet } from '@tryghost/admin-x-framework';
 import { useBrowseSettings } from '@tryghost/admin-x-framework/api/settings';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { UnauthorizedError } from '@tryghost/admin-x-framework/errors';
-import { StandaloneScreenContext } from './layout/sidebar-visibility';
+import { StandaloneScreenContext } from './shared/standalone-screen';
 import { AdminLayout } from './layout/admin-layout';
 import { BillingFrame } from './billing/api';
 import {

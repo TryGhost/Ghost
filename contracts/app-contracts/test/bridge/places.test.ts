@@ -28,7 +28,7 @@ describe('a place', () => {
       { apps: false },
     ]) {
       expect(PlaceSchema.safeParse(place).error?.issues[0]?.message).toBe(
-        'Expected a place such as { post: { id } }, { page: { id } }, { member: { id } } or { apps: true }',
+        'Expected a place such as { post: { id } }, { page: { id } }, { member: { id } }, { apps: true }, { app: { id } } or { install: { manifest_url } }',
       );
     }
   });

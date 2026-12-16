@@ -47,6 +47,7 @@ import { MissingAppActions } from './components/missing-app-actions';
 import { WithAppFooter } from './components/app-footer';
 import { AppOverlay } from './components/app-overlay';
 import { AppsGate } from './components/apps-gate';
+import { ConsentScreen } from '@/shared/consent-screen';
 import { ApproveChanges } from './components/review/approve-changes';
 import { createAppFrameSession } from './lib/app-frame-session';
 import { createAppTokenHolder } from './lib/app-token';
@@ -363,7 +364,10 @@ const AppFrame: React.FC<{
         try {
           const data = await fetchApi<unknown>(apiUrl('/apps/installations/'), { signal });
           result = SessionAppsSchema.parse(data);
-        } catch {
+        } catch (error) {
+          if (!signal.aborted) {
+            reportAppsError(error);
+          }
           throw new BridgeError('network_error', 'Couldn’t check the app’s current permissions');
         }
         if (signal.aborted) {
@@ -816,7 +820,13 @@ const AppPage: React.FC<{ installationId: string }> = ({ installationId }) => {
   }, [error, notFound, appFailed, signingIn]);
 
   let body: React.ReactNode;
-  if (!settled || signingIn) {
+  if (!settled && restartedAfter === 'outdated-review') {
+    body = (
+      <ConsentScreen testId="app-refreshing-review">
+        <LoadingIndicator size="md" />
+      </ConsentScreen>
+    );
+  } else if (!settled || signingIn) {
     body = (
       <Centered testId={signingIn ? 'app-signing-in' : undefined}>
         <LoadingIndicator size="md" />

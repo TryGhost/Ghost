@@ -614,7 +614,9 @@ async function initBackgroundServices({ config }) {
   // A slow or unreachable Marketplace must not delay background jobs. First use can
   // retry, and concurrent boots share the same unique installation constraint.
   void runIsolated(() =>
-    require('./server/services/app-installations').default.service.provisionMarketplaceInBackground(),
+    require('./server/services/app-installations').default.service.provisionMarketplaceInBackground(
+      process.env.GHOST_REPLACE_MARKETPLACE_MANIFEST_ID,
+    ),
   );
 
   const jobsService = require('./server/services/jobs-service').getInstance();

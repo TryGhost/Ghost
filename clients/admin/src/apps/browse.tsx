@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { apiErrorOf } from './lib/install-failure';
+import { reportAppsError } from './lib/report-error';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from '@tryghost/admin-x-framework';
 import {
@@ -14,7 +16,9 @@ import { appRoute } from './lib/routes';
 const AppsBrowse: React.FC = () => {
   const [params] = useSearchParams();
   const listing = AppManifestSchema.shape.id.safeParse(params.get('listing')).data;
-  const { data, isError, refetch } = useBrowseAppInstallations({ defaultErrorHandler: false });
+  const { data, isError, error, refetch } = useBrowseAppInstallations({
+    defaultErrorHandler: false,
+  });
   const { mutateAsync: provision } = useProvisionMarketplace();
   // As with session start, share one attempt across renders and forget it when the page closes.
   const marketplace = useQuery({
@@ -32,6 +36,13 @@ const AppsBrowse: React.FC = () => {
     gcTime: 0,
     retry: false,
   });
+  const failure = marketplace.error ?? error;
+  const code = apiErrorOf(failure)?.code;
+  useEffect(() => {
+    if (failure) {
+      reportAppsError(failure);
+    }
+  }, [failure]);
   if (data && !data.meta?.marketplace) {
     return <Navigate to="/apps" replace />;
   }
@@ -52,6 +63,13 @@ const AppsBrowse: React.FC = () => {
             >
               Retry
             </Button>
+          }
+          description={
+            code === 'APP_MARKETPLACE_MANUAL_INSTALL'
+              ? 'Marketplace was installed manually. Uninstall that copy in Apps, then open Browse again.'
+              : code === 'APP_ALREADY_INSTALLED'
+                ? 'The configured Marketplace differs from the installed provider. Contact your site operator.'
+                : undefined
           }
           title="Couldn’t open Marketplace"
         >

@@ -97,7 +97,6 @@ const appRoutes: RouteObject[] = [
     // The install link: `#/apps/install?manifest=<url>` opens the install flow.
     // Open to all staff, so those who can't install are told who can, not redirected.
     path: '/apps/install',
-    handle: { hideAdminSidebar: true } satisfies AdminRouteHandle,
     lazy: lazyComponent(lazyAppInstallScreen),
   },
   {

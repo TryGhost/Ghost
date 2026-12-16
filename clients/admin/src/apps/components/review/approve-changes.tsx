@@ -8,7 +8,6 @@ import {
 import { Failed } from './failed';
 import { Review } from './review';
 import { REVIEW_CHANGED } from './review-header';
-import { useStandaloneScreen } from '@/layout/sidebar-visibility';
 import { ConsentScreen } from '@/shared/consent-screen';
 import { type InstallFailure, apiErrorOf, installFailureOf } from '@/apps/lib/install-failure';
 
@@ -30,7 +29,6 @@ export const ApproveChanges: React.FC<ApproveChangesProps> = ({
   onApproved,
   onOutdated,
 }) => {
-  useStandaloneScreen();
   const approve = useApproveAppInstallation();
   const [failure, setFailure] = useState<InstallFailure>();
 
@@ -58,7 +56,7 @@ export const ApproveChanges: React.FC<ApproveChangesProps> = ({
   };
 
   return (
-    <ConsentScreen testId="app-install-dialog">
+    <ConsentScreen key={failure ? 'failed' : 'review'} testId="app-install-dialog">
       {failure ? (
         <Failed
           attempted="approve"

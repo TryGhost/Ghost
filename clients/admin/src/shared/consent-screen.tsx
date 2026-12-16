@@ -3,9 +3,11 @@ import { Button } from '@tryghost/shade/components';
 import { Box, Stack, Text } from '@tryghost/shade/primitives';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
+import { useStandaloneScreen } from './standalone-screen';
 
 /** A focused Admin page. The caller owns the grant, its warnings and where to go afterwards. */
 export function ConsentScreen({ children, testId }: { children: React.ReactNode; testId: string }) {
+  useStandaloneScreen();
   const page = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     page.current?.focus();
@@ -33,6 +35,15 @@ type ConsentCardProps = {
   onConfirm: () => void;
 };
 
+function publicationAddress(url: string) {
+  try {
+    const { host, pathname } = new URL(url);
+    return host + pathname.replace(/\/$/, '');
+  } catch {
+    return undefined;
+  }
+}
+
 /** The signed-in account and publication come from Ghost, independently of the requesting client. */
 export function ConsentCard({
   identity,
@@ -45,7 +56,7 @@ export function ConsentCard({
   const { data: user } = useCurrentUser();
   const { data } = useBrowseSite();
   const site = data?.site;
-  const host = site && URL.parse(site.url)?.host;
+  const address = site && publicationAddress(site.url);
   return (
     <div className="grid w-full max-w-[900px] overflow-hidden rounded-2xl border border-border-default bg-background shadow-sm md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <Stack className="min-w-0 bg-muted/60 p-6 md:p-8" gap="xl">
@@ -57,7 +68,7 @@ export function ConsentCard({
             </Text>
             <Text weight="semibold">{site?.title ?? 'Your site'}</Text>
             <Text size="sm" tone="secondary">
-              {host}
+              {address}
             </Text>
           </Stack>
           <Stack gap="none">
