@@ -104,7 +104,9 @@ export function KeyboardSelectionWithGroups<T extends GroupItem>({groups, getIte
                         const absoluteIndex = itemsBefore + index;
                         const isSelected = absoluteIndex === selectedIndex && !!item.value;
                         const onMouseOver = () => {
-                            !!item.value && setSelectedIndex(absoluteIndex);
+                            if (item.value) {
+                                setSelectedIndex(absoluteIndex);
+                            }
                             setScrollSelectedIntoView(false);
                         };
                         return getItem(item, isSelected, onMouseOver, scrollSelectedIntoView);
