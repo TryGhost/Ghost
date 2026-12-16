@@ -1255,6 +1255,22 @@ describe('Post analytics newsletter', () => {
     );
   });
 
+  it('hides the feedback date label on empty Admin 7 feedback tabs', async () => {
+    seedPostAnalyticsWorld({ count: { clicks: 60, positive_feedback: 0, negative_feedback: 1 } });
+    fakeAdminStats.memberCount();
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    fakeAdminEndpoint('GET', new RegExp(`^/feedback/${POST_ID}/`), { feedback: [] });
+    await renderAdminApp(`/posts/analytics/${POST_ID}/newsletter`, {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+    const card = page.getByTestId('newsletter-feedback-card');
+    await expect.element(card).toMatchTextContent('No positive feedback yet');
+    expect(card.getByText('Date', { exact: true })).not.toBeInTheDocument();
+    await expect.element(card.getByRole('tab', { name: /Less like this/ })).toBeVisible();
+  });
+
   it.each([320, 390, 820])('fits newsletter links and feedback at %spx', async (width) => {
     await page.viewport(width, 1000);
     onTestFinished(() => page.viewport(1280, 800));

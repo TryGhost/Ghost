@@ -866,6 +866,26 @@ describe('Analytics growth', () => {
     },
   );
 
+  it('keeps the Admin 7 Growth selector but hides column headers without conversions', async () => {
+    await page.viewport(1440, 900);
+    onTestFinished(() => page.viewport(1280, 800));
+    seedAnalyticsWorld();
+    fakeAdminStats.topPosts([]);
+    fakeAdminEndpoint('GET', /^\/stats\/top-sources-growth/, { stats: [], meta: {} });
+    await renderAdminApp('/analytics/growth', {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+    const card = analyticsScreen.topContentCard();
+    await expect.element(card).toMatchTextContent('No conversions');
+    await expect(card.getByRole('columnheader')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Top posts and pages', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: 'Sources' }).click();
+    await expect.element(card.getByRole('heading', { name: 'Top sources' })).toBeVisible();
+    await expect.element(card).toMatchTextContent('No conversions');
+    await expect(card.getByRole('columnheader')).toHaveCount(0);
+  });
+
   it('switches to paid growth and keeps all sources open while sorting in Admin 7', async () => {
     await page.viewport(1440, 900);
     onTestFinished(() => page.viewport(1280, 800));
@@ -900,6 +920,9 @@ describe('Analytics growth', () => {
       .element(card.getByRole('heading', { name: 'Top sources', exact: true }))
       .toBeVisible();
     await expect.element(card).toMatchTextContent('Source 20');
+    await expect
+      .element(card.getByRole('columnheader', { name: 'Source', exact: true }))
+      .toBeVisible();
     await expect.element(card).not.toMatchTextContent('Source 21');
     await card.getByRole('button', { name: 'View all' }).click();
     const sheet = page.getByRole('dialog', { name: 'Top sources' });
@@ -1187,7 +1210,15 @@ describe('Analytics newsletters', () => {
     seedAnalyticsWorld();
     fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
     fakeAdminStats.newsletterSubscribers();
-    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterBasic([
+      {
+        post_id: LATEST_POST_ID,
+        post_title: 'Weekly Digest',
+        send_date: daysAgo(1) + 'T10:00:00.000Z',
+        sent_to: 100,
+        total_opens: 0,
+      },
+    ]);
     fakeAdminStats.newsletterClicks();
     await renderAdminApp('/analytics/newsletters', {
       labs: { admin7Design: true, admin7Mobile: true },
@@ -1410,6 +1441,21 @@ describe('Analytics newsletters', () => {
       }
     },
   );
+
+  it('hides the Admin 7 newsletter columns when no newsletters were sent', async () => {
+    seedEmptyAnalyticsWorld();
+    fakeNewsletters([newsletter({ name: 'Weekly Digest', status: 'active', sort_order: 0 })]);
+    fakeAdminStats.newsletterSubscribers();
+    fakeAdminStats.newsletterBasic();
+    fakeAdminStats.newsletterClicks();
+    await renderAdminApp('/analytics/newsletters', {
+      boot: webAnalyticsBootOverrides(),
+      labs: { admin7Design: true },
+    });
+    const card = analyticsScreen.topNewslettersCard();
+    await expect.element(card).toMatchTextContent('No newsletters in the last 30 days');
+    await expect(card.getByRole('columnheader')).toHaveCount(0);
+  });
 
   it('shows the empty state on every newsletter card when none were sent', async () => {
     seedEmptyAnalyticsWorld();

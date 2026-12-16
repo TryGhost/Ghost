@@ -7,7 +7,7 @@ import StatsLayout from '@/analytics/views/stats/layout/stats-layout';
 import StatsView from '@/analytics/views/stats/layout/stats-view';
 import TopContent from './components/top-content';
 import WebKPIs, { type KpiDataItem } from './components/web-kpis';
-import { Card, CardContent } from '@tryghost/shade/components';
+import { Card, CardContent, Separator } from '@tryghost/shade/components';
 import { Grid } from '@tryghost/shade/primitives';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { Navigate, useTinybirdQuery } from '@tryghost/admin-x-framework';
@@ -208,7 +208,7 @@ const Web: React.FC = () => {
         <Grid
           className={
             admin7Design
-              ? '@[800px]/stats:grid-cols-2 @[800px]/stats:gap-x-12'
+              ? '@[800px]/stats:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @[800px]/stats:gap-x-8 @[1000px]/stats:gap-x-10'
               : 'flex grid-cols-2 flex-col lg:grid analytics-phone:gap-4'
           }
           gap={admin7Design ? '2xl' : 'xl'}
@@ -220,6 +220,9 @@ const Web: React.FC = () => {
             range={range}
             totalVisitors={totalVisitors}
           />
+          {admin7Design && (
+            <Separator className="hidden @[800px]/stats:block" orientation="vertical" />
+          )}
           <SourcesCard
             admin7Design={admin7Design}
             data={sourcesData}

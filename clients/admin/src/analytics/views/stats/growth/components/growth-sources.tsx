@@ -218,7 +218,7 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
   if (!membersTrackSources) {
     return (
       <TableBody>
-        <TableRow className="last:border-none">
+        <TableRow className="last:border-none" data-table-empty>
           <TableCell
             className="border-none py-12 group-hover:bg-transparent!"
             colSpan={paidMembersEnabled ? 4 : 2}
@@ -253,7 +253,7 @@ const GrowthSources: React.FC<GrowthSourcesProps> = ({
         />
       ) : (
         <TableBody>
-          <TableRow className="last:border-none">
+          <TableRow className="last:border-none" data-table-empty>
             <TableCell
               className="border-none py-12 group-hover:bg-transparent!"
               colSpan={paidMembersEnabled ? 4 : 2}

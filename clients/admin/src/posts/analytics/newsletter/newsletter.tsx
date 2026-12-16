@@ -668,7 +668,7 @@ const Newsletter: React.FC = () => {
                   }
                 >
                   {!admin7Design && <Separator />}
-                  {topLinks.length > 0 ? (
+                  {(admin7Design ? paginatedTopLinks?.length : topLinks.length) ? (
                     admin7Design ? (
                       <VisitorTable label="Link" valueLabel="Members">
                         {linkRows}

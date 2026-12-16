@@ -78,6 +78,7 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
   });
 
   const isLoading = isFeedbackLoading;
+  const hasFeedback = !!paginatedFeedback?.length;
   const FeedbackRow = admin7Design ? Button : 'div';
 
   return (
@@ -164,20 +165,22 @@ const Feedback: React.FC<FeedbackProps> = ({ feedbackStats }) => {
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
-              <HTable
-                className={
-                  admin7Design
-                    ? 'mr-2 @max-[315px]/feedback:hidden'
-                    : 'mr-2 mb-3 lg:hidden xl:visible! xl:block!'
-                }
-              >
-                Date
-              </HTable>
+              {(!admin7Design || (!isLoading && hasFeedback)) && (
+                <HTable
+                  className={
+                    admin7Design
+                      ? 'mr-2 @max-[315px]/feedback:hidden'
+                      : 'mr-2 mb-3 lg:hidden xl:visible! xl:block!'
+                  }
+                >
+                  Date
+                </HTable>
+              )}
             </div>
             {!admin7Design && <Separator />}
             {isLoading ? (
               <SkeletonTable className="mt-3" lines={3} />
-            ) : paginatedFeedback && paginatedFeedback.length > 0 ? (
+            ) : hasFeedback ? (
               <div
                 className={
                   admin7Design

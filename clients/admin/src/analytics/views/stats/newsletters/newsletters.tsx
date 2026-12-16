@@ -291,7 +291,7 @@ const NewsletterTableRows: React.FC<{
         ))}
       </>
     ) : (
-      <TableRow className="border-none hover:bg-transparent">
+      <TableRow className="border-none hover:bg-transparent" data-table-empty>
         <TableCell className="text-center group-hover:bg-transparent!" colSpan={colSpan}>
           <EmptyIndicator
             className="size-full py-20 analytics-phone:py-12"
@@ -348,7 +348,12 @@ const NewsletterTableHeader: React.FC<{
 
   const metricWidth = admin7Design ? 'w-[clamp(100px,10vw,148px)]' : undefined;
   return (
-    <TableHeader className={responsive ? '@max-[680px]/newsletters:hidden' : undefined}>
+    <TableHeader
+      className={cn(
+        responsive && '@max-[680px]/newsletters:hidden',
+        admin7Design && 'group-has-[[data-table-empty]]/ranking:hidden',
+      )}
+    >
       <TableRow className={admin7Design ? '[&>th]:h-9' : undefined}>
         <TableHead
           className={responsive ? 'pl-0' : 'min-w-[320px]'}
@@ -427,7 +432,7 @@ const TopNewslettersTable: React.FC<{
       className={cn(
         'w-full max-w-full overflow-x-auto',
         responsive && '@container/newsletters overflow-x-visible',
-        admin7Design && 'bg-transparent',
+        admin7Design && 'group/ranking bg-transparent',
       )}
       data-testid="top-newsletters-card"
       variant={admin7Design ? 'plain' : 'outline'}

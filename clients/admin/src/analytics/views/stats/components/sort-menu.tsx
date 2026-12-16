@@ -10,7 +10,7 @@ import AnalyticsOptionSheet from '@/shared/analytics/analytics-option-sheet';
 import { LucideIcon, cn } from '@tryghost/shade/utils';
 
 const plainTrigger =
-  'hover:bg-transparent enabled:active:bg-transparent enabled:aria-expanded:bg-transparent enabled:active:shadow-none enabled:aria-expanded:shadow-none';
+  'group-has-[[data-table-empty]]/ranking:hidden hover:bg-transparent enabled:active:bg-transparent enabled:aria-expanded:bg-transparent enabled:active:shadow-none enabled:aria-expanded:shadow-none';
 
 interface SortMenuProps<T extends string> {
   title: string;

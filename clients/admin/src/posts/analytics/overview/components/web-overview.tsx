@@ -61,7 +61,8 @@ const WebOverview: React.FC<WebOverviewProps> = ({
     return sourcesData.reduce((sum, source) => sum + Number(source.visits || 0), 0);
   }, [sourcesData]);
 
-  const sources = sourcesData?.length ? (
+  const hasSources = admin7Design ? totalSourcesVisits > 0 : !!sourcesData?.length;
+  const sources = hasSources ? (
     <Sources
       admin7Design={admin7Design}
       data={sourcesData}

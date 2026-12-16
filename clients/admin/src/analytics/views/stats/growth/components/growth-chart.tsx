@@ -6,16 +6,9 @@ import {
   CardTitle,
   SelectTrigger,
   SelectValue,
-  buttonVariants,
 } from '@tryghost/shade/components';
 import { Grid, Inline, Stack } from '@tryghost/shade/primitives';
 import type { ReactNode } from 'react';
-
-const growthChartTrigger = buttonVariants({
-  variant: 'outline',
-  shape: 'pill',
-  className: 'w-fit gap-2',
-});
 
 export function GrowthChartTrigger({
   admin7Design,
@@ -29,8 +22,9 @@ export function GrowthChartTrigger({
   return (
     <SelectTrigger
       aria-label={label}
-      className={admin7Design ? growthChartTrigger : legacyWidth}
+      className={admin7Design ? 'w-fit gap-2 font-medium' : legacyWidth}
       shape={admin7Design ? 'pill' : 'rounded'}
+      variant={admin7Design ? 'ghost' : 'default'}
     >
       <SelectValue />
     </SelectTrigger>

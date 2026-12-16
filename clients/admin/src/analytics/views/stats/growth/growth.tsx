@@ -24,6 +24,7 @@ import {
   CardHeader,
   CardTitle,
   EmptyIndicator,
+  Separator,
   Skeleton,
   TableBody,
   TableCell,
@@ -362,7 +363,7 @@ const Growth: React.FC = () => {
               </TableCell>
             </TableRow>
           ) : !membersTrackSources ? (
-            <TableRow className="last:border-none">
+            <TableRow className="last:border-none" data-table-empty>
               <TableCell
                 className="border-none py-12 group-hover:bg-transparent!"
                 colSpan={paidMembersEnabled ? 4 : 2}
@@ -384,7 +385,7 @@ const Growth: React.FC = () => {
               </GrowthRow>
             ))
           ) : (
-            <TableRow className="border-none">
+            <TableRow className="border-none" data-table-empty>
               <TableCell
                 className="py-12 group-hover:bg-transparent!"
                 colSpan={paidMembersEnabled ? 4 : 2}
@@ -422,7 +423,7 @@ const Growth: React.FC = () => {
           <Grid
             className={
               admin7Design
-                ? 'gap-[clamp(32px,3vw,48px)] @[840px]/stats:grid-cols-[minmax(0,3fr)_minmax(424px,2fr)]'
+                ? 'gap-[clamp(32px,3vw,48px)] @[840px]/stats:grid-cols-[minmax(0,3fr)_auto_minmax(424px,2fr)] @[840px]/stats:gap-x-8 @[1000px]/stats:gap-x-10'
                 : 'gap-6 lg:grid-cols-2 xl:grid-cols-[2fr_minmax(460px,1fr)] analytics-phone:gap-4'
             }
           >
@@ -434,6 +435,12 @@ const Growth: React.FC = () => {
               range={range}
               subscriptionData={subscriptionData}
             />
+            {admin7Design && (
+              <Separator
+                className="row-span-2 hidden @[840px]/stats:not-last:block"
+                orientation="vertical"
+              />
+            )}
             <NewSubscribersCadence
               admin7Design={admin7Design}
               isLoading={isPageLoading}
@@ -442,7 +449,11 @@ const Growth: React.FC = () => {
           </Grid>
         )}
         {admin7Design ? (
-          <Stack className="@container/growth" data-testid="top-content-card" gap="none">
+          <Stack
+            className="group/ranking @container/growth"
+            data-testid="top-content-card"
+            gap="none"
+          >
             <Inline align="start" className="border-b pb-4" justify="between">
               <Stack className="min-w-0" gap="xs">
                 <h2>

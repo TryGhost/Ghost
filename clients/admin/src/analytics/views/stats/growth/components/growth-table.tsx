@@ -78,7 +78,7 @@ export function GrowthTable({
       <TableHeader
         className={
           admin7Design
-            ? '@max-[680px]/growth:hidden'
+            ? 'group-has-[[data-table-empty]]/ranking:hidden @max-[680px]/growth:hidden'
             : mobile
               ? 'max-lg:@max-[800px]/growth:hidden'
               : undefined
