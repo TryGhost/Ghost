@@ -1,9 +1,11 @@
 import ObjectId from 'bson-objectid';
 import assert from 'node:assert/strict';
-import type { Knex } from 'knex';
+import createKnex, { type Knex } from 'knex';
 import { createHash, randomUUID } from 'node:crypto';
 import { onTestFinished } from 'vitest';
 import { type DatabaseDate, fromDatabaseDate } from '#support/database';
+import { configure } from '../../../../core/server/data/db/configure-knex';
+import { createTable } from '../../../../core/server/data/schema/commands';
 import ghostConfig from '../../../../core/shared/config';
 import urlUtils from '../../../../core/shared/url-utils';
 import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
@@ -83,14 +85,14 @@ describe('database automations repository', function () {
     priority: 10,
   });
 
-  const setupRunSteps = async () => {
-    const trx = await knex.transaction();
+  const setupRunSteps = async (database = knex) => {
+    const trx = await database.transaction();
     onTestFinished(async () => {
       if (!trx.isCompleted()) {
         await trx.rollback();
       }
     });
-    const repository = createDatabaseAutomationsRepository2({ knex });
+    const repository = createDatabaseAutomationsRepository2({ knex: database });
     const automation = createAutomation();
     const member = createMember(ObjectId().toHexString());
     const run = createRun(automation.id, member.id);
@@ -107,6 +109,137 @@ describe('database automations repository', function () {
 
     return { trx, repository, automation, member, run, action, revision, first, second };
   };
+
+  describe.each(['MySQL', 'SQLite'])('%s step timestamp boundaries', (driver) => {
+    it('claims only ready steps and cancels only unlocked or stale pending steps', async () => {
+      const isSqlite = driver === 'SQLite';
+      const database = isSqlite
+        ? createKnex(configure({ client: 'better-sqlite3', connection: { filename: ':memory:' } }))
+        : knex;
+      onTestFinished(async () => {
+        if (isSqlite) {
+          await database.destroy();
+        }
+      });
+      if (isSqlite) {
+        for (const table of [
+          'automations',
+          'members',
+          'email_design_settings',
+          'automation_actions',
+          'automation_action_revisions',
+          'automation_runs',
+          'automation_run_steps',
+        ]) {
+          await createTable(table, database);
+        }
+      }
+
+      const { trx, repository, automation, run, revision, first, second } =
+        await setupRunSteps(database);
+      const tick = isSqlite ? 1 : 1000;
+      const staleLockCutoff = new Date('2026-01-04T04:36:07Z');
+      const before = new Date(readyAt.getTime() - tick);
+      const after = new Date(readyAt.getTime() + tick);
+      const future = { ...createRunStep(run.id, revision.id), ready_at: after };
+      const atLockCutoff = createRunStep(run.id, revision.id);
+      const afterLockCutoff = createRunStep(run.id, revision.id);
+      const earlierCreatedId = 'ffffffffffffffffffffffff';
+      const laterCreatedId = '000000000000000000000001';
+      await repository.insertRunSteps(trx, [future, atLockCutoff, afterLockCutoff]);
+      await trx('automation_run_steps').insert({
+        ...createRunStep(run.id, revision.id),
+        id: earlierCreatedId,
+        created_at: '2026-01-02 03:04:04',
+        ready_at: '2026-01-04 05:06:07',
+      });
+      await trx('automation_run_steps')
+        .where('id', first.id)
+        .update({
+          ready_at: isSqlite ? '2026-01-04T00:06:06.999-05:00' : '2026-01-04 05:06:06',
+          locked_by: 'stale',
+          locked_at: new Date(staleLockCutoff.getTime() - tick),
+        });
+      await trx('automation_run_steps')
+        .where('id', second.id)
+        .update({ id: laterCreatedId, priority: first.priority, ready_at: '2026-01-04 05:06:07' });
+      await trx('automation_run_steps')
+        .where('id', atLockCutoff.id)
+        .update({ locked_by: 'current', locked_at: '2026-01-04 04:36:07' });
+      await trx('automation_run_steps')
+        .where('id', afterLockCutoff.id)
+        .update({ locked_by: 'fresh', locked_at: new Date(staleLockCutoff.getTime() + tick) });
+
+      const ready = (at: Date, cutoff = staleLockCutoff) =>
+        repository.findReadyStepIds(trx, { limit: 10, now: at, staleLockCutoff: cutoff });
+      const readyIds = [first.id, earlierCreatedId, laterCreatedId];
+      assert.deepEqual(await ready(before), [first.id]);
+      assert.deepEqual(await ready(readyAt), readyIds);
+      assert.deepEqual(await ready(after), [...readyIds, future.id]);
+      assert.deepEqual(await ready(readyAt, new Date(staleLockCutoff.getTime() + 999)), readyIds);
+      assert.deepEqual(await repository.findNextPendingReadyAt(trx, staleLockCutoff), before);
+
+      const candidateIds = [...readyIds, future.id, atLockCutoff.id, afterLockCutoff.id];
+      const lockId = 'winner';
+      await repository.lockReadySteps(trx, { candidateIds, lockId, now: readyAt, staleLockCutoff });
+      const claimed = await repository.loadLockedSteps(trx, candidateIds, lockId);
+      assert.deepEqual(
+        claimed.map((step) => [step.id, step.ready_at]),
+        [
+          [first.id, before],
+          [earlierCreatedId, readyAt],
+          [laterCreatedId, readyAt],
+        ],
+      );
+      assert.deepEqual(await repository.findNextPendingReadyAt(trx, staleLockCutoff), after);
+
+      await trx('automation_run_steps')
+        .where('id', first.id)
+        .update({ locked_at: new Date(staleLockCutoff.getTime() - tick) });
+      await repository.cancelPendingSteps(trx, automation.id, readyAt, staleLockCutoff);
+      assert.deepEqual(
+        await trx('automation_run_steps')
+          .where('status', 'automation disabled')
+          .orderBy('id')
+          .pluck('id'),
+        [first.id, future.id].sort(),
+      );
+      assert.equal(await repository.findNextPendingReadyAt(trx, staleLockCutoff), null);
+    });
+  });
+
+  it.each([false, true])(
+    'preserves MySQL DATETIME(0) behavior with fractional truncation %s',
+    async (truncate) => {
+      const { trx, repository, run, revision } = await setupRunSteps();
+      const [session] = await trx.select<{ mode: string }[]>(trx.raw('@@SESSION.sql_mode as mode'));
+      assert(session);
+      const fractionalMode = 'TIME_TRUNCATE_FRACTIONAL';
+      const modes = session.mode.split(',').filter((mode) => mode && mode !== fractionalMode);
+      if (truncate) {
+        modes.push(fractionalMode);
+      }
+
+      await trx.raw('SET SESSION sql_mode = ?', [modes.join(',')]);
+      try {
+        const step = {
+          ...createRunStep(run.id, revision.id),
+          ready_at: new Date('2026-01-04T05:06:07.750Z'),
+        };
+        await repository.insertRunSteps(trx, [step]);
+        const stored = await trx('automation_run_steps')
+          .where({ id: step.id })
+          .first<{ ready_at: DatabaseDate }>('ready_at');
+        assert(stored);
+        assert.deepEqual(
+          fromDatabaseDate(stored.ready_at),
+          new Date(truncate ? '2026-01-04T05:06:07Z' : '2026-01-04T05:06:08Z'),
+        );
+      } finally {
+        await trx.raw('SET SESSION sql_mode = ?', [session.mode]);
+      }
+    },
+  );
 
   const useEmailClickFixture = () => {
     const repository = createDatabaseAutomationsRepository2({ knex });

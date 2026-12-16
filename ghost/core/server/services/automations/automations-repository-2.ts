@@ -499,7 +499,7 @@ export type AutomationsRepository2<Connection> = {
   softDeleteActions: (
     connection: Connection,
     actionIds: readonly string[],
-    deletedAt: string,
+    deletedAt: Readonly<Date>,
   ) => Promisable<void>;
 
   updateAutomation: (

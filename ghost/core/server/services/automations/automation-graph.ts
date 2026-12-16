@@ -121,7 +121,7 @@ export async function replaceAutomationGraph<Connection>(
   const omittedActionIds = existingActions
     .filter((action) => !submittedActionIds.has(action.id))
     .map((action) => action.id);
-  await repository.softDeleteActions(trx, omittedActionIds, now);
+  await repository.softDeleteActions(trx, omittedActionIds, nowDate);
   await repository.deleteAutomationEdges(trx, automationId);
   await repository.insertActionEdges(trx, edges);
 }
