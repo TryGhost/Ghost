@@ -3,15 +3,20 @@ import type { AuthResult, SignInData } from '@/auth/client/auth-client';
 import { deferred } from '@/utils/deferred';
 import { ReauthDialog } from './reauth-dialog';
 
-const { signIn: signInEmail, verifyOtp } = vi.hoisted(() => ({
+const {
+  signIn: signInEmail,
+  verifyOtp,
+  verifyTotp,
+} = vi.hoisted(() => ({
   signIn: vi.fn(),
   verifyOtp: vi.fn(),
+  verifyTotp: vi.fn(),
 }));
 
 // Either client; the acceptance specs run the dialog against each one's server.
 vi.mock('@/auth/client/auth-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/auth/client/auth-client')>()),
-  useAuthClient: () => ({ signIn: { email: signInEmail }, twoFactor: { verifyOtp } }),
+  useAuthClient: () => ({ signIn: { email: signInEmail }, twoFactor: { verifyOtp, verifyTotp } }),
 }));
 
 // Resend needs the app's providers; the acceptance specs exercise it.
@@ -90,6 +95,54 @@ describe('ReauthDialog', () => {
   beforeEach(() => {
     signInEmail.mockReset();
     verifyOtp.mockReset();
+    verifyTotp.mockReset();
+  });
+
+  it('asks a writer with an authenticator app for its code', async () => {
+    signInEmail.mockResolvedValueOnce({
+      data: { twoFactorRedirect: true, twoFactorMethods: ['totp'] },
+      error: null,
+    });
+    verifyTotp.mockResolvedValueOnce({ data: { redirect: false }, error: null });
+    const { onSucceeded } = renderDialog();
+    await signIn('hunter22');
+
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Enter your code');
+    fireEvent.change(screen.getByLabelText('Authenticator code'), { target: { value: '135790' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    await settle();
+
+    expect(verifyTotp).toHaveBeenCalledWith({ code: '135790' });
+    expect(verifyOtp).not.toHaveBeenCalled();
+    expect(onSucceeded).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a writer who must set up an app to sign-in, after the password', async () => {
+    signInEmail.mockResolvedValueOnce({ data: { twoFactorSetupRequired: true }, error: null });
+    const { onSucceeded } = renderDialog();
+
+    await signIn('hunter22');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Sign in to Ghost in a new tab to set up an authenticator app',
+    );
+    expect(onSucceeded).not.toHaveBeenCalled();
+  });
+
+  it('sends a writer who must set up an app to sign-in, after the emailed code', async () => {
+    const { onSucceeded } = await reachCodeStep('new-device');
+    verifyOtp.mockResolvedValueOnce({
+      data: { status: true, twoFactorSetupRequired: true },
+      error: null,
+    });
+
+    await verify('123456');
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Sign in to Ghost in a new tab to set up an authenticator app',
+    );
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(onSucceeded).not.toHaveBeenCalled();
   });
 
   it('renders nothing while closed', () => {

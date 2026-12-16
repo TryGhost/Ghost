@@ -486,7 +486,11 @@ site's `/site/` picks (see [the auth README](../../auth/README.md)), the same on
 the sign-in screen uses. A site
 that requires a sign-in code turns the dialog into a second step that asks for
 the emailed code. That step's Resend emails a fresh code and a toast confirms it;
-Resend then reads Sent and stays disabled for fifteen seconds. A wrong password or
+Resend then reads Sent and stays disabled for fifteen seconds. A writer with an
+authenticator app is asked for the app's code instead, with no Resend. A writer
+the site requires to set up an app can't do that here: the dialog stays on the
+password and says to sign in in a new tab, because only the sign-in screen sets
+one up. A wrong password or
 code, or a resend that fails, is named inside the dialog and nothing else
 changes. Once the session is back the held save goes out on its own; a
 status change it was carrying, such as a publish, is re-confirmed rather than

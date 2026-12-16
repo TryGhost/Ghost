@@ -31,7 +31,11 @@ export interface ReauthDialogProps {
   onAbandoned: () => void;
 }
 
-type Step = { kind: 'password' } | { kind: 'verify'; newDevice: boolean };
+type Step =
+  | { kind: 'password' }
+  | { kind: 'verify'; newDevice: boolean }
+  // An authenticator app's code, where the user has one
+  | { kind: 'app' };
 
 const PASSWORD_REQUIRED = 'Please enter a password';
 const SIGN_IN_FAILED = 'Couldn’t sign in. Please try again.';
@@ -40,6 +44,9 @@ const CODE_FORMAT = 'Verification code must be 6 numbers';
 const CODE_INCORRECT = 'Your verification code is incorrect.';
 const VERIFY_FAILED = 'There was a problem verifying the code. Please try again.';
 const CODE_SENT = 'A new verification code has been sent to your email.';
+// Setting up an app takes the sign-in screen, which keeps the session held until it's done
+const SETUP_REQUIRED =
+  'This site now requires two-step verification. Sign in to Ghost in a new tab to set up an authenticator app, then sign in here again.';
 
 interface ReauthFormProps {
   email: string;
@@ -66,7 +73,7 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
   }, []);
 
   useEffect(() => {
-    if (step.kind === 'verify') {
+    if (step.kind !== 'password') {
       tokenRef.current?.focus();
     }
   }, [step.kind]);
@@ -84,9 +91,15 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
       }
       if (signInError) {
         setError(signInError.message ?? SIGN_IN_FAILED);
+      } else if ('twoFactorSetupRequired' in data) {
+        setError(SETUP_REQUIRED);
       } else if ('twoFactorRedirect' in data) {
-        // The code has already been emailed.
-        setStep({ kind: 'verify', newDevice: data.twoFactorReason !== 'required' });
+        // An emailed code has already been sent.
+        setStep(
+          data.twoFactorMethods.includes('totp')
+            ? { kind: 'app' }
+            : { kind: 'verify', newDevice: data.twoFactorReason !== 'required' },
+        );
       } else {
         onSucceeded();
       }
@@ -113,11 +126,18 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
     }
     setSubmitting(true);
     try {
-      const { error: verifyError } = await authClient.twoFactor.verifyOtp({ code: trimmed });
+      const verifyTotp = authClient.twoFactor.verifyTotp;
+      const { data, error: verifyError } =
+        step.kind === 'app' && verifyTotp
+          ? await verifyTotp({ code: trimmed })
+          : await authClient.twoFactor.verifyOtp({ code: trimmed });
       if (!mounted.current) {
         return;
       }
-      if (!verifyError) {
+      if (!verifyError && 'twoFactorSetupRequired' in data) {
+        setStep({ kind: 'password' });
+        setError(SETUP_REQUIRED);
+      } else if (!verifyError) {
         onSucceeded();
       } else if (verifyError.code === 'INVALID_CODE') {
         setError(CODE_INCORRECT);
@@ -144,22 +164,31 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
     void (step.kind === 'password' ? submitPassword() : submitToken());
   };
 
-  if (step.kind === 'verify') {
+  if (step.kind !== 'password') {
+    const app = step.kind === 'app';
     return (
       <form noValidate onSubmit={onSubmit}>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {step.newDevice ? 'Verify it’s really you' : '2FA confirmation'}
+            {app
+              ? 'Enter your code'
+              : step.newDevice
+                ? 'Verify it’s really you'
+                : '2FA confirmation'}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {step.newDevice
-              ? 'It looks like you’re signing in from a new device. A 6-digit sign-in verification code has been sent to your email to keep your account safe.'
-              : 'Enter the sign-in verification code sent to your email.'}
+            {app
+              ? 'Open your authenticator app and enter its 6-digit code.'
+              : step.newDevice
+                ? 'It looks like you’re signing in from a new device. A 6-digit sign-in verification code has been sent to your email to keep your account safe.'
+                : 'Enter the sign-in verification code sent to your email.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <FieldGroup className="py-6">
           <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="reauth-token">Verification code</FieldLabel>
+            <FieldLabel htmlFor="reauth-token">
+              {app ? 'Authenticator code' : 'Verification code'}
+            </FieldLabel>
             <InputGroup>
               <InputGroupInput
                 ref={tokenRef}
@@ -177,9 +206,11 @@ function ReauthForm({ email, passwordRef, onSucceeded }: ReauthFormProps) {
                   setToken(event.target.value);
                 }}
               />
-              <InputGroupAddon align="inline-end">
-                <ResendCodeButton onError={setError} onSent={() => toast.success(CODE_SENT)} />
-              </InputGroupAddon>
+              {!app && (
+                <InputGroupAddon align="inline-end">
+                  <ResendCodeButton onError={setError} onSent={() => toast.success(CODE_SENT)} />
+                </InputGroupAddon>
+              )}
             </InputGroup>
             {error && <FieldError>{error}</FieldError>}
           </Field>

@@ -1,16 +1,30 @@
 import type { StaffAuthClient } from '@tryghost/admin-x-framework/api/better-auth';
-import type { AuthClient, AuthError, AuthErrorCode, AuthResult, SignInData } from './auth-client';
+import type {
+  AuthClient,
+  AuthError,
+  AuthErrorCode,
+  AuthResult,
+  SignInData,
+  TwoFactorSetup,
+} from './auth-client';
 
 /**
  * The screens' contract over Better Auth's native routes. Sign in, the email
- * code and sign out are native; reset, invitations, setup and the reset-token
- * email stay with the Ghost client.
+ * code, authenticator apps and sign out are native; reset, invitations, setup
+ * and the reset-token email stay with the Ghost client.
  *
  * Better Auth's client loads on first use, so a site on the Ghost client never
  * downloads it.
  */
 
-type BetterAuthError = { code?: string; message?: string; status: number; statusText: string };
+type BetterAuthError = {
+  code?: string;
+  message?: string;
+  status: number;
+  statusText: string;
+  /** Seconds, with `TWO_FACTOR_PAUSED` */
+  retryAfter?: number;
+};
 type BetterAuthResult<T> = { data: T; error: null } | { data: null; error: BetterAuthError };
 
 /** Server codes the screens branch on. */
@@ -20,6 +34,12 @@ const CODES: Record<string, AuthErrorCode> = {
   INVALID_EMAIL: 'INVALID_EMAIL_OR_PASSWORD',
   PASSWORD_RESET_REQUIRED: 'PASSWORD_RESET_REQUIRED',
   INVALID_CODE: 'INVALID_CODE',
+  INVALID_BACKUP_CODE: 'INVALID_CODE',
+  // twoFactor's pending sign-in cookie is missing or its ten minutes are up
+  INVALID_TWO_FACTOR_COOKIE: 'TWO_FACTOR_EXPIRED',
+  TWO_FACTOR_PAUSED: 'TWO_FACTOR_PAUSED',
+  TOTP_ALREADY_ENABLED: 'TOTP_ALREADY_ENABLED',
+  TWO_FACTOR_SETUP_REPLACED: 'TWO_FACTOR_SETUP_REPLACED',
 };
 
 class TransportError extends Error {}
@@ -38,6 +58,7 @@ function toAuthError(error: BetterAuthError): AuthError {
     statusText: error.statusText,
     code: error.code ? CODES[error.code] : undefined,
     message: error.message || undefined,
+    retryAfter: typeof error.retryAfter === 'number' ? error.retryAfter : undefined,
   };
 }
 
@@ -71,8 +92,10 @@ export function createBetterAuthClient(
 ): AuthClient {
   return {
     signIn: {
-      // A session answers `{redirect: false, ...}` and a code request twoFactor's
-      // `{twoFactorRedirect: true, ...}`, both already the contract's shapes
+      // A session answers `{redirect: false, ...}`, a code request twoFactor's
+      // `{twoFactorRedirect: true, twoFactorMethods}` (`otp` for the email code, `totp` for an
+      // app), and a sign-in held back for app setup `{twoFactorSetupRequired: true}`: all
+      // already the contract's shapes
       async email(body) {
         const result = await (await client()).signIn.email(body);
         return toResult(result as BetterAuthResult<SignInData>);
@@ -81,8 +104,25 @@ export function createBetterAuthClient(
 
     twoFactor: {
       sendOtp: async () => toResult(await post<{ status: true }>('/device-verification/send')),
+      // `twoFactorSetupRequired` too when the site requires an app the user hasn't added
       verifyOtp: async ({ code }) =>
-        toResult(await post<{ status: true }>('/device-verification/verify', { code })),
+        toResult(
+          await post<{ status: true; twoFactorSetupRequired?: true }>(
+            '/device-verification/verify',
+            { code },
+          ),
+        ),
+      async verifyTotp(body) {
+        const result = await (await client()).twoFactor.verifyTotp(body);
+        return toResult(result as BetterAuthResult<{ redirect: false }>);
+      },
+      async verifyBackupCode(body) {
+        const result = await (await client()).twoFactor.verifyBackupCode(body);
+        return toResult(result as BetterAuthResult<{ redirect: false }>);
+      },
+      setup: async () => toResult(await post<TwoFactorSetup>('/two-factor/setup')),
+      verifySetup: async ({ code }) =>
+        toResult(await post<{ status: true }>('/two-factor/setup/verify', { code })),
     },
 
     async signOut() {

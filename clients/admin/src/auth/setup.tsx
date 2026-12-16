@@ -1,5 +1,5 @@
 import { type ComponentProps, type FormEvent, useState } from 'react';
-import { Navigate, useNavigate } from '@tryghost/admin-x-framework';
+import { Navigate } from '@tryghost/admin-x-framework';
 import { useBrowseSite } from '@tryghost/admin-x-framework/api/site';
 import { Field, FieldError, FieldLabel, Input } from '@tryghost/shade/components';
 import { Stack } from '@tryghost/shade/primitives';
@@ -13,6 +13,7 @@ import {
 } from './client/auth-client';
 import { AuthLayout, FlowMessage, SubmitButton, type SubmitState } from './auth-layout';
 import { passwordProblems } from './password-rules';
+import { pendingStepFor, readPendingStep, rememberPendingStep } from './pending-sign-in';
 import { reloadAdmin } from './reload';
 import ghostOrb from '@/assets/images/ghost-orb.png';
 
@@ -26,7 +27,8 @@ export default function Setup() {
     return null;
   }
   if (status?.isSetup) {
-    return <Navigate to="/signin" replace />;
+    // A sign-in the new owner started here continues at its step
+    return <Navigate to={readPendingStep() ? '/signin/verify' : '/signin'} replace />;
   }
   return <SetupForm prefill={status} recheckSetup={refetch} />;
 }
@@ -69,7 +71,6 @@ function SetupForm({
   recheckSetup: () => Promise<unknown>;
 }) {
   const authClient = useAuthClient();
-  const navigate = useNavigate();
   const { data: siteData } = useBrowseSite({ defaultErrorHandler: false });
 
   const [values, setValues] = useState<SetupValues>({
@@ -133,16 +134,19 @@ function SetupForm({
       }
 
       const { data, error } = await authClient.signIn.email({ email, password });
-      if (data && !('twoFactorRedirect' in data)) {
-        reloadAdmin('/?firstStart=true');
-        return;
-      }
-      // The owner exists now, so what is left is signing in.
-      await recheckSetup();
       if (data) {
-        navigate('/signin/verify', { state: { twoFactorReason: data.twoFactorReason } });
+        const pending = pendingStepFor(data);
+        if (!pending) {
+          reloadAdmin('/?firstStart=true');
+          return;
+        }
+        // The owner exists now, so what is left is signing in. Rechecking
+        // replaces this form with Setup's redirect, which picks up the step.
+        rememberPendingStep(pending);
+        await recheckSetup();
         return;
       }
+      await recheckSetup();
       toast.error(error.message ?? 'There was a problem on the server.', { id: 'setup' });
       setSubmitState('idle');
     } catch (error) {

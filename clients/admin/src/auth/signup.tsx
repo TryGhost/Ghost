@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { describeUnexpectedError, useAuthClient, useInvitation } from './client/auth-client';
 import { AuthHeader, AuthLayout, FlowMessage, SubmitButton, type SubmitState } from './auth-layout';
 import { passwordProblems } from './password-rules';
+import { pendingStepFor, rememberPendingStep } from './pending-sign-in';
 import { reloadAdmin } from './reload';
 import { takeSigninRedirect } from './signin-redirect';
 
@@ -84,8 +85,10 @@ function SignupForm({ email, token }: { email: string; token: string }) {
       accountCreated = true;
 
       const { data, error } = await authClient.signIn.email({ email, password });
-      if (data && 'twoFactorRedirect' in data) {
-        navigate('/signin/verify', { state: { twoFactorReason: data.twoFactorReason } });
+      const pending = data && pendingStepFor(data);
+      if (pending) {
+        rememberPendingStep(pending);
+        navigate('/signin/verify', { state: pending });
       } else if (data) {
         reloadAdmin(takeSigninRedirect());
       } else {

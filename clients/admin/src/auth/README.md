@@ -25,16 +25,20 @@ client:
 - `error.code` is set only where a screen branches on it
   (`INVALID_PASSWORD`, `PASSWORD_RESET_REQUIRED`, `INVALID_CODE`);
   `error.message` is the text to show;
-- sign in reports a required emailed code as data
-  (`{twoFactorRedirect: true}`), with Ghost's reason as an extension field;
+- sign in reports the next step as data: a code (`{twoFactorRedirect: true,
+  twoFactorMethods}`, `otp` for the emailed code with Ghost's reason as an
+  extension field, `totp` for an authenticator app), or adding an app where
+  the site requires one (`{twoFactorSetupRequired: true}`);
 - `invitation`, `setup`, `useSetupStatus`, `useInvitation` and
   `getResetTokenEmail` are Ghost extensions.
 
 `client/ghost-auth-client.ts` implements it over Ghost's session and
 authentication endpoints (through the framework hooks, which never retry these
 single-use writes). `client/better-auth-client.ts` implements sign in, the
-emailed code and sign out over Better Auth's native routes under `/auth/`, and
-hands reset, invitations and setup to the Ghost client. Better Auth's client
+emailed code, authenticator apps and sign out over Better Auth's native routes
+under `/auth/`, and hands reset, invitations and setup to the Ghost client. The
+app methods (`verifyTotp`, `verifyBackupCode`, `setup`, `verifySetup`) exist
+only on it. Better Auth's client
 loads on first use, so a site on the Ghost client downloads nothing more.
 
 `useAuthClient` picks one from `auth.client` on the Admin API's `/site/`, which
@@ -63,6 +67,26 @@ corrected or retried with the submit button.
 Auth inputs keep their field surface when autofilled, so inline actions such as
 Forgot and Resend blend with the input. Focus and validation use Shade's shared
 field borders and rings.
+
+## Two-step verification
+
+`/signin/verify` shows the step sign-in is waiting on: the emailed code, an
+authenticator app's code (or a backup code), or adding an app where the site
+requires two-step verification. The step is kept in
+`sessionStorage['ghost-signin-pending']` for as long as the server holds the
+pending sign-in, so a reload shows the same step.
+
+- The app step takes six digits, a backup code instead, and "Trust this
+  device". An expired pending sign-in goes back to sign in with a message.
+  Too many wrong codes pause it: the server's `retryAfter` drives a countdown
+  while the code boxes are disabled.
+- Adding an app during sign-in shows the QR code and key, confirms the app's
+  first code (which verifies the session), then the backup codes, and reloads
+  into Admin once they're saved. If another tab added the app first, this
+  session is still held, so it goes back to sign in; if another tab started
+  setup again, it shows the new QR code.
+- After a sign-in, a user with an app and three or fewer backup codes left is
+  warned once (`useAuthNotice`), where `/site/` says apps are on.
 
 ## Session changes reload the page
 
