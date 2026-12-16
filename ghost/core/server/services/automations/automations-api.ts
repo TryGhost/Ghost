@@ -1,8 +1,6 @@
 import domainEvents from '@tryghost/domain-events';
 import type { Knex } from 'knex';
-import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
-import tpl from '@tryghost/tpl';
 import config from '../../../shared/config';
 // @ts-expect-error This module lacks type definitions.
 import labs from '../../../shared/labs';
@@ -18,23 +16,14 @@ import { create as createTinybirdClient } from '../stats/utils/tinybird';
 import TinybirdServiceWrapper from '../tinybird';
 import { DEFAULT_EMAIL_DESIGN_SETTING_SLUG } from '../member-welcome-emails/constants';
 import { enforceAutomationActivationLimit, getAutomationActivationLimit } from './automation-limit';
-import { validateAutomationData } from './automation-validation';
-import type { EditAutomationData } from './automations-schemas';
-import { createDatabaseAutomationsRepository } from './database-automations-repository';
 import { parseFakeWaitHoursMultiplier } from './fake-wait-hours-multiplier';
 import type { TrackEmailClickedOptions } from './automations-repository-2';
 import { createDatabaseAutomationsRepository2 } from './database-automations-repository-2';
 import { createAutomationsApi2 } from './automations-api-2';
 
-const messages = { automationNotFound: 'Automation not found.' };
-
 const fakeWaitHoursMultiplier = parseFakeWaitHoursMultiplier(
   config.get('automations:fakeWaitHoursMultiplier'),
 );
-
-const repository = createDatabaseAutomationsRepository({
-  knex,
-});
 
 // NOTE: We are transitioning to this new API. This will be removed soon. See NY-1704.
 const automationsApi2 = createAutomationsApi2({
@@ -102,18 +91,7 @@ export const browseActionLinks = automationsApi2.browseActionLinks.bind(automati
 
 export const add = automationsApi2.add;
 
-export async function edit(automationId: string, data: EditAutomationData) {
-  if ('actions' in data && data.actions !== undefined) {
-    await validateAutomationData(data, (lexical) => lexicalLib.validate(lexical));
-  }
-  const automation = await repository.edit(automationId, data);
-  if (!automation) {
-    throw new errors.NotFoundError({
-      message: tpl(messages.automationNotFound),
-    });
-  }
-  return automation;
-}
+export const edit = automationsApi2.edit;
 
 export const requestPoll = automationsApi2.requestPoll.bind(automationsApi2);
 

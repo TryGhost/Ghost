@@ -15,7 +15,6 @@ import type {
   LockedRunStep,
   RunStepToInsert,
 } from '../../../../core/server/services/automations/automations-repository-2';
-import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 // @ts-expect-error This module lacks type definitions.
 import testUtils from '../../../utils';
@@ -240,7 +239,6 @@ describe('database automations repository', function () {
       onTestFinished(async () => {
         await trx.rollback();
       });
-      const writes = createDatabaseAutomationsRepository({ knex: trx });
       const repository = createDatabaseAutomationsRepository2({ knex });
       const api = createAutomationsApi2({
         domainEvents: { dispatch: () => {} },
@@ -287,11 +285,11 @@ describe('database automations repository', function () {
         await trx('automation_action_edges')
           .select('source_action_id', 'target_action_id')
           .whereIn('source_action_id', [wait.id, email.id]);
-      return { trx, writes, repository, automation, wait, email, edges, storedEdges };
+      return { trx, api, repository, automation, wait, email, edges, storedEdges };
     };
 
     it('reuses normalized revisions and makes changed content current while replacing edges', async function () {
-      const { trx, writes, repository, automation, wait, email, edges, storedEdges } =
+      const { trx, api, repository, automation, wait, email, edges, storedEdges } =
         await setupGraph();
       const design = await trx('email_design_settings')
         .where({ slug: email.data.email_design_setting_id })
@@ -312,7 +310,7 @@ describe('database automations repository', function () {
       });
       const initialRevisions = await revisions.clone().orderBy('created_at');
 
-      await writes.edit(automation.id, { status: 'inactive', actions: [wait, email], edges });
+      await api.edit(automation.id, { status: 'inactive', actions: [wait, email], edges });
       expect(await revisions.clone().orderBy('created_at')).toEqual(initialRevisions);
       expect(
         await trx('automation_action_revisions').where({ action_id: wait.id }).select('id'),
@@ -321,7 +319,7 @@ describe('database automations repository', function () {
       const newWait = { ...wait, id: ObjectId().toHexString(), data: { wait_hours: 11 } };
       const changedEmail = { ...email, data: { ...email.data, email_subject: 'New subject' } };
       const replacementEdges = [{ source_action_id: email.id, target_action_id: newWait.id }];
-      const updated = await writes.edit(automation.id, {
+      const updated = await api.edit(automation.id, {
         status: 'inactive',
         actions: [newWait, changedEmail],
         edges: replacementEdges,
@@ -351,23 +349,35 @@ describe('database automations repository', function () {
         { wait_hours: 5 },
       ]);
       await assert.rejects(
-        writes.edit(automation.id, { status: 'inactive', actions: [wait], edges: [] }),
+        api.edit(automation.id, { status: 'inactive', actions: [wait], edges: [] }),
         { errorType: 'ValidationError', property: 'actions.id' },
       );
     });
 
-    it('rolls back graph and parent writes when edge insertion fails', async function () {
-      const { trx, writes, repository, automation, wait, email, edges, storedEdges } =
+    it('rolls back status, graph, rules and step cancellation when the edited detail cannot be built', async function () {
+      const { trx, api, repository, automation, wait, email, edges, storedEdges } =
         await setupGraph();
+      const revision = await trx('automation_action_revisions')
+        .where({ action_id: wait.id })
+        .first<{ id: string }>('id');
+      assert(revision);
+      const member = createMember(ObjectId().toHexString());
+      const run = createRun(automation.id, member.id);
+      const pendingStep = createRunStep(run.id, revision.id);
+      await trx('members').insert(member);
+      await trx('automation_runs').insert(run);
+      await trx('automation_run_steps').insert(pendingStep);
+
       const newWait = { ...wait, id: ObjectId().toHexString() };
       await assert.rejects(
-        writes.edit(automation.id, {
+        api.edit(automation.id, {
           name: 'Not saved',
           status: 'archived',
+          trigger_rules: [],
           actions: [newWait, { ...email, data: { ...email.data, email_subject: 'Not saved' } }],
-          edges: [{ source_action_id: newWait.id, target_action_id: ObjectId().toHexString() }],
+          edges: [{ source_action_id: newWait.id, target_action_id: email.id }],
         }),
-        { code: 'ER_NO_REFERENCED_ROW_2' },
+        { message: `No trigger rules for automation ${automation.id}` },
       );
       expect(await repository.loadAutomation(trx, automation.id)).toMatchObject({
         name: automation.name,
@@ -384,6 +394,15 @@ describe('database automations repository', function () {
         { email_subject: email.data.email_subject },
       ]);
       expect(await storedEdges()).toEqual(edges);
+      expect(await repository.loadTriggerRuleDefinitions(trx, automation.id)).toEqual(
+        automation.trigger_rules,
+      );
+      expect(await trx('automation_run_steps').where({ id: pendingStep.id }).first()).toMatchObject(
+        {
+          status: 'pending',
+          finished_at: null,
+        },
+      );
     });
   });
 
@@ -435,6 +454,35 @@ describe('database automations repository', function () {
       expect(
         await repository.automationHasAction(trx, automation.id, ObjectId().toHexString()),
       ).toBe(false);
+    });
+  });
+
+  alphabeticalDescribe('cancelPendingSteps', function () {
+    it('cancels a stale lock but leaves a lock exactly at the cutoff pending', async function () {
+      const { trx, repository, automation, first, second } = await setupRunSteps();
+      const cutoff = new Date('2026-01-04T04:36:07Z');
+      await trx('automation_run_steps')
+        .where({ id: first.id })
+        .update({ locked_by: 'stale', locked_at: new Date('2026-01-04T04:36:06Z') });
+      await trx('automation_run_steps')
+        .where({ id: second.id })
+        .update({ locked_by: 'current', locked_at: cutoff });
+
+      await repository.cancelPendingSteps(trx, automation.id, readyAt, cutoff);
+
+      expect(await trx('automation_run_steps').where({ id: first.id }).first()).toMatchObject({
+        status: 'automation disabled',
+        locked_by: null,
+        locked_at: null,
+        finished_at: readyAt,
+        updated_at: readyAt,
+      });
+      expect(await trx('automation_run_steps').where({ id: second.id }).first()).toMatchObject({
+        status: 'pending',
+        locked_by: 'current',
+        locked_at: cutoff,
+        finished_at: null,
+      });
     });
   });
 

@@ -1441,11 +1441,6 @@
   },
   {
     "rule": "legacy-registry-accessors",
-    "from": "ghost/core/server/services/automations/database-automations-repository.ts",
-    "to": "ghost/core/legacy-registry/limits.ts"
-  },
-  {
-    "rule": "legacy-registry-accessors",
     "from": "ghost/core/server/services/email-service/email-service-wrapper.js",
     "to": "ghost/core/legacy-registry/limits.ts"
   },

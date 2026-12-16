@@ -1,6 +1,7 @@
 import type DomainEvents from '@tryghost/domain-events';
 import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
+import tpl from '@tryghost/tpl';
 import ObjectId from 'bson-objectid';
 import { randomUUID } from 'node:crypto';
 import type { ReadonlyDeep } from 'type-fest';
@@ -39,7 +40,7 @@ import type {
   RunToInsert,
   TrackEmailClickedOptions,
 } from './automations-repository-2';
-import type { AddAutomationData } from './automations-schemas';
+import type { AddAutomationData, EditAutomationData } from './automations-schemas';
 import { AUTOMATION_RUN_STEP_PRIORITY_HIGH, AUTOMATION_RUN_STEP_PRIORITY_LOW } from './constants';
 import { StartAutomationsPollEvent } from './events/start-automations-poll-event';
 import { getStaleLockCutoff } from './stale-lock-cutoff';
@@ -346,7 +347,7 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
           ),
         ];
         if (tierIds.length > 0) {
-          const lockedTierIds = await repository.lockActivePaidTiers(trx, tierIds);
+          const lockedTierIds = await repository.lockPaidTiers(trx, tierIds, 'active');
           if (lockedTierIds.length !== tierIds.length) {
             throw new errors.ValidationError({
               message: 'Trigger tiers must all be active paid tiers.',
@@ -502,6 +503,98 @@ export const createAutomationsApi2 = <RepositoryTransaction>({
       readyAt: Readonly<Date>,
     ): Promise<void> => {
       await rescheduleStep(step, readyAt, step.step_attempts - 1);
+    },
+
+    edit: async (automationId: string, data: EditAutomationData) => {
+      if (data.actions !== undefined) {
+        await validateAutomationData(data, validateEmailLexical);
+      }
+
+      return await repository.withTransaction(async (trx) => {
+        await repository.lockAutomationChanges(trx);
+        const automation = await repository.loadAutomation(trx, automationId);
+        if (!automation) {
+          throw new errors.NotFoundError({ message: tpl(messages.automationNotFound) });
+        }
+
+        if (data.status === 'active' && getActivationLimit()) {
+          const addsFirstGraph =
+            automation.status === 'active' &&
+            (data.actions?.length ?? 0) > 0 &&
+            !(await repository.automationHasUndeletedActions(trx, automationId));
+          if (automation.status !== 'active' || addsFirstGraph) {
+            await enforceActivationLimit(trx);
+          }
+        }
+
+        const now = new Date();
+        const triggerRules = data.trigger_rules ?? [];
+        const tierIds = [
+          ...new Set(triggerRules.flatMap((rule) => (rule.product_id ? [rule.product_id] : []))),
+        ];
+        if (tierIds.length > 0) {
+          const lockedTierIds = await repository.lockPaidTiers(trx, tierIds, 'any');
+          if (lockedTierIds.length !== tierIds.length) {
+            throw new errors.ValidationError({
+              message: 'Trigger tiers must all be paid tiers.',
+              property: 'trigger_rules',
+            });
+          }
+        }
+
+        const rulesToValidate =
+          data.status === 'active' && data.trigger_rules === undefined
+            ? await repository.loadTriggerRuleDefinitions(trx, automationId)
+            : triggerRules;
+        await validateTriggerReferences(repository, trx, rulesToValidate);
+
+        await repository.updateAutomation(trx, automationId, {
+          name: data.name ?? automation.name,
+          description: data.description ?? automation.description,
+          status: data.status,
+          updated_at: toDatabaseDate(now),
+        });
+        const updatedAutomation = await repository.loadAutomation(trx, automationId);
+        if (!updatedAutomation) {
+          throw new errors.InternalServerError({
+            message: `Updated automation "${automationId}" could not be loaded.`,
+          });
+        }
+
+        if (data.trigger_rules !== undefined) {
+          await repository.deleteTriggerRules(trx, automationId);
+          await repository.insertTriggerRules(
+            trx,
+            triggerRules.map((rule) => ({
+              ...rule,
+              id: ObjectId().toHexString(),
+              automation_id: automationId,
+              created_at: now,
+            })),
+          );
+        }
+
+        if (data.actions !== undefined) {
+          await replaceAutomationGraph(repository, graphDependencies, trx, automationId, data);
+        }
+
+        switch (updatedAutomation.status) {
+          case 'active':
+            break;
+          case 'inactive':
+          case 'archived':
+            await repository.cancelPendingSteps(trx, automationId, now, getStaleLockCutoff(now));
+            break;
+          default: {
+            const _exhaustive: never = updatedAutomation.status;
+            throw new errors.InternalServerError({
+              message: `Unexpected automation status: ${_exhaustive}`,
+            });
+          }
+        }
+
+        return await buildAutomation(repository, urlUtils, trx, updatedAutomation);
+      });
     },
 
     fetchAndLockSteps: async (

@@ -7,7 +7,6 @@ import { onTestFinished } from 'vitest';
 import testUtils from '../../../utils';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 import { add, browse } from '../../../../core/server/services/automations/automations-api';
-import { createDatabaseAutomationsRepository } from '../../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../../core/server/services/automations/automations-api-2';
 import urlUtils from '../../../../core/shared/url-utils';

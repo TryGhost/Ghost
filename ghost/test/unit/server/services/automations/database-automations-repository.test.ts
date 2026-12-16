@@ -11,11 +11,7 @@ import {
 import urlUtils from '../../../../../core/shared/url-utils';
 import { createAutomationsApi2 } from '../../../../../core/server/services/automations/automations-api-2';
 import { createDatabaseAutomationsRepository2 } from '../../../../../core/server/services/automations/database-automations-repository-2';
-import { createDatabaseAutomationsRepository } from '../../../../../core/server/services/automations/database-automations-repository';
-import type {
-  AutomationsRepository,
-  AutomationStatus,
-} from '../../../../../core/server/services/automations/automations-repository';
+import type { AutomationStatus } from '../../../../../core/server/services/automations/automations-repository';
 import { fromDatabaseDate, toDatabaseDate } from '#support/database';
 
 const addHours = (dateCol: unknown, hours: number): Date => {
@@ -433,7 +429,6 @@ type RunRow = {
 
 describe('automations repository', function () {
   let knex: Knex;
-  let repo: AutomationsRepository;
   let api: ReturnType<typeof createAutomationsApi2<Knex>>;
 
   const getRunsByMemberEmail = async (email: string): Promise<RunRow[]> =>
@@ -652,7 +647,6 @@ describe('automations repository', function () {
 
   beforeEach(async function () {
     knex = await createDatabase();
-    repo = createDatabaseAutomationsRepository({ knex });
     api = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex }),
       domainEvents: { dispatch: () => {} },
@@ -733,7 +727,7 @@ describe('automations repository', function () {
           product_id: tierIds[0],
         },
       ];
-      const edited = await repo.edit(added.id, { ...data, trigger_rules: editedRules });
+      const edited = await api.edit(added.id, { ...data, trigger_rules: editedRules });
       assert.deepEqual(edited?.trigger_rules, editedRules);
       assert.deepEqual((await api.read(added.id)).trigger_rules, editedRules);
     });
@@ -872,7 +866,7 @@ describe('automations repository', function () {
         })),
       );
 
-      const edited = await repo.edit(automationId, {
+      const edited = await api.edit(automationId, {
         status: 'inactive',
         actions: automation.actions,
         edges: automation.edges,
@@ -1013,7 +1007,7 @@ describe('automations repository', function () {
           .first();
         assert(revision);
 
-        await repo.edit(automation.id, { status, actions: [], edges: [] });
+        await api.edit(automation.id, { status, actions: [], edges: [] });
 
         await api.browse();
         const cleared = await api.read(automation.id);
@@ -1162,7 +1156,7 @@ describe('automations repository', function () {
   describe('browse archived automations', function () {
     it('includes archived automations in browse results', async function () {
       const initial = await getAutomationBySlug('member-welcome-email-free');
-      await repo.edit(initial.id, { status: 'archived' });
+      await api.edit(initial.id, { status: 'archived' });
       const result = await api.browse();
       assert.equal(
         result.data.find((automation) => automation.id === initial.id)?.status,
@@ -1254,7 +1248,7 @@ describe('automations repository', function () {
         'target_action_id',
       ]);
       for (const status of ['inactive', 'archived', 'inactive'] as const) {
-        const edited = await repo.edit(initial.id, { status });
+        const edited = await api.edit(initial.id, { status });
         assert.deepEqual(edited, { ...initial, status, updated_at: edited?.updated_at });
         assert.deepEqual(await knex('automation_actions').orderBy('id'), actions);
         assert.deepEqual(await knex('automation_action_revisions').orderBy('id'), revisions);
@@ -1280,7 +1274,7 @@ describe('automations repository', function () {
 
     it('allows keeping the current automation name', async function () {
       const automation = await getAutomationBySlug('member-welcome-email-free');
-      const edited = await repo.edit(automation.id, {
+      const edited = await api.edit(automation.id, {
         ...omit(automation, ['trigger_rules']),
         description: 'Updated description',
       });
@@ -1295,7 +1289,7 @@ describe('automations repository', function () {
       await knex('products').insert(
         tierIds.map((id, index) => ({ id, type: 'paid', active: index === 0 })),
       );
-      const edited = await repo.edit(initial.id, {
+      const edited = await api.edit(initial.id, {
         ...omit(initial, ['trigger_rules']),
         trigger_rules: tierIds.map((productId) => ({
           trigger_type: 'paid_subscription_started' as const,
@@ -1321,7 +1315,7 @@ describe('automations repository', function () {
       const initial = await getAutomationBySlug('member-welcome-email-free');
       const before = await knex('automation_trigger_rules').where('automation_id', initial.id);
       await assert.rejects(
-        repo.edit(initial.id, {
+        api.edit(initial.id, {
           status: initial.status,
           trigger_rules: [],
         }),
@@ -1345,7 +1339,7 @@ describe('automations repository', function () {
       await knex('products').insert(
         [firstId, secondId].map((id) => ({ id, type: 'paid', active: true })),
       );
-      await repo.edit(initial.id, {
+      await api.edit(initial.id, {
         ...graph,
         trigger_rules: [
           {
@@ -1356,7 +1350,7 @@ describe('automations repository', function () {
           },
         ],
       });
-      await repo.edit(initial.id, {
+      await api.edit(initial.id, {
         ...graph,
         trigger_rules: [
           {
@@ -1368,12 +1362,12 @@ describe('automations repository', function () {
         ],
       });
       const storedRules = await knex('automation_trigger_rules').where('automation_id', initial.id);
-      const unchanged = await repo.edit(initial.id, graph);
+      const unchanged = await api.edit(initial.id, graph);
       assert.deepEqual(
         await knex('automation_trigger_rules').where('automation_id', initial.id),
         storedRules,
       );
-      await repo.edit(initial.id, { ...graph, trigger_rules: undefined });
+      await api.edit(initial.id, { ...graph, trigger_rules: undefined });
       assert.deepEqual(
         await knex('automation_trigger_rules').where('automation_id', initial.id),
         storedRules,
@@ -1396,7 +1390,7 @@ describe('automations repository', function () {
           direction: null,
         },
       ]) {
-        await repo.edit(initial.id, {
+        await api.edit(initial.id, {
           ...graph,
           trigger_rules: [
             {
@@ -1407,7 +1401,7 @@ describe('automations repository', function () {
             },
           ],
         });
-        const edited = await repo.edit(initial.id, {
+        const edited = await api.edit(initial.id, {
           ...graph,
           trigger_rules: [rule],
         });
@@ -1429,7 +1423,7 @@ describe('automations repository', function () {
       for (const tierId of [freeId, ObjectId().toHexString()]) {
         await assertValidationError(
           () =>
-            repo.edit(initial.id, {
+            api.edit(initial.id, {
               ...omit(initial, ['trigger_rules']),
               name: 'Should not change',
               trigger_rules: [
@@ -1456,7 +1450,7 @@ describe('automations repository', function () {
         edges: automation.edges,
       };
 
-      const renamed = await repo.edit(automation.id, {
+      const renamed = await api.edit(automation.id, {
         ...graph,
         name: 'Renamed flow',
         description: 'Updated description',
@@ -1467,17 +1461,17 @@ describe('automations repository', function () {
       assert.equal(renamed.slug, automation.slug);
       assert.deepEqual(await api.read(automation.id), renamed);
 
-      const unchanged = await repo.edit(automation.id, graph);
+      const unchanged = await api.edit(automation.id, graph);
       assert(unchanged);
       assert.equal(unchanged.name, 'Renamed flow');
       assert.equal(unchanged.description, 'Updated description');
 
-      const cleared = await repo.edit(automation.id, { ...graph, description: '' });
+      const cleared = await api.edit(automation.id, { ...graph, description: '' });
       assert(cleared);
       assert.equal(cleared.name, 'Renamed flow');
       assert.equal(cleared.description, '');
 
-      const nameOnly = await repo.edit(automation.id, { ...graph, name: 'Another name' });
+      const nameOnly = await api.edit(automation.id, { ...graph, name: 'Another name' });
       assert(nameOnly);
       assert.equal(nameOnly.name, 'Another name');
       assert.equal(nameOnly.description, '');
@@ -1492,7 +1486,7 @@ describe('automations repository', function () {
         const step = await insertStep(run.id, action.revision_id);
 
         const beforeEdit = Date.now();
-        await repo.edit(automation.id, {
+        await api.edit(automation.id, {
           status,
         });
         const afterEdit = Date.now();
@@ -1521,7 +1515,7 @@ describe('automations repository', function () {
           started_at: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
         });
 
-        await repo.edit(automation.id, {
+        await api.edit(automation.id, {
           ...omit(automation, ['trigger_rules']),
           status,
         });
@@ -1547,7 +1541,7 @@ describe('automations repository', function () {
           started_at: lockedAt,
         });
 
-        await repo.edit(automation.id, {
+        await api.edit(automation.id, {
           ...omit(automation, ['trigger_rules']),
           status,
         });
@@ -1572,7 +1566,7 @@ describe('automations repository', function () {
         const freeStep = await insertStep(freeRun.id, freeAction.revision_id);
         const paidStep = await insertStep(paidRun.id, paidAction.revision_id);
 
-        await repo.edit(freeAutomation.id, {
+        await api.edit(freeAutomation.id, {
           ...omit(freeAutomation, ['trigger_rules']),
           status,
         });

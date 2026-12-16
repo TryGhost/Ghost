@@ -180,6 +180,18 @@ export type AutomationsRepository2<Connection> = {
 
   automationHasAnyActions: (connection: Connection, automationId: string) => Promisable<boolean>;
 
+  automationHasUndeletedActions: (
+    connection: Connection,
+    automationId: string,
+  ) => Promisable<boolean>;
+
+  cancelPendingSteps: (
+    connection: Connection,
+    automationId: string,
+    now: Readonly<Date>,
+    staleLockCutoff: Readonly<Date>,
+  ) => Promisable<void>;
+
   /** Clear deleted label references without losing the trigger type. */
   clearLabelReferences: (connection: Connection, labelId: string) => Promisable<void>;
 
@@ -425,8 +437,6 @@ export type AutomationsRepository2<Connection> = {
    */
   lockActionRevisions: (connection: Connection, revisionIds: Iterable<string>) => Promisable<void>;
 
-  lockActivePaidTiers: (connection: Connection, tierIds: readonly string[]) => Promisable<string[]>;
-
   lockAutomation: (connection: Connection, automationId: string) => Promisable<void>;
 
   /** Prevent concurrent publication and deletion of an automation's trigger label. */
@@ -437,6 +447,12 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     automatedEmailRecipientIds: readonly string[],
   ) => Promisable<Set<string>>;
+
+  lockPaidTiers: (
+    connection: Connection,
+    tierIds: readonly string[],
+    status: 'active' | 'any',
+  ) => Promisable<string[]>;
 
   /** Lock any steps that are ready. */
   lockReadySteps: (
@@ -484,6 +500,12 @@ export type AutomationsRepository2<Connection> = {
     connection: Connection,
     actionIds: readonly string[],
     deletedAt: string,
+  ) => Promisable<void>;
+
+  updateAutomation: (
+    connection: Connection,
+    automationId: string,
+    changes: Pick<AutomationRow, 'name' | 'description' | 'status' | 'updated_at'>,
   ) => Promisable<void>;
 
   /**

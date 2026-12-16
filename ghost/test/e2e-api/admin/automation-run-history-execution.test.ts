@@ -9,7 +9,6 @@ import errors from '@tryghost/errors';
 import logging from '@tryghost/logging';
 // @ts-expect-error This module lacks type definitions.
 import models from '../../../core/server/models';
-import { createDatabaseAutomationsRepository } from '../../../core/server/services/automations/database-automations-repository';
 import { createDatabaseAutomationsRepository2 } from '../../../core/server/services/automations/database-automations-repository-2';
 import { createAutomationsApi2 } from '../../../core/server/services/automations/automations-api-2';
 import urlUtils from '../../../core/shared/url-utils';
@@ -33,7 +32,6 @@ const db: Knex = models.Base.knex;
 describe('Automation run history from the execution', function () {
   let agent: Awaited<ReturnType<typeof agentProvider.getAdminAPIAgent>>;
   let clock: sinon.SinonFakeTimers;
-  let repository: ReturnType<typeof createDatabaseAutomationsRepository>;
   let automationsApi2: ReturnType<typeof createAutomationsApi2<Knex | Knex.Transaction>>;
   let member: {
     id: string;
@@ -81,7 +79,6 @@ describe('Automation run history from the execution', function () {
       created_at: new Date(),
     };
     await db('members').insert(member);
-    repository = createDatabaseAutomationsRepository({ knex: db });
     automationsApi2 = createAutomationsApi2({
       repository: createDatabaseAutomationsRepository2({ knex: db }),
       enforceActivationLimit: async () => {},
@@ -99,7 +96,7 @@ describe('Automation run history from the execution', function () {
       validateEmailLexical: async () => true,
     });
     pollOptions = {
-      automationsApi: { ...repository, ...automationsApi2 },
+      automationsApi: automationsApi2,
       enqueueAnotherPollAt: sinon.stub(),
       scheduleAutomationEmailAnalyticsJob: sinon.stub().resolves(),
       memberWelcomeEmailService: {

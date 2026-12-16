@@ -415,6 +415,28 @@ describe('automations API', function () {
 
   alphabeticalDescribe('deferStep', () => testRescheduling('deferStep', 2));
 
+  alphabeticalDescribe('edit', function () {
+    it('rejects an invalid graph before checking whether the automation exists', async function () {
+      const api = createApi({
+        repository: createTestAutomationsRepository2({
+          lockAutomationChanges: () => {},
+          loadAutomation: () => null,
+        }),
+      });
+      const missingId = ObjectId().toHexString();
+
+      await assert.rejects(api.edit(missingId, { status: 'active', actions: [], edges: [] }), {
+        errorType: 'ValidationError',
+        property: 'actions',
+        message: 'Active automations require at least one action.',
+      });
+      await assert.rejects(api.edit(missingId, { status: 'inactive' }), {
+        errorType: 'NotFoundError',
+        message: 'Automation not found.',
+      });
+    });
+  });
+
   alphabeticalDescribe('fetchAndLockSteps', function () {
     it('handles a completely empty queue', async function () {
       const repository = createTestAutomationsRepository2({
