@@ -7,8 +7,7 @@ const tabSurfaceVariants = cva('', {
       true: [
         'rounded-full bg-transparent text-foreground hover:bg-button-ghost-hover hover:text-foreground',
         'enabled:active:bg-button-ghost-hover enabled:aria-expanded:bg-button-ghost-hover enabled:aria-expanded:text-foreground',
-        'data-[state=active]:bg-tab-inactive data-[state=active]:text-foreground data-[state=active]:hover:bg-tab-inactive data-[state=active]:hover:text-foreground',
-        'data-[state=active]:enabled:active:bg-button-ghost-hover data-[state=active]:enabled:aria-expanded:bg-button-ghost-hover data-[state=active]:enabled:aria-expanded:text-foreground',
+        'data-[state=active]:bg-button-ghost-hover data-[state=active]:text-foreground data-[state=active]:shadow-control-pressed data-[state=active]:hover:bg-button-ghost-hover',
       ],
       false: '',
     },

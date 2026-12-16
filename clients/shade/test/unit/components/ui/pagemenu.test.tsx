@@ -1,7 +1,11 @@
-import { type ReactElement, useState } from 'react';
+import { type ReactElement, Suspense, lazy, startTransition, useState } from 'react';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { PageMenu, PageMenuItem } from '../../../../src/components/ui/pagemenu';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import {
+  PageMenu,
+  PageMenuItem,
+  PageMenuNavigationProvider,
+} from '../../../../src/components/ui/pagemenu';
 import { render as baseRender } from '../../utils/test-utils';
 import { ShadeContext } from '../../../../src/providers/shade-context';
 
@@ -56,6 +60,69 @@ describe.each([false, true])('PageMenu with admin7Design=%s', (admin7Design) => 
     expect(isActive('Second')).toBe(false);
   });
 
+  it('keeps the Admin 7 tab pressed while the destination loads', async () => {
+    const destination = Promise.withResolvers<{ default: () => null }>();
+    const SecondPage = lazy(() => destination.promise);
+    const TestMenu = () => {
+      const [value, setValue] = useState('first');
+      return (
+        <Suspense fallback={null}>
+          <PageMenu value={value}>
+            <PageMenuItem value="first">First</PageMenuItem>
+            <PageMenuItem value="second" onClick={() => startTransition(() => setValue('second'))}>
+              Second
+            </PageMenuItem>
+          </PageMenu>
+          {value === 'second' && <SecondPage />}
+        </Suspense>
+      );
+    };
+
+    render(<TestMenu />);
+    const first = screen.getByRole('button', { name: 'First' });
+    const second = screen.getByRole('button', { name: 'Second' });
+    fireEvent.click(second);
+
+    expect(isActive('Second')).toBe(admin7Design);
+    expect(isActive('First')).toBe(!admin7Design);
+    expect(first.getAttribute('aria-current')).toBe('page');
+    expect(second.hasAttribute('aria-current')).toBe(false);
+
+    await act(async () => {
+      destination.resolve({ default: () => null });
+      await destination.promise;
+    });
+
+    expect(isActive('Second')).toBe(true);
+    expect(second.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('restores the current page if navigation finishes without a route change', () => {
+    const TestMenu = () => {
+      const [loading, setLoading] = useState(false);
+      return (
+        <PageMenuNavigationProvider value={loading}>
+          <PageMenu value="first" onValueChange={() => setLoading(true)}>
+            <PageMenuItem value="first">First</PageMenuItem>
+            <PageMenuItem value="second">Second</PageMenuItem>
+          </PageMenu>
+          <button type="button" onClick={() => setLoading(false)}>
+            Cancel
+          </button>
+        </PageMenuNavigationProvider>
+      );
+    };
+
+    render(<TestMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'Second' }));
+    expect(isActive('Second')).toBe(admin7Design);
+    expect(isActive('First')).toBe(!admin7Design);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(isActive('First')).toBe(true);
+    expect(isActive('Second')).toBe(false);
+  });
+
   it('follows the parent when controlled', () => {
     const TestMenu = () => {
       const [value, setValue] = useState('first');
@@ -92,6 +159,23 @@ describe.each([false, true])('PageMenu with admin7Design=%s', (admin7Design) => 
     expect(handleValueChange.mock.calls).toStrictEqual([['second']]);
     expect(isActive('First')).toBe(false);
     expect(isActive('Second')).toBe(true);
+  });
+
+  it('keeps the last selection when switching back before the next render', () => {
+    render(
+      <PageMenu defaultValue="first">
+        <PageMenuItem value="first">First</PageMenuItem>
+        <PageMenuItem value="second">Second</PageMenuItem>
+      </PageMenu>,
+    );
+
+    act(() => {
+      screen.getByRole('button', { name: 'Second' }).click();
+      screen.getByRole('button', { name: 'First' }).click();
+    });
+
+    expect(isActive('First')).toBe(true);
+    expect(isActive('Second')).toBe(false);
   });
 
   it('does not report a change when the active item is clicked again', () => {

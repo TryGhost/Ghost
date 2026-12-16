@@ -13,10 +13,15 @@ import {
 
 interface PageMenuContextValue {
   value?: string;
+  pressedValue?: string;
   onSelect: (value: string) => void;
 }
 
 const PageMenuContext = React.createContext<PageMenuContextValue | null>(null);
+
+const PageMenuNavigationContext = React.createContext(false);
+/** Set to true while the host router is loading a destination between React transitions. */
+export const PageMenuNavigationProvider = PageMenuNavigationContext.Provider;
 
 export interface PageMenuProps {
   children: React.ReactNode;
@@ -52,25 +57,40 @@ const PageMenu = React.forwardRef<HTMLDivElement, PageMenuProps>(
     const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue);
     const isControlled = value !== undefined;
     const activeValue = isControlled ? value : uncontrolledValue;
-    const measuredActiveValue = admin7Design ? activeValue : undefined;
+
+    // Cover both the click before the router renders and any subsequent loading.
+    // Only the visual press is optimistic. aria-current follows the committed page.
+    const [pendingValue, setPendingValue] = React.useState<string>();
+    const deferredValue = React.useDeferredValue(pendingValue);
+    const navigating = React.useContext(PageMenuNavigationContext);
+    const pending = navigating || pendingValue !== deferredValue;
+    const pressedValue = pending && pendingValue !== undefined ? pendingValue : activeValue;
+    const measuredActiveValue = admin7Design ? pressedValue : undefined;
     const measuredVisibleCount = admin7Design ? visibleCount : undefined;
+
+    React.useEffect(() => {
+      if (!pending && pendingValue !== undefined) {
+        setPendingValue(undefined);
+      }
+    }, [pending, pendingValue]);
 
     const handleSelect = React.useCallback(
       (nextValue: string) => {
-        if (nextValue === activeValue) {
-          return;
-        }
         if (!isControlled) {
           setUncontrolledValue(nextValue);
+        } else if (admin7Design) {
+          setPendingValue(nextValue);
         }
-        onValueChange?.(nextValue);
+        if (nextValue !== activeValue) {
+          onValueChange?.(nextValue);
+        }
       },
-      [activeValue, isControlled, onValueChange],
+      [activeValue, admin7Design, isControlled, onValueChange],
     );
 
     const contextValue = React.useMemo(
-      () => ({ value: activeValue, onSelect: handleSelect }),
-      [activeValue, handleSelect],
+      () => ({ value: activeValue, pressedValue, onSelect: handleSelect }),
+      [activeValue, pressedValue, handleSelect],
     );
 
     React.useLayoutEffect(() => {
@@ -160,7 +180,7 @@ const PageMenu = React.forwardRef<HTMLDivElement, PageMenuProps>(
 
     // Find selected hidden item
     const selectedHiddenItem = hiddenItems.find(
-      (child) => React.isValidElement(child) && child.props?.value === activeValue,
+      (child) => React.isValidElement(child) && child.props?.value === pressedValue,
     ) as React.ReactElement | undefined;
 
     if (!responsive) {
@@ -226,7 +246,7 @@ const PageMenu = React.forwardRef<HTMLDivElement, PageMenuProps>(
                     <DropdownMenuItem
                       key={item.props.value || index}
                       className={cn(
-                        item.props.value === activeValue && 'bg-accent text-accent-foreground',
+                        item.props.value === pressedValue && 'bg-accent text-accent-foreground',
                       )}
                       disabled={item.props.disabled}
                       onClick={(event) => {
@@ -272,7 +292,7 @@ const PageMenuItem = React.forwardRef<HTMLButtonElement, PageMenuItemProps>(
             : 'text-text-secondary hover:text-foreground focus-visible:ring-0 data-[state=active]:bg-muted-foreground/10 data-[state=active]:text-foreground dark:hover:bg-tab-hover dark:data-[state=active]:bg-tab-active dark:data-[state=active]:hover:bg-tab-active',
           className,
         )}
-        data-state={isActive ? 'active' : undefined}
+        data-state={pageMenu?.pressedValue === value ? 'active' : undefined}
         variant="ghost"
         onClick={(event) => {
           onClick?.(event);

@@ -12,7 +12,7 @@ const meta: Meta<typeof PageMenu> = {
     docs: {
       description: {
         component:
-          'Responsive page navigation menu that automatically collapses overflowing items into a dropdown. With admin7Design on, inactive items are transparent and hover like ghost buttons. The selected item keeps its muted fill on hover. Pressed and expanded items use the ghost button background. Pass `value` and `onValueChange` to control the active item, for example from the current route, or `defaultValue` to let the menu track it.',
+          'Responsive page navigation menu that automatically collapses overflowing items into a dropdown. With admin7Design on, inactive items are transparent and hover like ghost buttons. The selected item keeps the fill and inset shadow of a pressed ghost button, even on hover. Pass `value` and `onValueChange` to control the active item, for example from the current route, or `defaultValue` to let the menu track it. Admin supplies `PageMenuNavigationProvider` once around the app so a clicked tab stays pressed while a route loads. `aria-current` follows the committed page.',
       },
     },
   },

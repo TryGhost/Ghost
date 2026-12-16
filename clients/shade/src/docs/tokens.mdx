@@ -53,8 +53,8 @@ Inside Shade, change a token's value in `theme-variables.css` and wire a new uti
 | Text-entry field background: inputs, selects                                                                    | `bg-field-surface`                                  | `--field-surface`                        |
 | Generic hover                                                                                                   | `bg-interactive-hover`                              | `--interactive-hover`                    |
 | Outline button hover                                                                                            | `bg-button-hover`                                   | `--button-hover`                         |
-| Admin 7 ghost button hover, inactive button tab and page menu hover                                             | `bg-button-ghost-hover`                             | `--button-ghost-hover`                   |
-| Admin 7 selected button tab and page menu item                                                                  | `bg-tab-inactive`                                   | `--tab-inactive`                         |
+| Admin 7 ghost button hover, hovered or selected button tabs and page menu items                                 | `bg-button-ghost-hover`                             | `--button-ghost-hover`                   |
+| Admin 7 selected button tab and page menu inset shadow                                                          | `shadow-control-pressed`                            | `--control-pressed-shadow`               |
 | Legacy tab and page menu hover, active                                                                          | `bg-tab-hover`, `bg-tab-active`                     | `--tab-hover`, `--tab-active`            |
 | Table row hover                                                                                                 | `bg-table-row-hover`                                | `--table-row-hover`                      |
 | Destructive                                                                                                     | `bg-destructive`, `text-destructive`                | `--destructive`                          |
@@ -131,8 +131,7 @@ Hover, active, and selected states are their own tokens — don't reach for raw 
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `--interactive-hover`          | Generic hover: dropdown items, menu items, list rows, filter options. The catch-all.                                       |
 | `--button-hover`               | Outline / dropdown `Button` hover. `--interactive-hover` currently points at this token, so changing it changes both.      |
-| `--button-ghost-hover`         | Ghost buttons, inactive button tabs and inactive `PageMenu` items on hover in Admin 7.                                     |
-| `--tab-inactive`               | Selected button tabs and selected `PageMenu` items in Admin 7.                                                             |
+| `--button-ghost-hover`         | Ghost button hover and the fill for hovered or selected button tabs and `PageMenu` items in Admin 7.                       |
 | `--tab-hover` / `--tab-active` | Pill tabs, sidebar menu items, active `Toggle` (dark), and legacy button tabs and `PageMenu` items.                        |
 | `--table-row-hover`            | Shade `Table` row hover. Also used by visually-table-like lists (analytics top posts, comments list, members sticky cell). |
 
@@ -140,7 +139,7 @@ In dark mode `--interactive-hover`, `--button-hover`, and `--tab-hover` are tran
 
 With `admin7Design` on, `Tabs` defaults to underline and explicit variants keep their own shape. Underline tabs use `--text-control-lg` (14px) with 10px vertical padding, regular inactive labels and semibold selected labels. Hidden semibold text reserves each label's width so selection does not shift the tabs; count badges and icons are not duplicated.
 
-In Admin 7, `PageMenu` and the `button` and `button-sm` variants of `Tabs` share the same navigation style, including in Settings previews. All labels use `text-foreground`. Inactive items are transparent and borderless. On hover, inactive items use `--button-ghost-hover` and the selected item keeps its muted `--tab-inactive` fill. Pressed and expanded items use `--button-ghost-hover` regardless of selection. Keyboard focus has its own visible ring.
+In Admin 7, `PageMenu` and the `button` and `button-sm` variants of `Tabs` share the same navigation style, including in Settings previews. All labels use `text-foreground`. Inactive items are transparent and borderless. Hovered, pressed, expanded and selected items use `--button-ghost-hover`. The selected item keeps the inset shadow of a pressed ghost button (`shadow-control-pressed`), even on hover. Keyboard focus has its own visible ring.
 
 Compact button tabs retain their smaller size. KPI tabs retain their chart-card layout. With the flag off, the segmented tab default and existing tab and page-menu styles remain.
 

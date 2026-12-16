@@ -10,7 +10,7 @@ const meta = {
     docs: {
       description: {
         component:
-          'Tabs default to underline with admin7Design on and segmented with it off. Explicit variants keep their own appearance. In Admin 7, inactive button tabs are transparent and hover like ghost buttons. Selected tabs keep their muted fill on hover. As in PageMenu, pressed and expanded tabs use the ghost button background. KPI tabs retain their chart-card layout.',
+          'Tabs default to underline with admin7Design on and segmented with it off. Explicit variants keep their own appearance. In Admin 7, inactive button tabs are transparent and hover like ghost buttons. As in PageMenu, the selected tab keeps the fill and inset shadow of a pressed ghost button, even on hover. KPI tabs retain their chart-card layout.',
       },
     },
   },

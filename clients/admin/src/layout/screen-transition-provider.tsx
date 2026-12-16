@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'rea
 import {
   useLocation,
   useMatches,
+  useNavigation,
   useViewTransitionState,
   type AdminRouteHandle,
   type ViewTransitionController,
@@ -11,6 +12,7 @@ import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 import { useCurrentUser } from '@tryghost/admin-x-framework/api/current-user';
 import { isContributorUser } from '@tryghost/admin-x-framework/api/users';
 import { useIsMobile } from '@tryghost/shade/utils';
+import { PageMenuNavigationProvider } from '@tryghost/shade/components';
 import { hasActiveUnsavedChangesGuard } from '@/hooks/active-unsaved-changes-guards';
 import { matchAdminRoutes } from '@/routes';
 import { shouldRunScreenTransition } from './screen-transition';
@@ -66,6 +68,7 @@ export function ScreenTransitionProvider({ children }: { children: ReactNode }) 
   const framed = admin7Design && !isMobile && !(currentUser && isContributorUser(currentUser));
   const matches = useMatches();
   const location = useLocation();
+  const navigation = useNavigation();
   // True from the router starting a view transition to or from this screen until it finishes
   const viewTransitionRunning = useViewTransitionState(location.pathname);
   const viewTransitionRunningRef = useRef(viewTransitionRunning);
@@ -175,7 +178,9 @@ export function ScreenTransitionProvider({ children }: { children: ReactNode }) 
 
   return (
     <ViewTransitionControllerProvider value={controller}>
-      {children}
+      <PageMenuNavigationProvider value={navigation.state !== 'idle'}>
+        {children}
+      </PageMenuNavigationProvider>
     </ViewTransitionControllerProvider>
   );
 }
