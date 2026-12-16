@@ -19,7 +19,10 @@ import { getSettingValues } from '@tryghost/admin-x-framework/api/settings';
 import { useFeatureFlag } from '@tryghost/admin-x-framework/hooks';
 
 import { searchKeywords as advancedSearchKeywords } from '@/settings/advanced/search-keywords';
-import { searchKeywords as generalSearchKeywords } from '@/settings/general/search-keywords';
+import {
+  searchKeywords as generalSearchKeywords,
+  securitySearchKeywords,
+} from '@/settings/general/search-keywords';
 import { searchKeywords as growthSearchKeywords } from '@/settings/growth/search-keywords';
 import { searchKeywords as membershipSearchKeywords } from '@/settings/membership/search-keywords';
 import { searchKeywords as siteSearchKeywords } from '@/settings/site/search-keywords';
@@ -211,7 +214,10 @@ const PrivateBadge: React.FC = () => (
 /** The keywords of each section in the stacked navigation. */
 function stackedSectionKeywords(visibility: SettingsSectionVisibility) {
   return {
-    general: Object.values(generalSearchKeywords).flat(),
+    general: [
+      ...Object.values(generalSearchKeywords).flat(),
+      ...(visibility.security ? securitySearchKeywords : []),
+    ],
     site: Object.values(siteSearchKeywords).flat(),
     membership: [
       membershipSearchKeywords.access,
@@ -617,6 +623,15 @@ const Sidebar: React.FC = () => {
                   title="Publication language"
                   onClick={handleSectionClick}
                 />
+                {visibility.security && (
+                  <NavItem
+                    icon={<LucideIcon.ShieldCheck />}
+                    keywords={securitySearchKeywords}
+                    navid="security"
+                    title="Security"
+                    onClick={handleSectionClick}
+                  />
+                )}
                 <NavItem
                   icon={<LucideIcon.UserPen />}
                   keywords={generalSearchKeywords.users}

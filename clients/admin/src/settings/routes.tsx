@@ -1,4 +1,5 @@
 import { type RouteObject, Navigate, lazyComponent } from '@tryghost/admin-x-framework';
+import { staffProfileModalPaths } from '@/settings/providers/routing/staff-profile-paths';
 
 // The child routes under `settings`. The shell (clients/admin/src/routes.tsx)
 // mounts these under the `settings` route node, whose element renders the
@@ -34,26 +35,11 @@ export const settingsRouteChildren: RouteObject[] = [
     lazy: lazyComponent(() => import('./site/announcement-bar-modal')),
   },
   { path: 'staff/invite', lazy: lazyComponent(() => import('./general/invite-user-modal')) },
-  {
-    path: 'staff/:slug',
+  ...staffProfileModalPaths.map((path) => ({
+    path,
     handle: { dialogGroup: 'staff' } satisfies SettingsRouteHandle,
     lazy: lazyComponent(() => import('./general/user-detail-modal')),
-  },
-  {
-    path: 'staff/:slug/edit',
-    handle: { dialogGroup: 'staff' } satisfies SettingsRouteHandle,
-    lazy: lazyComponent(() => import('./general/user-detail-modal')),
-  },
-  {
-    path: 'staff/:slug/social-links',
-    handle: { dialogGroup: 'staff' } satisfies SettingsRouteHandle,
-    lazy: lazyComponent(() => import('./general/user-detail-modal')),
-  },
-  {
-    path: 'staff/:slug/email-notifications',
-    handle: { dialogGroup: 'staff' } satisfies SettingsRouteHandle,
-    lazy: lazyComponent(() => import('./general/user-detail-modal')),
-  },
+  })),
   { path: 'portal/edit', lazy: lazyComponent(() => import('./membership/portal/portal-modal')) },
   { path: 'tiers/add', lazy: lazyComponent(() => import('./membership/tiers/tier-detail-modal')) },
   {

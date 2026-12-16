@@ -10,6 +10,7 @@ const visibility = (overrides: Partial<SettingsSectionVisibility> = {}) => ({
   welcomeEmails: true,
   tipsAndDonations: false,
   offers: false,
+  security: false,
   emailKeywords: ['emails'],
   ...overrides,
 });
@@ -18,6 +19,7 @@ const allVisible = visibility({
   giftSubscriptions: true,
   tipsAndDonations: true,
   offers: true,
+  security: true,
 });
 
 const user = (role: string) => ({ roles: [{ name: role }] }) as unknown as User;
@@ -28,8 +30,8 @@ describe('getSettingsSections', () => {
   it('lists every sidebar section once', () => {
     const ids = navids(getSettingsSections(allVisible));
 
-    expect(ids).toHaveLength(30);
-    expect(new Set(ids).size).toBe(30);
+    expect(ids).toHaveLength(31);
+    expect(new Set(ids).size).toBe(31);
   });
 
   it.each([
@@ -37,6 +39,7 @@ describe('getSettingsSections', () => {
     ['memberemails', 'welcomeEmails'],
     ['tips-and-donations', 'tipsAndDonations'],
     ['offers', 'offers'],
+    ['security', 'security'],
   ] as const)('only lists %s while %s', (navid, flag) => {
     expect(navids(getSettingsSections(visibility({ [flag]: true })))).toContain(navid);
     expect(navids(getSettingsSections(visibility({ [flag]: false })))).not.toContain(navid);

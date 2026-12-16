@@ -45,6 +45,8 @@ export type User = {
   gift_subscription_notifications: boolean;
   roles: UserRole[];
   url: string;
+  /** With `include=two_factor`, for the Owner and Administrators while authenticator apps are on */
+  two_factor_enabled?: boolean;
 };
 
 export interface UsersResponseType {

@@ -30,10 +30,14 @@ import TimeZone from '@/settings/general/time-zone';
 import TipsAndDonations from '@/settings/growth/tips-and-donations';
 import TitleAndDescription from '@/settings/general/title-and-description';
 import Users from '@/settings/general/users';
+import SecuritySettings from '@/settings/general/security/security-settings';
 import Access from '@/settings/membership/access';
 import Analytics from '@/settings/membership/analytics';
 import { searchKeywords as advancedSearchKeywords } from '@/settings/advanced/search-keywords';
-import { searchKeywords as generalSearchKeywords } from '@/settings/general/search-keywords';
+import {
+  searchKeywords as generalSearchKeywords,
+  securitySearchKeywords,
+} from '@/settings/general/search-keywords';
 import { searchKeywords as growthSearchKeywords } from '@/settings/growth/search-keywords';
 import { searchKeywords as membershipSearchKeywords } from '@/settings/membership/search-keywords';
 import { searchKeywords as siteSearchKeywords } from '@/settings/site/search-keywords';
@@ -51,6 +55,7 @@ const SettingsGroupContent: React.FC<{ group: SettingsGroupId }> = ({ group }) =
           <TitleAndDescription keywords={generalSearchKeywords.titleAndDescription} />
           <TimeZone keywords={generalSearchKeywords.timeZone} />
           <PublicationLanguage keywords={generalSearchKeywords.publicationLanguage} />
+          <SecuritySettings keywords={securitySearchKeywords} />
           <Users keywords={generalSearchKeywords.users} />
           <Analytics keywords={generalSearchKeywords.analytics} />
         </>
