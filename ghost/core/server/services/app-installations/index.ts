@@ -6,6 +6,7 @@ import { defineService } from '#support/service';
 import type { SiteDependencies } from '../../../site-dependencies';
 import config from '../../../shared/config';
 import { marketplace } from '../../../shared/config/schema/apps';
+import { isStrict } from '../../../shared/config/validated';
 import urlUtils from '../../../shared/url-utils';
 import { ActionLog } from '../../lib/action-log/action-log';
 import { recordAppInstallationChanges } from '../../lib/action-log/app-installations';
@@ -57,12 +58,31 @@ const MarketplaceConfig = marketplace
     manifestUrl: new URL(value.manifestUrl).href,
   }));
 
+const ProviderApps = z
+  .object({
+    marketplace: MarketplaceConfig.or(z.literal(false).transform(() => undefined)).optional(),
+  })
+  .optional();
+
+// A lenient config load can leave raw input here. Never provision from it.
+// Report once at boot, even when Apps is off, without logging the supplied values.
+function readMarketplace(logging?: SiteDependencies['logging']) {
+  const parsed = ProviderApps.safeParse(config.get('apps')?.providerApps);
+  if (parsed.success) {
+    return parsed.data?.marketplace;
+  }
+  const error = new errors.InternalServerError({
+    message: 'Invalid apps:providerApps:marketplace configuration. Marketplace is disabled.',
+    code: 'APP_CONFIG_INVALID',
+  });
+  if (isStrict(config.get('env'))) {
+    throw error;
+  }
+  logging?.error(error);
+  return undefined;
+}
+
 const AppsConfig = z.object({
-  providerApps: z
-    .object({
-      marketplace: MarketplaceConfig.or(z.literal(false).transform(() => undefined)).optional(),
-    })
-    .optional(),
   localhostAlias: z.string().min(1).nullable().default(null),
   trustedOrigins: z
     .unknown()
@@ -109,6 +129,7 @@ export default defineService(
     // Checked now, so a mistake in it is found at boot. It's still read per use, as tests
     // change config.
     appsConfig();
+    readMarketplace(logging);
     const { knex } = require('../../data/db');
     const externalRequest = require('../../lib/request-external');
     const auth = require('../../auth');
@@ -126,7 +147,7 @@ export default defineService(
 
     return new AppInstallationsService({
       knex,
-      getMarketplace: () => appsConfig().providerApps?.marketplace,
+      getMarketplace: () => readMarketplace(),
       // Each change is logged as a staff action inside the command that made it.
       onAppInstallationUpdated: recordAppInstallationChanges(new ActionLog()),
       loadManifest: createManifestLoader({ fetchFromApp, logging, getManifestRules }),

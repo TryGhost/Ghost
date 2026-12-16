@@ -9,9 +9,12 @@ export const MissingAppActions: React.FC<{
   onIgnore: () => void;
 }> = ({ appId, onIgnore }) => {
   const { data } = useBrowseAppInstallations({ defaultErrorHandler: false, refetchOnMount: false });
+  const isMarketplace = data?.app_installations.some(
+    (app) => app.app_id === appId && app.provider?.placement === 'marketplace',
+  );
   return (
     <>
-      {data?.meta?.marketplace && appId && (
+      {data?.meta?.marketplace && appId && !isMarketplace && (
         <Button asChild>
           <Link to={`${BROWSE_ROUTE}?listing=${encodeURIComponent(appId)}`}>
             View in Marketplace

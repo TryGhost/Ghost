@@ -1930,6 +1930,10 @@ describe('Managing apps', () => {
       fakeInstallations([marketplace], true);
       await renderAdminApp(`/apps/open/${marketplace.app_id}`, { labs });
       await expect.element(page.getByText('This app isn’t installed')).toBeVisible();
+      await expect
+        .element(page.getByRole('link', { name: 'View in Marketplace' }))
+        .not.toBeInTheDocument();
+      await expect.element(page.getByRole('button', { name: 'Ignore' })).toBeVisible();
       await expect.element(appsScreen.frame()).not.toBeInTheDocument();
     });
 
